@@ -1,0 +1,3 @@
+- Added Encrypted Web Push (RFC 8291 / RFC 8188) in UnifiedPush settings with AndroidKeyStore keys, UnifiedPush RaiseToForegroundService (Android 12+ wake-up fix), and Q-PBX preset (PR #21).
+- Added 16 KiB native ELF page alignment for ARM64 Tailscale bridge and clean-rebuilt AMR-NB/AMR-WB plugin (enabled by default when loaded), plus verified F-Droid source build recipe (PR #20).
+- Updated all 19 locales.

@@ -1,0 +1,3 @@
+- Добавлен зашифрованный Web Push (RFC 8291) в UnifiedPush с хранением ключей в AndroidKeyStore, UnifiedPush RaiseToForegroundService (фикс пробуждения на Android 12+) и пресет Q-PBX (PR #21).
+- Добавлено 16 KiB выравнивание нативных библиотек ARM64 (Tailscale bridge и пересобранный плагин AMR-NB/AMR-WB, включённый по умолчанию), а также проверенный рецепт сборки из исходников для F-Droid (PR #20).
+- Обновлены все 19 локалей.

@@ -4,7 +4,7 @@
 
 **Unified SIM (GSM / VoLTE / VoWiFi / CDMA) + Encrypted SIP Audio/Video & Messaging Dialer for Android**
 
-[![Version](https://img.shields.io/badge/Version-1.1.8-blue)](#)
+[![Version](https://img.shields.io/badge/Version-1.1.9-blue)](#)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--35)-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0%20%2B%20Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Privacy](https://img.shields.io/badge/Telemetry-Zero%20%7C%20No%20GMS-0B57D0)](#privacy--security)
