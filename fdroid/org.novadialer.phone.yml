@@ -18,20 +18,55 @@ Repo: https://github.com/noizemind/NovaDialer.git
 Builds:
   - versionName: 1.1.8
     versionCode: 11
-    commit: v1.1.8
+    # Reviewed source snapshot. Refresh to the first upstream tag containing these changes before submission.
+    commit: 7f48ca0e87806600b546d5b58811579730287e61
     subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y -t trixie-backports make golang-go
+      - apt-get install -y build-essential cmake doxygen meson nasm pkgconf python3-pystache python3-six yasm
     gradle:
       - yes
-    ndk: 26.3.11579264
+    ndk: 27.2.12479018
     srclibs:
       - go@go1.27.4
+      - linphone-sdk@5.4.129
     prebuild:
-      - rm -rf src/main/jniLibs/*/libmsamr.so
+      - rm -f src/main/jniLibs/*/libmsamr.so
+      - echo fdroidWithoutAmr=true >> ../gradle.properties
+      - pushd $$linphone-sdk$$
+      - test "$(git rev-parse HEAD)" = 8121d3ba2e0e00a3a900d2efc5f2d3e2e235d665
+      - git submodule update --init --recursive --jobs 4
+      - rm -r liblinphone/wrappers/java/classes/org/linphone/core/tools/firebase
+      - sed -i -e '/import com.google.firebase.FirebaseApp/d' -e '/FirebaseApp.initializeApp/d' liblinphone/wrappers/java/classes/org/linphone/core/tools/PushNotificationUtils.java
+      - sed -i '/com.google.firebase/d' cmake/Android/gradle/build.gradle.cmake
+      - sed -i "s/com.android.tools.build:gradle:8.0.0/com.android.tools.build:gradle:8.2.2/g" cmake/Android/gradle/build.gradle.cmake
+      - sed -i "s/project.files(android.getBootClasspath().join(File.pathSeparator))/project.files({ android.getBootClasspath() })/" cmake/Android/gradle/build.gradle.cmake
+      - popd
+      - grep -Fq 'https://download.linphone.org/maven_repository/' ../settings.gradle.kts
+      - sed -i '/^        maven {$/ { N; s|^        maven {\n            url = uri("https://download[.]linphone[.]org/maven_repository/")$|        mavenLocal() {|; }' ../settings.gradle.kts
+    build:
+      - pushd $$linphone-sdk$$
+      - cmake --preset=android-sdk -B build-android -DLINPHONESDK_ANDROID_ARCHS=arm64,armv7 -DENABLE_GPL_THIRD_PARTIES=ON -DENABLE_G729=ON
+      - cmake --build build-android --parallel 6
+      - mkdir -p $HOME/.m2/repository
+      - cp -r build-android/maven_repository/* $HOME/.m2/repository/
+      - popd
+      - export GOTOOLCHAIN=local
+      - export GOMAXPROCS=6
+      - export GOFLAGS=-buildvcs=false
+      - export GOROOT_BOOTSTRAP=$(cd / && go env GOROOT)
+      - test -x "$GOROOT_BOOTSTRAP/bin/go"
+      - pushd $$go$$/src
+      - test "$(head -n 1 ../VERSION)" = go1.27.4
+      - ./make.bash
+      - test -x ../bin/go
+      - test "$(../bin/go env GOVERSION)" = go1.27.4
+      - popd
       - export PATH="$$go$$/bin:$HOME/go/bin:$PATH"
       - export ANDROID_NDK_HOME="$$NDK$$"
       - go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261202152028-1141fba19917
       - go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261202152028-1141fba19917
-      - gomobile init
       - bash ../scripts/build-tailscale-bridge.sh
 
 AutoUpdateMode: Version

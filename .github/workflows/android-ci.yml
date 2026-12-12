@@ -14,6 +14,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Test native alignment checks
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -23,21 +26,24 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: 'stable'
+          go-version-file: tailscale-bridge/go.mod
 
       - name: Build embedded Tailscale bridge (.aar) & run Go tests
+        # Pinned rebuild (NDK r27+, 16 KiB linker flag, exact gomobile pin);
+        # scripts/build-tailscale-bridge.sh also runs the Go tests. The
+        # newest installed NDK is selected and the script fails closed if
+        # it is older than r27.
         run: |
-          cd tailscale-bridge
-          go test -v ./...
-          go install golang.org/x/mobile/cmd/gomobile@latest
-          go install golang.org/x/mobile/cmd/gobind@latest
+          # Prove the pinned bind works without a previously initialized GOPATH.
+          export GOMODCACHE="$(go env GOMODCACHE)"
+          export GOPATH="$(mktemp -d)"
+          unset GOBIN
+          go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261202152028-1141fba19917
+          go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261202152028-1141fba19917
           export PATH="$(go env GOPATH)/bin:$PATH"
-          mkdir -p ../app/libs
-          ANDROID_NDK_HOME="$(ls -d ${ANDROID_HOME}/ndk/* | sort -V | tail -n 1)" \
-            gomobile bind -target=android/arm64,android/arm -androidapi 26 -javapkg=org.novadialer \
-            -tags="ts_omit_logtail,ts_omit_ssh,ts_omit_taildrop,ts_omit_webclient,ts_omit_serve,ts_omit_drive,ts_omit_capture,ts_omit_bird,ts_omit_kube,ts_omit_aws,ts_omit_completion,ts_omit_tap" \
-            -ldflags="-s -w" \
-            -o ../app/libs/tailscale-bridge.aar .
+          export ANDROID_NDK_HOME="$(ls -d ${ANDROID_HOME}/ndk/* | sort -V | tail -n 1)"
+          test ! -e "$GOPATH/pkg/gomobile"
+          bash scripts/build-tailscale-bridge.sh
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -45,7 +51,16 @@ jobs:
           gradle-version: '8.9'
 
       - name: Run unit, fuzz & localization tests
+        id: unit
         run: gradle testDebugUnitTest --no-daemon --console=plain
+
+      - name: Upload Android unit test results
+        if: always() && steps.unit.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaDialer-unit-test-results
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
 
       - name: Build Debug & Release APKs
         run: gradle assembleDebug assembleRelease --no-daemon --console=plain
@@ -55,3 +70,38 @@ jobs:
         with:
           name: NovaDialer-release-apk
           path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      # Only after uploading the standard APK. Exercise the draft recipe's
+      # input policy without changing the artifact checked by the next job.
+      - name: Check the F-Droid native input policy
+        run: |
+          rm -f app/src/main/jniLibs/*/libmsamr.so
+          gradle :app:verifyRelease16kNativeInputs -PfdroidWithoutAmr=true --no-daemon --console=plain
+
+  # Required release gate: this job must succeed before the workflow run is
+  # green. It verifies the exact release APK artifact uploaded above, per
+  # shipped 64-bit ABI (app/build.gradle.kts: arm64-v8a + armeabi-v7a; only
+  # arm64-v8a is 64-bit graded). The earlier pre-compilation gate runs inside
+  # the build job via Gradle (verify<Variant>16kNativeInputs on preBuild).
+  verify-release-16k:
+    name: Require 16K-aligned release APK
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download release APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: NovaDialer-release-apk
+          path: release-apk
+
+      - name: Verify release APK native alignment (per shipped 64-bit ABI)
+        run: |
+          export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
+          test -n "$ZIPALIGN"
+          python3 scripts/verify-16k-apk.py --abi arm64-v8a \
+            --require-lib libgojni.so --require-lib libmsamr.so \
+            --require-zipalign release-apk/app-release.apk

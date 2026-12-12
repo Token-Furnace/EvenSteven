@@ -12,6 +12,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The F-Droid source-only recipe removes the vendored AMR plugin.
+val fdroidWithoutAmr = providers.gradleProperty("fdroidWithoutAmr").orNull == "true"
+
+// APK splits and the pre-build check must agree on the ABIs we ship.
+val shippedAbis = listOf("arm64-v8a", "armeabi-v7a")
+
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
@@ -34,7 +40,7 @@ android {
 
         if (!enableAbiSplits) {
             ndk {
-                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+                abiFilters += shippedAbis
             }
         }
     }
@@ -44,7 +50,7 @@ android {
             abi {
                 isEnable = true
                 reset()
-                include("arm64-v8a", "armeabi-v7a")
+                include(*shippedAbis.toTypedArray())
                 isUniversalApk = true
             }
         }
@@ -159,4 +165,52 @@ dependencies {
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)
+}
+
+// ---------------------------------------------------------------------------
+// 16 KiB early gate (see ALIGN16K.md).
+//
+// For every variant, a verification task is registered through the AGP
+// variant API and wired into that variant's preBuild lifecycle task, so it
+// runs *before* compilation. It grades every prebuilt native library AGP has
+// already resolved for the variant (runtimeConfiguration: local file deps
+// such as libs/tailscale-bridge.aar plus all transitive AARs, opened as
+// zips) together with the variant's jniLibs source directories, for each
+// shipped 64-bit ABI (ABI-filtered variant outputs when splits/filters are
+// declared; otherwise every 64-bit ABI present -- strictly fail-closed).
+//
+// Boundary: libraries *generated during* the build (externalNativeBuild
+// outputs, custom transforms that synthesise .so files) do not exist before
+// compilation and cannot be inspected here; this repo has none. Those stay
+// covered by the final APK gate (scripts/verify-16k-apk.py) wired as a
+// required job in .github/workflows/android-ci.yml.
+// ---------------------------------------------------------------------------
+androidComponents.onVariants { variant ->
+    val variantLabel = variant.name.replaceFirstChar { it.uppercase() }
+    val verifyTask = tasks.register<Exec>("verify${variantLabel}16kNativeInputs") {
+        description = "Fail before compilation if any resolved prebuilt native " +
+            "library for a shipped 64-bit ABI is not 16 KiB aligned."
+        group = "verification"
+        val checkerScript = rootProject.file("scripts/check-16k-native-inputs.py")
+        val verifierScript = rootProject.file("scripts/verify-16k-apk.py")
+        inputs.property("abis", shippedAbis)
+        inputs.property("fdroidWithoutAmr", fdroidWithoutAmr)
+        inputs.files(variant.runtimeConfiguration)
+        inputs.files(checkerScript, verifierScript)
+        inputs.files(variant.sources.jniLibs!!.all)
+        doFirst {
+            val jniLibDirs = variant.sources.jniLibs!!.all.get().flatten()
+                .map { it.asFile }.filter { it.exists() }
+            val command = mutableListOf("python3", checkerScript.absolutePath)
+            val shipped64 = shippedAbis.filter { it == "arm64-v8a" || it == "x86_64" }
+            command += listOf("--abi", shipped64.joinToString(","), "--require-lib", "libgojni.so")
+            if (!fdroidWithoutAmr && "arm64-v8a" in shipped64) {
+                command += listOf("--require-lib", "arm64-v8a/libmsamr.so")
+            }
+            command += variant.runtimeConfiguration.files.map { it.absolutePath }
+            command += jniLibDirs.map { it.absolutePath }
+            commandLine(command)
+        }
+    }
+    variant.lifecycleTasks.registerPreBuild(verifyTask)
 }
