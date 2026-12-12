@@ -199,6 +199,16 @@ class LinphoneEngine(
 
         core.addListener(coreListener)
         core.start()
+        // Enable AMR-WB / AMR-NB when the msamr plugin is loaded so VoLTE/PBX gateways can
+        // negotiate AMR out of the box (saved user preferences in applyAudioCodecPreferences still override).
+        runCatching {
+            core.audioPayloadTypes.forEach { pt ->
+                val mime = pt.mimeType.uppercase()
+                if (mime == "AMR" || mime == "AMR-WB") {
+                    pt.enable(true)
+                }
+            }
+        }
         val videoTypes = runCatching { core.videoPayloadTypes }.getOrDefault(emptyArray())
         // Enable standard interoperable video codecs (VP8, H264, H263/H263-1998) for Asterisk/PBX compatibility
         val preferredVideoMimes = setOf("VP8", "H264", "H263-1998", "H263")
@@ -210,7 +220,7 @@ class LinphoneEngine(
         if (videoTypes.isNotEmpty() && videoTypes.none { it.enabled() }) {
             videoTypes.first().enable(true)
         }
-        val loadedCodecs = getAudioCodecs().joinToString(", ") { "${it.mimeType}/${it.clockRate}" }
+        val loadedCodecs = getAudioCodecs().filter { it.enabled }.joinToString(", ") { "${it.mimeType}/${it.clockRate}" }
         val loadedVideo = videoTypes.filter { it.enabled() }.joinToString(", ") { it.mimeType }
         log("Linphone core started (audio: $loadedCodecs | video: $loadedVideo)")
     }
