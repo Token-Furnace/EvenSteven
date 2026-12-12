@@ -287,6 +287,8 @@
     <string name="push_ntfy_token_hint">אסימון גישה (אופציונלי)</string>
     <string name="push_rfc8599_title">RFC 8599 SIP Contact (pn-prid)</string>
     <string name="push_rfc8599_subtitle">כלול כתובת Push ב-SIP REGISTER Contact (עבור Kamailio / Flexisip / Asterisk; השאר כבוי ב-FreeSWITCH)</string>
+    <string name="push_webpush_title">Web Push מוצפן (RFC 8291)</string>
+    <string name="push_webpush_subtitle">קבל רק הודעות Push שהוצפנו למכשיר זה; העתקה נותנת את המינוי (כתובת ומפתחות) להדבקה במרכזיה</string>
 
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">ערוך איש קשר</string>

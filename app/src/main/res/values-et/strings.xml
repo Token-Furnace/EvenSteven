@@ -287,6 +287,8 @@
     <string name="push_ntfy_token_hint">Ligipääsutõend (valikuline)</string>
     <string name="push_rfc8599_title">RFC 8599 SIP Contact (pn-prid)</string>
     <string name="push_rfc8599_subtitle">Lisa push-aadress SIP REGISTER Contact päisesse (Kamailio / Flexisip / Asterisk; jäta FreeSWITCHis välja)</string>
+    <string name="push_webpush_title">Krüptitud Web Push (RFC 8291)</string>
+    <string name="push_webpush_subtitle">Võta vastu ainult sellele seadmele krüptitud push-sõnumid; Kopeeri annab tellimuse (lõpp-punkt ja võtmed) keskjaama kleepimiseks</string>
 
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">Muuda kontakti</string>

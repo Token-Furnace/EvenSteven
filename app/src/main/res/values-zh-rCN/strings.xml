@@ -287,6 +287,8 @@
     <string name="push_ntfy_token_hint">访问令牌（可选）</string>
     <string name="push_rfc8599_title">RFC 8599 SIP Contact (pn-prid)</string>
     <string name="push_rfc8599_subtitle">在 SIP REGISTER Contact 中附带推送端点（适用于 Kamailio / Flexisip / Asterisk；FreeSWITCH 请保持关闭）</string>
+    <string name="push_webpush_title">加密 Web Push（RFC 8291）</string>
+    <string name="push_webpush_subtitle">仅接受为本设备加密的推送消息；复制可得到订阅信息（端点和密钥），用于粘贴到 PBX</string>
 
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">编辑联系人</string>

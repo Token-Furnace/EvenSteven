@@ -287,6 +287,8 @@
     <string name="push_ntfy_token_hint">رمز الوصول (اختياري)</string>
     <string name="push_rfc8599_title">RFC 8599 SIP Contact (pn-prid)</string>
     <string name="push_rfc8599_subtitle">تضمين رابط الإشعارات في SIP REGISTER Contact (لـ Kamailio / Flexisip / Asterisk؛ اتركه معطلاً على FreeSWITCH)</string>
+    <string name="push_webpush_title">Web Push مشفّر (RFC 8291)</string>
+    <string name="push_webpush_subtitle">قبول رسائل الإشعارات المشفّرة لهذا الجهاز فقط؛ النسخ يعطي الاشتراك (الرابط والمفاتيح) للصقه في السنترال</string>
 
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">تعديل جهة الاتصال</string>

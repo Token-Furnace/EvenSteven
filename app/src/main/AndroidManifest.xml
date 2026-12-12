@@ -199,6 +199,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- UnifiedPush AND_3: lets the distributor raise us to the foreground before a message -->
+        <service
+            android:name=".push.RaiseToForegroundService"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
+            </intent-filter>
+        </service>
+
         <!-- Ensure Linphone's optional Firebase service is never merged (Zero GMS) -->
         <service
             android:name="org.linphone.core.tools.firebase.FirebaseMessaging"

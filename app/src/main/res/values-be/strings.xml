@@ -287,6 +287,8 @@
     <string name="push_ntfy_token_hint">Токен доступу (неабавязкова)</string>
     <string name="push_rfc8599_title">RFC 8599 SIP Contact (pn-prid)</string>
     <string name="push_rfc8599_subtitle">Дадаваць push URL у SIP REGISTER Contact (Kamailio / Flexisip / Asterisk; на FreeSWITCH пакінуць выкл.)</string>
+    <string name="push_webpush_title">Зашыфраваны Web Push (RFC 8291)</string>
+    <string name="push_webpush_subtitle">Прымаць толькі push-паведамленні, зашыфраваныя для гэтай прылады; «Капіяваць» дае падпіску (эндпоінт і ключы) для ўстаўкі ў АТС</string>
 
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">Рэдагаваць кантакт</string>

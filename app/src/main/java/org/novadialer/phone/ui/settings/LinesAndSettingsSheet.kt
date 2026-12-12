@@ -129,6 +129,7 @@ import org.novadialer.phone.network.TailscaleStatus
 import org.novadialer.phone.push.PushConfigHelper
 import org.novadialer.phone.push.PushMode
 import org.novadialer.phone.push.UnifiedPushProtocol
+import org.novadialer.phone.push.WebPushCrypto
 import org.novadialer.phone.service.SipForegroundService
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -602,7 +603,7 @@ fun LinesAndSettingsSheet(
                                 OutlinedButton(
                                     onClick = {
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", displayEndpoint))
+                                        cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", app.pushNotificationManager.currentShareableEndpoint()))
                                         Toast.makeText(context, R.string.push_endpoint_copied, Toast.LENGTH_SHORT).show()
                                     },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
@@ -1360,6 +1361,7 @@ fun LinesAndSettingsSheet(
         var ntfyToken by remember { mutableStateOf(app.sipAccountRepository.getNtfyAuthToken()) }
         var showNtfyToken by remember { mutableStateOf(false) }
         var rfc8599 by remember { mutableStateOf(settings.pushRfc8599Enabled) }
+        var webPush by remember { mutableStateOf(settings.pushWebPushEncrypted) }
 
         val previewEndpoint = when (mode) {
             PushMode.UNIFIED_PUSH -> settings.pushUnifiedEndpoint
@@ -1479,7 +1481,12 @@ fun LinesAndSettingsSheet(
                                 IconButton(
                                     onClick = {
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", previewEndpoint))
+                                        val shared = if (mode == PushMode.UNIFIED_PUSH && webPush) {
+                                            WebPushCrypto.subscriptionJson(previewEndpoint, app.sipAccountRepository.getOrCreateWebPushKeys())
+                                        } else {
+                                            previewEndpoint
+                                        }
+                                        cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", shared))
                                         Toast.makeText(context, R.string.push_endpoint_copied, Toast.LENGTH_SHORT).show()
                                     },
                                     modifier = Modifier.size(32.dp)
@@ -1496,6 +1503,15 @@ fun LinesAndSettingsSheet(
                         checked = rfc8599,
                         onCheckedChange = { rfc8599 = it }
                     )
+
+                    if (mode == PushMode.UNIFIED_PUSH) {
+                        SettingSwitchRow(
+                            title = stringResource(R.string.push_webpush_title),
+                            subtitle = stringResource(R.string.push_webpush_subtitle),
+                            checked = webPush,
+                            onCheckedChange = { webPush = it }
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -1512,6 +1528,7 @@ fun LinesAndSettingsSheet(
                         app.sipAccountRepository.setNtfyAuthToken(ntfyToken)
                     }
                     app.settingsRepository.setPushRfc8599Enabled(rfc8599)
+                    app.settingsRepository.setPushWebPushEncrypted(webPush)
                     if (settings.pushEnabled) {
                         SipForegroundService.start(context)
                         app.pushNotificationManager.startOrUpdate()

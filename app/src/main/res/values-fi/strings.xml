@@ -287,6 +287,8 @@
     <string name="push_ntfy_token_hint">Käyttöavain (valinnainen)</string>
     <string name="push_rfc8599_title">RFC 8599 SIP Contact (pn-prid)</string>
     <string name="push_rfc8599_subtitle">Lisää push-osoite SIP REGISTER Contact -otsikkoon (Kamailio / Flexisip / Asterisk; jätä pois päältä FreeSWITCHissä)</string>
+    <string name="push_webpush_title">Salattu Web Push (RFC 8291)</string>
+    <string name="push_webpush_subtitle">Hyväksy vain tälle laitteelle salatut push-viestit; Kopioi antaa tilauksen (osoite ja avaimet) liitettäväksi vaihteeseen</string>
 
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">Muokkaa yhteystietoa</string>

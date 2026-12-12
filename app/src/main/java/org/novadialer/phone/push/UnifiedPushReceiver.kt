@@ -38,13 +38,10 @@ class UnifiedPushReceiver : BroadcastReceiver() {
             UnifiedPushProtocol.ACTION_MESSAGE -> {
                 val bytes = intent.getByteArrayExtra(UnifiedPushProtocol.EXTRA_BYTES_MESSAGE)
                 val payload = when {
-                    bytes != null && bytes.isNotEmpty() -> String(bytes, StandardCharsets.UTF_8)
-                    else -> intent.getStringExtra(UnifiedPushProtocol.EXTRA_MESSAGE).orEmpty()
+                    bytes != null && bytes.isNotEmpty() -> bytes
+                    else -> intent.getStringExtra(UnifiedPushProtocol.EXTRA_MESSAGE).orEmpty().toByteArray(StandardCharsets.UTF_8)
                 }
-                app.pushNotificationManager.handleIncomingPushWake(
-                    source = "UnifiedPush",
-                    payloadPreview = payload.take(80)
-                )
+                app.pushNotificationManager.handleUnifiedPushMessage(payload)
             }
         }
     }

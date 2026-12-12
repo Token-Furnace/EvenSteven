@@ -46,6 +46,15 @@ enum class ProviderPreset(
         defaultPort = 5060,
         defaultTransport = SipTransport.UDP
     ),
+    // Self-hosted: each company has its own SIP domain, so the domain is left for the user.
+    Q_PBX(
+        nameRes = null,
+        brandName = "Q-PBX",
+        regionTag = "Self-hosted",
+        defaultDomain = "",
+        defaultPort = 5061,
+        defaultTransport = SipTransport.TLS
+    ),
     LINPHONE(
         nameRes = null,
         brandName = "Linphone.org",

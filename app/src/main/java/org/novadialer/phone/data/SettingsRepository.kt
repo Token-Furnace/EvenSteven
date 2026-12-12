@@ -43,7 +43,8 @@ data class AppSettings(
     val pushUnifiedEndpoint: String = "",
     val pushNtfyServerUrl: String = "https://ntfy.sh",
     val pushNtfyTopic: String = "",
-    val pushRfc8599Enabled: Boolean = false
+    val pushRfc8599Enabled: Boolean = false,
+    val pushWebPushEncrypted: Boolean = false
 ) {
     val routingPolicy: RoutingPolicy
         get() = RoutingPolicy(
@@ -105,7 +106,8 @@ class SettingsRepository(context: Context) {
         pushUnifiedEndpoint = prefs.getString(KEY_PUSH_UNIFIED_ENDPOINT, "").orEmpty(),
         pushNtfyServerUrl = prefs.getString(KEY_PUSH_NTFY_SERVER_URL, "https://ntfy.sh").orEmpty().ifBlank { "https://ntfy.sh" },
         pushNtfyTopic = prefs.getString(KEY_PUSH_NTFY_TOPIC, "").orEmpty(),
-        pushRfc8599Enabled = prefs.getBoolean(KEY_PUSH_RFC8599, false)
+        pushRfc8599Enabled = prefs.getBoolean(KEY_PUSH_RFC8599, false),
+        pushWebPushEncrypted = prefs.getBoolean(KEY_PUSH_WEBPUSH, false)
     )
 
     fun setThemeMode(mode: ThemeMode) {
@@ -257,6 +259,11 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(pushRfc8599Enabled = enabled)
     }
 
+    fun setPushWebPushEncrypted(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PUSH_WEBPUSH, enabled).apply()
+        _settings.value = _settings.value.copy(pushWebPushEncrypted = enabled)
+    }
+
     fun getOrCreatePushToken(): String {
         val existing = prefs.getString(KEY_PUSH_UP_TOKEN, null)
         if (!existing.isNullOrBlank()) return existing
@@ -292,6 +299,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_PUSH_NTFY_SERVER_URL = "push_ntfy_server_url"
         private const val KEY_PUSH_NTFY_TOPIC = "push_ntfy_topic"
         private const val KEY_PUSH_RFC8599 = "push_rfc8599_enabled"
+        private const val KEY_PUSH_WEBPUSH = "push_webpush_encrypted"
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
     }
 }

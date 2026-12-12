@@ -287,6 +287,8 @@
     <string name="push_ntfy_token_hint">Piekļuves pilnvara (neobligāta)</string>
     <string name="push_rfc8599_title">RFC 8599 SIP Contact (pn-prid)</string>
     <string name="push_rfc8599_subtitle">Iekļaut push adresi SIP REGISTER Contact (Kamailio / Flexisip / Asterisk; FreeSWITCH atstāt izslēgtu)</string>
+    <string name="push_webpush_title">Šifrēts Web Push (RFC 8291)</string>
+    <string name="push_webpush_subtitle">Pieņemt tikai šai ierīcei šifrētus push ziņojumus; Kopēt dod abonementu (adresi un atslēgas) ielīmēšanai centrālē</string>
 
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">Rediģēt kontaktu</string>

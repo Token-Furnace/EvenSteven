@@ -287,6 +287,8 @@
     <string name="push_ntfy_token_hint">Zugriffstoken (optional)</string>
     <string name="push_rfc8599_title">RFC 8599 SIP Contact (pn-prid)</string>
     <string name="push_rfc8599_subtitle">Push-Endpunkt im SIP-REGISTER-Contact senden (Kamailio / Flexisip / Asterisk; bei FreeSWITCH AUS lassen)</string>
+    <string name="push_webpush_title">Verschlüsseltes Web Push (RFC 8291)</string>
+    <string name="push_webpush_subtitle">Nur für dieses Gerät verschlüsselte Push-Nachrichten annehmen; Kopieren liefert das Abonnement (Endpunkt und Schlüssel) zum Einfügen in der TK-Anlage</string>
 
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">Kontakt bearbeiten</string>

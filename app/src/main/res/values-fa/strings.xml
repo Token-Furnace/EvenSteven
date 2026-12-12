@@ -287,6 +287,8 @@
     <string name="push_ntfy_token_hint">توکن دسترسی (اختیاری)</string>
     <string name="push_rfc8599_title">RFC 8599 SIP Contact (pn-prid)</string>
     <string name="push_rfc8599_subtitle">افزودن آدرس پوش به SIP REGISTER Contact (برای Kamailio / Flexisip / Asterisk؛ در FreeSWITCH خاموش بگذارید)</string>
+    <string name="push_webpush_title">Web Push رمزگذاری‌شده (RFC 8291)</string>
+    <string name="push_webpush_subtitle">فقط پیام‌های پوش رمزگذاری‌شده برای این دستگاه پذیرفته شوند؛ کپی، اشتراک (آدرس و کلیدها) را برای چسباندن در مرکز تلفن می‌دهد</string>
 
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">ویرایش مخاطب</string>

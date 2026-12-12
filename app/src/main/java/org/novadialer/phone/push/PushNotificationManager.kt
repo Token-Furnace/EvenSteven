@@ -7,6 +7,7 @@ import android.os.PowerManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
 import org.novadialer.phone.data.SettingsRepository
 import org.novadialer.phone.data.SipAccountRepository
 import org.novadialer.phone.service.SipForegroundService
@@ -209,6 +210,31 @@ class PushNotificationManager(
         }
     }
 
+    /**
+     * A UnifiedPush message. With encrypted Web Push on, it must decrypt with this device's keys
+     * (anything else is dropped), and a JSON payload with `"type":"cancel"` ends a wake-up instead
+     * of starting one; otherwise the message itself is the wake-up, as before.
+     */
+    fun handleUnifiedPushMessage(bytes: ByteArray) {
+        if (!settingsRepository.current.pushWebPushEncrypted) {
+            handleIncomingPushWake("UnifiedPush", String(bytes, Charsets.UTF_8).take(80))
+            return
+        }
+        val plain = WebPushCrypto.decrypt(bytes, sipAccountRepository.getOrCreateWebPushKeys())
+        if (plain == null) {
+            mainHandler.post { logSink("UnifiedPush: message not encrypted for this device, ignored") }
+            return
+        }
+        val payload = runCatching { JSONObject(String(plain, Charsets.UTF_8)) }.getOrNull()
+        if (payload?.optString("type") == "cancel") {
+            mainHandler.post { logSink("UnifiedPush: wake-up cancelled (${payload.optString("reason")})") }
+            return
+        }
+        val caller = listOf(payload?.optString("callerName"), payload?.optString("callerNumber"))
+            .filterNot { it.isNullOrBlank() }.joinToString(" ")
+        handleIncomingPushWake("Web Push", caller.ifBlank { "encrypted" })
+    }
+
     fun handleIncomingPushWake(source: String, payloadPreview: String) {
         acquireBriefWakeLock()
         mainHandler.post {
@@ -228,6 +254,14 @@ class PushNotificationManager(
             PushMode.DIRECT_NTFY -> PushConfigHelper.buildDirectNtfyEndpoint(cfg.pushNtfyServerUrl, cfg.pushNtfyTopic)
         }
         return ep.takeIf { it.isNotBlank() }
+    }
+
+    /** What to paste in the PBX: the endpoint, or with encrypted Web Push the subscription JSON. */
+    fun currentShareableEndpoint(): String {
+        val cfg = settingsRepository.current
+        val endpoint = currentDisplayEndpoint()
+        if (endpoint.isBlank() || !cfg.pushWebPushEncrypted || cfg.pushMode != PushMode.UNIFIED_PUSH) return endpoint
+        return WebPushCrypto.subscriptionJson(endpoint, sipAccountRepository.getOrCreateWebPushKeys())
     }
 
     fun currentDisplayEndpoint(): String {

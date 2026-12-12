@@ -287,6 +287,8 @@
     <string name="push_ntfy_token_hint">存取權杖（選填）</string>
     <string name="push_rfc8599_title">RFC 8599 SIP Contact (pn-prid)</string>
     <string name="push_rfc8599_subtitle">在 SIP REGISTER Contact 中附帶推送端點（適用於 Kamailio / Flexisip / Asterisk；FreeSWITCH 請保持關閉）</string>
+    <string name="push_webpush_title">加密 Web Push（RFC 8291）</string>
+    <string name="push_webpush_subtitle">只接受為本裝置加密的推送訊息；複製可取得訂閱資料（端點和金鑰），用於貼上到 PBX</string>
 
     <!-- Contacts & Favorites Management -->
     <string name="contact_action_edit">編輯聯絡人</string>

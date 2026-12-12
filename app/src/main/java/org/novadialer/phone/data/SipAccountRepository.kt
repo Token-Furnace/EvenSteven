@@ -13,6 +13,7 @@ import org.novadialer.phone.model.ProviderPreset
 import org.novadialer.phone.model.SipAccount
 import org.novadialer.phone.model.SipMediaEncryption
 import org.novadialer.phone.model.SipTransport
+import org.novadialer.phone.push.WebPushCrypto
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -82,6 +83,17 @@ class SipAccountRepository(context: Context) {
         } else {
             prefs.edit().putString(KEY_NTFY_AUTH_TOKEN_ENC, encrypt(trimmed)).apply()
         }
+    }
+
+    /** This device's encrypted Web Push (RFC 8291) keys, made on first use; kept encrypted like the tokens. */
+    fun getOrCreateWebPushKeys(): WebPushCrypto.Keys {
+        prefs.getString(KEY_WEBPUSH_KEYS_ENC, null)?.let(::decrypt)?.split('.')?.takeIf { it.size == 3 }?.let { p ->
+            return WebPushCrypto.Keys(WebPushCrypto.unb64(p[0]), WebPushCrypto.unb64(p[1]), WebPushCrypto.unb64(p[2]))
+        }
+        val keys = WebPushCrypto.generateKeys()
+        val packed = listOf(keys.privateKeyPkcs8, keys.publicKey, keys.authSecret).joinToString(".") { WebPushCrypto.b64(it) }
+        prefs.edit().putString(KEY_WEBPUSH_KEYS_ENC, encrypt(packed)).apply()
+        return keys
     }
 
     private fun persistAccounts(list: List<SipAccount>) {
@@ -216,6 +228,7 @@ class SipAccountRepository(context: Context) {
         private const val KEY_ACCOUNTS_ENC = "accounts_enc"
         private const val KEY_TS_AUTH_KEY_ENC = "ts_auth_key_enc"
         private const val KEY_NTFY_AUTH_TOKEN_ENC = "ntfy_auth_token_enc"
+        private const val KEY_WEBPUSH_KEYS_ENC = "webpush_keys_enc"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "novadialer_sip_key_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
