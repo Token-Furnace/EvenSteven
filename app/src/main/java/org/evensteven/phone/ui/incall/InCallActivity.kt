@@ -120,6 +120,7 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.service.CallActionReceiver
+import org.evensteven.phone.service.notificationTarget
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 import java.util.Locale
 
@@ -135,7 +136,7 @@ class InCallActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         configureLockScreenFlags()
-        handleActionIntent(intent)
+        if (savedInstanceState == null) handleActionIntent(intent)
 
         setContent {
             val app = EvenStevenApp.instance
@@ -266,10 +267,7 @@ class InCallActivity : ComponentActivity() {
 
     private fun handleActionIntent(intent: Intent?) {
         if (intent?.action == CallActionReceiver.ACTION_ANSWER) {
-            val callId = intent.getStringExtra(CallActionReceiver.EXTRA_CALL_ID)
-            val transport = intent.getStringExtra(CallActionReceiver.EXTRA_TRANSPORT)?.let {
-                runCatching { CallTransportType.valueOf(it) }.getOrNull()
-            }
+            val (callId, transport) = intent.notificationTarget() ?: return
             EvenStevenApp.instance.callCoordinator.answerCurrentOrById(callId, transport)
         }
     }
