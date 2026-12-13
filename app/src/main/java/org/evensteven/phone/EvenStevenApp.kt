@@ -3,6 +3,7 @@ package org.evensteven.phone
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import org.evensteven.phone.sip.LinphoneEngine
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
@@ -110,16 +111,28 @@ class EvenStevenApp : Application() {
             callLogRepository = callLogRepository,
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,
-            embeddedTailscaleRelayProvider = { host, port, transport ->
-                embeddedTailscaleManager.ensureSipRelay(host, port, transport)
-            },
-            onEmbeddedTailscaleRebind = {
-                embeddedTailscaleManager.rebindRelays()
-            },
-            pushContactParamsProvider = {
-                pushNotificationManager.currentRfc8599Endpoint()?.let { ep ->
-                    PushConfigHelper.buildRfc8599ContactUriParams(ep)
-                }
+            createSipEngine = { listener ->
+                LinphoneEngine(
+                    context = this,
+                    listener = listener,
+                    embeddedTailscaleRelayProvider = { account ->
+                        val host = account.outboundProxy.trim().ifBlank { account.domain.trim() }
+                            .removePrefix("sip:")
+                            .removePrefix("sips:")
+                            .substringBefore(':')
+                        embeddedTailscaleManager.ensureSipRelay(host, account.port, account.transport.name)
+                    },
+                    onTransportRecovery = { account ->
+                        if (account.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(account.domain)) {
+                            embeddedTailscaleManager.rebindRelays()
+                        }
+                    },
+                    pushContactParamsProvider = {
+                        pushNotificationManager.currentRfc8599Endpoint()?.let { ep ->
+                            PushConfigHelper.buildRfc8599ContactUriParams(ep)
+                        }
+                    }
+                )
             }
         )
         val mainHandler = Handler(Looper.getMainLooper())

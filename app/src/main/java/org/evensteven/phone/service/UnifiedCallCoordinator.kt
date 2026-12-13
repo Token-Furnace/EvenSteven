@@ -33,7 +33,6 @@ import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
-import org.evensteven.phone.network.TailscaleMonitor
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallLineId
@@ -55,7 +54,6 @@ import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
 import org.evensteven.phone.sip.SipEngine
-import org.evensteven.phone.sip.LinphoneEngine
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.telecom.CellularCallManager
 import org.evensteven.phone.telecom.SipTelecomHelper
@@ -73,7 +71,7 @@ sealed class CallPlacementResult {
 
 /**
  * Central coordinator uniting Cellular (GSM/VoLTE/VoWiFi/CDMA via InCallService)
- * and SIP (Linphone + Self-Managed ConnectionService) behind strict fail-closed routing.
+ * and SIP (SipEngine + Self-Managed ConnectionService) behind strict fail-closed routing.
  */
 class UnifiedCallCoordinator(
     private val context: Context,
@@ -83,9 +81,7 @@ class UnifiedCallCoordinator(
     private val callLogRepository: UnifiedCallLogRepository,
     val glyphManager: NothingGlyphManager,
     private val voipMessageRepository: VoipMessageRepository? = null,
-    private val embeddedTailscaleRelayProvider: (host: String, port: Int, transport: String) -> Int? = { _, _, _ -> null },
-    private val onEmbeddedTailscaleRebind: () -> Unit = {},
-    private val pushContactParamsProvider: () -> String? = { null }
+    private val createSipEngine: (VoipEngineListener) -> SipEngine
 ) : VoipEngineListener {
 
     private val appContext = context.applicationContext
@@ -589,23 +585,7 @@ class UnifiedCallCoordinator(
     private fun ensureEngine(): SipEngine? {
         engine?.let { return it }
         return try {
-            LinphoneEngine(
-                context = appContext,
-                listener = this,
-                embeddedTailscaleRelayProvider = { acc ->
-                    val host = acc.outboundProxy.trim().ifBlank { acc.domain.trim() }
-                        .removePrefix("sip:")
-                        .removePrefix("sips:")
-                        .substringBefore(':')
-                    embeddedTailscaleRelayProvider(host, acc.port, acc.transport.name)
-                },
-                onTransportRecovery = { acc ->
-                    if (acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(acc.domain)) {
-                        onEmbeddedTailscaleRebind()
-                    }
-                },
-                pushContactParamsProvider = pushContactParamsProvider
-            ).also {
+            createSipEngine(this).also {
                 engine = it
                 engineInitError = null
                 val savedCodecs = settingsRepository.current.audioCodecPreferences
@@ -777,7 +757,7 @@ class UnifiedCallCoordinator(
 
     fun onSipTelecomOutgoingRejected(requestId: String) {
         val pending = pendingSipOutgoing.remove(requestId) ?: return
-        onSipLog("Telecom rejected self-managed SIP call, dialing strictly via Linphone")
+        onSipLog("Telecom rejected self-managed SIP call, dialing strictly via the selected SIP engine")
         val started = initiateSipOutgoing(
             conn = null,
             number = pending.number,
