@@ -97,7 +97,7 @@ data class SimLineDescriptor(
 ) {
     val effectiveLabel: String
         get() = customName.trim().ifBlank {
-            systemLabel.trim().ifBlank { "SIM ${slotIndex + 1}" }
+            systemLabel.trim().ifBlank { if (slotIndex >= 0) "SIM ${slotIndex + 1}" else "SIM" }
         }
 }
 

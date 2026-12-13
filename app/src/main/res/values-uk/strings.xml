@@ -116,7 +116,9 @@
     <string name="settings_subtitle">SIM-карти, SIP-акаунти, сувора маршрутизація, тема</string>
     <string name="sim_rename_title">Перейменувати SIM-карту</string>
     <string name="sim_rename_hint">Власна назва (напр. Особиста / Робоча)</string>
-    <string name="sim_none_detected">Активних SIM-карт не виявлено (надайте дозвіл «Телефон»)</string>
+    <string name="sim_none_detected">Немає активних SIM-ліній</string>
+    <string name="sim_permission_required">Дозвольте доступ до телефону, щоб знайти SIM-лінії</string>
+    <string name="sim_discovery_unavailable">SIM-лінії тимчасово недоступні</string>
     <string name="rename">Перейменувати</string>
 
     <string name="routing_section_title">Сувора маршрутизація дзвінків</string>
