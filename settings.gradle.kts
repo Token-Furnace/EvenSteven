@@ -29,3 +29,4 @@ dependencyResolutionManagement {
 rootProject.name = "EvenSteven"
 include(":app")
 include(":feature-api")
+include(":core-messaging")
