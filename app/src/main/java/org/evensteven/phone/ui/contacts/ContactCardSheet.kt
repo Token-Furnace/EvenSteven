@@ -116,7 +116,7 @@ fun ContactCardSheet(
         else {
             val suffix = contact.digitsOnly.takeLast(9)
             recentHistory.filter { rec ->
-                rec.remoteNumber.filter { it in '0'..'9' }.endsWith(suffix)
+                DeviceContact.searchDigits(rec.remoteNumber).endsWith(suffix)
             }.take(3)
         }
     }

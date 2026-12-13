@@ -155,7 +155,7 @@
     <string name="new_account_title">Neues SIP-Konto</string>
     <string name="edit_account_title">SIP-Konto bearbeiten</string>
     <string name="provider_label">Anbieter</string>
-    <string name="account_name_hint">Bezeichnung (z. B. Büro / Zadarma)</string>
+    <string name="account_name_hint">Bezeichnung (z. B. Büro)</string>
     <string name="username_hint">SIP-ID / Nebenstelle</string>
     <string name="password_hint">Passwort</string>
     <string name="server_hint">Server / IP</string>
@@ -307,4 +307,10 @@
     <string name="sip_log_clear">Leeren</string>
     <string name="call_stats_title">Anrufstatistik</string>
     <string name="call_stats_unavailable">Warte auf RTP-Medienstrom&#8230;</string>
+    <string name="call_stats_peer">Gegenstelle</string>
+    <string name="call_stats_audio">Audio</string>
+    <string name="call_stats_video">Video</string>
+    <string name="call_stats_discarded">Verworfene Pakete</string>
+    <string name="call_stats_jitter">Jitter</string>
+    <string name="call_stats_traffic">%1$s kbps • Pakete %2$s • Verlust %3$s</string>
 </resources>

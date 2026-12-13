@@ -155,7 +155,7 @@
     <string name="new_account_title">حساب SIP جدید</string>
     <string name="edit_account_title">ویرایش حساب SIP</string>
     <string name="provider_label">ارائه‌دهنده</string>
-    <string name="account_name_hint">برچسب (مثلاً دفتر / Zadarma)</string>
+    <string name="account_name_hint">برچسب (مثلاً دفتر)</string>
     <string name="username_hint">شناسه SIP / داخلی</string>
     <string name="password_hint">رمز عبور</string>
     <string name="server_hint">سرور / IP</string>
@@ -307,4 +307,10 @@
     <string name="sip_log_clear">پاک کردن</string>
     <string name="call_stats_title">آمار تماس</string>
     <string name="call_stats_unavailable">در انتظار جریان رسانه RTP&#8230;</string>
+    <string name="call_stats_peer">طرف مقابل</string>
+    <string name="call_stats_audio">صدا</string>
+    <string name="call_stats_video">ویدیو</string>
+    <string name="call_stats_discarded">بسته‌های حذف‌شده</string>
+    <string name="call_stats_jitter">نوسان تأخیر</string>
+    <string name="call_stats_traffic">%1$s kbps • بسته‌ها %2$s • اتلاف %3$s</string>
 </resources>

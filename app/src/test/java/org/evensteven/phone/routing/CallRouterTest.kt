@@ -19,12 +19,12 @@ class CallRouterTest {
     private val sip1Id = CallLineId.Sip("sip_pbx_1")
     private val sip2Id = CallLineId.Sip("sip_zadarma_2")
 
-    private val sim1 = SimLineDescriptor(sim1Id, 0, "Carrier A", customName = "Личная", phoneNumber = "+79001112233")
-    private val sim2 = SimLineDescriptor(sim2Id, 1, "Carrier B", customName = "Рабочая", phoneNumber = "+79004445566")
+    private val sim1 = SimLineDescriptor(sim1Id, 0, "Carrier A", customName = "Personal", phoneNumber = "+12025550101")
+    private val sim2 = SimLineDescriptor(sim2Id, 1, "Carrier B", customName = "Work", phoneNumber = "+12025550102")
 
     private val sip1Online = SipLineDescriptor(
         accountId = sip1Id.accountId,
-        displayName = "Локальная АТС",
+        displayName = "Local PBX",
         username = "101",
         domain = "192.168.1.10",
         enabled = true,
@@ -168,7 +168,7 @@ class CallRouterTest {
             sips = listOf(sip1Online)
         )
         val result = CallRouter.route(
-            rawNumber = "+79990001122",
+            rawNumber = "+12025550103",
             requestedLine = sim1Id,
             lines = onlySim2AndSip,
             policy = RoutingPolicy(),
@@ -437,7 +437,7 @@ class CallRouterTest {
         val policy = RoutingPolicy(forceEmergencyViaSim = true, listTapBehavior = ListTapBehavior.ALWAYS_ASK)
         assertEquals(
             ListTapDecision.AskUser,
-            CallRouter.resolveListTap(TapSource.Recent("+7900", "A", sim1Id), sim1Id, fullLines, policy, emergencyDetector)
+            CallRouter.resolveListTap(TapSource.Recent("+12025550104", "A", sim1Id), sim1Id, fullLines, policy, emergencyDetector)
         )
         assertEquals(
             ListTapDecision.AskUser,
@@ -461,7 +461,7 @@ class CallRouterTest {
         )
         assertEquals(
             ListTapDecision.AskUser,
-            CallRouter.resolveListTap(TapSource.Contact("+7900", "B"), sim1Id, fullLines, policy, emergencyDetector)
+            CallRouter.resolveListTap(TapSource.Contact("+12025550104", "B"), sim1Id, fullLines, policy, emergencyDetector)
         )
     }
 

@@ -18,24 +18,24 @@ class LocalizationStressTest {
 
     private val requiredLocaleFolders = listOf(
         "values",          // English (default)
-        "values-ru",       // Russian
-        "values-uk",       // Ukrainian
+        "values-ar",       // Arabic (RTL)
         "values-be",       // Belarusian
-        "values-ja",       // Japanese
-        "values-es",       // Spanish
         "values-de",       // German
+        "values-es",       // Spanish
+        "values-et",       // Estonian (Baltic)
+        "values-fa",       // Persian / Farsi (RTL)
+        "values-fi",       // Finnish
+        "values-iw",       // Hebrew (RTL)
+        "values-ja",       // Japanese
         "values-lt",       // Lithuanian (Baltic)
         "values-lv",       // Latvian (Baltic)
-        "values-et",       // Estonian (Baltic)
-        "values-fi",       // Finnish
+        "values-ru",       // Russian
+        "values-ug",       // Uyghur (RTL)
+        "values-uk",       // Ukrainian
         "values-zh-rCN",   // Chinese Simplified (China)
-        "values-zh-rTW",   // Chinese Traditional (Taiwan)
         "values-zh-rHK",   // Chinese Traditional (Hong Kong)
         "values-zh-rSG",   // Chinese Simplified (Singapore)
-        "values-iw",       // Hebrew (RTL)
-        "values-fa",       // Persian / Farsi (RTL)
-        "values-ug",       // Uyghur (RTL)
-        "values-ar"        // Arabic (RTL)
+        "values-zh-rTW",   // Chinese Traditional (Taiwan)
     )
 
     private val placeholderRegex = Regex("""%(\d+)\$([sd])""")
@@ -53,8 +53,7 @@ class LocalizationStressTest {
             assertTrue("Missing locale file: $folder/strings.xml", file.isFile)
 
             val localeStrings = parseStringsXml(file)
-            val missingKeys = baseStrings.keys - localeStrings.keys
-            assertTrue("Missing keys in $folder: $missingKeys", missingKeys.isEmpty())
+            assertEquals("String inventory for $folder", baseStrings.keys, localeStrings.keys)
 
             for ((key, baseValue) in baseStrings) {
                 val localized = localeStrings[key]!!
@@ -96,6 +95,7 @@ class LocalizationStressTest {
         for (i in 0 until nodes.length) {
             val elem = nodes.item(i)
             val name = elem.attributes.getNamedItem("name").nodeValue
+            assertFalse("Duplicate $name in $file", map.containsKey(name))
             map[name] = elem.textContent
         }
         return map

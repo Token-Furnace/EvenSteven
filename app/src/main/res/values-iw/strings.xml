@@ -155,7 +155,7 @@
     <string name="new_account_title">חשבון SIP חדש</string>
     <string name="edit_account_title">עריכת חשבון SIP</string>
     <string name="provider_label">ספק</string>
-    <string name="account_name_hint">תווית (למשל משרד / Zadarma)</string>
+    <string name="account_name_hint">תווית (למשל משרד)</string>
     <string name="username_hint">מזהה SIP / שלוחה</string>
     <string name="password_hint">סיסמה</string>
     <string name="server_hint">שרת / IP</string>
@@ -307,4 +307,10 @@
     <string name="sip_log_clear">נקה</string>
     <string name="call_stats_title">סטטיסטיקת שיחה</string>
     <string name="call_stats_unavailable">ממתין לזרם מדיה RTP&#8230;</string>
+    <string name="call_stats_peer">הצד השני</string>
+    <string name="call_stats_audio">שמע</string>
+    <string name="call_stats_video">וידאו</string>
+    <string name="call_stats_discarded">מנות שנזרקו</string>
+    <string name="call_stats_jitter">שונות בהשהיה</string>
+    <string name="call_stats_traffic">%1$s kbps • מנות %2$s • אובדן %3$s</string>
 </resources>

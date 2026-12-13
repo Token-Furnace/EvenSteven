@@ -155,7 +155,7 @@
     <string name="new_account_title">Nauja SIP paskyra</string>
     <string name="edit_account_title">Redaguoti SIP paskyrą</string>
     <string name="provider_label">Tiekėjas</string>
-    <string name="account_name_hint">Pavadinimas (pvz. Biuras / Zadarma)</string>
+    <string name="account_name_hint">Pavadinimas (pvz. Biuras)</string>
     <string name="username_hint">SIP ID / Vidinis numeris</string>
     <string name="password_hint">Slaptažodis</string>
     <string name="server_hint">Serveris / IP</string>
@@ -307,4 +307,10 @@
     <string name="sip_log_clear">Išvalyti</string>
     <string name="call_stats_title">Skambučio statistika</string>
     <string name="call_stats_unavailable">Laukiama RTP medijos srauto&#8230;</string>
+    <string name="call_stats_peer">Pašnekovas</string>
+    <string name="call_stats_audio">Garsas</string>
+    <string name="call_stats_video">Vaizdas</string>
+    <string name="call_stats_discarded">Atmesti paketai</string>
+    <string name="call_stats_jitter">Delsos svyravimai</string>
+    <string name="call_stats_traffic">%1$s kbps • Paketai %2$s • Praradimas %3$s</string>
 </resources>

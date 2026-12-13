@@ -119,27 +119,47 @@ data class DeviceContact(
     val number: String,
     val photoUri: String? = null,
     val contactId: Long? = null,
-    val digitsOnly: String = number.filter { it.isDigit() },
+    val digitsOnly: String = searchDigits(number),
     val t9Name: String = toT9Key(name)
 ) {
     val initialChar: String = name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "?"
 
     companion object {
+        // Search indexes only. Never rewrite the stored or dialed address.
+        fun searchDigits(text: String, dialpadOnly: Boolean = false): String = buildString(text.length) {
+            var i = 0
+            while (i < text.length) {
+                val cp = text.codePointAt(i)
+                i += Character.charCount(cp)
+                val digit = Character.digit(cp, 10)
+                if (digit >= 0) append(digit)
+                else if (dialpadOnly && cp !in listOf('+'.code, '*'.code, '#'.code)) return ""
+            }
+        }
+
         fun toT9Key(text: String): String = buildString(text.length) {
-            for (ch in text.lowercase()) {
-                val d = when (ch) {
-                    'a', 'b', 'c', 'а', 'б', 'в', 'г', 'ґ', 'ä', 'á', 'à', 'â', 'ą', 'ā', 'č', 'ć' -> '2'
-                    'd', 'e', 'f', 'д', 'е', 'ё', 'є', 'ж', 'з', 'é', 'è', 'ê', 'ę', 'ē', 'ė', 'ž', 'ź' -> '3'
-                    'g', 'h', 'i', 'и', 'і', 'ї', 'й', 'к', 'л', 'í', 'ì', 'î', 'į', 'ī', 'ģ', 'ķ', 'ļ' -> '4'
-                    'j', 'k', 'l', 'м', 'н', 'о', 'п', 'ń', 'ņ', 'ñ', 'ö', 'ó', 'ò', 'ô', 'õ' -> '5'
-                    'm', 'n', 'o', 'р', 'с', 'т', 'у', 'ў', 'š', 'ś', 'ü', 'ú', 'ù', 'û', 'ū', 'ų' -> '6'
-                    'p', 'q', 'r', 's', 'ф', 'х', 'ц', 'ч' -> '7'
-                    't', 'u', 'v', 'ш', 'щ', 'ъ', 'ы', 'ь' -> '8'
-                    'w', 'x', 'y', 'z', 'э', 'ю', 'я' -> '9'
-                    in '0'..'9' -> ch
-                    else -> null
+            val normalized = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
+            var i = 0
+            while (i < normalized.length) {
+                val cp = normalized.codePointAt(i)
+                i += Character.charCount(cp)
+                val digit = Character.digit(cp, 10)
+                when {
+                    digit >= 0 -> append(digit)
+                    cp > Char.MAX_VALUE.code -> if (Character.isLetter(cp)) append('|')
+                    else -> when (val ch = cp.toChar()) {
+                        in 'a'..'c', 'а', 'б', 'в', 'г', 'ґ' -> append('2')
+                        in 'd'..'f', 'д', 'е', 'є', 'ж', 'з' -> append('3')
+                        in 'g'..'i', 'и', 'і', 'к', 'л' -> append('4')
+                        in 'j'..'l', 'м', 'н', 'о', 'п' -> append('5')
+                        in 'm'..'o', 'р', 'с', 'т', 'у' -> append('6')
+                        in 'p'..'s', 'ф', 'х', 'ц', 'ч' -> append('7')
+                        in 't'..'v', 'ш', 'щ', 'ъ', 'ы', 'ь' -> append('8')
+                        in 'w'..'z', 'э', 'ю', 'я' -> append('9')
+                        // Never join keypad matches across an unmapped letter.
+                        else -> if (ch.isLetter()) append('|')
+                    }
                 }
-                if (d != null) append(d)
             }
         }
     }

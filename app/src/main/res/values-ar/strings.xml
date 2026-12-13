@@ -155,7 +155,7 @@
     <string name="new_account_title">حساب SIP جديد</string>
     <string name="edit_account_title">تعديل حساب SIP</string>
     <string name="provider_label">المزود</string>
-    <string name="account_name_hint">التسمية (مثل: المكتب / Zadarma)</string>
+    <string name="account_name_hint">التسمية (مثل: المكتب)</string>
     <string name="username_hint">معرف SIP / التحويلة</string>
     <string name="password_hint">كلمة المرور</string>
     <string name="server_hint">الخادم / IP</string>
@@ -307,4 +307,10 @@
     <string name="sip_log_clear">مسح</string>
     <string name="call_stats_title">إحصائيات المكالمة</string>
     <string name="call_stats_unavailable">في انتظار تدفق وسائط RTP&#8230;</string>
+    <string name="call_stats_peer">الطرف الآخر</string>
+    <string name="call_stats_audio">الصوت</string>
+    <string name="call_stats_video">الفيديو</string>
+    <string name="call_stats_discarded">الحزم المستبعدة</string>
+    <string name="call_stats_jitter">تفاوت التأخير</string>
+    <string name="call_stats_traffic">%1$s kbps • الحزم %2$s • الفقد %3$s</string>
 </resources>

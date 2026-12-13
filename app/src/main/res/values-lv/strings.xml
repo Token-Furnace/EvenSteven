@@ -155,7 +155,7 @@
     <string name="new_account_title">Jauns SIP konts</string>
     <string name="edit_account_title">Rediģēt SIP kontu</string>
     <string name="provider_label">Pakalpojumu sniedzējs</string>
-    <string name="account_name_hint">Nosaukums (piem. Birojs / Zadarma)</string>
+    <string name="account_name_hint">Nosaukums (piem. Birojs)</string>
     <string name="username_hint">SIP ID / Iekšējais numurs</string>
     <string name="password_hint">Parole</string>
     <string name="server_hint">Serveris / IP</string>
@@ -307,4 +307,10 @@
     <string name="sip_log_clear">Notīrīt</string>
     <string name="call_stats_title">Zvana statistika</string>
     <string name="call_stats_unavailable">Gaida RTP multivides straumi&#8230;</string>
+    <string name="call_stats_peer">Sarunas biedrs</string>
+    <string name="call_stats_audio">Audio</string>
+    <string name="call_stats_video">Video</string>
+    <string name="call_stats_discarded">Atmestās paketes</string>
+    <string name="call_stats_jitter">Aiztures svārstības</string>
+    <string name="call_stats_traffic">%1$s kbps • Paketes %2$s • Zudumi %3$s</string>
 </resources>

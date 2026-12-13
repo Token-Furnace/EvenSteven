@@ -502,7 +502,7 @@ private fun EvenStevenMainScreen(
     val filteredContacts = remember(deviceContacts, searchQuery) {
         if (searchQuery.isBlank()) deviceContacts
         else {
-            val digits = searchQuery.filter { it in '0'..'9' }
+            val digits = DeviceContact.searchDigits(searchQuery)
             deviceContacts.filter { c ->
                 c.name.contains(searchQuery, ignoreCase = true) ||
                     c.number.contains(searchQuery, ignoreCase = true) ||
@@ -867,7 +867,7 @@ private fun EvenStevenMainScreen(
                         )
                     },
                     onOpenDetails = { rec ->
-                        val recDigits = rec.remoteNumber.filter { it in '0'..'9' }
+                        val recDigits = DeviceContact.searchDigits(rec.remoteNumber)
                         val matched = deviceContacts.firstOrNull { dc ->
                             (recDigits.length >= 7 && dc.digitsOnly.endsWith(recDigits.takeLast(9))) ||
                                 dc.number.equals(rec.remoteNumber, ignoreCase = true)
@@ -1832,7 +1832,8 @@ private fun loadDeviceContacts(context: Context): List<DeviceContact> {
                 ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                 ContactsContract.CommonDataKinds.Phone.NUMBER,
                 ContactsContract.CommonDataKinds.Phone.PHOTO_URI,
-                ContactsContract.CommonDataKinds.Phone.CONTACT_ID
+                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                ContactsContract.CommonDataKinds.Phone._ID
             ),
             null,
             null,
@@ -1844,8 +1845,7 @@ private fun loadDeviceContacts(context: Context): List<DeviceContact> {
                 val photo = cursor.getString(2)
                 val contactId = cursor.getLong(3)
                 if (name.isNotBlank() && rawNum.isNotBlank()) {
-                    val digitsOnly = rawNum.filter { it in '0'..'9' }
-                    val normalizedKey = "$name|${rawNum.filter { it in '0'..'9' || it == '+' }}"
+                    val normalizedKey = "$contactId:${cursor.getLong(4)}"
                     result.putIfAbsent(
                         normalizedKey,
                         DeviceContact(
@@ -1853,9 +1853,7 @@ private fun loadDeviceContacts(context: Context): List<DeviceContact> {
                             name = name,
                             number = rawNum,
                             photoUri = photo,
-                            contactId = contactId,
-                            digitsOnly = digitsOnly,
-                            t9Name = DeviceContact.toT9Key(name)
+                            contactId = contactId
                         )
                     )
                 }

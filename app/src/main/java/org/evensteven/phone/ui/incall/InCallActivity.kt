@@ -1123,44 +1123,52 @@ private fun PixelInCallScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (st.remotePeer.isNotBlank()) {
-                            CallStatRow("Peer", st.remotePeer)
+                            CallStatRow(stringResource(R.string.call_stats_peer), st.remotePeer)
                         }
                         if (st.sipCallId.isNotBlank()) {
                             CallStatRow("Call-ID", st.sipCallId)
                         }
+                        val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+                        val decimal = java.text.NumberFormat.getNumberInstance(locale).apply {
+                            minimumFractionDigits = 1
+                            maximumFractionDigits = 1
+                        }
+                        val integer = java.text.NumberFormat.getIntegerInstance(locale)
+                        val percent = java.text.NumberFormat.getPercentInstance(locale).apply {
+                            minimumFractionDigits = 1
+                            maximumFractionDigits = 1
+                        }
                         val codecText = if (st.audioSampleRateHz > 0) {
                             "${st.audioCodec} (${st.audioSampleRateHz} Hz)"
                         } else st.audioCodec
-                        CallStatRow("Audio", codecText)
+                        CallStatRow(stringResource(R.string.call_stats_audio), codecText)
                         if (st.videoCodec.isNotBlank()) {
-                            CallStatRow("Video", st.videoCodec)
+                            CallStatRow(stringResource(R.string.call_stats_video), st.videoCodec)
                         }
-                        CallStatRow("Encryption", st.encryption)
+                        CallStatRow(stringResource(R.string.media_encryption_label), st.encryption)
                         CallStatRow(
                             "RX",
-                            String.format(
-                                Locale.US,
-                                "%.1f kbps • %d pkts • %.1f%% loss",
-                                st.downloadKbps,
-                                st.packetsRecv,
-                                st.lossRateRxPercent
+                            stringResource(
+                                R.string.call_stats_traffic,
+                                decimal.format(st.downloadKbps),
+                                integer.format(st.packetsRecv),
+                                percent.format(st.lossRateRxPercent / 100.0)
                             )
                         )
                         CallStatRow(
                             "TX",
-                            String.format(
-                                Locale.US,
-                                "%.1f kbps • %d pkts • %.1f%% loss",
-                                st.uploadKbps,
-                                st.packetsSent,
-                                st.lossRateTxPercent
+                            stringResource(
+                                R.string.call_stats_traffic,
+                                decimal.format(st.uploadKbps),
+                                integer.format(st.packetsSent),
+                                percent.format(st.lossRateTxPercent / 100.0)
                             )
                         )
                         if (st.discardedPackets > 0) {
-                            CallStatRow("Discarded", "${st.discardedPackets} pkts")
+                            CallStatRow(stringResource(R.string.call_stats_discarded), integer.format(st.discardedPackets))
                         }
-                        CallStatRow("Jitter", String.format(Locale.US, "%.1f ms", st.jitterMs))
-                        CallStatRow("RTT", String.format(Locale.US, "%.1f ms", st.roundTripMs))
+                        CallStatRow(stringResource(R.string.call_stats_jitter), String.format(locale, "%.1f ms", st.jitterMs))
+                        CallStatRow("RTT", String.format(locale, "%.1f ms", st.roundTripMs))
                     }
                 }
             },

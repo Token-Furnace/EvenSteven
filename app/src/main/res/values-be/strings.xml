@@ -155,7 +155,7 @@
     <string name="new_account_title">Новы SIP-акаўнт</string>
     <string name="edit_account_title">Рэдагаванне SIP-акаўнта</string>
     <string name="provider_label">Правайдар</string>
-    <string name="account_name_hint">Назва (напр. Офіс / Zadarma)</string>
+    <string name="account_name_hint">Назва (напр. Офіс)</string>
     <string name="username_hint">SIP ID / Унутраны нумар</string>
     <string name="password_hint">Пароль</string>
     <string name="server_hint">Сервер / IP</string>
@@ -307,4 +307,10 @@
     <string name="sip_log_clear">Ачысціць</string>
     <string name="call_stats_title">Статыстыка выкліку</string>
     <string name="call_stats_unavailable">Чаканне RTP медыяпатоку&#8230;</string>
+    <string name="call_stats_peer">Суразмоўца</string>
+    <string name="call_stats_audio">Аўдыя</string>
+    <string name="call_stats_video">Відэа</string>
+    <string name="call_stats_discarded">Адкінутыя пакеты</string>
+    <string name="call_stats_jitter">Ваганні затрымкі</string>
+    <string name="call_stats_traffic">%1$s kbps • Пакеты %2$s • Страты %3$s</string>
 </resources>

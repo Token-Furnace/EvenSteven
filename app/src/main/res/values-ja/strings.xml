@@ -155,7 +155,7 @@
     <string name="new_account_title">新規SIPアカウント</string>
     <string name="edit_account_title">SIPアカウント編集</string>
     <string name="provider_label">プロバイダー</string>
-    <string name="account_name_hint">表示名（例：オフィス / Zadarma）</string>
+    <string name="account_name_hint">表示名（例：オフィス）</string>
     <string name="username_hint">SIP ID / 内線番号</string>
     <string name="password_hint">パスワード</string>
     <string name="server_hint">サーバー / IP</string>
@@ -307,4 +307,10 @@
     <string name="sip_log_clear">クリア</string>
     <string name="call_stats_title">通話統計</string>
     <string name="call_stats_unavailable">RTP メディアストリーム待機中&#8230;</string>
+    <string name="call_stats_peer">通話相手</string>
+    <string name="call_stats_audio">音声</string>
+    <string name="call_stats_video">映像</string>
+    <string name="call_stats_discarded">破棄パケット数</string>
+    <string name="call_stats_jitter">ジッター</string>
+    <string name="call_stats_traffic">%1$s kbps • パケット数 %2$s • 損失率 %3$s</string>
 </resources>

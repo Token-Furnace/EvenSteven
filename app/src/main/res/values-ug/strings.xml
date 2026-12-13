@@ -155,7 +155,7 @@
     <string name="new_account_title">يېڭى SIP ھېساباتى</string>
     <string name="edit_account_title">SIP ھېساباتىنى تەھرىرلەش</string>
     <string name="provider_label">تەمىنلىگۈچى</string>
-    <string name="account_name_hint">نامى (مەسىلەن: ئىشخانا / Zadarma)</string>
+    <string name="account_name_hint">نامى (مەسىلەن: ئىشخانا)</string>
     <string name="username_hint">SIP ID / ئىچكى نومۇر</string>
     <string name="password_hint">پارول</string>
     <string name="server_hint">مۇلازىمېتىر / IP</string>
@@ -307,4 +307,10 @@
     <string name="sip_log_clear">تازىلاش</string>
     <string name="call_stats_title">تېلېفون سىتاتىستىكىسى</string>
     <string name="call_stats_unavailable">RTP مېدىيا ئېقىمىنى كۈتۈۋاتىدۇ&#8230;</string>
+    <string name="call_stats_peer">قارشى تەرەپ</string>
+    <string name="call_stats_audio">ئۈن</string>
+    <string name="call_stats_video">سىن</string>
+    <string name="call_stats_discarded">تاشلىۋېتىلگەن بوغچىلار</string>
+    <string name="call_stats_jitter">كېچىكىش تەۋرىنىشى</string>
+    <string name="call_stats_traffic">%1$s kbps • سانلىق مەلۇمات بوغچىسى %2$s • يوقىلىش نىسبىتى %3$s</string>
 </resources>

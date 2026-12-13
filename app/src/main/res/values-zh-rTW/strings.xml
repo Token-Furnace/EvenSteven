@@ -155,7 +155,7 @@
     <string name="new_account_title">新增 SIP 帳號</string>
     <string name="edit_account_title">編輯 SIP 帳號</string>
     <string name="provider_label">供應商</string>
-    <string name="account_name_hint">標籤（例如：辦公室 / Zadarma）</string>
+    <string name="account_name_hint">標籤（例如：辦公室）</string>
     <string name="username_hint">SIP ID / 分機</string>
     <string name="password_hint">密碼</string>
     <string name="server_hint">伺服器 / IP</string>
@@ -307,4 +307,10 @@
     <string name="sip_log_clear">清除</string>
     <string name="call_stats_title">通話統計</string>
     <string name="call_stats_unavailable">正在等待 RTP 媒體串流&#8230;</string>
+    <string name="call_stats_peer">對方</string>
+    <string name="call_stats_audio">音訊</string>
+    <string name="call_stats_video">視訊</string>
+    <string name="call_stats_discarded">已捨棄的封包</string>
+    <string name="call_stats_jitter">抖動</string>
+    <string name="call_stats_traffic">%1$s kbps • 封包 %2$s • 封包遺失率 %3$s</string>
 </resources>

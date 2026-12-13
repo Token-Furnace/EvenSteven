@@ -155,7 +155,7 @@
     <string name="new_account_title">Uus SIP-konto</string>
     <string name="edit_account_title">Muuda SIP-kontot</string>
     <string name="provider_label">Teenusepakkuja</string>
-    <string name="account_name_hint">Nimi (nt Kontor / Zadarma)</string>
+    <string name="account_name_hint">Nimi (nt Kontor)</string>
     <string name="username_hint">SIP ID / Sisenumber</string>
     <string name="password_hint">Parool</string>
     <string name="server_hint">Server / IP</string>
@@ -307,4 +307,10 @@
     <string name="sip_log_clear">Tühjenda</string>
     <string name="call_stats_title">Kõne statistika</string>
     <string name="call_stats_unavailable">RTP meediavoo ootamine&#8230;</string>
+    <string name="call_stats_peer">Vestluspartner</string>
+    <string name="call_stats_audio">Heli</string>
+    <string name="call_stats_video">Video</string>
+    <string name="call_stats_discarded">Kõrvale jäetud paketid</string>
+    <string name="call_stats_jitter">Värin</string>
+    <string name="call_stats_traffic">%1$s kbps • Paketid %2$s • Kadu %3$s</string>
 </resources>

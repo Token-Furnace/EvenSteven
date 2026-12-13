@@ -214,9 +214,8 @@ fun DialpadSheet(
     // Fast T9 / digits suggestion using pre-indexed fields (zero allocations per contact).
     // Only numeric queries participate; SIP addresses/names are not T9 input.
     val quickMatches = remember(number, contacts) {
-        val numericOnly = number.all { it in '0'..'9' || it == '+' || it == '*' || it == '#' }
-        val digits = number.filter { it in '0'..'9' }
-        if (!numericOnly || digits.length < 2) emptyList()
+        val digits = DeviceContact.searchDigits(number, dialpadOnly = true)
+        if (digits.length < 2) emptyList()
         else buildList(2) {
             for (c in contacts) {
                 if (c.digitsOnly.contains(digits) || c.t9Name.contains(digits)) {

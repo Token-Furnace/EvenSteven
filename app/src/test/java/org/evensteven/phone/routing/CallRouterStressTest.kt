@@ -95,7 +95,7 @@ class CallRouterStressTest {
         val rng = Random(seed = 20261202)
         val sampleNumbers = listOf(
             "", "   ", "\u200E\u200F", "112", "911", "101", "١١٢", "۱۱۲", "１１２",
-            "+7 (999) 123-45-67", "89001112233", "*100#", "*101#", "*112#", "#31#+79001112233",
+            "+1 (202) 555-0105", "2025550106", "*100#", "*101#", "*112#", "#31#+12025550107",
             "alice@pbx.local", "sip:100@192.168.1.10", "sips:112@office.lan", "205", "---", "📞"
         )
 
@@ -195,7 +195,7 @@ class CallRouterStressTest {
                     repeat(1250) { i ->
                         when ((threadIdx + i) % 4) {
                             0 -> {
-                                val r = CallRouter.route("+79991234567", sim1.id, lines, RoutingPolicy(), emergencyDetector)
+                                val r = CallRouter.route("+12025550108", sim1.id, lines, RoutingPolicy(), emergencyDetector)
                                 assertTrue((r as RouteResult.Proceed).decision is RouteDecision.PlaceCellularCall)
                             }
                             1 -> {
@@ -225,22 +225,24 @@ class CallRouterStressTest {
 
     @Test
     fun t9IndexingStress_10000MultilingualContacts_fastAndCrashFree() {
+        // One sample per advertised locale, in locales_config.xml order.
         val sampleNames = listOf(
-            "Иван Петров", "Олександр Коваленко", "Аляксандр Лукаш", "山田太郎",
-            "José García", "Jürgen Müller", "Žygimantas Ąžuolas", "Jānis Bērziņš",
-            "Õnne Põder", "Matti Virtanen", "张伟", "陳冠宇", "דוד כהן",
-            "محمد رضایی", "ئەخمەتجان", "أحمد محمد"
+            "Alex Taylor", "أحمد محمد", "Аляксандр Лукаш", "Jürgen Müller", "José García",
+            "Õnne Põder", "محمد رضایی", "Matti Virtanen", "דוד כהן", "山田太郎",
+            "Žygimantas Ąžuolas", "Jānis Bērziņš", "Иван Петров", "ئەخمەتجان",
+            "Олександр Коваленко", "张伟", "陳冠宇", "林美玲", "王小明"
         )
         val startNs = System.nanoTime()
         val contacts = List(10_000) { idx ->
             val name = "${sampleNames[idx % sampleNames.size]} $idx"
-            val num = "+7900${1000000 + idx}"
+            val num = "555${1000000 + idx}"
             DeviceContact(id = "$idx", name = name, number = num)
         }
         val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
         assertEquals(10_000, contacts.size)
         assertTrue("Expected T9 indexing of 10k contacts < 2000ms, took ${elapsedMs}ms", elapsedMs < 2000L)
-        assertTrue(contacts[0].t9Name.isNotEmpty())
-        assertEquals("79001000000", contacts[0].digitsOnly)
+        assertEquals("2539829567", DeviceContact.toT9Key("Alex Taylor"))
+        assertEquals("4225", DeviceContact.toT9Key("Иван"))
+        assertEquals("5551000000", contacts[0].digitsOnly)
     }
 }

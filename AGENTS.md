@@ -8,3 +8,8 @@ behavior. Keep unverified builds out of production. Never include credentials,
 private call records, debug fixtures or signing material. Preserve upstream
 attribution and provide matching GPL source. Test one installed build of the
 dialer family at a time on each device.
+
+English is the default for development, examples and store copy. Respect the
+Android language preference. Keep every advertised locale at full resource and
+format parity. Store listings stay English-only until all supported locales
+have equivalent listings. Do not stage partial translations elsewhere.

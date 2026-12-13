@@ -60,7 +60,7 @@ Please remove account details, phone numbers and private logs before filing issu
 - **Google Pixel-Style In-Call Screen:** Unified Material You call UI for both cellular (`InCallService`) and SIP (`LinphoneEngine`), with proximity sensor blanking, DTMF keypad, audio route switcher, hold/swap/conference merge, **Custom Ringback tones**, and **Nothing Glyph** support.
 - **Unified Recents + Fast T9 + Contact Card:** Chronological merge of cellular and SIP call logs (`All / SIM / SIP` filters, batch multi-select delete), multilingual T9 search, and rich Contact Cards.
 - **OLED Pitch Black (`#000000`) + Material You:** True pitch-black surfaces with dynamic wallpaper accents.
-- **16 Built-In Global VoIP Presets:** Local PBX / LAN, Tailscale PBX, Linphone.org, VoIP.ms, Telnyx, Twilio, OnSIP, Callcentric, sipgate, FRITZ!Box, OVHcloud, Zadarma, SIPNET, Mango Office, Brastel 050, plus Custom SIP.
+- **16 built-in VoIP presets plus Custom SIP** Local PBX / LAN, Tailscale PBX, Q-PBX, Linphone.org, VoIP.ms, Telnyx, Twilio, OnSIP, Callcentric, sipgate, FRITZ!Box, OVHcloud, Zadarma, SIPNET, Mango Office, Brastel 050.
 
 ---
 
@@ -73,9 +73,11 @@ Please remove account details, phone numbers and private logs before filing issu
 
 ---
 
-## Supported Languages (19 Locales, Full RTL Support)
+## Languages
 
-English · Русский · Українська · Беларуская · 日本語 · Español · Deutsch · Lietuvių · Latviešu · Eesti · Suomi · 简体中文 (CN / SG) · 繁體中文 (TW / HK) · עברית (RTL) · فارسی (RTL) · ئۇيغۇرچە (RTL) · العربية (RTL)
+English is the default when Android finds no supported language in your preferences. Use Android’s app language settings where available to choose another language.
+
+The other 18 locales, listed by language tag, are العربية (ar), Беларуская (be), Deutsch (de), Español (es), Eesti (et), فارسی (fa), Suomi (fi), עברית (he), 日本語 (ja), Lietuvių (lt), Latviešu (lv), Русский (ru), ئۇيغۇرچە (ug), Українська (uk), 简体中文 (zh-CN), 繁體中文 (zh-HK), 简体中文 (zh-SG) and 繁體中文 (zh-TW).
 
 ---
 

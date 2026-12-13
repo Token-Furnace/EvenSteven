@@ -155,7 +155,7 @@
     <string name="new_account_title">Uusi SIP-tili</string>
     <string name="edit_account_title">Muokkaa SIP-tiliä</string>
     <string name="provider_label">Palveluntarjoaja</string>
-    <string name="account_name_hint">Nimi (esim. Toimisto / Zadarma)</string>
+    <string name="account_name_hint">Nimi (esim. Toimisto)</string>
     <string name="username_hint">SIP ID / Alanumero</string>
     <string name="password_hint">Salasana</string>
     <string name="server_hint">Palvelin / IP</string>
@@ -307,4 +307,10 @@
     <string name="sip_log_clear">Tyhjennä</string>
     <string name="call_stats_title">Puhelutilastot</string>
     <string name="call_stats_unavailable">Odotetaan RTP-mediavirtaa&#8230;</string>
+    <string name="call_stats_peer">Vastapää</string>
+    <string name="call_stats_audio">Ääni</string>
+    <string name="call_stats_video">Video</string>
+    <string name="call_stats_discarded">Hylätyt paketit</string>
+    <string name="call_stats_jitter">Viivevaihtelu</string>
+    <string name="call_stats_traffic">%1$s kbps • Paketit %2$s • Hävikki %3$s</string>
 </resources>

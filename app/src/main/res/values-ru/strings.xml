@@ -166,7 +166,7 @@
     <string name="new_account_title">Новый SIP-аккаунт</string>
     <string name="edit_account_title">Настройка SIP-аккаунта</string>
     <string name="provider_label">Провайдер</string>
-    <string name="account_name_hint">Название (напр. Офис / Zadarma)</string>
+    <string name="account_name_hint">Название (напр. Офис)</string>
     <string name="username_hint">SIP ID / Внутренний номер</string>
     <string name="password_hint">Пароль</string>
     <string name="server_hint">Сервер / IP</string>
@@ -320,4 +320,10 @@
     <string name="sip_log_clear">Очистить</string>
     <string name="call_stats_title">Статистика звонка</string>
     <string name="call_stats_unavailable">Ожидание RTP медиапотока&#8230;</string>
+    <string name="call_stats_peer">Собеседник</string>
+    <string name="call_stats_audio">Аудио</string>
+    <string name="call_stats_video">Видео</string>
+    <string name="call_stats_discarded">Отброшенные пакеты</string>
+    <string name="call_stats_jitter">Джиттер</string>
+    <string name="call_stats_traffic">%1$s kbps • Пакеты %2$s • Потери %3$s</string>
 </resources>

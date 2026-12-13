@@ -166,7 +166,7 @@
     <string name="new_account_title">New SIP Account</string>
     <string name="edit_account_title">Edit SIP Account</string>
     <string name="provider_label">Provider</string>
-    <string name="account_name_hint">Label (e.g. Office / Zadarma)</string>
+    <string name="account_name_hint">Label (e.g. Office)</string>
     <string name="username_hint">SIP ID / Extension</string>
     <string name="password_hint">Password</string>
     <string name="server_hint">Server / IP</string>
@@ -320,4 +320,10 @@
     <string name="sip_log_clear">Clear</string>
     <string name="call_stats_title">Call statistics</string>
     <string name="call_stats_unavailable">Waiting for RTP media stream&#8230;</string>
+    <string name="call_stats_peer">Peer</string>
+    <string name="call_stats_audio">Audio</string>
+    <string name="call_stats_video">Video</string>
+    <string name="call_stats_discarded">Discarded packets</string>
+    <string name="call_stats_jitter">Jitter</string>
+    <string name="call_stats_traffic">%1$s kbps • Packets %2$s • Loss %3$s</string>
 </resources>
