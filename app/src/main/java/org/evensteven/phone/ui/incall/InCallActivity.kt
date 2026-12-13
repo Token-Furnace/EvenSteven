@@ -108,6 +108,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.focusGroup
 import kotlinx.coroutines.delay
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
@@ -843,62 +852,16 @@ private fun PixelInCallScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                                onDecline()
-                            },
-                            shape = RoundedCornerShape(32.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFD93025),
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(64.dp)
-                        ) {
-                            Icon(Icons.Rounded.CallEnd, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.decline),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                    IncomingCallButtons(
+                        onDecline = {
+                            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                            onDecline()
+                        },
+                        onAnswer = {
+                            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                            onAnswer()
                         }
-
-                        Button(
-                            onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                                onAnswer()
-                            },
-                            shape = RoundedCornerShape(32.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF1E8E3E),
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(64.dp)
-                        ) {
-                            Icon(Icons.Rounded.Call, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.answer),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    )
                 }
             } else {
                 // Pixel-style rounded control deck
@@ -912,7 +875,9 @@ private fun PixelInCallScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusGroup(),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.Top
                         ) {
@@ -994,26 +959,12 @@ private fun PixelInCallScreen(
                         Spacer(Modifier.height(18.dp))
 
                         // Iconic Pixel Red Pill Hang-Up Button
-                        Button(
-                            onClick = {
+                        HangupButton(
+                            onHangup = {
                                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 onHangup()
-                            },
-                            shape = RoundedCornerShape(32.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFD93025),
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth(0.56f)
-                                .height(60.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.CallEnd,
-                                contentDescription = stringResource(R.string.hangup),
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
+                            }
+                        )
                     }
                 }
             }
@@ -1202,6 +1153,10 @@ private fun PixelInCallScreen(
                                     onSelectAudioRoute(route)
                                     showAudioDialog = false
                                 }
+                                .semantics(mergeDescendants = true) {
+                                    role = Role.Button
+                                    this.selected = selected
+                                }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1229,13 +1184,90 @@ private fun PixelInCallScreen(
     }
 }
 
+
+@Composable
+internal fun IncomingCallButtons(
+    onDecline: () -> Unit,
+    onAnswer: () -> Unit
+) {
+Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(16.dp)
+) {
+    Button(
+        onClick = onDecline,
+        shape = RoundedCornerShape(32.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color(0xFFD93025),
+            contentColor = Color.White
+        ),
+        modifier = Modifier
+            .weight(1f)
+            .height(64.dp)
+    ) {
+        Icon(Icons.Rounded.CallEnd, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(R.string.decline),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+
+    Button(
+        onClick = onAnswer,
+        shape = RoundedCornerShape(32.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color(0xFF1E8E3E),
+            contentColor = Color.White
+        ),
+        modifier = Modifier
+            .weight(1f)
+            .height(64.dp)
+    ) {
+        Icon(Icons.Rounded.Call, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(R.string.answer),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}}
+
+@Composable
+internal fun HangupButton(onHangup: () -> Unit) {
+    Button(
+        onClick = onHangup,
+        shape = RoundedCornerShape(32.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color(0xFFD93025),
+            contentColor = Color.White
+        ),
+        modifier = Modifier
+            .fillMaxWidth(0.56f)
+            .height(60.dp)
+    ) {
+        Icon(
+            Icons.Rounded.CallEnd,
+            contentDescription = stringResource(R.string.hangup),
+            modifier = Modifier.size(28.dp)
+        )
+    }}
+
 /**
  * Equal-width control tile. Tiles share the row via weight(1f) instead of a fixed width, so
  * 4 tiles never overflow on 360–393dp screens (fixed 78dp tiles needed 392dp and got pushed
  * out of alignment). Label has a fixed single-line height so icons stay on one baseline.
  */
 @Composable
-private fun RowScope.PixelControlTile(
+internal fun RowScope.PixelControlTile(
     icon: ImageVector,
     label: String,
     active: Boolean,
@@ -1257,6 +1289,11 @@ private fun RowScope.PixelControlTile(
                 .size(58.dp)
                 .clip(CircleShape)
                 .clickable(enabled = enabled, onClick = onClick)
+                .semantics {
+                    role = Role.Button
+                    toggleableState = if (active) ToggleableState.On else ToggleableState.Off
+                    if (!enabled) disabled()
+                }
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -1328,7 +1365,7 @@ private fun CallStatusTimerText(
 }
 
 @Composable
-private fun InCallDtmfKeypad(onDigit: (Char) -> Unit) {
+internal fun InCallDtmfKeypad(onDigit: (Char) -> Unit) {
     val rows = listOf(
         listOf('1', '2', '3'),
         listOf('4', '5', '6'),
@@ -1354,6 +1391,10 @@ private fun InCallDtmfKeypad(onDigit: (Char) -> Unit) {
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(24.dp))
                                 .clickable { onDigit(ch) }
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = ch.toString()
+                                }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(

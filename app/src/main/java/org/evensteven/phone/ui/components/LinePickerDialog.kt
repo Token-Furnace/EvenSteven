@@ -35,6 +35,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.focusGroup
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
@@ -46,6 +53,7 @@ fun LinePickerDialog(
     targetDisplay: String,
     lines: AvailableLinesSnapshot,
     filterKind: LineTransportKind? = null,
+    selectedLineId: CallLineId? = null,
     onSelectLine: (CallLineId) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -56,7 +64,9 @@ fun LinePickerDialog(
         title = { Text(stringResource(R.string.choose_line_title)) },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .focusGroup(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
@@ -96,6 +106,11 @@ fun LinePickerDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onSelectLine(sim.id) }
+                                .semantics(mergeDescendants = true) {
+                                    role = Role.Button
+                                    selected = sim.id == selectedLineId
+                                    contentDescription = sim.effectiveLabel
+                                }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -143,6 +158,7 @@ fun LinePickerDialog(
                         modifier = Modifier.padding(top = 6.dp)
                     )
                     enabledSips.forEach { sip ->
+                        val registrationLabel = stringResource(sip.registrationState.labelRes)
                         val statusColor = when (sip.registrationState) {
                             RegistrationState.REGISTERED -> Color(0xFF34A853)
                             RegistrationState.REGISTERING -> Color(0xFFFBBC04)
@@ -156,6 +172,11 @@ fun LinePickerDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onSelectLine(sip.id) }
+                                .semantics(mergeDescendants = true) {
+                                    role = Role.Button
+                                    selected = sip.id == selectedLineId
+                                    stateDescription = registrationLabel
+                                }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -177,7 +198,7 @@ fun LinePickerDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${sip.username}@${sip.domain} • ${stringResource(sip.registrationState.labelRes)}",
+                                        text = "${sip.username}@${sip.domain} • $registrationLabel",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,

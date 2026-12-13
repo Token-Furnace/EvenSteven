@@ -84,6 +84,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.focusGroup
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
@@ -652,6 +656,7 @@ fun DialpadSheet(
                             .size(44.dp)
                             .clip(CircleShape)
                             .clickable { keyboardMode = !keyboardMode }
+                            .semantics { role = Role.Button }
                     ) {
                         Icon(
                             imageVector = if (keyboardMode) Icons.Rounded.Dialpad else Icons.Rounded.Keyboard,
@@ -669,6 +674,7 @@ fun DialpadSheet(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
+                                .semantics { role = Role.Button }
                                 .combinedClickable(
                                     onClick = {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -717,7 +723,9 @@ fun DialpadSheet(
                 }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(rowSpacing),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusGroup()
                 ) {
                     DIAL_ROWS.forEach { row ->
                         Row(
@@ -749,6 +757,7 @@ fun DialpadSheet(
                                                     onClick = onKeyTap,
                                                     onLongClick = onKeyLongPress
                                                 )
+                                                .semantics { role = Role.Button }
                                         ) {
                                             Column(
                                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -789,6 +798,7 @@ fun DialpadSheet(
                                                         onClick = onKeyTap,
                                                         onLongClick = onKeyLongPress
                                                     )
+                                                    .semantics { role = Role.Button }
                                             ) {
                                                 Column(
                                                     modifier = Modifier.fillMaxSize(),
@@ -832,6 +842,7 @@ fun DialpadSheet(
                                                     onClick = onKeyTap,
                                                     onLongClick = onKeyLongPress
                                                 )
+                                                .semantics { role = Role.Button }
                                         ) {
                                             Column(
                                                 modifier = Modifier.fillMaxSize(),
@@ -870,6 +881,7 @@ fun DialpadSheet(
                                                     onClick = onKeyTap,
                                                     onLongClick = onKeyLongPress
                                                 )
+                                                .semantics { role = Role.Button }
                                         ) {
                                             Column(
                                                 modifier = Modifier.fillMaxSize(),
