@@ -15,6 +15,7 @@ import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.routing.RoutingPolicy
+import org.evensteven.shell.settings.ShellPreferences
 import java.util.UUID
 
 @Immutable
@@ -57,15 +58,15 @@ class SettingsRepository(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    private val shellPreferences = ShellPreferences(context)
+
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
     val current: AppSettings get() = _settings.value
 
     private fun load(): AppSettings = AppSettings(
-        themeMode = runCatching {
-            ThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name)
-        }.getOrDefault(ThemeMode.SYSTEM),
+        themeMode = shellPreferences.themeMode,
         dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, true),
         forceEmergencyViaSim = prefs.getBoolean(KEY_FORCE_EMERGENCY_SIM, true),
         listTapBehavior = runCatching {
@@ -111,7 +112,7 @@ class SettingsRepository(context: Context) {
     )
 
     fun setThemeMode(mode: ThemeMode) {
-        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+        shellPreferences.themeMode = mode
         _settings.value = _settings.value.copy(themeMode = mode)
     }
 
@@ -274,7 +275,6 @@ class SettingsRepository(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "evensteven_settings"
-        private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"
         private const val KEY_FORCE_EMERGENCY_SIM = "force_emergency_via_sim"
         private const val KEY_LIST_TAP_BEHAVIOR = "list_tap_behavior"

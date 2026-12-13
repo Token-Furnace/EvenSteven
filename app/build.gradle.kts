@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import com.android.build.api.variant.FilterConfiguration
 import java.io.FileInputStream
 import java.util.Properties
@@ -146,6 +148,7 @@ if (enableAbiSplits) {
 
 dependencies {
     implementation(project(":feature-api"))
+    implementation(project(":shell-ui"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -188,6 +191,17 @@ dependencies {
 // ---------------------------------------------------------------------------
 androidComponents.onVariants { variant ->
     val variantLabel = variant.name.replaceFirstChar { it.uppercase() }
+    // Project dependencies expose many variant artifacts. Request their JNI
+    // directories explicitly and keep all external archives in their original form.
+    val runtime = variant.runtimeConfiguration.incoming
+    val archives = runtime.artifactView {
+        componentFilter { it !is ProjectComponentIdentifier }
+    }.files
+    val projectJni = runtime.artifactView {
+        componentFilter { it is ProjectComponentIdentifier }
+        attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "android-jni")
+    }.files
+    val nativeInputs = archives + projectJni
     val verifyTask = tasks.register<Exec>("verify${variantLabel}16kNativeInputs") {
         description = "Fail before compilation if any resolved prebuilt native " +
             "library for a shipped 64-bit ABI is not 16 KiB aligned."
@@ -196,7 +210,7 @@ androidComponents.onVariants { variant ->
         val verifierScript = rootProject.file("scripts/verify-16k-apk.py")
         inputs.property("abis", shippedAbis)
         inputs.property("fdroidWithoutAmr", fdroidWithoutAmr)
-        inputs.files(variant.runtimeConfiguration)
+        inputs.files(nativeInputs)
         inputs.files(checkerScript, verifierScript)
         inputs.files(variant.sources.jniLibs!!.all)
         doFirst {
@@ -208,7 +222,7 @@ androidComponents.onVariants { variant ->
             if (!fdroidWithoutAmr && "arm64-v8a" in shipped64) {
                 command += listOf("--require-lib", "arm64-v8a/libmsamr.so")
             }
-            command += variant.runtimeConfiguration.files.map { it.absolutePath }
+            command += nativeInputs.files.map { it.absolutePath }
             command += jniLibDirs.map { it.absolutePath }
             commandLine(command)
         }

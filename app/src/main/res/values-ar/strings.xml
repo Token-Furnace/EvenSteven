@@ -131,11 +131,6 @@
     <string name="tap_behavior_ask">السؤال دائماً قبل الاتصال</string>
 
     <string name="appearance_section_title">المظهر والصوت</string>
-    <string name="theme_title">السمة</string>
-    <string name="theme_system">النظام</string>
-    <string name="theme_light">فاتح</string>
-    <string name="theme_dark">داكن</string>
-    <string name="theme_oled">أسود نقي OLED</string>
     <string name="dynamic_color_title">ألوان Material You الديناميكية</string>
     <string name="dynamic_color_subtitle">استخدام ألوان الخلفية (Android 12+)</string>
 

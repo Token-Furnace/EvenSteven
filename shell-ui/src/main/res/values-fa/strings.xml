@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_empty_title">هنوز هیچ قابلیتی نصب نشده است</string>
+    <string name="shell_empty_message">EvenSteven آماده است. قابلیت‌ها پس از نصب در اینجا ظاهر می‌شوند.</string>
+    <string name="theme_title">پوسته</string>
+    <string name="theme_system">سیستم</string>
+    <string name="theme_light">روشن</string>
+    <string name="theme_dark">تاریک</string>
+    <string name="theme_oled">سیاه مطلق OLED</string>
+</resources>

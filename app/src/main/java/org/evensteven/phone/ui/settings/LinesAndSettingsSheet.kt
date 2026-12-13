@@ -107,6 +107,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.StateFlow
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.shell.ui.R as ShellR
 import org.evensteven.phone.data.AppSettings
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
@@ -975,7 +976,7 @@ fun LinesAndSettingsSheet(
                 Spacer(Modifier.height(8.dp))
 
                 Text(
-                    text = stringResource(R.string.theme_title),
+                    text = stringResource(ShellR.string.theme_title),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -988,10 +989,10 @@ fun LinesAndSettingsSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val themes = listOf(
-                        ThemeMode.SYSTEM to R.string.theme_system,
-                        ThemeMode.LIGHT to R.string.theme_light,
-                        ThemeMode.DARK to R.string.theme_dark,
-                        ThemeMode.OLED_BLACK to R.string.theme_oled
+                        ThemeMode.SYSTEM to ShellR.string.theme_system,
+                        ThemeMode.LIGHT to ShellR.string.theme_light,
+                        ThemeMode.DARK to ShellR.string.theme_dark,
+                        ThemeMode.OLED_BLACK to ShellR.string.theme_oled
                     )
                     themes.forEach { (mode, labelRes) ->
                         FilterChip(

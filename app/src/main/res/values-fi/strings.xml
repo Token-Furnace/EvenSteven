@@ -131,11 +131,6 @@
     <string name="tap_behavior_ask">Kysy aina ennen soittoa</string>
 
     <string name="appearance_section_title">Ulkoasu ja ääni</string>
-    <string name="theme_title">Teema</string>
-    <string name="theme_system">Järjestelmä</string>
-    <string name="theme_light">Vaalea</string>
-    <string name="theme_dark">Tumma</string>
-    <string name="theme_oled">OLED Sysimusta</string>
     <string name="dynamic_color_title">Material You -dynaamiset värit</string>
     <string name="dynamic_color_subtitle">Taustakuvan korostusvärit (Android 12+)</string>
 

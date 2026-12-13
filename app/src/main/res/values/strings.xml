@@ -142,11 +142,6 @@
     <string name="tap_behavior_ask">Always ask which line to use</string>
 
     <string name="appearance_section_title">Appearance &amp; Audio</string>
-    <string name="theme_title">Theme</string>
-    <string name="theme_system">System</string>
-    <string name="theme_light">Light</string>
-    <string name="theme_dark">Dark</string>
-    <string name="theme_oled">OLED Pitch Black</string>
     <string name="dynamic_color_title">Material You dynamic colors</string>
     <string name="dynamic_color_subtitle">Use wallpaper accent palette (Android 12+)</string>
 

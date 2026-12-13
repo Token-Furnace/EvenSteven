@@ -131,11 +131,6 @@
     <string name="tap_behavior_ask">ھەر قېتىم لىنىيە سوراش</string>
 
     <string name="appearance_section_title">كۆرۈنۈش ۋە ئاۋاز</string>
-    <string name="theme_title">ئۇسلۇب</string>
-    <string name="theme_system">سىستېما</string>
-    <string name="theme_light">يورۇق</string>
-    <string name="theme_dark">قاراڭغۇ</string>
-    <string name="theme_oled">OLED ساپ قارا</string>
     <string name="dynamic_color_title">Material You ھەرىكەتچان رەڭ</string>
     <string name="dynamic_color_subtitle">تەگلىك رەسىم رەڭگىنى ئىشلىتىش (Android 12+)</string>
 

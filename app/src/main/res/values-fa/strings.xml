@@ -131,11 +131,6 @@
     <string name="tap_behavior_ask">همیشه قبل از تماس پرسیده شود</string>
 
     <string name="appearance_section_title">ظاهر و صدا</string>
-    <string name="theme_title">پوسته</string>
-    <string name="theme_system">سیستم</string>
-    <string name="theme_light">روشن</string>
-    <string name="theme_dark">تاریک</string>
-    <string name="theme_oled">سیاه مطلق OLED</string>
     <string name="dynamic_color_title">رنگ‌های پویا Material You</string>
     <string name="dynamic_color_subtitle">استفاده از رنگ‌های تصویر زمینه (Android 12+)</string>
 

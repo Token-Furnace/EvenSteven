@@ -131,11 +131,6 @@
     <string name="tap_behavior_ask">שאל תמיד באיזה קו להשתמש</string>
 
     <string name="appearance_section_title">מראה ושמע</string>
-    <string name="theme_title">ערכת נושא</string>
-    <string name="theme_system">מערכת</string>
-    <string name="theme_light">בהיר</string>
-    <string name="theme_dark">כהה</string>
-    <string name="theme_oled">OLED שחור מוחלט</string>
     <string name="dynamic_color_title">צבעים דינמיים Material You</string>
     <string name="dynamic_color_subtitle">שימוש בצבעי הטפט (Android 12+)</string>
 

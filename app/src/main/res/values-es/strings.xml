@@ -131,11 +131,6 @@
     <string name="tap_behavior_ask">Preguntar siempre qué línea usar</string>
 
     <string name="appearance_section_title">Apariencia y audio</string>
-    <string name="theme_title">Tema</string>
-    <string name="theme_system">Sistema</string>
-    <string name="theme_light">Claro</string>
-    <string name="theme_dark">Oscuro</string>
-    <string name="theme_oled">OLED Negro puro</string>
     <string name="dynamic_color_title">Colores dinámicos Material You</string>
     <string name="dynamic_color_subtitle">Paleta del fondo de pantalla (Android 12+)</string>
 

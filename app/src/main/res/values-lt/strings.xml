@@ -131,11 +131,6 @@
     <string name="tap_behavior_ask">Visada klausti, kurią liniją naudoti</string>
 
     <string name="appearance_section_title">Išvaizda ir garsas</string>
-    <string name="theme_title">Tema</string>
-    <string name="theme_system">Sistemos</string>
-    <string name="theme_light">Šviesi</string>
-    <string name="theme_dark">Tamsi</string>
-    <string name="theme_oled">OLED Juoda</string>
     <string name="dynamic_color_title">Material You dinaminės spalvos</string>
     <string name="dynamic_color_subtitle">Naudoti fono spalvų paletę (Android 12+)</string>
 

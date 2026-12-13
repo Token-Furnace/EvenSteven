@@ -131,11 +131,6 @@
     <string name="tap_behavior_ask">Vor dem Anruf immer fragen</string>
 
     <string name="appearance_section_title">Design &amp; Audio</string>
-    <string name="theme_title">Design</string>
-    <string name="theme_system">System</string>
-    <string name="theme_light">Hell</string>
-    <string name="theme_dark">Dunkel</string>
-    <string name="theme_oled">OLED Tiefschwarz</string>
     <string name="dynamic_color_title">Material You dynamische Farben</string>
     <string name="dynamic_color_subtitle">Akzentfarben aus dem Hintergrundbild (Android 12+)</string>
 

@@ -131,11 +131,6 @@
     <string name="tap_behavior_ask">Заўсёды пытаць лінію перад званком</string>
 
     <string name="appearance_section_title">Выгляд і гук</string>
-    <string name="theme_title">Тэма афармлення</string>
-    <string name="theme_system">Сістэмная</string>
-    <string name="theme_light">Светлая</string>
-    <string name="theme_dark">Цёмная</string>
-    <string name="theme_oled">OLED Чорная</string>
     <string name="dynamic_color_title">Дынамічныя колеры Material You</string>
     <string name="dynamic_color_subtitle">Акцэнты са шпалер сістэмы (Android 12+)</string>
 

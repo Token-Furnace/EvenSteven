@@ -142,11 +142,6 @@
     <string name="tap_behavior_ask">Всегда спрашивать, с какой линии звонить</string>
 
     <string name="appearance_section_title">Внешний вид и звук</string>
-    <string name="theme_title">Тема оформления</string>
-    <string name="theme_system">Системная</string>
-    <string name="theme_light">Светлая</string>
-    <string name="theme_dark">Тёмная</string>
-    <string name="theme_oled">OLED Чёрная</string>
     <string name="dynamic_color_title">Динамические цвета Material You</string>
     <string name="dynamic_color_subtitle">Акценты из обоев системы (Android 12+)</string>
 

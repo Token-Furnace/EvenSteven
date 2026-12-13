@@ -131,11 +131,6 @@
     <string name="tap_behavior_ask">Küsi alati, millist liini kasutada</string>
 
     <string name="appearance_section_title">Välimus ja heli</string>
-    <string name="theme_title">Teema</string>
-    <string name="theme_system">Süsteem</string>
-    <string name="theme_light">Hele</string>
-    <string name="theme_dark">Tume</string>
-    <string name="theme_oled">OLED Süsimust</string>
     <string name="dynamic_color_title">Material You dünaamilised värvid</string>
     <string name="dynamic_color_subtitle">Taustapildi aktsentvärvid (Android 12+)</string>
 

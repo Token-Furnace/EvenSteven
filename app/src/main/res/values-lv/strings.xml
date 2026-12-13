@@ -131,11 +131,6 @@
     <string name="tap_behavior_ask">Vienmēr jautāt, kuru līniju izmantot</string>
 
     <string name="appearance_section_title">Izskats un skaņa</string>
-    <string name="theme_title">Tēma</string>
-    <string name="theme_system">Sistēmas</string>
-    <string name="theme_light">Gaiša</string>
-    <string name="theme_dark">Tumša</string>
-    <string name="theme_oled">OLED Melna</string>
     <string name="dynamic_color_title">Material You dinamiskās krāsas</string>
     <string name="dynamic_color_subtitle">Izmantot fona attēla akcenta krāsas (Android 12+)</string>
 

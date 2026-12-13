@@ -83,13 +83,6 @@ enum class LineTransportKind {
     SIP
 }
 
-enum class ThemeMode {
-    SYSTEM,
-    LIGHT,
-    DARK,
-    OLED_BLACK
-}
-
 /**
  * Pure JVM-safe descriptor of a cellular SIM line (used by strict CallRouter and UI).
  */
