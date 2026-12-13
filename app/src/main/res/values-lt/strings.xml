@@ -174,7 +174,7 @@
 
     <string name="faq_title">DUK ir privatumas</string>
     <string name="faq_q1">Ar EvenSteven renka telemetriją arba reikalauja GMS?</string>
-    <string name="faq_a1">Ne. Programėlė 100% be telemetrijos, sekiklių ir Google Mobile Services (GMS).</string>
+    <string name="faq_a1" formatted="false">Ne. Programėlė 100% be telemetrijos, sekiklių ir Google Mobile Services (GMS).</string>
     <string name="faq_q2">Kaip griežtas maršrutizavimas apsaugo nuo klaidingos linijos?</string>
     <string name="faq_a2">Fail-closed CallRouter niekada tyliai neperjungia iš SIP į SIM ar tarp SIM kortelių.</string>
     <string name="faq_q3">Kaip saugomi SIP slaptažodžiai?</string>

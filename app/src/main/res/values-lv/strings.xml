@@ -174,7 +174,7 @@
 
     <string name="faq_title">BUJ un privātums</string>
     <string name="faq_q1">Vai EvenSteven vāc telemetriju vai prasa GMS?</string>
-    <string name="faq_a1">Nē. EvenSteven ir 100% bez telemetrijas, analītikas un Google Mobile Services (GMS).</string>
+    <string name="faq_a1" formatted="false">Nē. EvenSteven ir 100% bez telemetrijas, analītikas un Google Mobile Services (GMS).</string>
     <string name="faq_q2">Kā stingrā maršrutēšana novērš nepareizas līnijas zvanus?</string>
     <string name="faq_a2">Fail-closed CallRouter nekad klusībā nepārslēdzas no SIP uz SIM vai starp SIM kartēm.</string>
     <string name="faq_q3">Kā tiek glabātas SIP paroles?</string>
