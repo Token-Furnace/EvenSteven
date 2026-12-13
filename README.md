@@ -121,11 +121,11 @@ tailscale-bridge/
 
 ## Building from Source
 
-Requirements: **JDK 17**, **Android SDK (API 36)**, **Android NDK r27+**, **Gradle 8.11.1**, **Go 1.27.4 & pinned `gomobile` and `gobind`** (only if rebuilding `tailscale-bridge.aar`).
+Requirements: **JDK 17**, **Android SDK (API 36)**, **Android NDK r27+**, **Gradle 8.11.1**, **Go 1.27.4 & pinned `gomobile` and `gobind`** (required on a clean checkout).
 
 ```bash
-# Run Go bridge unit tests
-(cd tailscale-bridge && go test -v ./...)
+# Build the required AAR before Gradle (also runs Go tests)
+bash scripts/build-tailscale-bridge.sh
 
 # Run Android unit, fuzz, concurrency & 19-locale verification tests
 gradle testDebugUnitTest
@@ -145,3 +145,19 @@ gradle assembleRelease
 - SIP/RTP/Video powered by **Linphone SDK (`liblinphone`, GPLv3)** + Belledonne **`msamr`** (`opencore-amr` & `vo-amrwbenc`, Apache 2.0 / GPLv2+).
 - Embedded userspace mesh powered by **Tailscale `tsnet`** (BSD-3-Clause, `logtail` stripped).
 - Combines design and telephony ideas from open-source **Fossify Phone** and **LibreDial**.
+
+## Automated release checks
+
+Android CI runs on pull requests to main or master, pushes to those branches,
+version tags, manual dispatch and a weekly schedule. A tag must equal the
+Android version name prefixed with `v`. Download the unsigned distribution
+artifact from a successful run and run `sha256sum -c SHA256SUMS` inside it.
+It contains the standard APK and AAB, a no-AMR smoke APK and the checkout commit.
+Signing and publication are separate release decisions.
+
+To reproduce the draft metadata lint, install fdroidserver 2.4.6 in a virtual
+environment and run `bash scripts/lint-fdroid.sh`. The category names are a
+snapshot from [fdroiddata](https://gitlab.com/fdroid/fdroiddata/-/blob/master/config/categories.yml).
+The no-AMR smoke build uses the normal SDK dependency and exercises the Gradle
+property and packaged libraries. The disabled recipe still needs its full
+source build in F-Droid's build environment before submission.
