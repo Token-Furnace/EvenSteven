@@ -1,0 +1,223 @@
+package org.evensteven.phone.service
+
+import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.UnifiedCallInfo
+
+/** Pure SIP call-state transitions extracted from the coordinator's VoIP listener. */
+object SipCallTransitions {
+
+    data class RingingResult(val info: UnifiedCallInfo?, val stopRingback: Boolean)
+
+    /**
+     * Null/mismatched call returns the current info without stopping ringback
+     * (the original returns early before stopping it); a match may move DIALING to RINGING.
+     */
+    fun ringing(current: UnifiedCallInfo?, callKey: String?, earlyMedia: Boolean): RingingResult {
+        if (current == null || current.callId != callKey) return RingingResult(current, false)
+        val info = if (current.phase == CallPhase.DIALING) current.copy(phase = CallPhase.RINGING) else current
+        return RingingResult(info, earlyMedia)
+    }
+
+    data class EndedLog(val direction: CallDirection, val durationSec: Long, val isMissed: Boolean)
+
+    fun classifyEnded(info: UnifiedCallInfo, nowMs: Long): EndedLog {
+        val durationSec = if (info.connectedAtMs > 0L) {
+            ((nowMs - info.connectedAtMs) / 1000L).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        val direction = when {
+            info.isIncoming && info.connectedAtMs == 0L -> CallDirection.MISSED
+            info.isIncoming -> CallDirection.INCOMING
+            else -> CallDirection.OUTGOING
+        }
+        return EndedLog(direction, durationSec, direction == CallDirection.MISSED)
+    }
+
+    fun connected(
+        current: UnifiedCallInfo?,
+        callKey: String?,
+        codecName: String,
+        nowMs: Long,
+        audioRoute: AudioRoute,
+        availableRoutes: Set<AudioRoute>
+    ): UnifiedCallInfo? {
+        if (current == null || current.callId != callKey) return null
+        return current.copy(
+            phase = CallPhase.ACTIVE,
+            connectedAtMs = nowMs,
+            detailBadge = codecName,
+            audioRoute = audioRoute,
+            availableRoutes = availableRoutes
+        )
+    }
+
+    fun remoteHold(current: UnifiedCallInfo?, callKey: String?, onHold: Boolean): UnifiedCallInfo? {
+        if (current == null) return null
+        if (current.callId != callKey) return current
+        return current.copy(
+            isOnHold = onHold,
+            phase = if (onHold) CallPhase.ON_HOLD else CallPhase.ACTIVE
+        )
+    }
+
+    fun encryption(
+        current: UnifiedCallInfo?,
+        callKey: String?,
+        enc: SipMediaEncryption,
+        verified: Boolean,
+        sas: String
+    ): UnifiedCallInfo? {
+        if (current == null) return null
+        if (current.callId != callKey) return current
+        return current.copy(
+            mediaEncryption = enc,
+            encryptionVerified = verified,
+            zrtpSasToken = sas
+        )
+    }
+
+    fun answer(current: UnifiedCallInfo?, callId: String?, canVideo: Boolean): UnifiedCallInfo? {
+        if (current == null || current.callId != callId || current.phase != CallPhase.INCOMING) return null
+        return current.copy(
+            phase = CallPhase.CONNECTING,
+            isVideoCall = canVideo,
+            localVideoEnabled = canVideo,
+            incomingVideoOffer = false
+        )
+    }
+
+    fun toggleMute(current: UnifiedCallInfo?): UnifiedCallInfo? {
+        val info = current ?: return null
+        return info.copy(isMuted = !info.isMuted)
+    }
+
+    fun hold(current: UnifiedCallInfo?, callId: String?, hold: Boolean): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        return current.copy(
+            isOnHold = hold,
+            phase = if (hold) CallPhase.ON_HOLD else CallPhase.ACTIVE
+        )
+    }
+
+    fun audioDevicesUpdated(
+        current: UnifiedCallInfo?,
+        audioRoute: AudioRoute,
+        availableRoutes: Set<AudioRoute>
+    ): UnifiedCallInfo? = current?.copy(audioRoute = audioRoute, availableRoutes = availableRoutes)
+
+    fun audioRouteUpdated(
+        current: UnifiedCallInfo?,
+        currentRoute: AudioRoute,
+        availableRoutes: Set<AudioRoute>
+    ): UnifiedCallInfo? = current?.copy(audioRoute = currentRoute, availableRoutes = availableRoutes)
+
+    data class VideoStateResult(
+        val info: UnifiedCallInfo?,
+        val wasVideo: Boolean,
+        val nowVideo: Boolean,
+        val shouldUpgradeToSpeaker: Boolean,
+        val shouldNotify: Boolean
+    )
+
+    fun videoState(
+        current: UnifiedCallInfo?,
+        callKey: String?,
+        local: Boolean,
+        remote: Boolean,
+        incomingOffer: Boolean,
+        canSwitch: Boolean
+    ): VideoStateResult {
+        if (current == null || current.callId != callKey) {
+            return VideoStateResult(current, false, false, false, false)
+        }
+        val wasVideo = current.isVideoCall
+        val nowVideo = local || remote
+        val updated = current.copy(
+            isVideoCall = nowVideo,
+            localVideoEnabled = local,
+            remoteVideoEnabled = remote,
+            incomingVideoOffer = incomingOffer,
+            canSwitchCamera = canSwitch
+        )
+        return VideoStateResult(
+            info = updated,
+            wasVideo = wasVideo,
+            nowVideo = nowVideo,
+            shouldUpgradeToSpeaker = nowVideo && !wasVideo && current.audioRoute == AudioRoute.EARPIECE,
+            shouldNotify = nowVideo != wasVideo
+        )
+    }
+
+    data class ToggleVideoResult(
+        val info: UnifiedCallInfo,
+        val nextEnabled: Boolean,
+        val shouldUpgradeToSpeaker: Boolean
+    )
+
+    fun toggleVideo(current: UnifiedCallInfo?, hasCameraPermission: Boolean): ToggleVideoResult? {
+        val info = current ?: return null
+        val nextEnabled = !info.localVideoEnabled
+        if (nextEnabled && !hasCameraPermission) return null
+        val updated = info.copy(
+            localVideoEnabled = nextEnabled,
+            isVideoCall = nextEnabled || info.remoteVideoEnabled,
+            incomingVideoOffer = false
+        )
+        return ToggleVideoResult(
+            info = updated,
+            nextEnabled = nextEnabled,
+            shouldUpgradeToSpeaker = nextEnabled && info.audioRoute == AudioRoute.EARPIECE
+        )
+    }
+
+    data class VideoUpgradeResult(
+        val info: UnifiedCallInfo,
+        val canAccept: Boolean,
+        val shouldUpgradeToSpeaker: Boolean
+    )
+
+    fun respondToVideoUpgrade(
+        current: UnifiedCallInfo?,
+        accept: Boolean,
+        hasCameraPermission: Boolean
+    ): VideoUpgradeResult? {
+        val info = current ?: return null
+        val canAccept = accept && hasCameraPermission
+        val updated = info.copy(
+            incomingVideoOffer = false,
+            localVideoEnabled = canAccept,
+            isVideoCall = canAccept
+        )
+        return VideoUpgradeResult(
+            info = updated,
+            canAccept = canAccept,
+            shouldUpgradeToSpeaker = canAccept && info.audioRoute == AudioRoute.EARPIECE
+        )
+    }
+
+    fun shouldShowIncomingUi(
+        current: UnifiedCallInfo?,
+        callId: String?,
+        alreadyShownForCallId: String?
+    ): Boolean {
+        if (callId.isNullOrBlank()) return false
+        if (alreadyShownForCallId == callId) return false
+        if (current == null) return false
+        if (current.callId != callId) return false
+        return current.phase == CallPhase.INCOMING
+    }
+
+    fun shouldResetIncomingUiShown(shownForCallId: String?, endingCallKey: String?): Boolean =
+        shownForCallId != null && shownForCallId == endingCallKey
+}
+
+// Top-level aliases for the nested result types (same underlying types).
+typealias RingingResult = SipCallTransitions.RingingResult
+typealias EndedLog = SipCallTransitions.EndedLog
+typealias VideoStateResult = SipCallTransitions.VideoStateResult
+typealias ToggleVideoResult = SipCallTransitions.ToggleVideoResult
+typealias VideoUpgradeResult = SipCallTransitions.VideoUpgradeResult
