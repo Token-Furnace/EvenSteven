@@ -26,7 +26,7 @@ Solid lines show the current implementation. Dashed lines show planned integrati
 | Milestone | What counts as done |
 |---|---|
 | [Shared SIP API](app/src/main/java/org/evensteven/phone/sip/SipEngine.kt) | The [call coordinator](app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt) uses one contract for accounts, calls, media, messaging and events. The current implementation is [LinphoneEngine](app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt). |
-| Second engine | Build a baresip variant with the same controls. Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
+| Second engine | The [baresip adapter](app/src/main/java/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt) implements the same API in JVM tests. The native binding is still missing, so the app still uses Linphone for every SIP call. Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
 | Shared routing | Prove authenticated SOCKS5 carries SIP over TLS and the selected TURN relay carries two-way SRTP **on the same call**. Reject direct fallback when that route is required. |
 | Side-by-side results | Run each build in turn on the same devices. Publish results tied to exact builds for incoming and outgoing calls, idle ringing, Bluetooth, keypad tones, caller identity, recording, three-way audio and cleanup. |
 

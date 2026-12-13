@@ -1,0 +1,567 @@
+package org.evensteven.phone.sip.baresip
+
+import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.AudioCodecInfo
+import org.evensteven.phone.model.AudioCodecPreference
+import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.SipCallStatsSnapshot
+import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.sip.SipEngine
+import org.evensteven.phone.sip.VoipEngineListener
+
+/**
+ * baresip-backed [SipEngine] for EvenSteven.
+ *
+ * This is an engine candidate only: nothing here selects it, registers it or
+ * falls back to/from another engine. The actual baresip binding is injected as
+ * [BaresipNativePort], so the adapter is fully unit-testable on the JVM.
+ *
+ * Main-thread confined, like the upstream LinphoneEngine contract: callbacks
+ * from the native port must be delivered on the same thread as the engine
+ * calls. A native implementation must post them there.
+ *
+ * Fail-closed rules:
+ * - an account that requests encryption the native build cannot provide is
+ *   rejected (never registered without it);
+ * - mandatory encryption additionally requires TLS signalling and a non-NONE
+ *   media encryption;
+ * - an audio route that is not available is not applied;
+ * - unencrypted media on a mandatory-encryption call terminates the call.
+ */
+class BaresipSipEngine(
+    private val port: BaresipNativePort,
+    private val listener: VoipEngineListener,
+) : SipEngine {
+
+    private data class AccountEntry(val account: SipAccount)
+
+    private data class CallEntry(
+        val key: String,
+        val accountId: String,
+        val incoming: Boolean,
+        var held: Boolean = false,
+    )
+
+    private val accounts = LinkedHashMap<String, AccountEntry>()
+    private val calls = LinkedHashMap<String, CallEntry>()
+    private var closed = false
+    private var initialized = false
+    private var initFailure: String? = null
+    private var muted = false
+
+    init {
+        port.setEventListener(::onNativeEvent)
+    }
+
+    // ------------------------------------------------------------ accounts
+
+    override fun syncAccounts(list: List<SipAccount>) {
+        if (closed) return
+        val desired = list.filter { it.enabled }.associateBy { it.id }
+
+        accounts.keys.toList().forEach { id ->
+            if (id !in desired) {
+                port.removeAccount(id)
+                accounts.remove(id)
+                listener.onRegistrationChanged(
+                    AccountStatus(id, RegistrationState.UNREGISTERED, "removed"),
+                )
+            }
+        }
+
+        val failure = ensureInitialized()
+        if (failure != null) {
+            desired.keys.forEach {
+                listener.onRegistrationChanged(AccountStatus(it, RegistrationState.ERROR, failure))
+            }
+            return
+        }
+
+        for ((id, account) in desired) {
+            val existing = accounts[id]
+            if (existing != null && existing.account == account) continue
+            val rejection = validateAccount(account)
+            if (rejection != null) {
+                if (existing != null) {
+                    port.removeAccount(id)
+                    accounts.remove(id)
+                }
+                listener.onRegistrationChanged(
+                    AccountStatus(id, RegistrationState.ERROR, rejection),
+                )
+                listener.onSipLog("evensteven: account $id rejected: $rejection")
+                continue
+            }
+            if (!account.mediaEncryptionMandatory &&
+                (account.transport != SipTransport.TLS ||
+                    account.mediaEncryption == SipMediaEncryption.NONE)
+            ) {
+                listener.onSipLog(
+                    "evensteven: WARNING account $id explicitly configured without encryption",
+                )
+            }
+            val native = account.toNative()
+            when (val result = if (existing == null) port.addAccount(native) else port.updateAccount(native)) {
+                is BaresipNativePort.Result.Ok -> {
+                    accounts[id] = AccountEntry(account)
+                    port.register(id, false)
+                    listener.onRegistrationChanged(
+                        AccountStatus(id, RegistrationState.REGISTERING),
+                    )
+                }
+                is BaresipNativePort.Result.Unsupported ->
+                    listener.onRegistrationChanged(
+                        AccountStatus(id, RegistrationState.ERROR, "unsupported ${result.feature}"),
+                    )
+                is BaresipNativePort.Result.Error ->
+                    listener.onRegistrationChanged(
+                        AccountStatus(id, RegistrationState.ERROR, "${result.code}: ${result.message}"),
+                    )
+            }
+        }
+    }
+
+    /**
+     * Returns a rejection reason, or null when the account may be used.
+     * A requested encryption capability that is missing is always a failure -
+     * never a silent downgrade to plaintext.
+     */
+    private fun validateAccount(account: SipAccount): String? {
+        val caps = port.capabilities()
+        if (account.mediaEncryptionMandatory) {
+            if (account.mediaEncryption == SipMediaEncryption.NONE) {
+                return "mandatory encryption requested but media encryption is NONE"
+            }
+            if (account.transport != SipTransport.TLS) {
+                return "mandatory encryption requires TLS signalling, got ${account.transport}"
+            }
+        }
+        if (!supportsMediaEncryption(caps, account.mediaEncryption)) {
+            return "baresip does not support ${account.mediaEncryption}; refusing unencrypted fallback"
+        }
+        if (account.transport == SipTransport.TLS && !caps.tls) {
+            return "baresip has no TLS; refusing plaintext signalling fallback"
+        }
+        return null
+    }
+
+    private fun supportsMediaEncryption(
+        caps: BaresipNativePort.Capabilities,
+        encryption: SipMediaEncryption,
+    ): Boolean = when (encryption) {
+        SipMediaEncryption.NONE -> true
+        SipMediaEncryption.SRTP -> caps.srtp
+        SipMediaEncryption.DTLS -> caps.dtls
+        SipMediaEncryption.ZRTP -> caps.zrtp
+    }
+
+    override fun refreshRegistrations() {
+        accounts.keys.forEach { port.register(it, false) }
+    }
+
+    override fun onAppForeground() = reregisterAll()
+
+    override fun onNetworkAvailable() = reregisterAll()
+
+    override fun onPushWake() = reregisterAll()
+
+    private fun reregisterAll() {
+        accounts.keys.forEach { port.register(it, true) }
+    }
+
+    override fun removeAll() {
+        calls.keys.toList().forEach {
+            port.hangup(it)
+            calls.remove(it)
+        }
+        accounts.keys.toList().forEach {
+            port.removeAccount(it)
+            accounts.remove(it)
+        }
+        muted = false
+    }
+
+    /** Full teardown of the injected native port (not part of the upstream interface). */
+    fun close() {
+        if (closed) return
+        closed = true
+        port.setEventListener { }
+        removeAll()
+        if (initialized) {
+            port.shutdown()
+            initialized = false
+        }
+    }
+
+    // -------------------------------------------------------------- codecs
+
+    override fun getAudioCodecs(): List<AudioCodecInfo> =
+        port.audioCodecs().map {
+            AudioCodecInfo(it.key, it.mimeType, it.clockRate, it.channels, it.enabled, it.description)
+        }
+
+    override fun applyAudioCodecPreferences(preferences: List<AudioCodecPreference>) {
+        port.applyCodecPreferences(preferences)
+    }
+
+    // ----------------------------------------------------------- messaging
+
+    override fun sendSipMessage(accountId: String, target: String, body: String): String? {
+        if (accountId !in accounts) {
+            listener.onSipLog("evensteven: sendSipMessage unknown account $accountId")
+            return null
+        }
+        if (!port.capabilities().messaging) {
+            listener.onSipLog("evensteven: SIP messaging unsupported by this baresip build")
+            return null
+        }
+        if (target.isBlank() || body.isBlank()) {
+            listener.onSipLog("evensteven: sendSipMessage needs a target and a body")
+            return null
+        }
+        return when (val result = port.sendMessage(accountId, target, body)) {
+            is BaresipNativePort.Result.Ok -> result.value
+            is BaresipNativePort.Result.Unsupported -> {
+                listener.onSipLog("evensteven: SIP messaging unsupported: ${result.feature}")
+                null
+            }
+            is BaresipNativePort.Result.Error -> {
+                listener.onSipLog("evensteven: SIP message failed: ${result.code} ${result.message}")
+                null
+            }
+        }
+    }
+
+    // --------------------------------------------------------------- calls
+
+    override fun makeCall(accountId: String, target: String, withVideo: Boolean): String? {
+        if (accountId !in accounts) {
+            listener.onSipLog("evensteven: makeCall unknown account $accountId")
+            return null
+        }
+        if (target.isBlank()) {
+            listener.onSipLog("evensteven: makeCall needs a target")
+            return null
+        }
+        if (withVideo && !port.capabilities().video) {
+            listener.onSipLog("evensteven: video call unsupported by this baresip build")
+            return null
+        }
+        return when (val result = port.makeCall(accountId, target, withVideo)) {
+            is BaresipNativePort.Result.Ok -> result.value?.also {
+                calls[it] = CallEntry(it, accountId, incoming = false)
+            }
+            is BaresipNativePort.Result.Unsupported -> {
+                listener.onSipLog("evensteven: call unsupported: ${result.feature}")
+                null
+            }
+            is BaresipNativePort.Result.Error -> {
+                listener.onSipLog("evensteven: call failed: ${result.code} ${result.message}")
+                null
+            }
+        }
+    }
+
+    override fun answer(key: String, withVideo: Boolean) {
+        if (!knownCall(key)) return
+        if (withVideo && !port.capabilities().video) {
+            listener.onSipLog("evensteven: video answer unsupported by this baresip build")
+            return
+        }
+        when (val result = port.answer(key, withVideo)) {
+            is BaresipNativePort.Result.Ok -> Unit
+            is BaresipNativePort.Result.Unsupported ->
+                listener.onSipLog("evensteven: answer unsupported: ${result.feature}")
+            is BaresipNativePort.Result.Error ->
+                listener.onSipLog("evensteven: answer failed: ${result.code} ${result.message}")
+        }
+    }
+
+    override fun setVideoWindows(remoteView: Any?, previewView: Any?) {
+        if (!port.capabilities().video) {
+            listener.onSipLog("evensteven: video windows unsupported by this baresip build")
+            return
+        }
+        reportPortResult(port.setVideoWindows(remoteView, previewView), "setVideoWindows")
+    }
+
+    override fun setVideoEnabled(key: String, enabled: Boolean) {
+        if (!knownCall(key)) return
+        if (!port.capabilities().video) {
+            listener.onSipLog("evensteven: video enable unsupported by this baresip build")
+            return
+        }
+        reportPortResult(port.setVideoEnabled(key, enabled), "setVideoEnabled")
+    }
+
+    override fun respondToRemoteVideoUpgrade(key: String, accept: Boolean) {
+        if (!knownCall(key)) return
+        if (!port.capabilities().video) {
+            listener.onSipLog("evensteven: video upgrade unsupported by this baresip build")
+            return
+        }
+        reportPortResult(port.respondToVideoUpgrade(key, accept), "respondToRemoteVideoUpgrade")
+    }
+
+    override fun switchCamera(): Boolean {
+        if (!port.capabilities().video) {
+            listener.onSipLog("evensteven: camera switch unsupported by this baresip build")
+            return false
+        }
+        return when (val result = port.switchCamera()) {
+            is BaresipNativePort.Result.Ok -> true
+            is BaresipNativePort.Result.Unsupported -> {
+                listener.onSipLog("evensteven: camera switch unsupported: ${result.feature}")
+                false
+            }
+            is BaresipNativePort.Result.Error -> {
+                listener.onSipLog("evensteven: camera switch failed: ${result.code} ${result.message}")
+                false
+            }
+        }
+    }
+
+    override fun canSwitchCamera(): Boolean =
+        port.capabilities().video && port.canSwitchCamera()
+
+    override fun verifyZrtpSas(key: String, verified: Boolean) {
+        if (!knownCall(key)) return
+        if (!port.capabilities().zrtpSas) {
+            listener.onSipLog("evensteven: ZRTP SAS verification unsupported by this baresip build")
+            return
+        }
+        reportPortResult(port.verifyZrtpSas(key, verified), "verifyZrtpSas")
+    }
+
+    override fun decline(key: String, busy: Boolean) {
+        if (!knownCall(key)) return
+        if (port.decline(key, busy) is BaresipNativePort.Result.Ok) calls.remove(key)
+    }
+
+    override fun hangup(key: String): Boolean {
+        if (!knownCall(key)) return false
+        return if (port.hangup(key) is BaresipNativePort.Result.Ok) {
+            calls.remove(key)
+            true
+        } else {
+            false
+        }
+    }
+
+    override fun hasCall(key: String): Boolean = calls.containsKey(key)
+
+    override fun getCallStats(key: String): SipCallStatsSnapshot? {
+        if (key !in calls) return null
+        if (!port.capabilities().callStats) {
+            listener.onSipLog("evensteven: call stats unsupported by this baresip build")
+            return null
+        }
+        return port.callStats(key)?.toSnapshot()
+    }
+
+    override fun setMute(muted: Boolean) {
+        if (port.setMute(muted) is BaresipNativePort.Result.Ok) this.muted = muted
+    }
+
+    override fun setHold(key: String, hold: Boolean) {
+        if (!knownCall(key)) return
+        if (port.hold(key, hold) is BaresipNativePort.Result.Ok) {
+            calls[key]?.held = hold
+        }
+    }
+
+    override fun sendDtmf(key: String, digit: Char) {
+        if (!knownCall(key)) return
+        val normalized = digit.uppercaseChar()
+        if (!(normalized.isDigit() || normalized in "*#ABCD")) {
+            listener.onSipLog("evensteven: invalid DTMF digit")
+            return
+        }
+        reportPortResult(port.sendDtmf(key, normalized), "sendDtmf")
+    }
+
+    /** Fail closed: an unavailable route is never substituted or silently ignored. */
+    override fun setAudioRoute(key: String?, route: AudioRoute) {
+        if (route !in availableRoutes()) {
+            listener.onSipLog("evensteven: audio route $route is not available; keeping current route")
+            return
+        }
+        reportPortResult(port.setAudioRoute(route), "setAudioRoute")
+    }
+
+    override fun availableRoutes(): Set<AudioRoute> = port.availableRoutes()
+
+    override fun currentRoute(key: String?): AudioRoute? = port.currentRoute(key)
+
+    // ------------------------------------------------------ native mapping
+
+    private fun onNativeEvent(event: BaresipNativePort.Event) {
+        if (closed) return
+        when (event) {
+            is BaresipNativePort.Event.Registration ->
+                listener.onRegistrationChanged(
+                    AccountStatus(event.accountId, event.state, event.detail),
+                )
+            is BaresipNativePort.Event.IncomingCall -> {
+                if (event.callId in calls) return
+                if (event.accountId !in accounts) {
+                    port.hangup(event.callId)
+                    return
+                }
+                calls[event.callId] = CallEntry(event.callId, event.accountId, incoming = true)
+                listener.onIncomingCall(
+                    event.callId, event.accountId, event.number, event.name, event.hasVideoOffer,
+                )
+            }
+            is BaresipNativePort.Event.CallRinging -> {
+                if (event.callId in calls) {
+                    listener.onCallRinging(event.callId, event.earlyMedia)
+                } else {
+                    listener.onSipLog("evensteven: late ringing for ended call ${event.callId} suppressed")
+                }
+            }
+            is BaresipNativePort.Event.CallConnected -> {
+                if (event.callId in calls) {
+                    listener.onCallConnected(event.callId, event.codecName)
+                } else {
+                    listener.onSipLog("evensteven: late connect for ended call ${event.callId} suppressed")
+                }
+            }
+            is BaresipNativePort.Event.CallEnded -> {
+                // Terminate exactly once: a duplicate/late end for an already
+                // terminated (or never-known) call is suppressed.
+                if (calls.remove(event.callId) != null) {
+                    listener.onCallEnded(event.callId, event.reason)
+                } else {
+                    listener.onSipLog("evensteven: duplicate/late end for call ${event.callId} suppressed")
+                }
+            }
+            is BaresipNativePort.Event.RemoteHold -> {
+                val entry = calls[event.callId]
+                if (entry != null) {
+                    entry.held = event.onHold
+                    listener.onRemoteHoldChanged(event.callId, event.onHold)
+                } else {
+                    listener.onSipLog("evensteven: late remote-hold for ended call ${event.callId} suppressed")
+                }
+            }
+            is BaresipNativePort.Event.Encryption -> handleEncryption(event)
+            is BaresipNativePort.Event.VideoState -> {
+                // Suppressed silently for unknown/ended calls: video-state
+                // chatter must not resurrect UI, and must not pollute the
+                // SIP log stream other tests/consumers observe verbatim.
+                if (event.callId in calls) {
+                    listener.onCallVideoStateChanged(
+                        event.callId, event.localVideoEnabled, event.remoteVideoEnabled,
+                        event.incomingVideoOffer, event.canSwitchCamera,
+                    )
+                }
+            }
+            BaresipNativePort.Event.AudioDevicesChanged -> listener.onAudioDevicesChanged()
+            is BaresipNativePort.Event.SipLog -> listener.onSipLog(event.line)
+            is BaresipNativePort.Event.MessageReceived -> listener.onSipMessageReceived(
+                event.accountId, event.fromAddress, event.fromName, event.body, event.messageId,
+            )
+            is BaresipNativePort.Event.MessageState -> listener.onSipMessageStateChanged(
+                event.messageId, event.status, event.errorDetail,
+            )
+        }
+    }
+
+    /** No unencrypted fallback: unencrypted media on a mandatory call ends it. */
+    private fun handleEncryption(event: BaresipNativePort.Event.Encryption) {
+        val entry = calls[event.callId]
+        if (entry == null) {
+            // Late encryption callback for an already-terminated call: the
+            // mandatory-encryption hangup must not fire twice, and no
+            // encryption-change may be forwarded for a dead call.
+            listener.onSipLog("evensteven: late encryption for ended call ${event.callId} suppressed")
+            return
+        }
+        val account = accounts[entry.accountId]?.account
+        if (account?.mediaEncryptionMandatory == true && event.encryption == SipMediaEncryption.NONE) {
+            listener.onSipLog(
+                "evensteven: call ${event.callId} reported unencrypted media; terminating (no fallback)",
+            )
+            // Remove BEFORE the port hangup: the native side may re-enter
+            // synchronously with CallEnded, which must then be recognised as
+            // the duplicate it is (exactly one onCallEnded overall). The
+            // synthetic end below is emitted only if the call is still ours
+            // to end — i.e. remove() returned the entry.
+            val removed = calls.remove(event.callId)
+            port.hangup(event.callId)
+            if (removed != null) {
+                listener.onCallEnded(event.callId, "unencrypted media rejected")
+            }
+            return
+        }
+        listener.onCallEncryptionChanged(
+            event.callId, event.encryption, event.verified, event.sasToken,
+        )
+    }
+
+    private fun knownCall(key: String): Boolean {
+        if (key in calls) return true
+        listener.onSipLog("evensteven: unknown call $key")
+        return false
+    }
+
+    private fun reportPortResult(result: BaresipNativePort.Result, operation: String) {
+        when (result) {
+            is BaresipNativePort.Result.Ok -> Unit
+            is BaresipNativePort.Result.Unsupported ->
+                listener.onSipLog("evensteven: $operation unsupported: ${result.feature}")
+            is BaresipNativePort.Result.Error ->
+                listener.onSipLog("evensteven: $operation failed: ${result.code} ${result.message}")
+        }
+    }
+
+    private fun ensureInitialized(): String? {
+        if (initialized) return null
+        initFailure?.let { return it }
+        val failure = when (val result = port.initialize(BaresipNativePort.Config())) {
+            is BaresipNativePort.Result.Ok -> null
+            is BaresipNativePort.Result.Unsupported -> "initialize unsupported: ${result.feature}"
+            is BaresipNativePort.Result.Error -> "initialize failed: ${result.code} ${result.message}"
+        }
+        if (failure == null) initialized = true else initFailure = failure
+        return failure
+    }
+
+    private fun SipAccount.toNative() = BaresipNativePort.Account(
+        id = id,
+        uri = sipUri,
+        authUser = effectiveAuthUser,
+        password = password,
+        transport = transport,
+        mediaEncryption = mediaEncryption,
+        mediaEncryptionMandatory = mediaEncryptionMandatory,
+        outboundProxy = outboundProxy.trim().ifBlank { null },
+        registerExpirySec = registerExpirySec,
+        keepAliveIntervalSec = keepAliveIntervalSec,
+        port = port,
+    )
+
+    private fun BaresipNativePort.CallStats.toSnapshot() = SipCallStatsSnapshot(
+        remotePeer = remotePeer,
+        sipCallId = sipCallId,
+        audioCodec = audioCodec,
+        audioSampleRateHz = audioSampleRateHz,
+        videoCodec = videoCodec,
+        encryption = encryption,
+        downloadKbps = downloadKbps,
+        uploadKbps = uploadKbps,
+        packetsRecv = packetsRecv,
+        packetsSent = packetsSent,
+        bytesRecv = bytesRecv,
+        bytesSent = bytesSent,
+        lossRateRxPercent = lossRateRxPercent,
+        lossRateTxPercent = lossRateTxPercent,
+        discardedPackets = discardedPackets,
+        jitterMs = jitterMs,
+        roundTripMs = roundTripMs,
+    )
+}
