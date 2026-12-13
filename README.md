@@ -1,33 +1,40 @@
-<div align="center">
-
 # EvenSteven
 
-An independent fork of [NovaDialer](https://github.com/noizemind/NovaDialer) by noizemind and contributors. Thank you for the original app and for welcoming our upstream contributions. This project is maintained separately by WikiSteve under [GPLv3](LICENSE).
+**One Android dialer. Two SIP engines. The same call tests for both.**
 
-**Development build.** Linphone powers SIP today. A second engine is in development. See [Google Play readiness](PLAY-READINESS.md) before distributing.
+EvenSteven is building a way to switch between **Linphone** and **baresip** without changing how you dial, choose a line, answer a call or use your contacts. The first goal is to build the same app with either engine and compare real calls on the same phones.
 
-**Unified SIM (GSM / VoLTE / VoWiFi / CDMA) + Encrypted SIP Audio/Video & Messaging Dialer for Android**
+EvenSteven is an independent fork of [NovaDialer](https://github.com/noizemind/NovaDialer). Thank you to **noizemind and the NovaDialer contributors** for the unified SIM and SIP dialer this project builds on, and for welcoming our upstream work. WikiSteve maintains this fork under [GPLv3](LICENSE).
 
-[![Version](https://img.shields.io/badge/Version-1.1.9--dev-blue)](#)
-[![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--36)-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0%20%2B%20Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Privacy](https://img.shields.io/badge/Telemetry-Zero%20%7C%20No%20GMS-0B57D0)](#privacy--security)
-[![Languages](https://img.shields.io/badge/Languages-19%20Locales%20(incl.%20RTL)-success)](#supported-languages)
+## How the engines fit together
 
-*A privacy-first Material You dialer that unifies your cellular SIM cards and SIP / PBX accounts in one place — featuring strict fail-closed routing, SRTP / DTLS-SRTP / ZRTP call encryption, SIP video calls (including over embedded Tailscale `tsnet`), SIP MESSAGE texting, Pixel-style in-call UI, true OLED Pitch Black (`#000000`) theme, and zero telemetry.*
+```mermaid
+flowchart TD
+    A["EvenSteven · dial pad, contacts and call controls"]
+    A --> B["Android Telecom · SIM calls"]
+    A --> C["SipEngine · shared Kotlin API"]
+    A -.-> D["SIM screening and SMS · planned"]
+    C --> E["LinphoneEngine · current"]
+    C -.-> F["BaresipEngine · in development"]
+    E -.-> G["Shared transport policy · SOCKS5 for SIP TLS, TURN for SRTP"]
+    F -.-> G
+    G -.-> H["Same device and call tests for both engines"]
+```
 
-</div>
+Solid lines show the current implementation. Dashed lines show planned integration. **Only Linphone is wired in today.** SIM calls stay with Android Telecom. Carrier SMS is separate from the SIP messaging already in the app.
 
----
+| Milestone | What counts as done |
+|---|---|
+| [Shared SIP API](app/src/main/java/org/evensteven/phone/sip/SipEngine.kt) | The [call coordinator](app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt) uses one contract for accounts, calls, media, messaging and events. The current implementation is [LinphoneEngine](app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt). |
+| Second engine | Build a baresip variant with the same controls. Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
+| Shared routing | Prove authenticated SOCKS5 carries SIP over TLS and the selected TURN relay carries two-way SRTP **on the same call**. Reject direct fallback when that route is required. |
+| Side-by-side results | Run each build in turn on the same devices. Publish results tied to exact builds for incoming and outgoing calls, idle ringing, Bluetooth, keypad tones, caller identity, recording, three-way audio and cleanup. |
 
-## Community & Support
+**Development status** · [Android CI](https://github.com/WikiSteve/EvenSteven/actions/workflows/android-ci.yml) · [Google Play readiness](PLAY-READINESS.md) · [Report an issue](https://github.com/WikiSteve/EvenSteven/issues)
 
-Please report EvenSteven issues in [this repository](https://github.com/WikiSteve/EvenSteven/issues). Remove account details, phone numbers and other personal information from reports.
+Please remove account details, phone numbers and private logs before filing issues.
 
-
----
-
-## Key Features
+## Current Linphone build
 
 ### Unified Telephony & Strict Routing
 - **One Dialpad, All Lines:** Switch seamlessly between renamed SIM cards (*Personal*, *Work*, etc.) and multiple SIP accounts directly from the dialpad pill, or enable optional dual `Call via SIM` / `Call via SIP` buttons and `"Always ask"` line prompting.
@@ -72,13 +79,13 @@ English · Русский · Українська · Беларуская · 日
 
 ---
 
-## Architecture Overview
+## Source map
 
 ```text
 app/src/main/java/org/evensteven/phone/
 ├── routing/    CallRouter (pure JVM fail-closed router), SipTarget, AndroidEmergencyDetector
 ├── telecom/    EvenStevenInCallService, CellularCallManager (3-layer SIP isolation), VoipConnectionService
-├── sip/        LinphoneEngine (liblinphone GPLv3, SRTP/DTLS/ZRTP, Video, Audio Codecs + libmsamr)
+├── sip/        SipEngine, LinphoneEngine (liblinphone GPLv3, SRTP/DTLS/ZRTP, Video, Audio Codecs + libmsamr)
 ├── messaging/  VoipMessageRepository (SQLite), VoipMessageGateway (RFC 3428 SIP MESSAGE)
 ├── push/       UnifiedPushReceiver, UnifiedPushProtocol, DirectNtfyClient (SSE), PushNotificationManager
 ├── network/    EmbeddedTailscaleManager (tsnet), TailscaleMonitor
@@ -98,7 +105,7 @@ Requirements: **JDK 17**, **Android SDK (API 36)**, **Android NDK r27+**, **Grad
 
 ```bash
 # Run Go bridge unit tests
-cd tailscale-bridge && go test -v ./...
+(cd tailscale-bridge && go test -v ./...)
 
 # Run Android unit, fuzz, concurrency & 19-locale verification tests
 gradle testDebugUnitTest
