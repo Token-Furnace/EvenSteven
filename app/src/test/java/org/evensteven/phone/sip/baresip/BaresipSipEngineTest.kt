@@ -157,6 +157,28 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun endedCallCannotRerouteTheNextCall() {
+        val ended = startCall()
+        assertTrue(engine.hangup(ended))
+        port.nextCallId = "call-2"
+        val active = engine.makeCall("acc-1", "sip:carol@example.com")!!
+        engine.setAudioRoute(active, AudioRoute.EARPIECE)
+
+        engine.setAudioRoute(ended, AudioRoute.SPEAKER)
+
+        assertEquals(listOf(AudioRoute.EARPIECE), port.routesSet)
+        assertEquals(AudioRoute.EARPIECE, engine.currentRoute(active))
+    }
+
+    @Test
+    fun unknownCallCannotReadTheGlobalRoute() {
+        startCall()
+        engine.setAudioRoute(null, AudioRoute.SPEAKER)
+        assertEquals(AudioRoute.SPEAKER, engine.currentRoute(null))
+        assertNull(engine.currentRoute("unknown"))
+    }
+
+    @Test
     fun unavailableRouteIsNotApplied() {
         port.routes = setOf(AudioRoute.EARPIECE)
         val key = startCall()
