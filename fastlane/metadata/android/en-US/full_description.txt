@@ -1,4 +1,4 @@
-NovaDialer unites cellular SIM cards (GSM / VoLTE / VoWiFi / CDMA) and SIP / VoIP accounts in a single Material You dialer with strict fail-closed call routing and zero telemetry.
+EvenSteven unites cellular SIM cards (GSM / VoLTE / VoWiFi / CDMA) and SIP / VoIP accounts in a single Material You dialer with strict fail-closed call routing and zero telemetry.
 
 Key Features:
 - Strict Fail-Closed Routing: Never silently falls back between SIM and SIP or across SIM cards. Configurable emergency routing (112/911) with local PBX support.

@@ -4,7 +4,7 @@
 
   This file exists only in the `debug` source set, so release builds never merge it. It
   declares a single non-exported ContentProvider whose onCreate runs after attachBaseContext
-  but before NovaDialerApp.onCreate, so staged accounts are already in the existing
+  but before EvenStevenApp.onCreate, so staged accounts are already in the existing
   SipAccountRepository when the app wires up SIP registration. There is no exported
   component, no intent filter, no permission and no network listener.
 -->

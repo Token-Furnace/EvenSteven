@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NovaDialer</string>
+    <string name="app_name">EvenSteven</string>
 
     <string name="channel_sip_status">تسجيل SIP</string>
     <string name="channel_incoming_calls">المكالمات الواردة</string>
@@ -19,7 +19,7 @@
     <string name="active_call_banner">مكالمة نشطة: %1$s</string>
     <string name="return_to_call">العودة</string>
 
-    <string name="default_dialer_title">تعيين NovaDialer كتطبيق الهاتف الافتراضي</string>
+    <string name="default_dialer_title">تعيين EvenSteven كتطبيق الهاتف الافتراضي</string>
     <string name="default_dialer_subtitle">مطلوب لمكالمات GSM/SIM وشاشة مكالمات Pixel</string>
     <string name="set_default">تعيين</string>
     <string name="default_dialer_active">تطبيق الهاتف الافتراضي مفعّل</string>
@@ -173,17 +173,17 @@
     <string name="notif_hangup">إنهاء</string>
 
     <string name="faq_title">الأسئلة الشائعة والخصوصية</string>
-    <string name="faq_q1">هل يجمع NovaDialer بيانات تتبع أو يتطلب GMS؟</string>
+    <string name="faq_q1">هل يجمع EvenSteven بيانات تتبع أو يتطلب GMS؟</string>
     <string name="faq_a1">لا. التطبيق خالٍ 100% من التتبع والتحليلات وخدمات Google Mobile Services (GMS).</string>
     <string name="faq_q2">كيف يمنع التوجيه الصارم الاتصال بالخط الخطأ؟</string>
     <string name="faq_a2">يعمل CallRouter بنظام Fail-Closed ولا يحول أبداً بصمت من SIP إلى SIM أو بين الشرائح.</string>
     <string name="faq_q3">كيف تُحفظ كلمات مرور SIP؟</string>
     <string name="faq_a3">يتم تشفير البيانات محلياً عبر AndroidKeyStore (AES-256-GCM) ولا تغادر جهازك أبداً.</string>
     <string name="faq_q4">كيف يعمل SIM و SIP معاً؟</string>
-    <string name="faq_a4">يعمل NovaDialer كهاتف افتراضي (InCallService) لمكالمات GSM/VoLTE/CDMA مع ConnectionService معزول + Linphone لمكالمات SIP.</string>
+    <string name="faq_a4">يعمل EvenSteven كهاتف افتراضي (InCallService) لمكالمات GSM/VoLTE/CDMA مع ConnectionService معزول + Linphone لمكالمات SIP.</string>
     <string name="faq_q5">كيف تعمل النغمة المخصصة و Nothing Glyph ووضع OLED الأسود النقي؟</string>
     <string name="faq_a5">تُشغّل النغمة المخصصة ملفك الصوتي المحلي أثناء الاتصال. يعمل Nothing Glyph على هواتف Nothing دون مكتبات خارجية. يستخدم OLED لوناً أسود حقيقياً #000000 مع ألوان Material You.</string>
-    <string name="faq_q6">ما هي المكونات والتقنيات مفتوحة المصدر المستخدمة في NovaDialer؟</string>
+    <string name="faq_q6">ما هي المكونات والتقنيات مفتوحة المصدر المستخدمة في EvenSteven؟</string>
     <string name="faq_a6">مبني باستخدام Kotlin و Jetpack Compose (Material 3 / Material You) و AndroidX و Linphone SDK (liblinphone, GPLv3) بدون Firebase/GMS و Android Telecom (InCallService و Self-Managed ConnectionService) و AndroidKeyStore AES-256-GCM. يجمع أفكار Fossify Phone و LibreDial — خالٍ 100% من التتبع (Telemetry Free).</string>
     <string name="recents_selected_count">المحدد: %1$d</string>
     <string name="select_all">تحديد الكل</string>
@@ -197,7 +197,7 @@
     <string name="tailscale_not_installed">تطبيق Tailscale غير مثبت (يدعم 100.x و .ts.net)</string>
     <string name="tailscale_open">فتح</string>
     <string name="ts_embedded_title">Tailscale مدمج (بدون حجز VPN)</string>
-    <string name="ts_embedded_subtitle">شبكة داخل NovaDialer — متوافقة مع تطبيقات VPN الأخرى</string>
+    <string name="ts_embedded_subtitle">شبكة داخل EvenSteven — متوافقة مع تطبيقات VPN الأخرى</string>
     <string name="ts_embedded_starting">جارٍ الاتصال بـ Tailnet…</string>
     <string name="ts_embedded_needs_login">سجّل الدخول لربط هذا الجهاز بشبكة Tailnet</string>
     <string name="ts_embedded_connected">متصل (%1$s) • بدون حجز VPN</string>
@@ -205,7 +205,7 @@
     <string name="ts_embedded_sign_in">تسجيل الدخول</string>
     <string name="ts_embedded_configure">إعداد</string>
     <string name="ts_embedded_config_title">إعدادات Tailscale المدمج</string>
-    <string name="ts_embedded_hostname_hint">اسم الجهاز (مثل novadialer)</string>
+    <string name="ts_embedded_hostname_hint">اسم الجهاز (مثل evensteven)</string>
     <string name="ts_embedded_auth_key_hint">مفتاح المصادقة (اختياري، مشفر في Keystore)</string>
     <string name="ts_embedded_control_url_hint">رابط Control / Headscale مخصص (اختياري)</string>
     <string name="ts_embedded_logout">تسجيل الخروج</string>
@@ -217,7 +217,7 @@
     <string name="dialpad_mode_single">زر واحد (الخط المحدد أو السؤال دائماً)</string>
     <string name="dialpad_mode_dual">زران: اتصال عبر SIM واتصال عبر SIP</string>
     <string name="open_dialpad_on_start_title">فتح لوحة الأرقام عند البدء</string>
-    <string name="open_dialpad_on_start_subtitle">إظهار لوحة الأرقام فوراً عند فتح NovaDialer</string>
+    <string name="open_dialpad_on_start_subtitle">إظهار لوحة الأرقام فوراً عند فتح EvenSteven</string>
     <string name="audio_codecs_title">برامج ترميز الصوت SIP</string>
     <string name="audio_codecs_subtitle">تفعيل أو تعطيل أو إعادة ترتيب برامج ترميز الصوت SIP (الأعلى = الأولوية القصوى)</string>
     <string name="audio_codecs_empty">لا تتوفر برامج ترميز صوت SIP</string>
@@ -297,7 +297,7 @@
 
     <!-- Battery Optimization & SIP Diagnostics -->
     <string name="battery_opt_title">تحسين البطارية نشط</string>
-    <string name="battery_opt_subtitle">استثنِ NovaDialer من تحسين البطارية لمكالمات SIP الواردة الموثوقة</string>
+    <string name="battery_opt_subtitle">استثنِ EvenSteven من تحسين البطارية لمكالمات SIP الواردة الموثوقة</string>
     <string name="battery_opt_action">الإعدادات</string>
     <string name="sip_log_copy">نسخ السجل</string>
     <string name="sip_log_copied">تم نسخ سجل SIP</string>

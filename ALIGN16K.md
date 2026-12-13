@@ -6,7 +6,7 @@ problem. Android can fail to load them even if the first screen opens.
 
 ## Check a build
 
-Run the following commands from the project root with Gradle 8.9 and Python 3 on the PATH.
+Run the following commands from the project root with Gradle 8.11.1 and Python 3 on the PATH.
 The final check also needs Android SDK Build Tools with `zipalign -P 16`.
 
 ```sh
@@ -14,7 +14,7 @@ scripts/build-tailscale-bridge.sh
 gradle :app:verifyRelease16kNativeInputs :app:assembleRelease
 python3 scripts/verify-16k-apk.py --abi arm64-v8a \
   --require-lib libgojni.so --require-lib libmsamr.so \
-  --require-zipalign app/build/outputs/apk/release/app-release.apk
+  --require-zipalign app/build/outputs/apk/release/app-release-unsigned.apk
 python3 -m unittest discover -s scripts -p 'test_*.py'
 ```
 

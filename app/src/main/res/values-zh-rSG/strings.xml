@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NovaDialer</string>
+    <string name="app_name">EvenSteven</string>
 
     <string name="channel_sip_status">SIP 注册</string>
     <string name="channel_incoming_calls">来电</string>
@@ -19,7 +19,7 @@
     <string name="active_call_banner">通话中：%1$s</string>
     <string name="return_to_call">返回</string>
 
-    <string name="default_dialer_title">将 NovaDialer 设为默认电话应用</string>
+    <string name="default_dialer_title">将 EvenSteven 设为默认电话应用</string>
     <string name="default_dialer_subtitle">用于原生 GSM/SIM 通话和 Pixel 风格通话界面</string>
     <string name="set_default">设为默认</string>
     <string name="default_dialer_active">已设为默认电话应用</string>
@@ -173,17 +173,17 @@
     <string name="notif_hangup">挂断</string>
 
     <string name="faq_title">常见问题与隐私</string>
-    <string name="faq_q1">NovaDialer 会收集遥测或需要 GMS 吗？</string>
-    <string name="faq_a1">不会。NovaDialer 100% 无遥测、无分析追踪器，也无需 Google Mobile Services（GMS）。</string>
+    <string name="faq_q1">EvenSteven 会收集遥测或需要 GMS 吗？</string>
+    <string name="faq_a1">不会。EvenSteven 100% 无遥测、无分析追踪器，也无需 Google Mobile Services（GMS）。</string>
     <string name="faq_q2">严格路由如何避免拨错线路？</string>
     <string name="faq_a2">Fail-closed 设计的 CallRouter 绝不会静默从 SIP 切换至 SIM 或改用其他 SIM 卡。</string>
     <string name="faq_q3">SIP 密码如何保存？</string>
     <string name="faq_a3">凭据使用 AndroidKeyStore（AES-256-GCM）本地加密，永不离开设备。</string>
     <string name="faq_q4">SIM 与 SIP 如何共存？</string>
-    <string name="faq_a4">NovaDialer 通过系统 InCallService 处理 GSM/VoLTE/CDMA，并独立运行 Self-Managed ConnectionService + Linphone 处理 SIP。</string>
+    <string name="faq_a4">EvenSteven 通过系统 InCallService 处理 GSM/VoLTE/CDMA，并独立运行 Self-Managed ConnectionService + Linphone 处理 SIP。</string>
     <string name="faq_q5">自定义回铃音、Nothing Glyph 与 OLED 纯黑如何运作？</string>
     <string name="faq_a5">自定义回铃音在拨号时播放本地音频；Nothing Glyph 无需外部 SDK 即可在 Nothing Phone 上触发灯效；OLED 纯黑使用真 #000000 背景并保留 Material You 强调色。</string>
-    <string name="faq_q6">NovaDialer 使用了哪些开源组件与技术栈？</string>
+    <string name="faq_q6">EvenSteven 使用了哪些开源组件与技术栈？</string>
     <string name="faq_a6">采用 Kotlin、Jetpack Compose（Material 3 / Material You）、AndroidX、已剔除 Firebase/GMS 的 Linphone SDK（liblinphone, GPLv3）、Android Telecom（InCallService + Self-Managed ConnectionService）及 AndroidKeyStore AES-256-GCM。结合开源 Fossify Phone 与 LibreDial 理念 — 100% Telemetry Free。</string>
     <string name="recents_selected_count">已选择：%1$d</string>
     <string name="select_all">全选</string>
@@ -197,7 +197,7 @@
     <string name="tailscale_not_installed">未检测到 Tailscale 应用（支持 100.x 与 .ts.net）</string>
     <string name="tailscale_open">打开</string>
     <string name="ts_embedded_title">内置 Tailscale（不占 VPN 槽位）</string>
-    <string name="ts_embedded_subtitle">NovaDialer 内置用户态节点 — 可与其他 VPN 应用同时使用</string>
+    <string name="ts_embedded_subtitle">EvenSteven 内置用户态节点 — 可与其他 VPN 应用同时使用</string>
     <string name="ts_embedded_starting">正在连接 Tailnet…</string>
     <string name="ts_embedded_needs_login">请登录以将此设备关联到您的 Tailnet</string>
     <string name="ts_embedded_connected">已连接 (%1$s) • 未占用 VPN 槽位</string>
@@ -205,7 +205,7 @@
     <string name="ts_embedded_sign_in">登录</string>
     <string name="ts_embedded_configure">配置</string>
     <string name="ts_embedded_config_title">内置 Tailscale 设置</string>
-    <string name="ts_embedded_hostname_hint">设备主机名（例如 novadialer）</string>
+    <string name="ts_embedded_hostname_hint">设备主机名（例如 evensteven）</string>
     <string name="ts_embedded_auth_key_hint">授权密钥（可选，Keystore 加密存储）</string>
     <string name="ts_embedded_control_url_hint">自定义 Control / Headscale URL（可选）</string>
     <string name="ts_embedded_logout">退出登录</string>
@@ -217,7 +217,7 @@
     <string name="dialpad_mode_single">单按钮（当前线路或每次询问）</string>
     <string name="dialpad_mode_dual">双按钮：SIM 拨打与 SIP 拨打</string>
     <string name="open_dialpad_on_start_title">启动时打开拨号盘</string>
-    <string name="open_dialpad_on_start_subtitle">打开 NovaDialer 时立即显示数字拨号盘</string>
+    <string name="open_dialpad_on_start_subtitle">打开 EvenSteven 时立即显示数字拨号盘</string>
     <string name="audio_codecs_title">SIP 音频编解码器</string>
     <string name="audio_codecs_subtitle">启用、禁用或调整 SIP 音频编解码器优先级（顶部优先）</string>
     <string name="audio_codecs_empty">暂无可用的 SIP 音频编解码器</string>
@@ -297,7 +297,7 @@
 
     <!-- Battery Optimization & SIP Diagnostics -->
     <string name="battery_opt_title">已启用电池优化</string>
-    <string name="battery_opt_subtitle">将 NovaDialer 设为不受电池优化限制以确保稳定接收 SIP 来电</string>
+    <string name="battery_opt_subtitle">将 EvenSteven 设为不受电池优化限制以确保稳定接收 SIP 来电</string>
     <string name="battery_opt_action">设置</string>
     <string name="sip_log_copy">复制日志</string>
     <string name="sip_log_copied">已复制 SIP 日志</string>

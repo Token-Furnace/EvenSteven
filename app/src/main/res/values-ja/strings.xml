@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NovaDialer</string>
+    <string name="app_name">EvenSteven</string>
 
     <string name="channel_sip_status">SIP登録</string>
     <string name="channel_incoming_calls">着信</string>
@@ -19,7 +19,7 @@
     <string name="active_call_banner">通話中: %1$s</string>
     <string name="return_to_call">戻る</string>
 
-    <string name="default_dialer_title">NovaDialerをデフォルトの電話アプリに設定</string>
+    <string name="default_dialer_title">EvenStevenをデフォルトの電話アプリに設定</string>
     <string name="default_dialer_subtitle">SIM通話およびPixelスタイルの通話画面に必要です</string>
     <string name="set_default">設定する</string>
     <string name="default_dialer_active">デフォルトの電話アプリとして有効</string>
@@ -173,7 +173,7 @@
     <string name="notif_hangup">終了</string>
 
     <string name="faq_title">FAQとプライバシー</string>
-    <string name="faq_q1">NovaDialerはテレメトリ収集やGMSを必要としますか？</string>
+    <string name="faq_q1">EvenStevenはテレメトリ収集やGMSを必要としますか？</string>
     <string name="faq_a1">いいえ。100%テレメトリフリーで、分析ツールやGoogle Mobile Services（GMS）は一切不要です。</string>
     <string name="faq_q2">厳格ルーティングはどう誤発信を防ぎますか？</string>
     <string name="faq_a2">フェイルクローズ設計のCallRouterにより、SIPからSIMや別SIMへの自動フォールバックは一切行いません。</string>
@@ -183,7 +183,7 @@
     <string name="faq_a4">SIM通話は標準InCallService、SIP通話は独立したSelf-Managed ConnectionService + Linphoneエンジンで完全に分離処理します。</string>
     <string name="faq_q5">カスタム呼出音・Nothing Glyph・OLEDブラックの仕組みは？</string>
     <string name="faq_a5">カスタム呼出音は発信中にローカル音声ファイルを再生します。Nothing Glyphは外部SDKなしでNothing Phoneの独自パターンを動作させます。OLEDブラックは完全な#000000とMaterial Youを両立します。</string>
-    <string name="faq_q6">NovaDialerで使用しているオープンソース技術スタックは？</string>
+    <string name="faq_q6">EvenStevenで使用しているオープンソース技術スタックは？</string>
     <string name="faq_a6">Kotlin、Jetpack Compose（Material 3 / Material You）、AndroidX、Firebase/GMSを完全除外したLinphone SDK（liblinphone, GPLv3）、Android Telecom（InCallService + Self-Managed ConnectionService）、AndroidKeyStore AES-256-GCMを使用。Fossify PhoneとLibreDialに着想を得た100%テレメトリフリー設計です。</string>
     <string name="recents_selected_count">選択中: %1$d</string>
     <string name="select_all">すべて選択</string>
@@ -197,7 +197,7 @@
     <string name="tailscale_not_installed">Tailscaleアプリ未検出（100.x / .ts.net対応）</string>
     <string name="tailscale_open">開く</string>
     <string name="ts_embedded_title">内蔵 Tailscale (VPN枠を使用しない)</string>
-    <string name="ts_embedded_subtitle">NovaDialer 内のユーザー空間ノード — 他の VPN アプリと併用可能</string>
+    <string name="ts_embedded_subtitle">EvenSteven 内のユーザー空間ノード — 他の VPN アプリと併用可能</string>
     <string name="ts_embedded_starting">Tailnet に接続中…</string>
     <string name="ts_embedded_needs_login">ログインしてこの端末を Tailnet にリンク</string>
     <string name="ts_embedded_connected">接続済み (%1$s) • VPN枠未使用</string>
@@ -205,7 +205,7 @@
     <string name="ts_embedded_sign_in">ログイン</string>
     <string name="ts_embedded_configure">設定</string>
     <string name="ts_embedded_config_title">内蔵 Tailscale の設定</string>
-    <string name="ts_embedded_hostname_hint">ホスト名 (例: novadialer)</string>
+    <string name="ts_embedded_hostname_hint">ホスト名 (例: evensteven)</string>
     <string name="ts_embedded_auth_key_hint">認証キー (任意・Keystore暗号化)</string>
     <string name="ts_embedded_control_url_hint">カスタム Control / Headscale URL (任意)</string>
     <string name="ts_embedded_logout">ログアウト</string>
@@ -217,7 +217,7 @@
     <string name="dialpad_mode_single">1つのボタン（選択中の回線または毎回確認）</string>
     <string name="dialpad_mode_dual">2つのボタン：SIM発信とSIP発信</string>
     <string name="open_dialpad_on_start_title">起動時にダイヤルパッドを開く</string>
-    <string name="open_dialpad_on_start_subtitle">NovaDialerを開いたときにすぐダイヤルパッドを表示します</string>
+    <string name="open_dialpad_on_start_subtitle">EvenStevenを開いたときにすぐダイヤルパッドを表示します</string>
     <string name="audio_codecs_title">SIP音声コーデック</string>
     <string name="audio_codecs_subtitle">SIP音声コーデックの有効化・無効化と優先順位を設定します（上が高優先度）</string>
     <string name="audio_codecs_empty">利用可能なSIP音声コーデックがありません</string>
@@ -297,7 +297,7 @@
 
     <!-- Battery Optimization & SIP Diagnostics -->
     <string name="battery_opt_title">バッテリー最適化が有効です</string>
-    <string name="battery_opt_subtitle">SIP着信を安定させるため NovaDialer をバッテリー最適化の対象外にしてください</string>
+    <string name="battery_opt_subtitle">SIP着信を安定させるため EvenSteven をバッテリー最適化の対象外にしてください</string>
     <string name="battery_opt_action">設定</string>
     <string name="sip_log_copy">ログをコピー</string>
     <string name="sip_log_copied">SIPログをコピーしました</string>

@@ -1,4 +1,4 @@
-module org.novadialer/tsbridge
+module org.evensteven/tsbridge
 
 go 1.27.4
 

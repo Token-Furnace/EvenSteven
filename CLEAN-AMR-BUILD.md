@@ -12,7 +12,7 @@ Keep the prefix in place while building the plugin.
   the pins enforced by `scripts/build-clean-linphone-prefix.sh`
   (bctoolbox, ortp, mediastreamer2, msamr, external/{opencore-amr, vo-amrwbenc,
   decaf, mbedtls (+framework submodule), srtp})
-- This NovaDialer clone (for `scripts/build-libmsamr-arm64.sh`, the pin
+- This EvenSteven clone (for `scripts/build-libmsamr-arm64.sh`, the pin
   manifest, and the 16K verifier)
 
 ## Commands

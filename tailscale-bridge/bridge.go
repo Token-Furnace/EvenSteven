@@ -195,7 +195,7 @@ func Start(stateDir, hostname, authKey, controlURL string, cb StatusCallback) er
 
 	h := strings.TrimSpace(hostname)
 	if h == "" {
-		h = "novadialer"
+		h = "evensteven"
 	}
 
 	srv := &tsnet.Server{

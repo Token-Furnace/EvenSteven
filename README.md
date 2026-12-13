@@ -1,15 +1,18 @@
 <div align="center">
 
-# NovaDialer
+# EvenSteven
+
+An independent fork of [NovaDialer](https://github.com/noizemind/NovaDialer) by noizemind and contributors. Thank you for the original app and for welcoming our upstream contributions. This project is maintained separately by WikiSteve under [GPLv3](LICENSE).
+
+**Development build.** Linphone powers SIP today. A second engine is in development. See [Google Play readiness](PLAY-READINESS.md) before distributing.
 
 **Unified SIM (GSM / VoLTE / VoWiFi / CDMA) + Encrypted SIP Audio/Video & Messaging Dialer for Android**
 
-[![Version](https://img.shields.io/badge/Version-1.1.9-blue)](#)
-[![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--35)-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
+[![Version](https://img.shields.io/badge/Version-1.1.9--dev-blue)](#)
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--36)-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0%20%2B%20Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Privacy](https://img.shields.io/badge/Telemetry-Zero%20%7C%20No%20GMS-0B57D0)](#privacy--security)
 [![Languages](https://img.shields.io/badge/Languages-19%20Locales%20(incl.%20RTL)-success)](#supported-languages)
-[![Discord](https://img.shields.io/badge/Discord-Join%20Server-5865F2?logo=discord&logoColor=white)](https://discord.gg/x9tD3bD7AW)
 
 *A privacy-first Material You dialer that unifies your cellular SIM cards and SIP / PBX accounts in one place — featuring strict fail-closed routing, SRTP / DTLS-SRTP / ZRTP call encryption, SIP video calls (including over embedded Tailscale `tsnet`), SIP MESSAGE texting, Pixel-style in-call UI, true OLED Pitch Black (`#000000`) theme, and zero telemetry.*
 
@@ -19,9 +22,8 @@
 
 ## Community & Support
 
-Have questions, feature requests, bug reports, or want to discuss SIP/PBX & Tailscale setups?
+Please report EvenSteven issues in [this repository](https://github.com/WikiSteve/EvenSteven/issues). Remove account details, phone numbers and other personal information from reports.
 
-- **Discord Server:** [Join NovaDialer Community](https://discord.gg/x9tD3bD7AW) 
 
 ---
 
@@ -73,9 +75,9 @@ English · Русский · Українська · Беларуская · 日
 ## Architecture Overview
 
 ```text
-app/src/main/java/org/novadialer/phone/
+app/src/main/java/org/evensteven/phone/
 ├── routing/    CallRouter (pure JVM fail-closed router), SipTarget, AndroidEmergencyDetector
-├── telecom/    NovaInCallService, CellularCallManager (3-layer SIP isolation), VoipConnectionService
+├── telecom/    EvenStevenInCallService, CellularCallManager (3-layer SIP isolation), VoipConnectionService
 ├── sip/        LinphoneEngine (liblinphone GPLv3, SRTP/DTLS/ZRTP, Video, Audio Codecs + libmsamr)
 ├── messaging/  VoipMessageRepository (SQLite), VoipMessageGateway (RFC 3428 SIP MESSAGE)
 ├── push/       UnifiedPushReceiver, UnifiedPushProtocol, DirectNtfyClient (SSE), PushNotificationManager
@@ -92,7 +94,7 @@ tailscale-bridge/
 
 ## Building from Source
 
-Requirements: **JDK 17**, **Android SDK (API 35)**, **Android NDK r27+**, **Gradle 8.9**, **Go 1.27.4 & pinned `gomobile` and `gobind`** (only if rebuilding `tailscale-bridge.aar`).
+Requirements: **JDK 17**, **Android SDK (API 36)**, **Android NDK r27+**, **Gradle 8.11.1**, **Go 1.27.4 & pinned `gomobile` and `gobind`** (only if rebuilding `tailscale-bridge.aar`).
 
 ```bash
 # Run Go bridge unit tests

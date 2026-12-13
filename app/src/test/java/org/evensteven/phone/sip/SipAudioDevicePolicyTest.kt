@@ -1,0 +1,137 @@
+package org.evensteven.phone.sip
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.linphone.core.AudioDevice
+import org.evensteven.phone.model.AudioRoute
+
+class SipAudioDevicePolicyTest {
+
+    /** Mirrors how liblinphone enumerates Android devices: one entry per (type, capability). */
+    private data class Dev(val name: String, val type: AudioDevice.Type, val play: Boolean, val record: Boolean, val product: String = name.substringBeforeLast("-"))
+
+    private fun select(route: AudioRoute, devices: List<Dev>, current: Dev? = null) =
+        SipAudioDevicePolicy.select(route, devices, { it.type }, { it.play }, { it.record },
+            { it.name }, { "test-driver" to it.product }, current?.name)
+
+    private val builtinMic = Dev("builtin-mic", AudioDevice.Type.Microphone, play = false, record = true)
+    private val earpiece = Dev("earpiece", AudioDevice.Type.Earpiece, play = true, record = false)
+    private val speaker = Dev("speaker", AudioDevice.Type.Speaker, play = true, record = false)
+    private val btRecord = Dev("bt-sco-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+    private val btPlay = Dev("bt-sco-out", AudioDevice.Type.Bluetooth, play = true, record = false)
+    private val headsetRecord = Dev("wired-mic", AudioDevice.Type.Headset, play = false, record = true)
+    private val headsetPlay = Dev("wired-out", AudioDevice.Type.Headset, play = true, record = false)
+    private val headphones = Dev("headphones", AudioDevice.Type.Headphones, play = true, record = false)
+
+    @Test
+    fun bluetoothSelectsScoPlaybackAndScoCapture() {
+        // Record entry listed first: the old firstOrNull-by-type picked it as the OUTPUT device.
+        val sel = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord, btPlay))
+        assertSame(btPlay, sel.output)
+        assertSame(btRecord, sel.input)
+        assertTrue(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun bluetoothWithoutScoMicFallsBackToBuiltinMicAndReportsMismatch() {
+        val sel = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btPlay))
+        assertSame(btPlay, sel.output)
+        assertSame(builtinMic, sel.input)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun bluetoothAbsentYieldsNoOutput() {
+        val sel = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker))
+        assertNull(sel.output)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun speakerAndEarpieceKeepBuiltinMic() {
+        val devices = listOf(btRecord, btPlay, builtinMic, earpiece, speaker)
+        val spk = select(AudioRoute.SPEAKER, devices)
+        assertSame(speaker, spk.output)
+        assertSame(builtinMic, spk.input)
+        assertTrue(spk.inputMatchesRoute)
+
+        val ear = select(AudioRoute.EARPIECE, devices)
+        assertSame(earpiece, ear.output)
+        assertSame(builtinMic, ear.input)
+        assertTrue(ear.inputMatchesRoute)
+    }
+
+    @Test
+    fun switchingBackFromBluetoothMovesCaptureOffSco() {
+        val devices = listOf(builtinMic, earpiece, speaker, btRecord, btPlay)
+        val bt = select(AudioRoute.BLUETOOTH, devices)
+        assertSame(btRecord, bt.input)
+        val ear = select(AudioRoute.EARPIECE, devices)
+        assertSame(builtinMic, ear.input)
+    }
+
+    @Test
+    fun wiredHeadsetUsesHeadsetMicWhenPresent() {
+        val sel = select(AudioRoute.WIRED_HEADSET, listOf(builtinMic, earpiece, speaker, headsetRecord, headsetPlay))
+        assertSame(headsetPlay, sel.output)
+        assertSame(headsetRecord, sel.input)
+        assertTrue(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun headphonesWithoutMicPlayOnHeadphonesAndCaptureOnBuiltinMic() {
+        val sel = select(AudioRoute.WIRED_HEADSET, listOf(builtinMic, earpiece, speaker, headphones))
+        assertSame(headphones, sel.output)
+        assertSame(builtinMic, sel.input)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun noRecordCapableDeviceLeavesInputNull() {
+        val sel = select(AudioRoute.SPEAKER, listOf(earpiece, speaker))
+        assertSame(speaker, sel.output)
+        assertNull(sel.input)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun outputTypesUnchangedFromPreviousRoutePolicy() {
+        assertEquals(setOf(AudioDevice.Type.Earpiece), SipAudioDevicePolicy.outputTypes(AudioRoute.EARPIECE))
+        assertEquals(setOf(AudioDevice.Type.Speaker), SipAudioDevicePolicy.outputTypes(AudioRoute.SPEAKER))
+        assertEquals(setOf(AudioDevice.Type.Bluetooth), SipAudioDevicePolicy.outputTypes(AudioRoute.BLUETOOTH))
+        assertEquals(
+            setOf(AudioDevice.Type.Headset, AudioDevice.Type.Headphones),
+            SipAudioDevicePolicy.outputTypes(AudioRoute.WIRED_HEADSET)
+        )
+    }
+
+    @Test
+    fun matchesTheSelectedBluetoothOutputWhenTheOtherMicrophoneIsListedFirst() {
+        val anotherOutput = btPlay.copy(name = "other-out", product = "other")
+        val anotherInput = btRecord.copy(name = "other-mic", product = "other")
+        val devices = listOf(anotherInput, btPlay, btRecord, anotherOutput, builtinMic)
+        assertSame(btRecord, select(AudioRoute.BLUETOOTH, devices).input)
+        val selected = select(AudioRoute.BLUETOOTH, devices, anotherOutput)
+        assertSame(anotherOutput, selected.output)
+        assertSame(anotherInput, selected.input)
+    }
+
+    @Test
+    fun duplicateProductsDoNotPairAnArbitraryBluetoothMicrophone() {
+        val duplicate = btRecord.copy(name = "duplicate-mic")
+        val selection = select(AudioRoute.BLUETOOTH, listOf(btPlay, btRecord, duplicate, builtinMic))
+        assertSame(builtinMic, selection.input)
+        assertFalse(selection.inputMatchesRoute)
+    }
+
+    @Test
+    fun switchingToEarpieceAfterHeadsetRemovalRestoresTheBuiltInMic() {
+        val selection = select(AudioRoute.EARPIECE, listOf(earpiece, builtinMic), btPlay)
+        assertSame(earpiece, selection.output)
+        assertSame(builtinMic, selection.input)
+    }
+}

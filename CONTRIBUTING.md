@@ -1,4 +1,4 @@
-# Contributing to NovaDialer
+# Contributing to EvenSteven
 
 Contributions are very welcome — whether it's bug reports, new VoIP provider presets, translations, or code improvements!
 

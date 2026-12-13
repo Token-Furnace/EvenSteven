@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NovaDialer</string>
+    <string name="app_name">EvenSteven</string>
 
     <string name="channel_sip_status">Registro SIP</string>
     <string name="channel_incoming_calls">Llamadas entrantes</string>
@@ -19,7 +19,7 @@
     <string name="active_call_banner">Llamada activa: %1$s</string>
     <string name="return_to_call">Volver</string>
 
-    <string name="default_dialer_title">Usar NovaDialer como teléfono predeterminado</string>
+    <string name="default_dialer_title">Usar EvenSteven como teléfono predeterminado</string>
     <string name="default_dialer_subtitle">Necesario para llamadas GSM/SIM y la pantalla de llamada Pixel</string>
     <string name="set_default">Establecer</string>
     <string name="default_dialer_active">Teléfono predeterminado activo</string>
@@ -173,17 +173,17 @@
     <string name="notif_hangup">Colgar</string>
 
     <string name="faq_title">FAQ y privacidad</string>
-    <string name="faq_q1">¿NovaDialer recopila telemetría o requiere GMS?</string>
+    <string name="faq_q1">¿EvenSteven recopila telemetría o requiere GMS?</string>
     <string name="faq_a1">No. Es 100% libre de telemetría, rastreadores y Google Mobile Services (GMS).</string>
     <string name="faq_q2">¿Cómo evita el modo estricto llamar por la línea equivocada?</string>
     <string name="faq_a2">CallRouter funciona en modo fail-closed: nunca desvía en silencio de SIP a SIM ni entre tarjetas SIM.</string>
     <string name="faq_q3">¿Cómo se guardan las contraseñas SIP?</string>
     <string name="faq_a3">Se cifran localmente con AndroidKeyStore (AES-256-GCM) y nunca salen del dispositivo.</string>
     <string name="faq_q4">¿Cómo conviven SIM y SIP?</string>
-    <string name="faq_a4">NovaDialer actúa como teléfono predeterminado (InCallService) para GSM/VoLTE/CDMA y ejecuta un ConnectionService aislado + Linphone para SIP.</string>
+    <string name="faq_a4">EvenSteven actúa como teléfono predeterminado (InCallService) para GSM/VoLTE/CDMA y ejecuta un ConnectionService aislado + Linphone para SIP.</string>
     <string name="faq_q5">¿Cómo funcionan el tono personalizado, Nothing Glyph y OLED Negro?</string>
     <string name="faq_a5">El tono personalizado reproduce tu audio local al marcar. Nothing Glyph activa patrones propios en Nothing Phone sin SDKs externos. OLED Negro puro usa #000000 real manteniendo acentos Material You.</string>
-    <string name="faq_q6">¿Qué stack y componentes de código abierto usa NovaDialer?</string>
+    <string name="faq_q6">¿Qué stack y componentes de código abierto usa EvenSteven?</string>
     <string name="faq_a6">Kotlin, Jetpack Compose (Material 3 / Material You), AndroidX, Linphone SDK (liblinphone, GPLv3) para SIP/RTP sin Firebase/GMS, Android Telecom (InCallService y Self-Managed ConnectionService) y AndroidKeyStore AES-256-GCM. Inspirado en Fossify Phone y LibreDial — 100% Telemetry Free.</string>
     <string name="recents_selected_count">Seleccionados: %1$d</string>
     <string name="select_all">Seleccionar todo</string>
@@ -197,7 +197,7 @@
     <string name="tailscale_not_installed">App Tailscale no detectada (soporta 100.x y .ts.net)</string>
     <string name="tailscale_open">Abrir</string>
     <string name="ts_embedded_title">Tailscale integrado (sin ranura VPN)</string>
-    <string name="ts_embedded_subtitle">Red userspace en NovaDialer — compatible con otras apps VPN</string>
+    <string name="ts_embedded_subtitle">Red userspace en EvenSteven — compatible con otras apps VPN</string>
     <string name="ts_embedded_starting">Conectando a Tailnet…</string>
     <string name="ts_embedded_needs_login">Inicia sesión para vincular este dispositivo a tu Tailnet</string>
     <string name="ts_embedded_connected">Conectado (%1$s) • Sin usar ranura VPN</string>
@@ -205,7 +205,7 @@
     <string name="ts_embedded_sign_in">Iniciar sesión</string>
     <string name="ts_embedded_configure">Configurar</string>
     <string name="ts_embedded_config_title">Ajustes de Tailscale integrado</string>
-    <string name="ts_embedded_hostname_hint">Nombre del dispositivo (ej. novadialer)</string>
+    <string name="ts_embedded_hostname_hint">Nombre del dispositivo (ej. evensteven)</string>
     <string name="ts_embedded_auth_key_hint">Clave de autenticación (opcional, cifrada en Keystore)</string>
     <string name="ts_embedded_control_url_hint">URL de Control / Headscale personalizada (opcional)</string>
     <string name="ts_embedded_logout">Cerrar sesión</string>
@@ -217,7 +217,7 @@
     <string name="dialpad_mode_single">Un botón (línea seleccionada o preguntar)</string>
     <string name="dialpad_mode_dual">Dos botones: SIM y SIP</string>
     <string name="open_dialpad_on_start_title">Abrir teclado al iniciar</string>
-    <string name="open_dialpad_on_start_subtitle">Mostrar el teclado numérico inmediatamente al abrir NovaDialer</string>
+    <string name="open_dialpad_on_start_subtitle">Mostrar el teclado numérico inmediatamente al abrir EvenSteven</string>
     <string name="audio_codecs_title">Códecs de audio SIP</string>
     <string name="audio_codecs_subtitle">Activa, desactiva o reordena los códecs SIP (arriba = mayor prioridad)</string>
     <string name="audio_codecs_empty">No hay códecs de audio SIP disponibles</string>
@@ -297,7 +297,7 @@
 
     <!-- Battery Optimization & SIP Diagnostics -->
     <string name="battery_opt_title">Optimización de batería activa</string>
-    <string name="battery_opt_subtitle">Excluye NovaDialer de la optimización para recibir llamadas SIP de forma fiable</string>
+    <string name="battery_opt_subtitle">Excluye EvenSteven de la optimización para recibir llamadas SIP de forma fiable</string>
     <string name="battery_opt_action">Ajustes</string>
     <string name="sip_log_copy">Copiar registro</string>
     <string name="sip_log_copied">Registro SIP copiado</string>

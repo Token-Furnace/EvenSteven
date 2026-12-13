@@ -98,7 +98,7 @@ if [ -d "${MSAMR_SRC}/.git" ]; then
   fi
 fi
 
-BUILD_DIR="${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/novadialer-msamr.XXXXXX")}"
+BUILD_DIR="${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/evensteven-msamr.XXXXXX")}"
 mkdir -p "$BUILD_DIR"
 BUILD_DIR="$(realpath "$BUILD_DIR")"
 if [ -n "$(ls -A "$BUILD_DIR")" ]; then

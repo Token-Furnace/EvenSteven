@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Reproducible build script for NovaDialer's embedded userspace Tailscale (tsnet) bridge.
+# Reproducible build script for EvenSteven's embedded userspace Tailscale (tsnet) bridge.
 # Telemetry (logtail) and unused Tailscale services are stripped at compile time.
 #
 # Required environment variables:
@@ -14,7 +14,7 @@ set -euo pipefail
 #       go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261202152028-1141fba19917
 #       go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261202152028-1141fba19917
 #
-# 16K page-size note (NOVA-ALIGN): gomobile's generated libgojni.so must be
+# 16K page-size note (EVENSTEVEN-ALIGN): gomobile's generated libgojni.so must be
 # linked with a 16384-byte max page size or Android 16 KiB devices reject it.
 # Both max and common page sizes are passed explicitly below; NDK r27+ is required so every target
 # uses the same external linker behaviour.
@@ -58,7 +58,7 @@ go test -v ./...
 gomobile bind \
   -target="android/arm64,android/arm" \
   -androidapi 26 \
-  -javapkg="org.novadialer" \
+  -javapkg="org.evensteven" \
   -trimpath \
   -tags="ts_omit_logtail,ts_omit_ssh,ts_omit_taildrop,ts_omit_webclient,ts_omit_serve,ts_omit_drive,ts_omit_capture,ts_omit_bird,ts_omit_kube,ts_omit_aws,ts_omit_completion,ts_omit_tap" \
   -ldflags="-s -w -buildid=" \

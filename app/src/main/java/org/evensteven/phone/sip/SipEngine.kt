@@ -1,0 +1,83 @@
+package org.evensteven.phone.sip
+
+import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.AudioCodecInfo
+import org.evensteven.phone.model.AudioCodecPreference
+import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.SipCallStatsSnapshot
+import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.VoipMessageStatus
+
+interface VoipEngineListener {
+    fun onRegistrationChanged(status: AccountStatus)
+    fun onIncomingCall(
+        callKey: String,
+        accountId: String,
+        number: String,
+        name: String,
+        hasVideoOffer: Boolean = false
+    )
+    fun onCallRinging(callKey: String, earlyMedia: Boolean)
+    fun onCallConnected(callKey: String, codecName: String)
+    fun onCallEnded(callKey: String, reason: String)
+    fun onRemoteHoldChanged(callKey: String, onHold: Boolean)
+    fun onCallEncryptionChanged(
+        callKey: String,
+        encryption: SipMediaEncryption,
+        verified: Boolean,
+        sasToken: String
+    ) = Unit
+    fun onCallVideoStateChanged(
+        callKey: String,
+        localVideoEnabled: Boolean,
+        remoteVideoEnabled: Boolean,
+        incomingVideoOffer: Boolean,
+        canSwitchCamera: Boolean
+    ) = Unit
+    fun onAudioDevicesChanged()
+    fun onSipLog(line: String)
+    fun onSipMessageReceived(
+        accountId: String,
+        fromAddress: String,
+        fromName: String,
+        body: String,
+        messageId: String
+    ) = Unit
+    fun onSipMessageStateChanged(
+        messageId: String,
+        status: VoipMessageStatus,
+        errorDetail: String
+    ) = Unit
+}
+
+/** Main-thread SIP contract. Call keys remain scoped to one engine instance. */
+interface SipEngine {
+    fun getAudioCodecs(): List<AudioCodecInfo>
+    fun applyAudioCodecPreferences(preferences: List<AudioCodecPreference>)
+    fun sendSipMessage(accountId: String, target: String, body: String): String?
+    fun syncAccounts(list: List<SipAccount>)
+    fun refreshRegistrations()
+    fun onAppForeground()
+    fun onNetworkAvailable()
+    fun onPushWake()
+    fun removeAll()
+    fun makeCall(accountId: String, target: String, withVideo: Boolean = false): String?
+    fun answer(key: String, withVideo: Boolean = false)
+    fun setVideoWindows(remoteView: Any?, previewView: Any?)
+    fun setVideoEnabled(key: String, enabled: Boolean)
+    fun respondToRemoteVideoUpgrade(key: String, accept: Boolean)
+    fun switchCamera(): Boolean
+    fun canSwitchCamera(): Boolean
+    fun verifyZrtpSas(key: String, verified: Boolean)
+    fun decline(key: String, busy: Boolean = false)
+    fun hangup(key: String): Boolean
+    fun hasCall(key: String): Boolean
+    fun getCallStats(key: String): SipCallStatsSnapshot?
+    fun setMute(muted: Boolean)
+    fun setHold(key: String, hold: Boolean)
+    fun sendDtmf(key: String, digit: Char)
+    fun setAudioRoute(key: String?, route: AudioRoute)
+    fun availableRoutes(): Set<AudioRoute>
+    fun currentRoute(key: String?): AudioRoute?
+}

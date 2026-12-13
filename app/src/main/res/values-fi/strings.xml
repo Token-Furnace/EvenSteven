@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NovaDialer</string>
+    <string name="app_name">EvenSteven</string>
 
     <string name="channel_sip_status">SIP-rekisteröinti</string>
     <string name="channel_incoming_calls">Saapuvat puhelut</string>
@@ -19,7 +19,7 @@
     <string name="active_call_banner">Aktiivinen puhelu: %1$s</string>
     <string name="return_to_call">Palaa</string>
 
-    <string name="default_dialer_title">Aseta NovaDialer oletuspuhelinsovellukseksi</string>
+    <string name="default_dialer_title">Aseta EvenSteven oletuspuhelinsovellukseksi</string>
     <string name="default_dialer_subtitle">Tarvitaan GSM/SIM-puheluihin ja Pixel-puhelunäkymään</string>
     <string name="set_default">Aseta</string>
     <string name="default_dialer_active">Oletuspuhelinsovellus käytössä</string>
@@ -173,17 +173,17 @@
     <string name="notif_hangup">Lopeta</string>
 
     <string name="faq_title">UKK ja tietosuoja</string>
-    <string name="faq_q1">Kerääkö NovaDialer telemetriaa tai vaatiiko se GMS:n?</string>
-    <string name="faq_a1">Ei. NovaDialer on 100% telemetriavapaa eikä vaadi Google Mobile Services (GMS) -palveluita.</string>
+    <string name="faq_q1">Kerääkö EvenSteven telemetriaa tai vaatiiko se GMS:n?</string>
+    <string name="faq_a1">Ei. EvenSteven on 100% telemetriavapaa eikä vaadi Google Mobile Services (GMS) -palveluita.</string>
     <string name="faq_q2">Miten tiukka reititys estää väärän linjan puhelut?</string>
     <string name="faq_a2">Fail-closed CallRouter ei koskaan vaihda hiljaa SIP:stä SIM:iin tai SIM-korttien välillä.</string>
     <string name="faq_q3">Miten SIP-salasanat tallennetaan?</string>
     <string name="faq_a3">Tiedot salataan paikallisesti AndroidKeyStorella (AES-256-GCM) eivätkä ne poistu laitteelta.</string>
     <string name="faq_q4">Miten SIM ja SIP toimivat yhdessä?</string>
-    <string name="faq_a4">NovaDialer toimii oletuspuhelimena (InCallService) GSM/VoLTE/CDMA-puheluille ja erillisenä SIP ConnectionService + Linphone -moottorina.</string>
+    <string name="faq_a4">EvenSteven toimii oletuspuhelimena (InCallService) GSM/VoLTE/CDMA-puheluille ja erillisenä SIP ConnectionService + Linphone -moottorina.</string>
     <string name="faq_q5">Miten oma hälytysääni, Nothing Glyph ja OLED Sysimusta toimivat?</string>
     <string name="faq_a5">Oma hälytysääni toistaa paikallisen äänitiedoston soitettaessa. Nothing Glyph toimii Nothing Phone -laitteissa ilman ulkoisia SDK:ita. OLED Sysimusta käyttää aitoa #000000-taustaa Material You -korostuksilla.</string>
-    <string name="faq_q6">Mitä avoimen lähdekoodin komponentteja NovaDialer käyttää?</string>
+    <string name="faq_q6">Mitä avoimen lähdekoodin komponentteja EvenSteven käyttää?</string>
     <string name="faq_a6">Kotlin, Jetpack Compose (Material 3 / Material You), AndroidX, Linphone SDK (liblinphone, GPLv3) ilman Firebasea/GMS:ää, Android Telecom (InCallService + Self-Managed ConnectionService) ja AndroidKeyStore AES-256-GCM. Yhdistää Fossify Phonen ja LibreDialin ideoita — 100% Telemetry Free.</string>
     <string name="recents_selected_count">Valittu: %1$d</string>
     <string name="select_all">Valitse kaikki</string>
@@ -197,7 +197,7 @@
     <string name="tailscale_not_installed">Tailscale-sovellusta ei havaittu (tukee 100.x &amp; .ts.net)</string>
     <string name="tailscale_open">Avaa</string>
     <string name="ts_embedded_title">Sisäinen Tailscale (ei VPN-paikkaa)</string>
-    <string name="ts_embedded_subtitle">Userspace-verkko NovaDialerissa — yhteensopiva muiden VPN-sovellusten kanssa</string>
+    <string name="ts_embedded_subtitle">Userspace-verkko EvenStevenissa — yhteensopiva muiden VPN-sovellusten kanssa</string>
     <string name="ts_embedded_starting">Yhdistetään Tailnetiin…</string>
     <string name="ts_embedded_needs_login">Kirjaudu liittääksesi laitteen Tailnetiin</string>
     <string name="ts_embedded_connected">Yhdistetty (%1$s) • VPN-paikka vapaa</string>
@@ -205,7 +205,7 @@
     <string name="ts_embedded_sign_in">Kirjaudu</string>
     <string name="ts_embedded_configure">Määritä</string>
     <string name="ts_embedded_config_title">Sisäisen Tailscalen asetukset</string>
-    <string name="ts_embedded_hostname_hint">Laitteen nimi (esim. novadialer)</string>
+    <string name="ts_embedded_hostname_hint">Laitteen nimi (esim. evensteven)</string>
     <string name="ts_embedded_auth_key_hint">Auth-avain (valinnainen, salattu Keystoressa)</string>
     <string name="ts_embedded_control_url_hint">Oma Control / Headscale URL (valinnainen)</string>
     <string name="ts_embedded_logout">Kirjaudu ulos</string>
@@ -217,7 +217,7 @@
     <string name="dialpad_mode_single">Yksi painike (valittu linja tai kysy)</string>
     <string name="dialpad_mode_dual">Kaksi painiketta: SIM ja SIP</string>
     <string name="open_dialpad_on_start_title">Avaa näppäimistö käynnistettäessä</string>
-    <string name="open_dialpad_on_start_subtitle">Näytä numeronäppäimistö heti kun NovaDialer avataan</string>
+    <string name="open_dialpad_on_start_subtitle">Näytä numeronäppäimistö heti kun EvenSteven avataan</string>
     <string name="audio_codecs_title">SIP-äänikoodekit</string>
     <string name="audio_codecs_subtitle">Ota käyttöön, poista käytöstä tai järjestä SIP-äänikoodekit (ylin = korkein prioriteetti)</string>
     <string name="audio_codecs_empty">SIP-äänikoodekkeja ei ole saatavilla</string>
@@ -297,7 +297,7 @@
 
     <!-- Battery Optimization & SIP Diagnostics -->
     <string name="battery_opt_title">Akun optimointi käytössä</string>
-    <string name="battery_opt_subtitle">Ohita akun optimointi NovaDialerille luotettavia saapuvia SIP-puheluita varten</string>
+    <string name="battery_opt_subtitle">Ohita akun optimointi EvenStevenille luotettavia saapuvia SIP-puheluita varten</string>
     <string name="battery_opt_action">Asetukset</string>
     <string name="sip_log_copy">Kopioi loki</string>
     <string name="sip_log_copied">SIP-loki kopioitu</string>

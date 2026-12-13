@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NovaDialer</string>
+    <string name="app_name">EvenSteven</string>
 
     <string name="channel_sip_status">Реєстрація SIP</string>
     <string name="channel_incoming_calls">Вхідні дзвінки</string>
@@ -19,7 +19,7 @@
     <string name="active_call_banner">Активний дзвінок: %1$s</string>
     <string name="return_to_call">Повернутися</string>
 
-    <string name="default_dialer_title">Зробити NovaDialer телефоном за замовчуванням</string>
+    <string name="default_dialer_title">Зробити EvenSteven телефоном за замовчуванням</string>
     <string name="default_dialer_subtitle">Потрібно для дзвінків через SIM та єдиного екрана Pixel</string>
     <string name="set_default">Вибрати</string>
     <string name="default_dialer_active">Встановлено телефоном за замовчуванням</string>
@@ -173,17 +173,17 @@
     <string name="notif_hangup">Завершити</string>
 
     <string name="faq_title">FAQ та приватність</string>
-    <string name="faq_q1">Чи збирає NovaDialer телеметрію та чи потрібен GMS?</string>
-    <string name="faq_a1">Ні. NovaDialer на 100% без телеметрії, аналітики та Google Mobile Services (GMS). Мобільні дзвінки йдуть через Android Telecom, а SIP-трафік — напряму на ваш сервер.</string>
+    <string name="faq_q1">Чи збирає EvenSteven телеметрію та чи потрібен GMS?</string>
+    <string name="faq_a1">Ні. EvenSteven на 100% без телеметрії, аналітики та Google Mobile Services (GMS). Мобільні дзвінки йдуть через Android Telecom, а SIP-трафік — напряму на ваш сервер.</string>
     <string name="faq_q2">Як сувора маршрутизація запобігає дзвінкам не з тієї лінії?</string>
-    <string name="faq_a2">NovaDialer використовує fail-closed маршрутизатор CallRouter: він ніколи не робить мовчазного перемикання з SIP на SIM або між SIM-картами.</string>
+    <string name="faq_a2">EvenSteven використовує fail-closed маршрутизатор CallRouter: він ніколи не робить мовчазного перемикання з SIP на SIM або між SIM-картами.</string>
     <string name="faq_q3">Як зберігаються паролі SIP?</string>
     <string name="faq_a3">Облікові дані SIP шифруються локально через AndroidKeyStore (AES-256-GCM) і ніколи не залишають пристрій.</string>
     <string name="faq_q4">Як працюють разом SIM і SIP?</string>
-    <string name="faq_a4">NovaDialer працює як системний телефон (InCallService) для GSM/VoLTE/VoWiFi/CDMA та паралельно запускає ізольований Self-Managed ConnectionService + Linphone для SIP.</string>
+    <string name="faq_a4">EvenSteven працює як системний телефон (InCallService) для GSM/VoLTE/VoWiFi/CDMA та паралельно запускає ізольований Self-Managed ConnectionService + Linphone для SIP.</string>
     <string name="faq_q5">Як працюють власні гудки, Nothing Glyph та OLED Чорна тема?</string>
     <string name="faq_a5">Власні гудки відтворюють обраний локальний аудіофайл під час дозвону. Nothing Glyph активує фірмові патерни на Nothing Phone без зовнішніх SDK. OLED Pitch Black використовує чистий #000000 зі збереженням акцентів Material You.</string>
-    <string name="faq_q6">Які технології та відкриті компоненти використовуються у NovaDialer?</string>
+    <string name="faq_q6">Які технології та відкриті компоненти використовуються у EvenSteven?</string>
     <string name="faq_a6">Kotlin, Jetpack Compose (Material 3 / Material You), AndroidX, Linphone SDK (liblinphone, GPLv3) для SIP/RTP із повністю видаленими Firebase/GMS, Android Telecom (InCallService + Self-Managed ConnectionService) та AndroidKeyStore AES-256-GCM. Поєднує ідеї open-source Fossify Phone та LibreDial — 100% Telemetry Free.</string>
     <string name="recents_selected_count">Вибрано: %1$d</string>
     <string name="select_all">Вибрати всі</string>
@@ -197,7 +197,7 @@
     <string name="tailscale_not_installed">Додаток Tailscale не знайдено (підтримка 100.x та .ts.net)</string>
     <string name="tailscale_open">Відкрити</string>
     <string name="ts_embedded_title">Вбудований Tailscale (без VPN-слота)</string>
-    <string name="ts_embedded_subtitle">Userspace-вузол усередині NovaDialer — сумісний з іншим VPN</string>
+    <string name="ts_embedded_subtitle">Userspace-вузол усередині EvenSteven — сумісний з іншим VPN</string>
     <string name="ts_embedded_starting">Підключення до Tailnet…</string>
     <string name="ts_embedded_needs_login">Увійдіть у браузері, щоб прив\'язати пристрій до Tailnet</string>
     <string name="ts_embedded_connected">Підключено (%1$s) • VPN-слот вільний</string>
@@ -205,7 +205,7 @@
     <string name="ts_embedded_sign_in">Увійти</string>
     <string name="ts_embedded_configure">Налаштувати</string>
     <string name="ts_embedded_config_title">Налаштування вбудованого Tailscale</string>
-    <string name="ts_embedded_hostname_hint">Ім\'я пристрою (напр. novadialer)</string>
+    <string name="ts_embedded_hostname_hint">Ім\'я пристрою (напр. evensteven)</string>
     <string name="ts_embedded_auth_key_hint">Auth-ключ (необов\'язково, шифрується в Keystore)</string>
     <string name="ts_embedded_control_url_hint">Власний Control / Headscale URL (необов\'язково)</string>
     <string name="ts_embedded_logout">Вийти</string>
@@ -217,7 +217,7 @@
     <string name="dialpad_mode_single">Одна кнопка (обрана лінія або питати)</string>
     <string name="dialpad_mode_dual">Дві кнопки: SIM та SIP</string>
     <string name="open_dialpad_on_start_title">Відкривати номеронабирач при запуску</string>
-    <string name="open_dialpad_on_start_subtitle">Одразу показувати номеронабирач при відкритті NovaDialer</string>
+    <string name="open_dialpad_on_start_subtitle">Одразу показувати номеронабирач при відкритті EvenSteven</string>
     <string name="audio_codecs_title">Аудіокодеки SIP</string>
     <string name="audio_codecs_subtitle">Вмикайте, вимикайте та змінюйте пріоритет кодеків SIP (вище = вищий пріоритет)</string>
     <string name="audio_codecs_empty">Аудіокодеки SIP недоступні</string>
@@ -297,7 +297,7 @@
 
     <!-- Battery Optimization & SIP Diagnostics -->
     <string name="battery_opt_title">Увімкнено оптимізацію батареї</string>
-    <string name="battery_opt_subtitle">Додайте NovaDialer у винятки для надійних вхідних SIP-дзвінків</string>
+    <string name="battery_opt_subtitle">Додайте EvenSteven у винятки для надійних вхідних SIP-дзвінків</string>
     <string name="battery_opt_action">Налаштування</string>
     <string name="sip_log_copy">Копіювати лог</string>
     <string name="sip_log_copied">SIP-лог скопійовано</string>

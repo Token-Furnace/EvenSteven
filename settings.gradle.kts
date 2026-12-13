@@ -26,5 +26,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NovaDialer"
+rootProject.name = "EvenSteven"
 include(":app")

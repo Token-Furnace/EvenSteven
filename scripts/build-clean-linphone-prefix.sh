@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build a clean, pinned Linphone 5.4.129 arm64-v8a dependency prefix for the
-# NovaDialer AMR plugin (scripts/build-libmsamr-arm64.sh), entirely offline.
+# EvenSteven AMR plugin (scripts/build-libmsamr-arm64.sh), entirely offline.
 #
 # Nothing is taken from installed SDKs or dirty worktrees: every component is
 # extracted with `git archive <pinned-commit>` from an explicit local Linphone

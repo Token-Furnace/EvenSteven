@@ -17,6 +17,6 @@ What should have happened instead?
 
 ### Environment
 - **Device & Android version:** (e.g. Nothing Phone (2), Android 15)
-- **NovaDialer version:** (e.g. 1.0.0)
+- **EvenSteven version:** (e.g. 1.0.0)
 - **Line type:** SIM / SIP (provider or local PBX)
 - **SIP Log (if applicable):** *(paste sanitized lines from Settings → SIP Log ▼)*

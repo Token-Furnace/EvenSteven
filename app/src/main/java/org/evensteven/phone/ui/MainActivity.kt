@@ -1,0 +1,1852 @@
+package org.evensteven.phone.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.ContactsContract
+import android.view.HapticFeedbackConstants
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallMade
+import androidx.compose.material.icons.automirrored.rounded.CallMissed
+import androidx.compose.material.icons.automirrored.rounded.CallReceived
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AlternateEmail
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
+import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.R
+import org.evensteven.phone.messaging.VoipMessageRepository
+import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.DeviceContact
+import org.evensteven.phone.model.FavoriteContact
+import org.evensteven.phone.model.LineTransportKind
+import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.routing.ListTapDecision
+import org.evensteven.phone.routing.SipTarget
+import org.evensteven.phone.routing.TapSource
+import org.evensteven.phone.service.CallPlacementResult
+import org.evensteven.phone.service.CustomRingbackManager
+import org.evensteven.phone.service.SipForegroundService
+import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.ui.components.LinePickerDialog
+import org.evensteven.phone.ui.components.StrictRouteErrorDialog
+import org.evensteven.phone.ui.contacts.ContactCardSheet
+import org.evensteven.phone.ui.dialpad.DialpadSheet
+import org.evensteven.phone.ui.incall.InCallActivity
+import org.evensteven.phone.ui.messages.MessageThreadSheet
+import org.evensteven.phone.ui.messages.MessagesTab
+import org.evensteven.phone.ui.messages.NewSipMessageDialog
+import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
+import org.evensteven.phone.ui.theme.EvenStevenTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class IncomingIntentEvent(
+    val id: Long = System.nanoTime(),
+    val dialNumber: String = "",
+    val openLinePicker: Boolean = false,
+    val openMessageThreadKey: String = ""
+)
+
+private data class PendingLinePick(
+    val number: String,
+    val displayName: String,
+    val filterKind: LineTransportKind? = null,
+    val withVideo: Boolean = false
+)
+
+private enum class RecentsFilter {
+    ALL, SIM, SIP
+}
+
+class MainActivity : ComponentActivity() {
+
+    private val intentEvents = MutableStateFlow<IncomingIntentEvent?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        parseIntent(intent)
+
+        setContent {
+            val app = EvenStevenApp.instance
+            val settings by app.settingsRepository.settings.collectAsState()
+            val pendingEvent by intentEvents.collectAsState()
+
+            EvenStevenTheme(
+                themeMode = settings.themeMode,
+                dynamicColor = settings.dynamicColor
+            ) {
+                EvenStevenMainScreen(
+                    incomingEvent = pendingEvent,
+                    onConsumeIncomingEvent = { intentEvents.value = null }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        parseIntent(intent)
+    }
+
+    private fun parseIntent(intent: Intent?) {
+        if (intent == null) return
+        val threadKey = intent.getStringExtra(EXTRA_OPEN_MESSAGE_THREAD).orEmpty()
+        if (threadKey.isNotBlank()) {
+            intentEvents.value = IncomingIntentEvent(openMessageThreadKey = threadKey)
+            return
+        }
+        val extraNumber = intent.getStringExtra(EXTRA_INITIAL_NUMBER).orEmpty()
+        val openPicker = intent.getBooleanExtra(EXTRA_OPEN_LINE_PICKER, false)
+        if (extraNumber.isNotBlank()) {
+            intentEvents.value = IncomingIntentEvent(dialNumber = extraNumber, openLinePicker = openPicker)
+            return
+        }
+
+        val data = intent.data ?: return
+        val scheme = data.scheme?.lowercase().orEmpty()
+        if (scheme == "tel" || scheme == "sip" || scheme == "sips") {
+            val ssp = data.schemeSpecificPart.orEmpty().trim()
+            // Never Uri.decode a SIP scheme-specific part: it can turn %40 into '@' and change
+            // the parsed user/host. Keep the scheme so external sips: links are not downgraded.
+            val raw = when (scheme) {
+                "sip", "sips" ->
+                    if (ssp.startsWith("sip:", ignoreCase = true) ||
+                        ssp.startsWith("sips:", ignoreCase = true)
+                    ) ssp else "$scheme:$ssp"
+                else -> Uri.decode(ssp)
+            }
+            if (raw.isNotBlank()) {
+                intentEvents.value = IncomingIntentEvent(dialNumber = raw, openLinePicker = false)
+            }
+        }
+    }
+
+    companion object {
+        const val EXTRA_INITIAL_NUMBER = "extra_initial_number"
+        const val EXTRA_OPEN_LINE_PICKER = "extra_open_line_picker"
+        const val EXTRA_OPEN_MESSAGE_THREAD = "extra_open_message_thread"
+    }
+}
+
+@Composable
+private fun EvenStevenMainScreen(
+    incomingEvent: IncomingIntentEvent?,
+    onConsumeIncomingEvent: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val app = EvenStevenApp.instance
+
+    // Note: sipLogsFlow is intentionally NOT collected here so background SIP logs never recompose scrolling lists.
+    val settings by app.settingsRepository.settings.collectAsState()
+    val sims by app.simRepository.sims.collectAsState()
+    val sipAccounts by app.sipAccountRepository.accounts.collectAsState()
+    val sipStatuses by app.callCoordinator.accountStatuses.collectAsState()
+    val availableLines by app.callCoordinator.availableLines.collectAsState()
+    val callState by app.callCoordinator.callState.collectAsState()
+    val callLogs by app.callLogRepository.callLogs.collectAsState()
+    val favorites by app.callLogRepository.favorites.collectAsState()
+    val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
+    val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
+    val strictError by app.callCoordinator.lastStrictError.collectAsState()
+    val conversations by app.voipMessageRepository.conversations.collectAsState()
+    val totalUnreadMessages by app.voipMessageRepository.totalUnreadCount.collectAsState()
+    val messagesVersion by app.voipMessageRepository.messagesVersion.collectAsState()
+
+    var selectedTab by remember { mutableIntStateOf(1) }
+    var recentsFilter by remember { mutableStateOf(RecentsFilter.ALL) }
+    var selectedRecentKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var showDialpad by rememberSaveable {
+        mutableStateOf(app.settingsRepository.current.openDialpadOnStart && incomingEvent == null)
+    }
+    var dialpadNumber by rememberSaveable { mutableStateOf("") }
+    var showSettingsSheet by remember { mutableStateOf(false) }
+    var showAddFavoriteDialog by remember { mutableStateOf(false) }
+    var editingFavorite by remember { mutableStateOf<FavoriteContact?>(null) }
+    var contactsRefreshTick by remember { mutableIntStateOf(0) }
+    var activeMessageThreadKey by remember { mutableStateOf<String?>(null) }
+    var showNewMessageDialog by remember { mutableStateOf(false) }
+    var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
+    var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
+    var dismissDefaultBanner by remember { mutableStateOf(false) }
+
+    // Hoisted scroll states preserve smooth scroll position across tab switches
+    val favoritesGridState = rememberLazyGridState()
+    val recentsListState = rememberLazyListState()
+    val contactsListState = rememberLazyListState()
+    val messagesListState = rememberLazyListState()
+
+    var hasContactsPermission by remember {
+        mutableStateOf(hasPermission(context, Manifest.permission.READ_CONTACTS))
+    }
+    var hasPhonePermission by remember {
+        mutableStateOf(hasPermission(context, Manifest.permission.READ_PHONE_STATE))
+    }
+    var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
+
+    val permissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
+        hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
+        app.simRepository.refreshSims()
+        app.callLogRepository.refreshAll()
+    }
+
+    val defaultDialerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
+        if (isDefaultDialer) {
+            val missing = listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
+                .filterNot { hasPermission(context, it) }
+            if (missing.isNotEmpty() && DefaultDialerHelper.isDefaultDialer(context)) {
+                permissionsLauncher.launch(missing.toTypedArray())
+            }
+        }
+        app.simRepository.refreshSims()
+        app.callLogRepository.refreshAll()
+    }
+
+    // Camera permission is requested on demand when the user places a SIP video call
+    var pendingCameraAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingCameraAction
+        pendingCameraAction = null
+        if (granted) action?.invoke()
+    }
+
+    val placeCallAndCloseDialpad: (String, CallLineId?, String, Boolean) -> Unit =
+        { number, lineId, displayName, withVideo ->
+            val place = {
+                val result = app.callCoordinator.placeCall(
+                    number,
+                    lineId,
+                    displayName,
+                    withVideo = withVideo
+                )
+                if (result is CallPlacementResult.Placed) {
+                    showDialpad = false
+                }
+            }
+            if (withVideo && !hasPermission(context, Manifest.permission.CAMERA)) {
+                pendingCameraAction = place
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            } else {
+                place()
+            }
+        }
+
+    LaunchedEffect(incomingEvent) {
+        if (incomingEvent != null) {
+            when {
+                incomingEvent.openMessageThreadKey.isNotBlank() -> {
+                    selectedTab = 3
+                    showDialpad = false
+                    activeMessageThreadKey = incomingEvent.openMessageThreadKey
+                    app.voipMessageRepository.markThreadRead(incomingEvent.openMessageThreadKey)
+                }
+                incomingEvent.openLinePicker -> {
+                    pendingLinePick = PendingLinePick(incomingEvent.dialNumber, incomingEvent.dialNumber)
+                }
+                else -> {
+                    dialpadNumber = incomingEvent.dialNumber
+                    showDialpad = true
+                }
+            }
+            onConsumeIncomingEvent()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val perms = buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            add(Manifest.permission.READ_CONTACTS)
+            add(Manifest.permission.READ_PHONE_STATE)
+            add(Manifest.permission.CALL_PHONE)
+            add(Manifest.permission.ANSWER_PHONE_CALLS)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+        }
+        val missing = perms.filter { !hasPermission(context, it) }
+        if (missing.isNotEmpty()) {
+            permissionsLauncher.launch(missing.toTypedArray())
+        }
+        if (sipAccounts.any { it.enabled } || settings.embeddedTailscaleEnabled) {
+            SipForegroundService.start(context)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
+                hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
+                hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
+                app.simRepository.refreshSims()
+                app.callLogRepository.refreshAll()
+                contactsRefreshTick++
+                app.tailscaleMonitor.refresh(notifyIfChanged = true)
+                app.callCoordinator.onAppForeground()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(hasContactsPermission, contactsRefreshTick) {
+        if (hasContactsPermission) {
+            deviceContacts = withContext(Dispatchers.IO) { loadDeviceContacts(context) }
+        }
+    }
+
+    // Exit Recents multi-select mode cleanly on back press or tab switch
+    BackHandler(enabled = selectedRecentKeys.isNotEmpty()) {
+        selectedRecentKeys = emptySet()
+    }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != 1 && selectedRecentKeys.isNotEmpty()) {
+            selectedRecentKeys = emptySet()
+        }
+    }
+
+    val requestDefaultDialer: () -> Unit = remember(context) {
+        {
+            DefaultDialerHelper.createRequestDefaultDialerIntent(context)?.let { intent ->
+                defaultDialerLauncher.launch(intent)
+            }
+        }
+    }
+
+    val handleListTap: (TapSource) -> Unit = remember {
+        { source ->
+            when (val decision = app.callCoordinator.resolveListTap(source)) {
+                is ListTapDecision.DialWithLine -> {
+                    app.callCoordinator.placeCall(source.number, decision.lineId, source.displayName)
+                }
+                ListTapDecision.AskUser -> {
+                    pendingLinePick = PendingLinePick(source.number, source.displayName)
+                }
+            }
+        }
+    }
+
+    // Memoized filtered lists — zero per-frame filtering during scroll!
+    val filteredFavorites = remember(favorites, searchQuery) {
+        if (searchQuery.isBlank()) favorites
+        else favorites.filter {
+            it.name.contains(searchQuery, ignoreCase = true) ||
+                it.number.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    val filteredLogs = remember(callLogs, recentsFilter, searchQuery) {
+        if (recentsFilter == RecentsFilter.ALL && searchQuery.isBlank()) callLogs
+        else callLogs.filter { rec ->
+            val matchesFilter = when (recentsFilter) {
+                RecentsFilter.ALL -> true
+                RecentsFilter.SIM -> rec.transportType == CallTransportType.CELLULAR
+                RecentsFilter.SIP -> rec.transportType == CallTransportType.SIP
+            }
+            val matchesQuery = searchQuery.isBlank() ||
+                rec.remoteName.contains(searchQuery, ignoreCase = true) ||
+                rec.remoteNumber.contains(searchQuery, ignoreCase = true) ||
+                rec.lineLabel.contains(searchQuery, ignoreCase = true)
+            matchesFilter && matchesQuery
+        }
+    }
+
+    val hasVisibleSipLogs = remember(filteredLogs) {
+        filteredLogs.any { it.transportType == CallTransportType.SIP }
+    }
+
+    val filteredContacts = remember(deviceContacts, searchQuery) {
+        if (searchQuery.isBlank()) deviceContacts
+        else {
+            val digits = searchQuery.filter { it in '0'..'9' }
+            deviceContacts.filter { c ->
+                c.name.contains(searchQuery, ignoreCase = true) ||
+                    c.number.contains(searchQuery, ignoreCase = true) ||
+                    (digits.length >= 2 && (c.digitsOnly.contains(digits) || c.t9Name.contains(digits)))
+            }
+        }
+    }
+
+    val filteredConversations = remember(conversations, searchQuery) {
+        if (searchQuery.isBlank()) conversations
+        else conversations.filter { c ->
+            c.remoteDisplayName.contains(searchQuery, ignoreCase = true) ||
+                c.remoteAddress.contains(searchQuery, ignoreCase = true) ||
+                c.lastMessagePreview.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    val enabledSips = remember(sipAccounts) { sipAccounts.filter { it.enabled } }
+    val onlineSipsCount = remember(enabledSips, sipStatuses) {
+        enabledSips.count { sipStatuses[it.id]?.state == RegistrationState.REGISTERED }
+    }
+    val hasSipError = remember(enabledSips, sipStatuses) {
+        enabledSips.any { sipStatuses[it.id]?.state == RegistrationState.ERROR }
+    }
+    val statusDotColor = when {
+        enabledSips.isNotEmpty() && onlineSipsCount == enabledSips.size -> Color(0xFF34A853)
+        onlineSipsCount > 0 -> Color(0xFFFBBC04)
+        hasSipError -> MaterialTheme.colorScheme.error
+        sims.isNotEmpty() -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.outline
+    }
+
+    val badgeLabel = when {
+        enabledSips.isNotEmpty() && sims.isNotEmpty() -> "${sims.size} SIM • SIP"
+        enabledSips.isNotEmpty() -> stringResource(R.string.sip_badge)
+        sims.isNotEmpty() -> "${sims.size} SIM"
+        else -> stringResource(R.string.lines_badge)
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 1.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.search_hint),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                enabled = !showDialpad,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Clear,
+                                    contentDescription = stringResource(R.string.clear_search),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { showSettingsSheet = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(statusDotColor)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = badgeLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    Icons.Rounded.Settings,
+                                    contentDescription = stringResource(R.string.settings_title),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                callState.primaryCall?.let { call ->
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFF1E8E3E),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                context.startActivity(
+                                    Intent(context, InCallActivity::class.java).apply {
+                                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                    }
+                                )
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.Call,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.active_call_banner,
+                                    call.remoteName.ifBlank { call.remoteNumber }
+                                ),
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = stringResource(R.string.return_to_call),
+                                color = Color.White.copy(alpha = 0.9f),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                if (!isDefaultDialer && !dismissDefaultBanner) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.PhoneAndroid,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.default_dialer_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = stringResource(R.string.default_dialer_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TextButton(onClick = requestDefaultDialer) {
+                                Text(stringResource(R.string.set_default))
+                            }
+                            IconButton(
+                                onClick = { dismissDefaultBanner = true },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.close),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        floatingActionButton = {
+            if (selectedTab == 3) {
+                FloatingActionButton(
+                    onClick = { showNewMessageDialog = true },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ) {
+                    Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.messages_new))
+                }
+            } else {
+                FloatingActionButton(
+                    onClick = {
+                        dialpadNumber = ""
+                        showDialpad = true
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ) {
+                    Icon(Icons.Rounded.Dialpad, contentDescription = stringResource(R.string.dialpad_desc))
+                }
+            }
+        },
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    icon = { Icon(Icons.Rounded.Star, contentDescription = null) },
+                    label = { Text(stringResource(R.string.tab_favorites), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    icon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
+                    label = { Text(stringResource(R.string.tab_recents), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    icon = { Icon(Icons.Rounded.People, contentDescription = null) },
+                    label = { Text(stringResource(R.string.tab_contacts), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (totalUnreadMessages > 0) {
+                                    Badge { Text(totalUnreadMessages.coerceAtMost(99).toString()) }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Rounded.ChatBubble, contentDescription = null)
+                        }
+                    },
+                    label = { Text(stringResource(R.string.tab_messages), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (selectedTab) {
+                0 -> FavoritesTab(
+                    favorites = filteredFavorites,
+                    gridState = favoritesGridState,
+                    availableLines = availableLines,
+                    onCall = { fav ->
+                        handleListTap(
+                            TapSource.Favorite(
+                                number = fav.number,
+                                displayName = fav.name,
+                                pinnedLineId = fav.pinnedLineId
+                            )
+                        )
+                    },
+                    onAddClick = { showAddFavoriteDialog = true },
+                    onEdit = { fav -> editingFavorite = fav },
+                    onRemove = { app.callLogRepository.removeFavorite(it) }
+                )
+
+                1 -> RecentsTab(
+                    logs = filteredLogs,
+                    hasVisibleSipLogs = hasVisibleSipLogs,
+                    listState = recentsListState,
+                    filter = recentsFilter,
+                    selectedKeys = selectedRecentKeys,
+                    onFilterChange = {
+                        recentsFilter = it
+                        selectedRecentKeys = emptySet()
+                    },
+                    onToggleSelect = { key ->
+                        selectedRecentKeys = if (key in selectedRecentKeys) {
+                            selectedRecentKeys - key
+                        } else {
+                            selectedRecentKeys + key
+                        }
+                    },
+                    onSelectAll = {
+                        selectedRecentKeys = filteredLogs.map { it.uniqueKey }.toSet()
+                    },
+                    onClearSelection = { selectedRecentKeys = emptySet() },
+                    onDeleteSelected = {
+                        val toDelete = filteredLogs.filter { it.uniqueKey in selectedRecentKeys }
+                        app.callLogRepository.deleteCallRecords(toDelete)
+                        selectedRecentKeys = emptySet()
+                    },
+                    onCall = { rec ->
+                        handleListTap(
+                            TapSource.Recent(
+                                number = rec.remoteNumber,
+                                displayName = rec.remoteName,
+                                lastLineId = rec.lineId
+                            )
+                        )
+                    },
+                    onOpenDetails = { rec ->
+                        val recDigits = rec.remoteNumber.filter { it in '0'..'9' }
+                        val matched = deviceContacts.firstOrNull { dc ->
+                            (recDigits.length >= 7 && dc.digitsOnly.endsWith(recDigits.takeLast(9))) ||
+                                dc.number.equals(rec.remoteNumber, ignoreCase = true)
+                        }
+                        selectedContactForCard = matched ?: DeviceContact(
+                            id = "recent_${rec.uniqueKey}",
+                            name = rec.remoteName.ifBlank { rec.remoteNumber },
+                            number = rec.remoteNumber,
+                            contactId = null
+                        )
+                    },
+                    onAddFavorite = { rec ->
+                        app.callLogRepository.addFavorite(
+                            FavoriteContact(
+                                name = rec.remoteName.ifBlank { rec.remoteNumber },
+                                number = rec.remoteNumber,
+                                pinnedLineKey = rec.lineId?.storageKey.orEmpty()
+                            )
+                        )
+                    },
+                    onClearSip = { app.callLogRepository.clearSipCallLogs() }
+                )
+
+                2 -> ContactsTab(
+                    contacts = filteredContacts,
+                    listState = contactsListState,
+                    hasPermission = hasContactsPermission && hasPhonePermission,
+                    onRequestPermission = {
+                        permissionsLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.READ_CONTACTS,
+                                Manifest.permission.READ_PHONE_STATE,
+                                Manifest.permission.CALL_PHONE
+                            )
+                        )
+                    },
+                    onOpenContactCard = { contact -> selectedContactForCard = contact },
+                    onQuickCall = { contact ->
+                        handleListTap(TapSource.Contact(contact.number, contact.name))
+                    }
+                )
+
+                3 -> MessagesTab(
+                    conversations = filteredConversations,
+                    listState = messagesListState,
+                    sipAccounts = sipAccounts,
+                    sipStatuses = sipStatuses,
+                    onOpenConversation = { conv ->
+                        activeMessageThreadKey = conv.threadKey
+                        app.voipMessageRepository.markThreadRead(conv.threadKey)
+                    },
+                    onDeleteConversation = { key ->
+                        if (activeMessageThreadKey == key) activeMessageThreadKey = null
+                        app.voipMessageRepository.deleteThread(key)
+                    },
+                    onComposeNew = { showNewMessageDialog = true }
+                )
+            }
+        }
+    }
+
+    if (showDialpad) {
+        DialpadSheet(
+            initialNumber = dialpadNumber,
+            lines = availableLines,
+            selectedLineId = settings.selectedLineId,
+            forceEmergencyViaSim = settings.forceEmergencyViaSim,
+            listTapBehavior = settings.listTapBehavior,
+            callButtonMode = settings.dialpadCallButtonMode,
+            skin = settings.dialpadSkin,
+            emergencyDetector = app.callCoordinator.emergencyDetector,
+            contacts = deviceContacts,
+            onSelectLine = { app.settingsRepository.setSelectedLine(it, markAsUserChosen = true) },
+            onCall = { number, lineId, displayName, withVideo ->
+                placeCallAndCloseDialpad(number, lineId, displayName, withVideo)
+            },
+            onAskLine = { number, displayName, filterKind, withVideo ->
+                pendingLinePick = PendingLinePick(number, displayName, filterKind, withVideo)
+            },
+            onDismiss = { showDialpad = false }
+        )
+    }
+
+    if (showSettingsSheet) {
+        LinesAndSettingsSheet(
+            sims = sims,
+            sipAccounts = sipAccounts,
+            statuses = sipStatuses,
+            sipLogsFlow = app.callCoordinator.sipLogs,
+            sipLoggingEnabledFlow = app.callCoordinator.sipLoggingEnabled,
+            onSetSipLoggingEnabled = { app.callCoordinator.setSipLoggingEnabled(it) },
+            onClearSipLogs = { app.callCoordinator.clearSipLogs() },
+            tailscaleStatus = tailscaleStatus,
+            embeddedTailscaleStatus = embeddedTsStatus,
+            currentTailscaleAuthKey = app.sipAccountRepository.getTailscaleAuthKey(),
+            onRefreshTailscale = { app.tailscaleMonitor.refresh(notifyIfChanged = true) },
+            onOpenTailscale = { TailscaleMonitor.launchTailscaleApp(context) },
+            onToggleEmbeddedTailscale = { enable ->
+                app.settingsRepository.setEmbeddedTailscaleEnabled(enable)
+                if (enable) {
+                    SipForegroundService.start(context)
+                    app.embeddedTailscaleManager.start()
+                } else {
+                    app.embeddedTailscaleManager.stop()
+                }
+            },
+            onOpenEmbeddedTailscaleLogin = { app.embeddedTailscaleManager.openLoginUrl(context) },
+            onConfigureEmbeddedTailscale = { hostname, authKey, controlUrl ->
+                app.settingsRepository.setEmbeddedTailscaleConfig(hostname, controlUrl)
+                app.sipAccountRepository.setTailscaleAuthKey(authKey)
+                app.embeddedTailscaleManager.restartIfEnabled()
+            },
+            onLogoutEmbeddedTailscale = {
+                app.settingsRepository.setEmbeddedTailscaleEnabled(false)
+                app.embeddedTailscaleManager.logout()
+            },
+            settings = settings,
+            isDefaultDialer = isDefaultDialer,
+            onRequestDefaultDialer = requestDefaultDialer,
+            onRenameSim = { id, newName ->
+                app.simRepository.setCustomName(id, newName)
+                app.callLogRepository.refreshAll()
+            },
+            onSaveSipAccount = { acc ->
+                app.sipAccountRepository.saveAccount(acc)
+                if (acc.enabled) SipForegroundService.start(context)
+                app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+            },
+            onDeleteSipAccount = { accId ->
+                app.sipAccountRepository.deleteAccount(accId)
+                app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+            },
+            onToggleSipAccount = { acc, enabled ->
+                app.sipAccountRepository.saveAccount(acc.copy(enabled = enabled))
+                if (enabled) SipForegroundService.start(context)
+                app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+            },
+            onReconnectAllSip = {
+                if (app.sipAccountRepository.getAccounts().any { it.enabled }) {
+                    SipForegroundService.start(context)
+                }
+                app.callCoordinator.reconnectAllSip()
+            },
+            onSetForceEmergencyViaSim = { app.settingsRepository.setForceEmergencyViaSim(it) },
+            onSetListTapBehavior = { app.settingsRepository.setListTapBehavior(it) },
+            onSetDialpadCallButtonMode = { app.settingsRepository.setDialpadCallButtonMode(it) },
+            onSetDialpadSkin = { app.settingsRepository.setDialpadSkin(it) },
+            onSetOpenDialpadOnStart = { app.settingsRepository.setOpenDialpadOnStart(it) },
+            onLoadAudioCodecs = { app.callCoordinator.getSipAudioCodecs() },
+            onSaveAudioCodecs = { app.callCoordinator.updateAudioCodecPreferences(it) },
+            onSetThemeMode = { app.settingsRepository.setThemeMode(it) },
+            onSetDynamicColor = { app.settingsRepository.setDynamicColor(it) },
+            onSetCustomRingbackEnabled = { app.settingsRepository.setCustomRingbackEnabled(it) },
+            onPickCustomRingback = { uri ->
+                CustomRingbackManager.saveRingback(context, app.settingsRepository, uri)
+            },
+            onResetCustomRingback = { CustomRingbackManager.clearRingback(app.settingsRepository) },
+            onSetAutoStartSip = { app.settingsRepository.setAutoStartSipOnBoot(it) },
+            onSetGlyphEnabled = { app.settingsRepository.setNothingGlyphEnabled(it) },
+            onDismiss = { showSettingsSheet = false }
+        )
+    }
+
+    // Contact Card Sheet (opens on contact tap instead of immediate call)
+    selectedContactForCard?.let { contact ->
+        ContactCardSheet(
+            contact = contact,
+            lines = availableLines,
+            recentHistory = callLogs,
+            onCallDefault = {
+                selectedContactForCard = null
+                handleListTap(TapSource.Contact(contact.number, contact.name))
+            },
+            onCallViaLine = { chosenLine ->
+                selectedContactForCard = null
+                app.callCoordinator.placeCall(contact.number, chosenLine, contact.name)
+            },
+            onOpenInDialpad = {
+                selectedContactForCard = null
+                dialpadNumber = contact.number
+                showDialpad = true
+            },
+            onAddToFavorites = {
+                app.callLogRepository.addFavorite(
+                    FavoriteContact(name = contact.name, number = contact.number)
+                )
+            },
+            onDismiss = { selectedContactForCard = null }
+        )
+    }
+
+    pendingLinePick?.let { pick ->
+        LinePickerDialog(
+            targetDisplay = pick.displayName.ifBlank { pick.number },
+            lines = availableLines,
+            filterKind = pick.filterKind ?: if (SipTarget.looksLikeSipTarget(pick.number)) LineTransportKind.SIP else null,
+            onSelectLine = { chosenLine ->
+                pendingLinePick = null
+                placeCallAndCloseDialpad(
+                    pick.number,
+                    chosenLine,
+                    pick.displayName,
+                    pick.withVideo
+                )
+            },
+            onDismiss = { pendingLinePick = null }
+        )
+    }
+
+    activeMessageThreadKey?.let { threadKey ->
+        val conv = conversations.firstOrNull { it.threadKey == threadKey }
+        if (conv != null) {
+            val threadMessages = remember(threadKey, messagesVersion) {
+                app.voipMessageRepository.getMessagesForThread(threadKey)
+            }
+            val acc = sipAccounts.firstOrNull { it.id == conv.accountId }
+            MessageThreadSheet(
+                conversation = conv,
+                messages = threadMessages,
+                account = acc,
+                accountStatus = sipStatuses[conv.accountId],
+                onSend = { accountId, target, body, displayName ->
+                    app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
+                },
+                onCallPeer = { accountId, target, displayName ->
+                    activeMessageThreadKey = null
+                    app.callCoordinator.placeCall(target, CallLineId.Sip(accountId), displayName)
+                },
+                onDeleteMessage = { msgId ->
+                    app.voipMessageRepository.deleteMessage(msgId)
+                },
+                onDeleteThread = {
+                    activeMessageThreadKey = null
+                    app.voipMessageRepository.deleteThread(threadKey)
+                },
+                onActiveThreadChanged = { openKey ->
+                    app.callCoordinator.activeMessageThreadKey = openKey
+                },
+                onDismiss = { activeMessageThreadKey = null }
+            )
+        }
+    }
+
+    if (showNewMessageDialog) {
+        NewSipMessageDialog(
+            sipAccounts = sipAccounts,
+            sipStatuses = sipStatuses,
+            onSend = { accountId, target, body ->
+                val result = app.callCoordinator.sendSipMessage(accountId, target, body)
+                if (result is VoipMessageSendResult.Dispatched) {
+                    activeMessageThreadKey = result.threadKey.ifBlank {
+                        VoipMessageRepository.threadKeyOf(accountId, target)
+                    }
+                }
+                result
+            },
+            onDismiss = { showNewMessageDialog = false }
+        )
+    }
+
+    if (showAddFavoriteDialog || editingFavorite != null) {
+        val currentFav = editingFavorite
+        FavoriteEditorDialog(
+            existing = currentFav,
+            availableLines = availableLines,
+            onSave = { name, number, pinnedLine ->
+                if (currentFav != null) {
+                    app.callLogRepository.updateFavorite(
+                        currentFav.copy(
+                            name = name,
+                            number = number,
+                            pinnedLineKey = pinnedLine?.storageKey.orEmpty()
+                        )
+                    )
+                } else {
+                    app.callLogRepository.addFavorite(
+                        FavoriteContact(
+                            name = name,
+                            number = number,
+                            pinnedLineKey = pinnedLine?.storageKey.orEmpty()
+                        )
+                    )
+                }
+                showAddFavoriteDialog = false
+                editingFavorite = null
+            },
+            onDismiss = {
+                showAddFavoriteDialog = false
+                editingFavorite = null
+            }
+        )
+    }
+
+    strictError?.let { errorMsg ->
+        StrictRouteErrorDialog(
+            message = errorMsg,
+            onDismiss = { app.callCoordinator.consumeStrictError() }
+        )
+    }
+}
+
+@Composable
+private fun FavoritesTab(
+    favorites: List<FavoriteContact>,
+    gridState: LazyGridState,
+    availableLines: AvailableLinesSnapshot,
+    onCall: (FavoriteContact) -> Unit,
+    onAddClick: () -> Unit,
+    onEdit: (FavoriteContact) -> Unit,
+    onRemove: (Long) -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.speed_dial),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onAddClick) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.add))
+            }
+        }
+
+        if (favorites.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = stringResource(R.string.favorites_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(32.dp)
+                )
+            }
+        } else {
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Adaptive(minSize = 112.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(
+                    items = favorites,
+                    key = { it.id },
+                    contentType = { "favorite" }
+                ) { fav ->
+                    FavoriteCard(
+                        fav = fav,
+                        pinnedLabel = availableLines.labelFor(fav.pinnedLineId),
+                        onCall = onCall,
+                        onEdit = onEdit,
+                        onRemove = onRemove
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteCard(
+    fav: FavoriteContact,
+    pinnedLabel: String?,
+    onCall: (FavoriteContact) -> Unit,
+    onEdit: (FavoriteContact) -> Unit,
+    onRemove: (Long) -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .clickable { onCall(fav) }
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            IconButton(
+                onClick = { onEdit(fav) },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .size(30.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.Edit,
+                    contentDescription = stringResource(R.string.edit_favorite_title),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            IconButton(
+                onClick = { onRemove(fav.id) },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(30.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.remove),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Text(
+                        text = fav.name.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = fav.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = pinnedLabel ?: fav.number,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        textDirection = if (pinnedLabel == null) TextDirection.Ltr else TextDirection.Content
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentsTab(
+    logs: List<UnifiedCallRecord>,
+    hasVisibleSipLogs: Boolean,
+    listState: LazyListState,
+    filter: RecentsFilter,
+    selectedKeys: Set<String>,
+    onFilterChange: (RecentsFilter) -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+    onDeleteSelected: () -> Unit,
+    onCall: (UnifiedCallRecord) -> Unit,
+    onOpenDetails: (UnifiedCallRecord) -> Unit,
+    onAddFavorite: (UnifiedCallRecord) -> Unit,
+    onClearSip: () -> Unit
+) {
+    val dateFormat = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
+    val inSelectionMode = selectedKeys.isNotEmpty()
+
+    Column(Modifier.fillMaxSize()) {
+        if (inSelectionMode) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onClearSelection) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cancel),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.recents_selected_count, selectedKeys.size),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onSelectAll) {
+                        Icon(
+                            Icons.Rounded.SelectAll,
+                            contentDescription = stringResource(R.string.select_all),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    IconButton(onClick = onDeleteSelected) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = stringResource(R.string.delete),
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = filter == RecentsFilter.ALL,
+                        onClick = { onFilterChange(RecentsFilter.ALL) },
+                        label = { Text(stringResource(R.string.filter_all), maxLines = 1) }
+                    )
+                    FilterChip(
+                        selected = filter == RecentsFilter.SIM,
+                        onClick = { onFilterChange(RecentsFilter.SIM) },
+                        label = { Text(stringResource(R.string.filter_sim), maxLines = 1) }
+                    )
+                    FilterChip(
+                        selected = filter == RecentsFilter.SIP,
+                        onClick = { onFilterChange(RecentsFilter.SIP) },
+                        label = { Text(stringResource(R.string.filter_sip), maxLines = 1) }
+                    )
+                }
+                if (hasVisibleSipLogs) {
+                    Spacer(Modifier.width(4.dp))
+                    TextButton(
+                        onClick = onClearSip,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            stringResource(R.string.clear_sip_logs),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+
+        if (logs.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = stringResource(R.string.recents_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(bottom = 88.dp)
+            ) {
+                items(
+                    items = logs,
+                    key = { it.uniqueKey },
+                    contentType = { "recent" }
+                ) { rec ->
+                    RecentRowItem(
+                        rec = rec,
+                        dateFormat = dateFormat,
+                        isSelected = rec.uniqueKey in selectedKeys,
+                        inSelectionMode = inSelectionMode,
+                        onToggleSelect = { onToggleSelect(rec.uniqueKey) },
+                        onCall = onCall,
+                        onOpenDetails = onOpenDetails,
+                        onAddFavorite = onAddFavorite
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RecentRowItem(
+    rec: UnifiedCallRecord,
+    dateFormat: SimpleDateFormat,
+    isSelected: Boolean,
+    inSelectionMode: Boolean,
+    onToggleSelect: () -> Unit,
+    onCall: (UnifiedCallRecord) -> Unit,
+    onOpenDetails: (UnifiedCallRecord) -> Unit,
+    onAddFavorite: (UnifiedCallRecord) -> Unit
+) {
+    val view = LocalView.current
+    val dirIcon = when (rec.direction) {
+        CallDirection.OUTGOING -> Icons.AutoMirrored.Rounded.CallMade
+        CallDirection.INCOMING -> Icons.AutoMirrored.Rounded.CallReceived
+        CallDirection.MISSED -> Icons.AutoMirrored.Rounded.CallMissed
+    }
+    val dirColor = when (rec.direction) {
+        CallDirection.MISSED -> MaterialTheme.colorScheme.error
+        CallDirection.INCOMING -> MaterialTheme.colorScheme.primary
+        CallDirection.OUTGOING -> Color(0xFF34A853)
+    }
+    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec) {
+        val timeStr = dateFormat.format(Date(rec.timestampMs))
+        val dur = if (rec.durationSec > 0) " • ${rec.durationSec}s" else ""
+        "${rec.lineLabel} • $timeStr$dur"
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                else Color.Transparent
+            )
+            .combinedClickable(
+                onClick = {
+                    if (inSelectionMode) onToggleSelect() else onCall(rec)
+                },
+                onLongClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    onToggleSelect()
+                }
+            )
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        isSelected -> MaterialTheme.colorScheme.primary
+                        rec.transportType == CallTransportType.CELLULAR -> MaterialTheme.colorScheme.primaryContainer
+                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    }
+                )
+        ) {
+            if (isSelected) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(22.dp)
+                )
+            } else {
+                Text(
+                    text = rec.initialChar,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (rec.transportType == CallTransportType.CELLULAR) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            val isNumericTitle = rec.remoteName.isBlank() || rec.remoteName == rec.remoteNumber
+            Text(
+                text = rec.remoteName.ifBlank { rec.remoteNumber },
+                style = MaterialTheme.typography.titleMedium.copy(
+                    textDirection = if (isNumericTitle) TextDirection.Ltr else TextDirection.Content
+                ),
+                fontWeight = FontWeight.Medium,
+                color = if (rec.direction == CallDirection.MISSED) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    dirIcon,
+                    contentDescription = null,
+                    tint = dirColor,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = if (rec.transportType == CallTransportType.CELLULAR) {
+                        Icons.Rounded.SimCard
+                    } else {
+                        Icons.Rounded.AlternateEmail
+                    },
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(13.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (!inSelectionMode) {
+            IconButton(onClick = { onOpenDetails(rec) }) {
+                Icon(
+                    Icons.Rounded.Info,
+                    contentDescription = stringResource(R.string.contact_action_add),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = { onAddFavorite(rec) }) {
+                Icon(
+                    Icons.Rounded.StarBorder,
+                    contentDescription = stringResource(R.string.add_to_favorites),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = { onCall(rec) }) {
+                Icon(
+                    Icons.Rounded.Call,
+                    contentDescription = stringResource(R.string.call),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactsTab(
+    contacts: List<DeviceContact>,
+    listState: LazyListState,
+    hasPermission: Boolean,
+    onRequestPermission: () -> Unit,
+    onOpenContactCard: (DeviceContact) -> Unit,
+    onQuickCall: (DeviceContact) -> Unit
+) {
+    if (!hasPermission) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(32.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.contacts_permission_msg),
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(14.dp))
+                Button(onClick = onRequestPermission) {
+                    Text(stringResource(R.string.allow))
+                }
+            }
+        }
+        return
+    }
+
+    if (contacts.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = stringResource(R.string.contacts_empty),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    } else {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(bottom = 88.dp)
+        ) {
+            items(
+                items = contacts,
+                key = { it.id },
+                contentType = { "contact" }
+            ) { contact ->
+                ContactRowItem(
+                    contact = contact,
+                    onOpenContactCard = onOpenContactCard,
+                    onQuickCall = onQuickCall
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactRowItem(
+    contact: DeviceContact,
+    onOpenContactCard: (DeviceContact) -> Unit,
+    onQuickCall: (DeviceContact) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpenContactCard(contact) }
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+        ) {
+            Text(
+                text = contact.initialChar,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = contact.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = contact.number,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconButton(onClick = { onQuickCall(contact) }) {
+            Icon(
+                Icons.Rounded.Call,
+                contentDescription = stringResource(R.string.call),
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun FavoriteEditorDialog(
+    existing: FavoriteContact?,
+    availableLines: AvailableLinesSnapshot,
+    onSave: (name: String, number: String, pinnedLine: CallLineId?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
+    var number by remember(existing?.id) { mutableStateOf(existing?.number.orEmpty()) }
+    var pinnedLine by remember(existing?.id) { mutableStateOf(existing?.pinnedLineId) }
+
+    val allLineOptions: List<Pair<CallLineId?, String>> = buildList {
+        add(null to stringResource(R.string.line_any_default))
+        availableLines.sims.forEach { add(it.id to "SIM • ${it.effectiveLabel}") }
+        availableLines.enabledSips.forEach { add(it.id to "SIP • ${it.effectiveLabel}") }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (existing != null) R.string.edit_favorite_title else R.string.add_favorite_title
+                )
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.favorite_name_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = number,
+                    onValueChange = { number = it },
+                    label = { Text(stringResource(R.string.favorite_number_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (allLineOptions.size > 1) {
+                    Text(
+                        text = stringResource(R.string.favorite_line_optional),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    allLineOptions.forEach { (id, label) ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (pinnedLine == id) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { pinnedLine = id }
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = number.isNotBlank(),
+                onClick = {
+                    val cleanNum = number.trim()
+                    onSave(name.trim().ifBlank { cleanNum }, cleanNum, pinnedLine)
+                }
+            ) {
+                Text(stringResource(if (existing != null) R.string.save else R.string.add))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+private fun hasPermission(context: Context, permission: String): Boolean =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+private fun loadDeviceContacts(context: Context): List<DeviceContact> {
+    val result = LinkedHashMap<String, DeviceContact>()
+    runCatching {
+        context.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ContactsContract.CommonDataKinds.Phone.PHOTO_URI,
+                ContactsContract.CommonDataKinds.Phone.CONTACT_ID
+            ),
+            null,
+            null,
+            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(0)?.trim().orEmpty()
+                val rawNum = cursor.getString(1)?.trim().orEmpty()
+                val photo = cursor.getString(2)
+                val contactId = cursor.getLong(3)
+                if (name.isNotBlank() && rawNum.isNotBlank()) {
+                    val digitsOnly = rawNum.filter { it in '0'..'9' }
+                    val normalizedKey = "$name|${rawNum.filter { it in '0'..'9' || it == '+' }}"
+                    result.putIfAbsent(
+                        normalizedKey,
+                        DeviceContact(
+                            id = normalizedKey,
+                            name = name,
+                            number = rawNum,
+                            photoUri = photo,
+                            contactId = contactId,
+                            digitsOnly = digitsOnly,
+                            t9Name = DeviceContact.toT9Key(name)
+                        )
+                    )
+                }
+            }
+        }
+    }
+    return result.values.toList()
+}

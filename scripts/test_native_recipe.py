@@ -42,7 +42,7 @@ class FdroidGo(unittest.TestCase):
     """Run the actual recipe commands against a fake source-only Go tree."""
 
     def bootstrap(self, version, produce=True):
-        text = (ROOT / "fdroid/org.novadialer.phone.yml").read_text()
+        text = (ROOT / "fdroid/org.evensteven.phone.yml").read_text()
         commands = [line[8:] for line in text.splitlines() if line.startswith("      - ")]
         end = next(i for i, cmd in enumerate(commands) if cmd.startswith("go install "))
         self.assertIn("export GOTOOLCHAIN=local", commands[:end])
@@ -79,7 +79,7 @@ class FdroidGo(unittest.TestCase):
 
 class LinphoneRepository(unittest.TestCase):
     def test_only_linphone_url_changes_and_missing_url_stops_build(self):
-        recipe = (ROOT / "fdroid/org.novadialer.phone.yml").read_text()
+        recipe = (ROOT / "fdroid/org.evensteven.phone.yml").read_text()
         commands = [line.strip()[2:] for line in recipe.splitlines()
                     if line.endswith(" ../settings.gradle.kts")]
         self.assertEqual(len(commands), 2)

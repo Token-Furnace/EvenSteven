@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NovaDialer</string>
+    <string name="app_name">EvenSteven</string>
 
     <string name="channel_sip_status">SIP-Registrierung</string>
     <string name="channel_incoming_calls">Eingehende Anrufe</string>
@@ -19,7 +19,7 @@
     <string name="active_call_banner">Aktiver Anruf: %1$s</string>
     <string name="return_to_call">Zurück</string>
 
-    <string name="default_dialer_title">NovaDialer als Standard-Telefon-App festlegen</string>
+    <string name="default_dialer_title">EvenSteven als Standard-Telefon-App festlegen</string>
     <string name="default_dialer_subtitle">Erforderlich für GSM/SIM-Anrufe und den Pixel-Anrufbildschirm</string>
     <string name="set_default">Festlegen</string>
     <string name="default_dialer_active">Als Standard-Telefon-App aktiv</string>
@@ -173,17 +173,17 @@
     <string name="notif_hangup">Auflegen</string>
 
     <string name="faq_title">FAQ &amp; Datenschutz</string>
-    <string name="faq_q1">Sammelt NovaDialer Telemetrie oder benötigt es GMS?</string>
-    <string name="faq_a1">Nein. NovaDialer ist 100% telemetriefrei ohne Analytics, Tracker oder Google Mobile Services (GMS).</string>
+    <string name="faq_q1">Sammelt EvenSteven Telemetrie oder benötigt es GMS?</string>
+    <string name="faq_a1">Nein. EvenSteven ist 100% telemetriefrei ohne Analytics, Tracker oder Google Mobile Services (GMS).</string>
     <string name="faq_q2">Wie verhindert striktes Routing falsche Leitungen?</string>
     <string name="faq_a2">Der Fail-Closed CallRouter macht niemals einen stillen Fallback von SIP auf SIM oder zwischen SIM-Karten.</string>
     <string name="faq_q3">Wie werden SIP-Passwörter gespeichert?</string>
     <string name="faq_a3">Zugangsdaten werden lokal via AndroidKeyStore (AES-256-GCM) verschlüsselt und verlassen das Gerät nie.</string>
     <string name="faq_q4">Wie arbeiten SIM und SIP zusammen?</string>
-    <string name="faq_a4">NovaDialer fungiert als Standard-Telefon-App (InCallService) für GSM/VoLTE/CDMA und nutzt parallel einen isolierten Self-Managed ConnectionService + Linphone für SIP.</string>
+    <string name="faq_a4">EvenSteven fungiert als Standard-Telefon-App (InCallService) für GSM/VoLTE/CDMA und nutzt parallel einen isolierten Self-Managed ConnectionService + Linphone für SIP.</string>
     <string name="faq_q5">Wie funktionieren eigener Freizeichenton, Nothing Glyph und OLED Schwarz?</string>
     <string name="faq_a5">Der eigene Freizeichenton spielt Ihre lokale Audiodatei beim Wählen ab. Nothing Glyph nutzt native Muster auf Nothing Phones ohne externe SDKs. OLED Tiefschwarz verwendet echtes #000000 mit Material You Akzenten.</string>
-    <string name="faq_q6">Welche Open-Source-Komponenten nutzt NovaDialer?</string>
+    <string name="faq_q6">Welche Open-Source-Komponenten nutzt EvenSteven?</string>
     <string name="faq_a6">Kotlin, Jetpack Compose (Material 3 / Material You), AndroidX, Linphone SDK (liblinphone, GPLv3) für SIP/RTP ohne Firebase/GMS, Android Telecom (InCallService &amp; Self-Managed ConnectionService) und AndroidKeyStore AES-256-GCM. Inspiriert von Open-Source Fossify Phone &amp; LibreDial — 100% Telemetry Free.</string>
     <string name="recents_selected_count">Ausgewählt: %1$d</string>
     <string name="select_all">Alle auswählen</string>
@@ -197,7 +197,7 @@
     <string name="tailscale_not_installed">Tailscale-App nicht erkannt (unterstützt 100.x &amp; .ts.net)</string>
     <string name="tailscale_open">Öffnen</string>
     <string name="ts_embedded_title">Integriertes Tailscale (ohne VPN-Slot)</string>
-    <string name="ts_embedded_subtitle">Userspace-Mesh in NovaDialer — kompatibel mit anderen VPN-Apps</string>
+    <string name="ts_embedded_subtitle">Userspace-Mesh in EvenSteven — kompatibel mit anderen VPN-Apps</string>
     <string name="ts_embedded_starting">Verbinde mit Tailnet…</string>
     <string name="ts_embedded_needs_login">Anmelden, um dieses Gerät mit deinem Tailnet zu verbinden</string>
     <string name="ts_embedded_connected">Verbunden (%1$s) • Kein VPN-Slot belegt</string>
@@ -205,7 +205,7 @@
     <string name="ts_embedded_sign_in">Anmelden</string>
     <string name="ts_embedded_configure">Konfigurieren</string>
     <string name="ts_embedded_config_title">Integrierte Tailscale-Einstellungen</string>
-    <string name="ts_embedded_hostname_hint">Gerätename (z. B. novadialer)</string>
+    <string name="ts_embedded_hostname_hint">Gerätename (z. B. evensteven)</string>
     <string name="ts_embedded_auth_key_hint">Auth-Schlüssel (optional, im Keystore verschlüsselt)</string>
     <string name="ts_embedded_control_url_hint">Eigene Control- / Headscale-URL (optional)</string>
     <string name="ts_embedded_logout">Abmelden</string>
@@ -217,7 +217,7 @@
     <string name="dialpad_mode_single">Eine Taste (gewählte Leitung oder fragen)</string>
     <string name="dialpad_mode_dual">Zwei Tasten: SIM &amp; SIP</string>
     <string name="open_dialpad_on_start_title">Ziffernblock beim Start öffnen</string>
-    <string name="open_dialpad_on_start_subtitle">Ziffernblock direkt beim Öffnen von NovaDialer anzeigen</string>
+    <string name="open_dialpad_on_start_subtitle">Ziffernblock direkt beim Öffnen von EvenSteven anzeigen</string>
     <string name="audio_codecs_title">SIP-Audiocodecs</string>
     <string name="audio_codecs_subtitle">SIP-Audiocodecs aktivieren, deaktivieren oder priorisieren (oben = höchste Priorität)</string>
     <string name="audio_codecs_empty">Keine SIP-Audiocodecs verfügbar</string>
@@ -297,7 +297,7 @@
 
     <!-- Battery Optimization & SIP Diagnostics -->
     <string name="battery_opt_title">Akkuoptimierung aktiv</string>
-    <string name="battery_opt_subtitle">NovaDialer von der Akkuoptimierung ausschließen für zuverlässige SIP-Anrufe</string>
+    <string name="battery_opt_subtitle">EvenSteven von der Akkuoptimierung ausschließen für zuverlässige SIP-Anrufe</string>
     <string name="battery_opt_action">Einstellungen</string>
     <string name="sip_log_copy">Log kopieren</string>
     <string name="sip_log_copied">SIP-Log kopiert</string>

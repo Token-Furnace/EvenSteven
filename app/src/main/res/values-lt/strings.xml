@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">NovaDialer</string>
+    <string name="app_name">EvenSteven</string>
 
     <string name="channel_sip_status">SIP registracija</string>
     <string name="channel_incoming_calls">Gaunamieji skambučiai</string>
@@ -19,7 +19,7 @@
     <string name="active_call_banner">Aktyvus skambutis: %1$s</string>
     <string name="return_to_call">Grįžti</string>
 
-    <string name="default_dialer_title">Nustatyti NovaDialer kaip numatytąją telefono programėlę</string>
+    <string name="default_dialer_title">Nustatyti EvenSteven kaip numatytąją telefono programėlę</string>
     <string name="default_dialer_subtitle">Būtina GSM/SIM skambučiams ir Pixel skambučio ekranui</string>
     <string name="set_default">Nustatyti</string>
     <string name="default_dialer_active">Numatytoji telefono programėlė aktyvi</string>
@@ -173,17 +173,17 @@
     <string name="notif_hangup">Baigti</string>
 
     <string name="faq_title">DUK ir privatumas</string>
-    <string name="faq_q1">Ar NovaDialer renka telemetriją arba reikalauja GMS?</string>
+    <string name="faq_q1">Ar EvenSteven renka telemetriją arba reikalauja GMS?</string>
     <string name="faq_a1">Ne. Programėlė 100% be telemetrijos, sekiklių ir Google Mobile Services (GMS).</string>
     <string name="faq_q2">Kaip griežtas maršrutizavimas apsaugo nuo klaidingos linijos?</string>
     <string name="faq_a2">Fail-closed CallRouter niekada tyliai neperjungia iš SIP į SIM ar tarp SIM kortelių.</string>
     <string name="faq_q3">Kaip saugomi SIP slaptažodžiai?</string>
     <string name="faq_a3">Duomenys šifruojami lokaliai per AndroidKeyStore (AES-256-GCM) ir niekada nepalieka įrenginio.</string>
     <string name="faq_q4">Kaip kartu veikia SIM ir SIP?</string>
-    <string name="faq_a4">NovaDialer veikia kaip numatytasis telefonas (InCallService) GSM/VoLTE/CDMA skambučiams ir lygiagrečiai vykdo izoliuotą SIP ConnectionService + Linphone.</string>
+    <string name="faq_a4">EvenSteven veikia kaip numatytasis telefonas (InCallService) GSM/VoLTE/CDMA skambučiams ir lygiagrečiai vykdo izoliuotą SIP ConnectionService + Linphone.</string>
     <string name="faq_q5">Kaip veikia savas šaukimo signalas, Nothing Glyph ir OLED Juoda?</string>
     <string name="faq_a5">Savas signalas leidžia jūsų vietinį garso failą skambinant. Nothing Glyph veikia Nothing Phone be išorinių SDK. OLED Juoda naudoja tikrą #000000 su Material You akcentais.</string>
-    <string name="faq_q6">Kokius atvirojo kodo komponentus naudoja NovaDialer?</string>
+    <string name="faq_q6">Kokius atvirojo kodo komponentus naudoja EvenSteven?</string>
     <string name="faq_a6">Kotlin, Jetpack Compose (Material 3 / Material You), AndroidX, Linphone SDK (liblinphone, GPLv3) be Firebase/GMS, Android Telecom (InCallService + Self-Managed ConnectionService) ir AndroidKeyStore AES-256-GCM. Įkvėpta Fossify Phone ir LibreDial — 100% Telemetry Free.</string>
     <string name="recents_selected_count">Pasirinkta: %1$d</string>
     <string name="select_all">Pasirinkti visus</string>
@@ -197,7 +197,7 @@
     <string name="tailscale_not_installed">Tailscale programėlė nerasta (palaiko 100.x ir .ts.net)</string>
     <string name="tailscale_open">Atidaryti</string>
     <string name="ts_embedded_title">Integruotas Tailscale (be VPN lizdo)</string>
-    <string name="ts_embedded_subtitle">Userspace tinklas NovaDialer viduje — veikia su kitais VPN</string>
+    <string name="ts_embedded_subtitle">Userspace tinklas EvenSteven viduje — veikia su kitais VPN</string>
     <string name="ts_embedded_starting">Jungiamasi prie Tailnet…</string>
     <string name="ts_embedded_needs_login">Prisijunkite, kad susietumėte įrenginį su Tailnet</string>
     <string name="ts_embedded_connected">Prisijungta (%1$s) • VPN lizdas laisvas</string>
@@ -205,7 +205,7 @@
     <string name="ts_embedded_sign_in">Prisijungti</string>
     <string name="ts_embedded_configure">Nustatyti</string>
     <string name="ts_embedded_config_title">Integruoto Tailscale nustatymai</string>
-    <string name="ts_embedded_hostname_hint">Įrenginio vardas (pvz., novadialer)</string>
+    <string name="ts_embedded_hostname_hint">Įrenginio vardas (pvz., evensteven)</string>
     <string name="ts_embedded_auth_key_hint">Auth raktas (neprivaloma, šifruojama Keystore)</string>
     <string name="ts_embedded_control_url_hint">Savas Control / Headscale URL (neprivaloma)</string>
     <string name="ts_embedded_logout">Atsijungti</string>
@@ -217,7 +217,7 @@
     <string name="dialpad_mode_single">Vienas mygtukas (pasirinkta linija arba klausti)</string>
     <string name="dialpad_mode_dual">Du mygtukai: SIM ir SIP</string>
     <string name="open_dialpad_on_start_title">Atidaryti klaviatūrą paleidus</string>
-    <string name="open_dialpad_on_start_subtitle">Iš karto rodyti skaičių klaviatūrą atidarius NovaDialer</string>
+    <string name="open_dialpad_on_start_subtitle">Iš karto rodyti skaičių klaviatūrą atidarius EvenSteven</string>
     <string name="audio_codecs_title">SIP garso kodekai</string>
     <string name="audio_codecs_subtitle">Įjunkite, išjunkite arba keiskite SIP garso kodekų prioritetą (viršuje = aukščiausias)</string>
     <string name="audio_codecs_empty">SIP garso kodekų nėra</string>
@@ -297,7 +297,7 @@
 
     <!-- Battery Optimization & SIP Diagnostics -->
     <string name="battery_opt_title">Akumuliatoriaus optimizavimas aktyvus</string>
-    <string name="battery_opt_subtitle">Išjunkite NovaDialer optimizavimą patikimiems įeinantiems SIP skambučiams</string>
+    <string name="battery_opt_subtitle">Išjunkite EvenSteven optimizavimą patikimiems įeinantiems SIP skambučiams</string>
     <string name="battery_opt_action">Nustatymai</string>
     <string name="sip_log_copy">Kopijuoti žurnalą</string>
     <string name="sip_log_copied">SIP žurnalas nukopijuotas</string>

@@ -26,15 +26,15 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
-    namespace = "org.novadialer.phone"
-    compileSdk = 35
+    namespace = "org.evensteven.phone"
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "org.novadialer.phone"
+        applicationId = "org.evensteven.phone"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 12
-        versionName = "1.1.9"
+        versionName = "1.1.9-dev"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -81,7 +81,7 @@ android {
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
         }
     }
@@ -101,7 +101,7 @@ android {
     }
 
     lint {
-        checkReleaseBuilds = false
+        checkReleaseBuilds = true
     }
 
     dependenciesInfo {

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.NovaDialer" parent="android:Theme.Material.Light.NoActionBar" />
-    <style name="Theme.NovaDialer.Transparent" parent="android:Theme.Translucent.NoTitleBar" />
+    <style name="Theme.EvenSteven" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.EvenSteven.Transparent" parent="android:Theme.Translucent.NoTitleBar" />
 </resources>
