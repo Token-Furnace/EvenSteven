@@ -16,12 +16,20 @@ have equivalent listings. Do not stage partial translations elsewhere.
 
 ## Modularity is required
 
-Keep contacts, cellular calls, role management, screening and carrier messaging
-independent of optional SIP engines, VPNs, advanced recording and codecs.
+Keep the base shell limited to feature selection, delivery and shared settings.
+Cellular calling and SIP must be independently installable. Keep contacts,
+screening, carrier messaging, VPNs, recording and codecs opt-in. Test the
+empty, SIM-only, SIP-only and combined installs by inspecting delivered code,
+native libraries, permissions and role components.
 Use feature-api for platform-independent contracts. Keep SDK imports and native
 initialization behind adapters. Do not add optional native payloads to the base
 or expand its legacy inventory to pass CI. Shrink that inventory as modules move.
-For Google Play, use Play Feature Delivery for on-demand executable code.
+Use one Google Play app with Play Feature Delivery. Document permissions by
+feature in the store listing. Keep required system entry points dormant until
+the selected module is installed and ready. Gate runtime permission and role
+requests on the selected feature. A SIP-only installation must never request
+cellular access or default dialer status. Do not treat a shared permission
+grant as consent to enable another feature.
 Preserve a Play-independent build. Test absent, disabled, failed installation,
 restart, role loss and teardown. Never route a failed feature through another
 engine, transport or SIM without explicit consent. Verify the actual bundle

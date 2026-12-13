@@ -8,21 +8,30 @@ EvenSteven is an independent fork of [NovaDialer](https://github.com/noizemind/N
 
 ## Install only what you use
 
-Our target is a small dialer for contacts and cellular calls. Call screening and
-carrier messaging belong in the base app, subject to Android roles. A user who
-only wants SIM calling should never have to install a SIP engine or VPN.
+**Today**, the app bundles cellular calling, Linphone and the Tailscale bridge.
+There is no feature downloader yet.
 
-The planned Google Play build will use [on-demand feature delivery](https://developer.android.com/guide/playcore/feature-delivery/on-demand)
-for Linphone, baresip, embedded Tailscale, advanced recording and optional codecs.
-Each feature stays in the same app. Settings should show download size, progress,
-cancellation and recovery. Enable the feature only after installation and a
-successful startup check. A missing required module must leave that route
-unavailable. Never place the call on another route without user approval.
+**Our target** is a small shell with a feature picker and settings. It starts
+without SIM, SIP, contacts, screening, messaging, VPN or recording code. It
+requests no phone roles or sensitive permissions on first launch.
 
-**Today** Linphone and the Tailscale bridge still ship in the APK. There is no
-module downloader yet. Disabling a feature should stop its work. Native libraries
-may remain mapped until process exit. Direct APK and F-Droid builds must work
-without Google Play services.
+- Choose SIP to download a SIP engine without cellular calling or SIM access.
+- Choose cellular calls to use Android Telecom without a SIP engine.
+- Add contacts, screening, carrier messaging, VPN or recording separately.
+  Show dependencies and download size before installing anything.
+
+On Google Play, EvenSteven will remain one app with [on-demand feature delivery](https://developer.android.com/guide/playcore/feature-delivery/on-demand).
+The store listing should explain which feature needs each permission before
+download. Android shares permissions across the app and grants some automatically.
+Ask for sensitive runtime access only when the user enables the feature that
+needs it. SIP alone should never prompt for cellular access or default dialer
+status.
+
+Show progress, cancellation and retry. Verify installation and startup before
+requesting a role or enabling a route. Incoming calls must work offline from
+the store once configured. Never switch lines or bypass a required VPN when
+a feature is missing. Direct APK and F-Droid installs must work independently
+of Google Play.
 
 ## How the engines fit together
 
