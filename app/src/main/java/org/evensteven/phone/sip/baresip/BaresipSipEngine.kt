@@ -387,8 +387,11 @@ class BaresipSipEngine(
         reportPortResult(port.sendDtmf(key, normalized), "sendDtmf")
     }
 
-    /** Fail closed: an unavailable route is never substituted or silently ignored. */
+    // The port controls a global route. Only an explicit null key or a live call may use it.
+    private fun canAccessRoute(key: String?): Boolean = key == null || key in calls
+
     override fun setAudioRoute(key: String?, route: AudioRoute) {
+        if (!canAccessRoute(key)) return
         if (route !in availableRoutes()) {
             listener.onSipLog("evensteven: audio route $route is not available; keeping current route")
             return
@@ -398,7 +401,8 @@ class BaresipSipEngine(
 
     override fun availableRoutes(): Set<AudioRoute> = port.availableRoutes()
 
-    override fun currentRoute(key: String?): AudioRoute? = port.currentRoute(key)
+    override fun currentRoute(key: String?): AudioRoute? =
+        if (canAccessRoute(key)) port.currentRoute(key) else null
 
     // ------------------------------------------------------ native mapping
 
