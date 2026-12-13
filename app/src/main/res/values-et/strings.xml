@@ -51,7 +51,6 @@
     <string name="reset">Lähtesta</string>
     <string name="confirm">Kinnita</string>
 
-    <string name="enter_number">Sisesta number</string>
     <string name="backspace">Kustuta</string>
     <string name="select_line">Vali liin</string>
     <string name="choose_line_title">Vali helistamise liin</string>
@@ -106,11 +105,7 @@
     <string name="reg_error">Viga</string>
 
     <string name="provider_local_name">Kohalik PBX / LAN</string>
-    <string name="provider_local_desc">Asterisk, FreePBX, 3CX või kohalik SIP-server</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">Zadarma pilve-PBX ja SIP</string>
     <string name="provider_custom_name">Kohandatud SIP</string>
-    <string name="provider_custom_desc">Serveri, pordi ja puhverserveri käsitsi seadistamine</string>
 
     <string name="settings_title">Liinid ja seaded</string>
     <string name="settings_subtitle">SIM-kaardid, SIP-kontod, range marsruutimine, teema</string>
@@ -188,10 +183,7 @@
     <string name="contact_action_copy">Kopeeri</string>
     <string name="contact_number_copied">Number kopeeritud</string>
     <string name="contact_call_via_section">Helista liini kaudu</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">Ühendatud (%1$s) • Otsene SIP/RTP</string>
-    <string name="tailscale_disconnected">Katkestatud — ava Tailscale Tailnet PBX jaoks</string>
-    <string name="tailscale_not_installed">Tailscale rakendust ei leitud (toetab 100.x ja .ts.net)</string>
     <string name="tailscale_open">Ava</string>
     <string name="ts_embedded_title">Sisseehitatud Tailscale (ilma VPN-pesata)</string>
     <string name="ts_embedded_subtitle">Userspace-võrk EvenSteven sees — töötab koos teiste VPN-idega</string>
@@ -209,7 +201,6 @@
     <string name="sip_use_embedded_ts_title">Suuna läbi sisseehitatud Tailscale\'i</string>
     <string name="sip_use_embedded_ts_subtitle">Ühenda Tailnet PBX-iga ilma Androidi VPN-pesa kasutamata</string>
     <string name="call_via_sim">Helista SIM-iga</string>
-    <string name="call_via_sip">Helista SIP-iga</string>
     <string name="dialpad_button_mode_title">Valimisklahvistiku helistamisnupud</string>
     <string name="dialpad_mode_single">Üks nupp (valitud liin või küsi)</string>
     <string name="dialpad_mode_dual">Kaks nuppu: SIM ja SIP</string>

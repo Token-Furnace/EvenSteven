@@ -51,7 +51,6 @@
     <string name="reset">Restablecer</string>
     <string name="confirm">Confirmar</string>
 
-    <string name="enter_number">Introduce número</string>
     <string name="backspace">Borrar</string>
     <string name="select_line">Elegir línea</string>
     <string name="choose_line_title">Elegir línea para llamar</string>
@@ -106,11 +105,7 @@
     <string name="reg_error">Error</string>
 
     <string name="provider_local_name">PBX Local / LAN</string>
-    <string name="provider_local_desc">Asterisk, FreePBX, 3CX o servidor SIP local</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">PBX en la nube y SIP Zadarma</string>
     <string name="provider_custom_name">SIP personalizado</string>
-    <string name="provider_custom_desc">Configuración manual de servidor, puerto y proxy</string>
 
     <string name="settings_title">Líneas y ajustes</string>
     <string name="settings_subtitle">SIM, cuentas SIP, enrutamiento estricto, tema</string>
@@ -188,10 +183,7 @@
     <string name="contact_action_copy">Copiar</string>
     <string name="contact_number_copied">Número copiado</string>
     <string name="contact_call_via_section">Llamar por línea</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">Conectado (%1$s) • SIP/RTP directo</string>
-    <string name="tailscale_disconnected">Desconectado — abre Tailscale para PBX en Tailnet</string>
-    <string name="tailscale_not_installed">App Tailscale no detectada (soporta 100.x y .ts.net)</string>
     <string name="tailscale_open">Abrir</string>
     <string name="ts_embedded_title">Tailscale integrado (sin ranura VPN)</string>
     <string name="ts_embedded_subtitle">Red userspace en EvenSteven — compatible con otras apps VPN</string>
@@ -209,7 +201,6 @@
     <string name="sip_use_embedded_ts_title">Enrutar por Tailscale integrado</string>
     <string name="sip_use_embedded_ts_subtitle">Conectar a PBX en Tailnet sin ocupar la ranura VPN de Android</string>
     <string name="call_via_sim">Llamar por SIM</string>
-    <string name="call_via_sip">Llamar por SIP</string>
     <string name="dialpad_button_mode_title">Botones de llamada en el teclado</string>
     <string name="dialpad_mode_single">Un botón (línea seleccionada o preguntar)</string>
     <string name="dialpad_mode_dual">Dos botones: SIM y SIP</string>

@@ -51,7 +51,6 @@
     <string name="reset">重置</string>
     <string name="confirm">确认</string>
 
-    <string name="enter_number">输入号码</string>
     <string name="backspace">退格</string>
     <string name="select_line">选择线路</string>
     <string name="choose_line_title">选择拨号线路</string>
@@ -106,11 +105,7 @@
     <string name="reg_error">错误</string>
 
     <string name="provider_local_name">本地 PBX / 局域网</string>
-    <string name="provider_local_desc">Asterisk、FreePBX、3CX 或本地 SIP 服务器</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">Zadarma 云端 PBX 与 SIP</string>
     <string name="provider_custom_name">自定义 SIP</string>
-    <string name="provider_custom_desc">手动设置服务器、端口和代理</string>
 
     <string name="settings_title">线路与设置</string>
     <string name="settings_subtitle">SIM 卡、SIP 账户、严格路由、外观</string>
@@ -188,10 +183,7 @@
     <string name="contact_action_copy">复制</string>
     <string name="contact_number_copied">号码已复制</string>
     <string name="contact_call_via_section">通过线路拨打</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">已连接（%1$s）• 直连 SIP/RTP</string>
-    <string name="tailscale_disconnected">未连接 — 打开 Tailscale 以访问 Tailnet PBX</string>
-    <string name="tailscale_not_installed">未检测到 Tailscale 应用（支持 100.x 与 .ts.net）</string>
     <string name="tailscale_open">打开</string>
     <string name="ts_embedded_title">内置 Tailscale（不占 VPN 槽位）</string>
     <string name="ts_embedded_subtitle">EvenSteven 内置用户态节点 — 可与其他 VPN 应用同时使用</string>
@@ -209,7 +201,6 @@
     <string name="sip_use_embedded_ts_title">通过内置 Tailscale 路由</string>
     <string name="sip_use_embedded_ts_subtitle">不占用 Android VPN 槽位连接 Tailnet PBX</string>
     <string name="call_via_sim">通过 SIM 拨打</string>
-    <string name="call_via_sip">通过 SIP 拨打</string>
     <string name="dialpad_button_mode_title">拨号盘呼叫按钮</string>
     <string name="dialpad_mode_single">单按钮（当前线路或每次询问）</string>
     <string name="dialpad_mode_dual">双按钮：SIM 拨打与 SIP 拨打</string>
