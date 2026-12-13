@@ -409,7 +409,9 @@ private fun EvenStevenMainScreen(
                 hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
                 hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
                 app.simRepository.refreshSims()
-                app.callLogRepository.refreshAll()
+                // Role/permission may have changed while backgrounded: invalidate
+                // synchronously before reloading.
+                app.callLogRepository.onRoleOrPermissionChanged()
                 contactsRefreshTick++
                 app.tailscaleMonitor.refresh(notifyIfChanged = true)
                 app.callCoordinator.onAppForeground()
@@ -417,6 +419,18 @@ private fun EvenStevenMainScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Public-API role-change signal (RoleManager has no public role-holder listener).
+    // Registered for the composition lifetime and always unregistered on dispose.
+    DisposableEffect(context) {
+        val dialerChangedReceiver = DefaultDialerHelper.registerDefaultDialerChangedReceiver(context) {
+            isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
+            app.callLogRepository.onRoleOrPermissionChanged()
+        }
+        onDispose {
+            DefaultDialerHelper.unregisterDefaultDialerChangedReceiver(context, dialerChangedReceiver)
+        }
     }
 
     LaunchedEffect(hasContactsPermission, contactsRefreshTick) {

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
@@ -47,6 +48,16 @@ class UnifiedCallLogRepository(
     val favorites: StateFlow<List<FavoriteContact>> = _favorites.asStateFlow()
 
     init {
+        refreshAll()
+    }
+
+    // Called on the main thread from resume and the dialer-change receiver.
+    // Invalidate pending reads even if a role is lost and immediately regained.
+    fun onRoleOrPermissionChanged() {
+        refreshGeneration.incrementAndGet()
+        if (!DefaultDialerHelper.hasCallLogAccess(appContext)) {
+            _callLogs.value = _callLogs.value.filter { it.transportType == CallTransportType.SIP }
+        }
         refreshAll()
     }
 
@@ -88,14 +99,21 @@ class UnifiedCallLogRepository(
         ioScope.launch {
             val contactLookup = buildContactNameLookup()
             val sipLogs = readLocalSipLogs().map { applyContactName(it, contactLookup) }
-            val cellularLogs = readSystemCellularLogs().map { applyContactName(it, contactLookup) }
+                .sortedByDescending { it.timestampMs }.take(300)
+            val cellularLogs = readSystemCellularLogs(gen).map { applyContactName(it, contactLookup) }
             val merged = (sipLogs + cellularLogs)
                 .sortedByDescending { it.timestampMs }
                 .take(300)
             val favs = readFavorites()
-            // Latest-wins guard: prevent slower stale IO query from overwriting newer data
-            if (gen == refreshGeneration.get()) {
-                _callLogs.value = merged
+            // Serialize publication with role changes. A background query must
+            // never put cellular rows back after the main thread cleared them.
+            withContext(Dispatchers.Main.immediate) {
+                if (gen != refreshGeneration.get()) return@withContext
+                _callLogs.value = if (DefaultDialerHelper.hasCallLogAccess(appContext)) {
+                    merged
+                } else {
+                    sipLogs
+                }
                 _favorites.value = favs
             }
         }
@@ -317,7 +335,7 @@ class UnifiedCallLogRepository(
         return list
     }
 
-    private fun readSystemCellularLogs(): List<UnifiedCallRecord> {
+    private fun readSystemCellularLogs(gen: Long): List<UnifiedCallRecord> {
         if (!DefaultDialerHelper.isDefaultDialer(appContext) ||
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CALL_LOG)
             != PackageManager.PERMISSION_GRANTED
@@ -346,7 +364,7 @@ class UnifiedCallLogRepository(
                 "${CallLog.Calls.DATE} DESC"
             )?.use { cursor ->
                 var count = 0
-                while (cursor.moveToNext() && count < 200) {
+                while (gen == refreshGeneration.get() && count < 200 && cursor.moveToNext()) {
                     val sysId = cursor.getLong(0)
                     val number = cursor.getString(1).orEmpty()
                     val cachedName = cursor.getString(2).orEmpty()
