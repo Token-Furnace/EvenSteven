@@ -1,0 +1,202 @@
+package org.evensteven.phone.ui.messages
+
+import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.VoipConversation
+import org.evensteven.phone.model.VoipMessage
+import org.evensteven.phone.model.VoipMessageDirection
+import org.evensteven.phone.model.VoipMessageStatus
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Conversion from the `model.*` / `messaging.*` types to the pure UI types in
+ * `MessagesState.kt`. This is the ONLY new Messages file allowed to import those
+ * packages; rendering/reducer logic must not.
+ *
+ * Ordering contract: every list mapping preserves input order verbatim
+ * (`map`/`filter` only — no sorting), matching the original LazyColumns.
+ * Equal timestamps and duplicate messages/ids are therefore kept as given.
+ */
+
+fun RegistrationState.toRegistrationKind(): RegistrationKind = when (this) {
+    RegistrationState.UNREGISTERED -> RegistrationKind.UNREGISTERED
+    RegistrationState.REGISTERING -> RegistrationKind.REGISTERING
+    RegistrationState.REGISTERED -> RegistrationKind.REGISTERED
+    RegistrationState.ERROR -> RegistrationKind.ERROR
+}
+
+fun VoipMessageStatus.toMessageStatusKind(): MessageStatusKind = when (this) {
+    VoipMessageStatus.QUEUED -> MessageStatusKind.QUEUED
+    VoipMessageStatus.SENDING -> MessageStatusKind.SENDING
+    VoipMessageStatus.SENT -> MessageStatusKind.SENT
+    VoipMessageStatus.DELIVERED -> MessageStatusKind.DELIVERED
+    VoipMessageStatus.FAILED -> MessageStatusKind.FAILED
+    VoipMessageStatus.RECEIVED -> MessageStatusKind.RECEIVED
+}
+
+/** Registration kind for [accountId]; missing status means UNREGISTERED (original `?:`). */
+fun accountRegistrationKind(
+    sipStatuses: Map<String, AccountStatus>,
+    accountId: String
+): RegistrationKind =
+    sipStatuses[accountId]?.state?.toRegistrationKind() ?: RegistrationKind.UNREGISTERED
+
+/** `id -> effectiveLabel`, as the original `remember(sipAccounts)` built it (last duplicate id wins). */
+fun List<SipAccount>.toAccountLabels(): Map<String, String> =
+    associate { it.id to it.effectiveLabel }
+
+/** Enabled accounts only, input order preserved (the dialog's chip list). */
+fun enabledSipAccounts(sipAccounts: List<SipAccount>): List<SipAccount> =
+    sipAccounts.filter { it.enabled }
+
+fun hasEnabledSipAccount(sipAccounts: List<SipAccount>): Boolean =
+    sipAccounts.any { it.enabled }
+
+/**
+ * Exact original default: first enabled REGISTERED account, else first enabled,
+ * else "". (Overload of the pure primitive version in `MessagesState.kt`.)
+ */
+fun defaultAccountId(
+    sipAccounts: List<SipAccount>,
+    sipStatuses: Map<String, AccountStatus>
+): String {
+    val enabled = enabledSipAccounts(sipAccounts)
+    return enabled.firstOrNull { sipStatuses[it.id]?.state == RegistrationState.REGISTERED }?.id
+        ?: enabled.firstOrNull()?.id
+        ?: ""
+}
+
+/** `account != null && account.enabled && state == REGISTERED`, missing status = UNREGISTERED. */
+fun isOnline(account: SipAccount?, accountStatus: AccountStatus?): Boolean =
+    isOnline(
+        accountPresent = account != null,
+        accountEnabled = account?.enabled ?: false,
+        registrationKind = accountStatus?.state?.toRegistrationKind()
+            ?: RegistrationKind.UNREGISTERED
+    )
+
+// ---------------------------------------------------------------------------
+// Conversations -> thread list items (order preserved, never sorted)
+// ---------------------------------------------------------------------------
+
+fun VoipConversation.toThreadListItemUi(
+    accountLabel: String?,
+    registrationKind: RegistrationKind
+): ThreadListItemUi = ThreadListItemUi(
+    threadKey = threadKey,
+    accountId = accountId,
+    remoteAddress = remoteAddress,
+    remoteDisplayName = remoteDisplayName,
+    title = remoteDisplayName,
+    preview = lastMessagePreview,
+    initial = initialFor(remoteDisplayName),
+    unreadCount = unreadCount,
+    timestampMs = lastTimestampMs,
+    accountLabel = accountLabelOrFallback(accountLabel),
+    registrationKind = registrationKind
+)
+
+/**
+ * Whole-list mapping with the original lookups applied per row:
+ * label `accountLabels[accountId] ?: "SIP"`, kind missing-status UNREGISTERED.
+ */
+fun List<VoipConversation>.toThreadListItems(
+    sipAccounts: List<SipAccount>,
+    sipStatuses: Map<String, AccountStatus>
+): List<ThreadListItemUi> {
+    val accountLabels = sipAccounts.toAccountLabels()
+    return map { conversation ->
+        conversation.toThreadListItemUi(
+            accountLabel = accountLabels[conversation.accountId],
+            registrationKind = accountRegistrationKind(sipStatuses, conversation.accountId)
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Messages -> message items (order preserved, duplicates kept, keys unique)
+// ---------------------------------------------------------------------------
+
+fun VoipMessage.toMessageItemUi(stableKey: String): MessageItemUi = MessageItemUi(
+    stableKey = stableKey,
+    id = id,
+    accountId = accountId,
+    remoteAddress = remoteAddress,
+    body = body,
+    isOutgoing = direction == VoipMessageDirection.OUTGOING,
+    status = status.toMessageStatusKind(),
+    errorDetail = errorDetail,
+    timestampMs = timestampMs
+)
+
+/**
+ * Whole-list mapping: input order preserved (equal timestamps/duplicates kept),
+ * each item gets a [stableMessageKeys] key so duplicate raw ids cannot crash
+ * a LazyColumn keyed on `stableKey`.
+ */
+fun List<VoipMessage>.toMessageItems(): List<MessageItemUi> {
+    val stableKeys = stableMessageKeys(map { it.id })
+    return mapIndexed { index, message -> message.toMessageItemUi(stableKey = stableKeys[index]) }
+}
+
+// ---------------------------------------------------------------------------
+// Accounts -> dialog options / initial new-message state
+// ---------------------------------------------------------------------------
+
+fun SipAccount.toAccountOptionUi(
+    registrationKind: RegistrationKind,
+    isSelected: Boolean = false
+): AccountOptionUi = AccountOptionUi(
+    id = id,
+    label = effectiveLabel,
+    registrationKind = registrationKind,
+    isSelected = isSelected
+)
+
+/** Enabled accounts only (dialog chips), input order preserved. */
+fun List<SipAccount>.toEnabledAccountOptions(
+    sipStatuses: Map<String, AccountStatus>,
+    selectedAccountId: String? = null
+): List<AccountOptionUi> =
+    enabledSipAccounts(this).map { account ->
+        account.toAccountOptionUi(
+            registrationKind = accountRegistrationKind(sipStatuses, account.id),
+            isSelected = account.id == selectedAccountId
+        )
+    }
+
+/**
+ * Initial dialog state: selected = [defaultAccountId], its registration kind,
+ * target = [initialTarget] (raw, as the original `remember(initialTarget)`).
+ */
+fun initialNewMessageUiState(
+    sipAccounts: List<SipAccount>,
+    sipStatuses: Map<String, AccountStatus>,
+    initialTarget: String = ""
+): NewMessageUiState {
+    val selectedAccountId = defaultAccountId(sipAccounts, sipStatuses)
+    return NewMessageUiState(
+        selectedAccountId = selectedAccountId,
+        target = initialTarget,
+        selectedRegistration = accountRegistrationKind(sipStatuses, selectedAccountId)
+    )
+}
+
+/** Converts the gateway result to the pure [SendOutcome] the reducers consume. */
+fun VoipMessageSendResult.toSendOutcome(): SendOutcome = when (this) {
+    is VoipMessageSendResult.Dispatched ->
+        SendOutcome.Dispatched(externalMessageId = externalMessageId, threadKey = threadKey)
+    is VoipMessageSendResult.Failed -> SendOutcome.Failed(reason = reason)
+}
+
+/**
+ * "HH:mm" in the default locale/timezone, identical to the original private
+ * formatter. Kept here so the composable need not re-implement it; result is
+ * timezone/locale dependent by design (pass [locale] to pin the locale only).
+ */
+fun formatMessageTime(timestampMs: Long, locale: Locale = Locale.getDefault()): String =
+    SimpleDateFormat("HH:mm", locale).format(Date(timestampMs))
