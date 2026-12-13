@@ -201,6 +201,7 @@
     <string name="sip_use_embedded_ts_title">Über integriertes Tailscale leiten</string>
     <string name="sip_use_embedded_ts_subtitle">Verbindung zur Tailnet-PBX ohne Android-VPN-Slot</string>
     <string name="call_via_sim">Über SIM anrufen</string>
+    <string name="call_via_sip">Über SIP anrufen</string>
     <string name="dialpad_button_mode_title">Anruftasten im Ziffernblock</string>
     <string name="dialpad_mode_single">Eine Taste (gewählte Leitung oder fragen)</string>
     <string name="dialpad_mode_dual">Zwei Tasten: SIM &amp; SIP</string>

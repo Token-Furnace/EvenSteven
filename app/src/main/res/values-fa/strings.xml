@@ -201,6 +201,7 @@
     <string name="sip_use_embedded_ts_title">مسیریابی از طریق Tailscale داخلی</string>
     <string name="sip_use_embedded_ts_subtitle">اتصال به PBX در Tailnet بدون اشغال VPN اندروید</string>
     <string name="call_via_sim">تماس با SIM</string>
+    <string name="call_via_sip">تماس با SIP</string>
     <string name="dialpad_button_mode_title">دکمه‌های تماس در شماره‌گیر</string>
     <string name="dialpad_mode_single">یک دکمه (خط انتخاب‌شده یا پرسیدن)</string>
     <string name="dialpad_mode_dual">دو دکمه: تماس با SIM و تماس با SIP</string>

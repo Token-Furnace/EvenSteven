@@ -201,6 +201,7 @@
     <string name="sip_use_embedded_ts_title">Enrutar por Tailscale integrado</string>
     <string name="sip_use_embedded_ts_subtitle">Conectar a PBX en Tailnet sin ocupar la ranura VPN de Android</string>
     <string name="call_via_sim">Llamar por SIM</string>
+    <string name="call_via_sip">Llamar por SIP</string>
     <string name="dialpad_button_mode_title">Botones de llamada en el teclado</string>
     <string name="dialpad_mode_single">Un botón (línea seleccionada o preguntar)</string>
     <string name="dialpad_mode_dual">Dos botones: SIM y SIP</string>

@@ -201,6 +201,7 @@
     <string name="sip_use_embedded_ts_title">נתב דרך Tailscale מובנה</string>
     <string name="sip_use_embedded_ts_subtitle">התחבר ל-PBX ב-Tailnet מבלי לתפוס את משבצת ה-VPN באנדרואיד</string>
     <string name="call_via_sim">חיוג דרך SIM</string>
+    <string name="call_via_sip">חיוג דרך SIP</string>
     <string name="dialpad_button_mode_title">כפתורי חיוג בלוח המקשים</string>
     <string name="dialpad_mode_single">כפתור אחד (קו נבחר או לשאול)</string>
     <string name="dialpad_mode_dual">שני כפתורים: SIM ו-SIP</string>

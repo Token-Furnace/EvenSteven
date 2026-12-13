@@ -201,6 +201,7 @@
     <string name="sip_use_embedded_ts_title">經內置 Tailscale 路由</string>
     <string name="sip_use_embedded_ts_subtitle">唔佔用 Android VPN 插槽連線至 Tailnet PBX</string>
     <string name="call_via_sim">透過 SIM 致電</string>
+    <string name="call_via_sip">透過 SIP 致電</string>
     <string name="dialpad_button_mode_title">撥號鍵盤通話按鈕</string>
     <string name="dialpad_mode_single">單一按鈕（已選線路或每次詢問）</string>
     <string name="dialpad_mode_dual">雙按鈕：SIM 致電與 SIP 致電</string>

@@ -201,6 +201,7 @@
     <string name="sip_use_embedded_ts_title">التوجيه عبر Tailscale المدمج</string>
     <string name="sip_use_embedded_ts_subtitle">الاتصال بـ PBX عبر Tailnet دون استخدام VPN في Android</string>
     <string name="call_via_sim">اتصال عبر SIM</string>
+    <string name="call_via_sip">اتصال عبر SIP</string>
     <string name="dialpad_button_mode_title">أزرار الاتصال في لوحة الأرقام</string>
     <string name="dialpad_mode_single">زر واحد (الخط المحدد أو السؤال دائماً)</string>
     <string name="dialpad_mode_dual">زران: اتصال عبر SIM واتصال عبر SIP</string>
