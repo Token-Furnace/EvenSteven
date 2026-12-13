@@ -93,6 +93,7 @@ class FakeBaresipPort(
 
     /** when true, hangup synchronously re-enters with CallEnded. */
     var hangupReentersEnd = false
+    var hangupResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
     private var reentered = false
 
     override fun hangup(callId: String): BaresipNativePort.Result {
@@ -101,7 +102,7 @@ class FakeBaresipPort(
             reentered = true
             listener?.invoke(BaresipNativePort.Event.CallEnded(callId, "normal"))
         }
-        return BaresipNativePort.Result.Ok()
+        return hangupResult
     }
 
     override fun hold(callId: String, hold: Boolean): BaresipNativePort.Result {

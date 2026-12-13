@@ -43,6 +43,41 @@ class LateEventExtensionTest {
         assertNotNull(key); return key!!
     }
 
+    @Test fun localHangupEndsOnceEvenWhenNativeEndArrivesLater() {
+        val key = startCall()
+        port.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
+
+        assertTrue(engine.hangup(key))
+        assertFalse(engine.hasCall(key))
+        assertEquals(listOf("$key:local hangup"), listener.ended)
+
+        port.emit(BaresipNativePort.Event.CallEnded(key, "normal"))
+        assertFalse(engine.hangup(key))
+        assertEquals(listOf(key), port.hungUp)
+        assertEquals(listOf("$key:local hangup"), listener.ended)
+    }
+
+    @Test fun reentrantHangupKeepsTheNativeEndReason() {
+        val key = startCall()
+        port.hangupReentersEnd = true
+
+        assertTrue(engine.hangup(key))
+        assertEquals(listOf("$key:normal"), listener.ended)
+        assertFalse(engine.hasCall(key))
+    }
+
+    @Test fun failedHangupLeavesCallAvailableForNativeEnd() {
+        val key = startCall()
+        port.hangupResult = BaresipNativePort.Result.Error(1, "failed")
+
+        assertFalse(engine.hangup(key))
+        assertTrue(engine.hasCall(key))
+        assertTrue(listener.ended.isEmpty())
+
+        port.emit(BaresipNativePort.Event.CallEnded(key, "remote"))
+        assertEquals(listOf("$key:remote"), listener.ended)
+    }
+
     @Test fun lateRemoteHoldAfterEndSuppressed() {
         val key = startCall()
         port.emit(BaresipNativePort.Event.CallEnded(key, "normal"))
