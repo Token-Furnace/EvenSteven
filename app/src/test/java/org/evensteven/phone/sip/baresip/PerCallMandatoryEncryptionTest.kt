@@ -1,0 +1,225 @@
+package org.evensteven.phone.sip.baresip
+
+import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.SipTransport
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * Mandatory encryption must be an immutable per-call snapshot taken
+ * at call creation. Removing or replacing the account
+ * afterwards must not silently weaken a live mandatory call, and a later
+ * strengthening must not retroactively change an optional call either.
+ * Fresh calls take a fresh snapshot from the then-current account.
+ * Unknown/ended handles stay suppressed with no duplicate end, including
+ * when the native hangup re-enters synchronously with CallEnded.
+ */
+class PerCallMandatoryEncryptionTest {
+
+    private lateinit var port: FakeBaresipPort
+    private lateinit var listener: RecordingVoipListener
+    private lateinit var engine: BaresipSipEngine
+
+    @Before
+    fun setUp() {
+        port = FakeBaresipPort()
+        listener = RecordingVoipListener()
+        engine = BaresipSipEngine(port, listener)
+    }
+
+    private fun account(
+        id: String = "acc-1",
+        transport: SipTransport = SipTransport.TLS,
+        media: SipMediaEncryption = SipMediaEncryption.SRTP,
+        mandatory: Boolean = true,
+    ) = SipAccount(
+        id = id, displayName = "Alice", username = "alice",
+        password = "secret", domain = "example.com", port = 5061,
+        transport = transport, mediaEncryption = media,
+        mediaEncryptionMandatory = mandatory, enabled = true,
+    )
+
+    private fun mandatoryAccount() = account()
+
+    private fun optionalAccount() = account(
+        transport = SipTransport.UDP, media = SipMediaEncryption.NONE, mandatory = false,
+    )
+
+    private fun makeCall(nextId: String): String {
+        port.nextCallId = nextId
+        val key = engine.makeCall("acc-1", "sip:bob@example.com")
+        assertNotNull(key)
+        return key!!
+    }
+
+    private fun incoming(callId: String) {
+        port.emit(BaresipNativePort.Event.IncomingCall(callId, "acc-1", "101", "Bob", false))
+        assertTrue(engine.hasCall(callId))
+    }
+
+    private fun emitNone(key: String) =
+        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.NONE))
+
+    private fun assertTerminatedOnce(key: String) {
+        assertFalse(engine.hasCall(key))
+        assertEquals(listOf(key), port.hungUp)
+        assertEquals(listOf("$key:unencrypted media rejected"), listener.ended)
+        assertTrue(listener.encryptions.isEmpty())
+    }
+
+    private fun assertForwardedNone(key: String) {
+        assertTrue(engine.hasCall(key))
+        assertTrue(port.hungUp.isEmpty())
+        assertTrue(listener.ended.isEmpty())
+        assertEquals(listOf(Triple(key, SipMediaEncryption.NONE, false)), listener.encryptions)
+    }
+
+    // ---- mandatory at creation, then weakened by replacement/removal ----
+
+    @Test fun mandatoryOutgoingReplacementToOptionalNoneTerminates() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        engine.syncAccounts(listOf(optionalAccount()))
+        emitNone(key)
+        assertTerminatedOnce(key)
+    }
+
+    @Test fun mandatoryOutgoingRemovalNoneTerminates() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        engine.syncAccounts(emptyList())
+        assertEquals(listOf("acc-1"), port.removed)
+        assertTrue(engine.hasCall(key)) // entry survives removal (B321 U1)
+        emitNone(key)
+        assertTerminatedOnce(key)
+    }
+
+    @Test fun mandatoryIncomingReplacementToOptionalNoneTerminates() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        incoming("in-1")
+        engine.syncAccounts(listOf(optionalAccount()))
+        emitNone("in-1")
+        assertTerminatedOnce("in-1")
+    }
+
+    @Test fun mandatoryIncomingRemovalNoneTerminates() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        incoming("in-1")
+        engine.syncAccounts(emptyList())
+        emitNone("in-1")
+        assertTerminatedOnce("in-1")
+    }
+
+    // ---- fresh calls take a fresh snapshot ----
+
+    @Test fun freshOptionalAfterReplacementUnaffected() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        makeCall("call-1")
+        engine.syncAccounts(listOf(optionalAccount()))
+        val fresh = makeCall("call-2")
+        emitNone(fresh)
+        assertForwardedNone(fresh)
+    }
+
+    @Test fun freshOptionalAfterRemovalReaddUnaffectedOldStillMandatory() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val old = makeCall("call-1")
+        engine.syncAccounts(emptyList())
+        engine.syncAccounts(listOf(optionalAccount()))
+        val fresh = makeCall("call-2")
+        emitNone(fresh)
+        assertForwardedNone(fresh)
+        // The pre-removal call keeps its mandatory snapshot.
+        emitNone(old)
+        assertFalse(engine.hasCall(old))
+        assertEquals(listOf(old), port.hungUp)
+        assertEquals(listOf("$old:unencrypted media rejected"), listener.ended)
+    }
+
+    @Test fun twoCallsIndependentSnapshots() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val first = makeCall("call-1") // mandatory snapshot
+        engine.syncAccounts(listOf(optionalAccount()))
+        val second = makeCall("call-2") // optional snapshot
+        emitNone(second)
+        assertForwardedNone(second)
+        emitNone(first)
+        assertFalse(engine.hasCall(first))
+        assertTrue(engine.hasCall(second))
+        assertEquals(listOf(first), port.hungUp)
+        assertEquals(listOf("$first:unencrypted media rejected"), listener.ended)
+    }
+
+    // ---- snapshot is frozen in both directions ----
+
+    @Test fun optionalAtCreationStrengthenedReplacementNoneForwarded() {
+        engine.syncAccounts(listOf(optionalAccount()))
+        val key = makeCall("call-1")
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        emitNone(key)
+        assertForwardedNone(key)
+    }
+
+    // ---- preserved valid paths ----
+
+    @Test fun mandatorySrtpForwardedAfterOptionalReplacement() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        engine.syncAccounts(listOf(optionalAccount()))
+        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.SRTP, verified = true))
+        assertTrue(engine.hasCall(key))
+        assertTrue(port.hungUp.isEmpty())
+        assertEquals(listOf(Triple(key, SipMediaEncryption.SRTP, true)), listener.encryptions)
+    }
+
+    @Test fun mandatoryStillMandatoryReplacementNoneTerminates() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        engine.syncAccounts(listOf(account(media = SipMediaEncryption.DTLS, mandatory = true)))
+        emitNone(key)
+        assertTerminatedOnce(key)
+    }
+
+    @Test fun nonMandatoryFromStartNoneForwarded() {
+        engine.syncAccounts(listOf(optionalAccount()))
+        val key = makeCall("call-1")
+        emitNone(key)
+        assertForwardedNone(key)
+    }
+
+    // ---- unknown handles / exactly-once / reentrancy ----
+
+    @Test fun unknownHandleEncryptionSuppressed() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        emitNone("ghost")
+        assertTrue(port.hungUp.isEmpty())
+        assertTrue(listener.ended.isEmpty())
+        assertTrue(listener.encryptions.isEmpty())
+        assertTrue(listener.logs.any { it.contains("late encryption for ended call ghost suppressed") })
+    }
+
+    @Test fun duplicateNoneAfterTerminationSuppressedExactlyOnce() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        emitNone(key)
+        assertTerminatedOnce(key)
+        emitNone(key)
+        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.SRTP))
+        assertEquals(listOf(key), port.hungUp)
+        assertEquals(listOf("$key:unencrypted media rejected"), listener.ended)
+    }
+
+    @Test fun reentrantHangupExactlyOnceAfterOptionalReplacement() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        engine.syncAccounts(listOf(optionalAccount()))
+        port.hangupReentersEnd = true
+        emitNone(key)
+        assertTerminatedOnce(key)
+    }
+}

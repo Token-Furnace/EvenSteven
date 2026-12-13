@@ -42,6 +42,8 @@ class BaresipSipEngine(
         val key: String,
         val accountId: String,
         val incoming: Boolean,
+        // Account settings can change while media is still flowing.
+        val mandatoryEncryption: Boolean,
         var held: Boolean = false,
     )
 
@@ -238,7 +240,8 @@ class BaresipSipEngine(
     // --------------------------------------------------------------- calls
 
     override fun makeCall(accountId: String, target: String, withVideo: Boolean): String? {
-        if (accountId !in accounts) {
+        val account = accounts[accountId]?.account
+        if (account == null) {
             listener.onSipLog("evensteven: makeCall unknown account $accountId")
             return null
         }
@@ -252,7 +255,7 @@ class BaresipSipEngine(
         }
         return when (val result = port.makeCall(accountId, target, withVideo)) {
             is BaresipNativePort.Result.Ok -> result.value?.also {
-                calls[it] = CallEntry(it, accountId, incoming = false)
+                calls[it] = CallEntry(it, accountId, incoming = false, mandatoryEncryption = account.mediaEncryptionMandatory)
             }
             is BaresipNativePort.Result.Unsupported -> {
                 listener.onSipLog("evensteven: call unsupported: ${result.feature}")
@@ -407,11 +410,12 @@ class BaresipSipEngine(
                 )
             is BaresipNativePort.Event.IncomingCall -> {
                 if (event.callId in calls) return
-                if (event.accountId !in accounts) {
+                val account = accounts[event.accountId]?.account
+                if (account == null) {
                     port.hangup(event.callId)
                     return
                 }
-                calls[event.callId] = CallEntry(event.callId, event.accountId, incoming = true)
+                calls[event.callId] = CallEntry(event.callId, event.accountId, incoming = true, mandatoryEncryption = account.mediaEncryptionMandatory)
                 listener.onIncomingCall(
                     event.callId, event.accountId, event.number, event.name, event.hasVideoOffer,
                 )
@@ -481,8 +485,7 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: late encryption for ended call ${event.callId} suppressed")
             return
         }
-        val account = accounts[entry.accountId]?.account
-        if (account?.mediaEncryptionMandatory == true && event.encryption == SipMediaEncryption.NONE) {
+        if (entry.mandatoryEncryption && event.encryption == SipMediaEncryption.NONE) {
             listener.onSipLog(
                 "evensteven: call ${event.callId} reported unencrypted media; terminating (no fallback)",
             )
