@@ -23,8 +23,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SipAccountRepository
-import org.evensteven.tsbridge.StatusCallback
-import org.evensteven.tsbridge.Tsbridge
+import org.evensteven.feature.TailnetBridge
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -58,7 +57,8 @@ class EmbeddedTailscaleManager(
     private val sipAccountRepository: SipAccountRepository,
     private val logSink: (String) -> Unit,
     private val onRunningChanged: (Boolean) -> Unit,
-    private val onNetworkRecovered: () -> Unit = {}
+    private val onNetworkRecovered: () -> Unit = {},
+    bridgeFactory: () -> TailnetBridge = { BundledTailnetBridge() }
 ) {
     private val appContext = context.applicationContext
     // Single-threaded dispatcher serializes start/stop/logout/restart calls cleanly with zero races
@@ -66,6 +66,8 @@ class EmbeddedTailscaleManager(
         Thread(r, "EvenSteven-tsnet").apply { isDaemon = true }
     }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + lifecycleDispatcher)
+    private val nativeBridge: TailnetBridge by lazy(bridgeFactory)
+    private val bridge = EmbeddedBridgeLifecycle { settingsRepository.current.embeddedTailscaleEnabled }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val stateDir: File = File(appContext.filesDir, "tsnet-state")
     private val relayPorts = ConcurrentHashMap<String, Int>()
@@ -120,7 +122,7 @@ class EmbeddedTailscaleManager(
         }
     }
 
-    private val bridgeCallback = object : StatusCallback {
+    private val bridgeCallback = object : TailnetBridge.Listener {
         override fun onStateChanged(state: String?, ip: String?, loginURL: String?, detail: String?) {
             val mapped = when (state.orEmpty().uppercase()) {
                 "STARTING" -> EmbeddedTailscaleState.STARTING
@@ -231,9 +233,25 @@ class EmbeddedTailscaleManager(
         }
     }
 
+    private fun stopBridge(logout: Boolean = false) {
+        if (netCallbackRegistered) {
+            runCatching {
+                val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                cm.unregisterNetworkCallback(defaultNetworkCallback)
+                netCallbackRegistered = false
+            }
+        }
+        runCatching {
+            bridge.shutdown {
+                if (logout) nativeBridge.logout() else nativeBridge.stop()
+            }
+        }.onFailure { mainHandler.post { logSink("[tsnet] shutdown failed") } }
+    }
+
     private fun pushInterfacesSnapshot() {
+        if (!bridge.isActive) return
         val json = collectAndroidInterfacesJson()
-        runCatching { Tsbridge.updateInterfaces(json) }
+        runCatching { nativeBridge.updateInterfaces(json) }
     }
 
     private fun collectAndroidInterfacesJson(): String {
@@ -294,16 +312,18 @@ class EmbeddedTailscaleManager(
 
     private fun startBlocking(hostname: String, authKey: String, controlUrl: String) {
         runCatching {
-            if (!stateDir.exists()) stateDir.mkdirs()
-            ensureNetworkMonitor()
-            pushInterfacesSnapshot()
-            Tsbridge.start(
-                stateDir.absolutePath,
-                hostname,
-                authKey,
-                controlUrl,
-                bridgeCallback
-            )
+            bridge.start {
+                if (!stateDir.exists()) stateDir.mkdirs()
+                ensureNetworkMonitor()
+                pushInterfacesSnapshot()
+                nativeBridge.start(
+                    stateDir.absolutePath,
+                    hostname,
+                    authKey,
+                    controlUrl,
+                    bridgeCallback
+                )
+            }
         }.onFailure { err ->
             val msg = err.message ?: err.javaClass.simpleName
             _status.value = EmbeddedTailscaleStatus(
@@ -321,7 +341,7 @@ class EmbeddedTailscaleManager(
         reconnectAttempt = 0
         relayPorts.clear()
         scope.launch {
-            runCatching { Tsbridge.stop() }
+            stopBridge()
         }
     }
 
@@ -332,7 +352,7 @@ class EmbeddedTailscaleManager(
         reconnectAttempt = 0
         relayPorts.clear()
         scope.launch {
-            runCatching { Tsbridge.logout() }
+            stopBridge(logout = true)
             runCatching { stateDir.deleteRecursively() }
         }
     }
@@ -350,7 +370,7 @@ class EmbeddedTailscaleManager(
         reconnectAttempt = 0
         relayPorts.clear()
         scope.launch {
-            runCatching { Tsbridge.stop() }
+            stopBridge()
             if (enabled) {
                 startBlocking(hostname, authKey, controlUrl)
             }
@@ -362,6 +382,7 @@ class EmbeddedTailscaleManager(
      * over the embedded Tailnet. Returns null if tsnet is not currently RUNNING.
      */
     fun ensureSipRelay(remoteHost: String, remotePort: Int, transport: String): Int? {
+        if (!bridge.isActive) return null
         val st = _status.value.state
         if (st != EmbeddedTailscaleState.RUNNING && st != EmbeddedTailscaleState.STARTING) return null
         val host = remoteHost.trim()
@@ -376,7 +397,7 @@ class EmbeddedTailscaleManager(
         if (st != EmbeddedTailscaleState.RUNNING) return null
 
         val port = runCatching {
-            Tsbridge.ensureSipRelay(host, remotePort.toLong(), normalizedTransport).toInt()
+            nativeBridge.ensureSipRelay(host, remotePort.toLong(), normalizedTransport).toInt()
         }.getOrDefault(-1)
 
         if (port > 0) {
@@ -387,9 +408,11 @@ class EmbeddedTailscaleManager(
     }
 
     fun rebindRelays() {
+        if (!settingsRepository.current.embeddedTailscaleEnabled) return
         scope.launch {
+            if (!bridge.isActive) return@launch
             pushInterfacesSnapshot()
-            runCatching { Tsbridge.rebindRelays() }
+            runCatching { nativeBridge.rebindRelays() }
         }
     }
 

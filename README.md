@@ -6,6 +6,24 @@ EvenSteven is building a way to switch between **Linphone** and **baresip** with
 
 EvenSteven is an independent fork of [NovaDialer](https://github.com/noizemind/NovaDialer). Thank you to **noizemind and the NovaDialer contributors** for the unified SIM and SIP dialer this project builds on, and for welcoming our upstream work. WikiSteve maintains this fork under [GPLv3](LICENSE).
 
+## Install only what you use
+
+Our target is a small dialer for contacts and cellular calls. Call screening and
+carrier messaging belong in the base app, subject to Android roles. A user who
+only wants SIM calling should never have to install a SIP engine or VPN.
+
+The planned Google Play build will use [on-demand feature delivery](https://developer.android.com/guide/playcore/feature-delivery/on-demand)
+for Linphone, baresip, embedded Tailscale, advanced recording and optional codecs.
+Each feature stays in the same app. Settings should show download size, progress,
+cancellation and recovery. Enable the feature only after installation and a
+successful startup check. A missing required module must leave that route
+unavailable. Never place the call on another route without user approval.
+
+**Today** Linphone and the Tailscale bridge still ship in the APK. There is no
+module downloader yet. Disabling a feature should stop its work. Native libraries
+may remain mapped until process exit. Direct APK and F-Droid builds must work
+without Google Play services.
+
 ## How the engines fit together
 
 ```mermaid

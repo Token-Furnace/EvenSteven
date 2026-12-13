@@ -13,3 +13,16 @@ English is the default for development, examples and store copy. Respect the
 Android language preference. Keep every advertised locale at full resource and
 format parity. Store listings stay English-only until all supported locales
 have equivalent listings. Do not stage partial translations elsewhere.
+
+## Modularity is required
+
+Keep contacts, cellular calls, role management, screening and carrier messaging
+independent of optional SIP engines, VPNs, advanced recording and codecs.
+Use feature-api for platform-independent contracts. Keep SDK imports and native
+initialization behind adapters. Do not add optional native payloads to the base
+or expand its legacy inventory to pass CI. Shrink that inventory as modules move.
+For Google Play, use Play Feature Delivery for on-demand executable code.
+Preserve a Play-independent build. Test absent, disabled, failed installation,
+restart, role loss and teardown. Never route a failed feature through another
+engine, transport or SIM without explicit consent. Verify the actual bundle
+and per-device splits before claiming download savings or optional delivery.
