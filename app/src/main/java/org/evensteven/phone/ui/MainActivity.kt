@@ -256,7 +256,8 @@ private fun EvenStevenMainScreen(
 
     // Note: sipLogsFlow is intentionally NOT collected here so background SIP logs never recompose scrolling lists.
     val settings by app.settingsRepository.settings.collectAsState()
-    val sims by app.simRepository.sims.collectAsState()
+    val simInventory by app.simRepository.inventory.collectAsState()
+    val sims = simInventory.lines
     val sipAccounts by app.sipAccountRepository.accounts.collectAsState()
     val sipStatuses by app.callCoordinator.accountStatuses.collectAsState()
     val availableLines by app.callCoordinator.availableLines.collectAsState()
@@ -953,7 +954,7 @@ private fun EvenStevenMainScreen(
 
     if (showSettingsSheet) {
         LinesAndSettingsSheet(
-            sims = sims,
+            simInventory = simInventory,
             sipAccounts = sipAccounts,
             statuses = sipStatuses,
             sipLogsFlow = app.callCoordinator.sipLogs,

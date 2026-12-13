@@ -116,7 +116,9 @@
     <string name="settings_subtitle">سیم‌کارت‌ها، حساب‌های SIP، مسیریابی سخت‌گیرانه، پوسته</string>
     <string name="sim_rename_title">تغییر نام سیم‌کارت</string>
     <string name="sim_rename_hint">نام دلخواه (مثلاً شخصی / کاری)</string>
-    <string name="sim_none_detected">سیم‌کارت فعالی شناسایی نشد (مجوز تلفن را بدهید)</string>
+    <string name="sim_none_detected">خط سیم فعالی نیست</string>
+    <string name="sim_permission_required">برای یافتن خطوط سیم، دسترسی به تلفن را مجاز کنید</string>
+    <string name="sim_discovery_unavailable">خطوط سیم موقتاً در دسترس نیستند</string>
     <string name="rename">تغییر نام</string>
 
     <string name="routing_section_title">مسیریابی سخت‌گیرانه تماس</string>

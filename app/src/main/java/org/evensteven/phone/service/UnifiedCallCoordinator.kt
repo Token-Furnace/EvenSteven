@@ -146,10 +146,10 @@ class UnifiedCallCoordinator(
     private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
 
     val availableLines: StateFlow<AvailableLinesSnapshot> = combine(
-        simRepository.sims,
+        simRepository.inventory,
         sipAccountRepository.accounts,
         _accountStatuses
-    ) { sims, sipAccounts, statuses ->
+    ) { inventory, sipAccounts, statuses ->
         val sipDescriptors = sipAccounts.map { acc ->
             val st = statuses[acc.id]
             SipLineDescriptor(
@@ -162,7 +162,7 @@ class UnifiedCallCoordinator(
                 registrationDetail = st?.detail.orEmpty()
             )
         }
-        AvailableLinesSnapshot(sims = sims, sips = sipDescriptors)
+        AvailableLinesSnapshot(sims = inventory.lines, sips = sipDescriptors)
     }.stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
@@ -241,7 +241,7 @@ class UnifiedCallCoordinator(
      * Prevents any coroutine dispatch lag from `combine(...).stateIn(...)` during strict routing.
      */
     fun currentLinesSnapshot(): AvailableLinesSnapshot {
-        val sims = simRepository.sims.value
+        val sims = simRepository.inventory.value.lines
         val sipAccounts = sipAccountRepository.accounts.value
         val statuses = _accountStatuses.value
         val sipDescriptors = sipAccounts.map { acc ->

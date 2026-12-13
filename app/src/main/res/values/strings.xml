@@ -127,7 +127,9 @@
     <string name="settings_subtitle">SIM cards, SIP accounts, strict routing, appearance</string>
     <string name="sim_rename_title">Rename SIM card</string>
     <string name="sim_rename_hint">Custom name (e.g. Personal / Work)</string>
-    <string name="sim_none_detected">No active SIM cards detected (grant Phone permission if needed)</string>
+    <string name="sim_none_detected">No active SIM lines</string>
+    <string name="sim_permission_required">Allow Phone access to find SIM lines</string>
+    <string name="sim_discovery_unavailable">SIM lines temporarily unavailable</string>
     <string name="rename">Rename</string>
 
     <string name="routing_section_title">Strict Call Routing</string>
