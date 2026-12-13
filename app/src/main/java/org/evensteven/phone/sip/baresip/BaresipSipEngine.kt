@@ -347,7 +347,8 @@ class BaresipSipEngine(
     override fun hangup(key: String): Boolean {
         if (!knownCall(key)) return false
         return if (port.hangup(key) is BaresipNativePort.Result.Ok) {
-            calls.remove(key)
+            // A synchronous native end may already have consumed this call.
+            if (calls.remove(key) != null) listener.onCallEnded(key, "local hangup")
             true
         } else {
             false
