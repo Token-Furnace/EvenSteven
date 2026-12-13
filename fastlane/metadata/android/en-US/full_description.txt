@@ -1,5 +1,14 @@
 EvenSteven unites cellular SIM cards (GSM / VoLTE / VoWiFi / CDMA) and SIP / VoIP accounts in a single Material You dialer with strict fail-closed call routing and zero telemetry.
 
+Permissions and setup
+
+• Cellular calls use Phone access to find your SIM lines and place or answer calls. If you make EvenSteven your default phone app, call log access lets you view and manage cellular call history.
+• SIP calls use the internet and microphone. Video calls use the camera. Bluetooth access lets you use a connected headset.
+• Contacts access lets you look up names and dial saved numbers.
+• Notifications and incoming call screens alert you to calls. Background services keep enabled SIP accounts available.
+
+Android may show permissions for several features together. You can review or revoke them in Android Settings. Denying a permission may limit the feature that uses it.
+
 Key Features:
 - Strict Fail-Closed Routing: Never silently falls back between SIM and SIP or across SIM cards. Configurable emergency routing (112/911) with local PBX support.
 - Encrypted SIP Audio & Video: SRTP, DTLS-SRTP, ZRTP (E2E with 4-character SAS verification), SIP over TLS, full-screen remote video + PiP local preview, mid-call re-INVITE video upgrades, and configurable audio codec priorities.
