@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Offline assembly proof. Private, disabled components and no role intent filters. -->
+    <application>
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.SmsDeliveryEligibilityReceiver"
+            android:enabled="false"
+            android:exported="false"
+            android:permission="android.permission.BROADCAST_SMS" />
+
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.MmsDeliveryEligibilityReceiver"
+            android:enabled="false"
+            android:exported="false"
+            android:permission="android.permission.BROADCAST_WAP_PUSH" />
+
+        <activity
+            android:name="org.evensteven.phone.sms.eligibility.ComposeEligibilityActivity"
+            android:enabled="false"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
+
+        <service
+            android:name="org.evensteven.phone.sms.eligibility.RespondEligibilityService"
+            android:enabled="false"
+            android:exported="false"
+            android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE" />
+    </application>
+</manifest>

@@ -19,9 +19,13 @@ sealed interface ProviderInsert {
     data class Failed(val reason: String) : ProviderInsert
 }
 
+/** The gateway could not prove row identity or absence. Do not treat this as a miss. */
+class ProviderIdentityException(message: String) : RuntimeException(message)
+
 /** The SMS provider surface, implemented by the Android adapter. */
 interface SmsProviderGateway {
     fun insert(message: StoredMessage): ProviderInsert
+    /** Returns null only for a successful lookup with no row. */
     fun findProviderId(message: StoredMessage): Long?
     fun markRead(providerId: Long): Boolean
 }
@@ -176,7 +180,10 @@ class RoleGatedSmsProvider(
         } catch (security: SecurityException) {
             loseRole()
             return false
+        } catch (_: ProviderIdentityException) {
+            return false
         } ?: return false
+        if (providerId <= 0L) return false
         // The role can be revoked between the lookup and the write.
         if (!roleHeld()) return false
         return try {
@@ -201,9 +208,16 @@ class RoleGatedSmsProvider(
         if (message !in unsentNotifications) unsentNotifications += message
     }
 
-    private fun persist(message: StoredMessage): DeliveryOutcome {
-        val known = journal.providerId(message)
-        val providerId: Long?
+    private fun persist(message: StoredMessage): DeliveryOutcome = try {
+        persistVerified(message)
+    } catch (unverified: ProviderIdentityException) {
+        queueOutbox(message)
+        DeliveryOutcome(message, error = unverified.message)
+    }
+
+    private fun persistVerified(message: StoredMessage): DeliveryOutcome {
+        val known = journal.providerId(message)?.let(::requirePositiveId)
+        val providerId: Long
         if (known != null) {
             // The provider commit already happened in an earlier process.
             providerId = known
@@ -270,7 +284,7 @@ class RoleGatedSmsProvider(
             }
             // Local ACK, recorded before the alert: a process death after the
             // provider commit cannot duplicate the inbox row on redelivery.
-            if (providerId != null) journal.recordProvider(message, providerId)
+            journal.recordProvider(message, requirePositiveId(providerId))
         }
         if (message !in saved) saved += message
         val alreadyDecided = journal.alertDecided(message)
@@ -305,6 +319,11 @@ class RoleGatedSmsProvider(
                 alreadyDecided || notified -> null
                 else -> "notification failed"
             })
+    }
+
+    private fun requirePositiveId(id: Long): Long {
+        if (id <= 0L) throw ProviderIdentityException("provider returned a nonpositive row ID")
+        return id
     }
 
     private fun post(message: StoredMessage): Boolean {
