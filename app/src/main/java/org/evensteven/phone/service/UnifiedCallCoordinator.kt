@@ -823,8 +823,19 @@ class UnifiedCallCoordinator(
     }
 
     fun onSipIncomingConnectionCreated(callId: String, conn: VoipConnection) {
-        sipConnections[callId] = conn
+        val current = _sipActiveCall.value
+        if (callId.isBlank() || current?.callId != callId || current.phase != CallPhase.INCOMING ||
+            conn.sipCallId != callId || !conn.isIncoming || current.lineId != CallLineId.Sip(conn.accountId)
+        ) {
+            conn.markDisconnected(DisconnectCause.ERROR)
+            return
+        }
+        val existing = sipConnections.putIfAbsent(callId, conn)
+        if (existing != null && existing !== conn) conn.markDisconnected(DisconnectCause.ERROR)
     }
+
+    internal fun ownsSipConnection(conn: VoipConnection): Boolean =
+        sipConnections.ownsSipConnection(_sipActiveCall.value?.callId, conn.sipCallId, conn)
 
     fun showSipIncomingCallUi(callId: String) {
         if (callId.isBlank() || incomingSipUiShownForCallId == callId) return
@@ -1051,11 +1062,11 @@ class UnifiedCallCoordinator(
     }
 
     override fun onCallEnded(callKey: String, reason: String) {
-        stopCustomRingbackIfCellularIdle()
-        glyphManager.stop()
         sipConnections.remove(callKey)?.markDisconnected(DisconnectCause.REMOTE)
         val info = _sipActiveCall.value
         if (info == null || info.callId != callKey) return
+        stopCustomRingbackIfCellularIdle()
+        glyphManager.stop()
 
         val durationSec = if (info.connectedAtMs > 0L) {
             ((System.currentTimeMillis() - info.connectedAtMs) / 1000L).coerceAtLeast(0L)
