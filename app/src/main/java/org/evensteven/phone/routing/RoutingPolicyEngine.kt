@@ -61,7 +61,7 @@ object RoutingPolicyEngine {
         // Unknown requested SIM still yields EmergencyCellular with first SIM preferred.
         if (policy.forceEmergencyViaSim && isEmergency) {
             if (requestedLine is RoutingLineRef.SimRef) {
-                val exactSim = lines.findSim(requestedLine.storageKey)
+                val exactSim = lines.emergencySim(requestedLine.storageKey)
                 if (exactSim != null) {
                     return RoutingOutcome.Cellular(
                         sim = exactSim,
@@ -191,7 +191,8 @@ object RoutingPolicyEngine {
         val allSelectable: List<RoutingLineRef> =
             lines.sims.map { RoutingLineRef.SimRef(it.storageKey, it.handleId) } +
                 lines.enabledSips.map { RoutingLineRef.SipRef(it.accountId) }
-        return if (allSelectable.size == 1) allSelectable.first() else RoutingLineRef.None
+        // A disabled duplicate can still share the candidate's account ID.
+        return allSelectable.singleOrNull()?.takeIf { isLineSelectable(it, lines) } ?: RoutingLineRef.None
     }
 
     fun isLineSelectable(line: RoutingLineRef, lines: RoutingSnapshot): Boolean = when (line) {
@@ -217,7 +218,7 @@ object RoutingPolicyEngine {
         if (policy.forceEmergencyViaSim && candidate.isNotEmpty() && isEmergencyNumber(candidate)) {
             val validSim: RoutingLineRef? =
                 if (currentSelectedLine is RoutingLineRef.SimRef &&
-                    isLineSelectable(currentSelectedLine, lines)
+                    lines.emergencySim(currentSelectedLine.storageKey) != null
                 ) {
                     currentSelectedLine
                 } else {

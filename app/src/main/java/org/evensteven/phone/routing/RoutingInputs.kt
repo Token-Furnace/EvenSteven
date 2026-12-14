@@ -17,8 +17,11 @@ data class SipRoutingLine(
 
 data class RoutingSnapshot(val sims: List<SimRoutingLine>, val sips: List<SipRoutingLine>) {
     val enabledSips: List<SipRoutingLine> get() = sips.filter { it.enabled }
-    fun findSim(storageKey: String): SimRoutingLine? = sims.firstOrNull { it.storageKey == storageKey }
-    fun findSip(accountId: String): SipRoutingLine? = sips.firstOrNull { it.accountId == accountId }
+    // Emergency calls retain the platform inventory's first matching SIM preference.
+    fun emergencySim(storageKey: String): SimRoutingLine? = sims.firstOrNull { it.storageKey == storageKey }
+
+    fun findSim(storageKey: String): SimRoutingLine? = sims.singleOrNull { it.storageKey == storageKey }
+    fun findSip(accountId: String): SipRoutingLine? = sips.singleOrNull { it.accountId == accountId }
 }
 
 sealed interface RoutingLineRef {

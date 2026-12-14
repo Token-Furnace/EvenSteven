@@ -263,10 +263,13 @@ object CallRouter {
 
     private fun RoutingOutcome.toRouteResult(lines: AvailableLinesSnapshot): RouteResult = when (this) {
         is RoutingOutcome.Cellular -> {
-            val sim = lines.sims.firstOrNull { it.id.storageKey == sim.storageKey }
-                ?: return RouteResult.Rejected(RouteError.SimUnavailable(sim.handleId))
+            val selected = if (isEmergency) {
+                lines.sims.firstOrNull { it.id.storageKey == sim.storageKey }
+            } else {
+                lines.sims.singleOrNull { it.id.storageKey == sim.storageKey }
+            } ?: return RouteResult.Rejected(RouteError.SimUnavailable(sim.handleId))
             RouteResult.Proceed(
-                RouteDecision.PlaceCellularCall(sim = sim, number = number, isEmergency = isEmergency)
+                RouteDecision.PlaceCellularCall(sim = selected, number = number, isEmergency = isEmergency)
             )
         }
 
