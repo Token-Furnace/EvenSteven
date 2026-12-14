@@ -37,6 +37,17 @@ Builds:
       - pushd $$linphone-sdk$$
       - test "$(git rev-parse HEAD)" = 8121d3ba2e0e00a3a900d2efc5f2d3e2e235d665
       - git submodule update --init --recursive --jobs 4
+      - sed -i '/^project(linphone-sdk VERSION /a add_compile_options("-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=/usr/src/linphone-sdk")' CMakeLists.txt
+      - grep -Fxq 'add_compile_options("-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=/usr/src/linphone-sdk")' CMakeLists.txt
+      - sed -i 's|@CMAKE_INSTALL_FULL_SYSCONFDIR@|/usr/etc|g;s|@CMAKE_INSTALL_FULL_LOCALSTATEDIR@|/usr/var|g' external/openldap/include/ldap_config.h.in
+      - sed -i 's|@CMAKE_INSTALL_PREFIX@/@LIBDIR@|/usr/lib|g' external/soci/src/core/soci_backends_config.h.in
+      - sed -i '/^set(BELR_GRAMMARS_DIR /s|${CMAKE_INSTALL_PREFIX}|/usr|' belr/CMakeLists.txt
+      - grep -Fq '"/usr/lib"' external/soci/src/core/soci_backends_config.h.in
+      - grep -Fq '"/usr/etc"' external/openldap/include/ldap_config.h.in
+      - grep -Fq '"/usr/var"' external/openldap/include/ldap_config.h.in
+      - grep -Fq 'set(BELR_GRAMMARS_DIR "/usr/' belr/CMakeLists.txt
+      - sed -i '/^add_library(mediastreamer2 /a target_link_options(mediastreamer2 PRIVATE "-Wl,--strip-debug")' mediastreamer2/src/CMakeLists.txt
+      - grep -Fxq 'target_link_options(mediastreamer2 PRIVATE "-Wl,--strip-debug")' mediastreamer2/src/CMakeLists.txt
       - rm -r liblinphone/wrappers/java/classes/org/linphone/core/tools/firebase
       - sed -i -e '/import com.google.firebase.FirebaseApp/d' -e '/FirebaseApp.initializeApp/d' liblinphone/wrappers/java/classes/org/linphone/core/tools/PushNotificationUtils.java
       - sed -i '/com.google.firebase/d' cmake/Android/gradle/build.gradle.cmake
