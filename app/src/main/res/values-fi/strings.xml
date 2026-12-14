@@ -15,6 +15,8 @@
     <string name="lines_badge">Linjat</string>
     <string name="sip_badge">SIP</string>
     <string name="sim_badge">SIM</string>
+    <string name="incoming_route_sim">Matkapuhelu (SIM)</string>
+    <string name="incoming_route_sip">Internetpuhelu (SIP)</string>
     <string name="dialpad_desc">Numeronäppäimistö</string>
     <string name="active_call_banner">Aktiivinen puhelu: %1$s</string>
     <string name="return_to_call">Palaa</string>

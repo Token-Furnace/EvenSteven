@@ -15,6 +15,8 @@
     <string name="lines_badge">回線</string>
     <string name="sip_badge">SIP</string>
     <string name="sim_badge">SIM</string>
+    <string name="incoming_route_sim">携帯電話回線の通話（SIM）</string>
+    <string name="incoming_route_sip">インターネット通話（SIP）</string>
     <string name="dialpad_desc">ダイヤルパッド</string>
     <string name="active_call_banner">通話中: %1$s</string>
     <string name="return_to_call">戻る</string>

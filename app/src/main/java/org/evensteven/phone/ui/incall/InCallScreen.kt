@@ -101,12 +101,59 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+
+@Composable
+private fun IncomingCallRoute(call: UnifiedCallInfo) {
+    val cellular = call.transportType == CallTransportType.CELLULAR
+    val transportBadge = stringResource(if (cellular) R.string.sim_badge else R.string.sip_badge)
+    val title = stringResource(if (cellular) R.string.incoming_route_sim else R.string.incoming_route_sip)
+    val hasReceivingLine = when (val line = call.lineId) {
+        is CallLineId.Sim -> cellular && line.componentClassName.isNotBlank() && line.handleId.isNotBlank()
+        is CallLineId.Sip -> !cellular && line.accountId.isNotBlank()
+        null -> false
+    }
+    val label = call.lineLabel.trim()
+    val showLabel = hasReceivingLine && label.isNotEmpty() &&
+        !label.equals(transportBadge, ignoreCase = true) &&
+        !label.equals(if (cellular) "SIM" else "SIP", ignoreCase = true)
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = if (cellular) colors.primaryContainer else colors.tertiaryContainer,
+        contentColor = if (cellular) colors.onPrimaryContainer else colors.onTertiaryContainer,
+    ) {
+        Column(
+            modifier = Modifier
+                .semantics(mergeDescendants = true) {}
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            if (showLabel) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 internal fun PixelInCallScreen(
@@ -234,54 +281,61 @@ internal fun PixelInCallScreen(
                 .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Line & Quality Badge (SIM vs SIP clearly distinguished)
+            val ringing = call.phase == CallPhase.INCOMING
+            if (ringing) {
+                IncomingCallRoute(call)
+            }
+
+            // Compact route for other phases, plus separate call detail and security.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (call.transportType == CallTransportType.CELLULAR) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                if (!ringing) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (call.transportType == CallTransportType.CELLULAR) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        }
                     ) {
-                        Icon(
-                            imageVector = if (call.transportType == CallTransportType.CELLULAR) {
-                                Icons.Rounded.SimCard
-                            } else {
-                                Icons.Rounded.AlternateEmail
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                            tint = if (call.transportType == CallTransportType.CELLULAR) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            }
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        val prefix = if (call.transportType == CallTransportType.CELLULAR) "SIM" else "SIP"
-                        Text(
-                            text = "$prefix • ${call.lineLabel}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (call.transportType == CallTransportType.CELLULAR) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (call.transportType == CallTransportType.CELLULAR) {
+                                    Icons.Rounded.SimCard
+                                } else {
+                                    Icons.Rounded.AlternateEmail
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp),
+                                tint = if (call.transportType == CallTransportType.CELLULAR) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                }
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            val prefix = if (call.transportType == CallTransportType.CELLULAR) "SIM" else "SIP"
+                            Text(
+                                text = "$prefix • ${call.lineLabel}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (call.transportType == CallTransportType.CELLULAR) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
-                if (call.detailBadge.isNotBlank()) {
+                if (call.detailBadge.isNotBlank() && !(ringing && call.detailBadge.equals("SIP", ignoreCase = true))) {
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -506,7 +560,9 @@ internal fun PixelInCallScreen(
                 if (showVideoStage) {
                     Spacer(Modifier.weight(1f))
                 } else {
-                    Spacer(Modifier.weight(1f))
+                    if (!ringing) {
+                        Spacer(Modifier.weight(1f))
+                    }
 
                     // Centered Pixel Avatar with subtle pulsing ring while connecting/ringing
                     val isPulsing = InCallLogic.isPulsingPhase(call.phase)
@@ -521,7 +577,10 @@ internal fun PixelInCallScreen(
                         label = "pulseScale"
                     )
 
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = if (ringing) Modifier.weight(1f) else Modifier,
+                        contentAlignment = Alignment.Center,
+                    ) {
                         if (isPulsing) {
                             Box(
                                 modifier = Modifier
@@ -566,7 +625,9 @@ internal fun PixelInCallScreen(
                         }
                     }
 
-                    Spacer(Modifier.weight(1f))
+                    if (!ringing) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             } else {
                 Spacer(Modifier.height(12.dp))

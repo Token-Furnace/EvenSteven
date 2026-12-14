@@ -15,6 +15,8 @@
     <string name="lines_badge">Linijos</string>
     <string name="sip_badge">SIP</string>
     <string name="sim_badge">SIM</string>
+    <string name="incoming_route_sim">Mobiliojo ryšio skambutis (SIM)</string>
+    <string name="incoming_route_sip">Interneto skambutis (SIP)</string>
     <string name="dialpad_desc">Skaitmenų klaviatūra</string>
     <string name="active_call_banner">Aktyvus skambutis: %1$s</string>
     <string name="return_to_call">Grįžti</string>

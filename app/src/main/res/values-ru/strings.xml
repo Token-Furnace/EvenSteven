@@ -17,6 +17,8 @@
     <string name="lines_badge">Линии</string>
     <string name="sip_badge">SIP</string>
     <string name="sim_badge">SIM</string>
+    <string name="incoming_route_sim">Вызов по мобильной сети (SIM)</string>
+    <string name="incoming_route_sip">Интернет-вызов (SIP)</string>
     <string name="dialpad_desc">Набор номера</string>
     <string name="active_call_banner">Активный вызов: %1$s</string>
     <string name="return_to_call">Вернуться</string>
