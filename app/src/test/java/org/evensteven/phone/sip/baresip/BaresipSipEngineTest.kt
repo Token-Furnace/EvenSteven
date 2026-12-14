@@ -421,11 +421,14 @@ class BaresipSipEngineTest {
 
     @Test
     fun failedRegisterInvalidatesAttemptAndRedactsPortMessage() {
+        port.caps = port.caps.copy(messaging = true)
         port.registerResult = BaresipNativePort.Result.Error(503, "private account details")
         engine.syncAccounts(listOf(account()))
         val failed = port.attempts.getValue("acc-1")
         port.emit(BaresipNativePort.Event.Registration("acc-1", failed, RegistrationState.REGISTERED))
         assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+        assertNull(engine.sendSipMessage("acc-1", "sip:bob@example.com", "blocked"))
+        assertTrue(port.messages.isEmpty())
         assertFalse(listener.registrations.last().detail.contains("private"))
     }
 
@@ -440,12 +443,15 @@ class BaresipSipEngineTest {
 
     @Test
     fun rejectedRefreshIgnoresOldSuccessUntilNextAttempt() {
+        port.caps = port.caps.copy(messaging = true)
         engine.syncAccounts(listOf(account()))
         val old = port.attempts.getValue("acc-1")
         port.registerResult = BaresipNativePort.Result.Error(503, "unavailable")
         engine.refreshRegistrations()
         port.emit(BaresipNativePort.Event.Registration("acc-1", old, RegistrationState.REGISTERED))
         assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+        assertNull(engine.sendSipMessage("acc-1", "sip:bob@example.com", "blocked"))
+        assertTrue(port.messages.isEmpty())
         assertNull(engine.makeCall("acc-1", "sip:bob@example.com"))
         port.registerResult = BaresipNativePort.Result.Ok()
         engine.onNetworkAvailable()
@@ -453,6 +459,8 @@ class BaresipSipEngineTest {
         port.emit(BaresipNativePort.Event.Registration("acc-1", current, RegistrationState.REGISTERED))
         assertEquals(RegistrationState.REGISTERED, listener.registrations.last().state)
         assertEquals("call-1", engine.makeCall("acc-1", "sip:bob@example.com"))
+        assertEquals("msg-1", engine.sendSipMessage("acc-1", "sip:bob@example.com", "ready"))
+        assertEquals("ready", port.messages.single().third)
     }
 
     @Test

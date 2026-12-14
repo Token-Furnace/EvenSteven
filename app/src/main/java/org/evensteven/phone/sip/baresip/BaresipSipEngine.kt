@@ -234,11 +234,14 @@ class BaresipSipEngine(
         port.applyCodecPreferences(preferences)
     }
 
+    private fun availableAccount(id: String): SipAccount? =
+        accounts[id]?.takeIf { it.attemptId != null }?.account
+
     // ----------------------------------------------------------- messaging
 
     override fun sendSipMessage(accountId: String, target: String, body: String): String? {
-        if (accountId !in accounts) {
-            listener.onSipLog("evensteven: sendSipMessage unknown account $accountId")
+        if (availableAccount(accountId) == null) {
+            listener.onSipLog("evensteven: sendSipMessage unavailable account")
             return null
         }
         if (!port.capabilities().messaging) {
@@ -265,7 +268,7 @@ class BaresipSipEngine(
     // --------------------------------------------------------------- calls
 
     override fun makeCall(accountId: String, target: String, withVideo: Boolean): String? {
-        val account = accounts[accountId]?.takeIf { it.attemptId != null }?.account
+        val account = availableAccount(accountId)
         if (account == null) {
             listener.onSipLog("evensteven: makeCall unavailable account $accountId")
             return null
