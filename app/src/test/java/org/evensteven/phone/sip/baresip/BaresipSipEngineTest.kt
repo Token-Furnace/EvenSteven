@@ -170,6 +170,56 @@ class BaresipSipEngineTest {
         assertEquals(AudioRoute.EARPIECE, engine.currentRoute(active))
     }
 
+    private fun duringRouteLookup(callback: () -> Unit) {
+        engine = BaresipSipEngine(object : BaresipNativePort by port {
+            override fun availableRoutes(): Set<AudioRoute> {
+                callback()
+                return port.availableRoutes()
+            }
+        }, listener)
+    }
+
+    @Test
+    fun callEndingDuringLookupCannotRerouteAnotherCall() {
+        duringRouteLookup { port.emit(BaresipNativePort.Event.CallEnded("call-1", "normal")) }
+        val first = startCall()
+        port.nextCallId = "call-2"
+        val other = engine.makeCall("acc-1", "sip:carol@example.com")!!
+
+        engine.setAudioRoute(first, AudioRoute.SPEAKER)
+
+        assertFalse(engine.hasCall(first))
+        assertTrue(engine.hasCall(other))
+        assertTrue(port.routesSet.isEmpty())
+    }
+
+    @Test
+    fun endingAnotherCallDuringLookupPreservesTargetRouteChange() {
+        duringRouteLookup { port.emit(BaresipNativePort.Event.CallEnded("call-2", "normal")) }
+        val target = startCall()
+        port.nextCallId = "call-2"
+        val other = engine.makeCall("acc-1", "sip:carol@example.com")!!
+
+        engine.setAudioRoute(target, AudioRoute.SPEAKER)
+
+        assertFalse(engine.hasCall(other))
+        assertEquals(listOf(AudioRoute.SPEAKER), port.routesSet)
+    }
+
+    @Test
+    fun replacementWithSameKeyCannotInheritRouteChange() {
+        duringRouteLookup {
+            port.emit(BaresipNativePort.Event.CallEnded("call-1", "normal"))
+            port.emit(BaresipNativePort.Event.IncomingCall("call-1", "acc-1", "bob", "Bob", false))
+        }
+        val first = startCall()
+
+        engine.setAudioRoute(first, AudioRoute.SPEAKER)
+
+        assertTrue(engine.hasCall(first))
+        assertTrue(port.routesSet.isEmpty())
+    }
+
     @Test
     fun unknownCallCannotReadTheGlobalRoute() {
         startCall()
