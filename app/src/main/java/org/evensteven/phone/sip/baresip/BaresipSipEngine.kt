@@ -192,13 +192,14 @@ class BaresipSipEngine(
     }
 
     override fun removeAll() {
-        calls.keys.toList().forEach {
-            port.hangup(it)
-            calls.remove(it)
+        calls.keys.toList().forEach { key ->
+            // A synchronous CallEnded still needs the entry to notify the listener.
+            release("hangup") { port.hangup(key) is BaresipNativePort.Result.Ok }
+            calls.remove(key)
         }
-        accounts.keys.toList().forEach {
-            port.removeAccount(it)
-            accounts.remove(it)
+        accounts.keys.toList().forEach { id ->
+            release("removeAccount") { port.removeAccount(id) is BaresipNativePort.Result.Ok }
+            accounts.remove(id)
         }
         muted = false
     }
@@ -207,12 +208,28 @@ class BaresipSipEngine(
     fun close() {
         if (closed) return
         closed = true
-        port.setEventListener { }
-        removeAll()
-        if (initialized) {
-            port.shutdown()
-            initialized = false
+        try {
+            release("detach listener") {
+                port.setEventListener { }
+                true
+            }
+            removeAll()
+        } finally {
+            if (initialized) {
+                initialized = false
+                port.shutdown()
+            }
         }
+    }
+
+    // A failed native release must not prevent the remaining releases.
+    private inline fun release(operation: String, action: () -> Boolean) {
+        val success = try {
+            action()
+        } catch (_: Exception) {
+            false
+        }
+        if (!success) listener.onSipLog("evensteven: $operation failed during teardown")
     }
 
     // -------------------------------------------------------------- codecs
