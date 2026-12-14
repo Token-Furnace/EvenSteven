@@ -81,6 +81,39 @@ class PerCallMandatoryEncryptionTest {
 
     // ---- mandatory at creation, then weakened by replacement/removal ----
 
+    @Test fun outboundRenegotiationCannotReplaceMandatorySrtpWithDtls() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("out")
+        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.SRTP))
+        engine.syncAccounts(listOf(account(media = SipMediaEncryption.DTLS)))
+        repeat(2) { port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.DTLS)) }
+
+        assertFalse(engine.hasCall(key))
+        assertEquals(listOf(key), port.hungUp)
+        assertEquals(listOf("$key:unexpected media encryption"), listener.ended)
+        assertEquals(listOf(Triple(key, SipMediaEncryption.SRTP, false)), listener.encryptions)
+    }
+
+    @Test fun incomingMandatoryDtlsRejectsSrtpEvenAfterAccountRemoval() {
+        engine.syncAccounts(listOf(account(media = SipMediaEncryption.DTLS)))
+        incoming("in")
+        engine.syncAccounts(emptyList())
+        port.emit(BaresipNativePort.Event.Encryption("in", SipMediaEncryption.SRTP))
+
+        assertFalse(engine.hasCall("in"))
+        assertEquals(listOf("in"), port.hungUp)
+        assertTrue(listener.encryptions.isEmpty())
+    }
+
+    @Test fun optionalEncryptionStillReportsTheNegotiatedMode() {
+        engine.syncAccounts(listOf(account(mandatory = false)))
+        val key = makeCall("optional")
+        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.DTLS))
+
+        assertTrue(engine.hasCall(key))
+        assertEquals(listOf(Triple(key, SipMediaEncryption.DTLS, false)), listener.encryptions)
+    }
+
     @Test fun mandatoryOutgoingReplacementToOptionalNoneTerminates() {
         engine.syncAccounts(listOf(mandatoryAccount()))
         val key = makeCall("call-1")
