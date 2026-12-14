@@ -14,9 +14,14 @@ class SipAudioDevicePolicyTest {
     /** Mirrors how liblinphone enumerates Android devices: one entry per (type, capability). */
     private data class Dev(val name: String, val type: AudioDevice.Type, val play: Boolean, val record: Boolean, val product: String = name.substringBeforeLast("-"))
 
-    private fun select(route: AudioRoute, devices: List<Dev>, current: Dev? = null) =
+    private fun select(
+        route: AudioRoute,
+        devices: List<Dev>,
+        current: Dev? = null,
+        headsetKey: (Dev) -> Pair<String, String> = { "test-driver" to it.product }
+    ) =
         SipAudioDevicePolicy.select(route, devices, { it.type }, { it.play }, { it.record },
-            { it.name }, { "test-driver" to it.product }, current?.name)
+            { it.name }, headsetKey, current?.name)
 
     private val builtinMic = Dev("builtin-mic", AudioDevice.Type.Microphone, play = false, record = true)
     private val earpiece = Dev("earpiece", AudioDevice.Type.Earpiece, play = true, record = false)
@@ -133,5 +138,178 @@ class SipAudioDevicePolicyTest {
         val selection = select(AudioRoute.EARPIECE, listOf(earpiece, builtinMic), btPlay)
         assertSame(earpiece, selection.output)
         assertSame(builtinMic, selection.input)
+    }
+
+    @Test
+    fun blankDriverDoesNotPairBluetoothCapture() {
+        val play = Dev("bt-out", AudioDevice.Type.Bluetooth, play = true, record = false)
+        val mic = Dev("bt-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+        val devices = listOf(builtinMic, play, mic)
+        val sel = select(AudioRoute.BLUETOOTH, devices) { "" to it.product }
+        assertSame(play, sel.output)
+        assertSame(builtinMic, sel.input)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun blankProductDoesNotPairBluetoothCapture() {
+        val play = Dev("bt-out", AudioDevice.Type.Bluetooth, play = true, record = false)
+        val mic = Dev("bt-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+        val devices = listOf(builtinMic, play, mic)
+        val sel = select(AudioRoute.BLUETOOTH, devices) { "test-driver" to "" }
+        assertSame(play, sel.output)
+        assertSame(builtinMic, sel.input)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun whitespaceOnlyDriverOrProductDoesNotPair() {
+        val play = Dev("bt-out", AudioDevice.Type.Bluetooth, play = true, record = false)
+        val mic = Dev("bt-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+        val devices = listOf(builtinMic, play, mic)
+        val sel = select(AudioRoute.BLUETOOTH, devices) { "   " to "bt" }
+        assertSame(play, sel.output)
+        assertSame(builtinMic, sel.input)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun keysAreNotTrimmedWhenMatching() {
+        val play = Dev("bt-out", AudioDevice.Type.Bluetooth, play = true, record = false)
+        val mic = Dev("bt-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+        val devices = listOf(builtinMic, play, mic)
+        val sel = select(AudioRoute.BLUETOOTH, devices) { d -> if (d.play) " driver " to "product" else "driver" to "product" }
+        assertSame(play, sel.output)
+        assertSame(builtinMic, sel.input)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun reversedDeviceOrderStillPairsBluetooth() {
+        val devices = listOf(builtinMic, btRecord, btPlay)
+        val sel = select(AudioRoute.BLUETOOTH, devices)
+        assertSame(btPlay, sel.output)
+        assertSame(btRecord, sel.input)
+        assertTrue(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun reversedKeyOrderDoesNotPair() {
+        val play = Dev("bt-out", AudioDevice.Type.Bluetooth, play = true, record = false)
+        val mic = Dev("bt-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+        val devices = listOf(builtinMic, play, mic)
+        val sel = select(AudioRoute.BLUETOOTH, devices) { d -> if (d.play) "driver" to "product" else "product" to "driver" }
+        assertSame(play, sel.output)
+        assertSame(builtinMic, sel.input)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun validFullDuplexBluetoothSelectsItself() {
+        val full = Dev("bt-full", AudioDevice.Type.Bluetooth, play = true, record = true)
+        val devices = listOf(builtinMic, full)
+        val sel = select(AudioRoute.BLUETOOTH, devices)
+        assertSame(full, sel.output)
+        assertSame(full, sel.input)
+        assertTrue(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun fullDuplexBluetoothWorksWithBlankKey() {
+        val full = Dev("bt-full", AudioDevice.Type.Bluetooth, play = true, record = true)
+        val devices = listOf(builtinMic, full)
+        val sel = select(AudioRoute.BLUETOOTH, devices) { "" to "" }
+        assertSame(full, sel.output)
+        assertSame(full, sel.input)
+        assertTrue(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun invalidPairWithNoBuiltinMicLeavesInputNull() {
+        val play = Dev("bt-out", AudioDevice.Type.Bluetooth, play = true, record = false)
+        val mic = Dev("bt-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+        val devices = listOf(play, mic)
+        val sel = select(AudioRoute.BLUETOOTH, devices) { "" to "bt" }
+        assertSame(play, sel.output)
+        assertNull(sel.input)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun absentFallbackOnWiredHeadset() {
+        val play = Dev("wired-out", AudioDevice.Type.Headset, play = true, record = false)
+        val mic = Dev("wired-mic", AudioDevice.Type.Headset, play = false, record = true)
+        val devices = listOf(play, mic)
+        val sel = select(AudioRoute.WIRED_HEADSET, devices) { "" to "wired" }
+        assertSame(play, sel.output)
+        assertNull(sel.input)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun wiredFullDuplexHeadsetIsBothOutputAndInput() {
+        val duplex = Dev("wired-duplex", AudioDevice.Type.Headset, play = true, record = true, product = "wired-duplex")
+        val sel = select(AudioRoute.WIRED_HEADSET, listOf(builtinMic, duplex, speaker))
+        assertSame(duplex, sel.output)
+        assertSame(duplex, sel.input)
+        assertTrue(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun duplicateBluetoothPlaybackKeysDoNotPairTheRecord() {
+        // Two distinct playback ids with the same (driver, product) key: the
+        // record entry cannot be attributed to either one, so pairing refuses.
+        val duplicatePlay = btPlay.copy(name = "bt-sco-out-duplicate", product = "bt-sco")
+        val devices = listOf(btPlay, duplicatePlay, btRecord, builtinMic)
+        val sel = select(AudioRoute.BLUETOOTH, devices)
+        assertSame(btPlay, sel.output)
+        assertSame(builtinMic, sel.input)
+        assertFalse(sel.inputMatchesRoute)
+
+        // Even with a current output id, the key-level ambiguity remains.
+        val selected = select(AudioRoute.BLUETOOTH, devices, duplicatePlay)
+        assertSame(duplicatePlay, selected.output)
+        assertSame(builtinMic, selected.input)
+        assertFalse(selected.inputMatchesRoute)
+    }
+
+    @Test
+    fun orphanBluetoothRecordWithUnmatchedKeyFallsBackToBuiltinMic() {
+        val orphan = btRecord.copy(name = "orphan-mic", product = "orphan")
+        val sel = select(AudioRoute.BLUETOOTH, listOf(orphan, btPlay, builtinMic))
+        assertSame(btPlay, sel.output)
+        assertSame(builtinMic, sel.input)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun bluetoothRecordOnlyLeftAfterPlaybackDisconnectYieldsNoSelection() {
+        val sel = select(AudioRoute.BLUETOOTH, listOf(builtinMic, btRecord, earpiece, speaker))
+        assertNull(sel.output)
+        assertNull(sel.input)
+        assertFalse(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun staleBluetoothOutputIdSelectsFirstRemainingPairedDevice() {
+        val alphaPlay = Dev("alpha-out", AudioDevice.Type.Bluetooth, play = true, record = false, product = "alpha")
+        val alphaRecord = Dev("alpha-mic", AudioDevice.Type.Bluetooth, play = false, record = true, product = "alpha")
+        val betaPlay = Dev("beta-out", AudioDevice.Type.Bluetooth, play = true, record = false, product = "beta")
+        val betaRecord = Dev("beta-mic", AudioDevice.Type.Bluetooth, play = false, record = true, product = "beta")
+        val disconnected = Dev("gone-out", AudioDevice.Type.Bluetooth, play = true, record = false, product = "gone")
+        val devices = listOf(betaRecord, alphaPlay, alphaRecord, betaPlay, builtinMic)
+        val sel = select(AudioRoute.BLUETOOTH, devices, disconnected)
+        assertSame(alphaPlay, sel.output)
+        assertSame(alphaRecord, sel.input)
+        assertTrue(sel.inputMatchesRoute)
+    }
+
+    @Test
+    fun headphonesWithSameKeyHeadsetRecordStillFallsBackToBuiltinMic() {
+        val phones = headphones.copy(product = "wired")
+        val sel = select(AudioRoute.WIRED_HEADSET, listOf(headsetRecord, phones, builtinMic, speaker))
+        assertSame(phones, sel.output)
+        assertSame(builtinMic, sel.input)
+        assertFalse(sel.inputMatchesRoute)
     }
 }
