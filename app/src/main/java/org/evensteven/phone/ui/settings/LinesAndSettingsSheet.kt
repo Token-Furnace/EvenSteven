@@ -117,6 +117,8 @@ import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.data.SimInventory
+import org.evensteven.phone.data.SimStatus
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
@@ -135,7 +137,7 @@ import org.evensteven.phone.service.SipForegroundService
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LinesAndSettingsSheet(
-    sims: List<SimLineDescriptor>,
+    simInventory: SimInventory,
     sipAccounts: List<SipAccount>,
     statuses: Map<String, AccountStatus>,
     sipLogsFlow: StateFlow<List<String>>,
@@ -634,9 +636,14 @@ fun LinesAndSettingsSheet(
             item(key = "sim_header", contentType = "section_header") {
                 SectionHeader(title = stringResource(R.string.section_sim_cards))
                 Spacer(Modifier.height(8.dp))
-                if (sims.isEmpty()) {
+                if (simInventory.lines.isEmpty()) {
+                    val message = when (simInventory.status) {
+                        SimStatus.RESTRICTED -> R.string.sim_permission_required
+                        SimStatus.UNAVAILABLE -> R.string.sim_discovery_unavailable
+                        else -> R.string.sim_none_detected
+                    }
                     Text(
-                        text = stringResource(R.string.sim_none_detected),
+                        text = stringResource(message),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 6.dp)
@@ -644,7 +651,7 @@ fun LinesAndSettingsSheet(
                 }
             }
 
-            items(sims, key = { "sim_${it.id.storageKey}" }, contentType = { "sim_card" }) { sim ->
+            items(simInventory.lines, key = { "sim_${it.id.storageKey}" }, contentType = { "sim_card" }) { sim ->
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(
@@ -679,7 +686,7 @@ fun LinesAndSettingsSheet(
                                     add(sim.systemLabel)
                                 }
                                 if (sim.phoneNumber.isNotBlank()) add(sim.phoneNumber)
-                                add("SIM ${sim.slotIndex + 1}")
+                                if (sim.slotIndex >= 0) add("SIM ${sim.slotIndex + 1}")
                             }.joinToString(" • ")
                             Text(
                                 text = sub,
