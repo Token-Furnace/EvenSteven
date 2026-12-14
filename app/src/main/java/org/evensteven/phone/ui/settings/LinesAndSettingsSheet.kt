@@ -617,7 +617,7 @@ fun LinesAndSettingsSheet(
                             if (pushActive) {
                                 TextButton(
                                     onClick = {
-                                        app.pushNotificationManager.handleIncomingPushWake("Test", "manual")
+                                        app.pushNotificationManager.handleIncomingPushWake()
                                         Toast.makeText(context, R.string.push_test_triggered, Toast.LENGTH_SHORT).show()
                                     }
                                 ) {
