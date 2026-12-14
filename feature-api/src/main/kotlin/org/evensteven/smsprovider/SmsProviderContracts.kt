@@ -9,9 +9,13 @@ sealed interface ProviderInsert {
     data class Failed(val reason: String) : ProviderInsert
 }
 
+/** The gateway could not prove row identity or absence. */
+class ProviderIdentityException(message: String) : RuntimeException(message)
+
 /** The SMS provider surface, implemented by the Android adapter. */
 interface SmsProviderGateway {
     fun insert(message: StoredMessage): ProviderInsert
+    /** Returns null only for a successful lookup with no row. */
     fun findProviderId(message: StoredMessage): Long?
     fun markRead(providerId: Long): Boolean
 }
