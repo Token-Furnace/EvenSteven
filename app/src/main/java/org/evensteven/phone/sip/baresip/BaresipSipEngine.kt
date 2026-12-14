@@ -38,14 +38,16 @@ class BaresipSipEngine(
 
     private data class AccountEntry(val account: SipAccount)
 
-    private data class CallEntry(
+    private class CallEntry(
         val key: String,
         val accountId: String,
-        val incoming: Boolean,
+        incoming: Boolean,
         // Account settings can change while media is still flowing.
         val requiredEncryption: SipMediaEncryption?,
         var held: Boolean = false,
-    )
+    ) {
+        var awaitingAnswer = incoming
+    }
 
     private val SipAccount.requiredEncryption: SipMediaEncryption?
         get() = mediaEncryption.takeIf { mediaEncryptionMandatory }
@@ -69,8 +71,7 @@ class BaresipSipEngine(
 
         accounts.keys.toList().forEach { id ->
             if (id !in desired) {
-                port.removeAccount(id)
-                accounts.remove(id)
+                removeAccount(id)
                 listener.onRegistrationChanged(
                     AccountStatus(id, RegistrationState.UNREGISTERED, "removed"),
                 )
@@ -91,8 +92,7 @@ class BaresipSipEngine(
             val rejection = validateAccount(account)
             if (rejection != null) {
                 if (existing != null) {
-                    port.removeAccount(id)
-                    accounts.remove(id)
+                    removeAccount(id)
                 }
                 listener.onRegistrationChanged(
                     AccountStatus(id, RegistrationState.ERROR, rejection),
@@ -175,6 +175,20 @@ class BaresipSipEngine(
 
     private fun reregisterAll() {
         accounts.keys.forEach { port.register(it, true) }
+    }
+
+    private fun removeAccount(id: String) {
+        accounts.remove(id)
+        // Revoke all pending answers before native calls can re-enter the listener.
+        // Established calls retain their original media policy.
+        val pending = calls.values.filter { it.accountId == id && it.awaitingAnswer }
+        pending.forEach { it.awaitingAnswer = false }
+        pending.forEach { call ->
+            if (calls[call.key] === call && !hangup(call.key)) {
+                listener.onSipLog("evensteven: pending call hangup failed on account removal")
+            }
+        }
+        reportPortResult(port.removeAccount(id), "removeAccount")
     }
 
     override fun removeAll() {
@@ -274,13 +288,14 @@ class BaresipSipEngine(
     }
 
     override fun answer(key: String, withVideo: Boolean) {
-        if (!knownCall(key)) return
+        val call = calls[key] ?: return
+        if (!call.awaitingAnswer) return
         if (withVideo && !port.capabilities().video) {
             listener.onSipLog("evensteven: video answer unsupported by this baresip build")
             return
         }
         when (val result = port.answer(key, withVideo)) {
-            is BaresipNativePort.Result.Ok -> Unit
+            is BaresipNativePort.Result.Ok -> call.awaitingAnswer = false
             is BaresipNativePort.Result.Unsupported ->
                 listener.onSipLog("evensteven: answer unsupported: ${result.feature}")
             is BaresipNativePort.Result.Error ->
@@ -440,7 +455,9 @@ class BaresipSipEngine(
                 }
             }
             is BaresipNativePort.Event.CallConnected -> {
-                if (event.callId in calls) {
+                val call = calls[event.callId]
+                if (call != null) {
+                    call.awaitingAnswer = false
                     listener.onCallConnected(event.callId, event.codecName)
                 } else {
                     listener.onSipLog("evensteven: late connect for ended call ${event.callId} suppressed")
