@@ -15,6 +15,7 @@ kotlin {
 }
 
 dependencies {
+    api(project(":feature-api"))
     testImplementation(libs.junit)
 }
 

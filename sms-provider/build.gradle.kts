@@ -15,6 +15,6 @@ kotlin {
 }
 
 dependencies {
-    api(project(":sms-persistence"))
+    api(project(":feature-api"))
     testImplementation(libs.junit)
 }
