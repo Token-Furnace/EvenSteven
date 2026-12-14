@@ -38,7 +38,7 @@ internal fun <T> matchSubscriptions(
 internal class SimDiscovery(private val context: Context) {
     private val telecom = context.getSystemService(TelecomManager::class.java)
 
-    fun read(): List<BoundSimLine> {
+    fun read(): List<BoundSimLine<PhoneAccountHandle>> {
         val handles = checkNotNull(telecom).callCapablePhoneAccounts.filter {
             it.userHandle == Process.myUserHandle() && it.componentName.packageName != context.packageName
         }
@@ -61,7 +61,7 @@ internal class SimDiscovery(private val context: Context) {
         val matches = matchSubscriptions(mapped, active)
         check(active.isEmpty() || matches.isNotEmpty())
         return matches.map { (handle, sim) ->
-            BoundSimLine(SimLineDescriptor(handle.lineId(), sim.slot, sim.label, highlightColor = sim.color), handle)
+            BoundSimLine(SimLineDescriptor(handle.lineId(), sim.slot, sim.label, highlightColor = sim.color), handle, sim.id)
         }
     }
 
@@ -69,7 +69,7 @@ internal class SimDiscovery(private val context: Context) {
         Build.VERSION.SDK_INT < 35 || SubscriptionManager.SERVICE_CAPABILITY_VOICE in serviceCapabilities
 
     // API 26–29 has no public subscription lookup by handle. Never infer a slot from list order.
-    private fun readSimAccount(handle: PhoneAccountHandle): BoundSimLine? {
+    private fun readSimAccount(handle: PhoneAccountHandle): BoundSimLine<PhoneAccountHandle>? {
         val account = telecom?.getPhoneAccount(handle) ?: return null
         if (!account.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION) ||
             account.hasCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED) ||

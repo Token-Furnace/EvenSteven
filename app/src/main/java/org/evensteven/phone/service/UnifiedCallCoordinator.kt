@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
+import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
@@ -240,8 +241,10 @@ class UnifiedCallCoordinator(
      * Builds an immediate, synchronous snapshot of live SIMs, SIP accounts, and SIP statuses.
      * Prevents any coroutine dispatch lag from `combine(...).stateIn(...)` during strict routing.
      */
-    fun currentLinesSnapshot(): AvailableLinesSnapshot {
-        val sims = simRepository.inventory.value.lines
+    fun currentLinesSnapshot(): AvailableLinesSnapshot = linesFor(simRepository.inventory.value)
+
+    private fun linesFor(inventory: SimInventory): AvailableLinesSnapshot {
+        val sims = inventory.lines
         val sipAccounts = sipAccountRepository.accounts.value
         val statuses = _accountStatuses.value
         val sipDescriptors = sipAccounts.map { acc ->
@@ -288,8 +291,8 @@ class UnifiedCallCoordinator(
             return CallPlacementResult.Placed
         }
 
-        simRepository.refreshSims()
-        val lines = currentLinesSnapshot()
+        val inventory = simRepository.refreshSims()
+        val lines = linesFor(inventory)
         val policy = settingsRepository.current.routingPolicy
 
         return when (
@@ -309,7 +312,7 @@ class UnifiedCallCoordinator(
             }
 
             is RouteResult.Proceed -> {
-                val placedResult = executeDecision(result.decision, displayName, withVideo)
+                val placedResult = executeDecision(result.decision, inventory, displayName, withVideo)
                 if (placedResult is CallPlacementResult.Placed) {
                     lastPlacedKey = dedupeKey
                     lastPlacedAtMs = System.currentTimeMillis()
@@ -322,6 +325,7 @@ class UnifiedCallCoordinator(
     @SuppressLint("MissingPermission")
     private fun executeDecision(
         decision: RouteDecision,
+        inventory: SimInventory,
         displayName: String,
         withVideo: Boolean = false
     ): CallPlacementResult {
@@ -336,8 +340,11 @@ class UnifiedCallCoordinator(
                     return CallPlacementResult.Blocked(msg)
                 }
 
-                // Re-verify the exact PhoneAccountHandle right before dialing (zero fallback)
-                val handle = simRepository.findHandle(decision.sim.id)
+                val handle = if (decision.isEmergency) {
+                    simRepository.findHandle(decision.sim.id)
+                } else {
+                    simRepository.revalidateHandle(inventory, decision.sim.id)
+                }
                 if (handle == null) {
                     val msg = appContext.getString(R.string.route_err_sim_unavailable, decision.sim.effectiveLabel)
                     _lastStrictError.value = msg
