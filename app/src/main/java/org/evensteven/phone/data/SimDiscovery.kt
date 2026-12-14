@@ -19,11 +19,15 @@ internal fun <T> matchSubscriptions(
     accounts: List<Pair<T, Int>>,
     active: List<VoiceSubscription>
 ): List<Pair<T, VoiceSubscription>> {
-    val byId = active.groupBy { it.id }
-    val handles = accounts.groupBy({ it.second }, { it.first })
+    val byId = active.filter { it.id >= 0 && it.id != Int.MAX_VALUE }
+        .groupBy { it.id }
+    val mapped = accounts.filter { it.second in byId }
+    // Count before discarding duplicate rows so they cannot hide a conflicting mapping.
+    val handleCounts = mapped.groupingBy { it.first }.eachCount()
+    val handles = mapped.groupBy({ it.second }, { it.first })
     return handles.mapNotNull { (id, candidates) ->
-        if (id < 0 || id == Int.MAX_VALUE) return@mapNotNull null
         val account = candidates.singleOrNull() ?: return@mapNotNull null
+        if (handleCounts[account] != 1) return@mapNotNull null
         val subscription = byId[id]?.singleOrNull() ?: return@mapNotNull null
         if (subscription.slot < 0) return@mapNotNull null
         account to subscription

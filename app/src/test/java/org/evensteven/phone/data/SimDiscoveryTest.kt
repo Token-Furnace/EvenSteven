@@ -45,4 +45,19 @@ class SimDiscoveryTest {
     @Test fun rejectsMissingSlot() {
         assertTrue(matchSubscriptions(listOf("a" to 42), listOf(physical.copy(slot = -1))).isEmpty())
     }
+
+    @Test fun conflictingHandleNeverRepresentsTwoActiveSubscriptions() {
+        data class Handle(val id: String)
+        val first = Handle("shared") to physical.id
+        val second = Handle("shared") to embedded.id
+        val other = VoiceSubscription(99, 2, "Other", 0)
+        val control = Handle("unique") to other.id
+        val active = both + other
+        for (rows in listOf(listOf(first, second), listOf(first, first, second))) {
+            val accounts = rows + control
+            val expected = listOf(control.first to other)
+            assertEquals(expected, matchSubscriptions(accounts, active))
+            assertEquals(expected, matchSubscriptions(accounts.reversed(), active.reversed()))
+        }
+    }
 }
