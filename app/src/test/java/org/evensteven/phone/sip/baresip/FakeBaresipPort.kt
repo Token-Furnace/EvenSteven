@@ -105,9 +105,13 @@ class FakeBaresipPort(
         return hangupResult
     }
 
+    var holdResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var onHoldHook: ((String, Boolean) -> Unit)? = null
+
     override fun hold(callId: String, hold: Boolean): BaresipNativePort.Result {
         held += callId to hold
-        return BaresipNativePort.Result.Ok()
+        onHoldHook?.invoke(callId, hold)
+        return holdResult
     }
 
     override fun setMute(muted: Boolean): BaresipNativePort.Result {

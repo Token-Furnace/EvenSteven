@@ -482,8 +482,7 @@ class UnifiedCallCoordinator(
                 setSipHold(secondary.callId, false)
             }
             UnifiedCallActionPlanner.SwapAction.SIP_HOLD_CELLULAR_TOGGLE -> {
-                setSipHold(primary.callId, true)
-                cellularCallManager.toggleHold()
+                if (setSipHold(primary.callId, true)) cellularCallManager.toggleHold()
             }
             UnifiedCallActionPlanner.SwapAction.NONE -> Unit
         }
@@ -875,12 +874,17 @@ class UnifiedCallCoordinator(
         _sipActiveCall.value = updated
     }
 
-    fun setSipHold(callId: String, hold: Boolean) {
-        val info = _sipActiveCall.value ?: return
-        val updated = SipCallTransitions.hold(info, callId, hold) ?: return
-        engine?.setHold(callId, hold)
-        if (hold) sipConnections[callId]?.setOnHold() else sipConnections[callId]?.setActive()
+    fun setSipHold(callId: String, hold: Boolean, source: VoipConnection? = null): Boolean {
+        val liveEngine = engine ?: return false
+        val connection = sipConnections[callId]
+        if (source != null && source !== connection) return false
+        val updated = acceptedSipHold(callId, hold, { _sipActiveCall.value }) {
+            liveEngine.setHold(callId, hold)
+        } ?: return false
+        if (liveEngine !== engine || connection !== sipConnections[callId]) return false
         _sipActiveCall.value = updated
+        if (hold) connection?.setOnHold() else connection?.setActive()
+        return true
     }
 
     private fun pauseActiveSipCallIfAny() {
