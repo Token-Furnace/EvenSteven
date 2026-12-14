@@ -134,7 +134,7 @@ import org.evensteven.phone.push.WebPushCrypto
 import org.evensteven.phone.service.SipForegroundService
 
 private const val PRIVACY_POLICY_URL =
-    "https://github.com/WikiSteve/EvenSteven/blob/190ed20f3bb426dde7394e1e401e542270ff1e31/PRIVACY.md"
+    "https://github.com/WikiSteve/EvenSteven/blob/fcd0281646be4ff9e0645ad90044e94051b11d13/PRIVACY.md"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
