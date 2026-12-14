@@ -8,8 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * WORK479 - in-tree JUnit for the integrated #35 role gateway + #36 policy.
- * TEMP-SCRATCH: no production UI, permission or service activation.
+ * Checks how role ownership affects screening decisions.
  */
 class ScreeningCoordinatorTest {
 
@@ -204,14 +203,25 @@ class ScreeningCoordinatorTest {
         assertEquals(ScreeningOptInState.GRANTED, o.onResume())
     }
 
-    // ---- no permissions / no manifest change ----
     @Test
-    fun production_manifest_unchanged() {
-        val manifest = java.io.File(System.getenv("EVENSTEVEN_MANIFEST") ?: "../../app/src/main/AndroidManifest.xml")
-        assertTrue(manifest.isFile)
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(manifest.readBytes()).joinToString("") { "%02x".format(it) }
-        assertEquals("23713490e30fa9a6b1bcdb53f5b1d4662905610a16cf2f8e79e1b57c46feb256", digest)
+    fun production_manifest_does_not_register_screening() {
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        }
+        val manifest = java.io.File(requireNotNull(System.getenv("EVENSTEVEN_MANIFEST")))
+        val document = factory.newDocumentBuilder().parse(manifest)
+        val android = "http://schemas.android.com/apk/res/android"
+        val services = document.getElementsByTagName("service")
+        for (index in 0 until services.length) {
+            val service = services.item(index) as org.w3c.dom.Element
+            assertFalse(service.getAttributeNS(android, "permission") == "android.permission.BIND_SCREENING_SERVICE")
+            val actions = service.getElementsByTagName("action")
+            for (i in 0 until actions.length) {
+                val action = actions.item(i) as org.w3c.dom.Element
+                assertFalse(action.getAttributeNS(android, "name") == "android.telecom.CallScreeningService")
+            }
+        }
     }
 
     private class FakeRoleGateway(

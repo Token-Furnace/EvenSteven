@@ -6,8 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * WORK501 - independent regression of work479.
- * TEMP-SCRATCH: no manifest/service activation, no permission change.
+ * Regression tests for screening decisions.
  */
 class ScreeningRegressionTest {
 

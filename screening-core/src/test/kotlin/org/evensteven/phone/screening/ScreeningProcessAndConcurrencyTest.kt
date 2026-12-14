@@ -11,9 +11,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * WORK597 - deterministic simultaneous callbacks, process recreation and
- * timeout extensions of the work563 generation dispatcher.
- * TEMP-SCRATCH: no role activation.
+ * Deterministic simultaneous callbacks, process recreation and
+ * timeout extensions of the generation dispatcher.
  */
 class ScreeningProcessAndConcurrencyTest {
 

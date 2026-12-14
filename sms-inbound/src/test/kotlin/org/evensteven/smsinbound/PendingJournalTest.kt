@@ -10,7 +10,7 @@ import org.evensteven.smspersistence.CompletedMarker
 import org.evensteven.smspersistence.SmsStore
 import org.evensteven.smspersistence.StoredMessage
 
-/** work599: the pending multipart journal survives a restart. */
+/** the pending multipart journal survives a restart. */
 class PendingJournalTest {
 
     @Test

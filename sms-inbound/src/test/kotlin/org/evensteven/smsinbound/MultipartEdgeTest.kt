@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * work708: duplicate delivery and multipart handling across subscription
+ * duplicate delivery and multipart handling across subscription
  * changes, reordered or missing segments and process recreation.
  */
 class MultipartEdgeTest {

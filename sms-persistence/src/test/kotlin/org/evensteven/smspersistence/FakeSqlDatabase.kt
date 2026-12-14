@@ -9,7 +9,7 @@ class SimulatedCrash(message: String) : RuntimeException(message)
  * (subscription_id, sender, reference, generation) constraint, and a
  * transaction is atomic (all staged changes roll back on failure).
  *
- * TEMP-SCRATCH test double: no real SQLite driver is available offline.
+ * In-memory test double for deterministic transaction failures.
  */
 class FakeSqlDatabase : SqlDatabase {
     private data class Row(

@@ -8,9 +8,8 @@ import org.junit.Test
 import java.util.Random
 
 /**
- * WORK541 - bounded retention with a call-lifecycle horizon, without
+ * Bounded retention with a call-lifecycle horizon, without
  * reaccepting replayed callbacks. Adversarial deterministic traces.
- * TEMP-SCRATCH: no role activation.
  */
 class ScreeningRetentionTest {
 

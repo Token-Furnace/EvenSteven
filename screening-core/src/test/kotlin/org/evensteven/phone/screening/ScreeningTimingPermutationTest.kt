@@ -9,8 +9,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * WORK517 - #38 ordering resolution and exhaustive timing permutations.
- * TEMP-SCRATCH: no role activation.
+ * Exercises role loss and deadline ordering.
  *
  * Resolved ordering: role/permission loss > staleness > deadline > policy.
  *  - after a role or permission loss no API call is made (NoResponse);

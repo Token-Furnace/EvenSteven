@@ -7,8 +7,7 @@ import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.StoredMessage
 
 /**
- * Pure Kotlin model of incoming multipart SMS assembly (issue #39), revised
- * from work426 with the work450 persistence contract.
+ * Pure Kotlin model of incoming multipart SMS assembly (issue #39).
  *
  * No Android imports and no SMS code: parts are supplied by an adapter. A
  * message is saved only when every part arrived and no duplicate conflicted;
@@ -23,7 +22,7 @@ import org.evensteven.smspersistence.StoredMessage
  *   capped per SIM subscription, so a reused reference assembles again and a
  *   stale part can never mix with a fresh one;
  * - [PersistentInboundAssembler] stores completed markers through the
- *   work450 [SmsStore] contract, so a restart does not save a message twice.
+ *   [SmsStore] contract, so a restart does not save a message twice.
  */
 
 data class IncomingPart(
@@ -334,7 +333,7 @@ class InMemoryPendingJournal : PendingJournal {
 }
 
 /**
- * Durable [PendingJournal] over the work450 SQL surface. Each operation is one
+ * Durable [PendingJournal] over the SQL surface. Each operation is one
  * transaction, so a recorded message is all-or-nothing and a completion or
  * role-loss cleanup removes every part of a key atomically. Part bodies are
  * stored (they are needed to assemble) but are never logged.
@@ -444,7 +443,7 @@ class JournaledInboundAssembler(
 
 /**
  * Assembler that persists saved messages and completed markers through the
- * work450 [SmsStore] contract. Completed markers are restored on startup and
+ * [SmsStore] contract. Completed markers are restored on startup and
  * pruned by age, so a restart neither saves a message twice nor blocks a
  * legitimately reused reference forever. Inbound rows are never deleted.
  */

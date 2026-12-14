@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** work462: bounded caches, stale parts, ref reuse and restart duplicate. */
+/** bounded caches, stale parts, ref reuse and restart duplicate. */
 class InboundBoundsTest {
     private val day = 24 * 60 * 60 * 1000L
 

@@ -9,9 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * WORK563 - race: late contact lookup vs timeout, endCall and recycled callId.
+ * Race between a late contact lookup vs timeout, endCall and recycled callId.
  * Immutable generations prevent an old result from rejecting a new saved call.
- * TEMP-SCRATCH: no role activation.
  */
 class ScreeningGenerationTest {
 

@@ -2,7 +2,7 @@ package org.evensteven.smspersistence
 
 /**
  * Separate SMS persistence contract with an idempotent SQLite implementation
- * (issue #39 follow-up to work426).
+ * (issue #39).
  *
  * No Android imports and no SMS code: rows are supplied by an adapter. No
  * production activation.

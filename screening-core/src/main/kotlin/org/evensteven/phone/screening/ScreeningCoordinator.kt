@@ -1,9 +1,7 @@
 package org.evensteven.phone.screening
 
 /**
- * WORK479 - integration of the #36 screening policy (work454) with the #35
- * role gateway (work440) in one testable module. TEMP-SCRATCH: no production
- * UI, no permission, no service activation.
+ * Coordinates screening policy with the current role and permission state.
  *
  * Fail-open contract for incoming calls:
  *  - unsupported OS (< SDK 29)          -> respond ALLOW
@@ -31,7 +29,7 @@ data class RoleSnapshot(
     val ownComponentEligible: Boolean,
     /**
      * Whether the screening permission is currently granted. Defaults to
-     * `true` so existing call sites/tests that predate the WORK517 gate stay
+     * `true` so existing call sites/tests that predate the permission check stay
      * source-compatible; a production snapshot must supply the real value.
      */
     val screeningPermissionGranted: Boolean = true,
@@ -84,7 +82,7 @@ class ScreeningCoordinator(
         val afterNow = clockMs()
         val after = snapshots.snapshot(afterNow)
 
-        // WORK517 ordering: role loss, permission loss or ineligible component
+        // Role loss, permission loss or ineligible component
         // always wins - no API call may follow it, even if the snapshot is also
         // stale (both fail open; NoResponse is the lawful one).
         if (!after.roleAvailable || !after.roleHeld || !after.ownComponentEligible ||
@@ -121,7 +119,7 @@ data class CallToken(val callId: String, val generation: Long, val epoch: String
 
 /**
  * Sends at most one Telecom response per call generation and retains state
- * only for the call lifecycle (WORK541 horizon, generation-safe in WORK563).
+ * only for the call lifecycle.
  *
  *  - [beginCall] opens a lifecycle and returns an immutable [CallToken]; a
  *    recycled callId can only be opened again after the previous token ended,
