@@ -572,7 +572,7 @@ class UnifiedCallCoordinator(
     fun sendDtmf(digit: Char) {
         val primary = callState.value.primaryCall ?: return
         when (primary.transportType) {
-            CallTransportType.CELLULAR -> cellularCallManager.sendDtmf(digit)
+            CallTransportType.CELLULAR -> cellularCallManager.sendDtmf(primary.callId, digit)
             CallTransportType.SIP -> sendSipDtmf(primary.callId, digit)
         }
     }
