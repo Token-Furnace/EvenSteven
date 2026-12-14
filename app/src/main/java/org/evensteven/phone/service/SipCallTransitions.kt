@@ -58,10 +58,13 @@ object SipCallTransitions {
     fun remoteHold(current: UnifiedCallInfo?, callKey: String?, onHold: Boolean): UnifiedCallInfo? {
         if (current == null) return null
         if (current.callId != callKey) return current
-        return current.copy(
-            isOnHold = onHold,
-            phase = if (onHold) CallPhase.ON_HOLD else CallPhase.ACTIVE
-        )
+        return when (current.phase) {
+            CallPhase.ACTIVE, CallPhase.ON_HOLD -> hold(current, callKey, onHold)
+            // Remember early remote state until connected() confirms the call.
+            CallPhase.INCOMING, CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING ->
+                current.copy(isOnHold = onHold)
+            CallPhase.IDLE, CallPhase.DISCONNECTING, CallPhase.ENDED -> current
+        }
     }
 
     fun encryption(
@@ -97,6 +100,8 @@ object SipCallTransitions {
 
     fun hold(current: UnifiedCallInfo?, callId: String?, hold: Boolean): UnifiedCallInfo? {
         if (current == null || current.callId != callId) return null
+        // A non-null result authorizes both engine and Telecom actions.
+        if (current.phase != CallPhase.ACTIVE && current.phase != CallPhase.ON_HOLD) return null
         return current.copy(
             isOnHold = hold,
             phase = if (hold) CallPhase.ON_HOLD else CallPhase.ACTIVE
