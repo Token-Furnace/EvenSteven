@@ -258,6 +258,34 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun connected_duplicateRefreshesMediaWithoutShorteningCallHistory() {
+        for (incoming in listOf(true, false)) {
+            val first = SipCallTransitions.connected(
+                sipCall(isIncoming = incoming, phase = CallPhase.CONNECTING),
+                callId, "PCMU", 100_000L, AudioRoute.EARPIECE, setOf(AudioRoute.EARPIECE)
+            )!!
+            val routes = setOf(AudioRoute.BLUETOOTH, AudioRoute.SPEAKER)
+            val updated = SipCallTransitions.connected(
+                first, callId, "Opus", 140_000L, AudioRoute.BLUETOOTH, routes
+            )!!
+
+            assertEquals(65L, SipCallTransitions.classifyEnded(updated, 165_900L).durationSec)
+            assertEquals(first.copy(
+                detailBadge = "Opus", audioRoute = AudioRoute.BLUETOOTH, availableRoutes = routes
+            ), updated)
+        }
+    }
+
+    @Test
+    fun connected_duplicateDoesNotResumeHeldCall() {
+        val held = sipCall(phase = CallPhase.ON_HOLD, isOnHold = true, connectedAtMs = 100_000L)
+        val updated = SipCallTransitions.connected(
+            held, callId, "Opus", 140_000L, held.audioRoute, held.availableRoutes
+        )
+        assertEquals(held.copy(detailBadge = "Opus"), updated)
+    }
+
+    @Test
     fun connected_mismatchedCallId_returnsNull() {
         val current = sipCall(phase = CallPhase.RINGING)
 

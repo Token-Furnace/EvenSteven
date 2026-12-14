@@ -47,8 +47,8 @@ object SipCallTransitions {
     ): UnifiedCallInfo? {
         if (current == null || current.callId != callKey) return null
         return current.copy(
-            phase = CallPhase.ACTIVE,
-            connectedAtMs = nowMs,
+            phase = if (current.isOnHold) CallPhase.ON_HOLD else CallPhase.ACTIVE,
+            connectedAtMs = current.connectedAtMs.takeIf { it > 0L } ?: nowMs,
             detailBadge = codecName,
             audioRoute = audioRoute,
             availableRoutes = availableRoutes
