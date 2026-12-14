@@ -485,9 +485,8 @@ class UnifiedCallComposerTest {
     }
 
     @Test
-    fun resolveTransport_unknownId_fallsBackToPrimaryCellularTransport() {
-        assertEquals(
-            CallTransportType.CELLULAR,
+    fun resolveTransport_unknownId_doesNotUsePrimaryCellularTransport() {
+        assertNull(
             UnifiedCallActionPlanner.resolveTransport(
                 "no-such-call", "sip-1", "cell-1", null, CallTransportType.CELLULAR
             )
@@ -495,9 +494,8 @@ class UnifiedCallComposerTest {
     }
 
     @Test
-    fun resolveTransport_unknownId_fallsBackToPrimarySipTransport() {
-        assertEquals(
-            CallTransportType.SIP,
+    fun resolveTransport_unknownId_doesNotUsePrimarySipTransport() {
+        assertNull(
             UnifiedCallActionPlanner.resolveTransport(
                 "no-such-call", null, null, null, CallTransportType.SIP
             )
