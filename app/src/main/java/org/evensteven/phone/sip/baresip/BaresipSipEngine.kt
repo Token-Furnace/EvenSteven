@@ -206,7 +206,15 @@ class BaresipSipEngine(
         }
 
     override fun applyAudioCodecPreferences(preferences: List<AudioCodecPreference>) {
-        port.applyCodecPreferences(preferences)
+        val effective = preferences.map { preference ->
+            val mime = preference.key.substringBefore('/').trim()
+            if (!preference.enabled && AudioCodecInfo.isMandatoryFallback(mime)) {
+                preference.copy(enabled = true)
+            } else {
+                preference
+            }
+        }
+        port.applyCodecPreferences(effective)
     }
 
     // ----------------------------------------------------------- messaging
