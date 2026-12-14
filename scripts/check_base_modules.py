@@ -46,7 +46,7 @@ if __name__ == "__main__":
     parser.add_argument("--require-cellular-base", action="store_true",
                         help="Reject legacy SIP and embedded networking libraries in the base")
     parser.add_argument("artifacts", nargs="+", type=Path)
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
     failed = False
     for artifact in args.artifacts:
         try:

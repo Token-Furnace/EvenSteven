@@ -146,6 +146,13 @@ class CellularBaseTests(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn(offender, result.stdout + result.stderr)
 
+    def test_cli_flag_between_artifacts(self):
+        apk = self.make_artifact("lib/arm64-v8a/libc++_shared.so", suffix=".apk")
+        bundle = self.make_artifact(BASE_ARM64)
+        result = self.run_cli(str(apk), "--require-cellular-base", str(bundle))
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(2, result.stdout.count("base libraries"))
+
     def test_cli_flag_after_artifact(self):
         offender = "base/lib/arm64-v8a/libgojni.so"
         artifact = self.make_artifact(BASE_ARM64, offender)
