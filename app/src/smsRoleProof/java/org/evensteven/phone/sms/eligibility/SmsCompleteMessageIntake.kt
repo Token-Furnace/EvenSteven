@@ -1,0 +1,207 @@
+package org.evensteven.phone.sms.eligibility
+
+import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.SystemClock
+import android.telephony.SubscriptionManager
+import org.evensteven.phone.sms.AndroidContactLookup
+import org.evensteven.phone.sms.AndroidInboundSmsAdapter
+import org.evensteven.phone.sms.AndroidSmsRoleGate
+import org.evensteven.smsinbound.AssembledMessage
+import org.evensteven.smsinbound.InboundAssembly
+import org.evensteven.smsinbound.InboundConfig
+import org.evensteven.smsinbound.PartOutcome
+import org.evensteven.smsprovider.ContactLookup
+import org.evensteven.smsprovider.ContactResult
+import org.evensteven.smsprovider.SmsRoleGate
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+internal sealed interface IntakeOutcome {
+    data object Refused : IntakeOutcome
+    data object RoleLost : IntakeOutcome
+    data object Pending : IntakeOutcome
+    data object Duplicate : IntakeOutcome
+    class Complete(
+        val message: AssembledMessage,
+        val contact: ContactResult,
+        val wireIdentity: String?,
+    ) : IntakeOutcome
+}
+
+/** Disabled proof only. Completion is transient and has no storage or alert side effect. */
+internal class SmsCompleteMessageIntake(
+    private val wallTime: () -> Long = System::currentTimeMillis,
+    private val elapsedTime: () -> Long = SystemClock::elapsedRealtime,
+) {
+    private val config = InboundConfig(retentionCount = 0, retentionBytes = 0)
+    private var multipart = InboundAssembly.initial(config)
+    private val standaloneReceipts = linkedMapOf<String, Long>()
+
+    @Synchronized
+    fun accept(intent: Intent, role: SmsRoleGate, contacts: ContactLookup,
+               durable: Boolean = false): IntakeOutcome {
+        if (!SmsRoleEntry.SMS.matches(intent)) return IntakeOutcome.Refused
+        if (!role.isHeld()) return clearPending()
+        val decoded = try {
+            AndroidInboundSmsAdapter(role, wallTime).decode(intent)
+        } catch (_: RuntimeException) {
+            return IntakeOutcome.Refused
+        }
+        if (!role.isHeld()) return clearPending()
+        val parts = (decoded as? AndroidInboundSmsAdapter.DecodeResult.Parts)?.parts
+            ?: return IntakeOutcome.Refused
+        val first = parts.firstOrNull() ?: return IntakeOutcome.Refused
+        if (first.subscriptionId < 0 || first.subscriptionId == SubscriptionManager.DEFAULT_SUBSCRIPTION_ID ||
+            parts.any { it.subscriptionId != first.subscriptionId || it.sender != first.sender ||
+                it.reference != first.reference || it.totalParts != first.totalParts } ||
+            parts.map { it.partIndex }.distinct().size != parts.size
+        ) {
+            return IntakeOutcome.Refused
+        }
+
+        // B1564 uses -1 for every standalone PDU. The multipart key would
+        // collide for unrelated texts from the same sender during the TTL.
+        val standalone = first.reference == -1
+        val wholeBatch = parts.size == first.totalParts
+        val wireIdentity = if (wholeBatch) wireIdentity(intent, first.subscriptionId,
+            parts.map { it.partIndex }) else null
+        if (durable && wireIdentity == null) return IntakeOutcome.Refused
+        val now = elapsedTime()
+        val key = if (!durable && standalone) wireIdentity ?: return IntakeOutcome.Refused else null
+        if (key != null) {
+            standaloneReceipts.entries.removeAll { now - it.value >= REPLAY_TTL_MS }
+            if (key in standaloneReceipts) return IntakeOutcome.Duplicate
+        }
+
+        var state = if (durable || standalone) InboundAssembly.initial(config) else multipart
+        var complete: AssembledMessage? = null
+        var acceptedPart = false
+        for (part in parts) {
+            if (!role.isHeld()) return clearPending()
+            val result = InboundAssembly.onPart(state, part)
+            state = result.state
+            when (result.outcome) {
+                PartOutcome.CONFLICT -> {
+                    if (!role.isHeld()) return clearPending()
+                    if (!durable && !standalone) multipart = state
+                    return IntakeOutcome.Refused
+                }
+                PartOutcome.INVALID, PartOutcome.ABORTED -> return IntakeOutcome.Refused
+                PartOutcome.DUPLICATE -> Unit
+                PartOutcome.ACCEPTED -> {
+                    acceptedPart = true
+                    if (result.assembled != null) complete = result.assembled
+                }
+            }
+        }
+
+        if (!role.isHeld()) return clearPending()
+        val message = complete
+        if (message == null) {
+            if (!durable && !standalone) multipart = state
+            return if (acceptedPart) IntakeOutcome.Pending else IntakeOutcome.Duplicate
+        }
+        val contact = contacts.lookup(message.key.sender)
+        if (!role.isHeld()) return clearPending()
+
+        if (key != null) {
+            standaloneReceipts[key] = now
+            if (standaloneReceipts.size > MAX_STANDALONE_RECEIPTS) {
+                standaloneReceipts.remove(standaloneReceipts.keys.first())
+            }
+        } else if (!durable) {
+            multipart = state
+        }
+        return IntakeOutcome.Complete(message, contact, wireIdentity)
+    }
+
+    private fun clearPending(): IntakeOutcome {
+        multipart = InboundAssembly.onRoleLost(multipart).copy(roleHeld = true)
+        return IntakeOutcome.RoleLost
+    }
+
+    private fun wireIdentity(intent: Intent, subId: Int, indices: List<Int>): String? {
+        @Suppress("DEPRECATION")
+        val pdus = try {
+            intent.extras?.get("pdus") as? Array<*>
+        } catch (_: RuntimeException) {
+            null
+        } ?: return null
+        if (pdus.size != indices.size) return null
+        val hash = MessageDigest.getInstance("SHA-256")
+        fun addField(value: ByteArray) {
+            hash.update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(value.size).array())
+            hash.update(value)
+        }
+        addField("sms-wire-v1".toByteArray())
+        addField(subId.toString().toByteArray())
+        addField(intent.getStringExtra("format").orEmpty().toByteArray())
+        for (offset in indices.indices.sortedBy { indices[it] }) {
+            val pdu = pdus[offset] as? ByteArray ?: return null
+            if (pdu.isEmpty()) return null
+            addField(pdu)
+        }
+        return hash.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    private companion object {
+        const val MAX_STANDALONE_RECEIPTS = 256
+        const val REPLAY_TTL_MS = 5 * 60 * 1000L
+    }
+}
+
+class SmsDeliveryEligibilityReceiver internal constructor(
+    private val intake: SmsCompleteMessageIntake,
+    private val delivery: (Context, IntakeOutcome.Complete) -> Unit = ::deliverOnAndroid,
+) : BroadcastReceiver() {
+    constructor() : this(sharedIntake)
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (!SmsRoleEntry.SMS.matches(intent) || !AndroidSmsRoleGate(context).isHeld()) return
+        val pending = goAsync()
+        try {
+            deliveryWorker.execute {
+                try {
+                    val complete = receive(context, intent, durable = true) as? IntakeOutcome.Complete
+                    if (complete != null) delivery(context, complete)
+                } catch (_: RuntimeException) {
+                    // No claimed outcome or retry after an unknown write.
+                } finally {
+                    pending.finish()
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            pending.finish()
+        }
+    }
+
+    internal fun receive(context: Context, intent: Intent, durable: Boolean = false): IntakeOutcome {
+        val contacts = ContactLookup { sender ->
+            if (!context.canReadContacts()) {
+                ContactResult.AccessRevoked
+            } else {
+                val result = AndroidContactLookup(context.contentResolver, contactWorker).lookup(sender)
+                if (context.canReadContacts()) result else ContactResult.AccessRevoked
+            }
+        }
+        return intake.accept(intent, AndroidSmsRoleGate(context), contacts, durable)
+    }
+
+    private fun Context.canReadContacts(): Boolean =
+        checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+    private companion object {
+        val sharedIntake = SmsCompleteMessageIntake()
+        val contactWorker = Executors.newSingleThreadExecutor()
+        val deliveryWorker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(8))
+    }
+}
