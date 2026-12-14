@@ -11,6 +11,7 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.VoipEngineListener
+import org.evensteven.phone.sip.sendDtmfOnce
 
 /**
  * baresip-backed [SipEngine] for EvenSteven.
@@ -378,13 +379,8 @@ class BaresipSipEngine(
     }
 
     override fun sendDtmf(key: String, digit: Char) {
-        if (!knownCall(key)) return
-        val normalized = digit.uppercaseChar()
-        if (!(normalized.isDigit() || normalized in "*#ABCD")) {
-            listener.onSipLog("evensteven: invalid DTMF digit")
-            return
-        }
-        reportPortResult(port.sendDtmf(key, normalized), "sendDtmf")
+        if (key !in calls) return listener.onSipLog("DTMF refused: unknown call")
+        listener.sendDtmfOnce(digit) { port.sendDtmf(key, it) is BaresipNativePort.Result.Ok }
     }
 
     // The port controls a global route. Only an explicit null key or a live call may use it.

@@ -974,7 +974,8 @@ class LinphoneEngine(
     }
 
     override fun sendDtmf(key: String, digit: Char) {
-        runCatching { calls[key]?.sendDtmf(digit) }
+        val call = calls[key] ?: return listener.onSipLog("DTMF refused: unknown call")
+        listener.sendDtmfOnce(digit) { call.sendDtmf(it) == 0 }
     }
 
     /**

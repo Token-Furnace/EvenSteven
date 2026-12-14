@@ -326,6 +326,26 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun onlyAsciiDtmfReachesThePort() {
+        val key = startCall()
+        "0123456789*#aBcD".forEach { engine.sendDtmf(key, it) }
+        "٣५５+!,; ".forEach { engine.sendDtmf(key, it) }
+        assertEquals("0123456789*#ABCD".map { key to it }, port.dtmf)
+    }
+
+    @Test
+    fun dtmfFailureDoesNotRetryOrExposeNativeDetails() {
+        val key = startCall()
+        port.dtmfResult = { BaresipNativePort.Result.Error(500, "secret digit 7") }
+        engine.sendDtmf(key, '7')
+        port.dtmfResult = { error("secret digit 3") }
+        engine.sendDtmf(key, '3')
+        assertEquals(listOf(key to '7', key to '3'), port.dtmf)
+        assertEquals(listOf("DTMF send failed", "DTMF send failed"), listener.logs.filter { "DTMF" in it })
+        assertFalse(listener.logs.any { "secret digit" in it })
+    }
+
+    @Test
     fun muteHoldAndCodecsDelegate() {
         val key = startCall()
         engine.setMute(true)
