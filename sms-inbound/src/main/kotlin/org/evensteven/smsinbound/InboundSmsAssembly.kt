@@ -483,6 +483,15 @@ class PersistentInboundAssembler(
                 reference = message.key.reference,
                 generation = message.firstPartAt,
                 completedAt = now)
+            // Expiry and eviction happen before completion. Persist those
+            // removals first so a crash after the inbox commit cannot restore
+            // an unrelated discarded message. Keep this message retryable.
+            if (journal != null) {
+                for (key in state.pending.keys - result.state.pending.keys - message.key) {
+                    journal.clear(key)
+                    state = state.copy(pending = state.pending - key)
+                }
+            }
             // One transaction: the inbox row and its restart marker are
             // both present or both absent after a crash or role loss.
             // A failed transaction must leave the last part retryable. Once committed,
