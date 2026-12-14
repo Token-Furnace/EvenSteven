@@ -25,6 +25,56 @@ class SmsProviderBoundaryTest {
         StoredMessage(1, "+100", reference, body, 10L, 0L)
 
     @Test
+    fun ambiguousLookupDoesNotInsertAndRetryReconcilesExistingRow() {
+        val sms = message()
+        gateway.onFind = { throw ProviderIdentityException("ambiguous provider rows") }
+        assertFalse(provider.deliver(sms).stored)
+        assertEquals(listOf(sms), provider.outbox())
+        assertTrue(provider.saved().isEmpty())
+        assertTrue(notifications.isEmpty())
+
+        gateway.onFind = null
+        gateway.knownIds[sms] = 42L
+        assertEquals(42L, provider.retryOutbox().single().providerId)
+        assertEquals(listOf("find:1", "find:1"), gateway.calls)
+        assertEquals(listOf(sms), notifications)
+        assertTrue(provider.outbox().isEmpty())
+    }
+
+    @Test
+    fun nonpositiveExistingIdIsNeitherSavedNorMarkedRead() {
+        val sms = message()
+        gateway.knownIds[sms] = -1L
+        assertFalse(provider.deliver(sms).stored)
+        assertFalse(provider.markRead(sms))
+        assertEquals(listOf("find:1", "find:1"), gateway.calls)
+        assertEquals(listOf(sms), provider.outbox())
+        assertTrue(provider.saved().isEmpty())
+        assertTrue(notifications.isEmpty())
+    }
+
+    @Test
+    fun invalidInsertReceiptDoesNotAlertOrRepeatInsertAfterReconciliation() {
+        val sms = message()
+        gateway.insertResults += ProviderInsert.Inserted(0L)
+        assertFalse(provider.deliver(sms).stored)
+        assertTrue(provider.saved().isEmpty())
+        assertTrue(notifications.isEmpty())
+
+        gateway.knownIds[sms] = 7L
+        assertEquals(7L, provider.retryOutbox().single().providerId)
+        assertEquals(listOf("find:1", "insert:1", "find:1"), gateway.calls)
+        assertEquals(listOf(sms), notifications)
+    }
+
+    @Test
+    fun ambiguousLookupNeverMarksAnyRowRead() {
+        gateway.onFind = { throw ProviderIdentityException("ambiguous provider rows") }
+        assertFalse(provider.markRead(message()))
+        assertEquals(listOf("find:1"), gateway.calls)
+    }
+
+    @Test
     fun roleLostDuringReconciliationAvoidsInsert() {
         gateway.onFind = { roleHeld = false }
         assertFalse(provider.deliver(message()).stored)
