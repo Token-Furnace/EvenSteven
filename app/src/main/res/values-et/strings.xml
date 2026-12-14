@@ -116,7 +116,9 @@
     <string name="settings_subtitle">SIM-kaardid, SIP-kontod, range marsruutimine, teema</string>
     <string name="sim_rename_title">Nimeta SIM-kaart ümber</string>
     <string name="sim_rename_hint">Kohandatud nimi (nt Isiklik / Töö)</string>
-    <string name="sim_none_detected">Aktiivseid SIM-kaarte ei tuvastatud (anna telefoniluba)</string>
+    <string name="sim_none_detected">Aktiivseid SIM-liine pole</string>
+    <string name="sim_permission_required">Luba telefonile juurdepääs SIM-liinide leidmiseks</string>
+    <string name="sim_discovery_unavailable">SIM-liinid on ajutiselt kättesaamatud</string>
     <string name="rename">Nimeta ümber</string>
 
     <string name="routing_section_title">Range kõnede marsruutimine</string>
