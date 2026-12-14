@@ -1,4 +1,5 @@
 """Stop new native dependencies from silently entering the cellular base."""
+import argparse
 import sys
 from pathlib import Path
 from zipfile import ZipFile
@@ -13,9 +14,10 @@ libmediastreamer2.so libmsaaudio.so libmsamr.so libmsandroidcamera2.so
 libmswebrtc.so libortp.so libsrtp2.so libturbojpeg.so""".split())
 
 
-def check(path):
+def check(path, require_cellular_base=False):
     prefix = "base/" if path.suffix == ".aab" else ""
     seen = set()
+    offenders = []
     with ZipFile(path) as package:
         for entry in package.infolist():
             name = entry.filename
@@ -28,11 +30,30 @@ def check(path):
             if name in seen:
                 raise ValueError(f"Duplicate base library {name}")
             seen.add(name)
+            if require_cellular_base and parts[2] not in BASE:
+                offenders.append(name)
+    if offenders:
+        raise ValueError(
+            "Cellular base must exclude SIP/embedded networking libraries "
+            f"(--require-cellular-base): {', '.join(offenders)}")
     if not seen:
         raise ValueError("No base native inventory found")
     return len(seen)
 
 
 if __name__ == "__main__":
-    for artifact in sys.argv[1:]:
-        print(artifact, check(Path(artifact)), "base libraries")
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--require-cellular-base", action="store_true",
+                        help="Reject legacy SIP and embedded networking libraries in the base")
+    parser.add_argument("artifacts", nargs="+", type=Path)
+    args = parser.parse_intermixed_args()
+    failed = False
+    for artifact in args.artifacts:
+        try:
+            count = check(artifact, args.require_cellular_base)
+            print(artifact, count, "base libraries")
+        except ValueError as exc:
+            print(f"{artifact}: {exc}", file=sys.stderr)
+            failed = True
+    if failed:
+        sys.exit(1)
