@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_empty_title">Пакуль няма ўсталяваных функцый</string>
+    <string name="shell_empty_message">EvenSteven гатовы. Функцыі з’явяцца тут пасля ўсталявання.</string>
+    <string name="theme_title">Тэма афармлення</string>
+    <string name="theme_system">Сістэмная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Цёмная</string>
+    <string name="theme_oled">OLED Чорная</string>
+</resources>

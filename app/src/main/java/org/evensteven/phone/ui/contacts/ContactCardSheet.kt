@@ -99,25 +99,23 @@ fun ContactCardSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dateFormat = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
 
+    // Pure presentation state: history lookup, line options and edit mode are
+    // derived without Android/Compose (see ContactCardPresentation). Platform
+    // effects (intents, clipboard, photo IO, toasts) stay below at this boundary.
+    val uiState = remember(contact, lines, recentHistory) {
+        ContactCardPresentation.from(contact, lines, recentHistory)
+    }
+    val editAction = remember(contact) { ContactActionMapping.editAction(contact) }
+
     val photoBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = contact.photoUri) {
         value = withContext(Dispatchers.IO) {
-            contact.photoUri?.let { uriStr ->
+            if (!uiState.hasPhotoUri) null else contact.photoUri?.let { uriStr ->
                 runCatching {
                     context.contentResolver.openInputStream(Uri.parse(uriStr))?.use { stream ->
                         BitmapFactory.decodeStream(stream)?.asImageBitmap()
                     }
                 }.getOrNull()
             }
-        }
-    }
-
-    val contactHistory = remember(contact.digitsOnly, recentHistory) {
-        if (contact.digitsOnly.length < 4) emptyList()
-        else {
-            val suffix = contact.digitsOnly.takeLast(9)
-            recentHistory.filter { rec ->
-                DeviceContact.searchDigits(rec.remoteNumber).endsWith(suffix)
-            }.take(3)
         }
     }
 
@@ -152,7 +150,7 @@ fun ContactCardSheet(
                         )
                     } else {
                         Text(
-                            text = contact.initialChar,
+                            text = uiState.initialChar,
                             fontSize = 36.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -164,7 +162,7 @@ fun ContactCardSheet(
             Spacer(Modifier.height(14.dp))
 
             Text(
-                text = contact.name,
+                text = uiState.displayName,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
@@ -175,7 +173,7 @@ fun ContactCardSheet(
             Spacer(Modifier.height(4.dp))
 
             Text(
-                text = contact.number,
+                text = uiState.displayNumber,
                 style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -184,37 +182,38 @@ fun ContactCardSheet(
 
             Spacer(Modifier.height(10.dp))
 
-            val numericContactId = contact.contactId
+            val isEdit = uiState.editMode == ContactEditMode.EDIT_EXISTING
             FilledTonalButton(
                 onClick = {
-                    val intent = if (numericContactId != null) {
-                        val uri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, numericContactId)
-                        Intent(Intent.ACTION_EDIT).apply {
-                            setDataAndType(uri, ContactsContract.Contacts.CONTENT_ITEM_TYPE)
-                            putExtra("finishActivityOnSaveCompleted", true)
-                        }
-                    } else {
-                        Intent(ContactsContract.Intents.Insert.ACTION).apply {
-                            type = ContactsContract.RawContacts.CONTENT_TYPE
-                            putExtra(ContactsContract.Intents.Insert.PHONE, contact.number)
-                            if (contact.name.isNotBlank() && contact.name != contact.number) {
-                                putExtra(ContactsContract.Intents.Insert.NAME, contact.name)
+                    val intent = when (val action = editAction) {
+                        is ContactEditAction.EditExisting -> {
+                            val uri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, action.contactId)
+                            Intent(Intent.ACTION_EDIT).apply {
+                                setDataAndType(uri, ContactsContract.Contacts.CONTENT_ITEM_TYPE)
+                                putExtra("finishActivityOnSaveCompleted", true)
                             }
-                            putExtra("finishActivityOnSaveCompleted", true)
+                        }
+                        is ContactEditAction.AddNew -> {
+                            Intent(ContactsContract.Intents.Insert.ACTION).apply {
+                                type = ContactsContract.RawContacts.CONTENT_TYPE
+                                putExtra(ContactsContract.Intents.Insert.PHONE, action.phone)
+                                action.name?.let { putExtra(ContactsContract.Intents.Insert.NAME, it) }
+                                putExtra("finishActivityOnSaveCompleted", true)
+                            }
                         }
                     }
                     runCatching { context.startActivity(intent) }
                 }
             ) {
                 Icon(
-                    imageVector = if (numericContactId != null) Icons.Rounded.Edit else Icons.Rounded.PersonAdd,
+                    imageVector = if (isEdit) Icons.Rounded.Edit else Icons.Rounded.PersonAdd,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(
-                        if (numericContactId != null) R.string.contact_action_edit else R.string.contact_action_add
+                        if (isEdit) R.string.contact_action_edit else R.string.contact_action_add
                     )
                 )
             }
@@ -238,7 +237,8 @@ fun ContactCardSheet(
                     label = stringResource(R.string.contact_action_sms),
                     onClick = {
                         runCatching {
-                            val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(contact.number)}"))
+                            val sms = ContactActionMapping.smsAction(contact)
+                            val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(sms.number)}"))
                             context.startActivity(smsIntent)
                         }
                     }
@@ -252,8 +252,9 @@ fun ContactCardSheet(
                     icon = Icons.Rounded.ContentCopy,
                     label = stringResource(R.string.contact_action_copy),
                     onClick = {
+                        val copy = ContactActionMapping.copyAction(contact)
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("phone", contact.number))
+                        cm.setPrimaryClip(ClipData.newPlainText(copy.label, copy.number))
                         Toast.makeText(
                             context,
                             context.getString(R.string.contact_number_copied),
@@ -276,8 +277,7 @@ fun ContactCardSheet(
             }
 
             // Direct Call via Specific Line (SIM / SIP)
-            val enabledSips = lines.enabledSips
-            if (lines.sims.isNotEmpty() || enabledSips.isNotEmpty()) {
+            if (uiState.showLineSection) {
                 Spacer(Modifier.height(20.dp))
                 HorizontalDivider()
                 Spacer(Modifier.height(14.dp))
@@ -295,14 +295,14 @@ fun ContactCardSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    lines.sims.forEach { sim ->
+                    uiState.lineOptions.filter { it.kind == ContactLineKind.SIM }.forEach { sim ->
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable { onCallViaLine(sim.id) }
+                                .clickable { onCallViaLine(sim.lineId) }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -317,15 +317,15 @@ fun ContactCardSheet(
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        text = sim.effectiveLabel,
+                                        text = sim.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (sim.phoneNumber.isNotBlank()) {
+                                    sim.subtitle?.let { phoneNumber ->
                                         Text(
-                                            text = sim.phoneNumber,
+                                            text = phoneNumber,
                                             style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -341,20 +341,22 @@ fun ContactCardSheet(
                         }
                     }
 
-                    enabledSips.forEach { sip ->
+                    uiState.lineOptions.filter { it.kind == ContactLineKind.SIP }.forEach { sip ->
                         val dotColor = when (sip.registrationState) {
                             RegistrationState.REGISTERED -> Color(0xFF34A853)
                             RegistrationState.REGISTERING -> Color(0xFFFBBC04)
                             RegistrationState.ERROR -> MaterialTheme.colorScheme.error
                             RegistrationState.UNREGISTERED -> MaterialTheme.colorScheme.outline
+                            null -> MaterialTheme.colorScheme.outline
                         }
+                        val registrationLabel = sip.registrationState?.let { stringResource(it.labelRes) }
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable { onCallViaLine(sip.id) }
+                                .clickable { onCallViaLine(sip.lineId) }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -369,14 +371,14 @@ fun ContactCardSheet(
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        text = sip.effectiveLabel,
+                                        text = sip.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${sip.username}@${sip.domain} • ${stringResource(sip.registrationState.labelRes)}",
+                                        text = if (registrationLabel != null) "${sip.sipAddress.orEmpty()} • $registrationLabel" else sip.sipAddress.orEmpty(),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -403,7 +405,7 @@ fun ContactCardSheet(
             }
 
             // Recent calls with this contact
-            if (contactHistory.isNotEmpty()) {
+            if (uiState.history.isNotEmpty()) {
                 Spacer(Modifier.height(18.dp))
                 HorizontalDivider()
                 Spacer(Modifier.height(12.dp))
@@ -415,7 +417,8 @@ fun ContactCardSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(6.dp))
-                contactHistory.forEach { rec ->
+                uiState.history.forEach { entry ->
+                    val rec = entry.record
                     val dirIcon = when (rec.direction) {
                         CallDirection.OUTGOING -> Icons.AutoMirrored.Rounded.CallMade
                         CallDirection.INCOMING -> Icons.AutoMirrored.Rounded.CallReceived
@@ -440,7 +443,7 @@ fun ContactCardSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
-                        if (rec.durationSec > 0) {
+                        if (entry.showDuration) {
                             Text(
                                 text = "${rec.durationSec}s",
                                 style = MaterialTheme.typography.labelSmall,

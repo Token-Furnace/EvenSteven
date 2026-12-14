@@ -92,6 +92,15 @@ jobs:
       - name: Build Debug & Release APKs
         run: gradle assembleDebug :app:assembleDebugAndroidTest assembleRelease bundleRelease lintRelease --no-daemon --console=plain
 
+      - name: Verify the standalone shell
+        run: |
+          gradle -PshellOnly :shell:dependencies --configuration releaseRuntimeClasspath --console=plain > "$RUNNER_TEMP/shell-deps.txt"
+          python3 scripts/check_shell.py \
+            --deps "$RUNNER_TEMP/shell-deps.txt" \
+            --manifest shell/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml \
+            --apk shell/build/outputs/apk/release/shell-release-unsigned.apk \
+            --aab shell/build/outputs/bundle/release/shell-release.aab
+
       - name: Check the base native dependency inventory
         run: |
           python3 scripts/check_base_modules.py \

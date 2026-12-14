@@ -1,0 +1,140 @@
+package org.evensteven.phone.ui.messages
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.evensteven.phone.R
+
+/**
+ * New-message dialog rendering. Takes the pure [NewMessageUiState] (with its
+ * registration already resolved by the wiring layer), enabled-account options,
+ * and a pre-resolved [offlineWarningText]; emits events back to the wiring layer.
+ */
+@Composable
+fun NewMessageDialogUi(
+    state: NewMessageUiState,
+    accountOptions: List<AccountOptionUi>,
+    offlineWarningText: String?,
+    onEvent: (NewMessageUiEvent) -> Unit,
+    onSendClick: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.messages_new)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (accountOptions.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.messages_no_sip_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.messages_from_account),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        accountOptions.forEach { option ->
+                            val dot = registrationKindColor(
+                                option.registrationKind,
+                                MaterialTheme.colorScheme.error,
+                                MaterialTheme.colorScheme.outline
+                            )
+                            FilterChip(
+                                selected = option.isSelected,
+                                onClick = {
+                                    onEvent(
+                                        NewMessageUiEvent.AccountSelected(
+                                            accountId = option.id,
+                                            registrationKind = option.registrationKind
+                                        )
+                                    )
+                                },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(dot)
+                                    )
+                                },
+                                label = { Text(option.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = state.target,
+                        onValueChange = { onEvent(NewMessageUiEvent.TargetChanged(it)) },
+                        label = { Text(stringResource(R.string.messages_to_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = state.body,
+                        onValueChange = { onEvent(NewMessageUiEvent.BodyChanged(it)) },
+                        label = { Text(stringResource(R.string.messages_input_hint)) },
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (offlineWarningText != null) {
+                        Text(
+                            text = offlineWarningText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    state.visibleErrorText?.let { error ->
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = state.canSend, onClick = onSendClick) {
+                Text(stringResource(R.string.messages_send))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}

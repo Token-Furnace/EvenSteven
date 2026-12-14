@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_empty_title">עדיין לא הותקנו תכונות</string>
+    <string name="shell_empty_message">EvenSteven מוכן. תכונות יופיעו כאן לאחר התקנתן.</string>
+    <string name="theme_title">ערכת נושא</string>
+    <string name="theme_system">מערכת</string>
+    <string name="theme_light">בהיר</string>
+    <string name="theme_dark">כהה</string>
+    <string name="theme_oled">OLED שחור מוחלט</string>
+</resources>

@@ -1,0 +1,135 @@
+package org.evensteven.phone.ui.contacts
+
+import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.DeviceContact
+import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.UnifiedCallRecord
+
+/** Whether the card edits an existing contact or would create a new one. */
+enum class ContactEditMode { EDIT_EXISTING, ADD_NEW }
+
+/** Transport kind of a line option shown on the contact card. */
+enum class ContactLineKind { SIM, SIP }
+
+/**
+ * Presentation-ready line option. Built from model types only.
+ *
+ * SIM: [subtitle] is the SIM phone number when not blank, else null;
+ * [registrationState] and [sipAddress] are null.
+ * SIP: [subtitle] is null; [sipAddress] is `username@domain` built exactly
+ * from the raw parts, even when a part is blank.
+ */
+data class ContactLineOption(
+    val lineId: CallLineId,
+    val kind: ContactLineKind,
+    val title: String,
+    val subtitle: String?,
+    val registrationState: RegistrationState? = null,
+    val sipAddress: String? = null
+)
+
+/** A history record with its legacy display flag: [showDuration] = `record.durationSec > 0`. */
+data class ContactHistoryEntry(
+    val record: UnifiedCallRecord,
+    val showDuration: Boolean
+)
+
+/**
+ * Everything [ContactCardSheet] needs to render, derived without Android/Compose.
+ *
+ * Boundaries are preserved exactly: [displayName] is `contact.name` with no
+ * fallback, and history matching uses `contact.digitsOnly` as given (a stale
+ * value is intentionally not recomputed from [displayNumber]).
+ */
+data class ContactCardUiState(
+    val displayName: String,
+    val displayNumber: String,
+    val initialChar: String,
+    val hasPhotoUri: Boolean,
+    val editMode: ContactEditMode,
+    val lineOptions: List<ContactLineOption>,
+    val showLineSection: Boolean,
+    val history: List<ContactHistoryEntry>
+)
+
+/**
+ * Legacy recent-history lookup, preserved exactly.
+ *
+ * Uses [contactDigitsOnly] AS GIVEN (stale values are not recomputed):
+ * below 4 chars there is no history; otherwise the last 9 chars must be a
+ * suffix of each record's search digits. Order and duplicates are preserved.
+ */
+object ContactHistoryLookup {
+    fun historyFor(
+        contactDigitsOnly: String,
+        recentHistory: List<UnifiedCallRecord>,
+        limit: Int = 3
+    ): List<UnifiedCallRecord> {
+        if (contactDigitsOnly.length < 4) return emptyList()
+        val suffix = contactDigitsOnly.takeLast(9)
+        return recentHistory
+            .filter { rec -> DeviceContact.searchDigits(rec.remoteNumber).endsWith(suffix) }
+            .take(limit)
+    }
+}
+
+/** Builds [ContactCardUiState] and line options from model types only. */
+object ContactCardPresentation {
+
+    fun from(
+        contact: DeviceContact,
+        lines: AvailableLinesSnapshot,
+        recentHistory: List<UnifiedCallRecord>
+    ): ContactCardUiState {
+        val options = lineOptionsFor(lines)
+        return ContactCardUiState(
+            displayName = contact.name,
+            displayNumber = contact.number,
+            initialChar = contact.initialChar,
+            hasPhotoUri = !contact.photoUri.isNullOrBlank(),
+            editMode = if (contact.contactId != null) {
+                ContactEditMode.EDIT_EXISTING
+            } else {
+                ContactEditMode.ADD_NEW
+            },
+            lineOptions = options,
+            showLineSection = lines.sims.isNotEmpty() || lines.enabledSips.isNotEmpty(),
+            history = ContactHistoryLookup.historyFor(
+                contactDigitsOnly = contact.digitsOnly,
+                recentHistory = recentHistory,
+                limit = 3
+            ).map { rec ->
+                ContactHistoryEntry(record = rec, showDuration = rec.durationSec > 0)
+            }
+        )
+    }
+
+    /**
+     * SIMs in order, then enabled SIPs in order. Duplicates are preserved;
+     * disabled SIPs are excluded.
+     */
+    fun lineOptionsFor(lines: AvailableLinesSnapshot): List<ContactLineOption> {
+        val simOptions = lines.sims.map { sim ->
+            ContactLineOption(
+                lineId = sim.id,
+                kind = ContactLineKind.SIM,
+                title = sim.effectiveLabel,
+                subtitle = if (sim.phoneNumber.isNotBlank()) sim.phoneNumber else null,
+                registrationState = null,
+                sipAddress = null
+            )
+        }
+        val sipOptions = lines.enabledSips.map { sip ->
+            ContactLineOption(
+                lineId = sip.id,
+                kind = ContactLineKind.SIP,
+                title = sip.effectiveLabel,
+                subtitle = null,
+                registrationState = sip.registrationState,
+                sipAddress = sip.username + '@' + sip.domain
+            )
+        }
+        return simOptions + sipOptions
+    }
+}

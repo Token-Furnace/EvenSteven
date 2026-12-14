@@ -1,0 +1,488 @@
+package org.evensteven.phone.ui.incall
+
+import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.SecondaryCallInfo
+import org.evensteven.phone.model.UnifiedCallInfo
+import java.util.Locale
+
+/**
+ * Pure in-call UI predicates and helpers extracted from InCallActivity.
+ *
+ * No Android or Compose dependencies: Compose state (remember/LaunchedEffect) and
+ * platform calls (WakeLock, coordinator) stay in the activity and wire these results.
+ * Semantics mirror the original inline expressions exactly, including quirks noted
+ * per-function. Primitive-argument overloads are the core API; UnifiedCallInfo
+ * overloads are thin delegations for convenient wiring.
+ *
+ * [InCallLogic] at the end of this file is a facade over these top-level functions
+ * matching the call-site shapes already used in InCallActivity/InCallScreen
+ * (see its KDoc for the two deliberate differences).
+ */
+
+/** Phases during which the proximity lock may engage (original LaunchedEffect set). */
+val PROXIMITY_LOCK_PHASES: Set<CallPhase> = setOf(
+    CallPhase.DIALING,
+    CallPhase.RINGING,
+    CallPhase.INCOMING,
+    CallPhase.CONNECTING,
+    CallPhase.ACTIVE,
+    CallPhase.ON_HOLD
+)
+
+/** Phases where the avatar pulsing ring animates (original inline set). */
+val PULSING_PHASES: Set<CallPhase> = setOf(
+    CallPhase.DIALING,
+    CallPhase.RINGING,
+    CallPhase.INCOMING,
+    CallPhase.CONNECTING
+)
+
+// ---------------------------------------------------------------------------
+// Proximity lock
+// ---------------------------------------------------------------------------
+
+/**
+ * Smart proximity lock: earpiece route only, live phase only (see
+ * [PROXIMITY_LOCK_PHASES]), and never while the video call flag is set or the
+ * DTMF keypad is open. A null phase/route never locks.
+ */
+fun shouldLockProximity(
+    phase: CallPhase?,
+    audioRoute: AudioRoute?,
+    isVideoCall: Boolean,
+    showKeypad: Boolean
+): Boolean =
+    !showKeypad &&
+        !isVideoCall &&
+        audioRoute == AudioRoute.EARPIECE &&
+        phase in PROXIMITY_LOCK_PHASES
+
+/** Null call never locks; otherwise delegates to the primitive predicate. */
+fun shouldLockProximity(call: UnifiedCallInfo?, showKeypad: Boolean): Boolean =
+    call != null &&
+        shouldLockProximity(call.phase, call.audioRoute, call.isVideoCall, showKeypad)
+
+// ---------------------------------------------------------------------------
+// Video stage
+// ---------------------------------------------------------------------------
+
+/**
+ * Full-screen remote video stage: SIP only, never during the incoming phase, and
+ * only when local or remote video is enabled. A null transport/phase never shows.
+ */
+fun shouldShowVideoStage(
+    transportType: CallTransportType?,
+    phase: CallPhase?,
+    localVideoEnabled: Boolean,
+    remoteVideoEnabled: Boolean
+): Boolean =
+    transportType == CallTransportType.SIP &&
+        phase != null &&
+        phase != CallPhase.INCOMING &&
+        (localVideoEnabled || remoteVideoEnabled)
+
+/** Null call never shows the stage; otherwise delegates to the primitive predicate. */
+fun shouldShowVideoStage(call: UnifiedCallInfo?): Boolean =
+    call != null &&
+        shouldShowVideoStage(
+            call.transportType,
+            call.phase,
+            call.localVideoEnabled,
+            call.remoteVideoEnabled
+        )
+
+/** Local PiP preview: shown only on a live video stage with local video on. */
+fun shouldShowLocalVideoPip(showVideoStage: Boolean, localVideoEnabled: Boolean): Boolean =
+    showVideoStage && localVideoEnabled
+
+/** Null call never shows the PiP; otherwise stage predicate plus local video flag. */
+fun shouldShowLocalVideoPip(call: UnifiedCallInfo?): Boolean =
+    call != null && shouldShowVideoStage(call) && call.localVideoEnabled
+
+// ---------------------------------------------------------------------------
+// Avatar
+// ---------------------------------------------------------------------------
+
+/** True when the avatar pulsing ring animates for [phase]; null never pulses. */
+fun isPulsing(phase: CallPhase?): Boolean = phase in PULSING_PHASES
+
+/** Null call never pulses; otherwise delegates to the primitive predicate. */
+fun isPulsing(call: UnifiedCallInfo?): Boolean =
+    call != null && isPulsing(call.phase)
+
+/**
+ * Whether [remoteName] must not yield a letter initial: blank after trimming,
+ * a SIP/SIPS URI, anything containing '@', or a label with no letter at all
+ * (e.g. a bare number). Exact original avatar logic.
+ */
+fun looksLikeSipUriOrNumber(remoteName: String?): Boolean {
+    val displayLabel = remoteName?.trim().orEmpty()
+    return displayLabel.isBlank() ||
+        displayLabel.startsWith("sip:", ignoreCase = true) ||
+        displayLabel.startsWith("sips:", ignoreCase = true) ||
+        displayLabel.contains('@') ||
+        displayLabel.none { it.isLetter() }
+}
+
+/**
+ * First letter of the trimmed [remoteName], uppercased, or null when
+ * [looksLikeSipUriOrNumber] (caller then falls back to a person icon).
+ * Note the original uses remoteName only, never the remote number.
+ */
+fun avatarInitial(remoteName: String?): String? =
+    if (looksLikeSipUriOrNumber(remoteName)) {
+        null
+    } else {
+        remoteName?.trim()?.firstOrNull { it.isLetter() }?.uppercaseChar()?.toString()
+    }
+
+/** Avatar initial for a call (its remoteName); null call yields null. */
+fun avatarInitialForCall(call: UnifiedCallInfo?): String? =
+    call?.let { avatarInitial(it.remoteName) }
+
+// ---------------------------------------------------------------------------
+// Audio route
+// ---------------------------------------------------------------------------
+
+/**
+ * Two-route cycle from the original tile click: SPEAKER goes to EARPIECE and
+ * every other current route (EARPIECE, BLUETOOTH, WIRED_HEADSET) goes to SPEAKER.
+ */
+fun nextAudioRoute(current: AudioRoute): AudioRoute =
+    if (current == AudioRoute.SPEAKER) AudioRoute.EARPIECE else AudioRoute.SPEAKER
+
+/** More than two available routes need the picker dialog instead of cycling. */
+fun needsAudioRouteDialog(availableRoutes: Collection<AudioRoute>): Boolean =
+    availableRoutes.size > 2
+
+/** Count form of [needsAudioRouteDialog]. */
+fun needsAudioRouteDialog(availableRouteCount: Int): Boolean =
+    availableRouteCount > 2
+
+// ---------------------------------------------------------------------------
+// Call timer
+// ---------------------------------------------------------------------------
+
+/** Original timer refresh interval used by the LaunchedEffect delay. */
+const val CALL_TIMER_TICK_MS: Long = 500L
+
+/** The elapsed timer ticks only for ACTIVE/ON_HOLD with a positive connect time. */
+fun shouldTickCallTimer(phase: CallPhase?, connectedAtMs: Long): Boolean =
+    connectedAtMs > 0L && (phase == CallPhase.ACTIVE || phase == CallPhase.ON_HOLD)
+
+/**
+ * Elapsed whole seconds since [connectedAtMs], coerced to be non-negative.
+ * A non-positive connect time yields 0. Callers gate the phase themselves or
+ * use the phase-aware overload.
+ */
+fun elapsedSeconds(connectedAtMs: Long, nowMs: Long): Long {
+    if (connectedAtMs <= 0L) return 0L
+    return ((nowMs - connectedAtMs) / 1000L).coerceAtLeast(0L)
+}
+
+/** Phase-aware elapsed seconds: 0 unless [shouldTickCallTimer] holds. */
+fun elapsedSeconds(phase: CallPhase?, connectedAtMs: Long, nowMs: Long): Long =
+    if (shouldTickCallTimer(phase, connectedAtMs)) {
+        elapsedSeconds(connectedAtMs, nowMs)
+    } else {
+        0L
+    }
+
+/**
+ * Original duration format: "%d:%02d:%02d" once hours are positive,
+ * otherwise "%02d:%02d", always Locale.US. Arithmetic is preserved exactly
+ * (e.g. negative input is not normalized; elapsedSeconds already coerces).
+ */
+fun formatDuration(totalSeconds: Long): String {
+    val hrs = totalSeconds / 3600
+    val mins = (totalSeconds % 3600) / 60
+    val rem = totalSeconds % 60
+    return if (hrs > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", hrs, mins, rem)
+    } else {
+        String.format(Locale.US, "%02d:%02d", mins, rem)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Incoming-call controls / banners
+// ---------------------------------------------------------------------------
+
+/** Incoming phase swaps the control deck for the answer/decline controls. */
+fun isIncomingControlsVisible(phase: CallPhase?): Boolean =
+    phase == CallPhase.INCOMING
+
+/** Secondary/held-call banner is shown exactly when a secondary call exists. */
+fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
+    secondary != null
+
+/**
+ * "Answer with video" button on the incoming screen: SIP, INCOMING phase and a
+ * remote video offer. (The original evaluated this inside the INCOMING branch.)
+ */
+fun shouldShowAnswerWithVideo(
+    transportType: CallTransportType?,
+    phase: CallPhase?,
+    incomingVideoOffer: Boolean
+): Boolean =
+    phase == CallPhase.INCOMING &&
+        transportType == CallTransportType.SIP &&
+        incomingVideoOffer
+
+/** Null call never shows the button; otherwise delegates to the primitive predicate. */
+fun shouldShowAnswerWithVideo(call: UnifiedCallInfo?): Boolean =
+    call != null &&
+        shouldShowAnswerWithVideo(call.transportType, call.phase, call.incomingVideoOffer)
+
+/** Video-upgrade banner during an active SIP audio call with a remote offer. */
+fun shouldShowIncomingVideoUpgradeBanner(
+    transportType: CallTransportType?,
+    phase: CallPhase?,
+    incomingVideoOffer: Boolean
+): Boolean =
+    transportType == CallTransportType.SIP &&
+        phase == CallPhase.ACTIVE &&
+        incomingVideoOffer
+
+/** Null call never shows the banner; otherwise delegates to the primitive predicate. */
+fun shouldShowIncomingVideoUpgradeBanner(call: UnifiedCallInfo?): Boolean =
+    call != null &&
+        shouldShowIncomingVideoUpgradeBanner(
+            call.transportType,
+            call.phase,
+            call.incomingVideoOffer
+        )
+
+// ---------------------------------------------------------------------------
+// Stale-call guard
+// ---------------------------------------------------------------------------
+
+/**
+ * Id-only identity check: a captured id matches only a current id that is
+ * non-blank and exactly equal.
+ */
+fun callIdMatches(capturedCallId: String?, currentCallId: String?): Boolean =
+    !capturedCallId.isNullOrBlank() && capturedCallId == currentCallId
+
+/**
+ * Strict captured-call identity: captured id non-blank and equal, and transports
+ * exactly equal (null equals only null — use [callIdMatches] for an id-only
+ * wildcard-transport check). Blank/stale captures never match.
+ */
+fun callIdentityMatches(
+    capturedCallId: String?,
+    capturedTransport: CallTransportType?,
+    currentCallId: String?,
+    currentTransport: CallTransportType?
+): Boolean =
+    callIdMatches(capturedCallId, currentCallId) && capturedTransport == currentTransport
+
+/** Runs [action] and returns its result only when the captured call is still current. */
+fun <T> runIfCallMatches(
+    capturedCallId: String?,
+    capturedTransport: CallTransportType?,
+    currentCallId: String?,
+    currentTransport: CallTransportType?,
+    action: () -> T
+): T? =
+    if (callIdentityMatches(capturedCallId, capturedTransport, currentCallId, currentTransport)) {
+        action()
+    } else {
+        null
+    }
+
+/**
+ * Guard bound to the call captured when an action (e.g. a delayed camera-permission
+ * continuation) was created. [guard]/[runIfMatches] fire only while that exact call
+ * is still current, so a replaced call can never receive a stale action.
+ */
+class StaleCallGuard(
+    val capturedCallId: String?,
+    val capturedTransport: CallTransportType?
+) {
+    constructor(call: UnifiedCallInfo?) : this(call?.callId, call?.transportType)
+
+    fun matches(currentCallId: String?, currentTransport: CallTransportType?): Boolean =
+        callIdentityMatches(capturedCallId, capturedTransport, currentCallId, currentTransport)
+
+    fun matches(current: UnifiedCallInfo?): Boolean =
+        current != null && matches(current.callId, current.transportType)
+
+    fun matchesCallId(currentCallId: String?): Boolean =
+        callIdMatches(capturedCallId, currentCallId)
+
+    /** Invokes [action] only on a match; returns whether it fired. */
+    fun guard(currentCallId: String?, currentTransport: CallTransportType?, action: () -> Unit): Boolean {
+        if (!matches(currentCallId, currentTransport)) return false
+        action()
+        return true
+    }
+
+    /** Invokes [action] only when [current] is the captured call; returns whether it fired. */
+    fun guard(current: UnifiedCallInfo?, action: () -> Unit): Boolean =
+        guard(current?.callId, current?.transportType, action)
+
+    /** Returns [action]'s result on a match, otherwise null without invoking it. */
+    fun <T> runIfMatches(
+        currentCallId: String?,
+        currentTransport: CallTransportType?,
+        action: () -> T
+    ): T? =
+        if (matches(currentCallId, currentTransport)) action() else null
+
+    /** Returns [action]'s result when [current] is the captured call, otherwise null. */
+    fun <T> runIfMatches(current: UnifiedCallInfo?, action: () -> T): T? =
+        if (matches(current)) action() else null
+}
+
+// ---------------------------------------------------------------------------
+// InCallLogic facade (call-site shapes used by InCallActivity/InCallScreen)
+// ---------------------------------------------------------------------------
+
+/**
+ * Facade matching the lead spec / InCallLogic.* call sites in the UI layer.
+ * Members delegate to the canonical top-level functions above, with two
+ * deliberate differences:
+ * - [elapsedSeconds] here takes (nowMs, connectedAtMs); the top-level takes
+ *   (connectedAtMs, nowMs). Both delegate to the same gated arithmetic.
+ * - [isCurrentCall] treats a null transport on either side as a wildcard
+ *   (id match suffices), unlike strict [callIdentityMatches] where null
+ *   equals only null. Use [callIdMatches] for an explicit id-only check.
+ */
+object InCallLogic {
+
+    /** Keypad rows, exactly as originally laid out (see InCallKeypadState). */
+    val DTMF_ROWS: List<List<Char>> = DTMF_KEYPAD_ROWS
+
+    /** All DTMF keys in row-major order: 1..9, *, 0, #. */
+    val DTMF_KEYS: List<Char> = DTMF_KEYPAD_ROWS.flatten()
+
+    /** True only for characters the in-call keypad can produce: 0-9, * and #. */
+    fun isValidDtmf(ch: Char): Boolean = isValidDtmfDigit(ch)
+
+    /** Alias for [isValidDtmf] (test-peer proposed name). */
+    fun isValidDtmfChar(ch: Char): Boolean = isValidDtmf(ch)
+
+    /** Delegates to the top-level [shouldLockProximity]. */
+    fun shouldLockProximity(
+        phase: CallPhase?,
+        audioRoute: AudioRoute?,
+        isVideoCall: Boolean,
+        showKeypad: Boolean
+    ): Boolean =
+        org.evensteven.phone.ui.incall.shouldLockProximity(
+            phase = phase,
+            audioRoute = audioRoute,
+            isVideoCall = isVideoCall,
+            showKeypad = showKeypad
+        )
+
+    /** Delegates to the top-level [shouldShowVideoStage]. */
+    fun showVideoStage(
+        transport: CallTransportType,
+        phase: CallPhase,
+        localVideo: Boolean,
+        remoteVideo: Boolean
+    ): Boolean =
+        shouldShowVideoStage(
+            transportType = transport,
+            phase = phase,
+            localVideoEnabled = localVideo,
+            remoteVideoEnabled = remoteVideo
+        )
+
+    /** Null call never shows the stage; delegates to the top-level [shouldShowVideoStage]. */
+    fun showVideoStage(call: UnifiedCallInfo?): Boolean =
+        call != null && shouldShowVideoStage(call)
+
+    /** Alias for [showVideoStage] with nullable inputs (test-peer proposed name). */
+    fun showsVideoStage(
+        transport: CallTransportType?,
+        phase: CallPhase?,
+        localVideoEnabled: Boolean,
+        remoteVideoEnabled: Boolean
+    ): Boolean =
+        shouldShowVideoStage(
+            transportType = transport,
+            phase = phase,
+            localVideoEnabled = localVideoEnabled,
+            remoteVideoEnabled = remoteVideoEnabled
+        )
+
+    /** Secondary/held-call banner is shown exactly when a secondary call exists. */
+    fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.showsSecondaryBanner(secondary)
+
+    /** Delegates to the top-level [isPulsing]. */
+    fun isPulsingPhase(phase: CallPhase): Boolean = isPulsing(phase)
+
+    /** Delegates to the top-level [avatarInitial]. */
+    fun avatarInitial(remoteName: String?): String? =
+        org.evensteven.phone.ui.incall.avatarInitial(remoteName)
+
+    /** Delegates to the top-level [nextAudioRoute]. */
+    fun nextAudioRoute(current: AudioRoute): AudioRoute =
+        org.evensteven.phone.ui.incall.nextAudioRoute(current)
+
+    /** Delegates to the top-level [needsAudioRouteDialog] count form. */
+    fun needsAudioRouteDialog(routeCount: Int): Boolean =
+        org.evensteven.phone.ui.incall.needsAudioRouteDialog(routeCount)
+
+    /** Alias for [needsAudioRouteDialog] (test-peer proposed name): count form. */
+    fun shouldShowAudioRouteDialog(availableRouteCount: Int): Boolean =
+        needsAudioRouteDialog(availableRouteCount)
+
+    /** Alias for [needsAudioRouteDialog]: collection form. */
+    fun shouldShowAudioRouteDialog(availableRoutes: Collection<AudioRoute>): Boolean =
+        availableRoutes.size > 2
+
+    /**
+     * Elapsed seconds with (nowMs, connectedAtMs) argument order; delegates to
+     * the canonical gated top-level form (connectedAtMs <= 0 yields 0, the
+     * difference is coerced >= 0). The timer composable additionally gates
+     * ticking on ACTIVE/ON_HOLD via shouldTickCallTimer.
+     */
+    fun elapsedSeconds(nowMs: Long, connectedAtMs: Long): Long =
+        org.evensteven.phone.ui.incall.elapsedSeconds(
+            connectedAtMs = connectedAtMs,
+            nowMs = nowMs
+        )
+
+    /**
+     * Delegates to the canonical top-level [formatDuration], preserving the
+     * original arithmetic exactly (negative input is not normalized; the
+     * elapsedSeconds path already coerces, so the UI timer never reaches it).
+     */
+    fun formatDuration(sec: Long): String =
+        org.evensteven.phone.ui.incall.formatDuration(sec)
+
+    /**
+     * Wildcard-transport stale-call check: expected id must be non-blank and
+     * exactly equal to the actual id; transports must agree only when both
+     * sides know them (null on either side matches on id alone).
+     */
+    fun isCurrentCall(
+        expectedId: String?,
+        expectedTransport: CallTransportType?,
+        actualId: String?,
+        actualTransport: CallTransportType?
+    ): Boolean {
+        if (expectedId.isNullOrBlank()) return false
+        if (expectedId != actualId) return false
+        return expectedTransport == null ||
+            actualTransport == null ||
+            expectedTransport == actualTransport
+    }
+
+    /**
+     * Stale-guarded DTMF restore for recreation: the snapshot's typed digits
+     * (sanitized) only when its call id exactly equals [currentCallId];
+     * a replaced call, blank/missing current id, or null snapshot yields "".
+     */
+    fun restoreSnapshot(snapshot: InCallSnapshot?, currentCallId: String?): String {
+        if (snapshot == null || snapshot.callId != currentCallId) return ""
+        return sanitizeDtmfDigits(snapshot.dtmfTyped)
+    }
+}

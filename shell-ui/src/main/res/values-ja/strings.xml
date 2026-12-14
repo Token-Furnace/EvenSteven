@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_empty_title">機能はまだインストールされていません</string>
+    <string name="shell_empty_message">EvenSteven の準備ができました。機能はインストール後にここに表示されます。</string>
+    <string name="theme_title">テーマ</string>
+    <string name="theme_system">システム</string>
+    <string name="theme_light">ライト</string>
+    <string name="theme_dark">ダーク</string>
+    <string name="theme_oled">OLED 完全ブラック</string>
+</resources>

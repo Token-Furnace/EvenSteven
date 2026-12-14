@@ -1,0 +1,40 @@
+package org.evensteven.phone.service
+
+import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.RegistrationState
+
+/** Pure busy/usable/message gate checks for SIP calls and accounts. */
+object SipCallGuards {
+
+    fun isBusyForOutgoing(sipActiveExists: Boolean, pendingCountAfterPrune: Int): Boolean =
+        sipActiveExists || pendingCountAfterPrune > 0
+
+    fun isBusyForIncoming(sipActiveExists: Boolean): Boolean = sipActiveExists
+
+    fun accountUsableForOutgoing(accountEnabled: Boolean?): Boolean = accountEnabled == true
+
+    sealed interface MessageAccountGate {
+        data object Ok : MessageAccountGate
+        data object Missing : MessageAccountGate
+        data object Disabled : MessageAccountGate
+        data class NotOnline(val state: RegistrationState, val detail: String) : MessageAccountGate
+    }
+
+    fun gateForMessage(
+        accountExists: Boolean,
+        accountEnabled: Boolean,
+        status: AccountStatus?
+    ): MessageAccountGate = when {
+        !accountExists -> MessageAccountGate.Missing
+        !accountEnabled -> MessageAccountGate.Disabled
+        status?.state != RegistrationState.REGISTERED ->
+            MessageAccountGate.NotOnline(
+                state = status?.state ?: RegistrationState.UNREGISTERED,
+                detail = status?.detail.orEmpty()
+            )
+        else -> MessageAccountGate.Ok
+    }
+}
+
+// Top-level alias for the nested sealed interface (same underlying type).
+typealias MessageAccountGate = SipCallGuards.MessageAccountGate

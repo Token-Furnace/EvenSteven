@@ -1,0 +1,937 @@
+package org.evensteven.phone.service
+
+import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.UnifiedCallInfo
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Behavioral regressions for the pure SIP transitions extracted from
+ * UnifiedCallCoordinator (formerly inline VoipEngineListener callbacks and
+ * SIP call-control actions). Side effects (ringback stop, engine calls,
+ * notifications, speaker upgrade) are modeled as result flags, and
+ * permissions / time / engine routes are injected so tests are deterministic.
+ * APIs mirror Peer1's SipCallTransitions in this package.
+ */
+class SipCallTransitionsTest {
+
+    private val callId = "sip-1"
+
+    // ------------------------------------------------------------------ helpers
+
+    private fun sipCall(
+        id: String = callId,
+        phase: CallPhase = CallPhase.ACTIVE,
+        isIncoming: Boolean = false,
+        connectedAtMs: Long = 0L,
+        isMuted: Boolean = false,
+        isOnHold: Boolean = false,
+        audioRoute: AudioRoute = AudioRoute.EARPIECE,
+        detailBadge: String = "SIP",
+        isVideoCall: Boolean = false,
+        localVideoEnabled: Boolean = false,
+        remoteVideoEnabled: Boolean = false,
+        incomingVideoOffer: Boolean = false
+    ): UnifiedCallInfo = UnifiedCallInfo(
+        callId = id,
+        transportType = CallTransportType.SIP,
+        lineId = CallLineId.Sip("acc-1"),
+        lineLabel = "Office SIP",
+        remoteNumber = "+1555000101",
+        remoteName = "Sip Remote",
+        isIncoming = isIncoming,
+        phase = phase,
+        connectedAtMs = connectedAtMs,
+        isMuted = isMuted,
+        isOnHold = isOnHold,
+        audioRoute = audioRoute,
+        detailBadge = detailBadge,
+        isVideoCall = isVideoCall,
+        localVideoEnabled = localVideoEnabled,
+        remoteVideoEnabled = remoteVideoEnabled,
+        incomingVideoOffer = incomingVideoOffer
+    )
+
+    // =========================================================================
+    // ringing(current, callKey, earlyMedia) -> RingingResult(info, stopRingback)
+    // Null/mismatch: returns the current info unchanged, never stops ringback.
+    // =========================================================================
+
+    @Test
+    fun ringing_dialingWithEarlyMedia_becomesRingingAndStopsRingback() {
+        val current = sipCall(phase = CallPhase.DIALING, isMuted = true)
+
+        val result = SipCallTransitions.ringing(current, callId, true)
+
+        assertTrue(result.stopRingback)
+        assertEquals(CallPhase.RINGING, result.info?.phase)
+        // Every other field is preserved by the transition.
+        assertEquals(current.copy(phase = CallPhase.RINGING), result.info)
+    }
+
+    @Test
+    fun ringing_dialingWithoutEarlyMedia_becomesRingingWithoutStop() {
+        val current = sipCall(phase = CallPhase.DIALING)
+
+        val result = SipCallTransitions.ringing(current, callId, false)
+
+        assertFalse(result.stopRingback)
+        assertEquals(CallPhase.RINGING, result.info?.phase)
+    }
+
+    @Test
+    fun ringing_nonDialingMatchedWithEarlyMedia_unchangedButStopsRingback() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+
+        val result = SipCallTransitions.ringing(current, callId, true)
+
+        assertTrue(result.stopRingback)
+        assertEquals(current, result.info)
+    }
+
+    @Test
+    fun ringing_nonDialingMatchedWithoutEarlyMedia_unchangedNoStop() {
+        val current = sipCall(phase = CallPhase.RINGING)
+
+        val result = SipCallTransitions.ringing(current, callId, false)
+
+        assertFalse(result.stopRingback)
+        assertEquals(current, result.info)
+    }
+
+    @Test
+    fun ringing_mismatchedCallId_noStopAndCurrentUnchanged() {
+        val current = sipCall(phase = CallPhase.DIALING)
+
+        val result = SipCallTransitions.ringing(current, "stale-call", true)
+
+        assertFalse(result.stopRingback)
+        assertEquals(current, result.info)
+    }
+
+    @Test
+    fun ringing_nullCurrent_noStopAndNoInfo() {
+        val result = SipCallTransitions.ringing(null, callId, true)
+
+        assertFalse(result.stopRingback)
+        assertNull(result.info)
+    }
+
+    // =========================================================================
+    // classifyEnded(info, nowMs) -> EndedLog(direction, durationSec, isMissed)
+    // =========================================================================
+
+    @Test
+    fun classifyEnded_incomingNeverConnected_missedZeroSeconds() {
+        val info = sipCall(isIncoming = true, connectedAtMs = 0L)
+
+        val ended = SipCallTransitions.classifyEnded(info, 1_000_000L)
+
+        assertEquals(CallDirection.MISSED, ended.direction)
+        assertEquals(0L, ended.durationSec)
+        assertTrue(ended.isMissed)
+    }
+
+    @Test
+    fun classifyEnded_incomingConnected65900ms_incoming65SecondsFloor() {
+        val info = sipCall(isIncoming = true, connectedAtMs = 100_000L)
+
+        val ended = SipCallTransitions.classifyEnded(info, 165_900L)
+
+        assertEquals(CallDirection.INCOMING, ended.direction)
+        assertEquals(65L, ended.durationSec)
+        assertFalse(ended.isMissed)
+    }
+
+    @Test
+    fun classifyEnded_incomingConnectedExactly65s_incoming65Seconds() {
+        val info = sipCall(isIncoming = true, connectedAtMs = 100_000L)
+
+        val ended = SipCallTransitions.classifyEnded(info, 165_000L)
+
+        assertEquals(CallDirection.INCOMING, ended.direction)
+        assertEquals(65L, ended.durationSec)
+        assertFalse(ended.isMissed)
+    }
+
+    @Test
+    fun classifyEnded_incomingConnectedSubSecondAgo_zeroSecondsNotMissed() {
+        val info = sipCall(isIncoming = true, connectedAtMs = 100_000L)
+
+        val ended = SipCallTransitions.classifyEnded(info, 100_999L)
+
+        assertEquals(CallDirection.INCOMING, ended.direction)
+        assertEquals(0L, ended.durationSec)
+        assertFalse(ended.isMissed)
+    }
+
+    @Test
+    fun classifyEnded_outgoingConnected_outgoingWithDuration() {
+        val info = sipCall(isIncoming = false, connectedAtMs = 100_000L)
+
+        val ended = SipCallTransitions.classifyEnded(info, 142_000L)
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertEquals(42L, ended.durationSec)
+        assertFalse(ended.isMissed)
+    }
+
+    @Test
+    fun classifyEnded_outgoingNeverConnected_outgoingZeroSeconds() {
+        val info = sipCall(isIncoming = false, connectedAtMs = 0L)
+
+        val ended = SipCallTransitions.classifyEnded(info, 1_000_000L)
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertEquals(0L, ended.durationSec)
+        assertFalse(ended.isMissed)
+    }
+
+    @Test
+    fun classifyEnded_clockSkewNowBeforeConnected_zeroSeconds() {
+        val incoming = sipCall(isIncoming = true, connectedAtMs = 200_000L)
+
+        val endedIncoming = SipCallTransitions.classifyEnded(incoming, 100_000L)
+
+        assertEquals(CallDirection.INCOMING, endedIncoming.direction)
+        assertEquals(0L, endedIncoming.durationSec)
+        assertFalse(endedIncoming.isMissed)
+
+        val outgoing = sipCall(isIncoming = false, connectedAtMs = 200_000L)
+
+        val endedOutgoing = SipCallTransitions.classifyEnded(outgoing, 100_000L)
+
+        assertEquals(CallDirection.OUTGOING, endedOutgoing.direction)
+        assertEquals(0L, endedOutgoing.durationSec)
+        assertFalse(endedOutgoing.isMissed)
+    }
+
+    // =========================================================================
+    // connected(current, callKey, codecName, nowMs, audioRoute, availableRoutes)
+    // =========================================================================
+
+    @Test
+    fun connected_match_becomesActiveWithCodecBadgeAndTimestamp() {
+        val current = sipCall(phase = CallPhase.RINGING, detailBadge = "UDP")
+
+        val updated = SipCallTransitions.connected(
+            current, callId, "Opus 48kHz", 555_000L,
+            AudioRoute.EARPIECE, setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+        )
+
+        assertEquals(CallPhase.ACTIVE, updated?.phase)
+        assertEquals("Opus 48kHz", updated?.detailBadge)
+        assertEquals(555_000L, updated?.connectedAtMs)
+    }
+
+    @Test
+    fun connected_match_appliesGivenRoutesAndPreservesOtherFields() {
+        val current = sipCall(
+            phase = CallPhase.CONNECTING,
+            isMuted = true,
+            audioRoute = AudioRoute.EARPIECE,
+            isVideoCall = true,
+            localVideoEnabled = true
+        )
+        val routes = setOf(AudioRoute.SPEAKER, AudioRoute.BLUETOOTH)
+
+        val updated = SipCallTransitions.connected(
+            current, callId, "PCMU", 777L, AudioRoute.SPEAKER, routes
+        )
+
+        assertEquals("+1555000101", updated?.remoteNumber)
+        assertEquals("Sip Remote", updated?.remoteName)
+        assertEquals(true, updated?.isMuted)
+        assertEquals(AudioRoute.SPEAKER, updated?.audioRoute)
+        assertEquals(routes, updated?.availableRoutes)
+        assertEquals(true, updated?.isVideoCall)
+        assertEquals(true, updated?.localVideoEnabled)
+    }
+
+    @Test
+    fun connected_mismatchedCallId_returnsNull() {
+        val current = sipCall(phase = CallPhase.RINGING)
+
+        assertNull(
+            SipCallTransitions.connected(
+                current, "stale-call", "Opus", 1L,
+                AudioRoute.EARPIECE, setOf(AudioRoute.EARPIECE)
+            )
+        )
+    }
+
+    @Test
+    fun connected_nullCurrent_returnsNull() {
+        assertNull(
+            SipCallTransitions.connected(
+                null, callId, "Opus", 1L,
+                AudioRoute.EARPIECE, setOf(AudioRoute.EARPIECE)
+            )
+        )
+    }
+
+    // =========================================================================
+    // remoteHold(current, callKey, onHold); stale mismatch returns current
+    // =========================================================================
+
+    @Test
+    fun remoteHold_matchOnHold_setsOnHoldPhase() {
+        val current = sipCall(phase = CallPhase.ACTIVE, isOnHold = false)
+
+        val updated = SipCallTransitions.remoteHold(current, callId, true)
+
+        assertEquals(true, updated?.isOnHold)
+        assertEquals(CallPhase.ON_HOLD, updated?.phase)
+    }
+
+    @Test
+    fun remoteHold_matchOffHold_setsActivePhase() {
+        val current = sipCall(phase = CallPhase.ON_HOLD, isOnHold = true)
+
+        val updated = SipCallTransitions.remoteHold(current, callId, false)
+
+        assertEquals(false, updated?.isOnHold)
+        assertEquals(CallPhase.ACTIVE, updated?.phase)
+    }
+
+    @Test
+    fun remoteHold_mismatchedCallId_returnsCurrentUnchanged() {
+        val current = sipCall(phase = CallPhase.ACTIVE, isOnHold = false)
+
+        assertEquals(current, SipCallTransitions.remoteHold(current, "stale-call", true))
+        assertEquals(current, SipCallTransitions.remoteHold(current, "stale-call", false))
+    }
+
+    @Test
+    fun remoteHold_nullCurrent_returnsNull() {
+        assertNull(SipCallTransitions.remoteHold(null, callId, true))
+    }
+
+    // =========================================================================
+    // encryption(current, callKey, enc, verified, sas); stale returns current
+    // =========================================================================
+
+    @Test
+    fun encryption_match_updatesEncryptionVerifiedAndSas() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+
+        val updated = SipCallTransitions.encryption(
+            current,
+            callId,
+            SipMediaEncryption.ZRTP,
+            true,
+            "SAS-42"
+        )
+
+        assertEquals(SipMediaEncryption.ZRTP, updated?.mediaEncryption)
+        assertEquals(true, updated?.encryptionVerified)
+        assertEquals("SAS-42", updated?.zrtpSasToken)
+        // Phase and identity are untouched by an encryption change.
+        assertEquals(CallPhase.ACTIVE, updated?.phase)
+        assertEquals(callId, updated?.callId)
+    }
+
+    @Test
+    fun encryption_mismatchedCallId_returnsCurrentUnchanged() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+
+        val updated = SipCallTransitions.encryption(
+            current,
+            "stale-call",
+            SipMediaEncryption.SRTP,
+            true,
+            "SAS-42"
+        )
+
+        assertEquals(current, updated)
+    }
+
+    @Test
+    fun encryption_nullCurrent_returnsNull() {
+        assertNull(
+            SipCallTransitions.encryption(null, callId, SipMediaEncryption.SRTP, false, "")
+        )
+    }
+
+    // =========================================================================
+    // answer(current, callId, canVideo); canVideo = requested && permission,
+    // combined by the caller exactly as the original answerSipCall did.
+    // =========================================================================
+
+    @Test
+    fun answer_incomingCanVideo_connectingWithVideoOfferCleared() {
+        val current = sipCall(
+            phase = CallPhase.INCOMING,
+            isIncoming = true,
+            incomingVideoOffer = true
+        )
+
+        val updated = SipCallTransitions.answer(current, callId, true)
+
+        assertEquals(CallPhase.CONNECTING, updated?.phase)
+        assertEquals(true, updated?.isVideoCall)
+        assertEquals(true, updated?.localVideoEnabled)
+        assertEquals(false, updated?.incomingVideoOffer)
+    }
+
+    @Test
+    fun answer_incomingNoVideo_connectingWithoutVideoOfferCleared() {
+        val current = sipCall(
+            phase = CallPhase.INCOMING,
+            isIncoming = true,
+            incomingVideoOffer = true
+        )
+
+        val updated = SipCallTransitions.answer(current, callId, false)
+
+        assertEquals(CallPhase.CONNECTING, updated?.phase)
+        assertEquals(false, updated?.isVideoCall)
+        assertEquals(false, updated?.localVideoEnabled)
+        assertEquals(false, updated?.incomingVideoOffer)
+    }
+
+    @Test
+    fun answer_staleCallId_returnsNull() {
+        val current = sipCall(phase = CallPhase.INCOMING, isIncoming = true)
+
+        assertNull(SipCallTransitions.answer(current, "stale-call", true))
+    }
+
+    @Test
+    fun answer_activeCall_returnsNull() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+
+        assertNull(SipCallTransitions.answer(current, callId, true))
+    }
+
+    @Test
+    fun answer_dialingCall_returnsNull() {
+        val current = sipCall(phase = CallPhase.DIALING)
+
+        assertNull(SipCallTransitions.answer(current, callId, false))
+    }
+
+    @Test
+    fun answer_nullCurrent_returnsNull() {
+        assertNull(SipCallTransitions.answer(null, callId, true))
+    }
+
+    // =========================================================================
+    // toggleMute(current) / hold(current, callId, hold)
+    // =========================================================================
+
+    @Test
+    fun toggleMute_unmuted_becomesMuted() {
+        val current = sipCall(isMuted = false)
+
+        val updated = SipCallTransitions.toggleMute(current)
+
+        assertEquals(true, updated?.isMuted)
+        assertEquals(current.copy(isMuted = true), updated)
+    }
+
+    @Test
+    fun toggleMute_muted_becomesUnmuted() {
+        val current = sipCall(isMuted = true)
+
+        assertEquals(false, SipCallTransitions.toggleMute(current)?.isMuted)
+    }
+
+    @Test
+    fun toggleMute_nullCurrent_returnsNull() {
+        assertNull(SipCallTransitions.toggleMute(null))
+    }
+
+    @Test
+    fun hold_matchHold_setsOnHold() {
+        val current = sipCall(phase = CallPhase.ACTIVE, isOnHold = false)
+
+        val updated = SipCallTransitions.hold(current, callId, true)
+
+        assertEquals(true, updated?.isOnHold)
+        assertEquals(CallPhase.ON_HOLD, updated?.phase)
+    }
+
+    @Test
+    fun hold_matchUnhold_setsActive() {
+        val current = sipCall(phase = CallPhase.ON_HOLD, isOnHold = true)
+
+        val updated = SipCallTransitions.hold(current, callId, false)
+
+        assertEquals(false, updated?.isOnHold)
+        assertEquals(CallPhase.ACTIVE, updated?.phase)
+    }
+
+    @Test
+    fun hold_mismatchedCallId_returnsNull() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+
+        assertNull(SipCallTransitions.hold(current, "stale-call", true))
+    }
+
+    @Test
+    fun hold_nullCurrent_returnsNull() {
+        assertNull(SipCallTransitions.hold(null, callId, true))
+    }
+
+    // =========================================================================
+    // audioRouteUpdated / audioDevicesUpdated(current, route, routes)
+    // =========================================================================
+
+    @Test
+    fun audioRouteUpdated_match_appliesRouteAndAvailableRoutes() {
+        val current = sipCall(phase = CallPhase.ACTIVE, audioRoute = AudioRoute.EARPIECE)
+        val routes = setOf(AudioRoute.SPEAKER, AudioRoute.BLUETOOTH)
+
+        val updated = SipCallTransitions.audioRouteUpdated(current, AudioRoute.SPEAKER, routes)
+
+        assertEquals(AudioRoute.SPEAKER, updated?.audioRoute)
+        assertEquals(routes, updated?.availableRoutes)
+        assertEquals(current.copy(audioRoute = AudioRoute.SPEAKER, availableRoutes = routes), updated)
+    }
+
+    @Test
+    fun audioRouteUpdated_nullCurrent_returnsNull() {
+        assertNull(
+            SipCallTransitions.audioRouteUpdated(
+                null, AudioRoute.SPEAKER, setOf(AudioRoute.SPEAKER)
+            )
+        )
+    }
+
+    @Test
+    fun audioDevicesUpdated_match_appliesRouteAndAvailableRoutes() {
+        val current = sipCall(phase = CallPhase.ACTIVE, audioRoute = AudioRoute.EARPIECE)
+        val routes = setOf(AudioRoute.WIRED_HEADSET, AudioRoute.SPEAKER)
+
+        val updated = SipCallTransitions.audioDevicesUpdated(
+            current, AudioRoute.WIRED_HEADSET, routes
+        )
+
+        assertEquals(AudioRoute.WIRED_HEADSET, updated?.audioRoute)
+        assertEquals(routes, updated?.availableRoutes)
+    }
+
+    // =========================================================================
+    // videoState(current, callKey, local, remote, incomingOffer, canSwitch)
+    // -> VideoStateResult(info, wasVideo, nowVideo, shouldUpgradeToSpeaker, shouldNotify)
+    // Null/mismatch: info is the current value, all flags false.
+    // =========================================================================
+
+    @Test
+    fun videoState_audioToVideoFromEarpiece_notifiesAndUpgradesToSpeaker() {
+        val current = sipCall(isVideoCall = false, audioRoute = AudioRoute.EARPIECE)
+
+        val result = SipCallTransitions.videoState(
+            current, callId,
+            local = true,
+            remote = false,
+            incomingOffer = false,
+            canSwitch = true
+        )
+
+        assertTrue(result.shouldNotify)
+        assertTrue(result.shouldUpgradeToSpeaker)
+        assertFalse(result.wasVideo)
+        assertTrue(result.nowVideo)
+        assertEquals(true, result.info?.isVideoCall)
+        assertEquals(true, result.info?.localVideoEnabled)
+        assertEquals(false, result.info?.remoteVideoEnabled)
+        assertEquals(false, result.info?.incomingVideoOffer)
+        assertEquals(true, result.info?.canSwitchCamera)
+    }
+
+    @Test
+    fun videoState_audioToVideoFromSpeaker_notifiesWithoutUpgrade() {
+        val current = sipCall(isVideoCall = false, audioRoute = AudioRoute.SPEAKER)
+
+        val result = SipCallTransitions.videoState(
+            current, callId,
+            local = false,
+            remote = true,
+            incomingOffer = false,
+            canSwitch = false
+        )
+
+        assertTrue(result.shouldNotify)
+        assertFalse(result.shouldUpgradeToSpeaker)
+        assertEquals(true, result.info?.isVideoCall)
+        assertEquals(true, result.info?.remoteVideoEnabled)
+    }
+
+    @Test
+    fun videoState_videoToVideoNoTransition_noNotifyNoUpgrade() {
+        val current = sipCall(
+            isVideoCall = true,
+            localVideoEnabled = true,
+            audioRoute = AudioRoute.EARPIECE
+        )
+
+        val result = SipCallTransitions.videoState(
+            current, callId,
+            local = false,
+            remote = true,
+            incomingOffer = true,
+            canSwitch = true
+        )
+
+        assertFalse(result.shouldNotify)
+        assertFalse(result.shouldUpgradeToSpeaker)
+        assertTrue(result.wasVideo)
+        assertTrue(result.nowVideo)
+        // Fields still track the latest engine state.
+        assertEquals(true, result.info?.isVideoCall)
+        assertEquals(false, result.info?.localVideoEnabled)
+        assertEquals(true, result.info?.remoteVideoEnabled)
+        assertEquals(true, result.info?.incomingVideoOffer)
+        assertEquals(true, result.info?.canSwitchCamera)
+    }
+
+    @Test
+    fun videoState_videoToAudio_notifiesWithoutUpgrade() {
+        val current = sipCall(
+            isVideoCall = true,
+            localVideoEnabled = true,
+            audioRoute = AudioRoute.EARPIECE
+        )
+
+        val result = SipCallTransitions.videoState(
+            current, callId,
+            local = false,
+            remote = false,
+            incomingOffer = false,
+            canSwitch = false
+        )
+
+        assertTrue(result.shouldNotify)
+        assertFalse(result.shouldUpgradeToSpeaker)
+        assertTrue(result.wasVideo)
+        assertFalse(result.nowVideo)
+        assertEquals(false, result.info?.isVideoCall)
+    }
+
+    @Test
+    fun videoState_audioToAudioNoTransition_noFlags() {
+        val current = sipCall(isVideoCall = false, audioRoute = AudioRoute.EARPIECE)
+
+        val result = SipCallTransitions.videoState(
+            current, callId,
+            local = false,
+            remote = false,
+            incomingOffer = false,
+            canSwitch = false
+        )
+
+        assertFalse(result.shouldNotify)
+        assertFalse(result.shouldUpgradeToSpeaker)
+        assertFalse(result.wasVideo)
+        assertFalse(result.nowVideo)
+        assertEquals(false, result.info?.isVideoCall)
+    }
+
+    @Test
+    fun videoState_mismatchedCallId_flagsFalseAndCurrentUnchanged() {
+        val current = sipCall(isVideoCall = false, audioRoute = AudioRoute.EARPIECE)
+
+        val result = SipCallTransitions.videoState(
+            current, "stale-call",
+            local = true,
+            remote = true,
+            incomingOffer = true,
+            canSwitch = true
+        )
+
+        assertFalse(result.shouldNotify)
+        assertFalse(result.shouldUpgradeToSpeaker)
+        assertFalse(result.wasVideo)
+        assertFalse(result.nowVideo)
+        assertEquals(current, result.info)
+    }
+
+    @Test
+    fun videoState_nullCurrent_flagsFalseAndNoInfo() {
+        val result = SipCallTransitions.videoState(
+            null, callId,
+            local = true,
+            remote = false,
+            incomingOffer = false,
+            canSwitch = false
+        )
+
+        assertFalse(result.shouldNotify)
+        assertFalse(result.shouldUpgradeToSpeaker)
+        assertFalse(result.wasVideo)
+        assertFalse(result.nowVideo)
+        assertNull(result.info)
+    }
+
+    // =========================================================================
+    // toggleVideo(current, hasCameraPermission)
+    // -> ToggleVideoResult?(info, nextEnabled, shouldUpgradeToSpeaker)
+    // =========================================================================
+
+    @Test
+    fun toggleVideo_enablingWithoutPermission_returnsNull() {
+        val current = sipCall(localVideoEnabled = false)
+
+        assertNull(SipCallTransitions.toggleVideo(current, false))
+    }
+
+    @Test
+    fun toggleVideo_nullCurrent_returnsNull() {
+        assertNull(SipCallTransitions.toggleVideo(null, true))
+        assertNull(SipCallTransitions.toggleVideo(null, false))
+    }
+
+    @Test
+    fun toggleVideo_disablingWithoutPermission_isAllowed() {
+        val current = sipCall(
+            localVideoEnabled = true,
+            isVideoCall = true,
+            incomingVideoOffer = true,
+            audioRoute = AudioRoute.EARPIECE
+        )
+
+        val result = SipCallTransitions.toggleVideo(current, false)
+
+        assertNotNull(result)
+        assertEquals(false, result?.nextEnabled)
+        assertEquals(false, result?.info?.localVideoEnabled)
+        assertEquals(false, result?.info?.isVideoCall)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals(false, result?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
+    fun toggleVideo_disablingWithRemoteVideo_keepsVideoCallFlag() {
+        val current = sipCall(
+            localVideoEnabled = true,
+            remoteVideoEnabled = true,
+            isVideoCall = true
+        )
+
+        val result = SipCallTransitions.toggleVideo(current, true)
+
+        assertEquals(false, result?.nextEnabled)
+        assertEquals(false, result?.info?.localVideoEnabled)
+        assertEquals(true, result?.info?.isVideoCall)
+    }
+
+    @Test
+    fun toggleVideo_enablingWithPermissionFromEarpiece_upgradesSpeaker() {
+        val current = sipCall(
+            localVideoEnabled = false,
+            incomingVideoOffer = true,
+            audioRoute = AudioRoute.EARPIECE
+        )
+
+        val result = SipCallTransitions.toggleVideo(current, true)
+
+        assertNotNull(result)
+        assertEquals(true, result?.nextEnabled)
+        assertEquals(true, result?.info?.localVideoEnabled)
+        assertEquals(true, result?.info?.isVideoCall)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals(true, result?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
+    fun toggleVideo_enablingWithPermissionFromSpeaker_noUpgrade() {
+        val current = sipCall(
+            localVideoEnabled = false,
+            audioRoute = AudioRoute.SPEAKER
+        )
+
+        val result = SipCallTransitions.toggleVideo(current, true)
+
+        assertEquals(true, result?.nextEnabled)
+        assertEquals(true, result?.info?.localVideoEnabled)
+        assertEquals(false, result?.shouldUpgradeToSpeaker)
+    }
+
+    // =========================================================================
+    // respondToVideoUpgrade(current, accept, hasCameraPermission)
+    // -> VideoUpgradeResult?(info, canAccept, shouldUpgradeToSpeaker)
+    // =========================================================================
+
+    @Test
+    fun respondToVideoUpgrade_acceptWithoutPermission_canAcceptFalseOfferCleared() {
+        val current = sipCall(
+            incomingVideoOffer = true,
+            localVideoEnabled = false,
+            isVideoCall = false,
+            audioRoute = AudioRoute.EARPIECE
+        )
+
+        val result = SipCallTransitions.respondToVideoUpgrade(current, true, false)
+
+        assertNotNull(result)
+        assertEquals(false, result?.canAccept)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals(false, result?.info?.localVideoEnabled)
+        assertEquals(false, result?.info?.isVideoCall)
+        assertEquals(false, result?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
+    fun respondToVideoUpgrade_acceptWithPermissionFromEarpiece_canAcceptAndUpgrades() {
+        val current = sipCall(
+            incomingVideoOffer = true,
+            localVideoEnabled = false,
+            audioRoute = AudioRoute.EARPIECE
+        )
+
+        val result = SipCallTransitions.respondToVideoUpgrade(current, true, true)
+
+        assertEquals(true, result?.canAccept)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals(true, result?.info?.localVideoEnabled)
+        assertEquals(true, result?.info?.isVideoCall)
+        assertEquals(true, result?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
+    fun respondToVideoUpgrade_acceptWithPermissionFromSpeaker_noUpgrade() {
+        val current = sipCall(
+            incomingVideoOffer = true,
+            audioRoute = AudioRoute.SPEAKER
+        )
+
+        val result = SipCallTransitions.respondToVideoUpgrade(current, true, true)
+
+        assertEquals(true, result?.canAccept)
+        assertEquals(false, result?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
+    fun respondToVideoUpgrade_declineWithPermission_canAcceptFalseOfferCleared() {
+        val current = sipCall(
+            incomingVideoOffer = true,
+            localVideoEnabled = false,
+            audioRoute = AudioRoute.EARPIECE
+        )
+
+        val result = SipCallTransitions.respondToVideoUpgrade(current, false, true)
+
+        assertEquals(false, result?.canAccept)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals(false, result?.info?.localVideoEnabled)
+        assertEquals(false, result?.info?.isVideoCall)
+        assertEquals(false, result?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
+    fun respondToVideoUpgrade_declineWithoutPermission_offerStillCleared() {
+        val current = sipCall(incomingVideoOffer = true)
+
+        val result = SipCallTransitions.respondToVideoUpgrade(current, false, false)
+
+        assertEquals(false, result?.canAccept)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+    }
+
+    @Test
+    fun respondToVideoUpgrade_acceptWithoutPermissionWithRemoteVideo_exactOriginalFlags() {
+        // Original code sets isVideoCall = canAccept outright (not canAccept || remote),
+        // so a denied accept clears the video flag even if remote video was on.
+        val current = sipCall(
+            incomingVideoOffer = true,
+            isVideoCall = true,
+            remoteVideoEnabled = true,
+            localVideoEnabled = false
+        )
+
+        val result = SipCallTransitions.respondToVideoUpgrade(current, true, false)
+
+        assertEquals(false, result?.canAccept)
+        assertEquals(false, result?.info?.localVideoEnabled)
+        assertEquals(false, result?.info?.isVideoCall)
+        assertEquals(true, result?.info?.remoteVideoEnabled)
+    }
+
+    @Test
+    fun respondToVideoUpgrade_nullCurrent_returnsNull() {
+        assertNull(SipCallTransitions.respondToVideoUpgrade(null, true, true))
+        assertNull(SipCallTransitions.respondToVideoUpgrade(null, false, false))
+    }
+
+    // =========================================================================
+    // shouldShowIncomingUi(current, callId, alreadyShownForCallId)
+    // shouldResetIncomingUiShown(shownForCallId, endingCallKey)
+    // =========================================================================
+
+    @Test
+    fun shouldShowIncomingUi_happyPath_true() {
+        val current = sipCall(phase = CallPhase.INCOMING, isIncoming = true)
+
+        assertTrue(SipCallTransitions.shouldShowIncomingUi(current, callId, null))
+    }
+
+    @Test
+    fun shouldShowIncomingUi_blankCallId_false() {
+        val current = sipCall(phase = CallPhase.INCOMING, isIncoming = true)
+
+        assertFalse(SipCallTransitions.shouldShowIncomingUi(current, "", null))
+        assertFalse(SipCallTransitions.shouldShowIncomingUi(current, "   ", null))
+        assertFalse(SipCallTransitions.shouldShowIncomingUi(current, null, null))
+    }
+
+    @Test
+    fun shouldShowIncomingUi_alreadyShownForThisCall_false() {
+        val current = sipCall(phase = CallPhase.INCOMING, isIncoming = true)
+
+        assertFalse(SipCallTransitions.shouldShowIncomingUi(current, callId, callId))
+    }
+
+    @Test
+    fun shouldShowIncomingUi_shownForDifferentCall_true() {
+        val current = sipCall(phase = CallPhase.INCOMING, isIncoming = true)
+
+        assertTrue(SipCallTransitions.shouldShowIncomingUi(current, callId, "previous-call"))
+    }
+
+    @Test
+    fun shouldShowIncomingUi_staleActivePhase_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+
+        assertFalse(SipCallTransitions.shouldShowIncomingUi(current, callId, null))
+    }
+
+    @Test
+    fun shouldShowIncomingUi_mismatchedCallId_false() {
+        val current = sipCall(phase = CallPhase.INCOMING, isIncoming = true)
+
+        assertFalse(SipCallTransitions.shouldShowIncomingUi(current, "other-call", null))
+    }
+
+    @Test
+    fun shouldShowIncomingUi_nullCurrent_false() {
+        assertFalse(SipCallTransitions.shouldShowIncomingUi(null, callId, null))
+    }
+
+    @Test
+    fun shouldResetIncomingUiShown_matchingCall_true() {
+        assertTrue(SipCallTransitions.shouldResetIncomingUiShown(callId, callId))
+    }
+
+    @Test
+    fun shouldResetIncomingUiShown_differentCall_false() {
+        assertFalse(SipCallTransitions.shouldResetIncomingUiShown("previous-call", callId))
+    }
+
+    @Test
+    fun shouldResetIncomingUiShown_nullShown_false() {
+        assertFalse(SipCallTransitions.shouldResetIncomingUiShown(null, callId))
+        assertFalse(SipCallTransitions.shouldResetIncomingUiShown(null, null))
+        assertFalse(SipCallTransitions.shouldResetIncomingUiShown(callId, null))
+    }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_empty_title">Функции ещё не установлены</string>
+    <string name="shell_empty_message">EvenSteven готов. Функции появятся здесь после установки.</string>
+    <string name="theme_title">Тема оформления</string>
+    <string name="theme_system">Системная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_oled">OLED Чёрная</string>
+</resources>

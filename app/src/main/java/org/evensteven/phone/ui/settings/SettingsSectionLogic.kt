@@ -1,0 +1,362 @@
+package org.evensteven.phone.ui.settings
+
+import org.evensteven.phone.data.SimStatus
+import org.evensteven.phone.model.AudioCodecInfo
+import org.evensteven.phone.model.AudioCodecPreference
+import org.evensteven.phone.model.ProviderPreset
+import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.network.EmbeddedTailscaleState
+import org.evensteven.phone.push.PushConfigHelper
+import org.evensteven.phone.push.PushMode
+
+/**
+ * Pure, Compose-free derivations extracted from `LinesAndSettingsSheet.kt`.
+ *
+ * This file deliberately has no Android or Compose imports. The Compose layer maps the
+ * enums returned here to `stringResource(...)` calls and to colors. Literal strings that
+ * were hard-coded in the original UI ("SIM n", "tsnet", "Tailnet", "100.x", "error",
+ * "ntfy"/"UnifiedPush" prefixes) are preserved exactly.
+ *
+ * Inputs are narrow primitives or JVM-safe model enums; no editor/panel state bag and
+ * no `SipAccount`/`SimLineDescriptor` construction happens here.
+ */
+
+// ---------------------------------------------------------------------------------------------
+// SIM
+// ---------------------------------------------------------------------------------------------
+
+/** Why the SIM section shows an empty-state message. Mapped to string resources by Compose. */
+enum class SimEmptyReason {
+    PERMISSION_REQUIRED,
+    DISCOVERY_UNAVAILABLE,
+    NONE_DETECTED
+}
+
+/**
+ * Exact subtitle built under each SIM card title:
+ * system label (only when non-blank and different from the effective label),
+ * then phone number (only when non-blank), then `SIM <slotIndex + 1>` (only when
+ * `slotIndex >= 0`), joined with `" • "`.
+ */
+fun simSubtitle(
+    effectiveLabel: String,
+    systemLabel: String,
+    phoneNumber: String,
+    slotIndex: Int
+): String = buildList {
+    if (systemLabel.isNotBlank() && systemLabel != effectiveLabel) {
+        add(systemLabel)
+    }
+    if (phoneNumber.isNotBlank()) add(phoneNumber)
+    if (slotIndex >= 0) add("SIM ${slotIndex + 1}")
+}.joinToString(" • ")
+
+/** Exact empty-state mapping: RESTRICTED / UNAVAILABLE / anything else. */
+fun simEmptyReason(status: SimStatus): SimEmptyReason = when (status) {
+    SimStatus.RESTRICTED -> SimEmptyReason.PERMISSION_REQUIRED
+    SimStatus.UNAVAILABLE -> SimEmptyReason.DISCOVERY_UNAVAILABLE
+    else -> SimEmptyReason.NONE_DETECTED
+}
+
+// ---------------------------------------------------------------------------------------------
+// SIP account card
+// ---------------------------------------------------------------------------------------------
+
+/** Dot color tone for a SIP account card. Mapped to Compose colors by the UI layer. */
+enum class SipDotTone {
+    REGISTERED,
+    REGISTERING,
+    ERROR,
+    UNREGISTERED
+}
+
+/** [state] may be null when there is no status for the account; null means UNREGISTERED. */
+fun sipDotTone(state: RegistrationState?): SipDotTone = when (state) {
+    RegistrationState.REGISTERED -> SipDotTone.REGISTERED
+    RegistrationState.REGISTERING -> SipDotTone.REGISTERING
+    RegistrationState.ERROR -> SipDotTone.ERROR
+    RegistrationState.UNREGISTERED, null -> SipDotTone.UNREGISTERED
+}
+
+/**
+ * Tailnet badge text: `"tsnet"` when the embedded (tsnet) mode is used, else `"Tailnet"`
+ * when [isTailnetDomain] is true, else null (no badge).
+ *
+ * [isTailnetDomain] is caller-supplied so this file never calls
+ * `TailscaleMonitor.isTailscaleAddress` (that class holds an Android `Context`); the
+ * Compose layer computes it from the account domain exactly as before.
+ */
+fun sipTailnetBadge(useEmbeddedTailscale: Boolean, isTailnetDomain: Boolean): String? = when {
+    useEmbeddedTailscale -> "tsnet"
+    isTailnetDomain -> "Tailnet"
+    else -> null
+}
+
+/** Encryption badge text: `shortLabel` for any encryption except [SipMediaEncryption.NONE]. */
+fun sipEncryptionBadge(encryption: SipMediaEncryption): String? =
+    if (encryption == SipMediaEncryption.NONE) null else encryption.shortLabel
+
+// ---------------------------------------------------------------------------------------------
+// Audio codecs
+// ---------------------------------------------------------------------------------------------
+
+/** Pure moveUp: returns a new list with the item at [index] swapped up, or [codecs] unchanged at the top/out of bounds. Never mutates [codecs]. */
+fun moveAudioCodecUp(codecs: List<AudioCodecInfo>, index: Int): List<AudioCodecInfo> {
+    if (index !in 1..codecs.lastIndex) return codecs
+    val result = codecs.toMutableList()
+    val item = result.removeAt(index)
+    result.add(index - 1, item)
+    return result
+}
+
+/** Pure moveDown: returns a new list with the item at [index] swapped down, or [codecs] unchanged at the bottom/out of bounds. Never mutates [codecs]. */
+fun moveAudioCodecDown(codecs: List<AudioCodecInfo>, index: Int): List<AudioCodecInfo> {
+    if (index !in 0 until codecs.lastIndex) return codecs
+    val result = codecs.toMutableList()
+    val item = result.removeAt(index)
+    result.add(index + 1, item)
+    return result
+}
+
+/**
+ * Toggle guard, exactly as the codec dialog switch behaved: a mandatory fallback codec
+ * can never be toggled, and disabling is rejected when it would leave no enabled codec
+ * ([enabledCount] is the count of currently enabled codecs in the list).
+ */
+fun isAudioCodecToggleAllowed(
+    isMandatoryFallback: Boolean,
+    enabledCount: Int,
+    checked: Boolean
+): Boolean {
+    if (isMandatoryFallback) return false
+    if (!checked && enabledCount <= 1) return false
+    return true
+}
+
+/**
+ * Returns a new list with the codec at [index] set to [checked], or [codecs] unchanged
+ * when the index is out of bounds or [isAudioCodecToggleAllowed] rejects the change.
+ */
+fun toggleAudioCodecAt(
+    codecs: List<AudioCodecInfo>,
+    index: Int,
+    checked: Boolean
+): List<AudioCodecInfo> {
+    if (index !in codecs.indices) return codecs
+    val codec = codecs[index]
+    if (!isAudioCodecToggleAllowed(codec.isMandatoryFallback, codecs.count { it.enabled }, checked)) {
+        return codecs
+    }
+    val result = codecs.toMutableList()
+    result[index] = codec.copy(enabled = checked)
+    return result
+}
+
+/** Save mapping for one codec: mandatory fallbacks are always saved as enabled. */
+fun audioCodecPreferenceForSave(codec: AudioCodecInfo): AudioCodecPreference =
+    AudioCodecPreference(key = codec.key, enabled = codec.enabled || codec.isMandatoryFallback)
+
+/** Save mapping for the whole dialog list, preserving order. */
+fun audioCodecPreferencesForSave(codecs: List<AudioCodecInfo>): List<AudioCodecPreference> =
+    codecs.map { audioCodecPreferenceForSave(it) }
+
+// ---------------------------------------------------------------------------------------------
+// SIP account editor
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Result tuple of applying a provider preset in the editor dropdown, exactly as the
+ * original `onClick` assigned the editor fields:
+ * [domain] keeps the current domain when the preset has no default domain,
+ * [displayName] is only replaced when the current display name is blank and the
+ * preset is not [ProviderPreset.CUSTOM].
+ */
+data class SipPresetApplication(
+    val preset: ProviderPreset,
+    val domain: String,
+    val portText: String,
+    val transport: SipTransport,
+    val useEmbeddedTailscale: Boolean,
+    val displayName: String
+)
+
+/** Applies [preset] to the current editor [currentDomain]/[currentDisplayName] values. */
+fun applySipPreset(
+    preset: ProviderPreset,
+    currentDomain: String,
+    currentDisplayName: String
+): SipPresetApplication = SipPresetApplication(
+    preset = preset,
+    domain = if (preset.defaultDomain.isNotEmpty()) preset.defaultDomain else currentDomain,
+    portText = preset.defaultPort.toString(),
+    transport = preset.defaultTransport,
+    useEmbeddedTailscale = preset == ProviderPreset.TAILSCALE_PBX,
+    displayName = if (currentDisplayName.isBlank() && preset != ProviderPreset.CUSTOM) {
+        preset.brandName
+    } else {
+        currentDisplayName
+    }
+)
+
+/** Digits-only filter applied to every port text-field change. */
+fun filterPortInput(input: String): String = input.filter { ch -> ch in '0'..'9' }
+
+/** Parses [portText], coerced into 1..65535, falling back to [fallbackPort] when unparsable. */
+fun parsePort(portText: String, fallbackPort: Int): Int =
+    portText.toIntOrNull()?.coerceIn(1, 65535) ?: fallbackPort
+
+/** Parses [portText], falling back to [transport]'s default port when unparsable. */
+fun parsePort(portText: String, transport: SipTransport): Int =
+    parsePort(portText, transport.defaultPort)
+
+/**
+ * Port text after a transport switch: replaced with the new transport's default port
+ * only when the current text is exactly `"5060"` or `"5061"`; otherwise kept verbatim.
+ */
+fun portTextAfterTransportSwitch(currentPortText: String, newTransportDefaultPort: Int): String =
+    if (currentPortText == "5060" || currentPortText == "5061") {
+        newTransportDefaultPort.toString()
+    } else {
+        currentPortText
+    }
+
+/** [portTextAfterTransportSwitch] using [newTransport]'s default port. */
+fun portTextAfterTransportSwitch(currentPortText: String, newTransport: SipTransport): String =
+    portTextAfterTransportSwitch(currentPortText, newTransport.defaultPort)
+
+/** Selecting [SipMediaEncryption.NONE] clears the mandatory flag; any other selection keeps it. */
+fun mediaEncryptionMandatoryAfterSelection(
+    selected: SipMediaEncryption,
+    currentMandatory: Boolean
+): Boolean = if (selected == SipMediaEncryption.NONE) false else currentMandatory
+
+/** Effective mandatory flag at save time: mandatory only counts when encryption is not NONE. */
+fun effectiveMediaEncryptionMandatory(
+    mandatory: Boolean,
+    encryption: SipMediaEncryption
+): Boolean = mandatory && encryption != SipMediaEncryption.NONE
+
+/** Effective display name at save time: trimmed display name, or the trimmed domain when blank. */
+fun effectiveSipDisplayName(displayName: String, domain: String): String =
+    displayName.trim().ifBlank { domain.trim() }
+
+/** The editor's Save button is enabled only when both username and domain are non-blank. */
+fun isValidSipAccountForm(username: String, domain: String): Boolean =
+    username.isNotBlank() && domain.isNotBlank()
+
+// ---------------------------------------------------------------------------------------------
+// Push
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Endpoint preview in the push config dialog: the configured UnifiedPush endpoint for
+ * [PushMode.UNIFIED_PUSH], or the built direct-ntfy endpoint for [PushMode.DIRECT_NTFY].
+ */
+fun pushPreviewEndpoint(
+    mode: PushMode,
+    unifiedPushEndpoint: String,
+    ntfyServer: String,
+    ntfyTopic: String
+): String = when (mode) {
+    PushMode.UNIFIED_PUSH -> unifiedPushEndpoint
+    PushMode.DIRECT_NTFY -> PushConfigHelper.buildDirectNtfyEndpoint(ntfyServer, ntfyTopic)
+}
+
+/** Kind of push-card subtitle. DISABLED/ACTIVE map to string resources in Compose. */
+enum class PushSubtitleKind {
+    DISABLED,
+    DETAIL,
+    ACTIVE
+}
+
+/**
+ * Push-card subtitle derivation. For [PushSubtitleKind.DETAIL], [detailText] is the
+ * complete hard-coded text from the original UI: `"ntfy • <detail>"` in direct-ntfy
+ * mode, `"UnifiedPush • <detail>"` otherwise. It is null for DISABLED/ACTIVE.
+ */
+data class PushSubtitleText(
+    val kind: PushSubtitleKind,
+    val detailText: String? = null
+)
+
+/** Exact subtitle selection: disabled wins, then a non-blank status detail, then active. */
+fun pushSubtitleText(
+    pushEnabled: Boolean,
+    pushMode: PushMode,
+    statusDetail: String
+): PushSubtitleText = when {
+    !pushEnabled -> PushSubtitleText(PushSubtitleKind.DISABLED)
+    statusDetail.isNotBlank() -> PushSubtitleText(
+        kind = PushSubtitleKind.DETAIL,
+        detailText = "${if (pushMode == PushMode.DIRECT_NTFY) "ntfy" else "UnifiedPush"} • $statusDetail"
+    )
+    else -> PushSubtitleText(PushSubtitleKind.ACTIVE)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Embedded (tsnet) Tailscale card
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Kind of embedded-Tailscale status text. Mapped to string resources by Compose:
+ * CONNECTED -> ts_embedded_connected, STARTING -> ts_embedded_starting,
+ * NEEDS_LOGIN -> ts_embedded_needs_login, ERROR -> ts_embedded_error,
+ * SYSTEM_CONNECTED -> tailscale_connected, STOPPED_SUBTITLE -> ts_embedded_subtitle.
+ */
+enum class EmbeddedTailscaleStatusTextKind {
+    CONNECTED,
+    STARTING,
+    NEEDS_LOGIN,
+    ERROR,
+    SYSTEM_CONNECTED,
+    STOPPED_SUBTITLE
+}
+
+/**
+ * Embedded-Tailscale status text derivation. [argument] is the single resource
+ * placeholder for CONNECTED (embedded IP, falling back to `"100.x"` when blank),
+ * ERROR (detail, falling back to `"error"` when blank) and SYSTEM_CONNECTED
+ * (system Tailscale IP); it is null for STARTING/NEEDS_LOGIN/STOPPED_SUBTITLE.
+ */
+data class EmbeddedTailscaleStatusText(
+    val kind: EmbeddedTailscaleStatusTextKind,
+    val argument: String? = null
+)
+
+/**
+ * Exact status selection. In STOPPED state, a connected system Tailscale with a
+ * non-null IP shows SYSTEM_CONNECTED; otherwise the stopped subtitle is shown.
+ */
+fun embeddedTailscaleStatusText(
+    state: EmbeddedTailscaleState,
+    embeddedTailscaleIp: String,
+    embeddedDetail: String,
+    systemTailscaleConnected: Boolean,
+    systemTailscaleIp: String?
+): EmbeddedTailscaleStatusText = when (state) {
+    EmbeddedTailscaleState.RUNNING -> EmbeddedTailscaleStatusText(
+        kind = EmbeddedTailscaleStatusTextKind.CONNECTED,
+        argument = embeddedTailscaleIp.ifBlank { "100.x" }
+    )
+    EmbeddedTailscaleState.STARTING -> EmbeddedTailscaleStatusText(
+        kind = EmbeddedTailscaleStatusTextKind.STARTING
+    )
+    EmbeddedTailscaleState.NEEDS_LOGIN -> EmbeddedTailscaleStatusText(
+        kind = EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN
+    )
+    EmbeddedTailscaleState.ERROR -> EmbeddedTailscaleStatusText(
+        kind = EmbeddedTailscaleStatusTextKind.ERROR,
+        argument = embeddedDetail.ifBlank { "error" }
+    )
+    EmbeddedTailscaleState.STOPPED -> when {
+        systemTailscaleConnected && systemTailscaleIp != null -> EmbeddedTailscaleStatusText(
+            kind = EmbeddedTailscaleStatusTextKind.SYSTEM_CONNECTED,
+            argument = systemTailscaleIp
+        )
+        else -> EmbeddedTailscaleStatusText(
+            kind = EmbeddedTailscaleStatusTextKind.STOPPED_SUBTITLE
+        )
+    }
+}

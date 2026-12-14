@@ -1,0 +1,48 @@
+package org.evensteven.phone.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SimDiscoveryTest {
+    private val physical = VoiceSubscription(42, 0, "Personal", 0)
+    private val embedded = VoiceSubscription(17, 1, "Work", 0)
+    private val both = listOf(physical, embedded)
+
+    @Test fun matchesBySubscriptionAndSortsByLogicalSlot() {
+        val accounts = listOf("work" to 17, "personal" to 42)
+        val expected = listOf("personal" to physical, "work" to embedded)
+        assertEquals(expected, matchSubscriptions(accounts, both))
+        assertEquals(expected, matchSubscriptions(accounts.reversed(), both.reversed()))
+    }
+
+    @Test fun retainsSecondSlotWhenFirstIsDisabled() {
+        val lines = matchSubscriptions(listOf("work" to 17), listOf(embedded))
+        assertEquals(1, lines.single().second.slot)
+    }
+
+    @Test fun neverSubstitutesAnotherSubscription() {
+        assertTrue(matchSubscriptions(listOf("removed" to 17), listOf(physical)).isEmpty())
+    }
+
+    @Test fun ignoresUnmappedCallingProviders() {
+        val accounts = listOf("voip" to -1, "work" to 17)
+        assertEquals(listOf("work" to embedded), matchSubscriptions(accounts, both))
+    }
+
+    @Test fun rejectsSentinelsEvenWhenBothSourcesAgree() {
+        for (id in listOf(-1, Int.MAX_VALUE)) {
+            assertTrue(matchSubscriptions(listOf("a" to id), listOf(physical.copy(id = id))).isEmpty())
+        }
+    }
+
+    @Test fun refusesAmbiguousMappings() {
+        val account = "a" to 42
+        assertTrue(matchSubscriptions(listOf(account, "b" to 42), both).isEmpty())
+        assertTrue(matchSubscriptions(listOf(account), both + physical).isEmpty())
+    }
+
+    @Test fun rejectsMissingSlot() {
+        assertTrue(matchSubscriptions(listOf("a" to 42), listOf(physical.copy(slot = -1))).isEmpty())
+    }
+}

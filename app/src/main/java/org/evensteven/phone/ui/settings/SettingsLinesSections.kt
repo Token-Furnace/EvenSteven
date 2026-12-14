@@ -1,0 +1,285 @@
+package org.evensteven.phone.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.evensteven.phone.R
+import org.evensteven.phone.data.SimStatus
+import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SimLineDescriptor
+import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.network.TailscaleMonitor
+
+// ---------- SIM lines section (narrow inputs; parent owns LazyColumn keys/contentTypes) ----------
+
+@Composable
+internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean) {
+    SettingsSectionHeader(title = stringResource(R.string.section_sim_cards))
+    Spacer(Modifier.height(8.dp))
+    if (!hasLines) {
+        val message = when (simEmptyReason(status)) {
+            SimEmptyReason.PERMISSION_REQUIRED -> R.string.sim_permission_required
+            SimEmptyReason.DISCOVERY_UNAVAILABLE -> R.string.sim_discovery_unavailable
+            SimEmptyReason.NONE_DETECTED -> R.string.sim_none_detected
+        }
+        Text(
+            text = stringResource(message),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+internal fun SimLineCard(sim: SimLineDescriptor, onRenameClick: (SimLineDescriptor) -> Unit) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Rounded.SimCard,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = sim.effectiveLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val sub = simSubtitle(sim.effectiveLabel, sim.systemLabel, sim.phoneNumber, sim.slotIndex)
+                Text(
+                    text = sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            TextButton(onClick = { onRenameClick(sim) }) {
+                Text(stringResource(R.string.rename))
+            }
+        }
+    }
+}
+
+// ---------- SIP accounts section ----------
+
+@Composable
+internal fun SipSectionHeader(
+    isEmpty: Boolean,
+    onReconnectAll: () -> Unit,
+    onAddClick: () -> Unit
+) {
+    Spacer(Modifier.height(14.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SettingsSectionHeader(
+            title = stringResource(R.string.section_sip_accounts),
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(onClick = onReconnectAll) {
+            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        FilledTonalButton(onClick = onAddClick) {
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.add))
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    if (isEmpty) {
+        Text(
+            text = stringResource(R.string.accounts_empty),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
+internal fun SipAccountCard(
+    acc: SipAccount,
+    status: AccountStatus?,
+    onToggle: (SipAccount, Boolean) -> Unit,
+    onEditClick: (SipAccount) -> Unit,
+    onDeleteClick: (String) -> Unit
+) {
+    val state = status?.state ?: RegistrationState.UNREGISTERED
+    val statusColor = when (sipDotTone(status?.state)) {
+        SipDotTone.REGISTERED -> Color(0xFF34A853)
+        SipDotTone.REGISTERING -> Color(0xFFFBBC04)
+        SipDotTone.ERROR -> MaterialTheme.colorScheme.error
+        SipDotTone.UNREGISTERED -> MaterialTheme.colorScheme.outline
+    }
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(statusColor)
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = acc.effectiveLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        sipTailnetBadge(acc.useEmbeddedTailscale, TailscaleMonitor.isTailscaleAddress(acc.domain))?.let { badge ->
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.tertiaryContainer
+                            ) {
+                                Text(
+                                    text = badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        sipEncryptionBadge(acc.mediaEncryption)?.let { badge ->
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = "${acc.username}@${acc.domain}:${acc.port} (${acc.transport.label})",
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Switch(
+                    checked = acc.enabled,
+                    onCheckedChange = { onToggle(acc, it) }
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val detailText = buildString {
+                    append(stringResource(state.labelRes))
+                    if (!status?.detail.isNullOrBlank()) {
+                        append(" • ")
+                        append(status!!.detail)
+                    }
+                }
+                Text(
+                    text = detailText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = statusColor,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                IconButton(
+                    onClick = { onEditClick(acc) },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = stringResource(R.string.edit),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(
+                    onClick = { onDeleteClick(acc.id) },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Delete,
+                        contentDescription = stringResource(R.string.delete),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}

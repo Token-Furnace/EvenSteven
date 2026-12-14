@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_empty_title">Vēl nav instalētu funkciju</string>
+    <string name="shell_empty_message">EvenSteven ir gatavs. Funkcijas parādīsies šeit pēc instalēšanas.</string>
+    <string name="theme_title">Tēma</string>
+    <string name="theme_system">Sistēmas</string>
+    <string name="theme_light">Gaiša</string>
+    <string name="theme_dark">Tumša</string>
+    <string name="theme_oled">OLED Melna</string>
+</resources>
