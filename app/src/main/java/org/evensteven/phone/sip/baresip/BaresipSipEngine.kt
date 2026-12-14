@@ -29,7 +29,7 @@ import org.evensteven.phone.sip.VoipEngineListener
  * - mandatory encryption additionally requires TLS signalling and a non-NONE
  *   media encryption;
  * - an audio route that is not available is not applied;
- * - unencrypted media on a mandatory-encryption call terminates the call.
+ * - a call ends if the reported media encryption differs from its required mode.
  */
 class BaresipSipEngine(
     private val port: BaresipNativePort,
@@ -38,14 +38,19 @@ class BaresipSipEngine(
 
     private data class AccountEntry(val account: SipAccount)
 
-    private data class CallEntry(
+    private class CallEntry(
         val key: String,
         val accountId: String,
-        val incoming: Boolean,
+        incoming: Boolean,
         // Account settings can change while media is still flowing.
-        val mandatoryEncryption: Boolean,
+        val requiredEncryption: SipMediaEncryption?,
         var held: Boolean = false,
-    )
+    ) {
+        var awaitingAnswer = incoming
+    }
+
+    private val SipAccount.requiredEncryption: SipMediaEncryption?
+        get() = mediaEncryption.takeIf { mediaEncryptionMandatory }
 
     private val accounts = LinkedHashMap<String, AccountEntry>()
     private val calls = LinkedHashMap<String, CallEntry>()
@@ -66,8 +71,7 @@ class BaresipSipEngine(
 
         accounts.keys.toList().forEach { id ->
             if (id !in desired) {
-                port.removeAccount(id)
-                accounts.remove(id)
+                removeAccount(id)
                 listener.onRegistrationChanged(
                     AccountStatus(id, RegistrationState.UNREGISTERED, "removed"),
                 )
@@ -88,8 +92,7 @@ class BaresipSipEngine(
             val rejection = validateAccount(account)
             if (rejection != null) {
                 if (existing != null) {
-                    port.removeAccount(id)
-                    accounts.remove(id)
+                    removeAccount(id)
                 }
                 listener.onRegistrationChanged(
                     AccountStatus(id, RegistrationState.ERROR, rejection),
@@ -174,6 +177,20 @@ class BaresipSipEngine(
         accounts.keys.forEach { port.register(it, true) }
     }
 
+    private fun removeAccount(id: String) {
+        accounts.remove(id)
+        // Revoke all pending answers before native calls can re-enter the listener.
+        // Established calls retain their original media policy.
+        val pending = calls.values.filter { it.accountId == id && it.awaitingAnswer }
+        pending.forEach { it.awaitingAnswer = false }
+        pending.forEach { call ->
+            if (calls[call.key] === call && !hangup(call.key)) {
+                listener.onSipLog("evensteven: pending call hangup failed on account removal")
+            }
+        }
+        reportPortResult(port.removeAccount(id), "removeAccount")
+    }
+
     override fun removeAll() {
         calls.keys.toList().forEach {
             port.hangup(it)
@@ -255,7 +272,9 @@ class BaresipSipEngine(
         }
         return when (val result = port.makeCall(accountId, target, withVideo)) {
             is BaresipNativePort.Result.Ok -> result.value?.also {
-                calls[it] = CallEntry(it, accountId, incoming = false, mandatoryEncryption = account.mediaEncryptionMandatory)
+                calls[it] = CallEntry(
+                    it, accountId, incoming = false, requiredEncryption = account.requiredEncryption,
+                )
             }
             is BaresipNativePort.Result.Unsupported -> {
                 listener.onSipLog("evensteven: call unsupported: ${result.feature}")
@@ -269,13 +288,14 @@ class BaresipSipEngine(
     }
 
     override fun answer(key: String, withVideo: Boolean) {
-        if (!knownCall(key)) return
+        val call = calls[key] ?: return
+        if (!call.awaitingAnswer) return
         if (withVideo && !port.capabilities().video) {
             listener.onSipLog("evensteven: video answer unsupported by this baresip build")
             return
         }
         when (val result = port.answer(key, withVideo)) {
-            is BaresipNativePort.Result.Ok -> Unit
+            is BaresipNativePort.Result.Ok -> call.awaitingAnswer = false
             is BaresipNativePort.Result.Unsupported ->
                 listener.onSipLog("evensteven: answer unsupported: ${result.feature}")
             is BaresipNativePort.Result.Error ->
@@ -420,7 +440,9 @@ class BaresipSipEngine(
                     port.hangup(event.callId)
                     return
                 }
-                calls[event.callId] = CallEntry(event.callId, event.accountId, incoming = true, mandatoryEncryption = account.mediaEncryptionMandatory)
+                calls[event.callId] = CallEntry(
+                    event.callId, event.accountId, incoming = true, requiredEncryption = account.requiredEncryption,
+                )
                 listener.onIncomingCall(
                     event.callId, event.accountId, event.number, event.name, event.hasVideoOffer,
                 )
@@ -433,7 +455,9 @@ class BaresipSipEngine(
                 }
             }
             is BaresipNativePort.Event.CallConnected -> {
-                if (event.callId in calls) {
+                val call = calls[event.callId]
+                if (call != null) {
+                    call.awaitingAnswer = false
                     listener.onCallConnected(event.callId, event.codecName)
                 } else {
                     listener.onSipLog("evensteven: late connect for ended call ${event.callId} suppressed")
@@ -480,7 +504,7 @@ class BaresipSipEngine(
         }
     }
 
-    /** No unencrypted fallback: unencrypted media on a mandatory call ends it. */
+    /** Check every negotiation against the mode required when the call started. */
     private fun handleEncryption(event: BaresipNativePort.Event.Encryption) {
         val entry = calls[event.callId]
         if (entry == null) {
@@ -490,10 +514,13 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: late encryption for ended call ${event.callId} suppressed")
             return
         }
-        if (entry.mandatoryEncryption && event.encryption == SipMediaEncryption.NONE) {
-            listener.onSipLog(
-                "evensteven: call ${event.callId} reported unencrypted media; terminating (no fallback)",
-            )
+        if (entry.requiredEncryption != null && event.encryption != entry.requiredEncryption) {
+            val reason = if (event.encryption == SipMediaEncryption.NONE) {
+                "unencrypted media rejected"
+            } else {
+                "unexpected media encryption"
+            }
+            listener.onSipLog("evensteven: call ${event.callId} $reason; terminating (no fallback)")
             // Remove BEFORE the port hangup: the native side may re-enter
             // synchronously with CallEnded, which must then be recognised as
             // the duplicate it is (exactly one onCallEnded overall). The
@@ -502,7 +529,7 @@ class BaresipSipEngine(
             val removed = calls.remove(event.callId)
             port.hangup(event.callId)
             if (removed != null) {
-                listener.onCallEnded(event.callId, "unencrypted media rejected")
+                listener.onCallEnded(event.callId, reason)
             }
             return
         }
