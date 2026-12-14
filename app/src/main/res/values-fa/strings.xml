@@ -313,4 +313,11 @@
     <string name="call_stats_discarded">بسته‌های حذف‌شده</string>
     <string name="call_stats_jitter">نوسان تأخیر</string>
     <string name="call_stats_traffic">%1$s kbps • بسته‌ها %2$s • اتلاف %3$s</string>
+    <string name="history_outgoing">تماس خروجی</string>
+    <string name="history_missed">تماس از دست رفته</string>
+    <string name="history_declined">رد شده</string>
+    <string name="history_blocked">مسدود شده</string>
+    <string name="history_elsewhere">پاسخ در دستگاه دیگر</string>
+    <string name="history_voicemail">پست صوتی</string>
+    <string name="history_unknown">نامشخص</string>
 </resources>

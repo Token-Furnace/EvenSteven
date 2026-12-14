@@ -313,4 +313,11 @@
     <string name="call_stats_discarded">الحزم المستبعدة</string>
     <string name="call_stats_jitter">تفاوت التأخير</string>
     <string name="call_stats_traffic">%1$s kbps • الحزم %2$s • الفقد %3$s</string>
+    <string name="history_outgoing">مكالمة صادرة</string>
+    <string name="history_missed">مكالمة فائتة</string>
+    <string name="history_declined">مرفوضة</string>
+    <string name="history_blocked">محظورة</string>
+    <string name="history_elsewhere">تم الرد على جهاز آخر</string>
+    <string name="history_voicemail">البريد الصوتي</string>
+    <string name="history_unknown">غير معروفة</string>
 </resources>

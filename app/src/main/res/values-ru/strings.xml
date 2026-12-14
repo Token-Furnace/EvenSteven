@@ -326,4 +326,11 @@
     <string name="call_stats_discarded">Отброшенные пакеты</string>
     <string name="call_stats_jitter">Джиттер</string>
     <string name="call_stats_traffic">%1$s kbps • Пакеты %2$s • Потери %3$s</string>
+    <string name="history_outgoing">Исходящий вызов</string>
+    <string name="history_missed">Пропущенный вызов</string>
+    <string name="history_declined">Отклонён</string>
+    <string name="history_blocked">Заблокирован</string>
+    <string name="history_elsewhere">Ответ на другом устройстве</string>
+    <string name="history_voicemail">Голосовая почта</string>
+    <string name="history_unknown">Неизвестно</string>
 </resources>

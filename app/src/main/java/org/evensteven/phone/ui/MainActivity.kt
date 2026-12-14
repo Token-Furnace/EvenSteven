@@ -49,9 +49,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.CallMade
-import androidx.compose.material.icons.automirrored.rounded.CallMissed
-import androidx.compose.material.icons.automirrored.rounded.CallReceived
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Call
@@ -1480,16 +1477,6 @@ private fun RecentRowItem(
     onAddFavorite: (UnifiedCallRecord) -> Unit
 ) {
     val view = LocalView.current
-    val dirIcon = when (rec.direction) {
-        CallDirection.OUTGOING -> Icons.AutoMirrored.Rounded.CallMade
-        CallDirection.INCOMING -> Icons.AutoMirrored.Rounded.CallReceived
-        CallDirection.MISSED -> Icons.AutoMirrored.Rounded.CallMissed
-    }
-    val dirColor = when (rec.direction) {
-        CallDirection.MISSED -> MaterialTheme.colorScheme.error
-        CallDirection.INCOMING -> MaterialTheme.colorScheme.primary
-        CallDirection.OUTGOING -> Color(0xFF34A853)
-    }
     val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec) {
         val timeStr = dateFormat.format(Date(rec.timestampMs))
         val dur = if (rec.durationSec > 0) " • ${rec.durationSec}s" else ""
@@ -1566,12 +1553,7 @@ private fun RecentRowItem(
             )
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    dirIcon,
-                    contentDescription = null,
-                    tint = dirColor,
-                    modifier = Modifier.size(14.dp)
-                )
+                CallHistoryIndicator(rec.direction, Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
                 Icon(
                     imageVector = if (rec.transportType == CallTransportType.CELLULAR) {

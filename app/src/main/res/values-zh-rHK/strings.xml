@@ -313,4 +313,11 @@
     <string name="call_stats_discarded">已捨棄的封包</string>
     <string name="call_stats_jitter">抖動</string>
     <string name="call_stats_traffic">%1$s kbps • 封包 %2$s • 封包遺失率 %3$s</string>
+    <string name="history_outgoing">撥出電話</string>
+    <string name="history_missed">未接來電</string>
+    <string name="history_declined">已拒接</string>
+    <string name="history_blocked">已封鎖</string>
+    <string name="history_elsewhere">已在其他裝置接聽</string>
+    <string name="history_voicemail">留言信箱</string>
+    <string name="history_unknown">未知</string>
 </resources>
