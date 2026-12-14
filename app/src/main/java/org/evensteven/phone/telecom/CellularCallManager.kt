@@ -162,22 +162,8 @@ class CellularCallManager(
     }
 
     fun onCallRemoved(service: InCallService, call: Call) {
-        if (!binding.owns(service)) return
-        // Strictly ignore removal callbacks for calls we filtered out (e.g. self-managed SIP)
-        if (!calls.contains(call)) return
-        callbacks.remove(call)?.let { runCatching { call.unregisterCallback(it) } }
-        calls.remove(call)
-        callIds.remove(call)
-
-        if (calls.isEmpty()) {
-            isMuted = false
-            CustomRingbackManager.stop()
-            glyphManager.stop()
-            cancelCellularNotification()
-        }
-
-        refreshState()
-        onCallLogDirty()
+        if (!binding.owns(service) || call !in calls) return
+        refreshState(removed = call)
     }
 
     @Suppress("DEPRECATION")
@@ -195,13 +181,16 @@ class CellularCallManager(
         refreshState()
     }
 
-    private fun clearServiceState() {
+    private fun resetAudioState() {
         isMuted = false
         currentAudioRoute = AudioRoute.EARPIECE
         availableAudioRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+    }
+
+    private fun clearServiceState() {
+        resetAudioState()
         if (callbacks.isEmpty() && calls.isEmpty()) return
 
-        // Disconnected calls may already have left the visible list.
         val registered = callbacks.toMap()
         callbacks.clear()
         registered.forEach { (call, callback) ->
@@ -294,9 +283,15 @@ class CellularCallManager(
 
     // ---------------------------------------------------------------- Internal State
 
-    private fun refreshState() {
-        // Remove dead disconnected calls cleanly
-        calls.removeAll { it.stateCompat() == Call.STATE_DISCONNECTED }
+    private fun refreshState(removed: Call? = null) {
+        // Telecom may report DISCONNECTED before onCallRemoved or skip that state.
+        val retired = calls.filter { it === removed || it.stateCompat() == Call.STATE_DISCONNECTED }
+        for (call in retired) {
+            calls.remove(call)
+            callIds.remove(call)
+            callbacks.remove(call)?.let { runCatching { call.unregisterCallback(it) } }
+        }
+        if (retired.isNotEmpty() && calls.isEmpty()) resetAudioState()
 
         val topLevel = topLevelCalls()
         val primary = selectPrimaryCall(topLevel)
@@ -314,6 +309,7 @@ class CellularCallManager(
         } else {
             cancelCellularNotification()
         }
+        if (retired.isNotEmpty()) onCallLogDirty()
     }
 
     private fun syncRingbackAndGlyph(primary: Call?) {
