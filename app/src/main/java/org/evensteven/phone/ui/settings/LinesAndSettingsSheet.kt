@@ -3,6 +3,7 @@ package org.evensteven.phone.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -131,6 +132,9 @@ import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.UnifiedPushProtocol
 import org.evensteven.phone.push.WebPushCrypto
 import org.evensteven.phone.service.SipForegroundService
+
+private const val PRIVACY_POLICY_URL =
+    "https://github.com/WikiSteve/EvenSteven/blob/190ed20f3bb426dde7394e1e401e542270ff1e31/PRIVACY.md"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1137,16 +1141,20 @@ fun LinesAndSettingsSheet(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            Text(
-                                text = "100% Telemetry Free • Zero GMS • Open-Source Stack",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
 
                 Spacer(Modifier.height(8.dp))
+                TextButton(onClick = {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, R.string.privacy_unavailable, Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Text(stringResource(R.string.privacy_policy))
+                }
                 TextButton(onClick = { showSipLogs = !showSipLogs }) {
                     Text(if (showSipLogs) "SIP Log ▲" else "SIP Log ▼")
                 }

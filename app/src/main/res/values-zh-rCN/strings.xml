@@ -173,18 +173,18 @@
     <string name="notif_hangup">挂断</string>
 
     <string name="faq_title">常见问题与隐私</string>
-    <string name="faq_q1">EvenSteven 是否收集遥测或依赖 GMS？</string>
-    <string name="faq_a1">不会。EvenSteven 100% 无遥测、无分析追踪器，也无需 Google Mobile Services（GMS）。</string>
+    <string name="faq_q1">哪些服务处理我的通话？</string>
+    <string name="faq_a1">Android 和你的运营商处理移动通话。网络通话使用你的 SIP 服务提供商，并可能联系其他网络服务。信令和媒体有独立的加密设置。某些设置允许未加密的通话。</string>
     <string name="faq_q2">严格路由如何防止误选线路？</string>
     <string name="faq_a2">Fail-closed 的 CallRouter 绝不会在后台静默从 SIP 回落到 SIM 或切换其他 SIM 卡。</string>
     <string name="faq_q3">SIP 密码如何保存？</string>
-    <string name="faq_a3">凭据通过 AndroidKeyStore（AES-256-GCM）在本地加密存储，永不离开设备。</string>
+    <string name="faq_a3">EvenSteven 使用 Android Keystore 加密你设备上保存的 SIP 账户。你的 SIP 服务提供商对你的账户进行身份验证。删除账户不会删除你的消息或通话记录。</string>
     <string name="faq_q4">SIM 与 SIP 如何共存？</string>
     <string name="faq_a4">EvenSteven 通过系统 InCallService 处理 GSM/VoLTE/CDMA 通话，同时独立运行 Self-Managed ConnectionService + Linphone 处理 SIP。</string>
     <string name="faq_q5">自定义回铃音、Nothing Glyph 和 OLED 纯黑如何工作？</string>
     <string name="faq_a5">自定义回铃音在拨号时播放本地音频；Nothing Glyph 无需外部 SDK 即可在 Nothing Phone 上触发灯效与振感；OLED 纯黑采用真 #000000 背景并保留 Material You 强调色。</string>
     <string name="faq_q6">EvenSteven 使用了哪些开源组件与技术栈？</string>
-    <string name="faq_a6">基于 Kotlin、Jetpack Compose（Material 3 / Material You）、AndroidX、已完全剔除 Firebase/GMS 的 Linphone SDK（liblinphone, GPLv3）、Android Telecom（InCallService + Self-Managed ConnectionService）与 AndroidKeyStore AES-256-GCM。融合开源 Fossify Phone 与 LibreDial 理念 — 100% 无遥测（Telemetry Free）。</string>
+    <string name="faq_a6">EvenSteven 使用 Kotlin、Jetpack Compose、Android Telecom 和 Linphone 进行网络通话。其设计借鉴了 Fossify Phone 和 LibreDial。</string>
     <string name="recents_selected_count">已选择：%1$d</string>
     <string name="select_all">全选</string>
     <string name="contact_action_sms">短信</string>
@@ -313,4 +313,6 @@
     <string name="call_stats_discarded">已丢弃的数据包</string>
     <string name="call_stats_jitter">抖动</string>
     <string name="call_stats_traffic">%1$s kbps • 数据包 %2$s • 丢包率 %3$s</string>
+    <string name="privacy_policy">隐私政策</string>
+    <string name="privacy_unavailable">没有浏览器可以打开隐私政策。</string>
 </resources>

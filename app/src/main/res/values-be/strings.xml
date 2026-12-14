@@ -173,18 +173,18 @@
     <string name="notif_hangup">Завяршыць</string>
 
     <string name="faq_title">FAQ і прыватнасць</string>
-    <string name="faq_q1">Ці збірае EvenSteven тэлеметрыю і ці патрэбен GMS?</string>
-    <string name="faq_a1">Не. У EvenSteven на 100% адсутнічае тэлеметрыя, аналітыка і Google Mobile Services (GMS). Сотавыя званкі ідуць праз Android Telecom, а SIP-трафік — напрамую на ваш сервер.</string>
+    <string name="faq_q1">Якія сэрвісы апрацоўваюць мае званкі?</string>
+    <string name="faq_a1">Android і ваш аператар апрацоўваюць мабільныя званкі. Інтэрнэт-званкі выкарыстоўваюць вашага пастаўшчыка SIP і могуць звяртацца да іншых сеткавых сэрвісаў. Для сігналізацыі і медыяпатоў дзейнічаюць розныя налады шыфравання. Некаторыя налады дазваляюць незашыфраваныя званкі.</string>
     <string name="faq_q2">Як строгая маршрутызацыя абараняе ад званка не з той лініі?</string>
     <string name="faq_a2">EvenSteven выкарыстоўвае fail-closed маршрутызатар CallRouter: ён ніколі не робіць маўклівага пераключэння з SIP на SIM ці паміж SIM-картамі.</string>
     <string name="faq_q3">Як захоўваюцца паролі SIP?</string>
-    <string name="faq_a3">Уліковыя даныя SIP шыфруюцца лакальна праз AndroidKeyStore (AES-256-GCM) і ніколі не пакідаюць прыладу.</string>
+    <string name="faq_a3">EvenSteven шыфруе захаваныя SIP-акаунты на вашай прыладзе з дапамогай Android Keystore. Ваш пастаўшчык SIP аўтэнтыфікуе ваш акаунт. Выдаленне акаунта не выдаляе вашы паведамленні і гісторыю званкоў.</string>
     <string name="faq_q4">Як працуюць разам SIM і SIP?</string>
     <string name="faq_a4">EvenSteven працуе як сістэмны тэлефон (InCallService) для GSM/VoLTE/VoWiFi/CDMA і паралельна запускае ізаляваны Self-Managed ConnectionService + Linphone для SIP.</string>
     <string name="faq_q5">Як працуюць свае гудкі, Nothing Glyph і OLED Чорная тэма?</string>
     <string name="faq_a5">Свае гудкі прайграваюць выбраны лакальны аўдыяфайл падчас дазвону. Nothing Glyph запускае фірмовыя патарны на Nothing Phone без старонніх SDK. OLED Pitch Black выкарыстоўвае сапраўдны #000000 з акцэнтамі Material You.</string>
     <string name="faq_q6">Якія тэхналогіі і адкрытыя кампаненты выкарыстоўваюцца ў EvenSteven?</string>
-    <string name="faq_a6">Kotlin, Jetpack Compose (Material 3 / Material You), AndroidX, Linphone SDK (liblinphone, GPLv3) для SIP/RTP без Firebase/GMS, Android Telecom (InCallService + Self-Managed ConnectionService) і AndroidKeyStore AES-256-GCM. Аб’ядноўвае ідэі open-source Fossify Phone і LibreDial — 100% Telemetry Free.</string>
+    <string name="faq_a6">EvenSteven выкарыстоўвае Kotlin, Jetpack Compose, Android Telecom і Linphone для інтэрнэт-званкаў. Яго дызайн абапіраецца на Fossify Phone і LibreDial.</string>
     <string name="recents_selected_count">Выбрана: %1$d</string>
     <string name="select_all">Выбраць усе</string>
     <string name="contact_action_sms">SMS</string>
@@ -313,4 +313,6 @@
     <string name="call_stats_discarded">Адкінутыя пакеты</string>
     <string name="call_stats_jitter">Ваганні затрымкі</string>
     <string name="call_stats_traffic">%1$s kbps • Пакеты %2$s • Страты %3$s</string>
+    <string name="privacy_policy">Палітыка прыватнасці</string>
+    <string name="privacy_unavailable">Ні адзін браўзер не змог адкрыць палітыку прыватнасці.</string>
 </resources>

@@ -173,18 +173,18 @@
     <string name="notif_hangup">נתק</string>
 
     <string name="faq_title">שאלות נפוצות ופרטיות</string>
-    <string name="faq_q1">האם EvenSteven אוסף טלמטריה או דורש GMS?</string>
-    <string name="faq_a1">לא. האפליקציה נקייה ב-100% מטלמטריה, אנליטיקה ו-Google Mobile Services (GMS).</string>
+    <string name="faq_q1">אילו שירותים מטפלים בשיחות שלי?</string>
+    <string name="faq_a1">Android והספק הסלולרי שלך מטפלים בשיחות נייד. שיחות אינטרנט משתמשות בספק ה-SIP שלך ועלולות ליצור קשר עם שירותי רשת אחרים. לאיתות ולמדיה יש הגדרות הצפנה נפרדות. הגדרות מסוימות מאפשרות שיחות לא מוצפנות.</string>
     <string name="faq_q2">כיצד ניתוב קפדני מונע שיחה מהקו השגוי?</string>
     <string name="faq_a2">נתב ה-CallRouter עובד במצב Fail-Closed ולעולם אינו עובר בשקט מ-SIP ל-SIM או בין כרטיסי SIM.</string>
     <string name="faq_q3">כיצד נשמרות סיסמאות ה-SIP?</string>
-    <string name="faq_a3">הפרטים מוצפנים מקומית באמצעות AndroidKeyStore (AES-256-GCM) ולעולם אינם עוזבים את המכשיר.</string>
+    <string name="faq_a3">EvenSteven מצפין חשבונות SIP שמורים במכשיר שלך באמצעות Android Keystore. ספק ה-SIP שלך מאמת את החשבון שלך. הסרת החשבון אינה מוחקת את ההודעות או היסטוריית השיחות שלך.</string>
     <string name="faq_q4">כיצד SIM ו-SIP עובדים יחד?</string>
     <string name="faq_a4">EvenSteven פועל כחייגן מערכת (InCallService) עבור GSM/VoLTE/CDMA ובמקביל מפעיל ConnectionService מבודד + Linphone עבור SIP.</string>
     <string name="faq_q5">כיצד עובדים צליל החיוג המותאם, Nothing Glyph ו-OLED שחור?</string>
     <string name="faq_a5">צליל החיוג מנגן קובץ שמע מקומי בזמן החיוג. Nothing Glyph פועל במכשירי Nothing Phone ללא SDK חיצוני. OLED שחור משתמש ב-#000000 אמיתי עם צבעי Material You.</string>
     <string name="faq_q6">באילו רכיבי קוד פתוח וטכנולוגיות משתמש EvenSteven?</string>
-    <string name="faq_a6">נבנה עם Kotlin, Jetpack Compose (Material 3 / Material You), AndroidX, Linphone SDK (liblinphone, GPLv3) ללא Firebase/GMS, Android Telecom (InCallService + Self-Managed ConnectionService) ו-AndroidKeyStore AES-256-GCM. משלב רעיונות מ-Fossify Phone ו-LibreDial — 100% Telemetry Free.</string>
+    <string name="faq_a6">EvenSteven משתמש ב־Kotlin, Jetpack Compose, Android Telecom ו־Linphone לשיחות אינטרנט. העיצוב שלו מבוסס על Fossify Phone ו־LibreDial.</string>
     <string name="recents_selected_count">נבחרו: %1$d</string>
     <string name="select_all">בחר הכל</string>
     <string name="contact_action_sms">הודעה</string>
@@ -313,4 +313,6 @@
     <string name="call_stats_discarded">מנות שנזרקו</string>
     <string name="call_stats_jitter">שונות בהשהיה</string>
     <string name="call_stats_traffic">%1$s kbps • מנות %2$s • אובדן %3$s</string>
+    <string name="privacy_policy">מדיניות הפרטיות</string>
+    <string name="privacy_unavailable">אף דפדפן לא הצליח לפתוח את מדיניות הפרטיות.</string>
 </resources>

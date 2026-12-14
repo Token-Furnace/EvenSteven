@@ -173,18 +173,18 @@
     <string name="notif_hangup">挂断</string>
 
     <string name="faq_title">常见问题与隐私</string>
-    <string name="faq_q1">EvenSteven 会收集遥测或需要 GMS 吗？</string>
-    <string name="faq_a1">不会。EvenSteven 100% 无遥测、无分析追踪器，也无需 Google Mobile Services（GMS）。</string>
+    <string name="faq_q1">哪些服务处理我的通话？</string>
+    <string name="faq_a1">Android 和你的运营商处理移动通话。网络通话使用你的 SIP 服务提供商，并可能联系其他网络服务。信令和媒体有独立的加密设置。某些设置允许未加密的通话。</string>
     <string name="faq_q2">严格路由如何避免拨错线路？</string>
     <string name="faq_a2">Fail-closed 设计的 CallRouter 绝不会静默从 SIP 切换至 SIM 或改用其他 SIM 卡。</string>
     <string name="faq_q3">SIP 密码如何保存？</string>
-    <string name="faq_a3">凭据使用 AndroidKeyStore（AES-256-GCM）本地加密，永不离开设备。</string>
+    <string name="faq_a3">EvenSteven 使用 Android Keystore 加密你设备上保存的 SIP 账号。你的 SIP 服务提供商会验证你的账号。删除账号不会删除你的信息或通话记录。</string>
     <string name="faq_q4">SIM 与 SIP 如何共存？</string>
     <string name="faq_a4">EvenSteven 通过系统 InCallService 处理 GSM/VoLTE/CDMA，并独立运行 Self-Managed ConnectionService + Linphone 处理 SIP。</string>
     <string name="faq_q5">自定义回铃音、Nothing Glyph 与 OLED 纯黑如何运作？</string>
     <string name="faq_a5">自定义回铃音在拨号时播放本地音频；Nothing Glyph 无需外部 SDK 即可在 Nothing Phone 上触发灯效；OLED 纯黑使用真 #000000 背景并保留 Material You 强调色。</string>
     <string name="faq_q6">EvenSteven 使用了哪些开源组件与技术栈？</string>
-    <string name="faq_a6">采用 Kotlin、Jetpack Compose（Material 3 / Material You）、AndroidX、已剔除 Firebase/GMS 的 Linphone SDK（liblinphone, GPLv3）、Android Telecom（InCallService + Self-Managed ConnectionService）及 AndroidKeyStore AES-256-GCM。结合开源 Fossify Phone 与 LibreDial 理念 — 100% Telemetry Free。</string>
+    <string name="faq_a6">EvenSteven 使用 Kotlin、Jetpack Compose、Android Telecom 和 Linphone 进行网络通话。其设计借鉴了 Fossify Phone 和 LibreDial。</string>
     <string name="recents_selected_count">已选择：%1$d</string>
     <string name="select_all">全选</string>
     <string name="contact_action_sms">短信</string>
@@ -313,4 +313,6 @@
     <string name="call_stats_discarded">已丢弃的数据包</string>
     <string name="call_stats_jitter">抖动</string>
     <string name="call_stats_traffic">%1$s kbps • 数据包 %2$s • 丢包率 %3$s</string>
+    <string name="privacy_policy">隐私政策</string>
+    <string name="privacy_unavailable">没有浏览器可以打开隐私政策。</string>
 </resources>

@@ -173,18 +173,18 @@
     <string name="notif_hangup">Beigt</string>
 
     <string name="faq_title">BUJ un privātums</string>
-    <string name="faq_q1">Vai EvenSteven vāc telemetriju vai prasa GMS?</string>
-    <string name="faq_a1" formatted="false">Nē. EvenSteven ir 100% bez telemetrijas, analītikas un Google Mobile Services (GMS).</string>
+    <string name="faq_q1">Kādi pakalpojumi apstrādā manus zvanus?</string>
+    <string name="faq_a1">Android un jūsu operators apstrādā mobilos zvanus. Interneta zvani izmanto jūsu SIP pakalpojumu sniedzēju un var sazināties ar citiem tīkla pakalpojumiem. Signalizācijai un multividei ir atsevišķi šifrēšanas iestatījumi. Daži iestatījumi ļauj nešifrētus zvanus.</string>
     <string name="faq_q2">Kā stingrā maršrutēšana novērš nepareizas līnijas zvanus?</string>
     <string name="faq_a2">Fail-closed CallRouter nekad klusībā nepārslēdzas no SIP uz SIM vai starp SIM kartēm.</string>
     <string name="faq_q3">Kā tiek glabātas SIP paroles?</string>
-    <string name="faq_a3">Dati tiek šifrēti lokāli ar AndroidKeyStore (AES-256-GCM) un nekad neatstāj ierīci.</string>
+    <string name="faq_a3">EvenSteven šifrē jūsu ierīcē saglabātos SIP kontus, izmantojot Android Keystore. Jūsu SIP pakalpojumu sniedzējs autentificē jūsu kontu. Konta noņemšana neizdzēš jūsu ziņojumus un zvanu vēsturi.</string>
     <string name="faq_q4">Kā kopā darbojas SIM un SIP?</string>
     <string name="faq_a4">EvenSteven darbojas kā noklusējuma tālrunis (InCallService) GSM/VoLTE/CDMA zvaniem un paralēli darbina izolētu SIP ConnectionService + Linphone.</string>
     <string name="faq_q5">Kā darbojas savs izsaukuma signāls, Nothing Glyph un OLED Melna?</string>
     <string name="faq_a5">Savs signāls atskaņo jūsu lokālo audio failu zvana laikā. Nothing Glyph darbojas Nothing Phone bez ārējiem SDK. OLED Melna izmanto īstu #000000 ar Material You akcentiem.</string>
     <string name="faq_q6">Kādas atvērtā koda tehnoloģijas izmanto EvenSteven?</string>
-    <string name="faq_a6">Kotlin, Jetpack Compose (Material 3 / Material You), AndroidX, Linphone SDK (liblinphone, GPLv3) bez Firebase/GMS, Android Telecom (InCallService + Self-Managed ConnectionService) un AndroidKeyStore AES-256-GCM. Iedvesmots no Fossify Phone un LibreDial — 100% Telemetry Free.</string>
+    <string name="faq_a6">EvenSteven interneta zvaniem izmanto Kotlin, Jetpack Compose, Android Telecom un Linphone. Tā dizains balstās uz Fossify Phone un LibreDial.</string>
     <string name="recents_selected_count">Atlasīts: %1$d</string>
     <string name="select_all">Atlasīt visus</string>
     <string name="contact_action_sms">Ziņa</string>
@@ -313,4 +313,6 @@
     <string name="call_stats_discarded">Atmestās paketes</string>
     <string name="call_stats_jitter">Aiztures svārstības</string>
     <string name="call_stats_traffic">%1$s kbps • Paketes %2$s • Zudumi %3$s</string>
+    <string name="privacy_policy">Privātuma politika</string>
+    <string name="privacy_unavailable">Neviens pārlūks nevarēja atvērt privātuma politiku.</string>
 </resources>
