@@ -1,13 +1,5 @@
-EvenSteven unites cellular SIM cards (GSM / VoLTE / VoWiFi / CDMA) and SIP / VoIP accounts in a single Material You dialer with strict fail-closed call routing and zero telemetry.
+EvenSteven brings your mobile lines and SIP accounts together in one Android dialer. Choose a SIM or an internet calling account when you place a call.
 
-Key Features:
-- Strict Fail-Closed Routing: Never silently falls back between SIM and SIP or across SIM cards. Configurable emergency routing (112/911) with local PBX support.
-- Encrypted SIP Audio & Video: SRTP, DTLS-SRTP, ZRTP (E2E with 4-character SAS verification), SIP over TLS, full-screen remote video + PiP local preview, mid-call re-INVITE video upgrades, and configurable audio codec priorities.
-- SIP MESSAGE (RFC 3428): Built-in Messages tab backed by local SQLite with canonical user@domain threads and delivery statuses.
-- Zero-GMS Push Wake-Up: Supports UnifiedPush distributors (ntfy, Sunup, NextPush, etc.) and direct self-hosted ntfy SSE streams with optional RFC 8599 SIP Contact parameters.
-- Embedded Userspace Tailscale (tsnet): Connect directly to private Tailnet PBXs (100.64.0.0/10, *.ts.net) without using Android's VpnService slot, with full audio/video RTP+RTCP and TLS relay (logtail telemetry stripped).
-- Pixel-Style In-Call UI & Dialpad: 4 dialpad skins, full ABC/123 SIP URI keyboard, unified Recents + multilingual T9 search, Favorites with pinned lines, Contact Cards, true OLED Pitch Black (#000000) theme, and 19 languages including RTL.
+Find a contact, dial a number, or return a call from your recent calls. If you use a SIP account for work and a mobile line for personal calls, you can choose which line to use without switching apps.
 
-Privacy & Security:
-- 100% Telemetry Free, Zero Google Play Services, Zero Firebase.
-- Local credentials encrypted with AndroidKeyStore (AES-256-GCM) and allowBackup disabled.
+Mobile calls require an active mobile service. Internet calls require a compatible SIP account and an internet connection. Your provider may charge for calls or data.

@@ -1,1 +1,1 @@
-Unified SIM + encrypted SIP audio/video & messaging dialer (Zero GMS)
+Make mobile and internet calls from one dialer
