@@ -149,6 +149,24 @@ def validate(root):
     for t in (recipe, ci, bridge):
         pins |= set(re.findall(r"gomobile@v([0-9A-Za-z.\-]+)", t))
     ok("gomobile_pin_consistent", len(pins) == 1, str(sorted(pins)))
+    # gomobile records the module path, so every builder needs the same staging path.
+    bridge_commands = [
+        line.strip() for line in recipe.splitlines()
+        if line.lstrip().startswith("- ") and "build-tailscale-bridge.sh" in line
+    ]
+    ok(
+        "recipe_bridge_staging_reproducible",
+        bridge_commands == ["- bash ../scripts/build-tailscale-bridge.sh --reproducible"],
+        str(bridge_commands),
+    )
+    ok(
+        "bridge_stage_canonical_exclusive",
+        "stage=/tmp/evensteven" in bridge
+        and 'mkdir -m 700 "$stage" || exit 1' in bridge
+        and "trap 'rm -rf -- \"$stage\"' EXIT" in bridge
+        and 'cp -R "$module" "$stage/tailscale-bridge"' in bridge,
+        "stage=/tmp/evensteven + mkdir -m 700 + EXIT trap + cp -R",
+    )
     # CI artifact policy: standard release requires AMR; fdroid-policy step drops it only there
     ok("ci_release_gate_requires_amr", "--require-lib libmsamr.so" in ci)
     ok("ci_fdroid_step_removes_amr", "rm -f app/src/main/jniLibs/*/libmsamr.so" in ci)

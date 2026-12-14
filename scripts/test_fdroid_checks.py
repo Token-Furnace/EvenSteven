@@ -175,6 +175,38 @@ class MutationTests(Case):
         )
         self.fails("gomobile_pin_consistent")
 
+    def test_recipe_loses_reproducible_flag(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "build-tailscale-bridge.sh --reproducible",
+            "build-tailscale-bridge.sh",
+        )
+        self.fails("recipe_bridge_staging_reproducible")
+
+    def test_recipe_doubles_reproducible_flag(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "build-tailscale-bridge.sh --reproducible",
+            "build-tailscale-bridge.sh --reproducible --reproducible",
+        )
+        self.fails("recipe_bridge_staging_reproducible")
+
+    def test_comment_cannot_supply_the_bridge_flag(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "- bash ../scripts/build-tailscale-bridge.sh --reproducible",
+            "- bash ../scripts/build-tailscale-bridge.sh\n      # build-tailscale-bridge.sh --reproducible",
+        )
+        self.fails("recipe_bridge_staging_reproducible")
+
+    def test_bridge_stage_path_drift(self):
+        self.mutate(
+            "scripts/build-tailscale-bridge.sh",
+            "stage=/tmp/evensteven",
+            "stage=/tmp/elsewhere",
+        )
+        self.fails("bridge_stage_canonical_exclusive")
+
     def test_missing_file_fails_closed(self):
         (self.root / "LICENSE").unlink()
         r = validate(self.root)
