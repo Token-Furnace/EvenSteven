@@ -1,5 +1,6 @@
 package org.evensteven.phone.sip.baresip
 
+import java.util.concurrent.atomic.AtomicLong
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
@@ -36,7 +37,12 @@ class BaresipSipEngine(
     private val listener: VoipEngineListener,
 ) : SipEngine {
 
-    private data class AccountEntry(val account: SipAccount)
+    private class AccountEntry(val account: SipAccount, var attemptId: Long? = null)
+
+    private companion object {
+        // A native port can outlive an engine instance. Never reuse its old attempt IDs.
+        val registrationIds = AtomicLong()
+    }
 
     private data class CallEntry(
         val key: String,
@@ -66,8 +72,8 @@ class BaresipSipEngine(
 
         accounts.keys.toList().forEach { id ->
             if (id !in desired) {
-                port.removeAccount(id)
                 accounts.remove(id)
+                port.removeAccount(id)
                 listener.onRegistrationChanged(
                     AccountStatus(id, RegistrationState.UNREGISTERED, "removed"),
                 )
@@ -88,8 +94,8 @@ class BaresipSipEngine(
             val rejection = validateAccount(account)
             if (rejection != null) {
                 if (existing != null) {
-                    port.removeAccount(id)
                     accounts.remove(id)
+                    port.removeAccount(id)
                 }
                 listener.onRegistrationChanged(
                     AccountStatus(id, RegistrationState.ERROR, rejection),
@@ -105,23 +111,16 @@ class BaresipSipEngine(
                     "evensteven: WARNING account $id explicitly configured without encryption",
                 )
             }
+            // Invalidate old callbacks before entering native code, including on update failure.
+            accounts.remove(id)
             val native = account.toNative()
-            when (val result = if (existing == null) port.addAccount(native) else port.updateAccount(native)) {
-                is BaresipNativePort.Result.Ok -> {
-                    accounts[id] = AccountEntry(account)
-                    port.register(id, false)
-                    listener.onRegistrationChanged(
-                        AccountStatus(id, RegistrationState.REGISTERING),
-                    )
-                }
-                is BaresipNativePort.Result.Unsupported ->
-                    listener.onRegistrationChanged(
-                        AccountStatus(id, RegistrationState.ERROR, "unsupported ${result.feature}"),
-                    )
-                is BaresipNativePort.Result.Error ->
-                    listener.onRegistrationChanged(
-                        AccountStatus(id, RegistrationState.ERROR, "${result.code}: ${result.message}"),
-                    )
+            val result = if (existing == null) port.addAccount(native) else port.updateAccount(native)
+            if (result is BaresipNativePort.Result.Ok) {
+                accounts[id] = AccountEntry(account)
+                register(id, refresh = false, announce = true)
+            } else {
+                if (existing != null) port.removeAccount(id)
+                reportRegistrationFailure(id, result)
             }
         }
     }
@@ -160,8 +159,34 @@ class BaresipSipEngine(
         SipMediaEncryption.ZRTP -> caps.zrtp
     }
 
+    private fun register(id: String, refresh: Boolean, announce: Boolean = false) {
+        val entry = accounts[id] ?: return
+        val attempt = registrationIds.incrementAndGet()
+        entry.attemptId = attempt
+        if (announce) {
+            listener.onRegistrationChanged(AccountStatus(id, RegistrationState.REGISTERING))
+            // The listener can synchronously remove the account or start a newer attempt.
+            if (accounts[id]?.attemptId != attempt) return
+        }
+        val result = port.register(id, refresh, attempt)
+        if (accounts[id]?.attemptId != attempt) return
+        if (result !is BaresipNativePort.Result.Ok) {
+            entry.attemptId = null
+            reportRegistrationFailure(id, result)
+        }
+    }
+
+    private fun reportRegistrationFailure(id: String, result: BaresipNativePort.Result) {
+        val detail = when (result) {
+            is BaresipNativePort.Result.Ok -> return
+            is BaresipNativePort.Result.Error -> "registration failed (${result.code})"
+            is BaresipNativePort.Result.Unsupported -> "unsupported ${result.feature}"
+        }
+        listener.onRegistrationChanged(AccountStatus(id, RegistrationState.ERROR, detail))
+    }
+
     override fun refreshRegistrations() {
-        accounts.keys.forEach { port.register(it, false) }
+        accounts.keys.toList().forEach { register(it, refresh = false) }
     }
 
     override fun onAppForeground() = reregisterAll()
@@ -171,7 +196,7 @@ class BaresipSipEngine(
     override fun onPushWake() = reregisterAll()
 
     private fun reregisterAll() {
-        accounts.keys.forEach { port.register(it, true) }
+        accounts.keys.toList().forEach { register(it, refresh = true) }
     }
 
     override fun removeAll() {
@@ -180,8 +205,8 @@ class BaresipSipEngine(
             calls.remove(it)
         }
         accounts.keys.toList().forEach {
-            port.removeAccount(it)
             accounts.remove(it)
+            port.removeAccount(it)
         }
         muted = false
     }
@@ -240,9 +265,9 @@ class BaresipSipEngine(
     // --------------------------------------------------------------- calls
 
     override fun makeCall(accountId: String, target: String, withVideo: Boolean): String? {
-        val account = accounts[accountId]?.account
+        val account = accounts[accountId]?.takeIf { it.attemptId != null }?.account
         if (account == null) {
-            listener.onSipLog("evensteven: makeCall unknown account $accountId")
+            listener.onSipLog("evensteven: makeCall unavailable account $accountId")
             return null
         }
         if (target.isBlank()) {
@@ -409,10 +434,12 @@ class BaresipSipEngine(
     private fun onNativeEvent(event: BaresipNativePort.Event) {
         if (closed) return
         when (event) {
-            is BaresipNativePort.Event.Registration ->
+            is BaresipNativePort.Event.Registration -> {
+                if (accounts[event.accountId]?.attemptId != event.attemptId) return
                 listener.onRegistrationChanged(
                     AccountStatus(event.accountId, event.state, event.detail),
                 )
+            }
             is BaresipNativePort.Event.IncomingCall -> {
                 if (event.callId in calls) return
                 val account = accounts[event.accountId]?.account
