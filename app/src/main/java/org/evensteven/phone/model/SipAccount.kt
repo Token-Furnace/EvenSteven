@@ -67,7 +67,7 @@ enum class ProviderPreset(
         nameRes = null,
         brandName = "VoIP.ms",
         regionTag = "US/CA",
-        defaultDomain = "atlanta.voip.ms",
+        defaultDomain = "atlanta1.voip.ms",
         defaultPort = 5061,
         defaultTransport = SipTransport.TLS
     ),
