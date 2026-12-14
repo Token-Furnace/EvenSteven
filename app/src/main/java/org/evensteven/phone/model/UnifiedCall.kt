@@ -72,7 +72,8 @@ data class SecondaryCallInfo(
     val remoteName: String,
     val remoteNumber: String,
     val phase: CallPhase,
-    val lineLabel: String
+    val lineLabel: String,
+    val lineId: CallLineId? = null
 )
 
 @Immutable

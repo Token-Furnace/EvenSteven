@@ -15,7 +15,9 @@ import org.evensteven.phone.R
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.service.UnifiedCallComposer
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -78,6 +80,30 @@ class IncomingCallRouteTest {
         }
     }
 
+    @Test
+    fun twoIncomingCallsWithTheSameLabelKeepDistinctRoutes() {
+        val mobile = incoming(CallTransportType.CELLULAR, CallLineId.Sim("telecom", "id"), "Office")
+        val sip = incoming(CallTransportType.SIP, CallLineId.Sip("account"), "Office").copy(callId = "second")
+        val state = UnifiedCallComposer.compose(mobile, null, sip)
+        show(requireNotNull(state.primaryCall), secondary = state.secondaryCall) { activity ->
+            compose.onNode(hasText("Mobile call (SIM)") and hasText("Office")).assertIsDisplayed()
+            val phase = activity.getString(CallPhase.INCOMING.labelRes)
+            compose.onNode(hasText("Internet call (SIP) • $phase • Office")).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun missingSecondaryAccountNeverBorrowsThePrimaryLabel() {
+        val sip = incoming(CallTransportType.SIP, CallLineId.Sip("account"), "Office")
+        val mobile = incoming(CallTransportType.CELLULAR, null, "Unknown slot").copy(phase = CallPhase.ON_HOLD)
+        val state = UnifiedCallComposer.compose(mobile, null, sip)
+        show(requireNotNull(state.primaryCall), secondary = state.secondaryCall) { activity ->
+            val phase = activity.getString(CallPhase.ON_HOLD.labelRes)
+            compose.onNode(hasText("Mobile call (SIM) • $phase")).assertIsDisplayed()
+            compose.onAllNodes(hasText("Unknown slot", substring = true)).assertCountEquals(0)
+        }
+    }
+
     private fun assertRoute(transport: String, label: String): Int {
         val route = compose.onNode(hasText(transport) and hasText(label))
             .assertIsDisplayed().fetchSemanticsNode().id
@@ -102,7 +128,7 @@ class IncomingCallRouteTest {
         phase = CallPhase.INCOMING,
     )
 
-    private fun show(call: UnifiedCallInfo, fontScale: Float = 1f, verify: (ComponentActivity) -> Unit) {
+    private fun show(call: UnifiedCallInfo, fontScale: Float = 1f, secondary: SecondaryCallInfo? = null, verify: (ComponentActivity) -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
             val activity = controller.get()
@@ -110,7 +136,7 @@ class IncomingCallRouteTest {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                     PixelInCallScreen(
                         call = call,
-                        secondary = null,
+                        secondary = secondary,
                         isOled = false,
                         showKeypad = false,
                         onToggleKeypad = {},

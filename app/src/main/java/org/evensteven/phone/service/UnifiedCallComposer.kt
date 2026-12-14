@@ -39,7 +39,8 @@ object UnifiedCallComposer {
         remoteName = sip.remoteName,
         remoteNumber = sip.remoteNumber,
         phase = sip.phase,
-        lineLabel = sip.lineLabel
+        lineLabel = sip.lineLabel,
+        lineId = sip.lineId
     )
 
     fun cellularAsSecondary(cell: UnifiedCallInfo): SecondaryCallInfo = SecondaryCallInfo(
@@ -48,7 +49,8 @@ object UnifiedCallComposer {
         remoteName = cell.remoteName,
         remoteNumber = cell.remoteNumber,
         phase = cell.phase,
-        lineLabel = cell.lineLabel
+        lineLabel = cell.lineLabel,
+        lineId = cell.lineId
     )
 
     fun buildAvailableLines(

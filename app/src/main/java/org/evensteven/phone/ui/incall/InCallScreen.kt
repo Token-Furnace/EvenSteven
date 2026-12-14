@@ -110,19 +110,33 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 
 @Composable
-private fun IncomingCallRoute(call: UnifiedCallInfo) {
-    val cellular = call.transportType == CallTransportType.CELLULAR
-    val transportBadge = stringResource(if (cellular) R.string.sim_badge else R.string.sip_badge)
-    val title = stringResource(if (cellular) R.string.incoming_route_sim else R.string.incoming_route_sip)
-    val hasReceivingLine = when (val line = call.lineId) {
+private fun routeTitle(type: CallTransportType): String = stringResource(
+    when (type) {
+        CallTransportType.CELLULAR -> R.string.incoming_route_sim
+        CallTransportType.SIP -> R.string.incoming_route_sip
+    }
+)
+
+@Composable
+private fun receivingLabel(type: CallTransportType, line: CallLineId?, name: String): String? {
+    val cellular = type == CallTransportType.CELLULAR
+    val bound = when (line) {
         is CallLineId.Sim -> cellular && line.componentClassName.isNotBlank() && line.handleId.isNotBlank()
         is CallLineId.Sip -> !cellular && line.accountId.isNotBlank()
         null -> false
     }
-    val label = call.lineLabel.trim()
-    val showLabel = hasReceivingLine && label.isNotEmpty() &&
-        !label.equals(transportBadge, ignoreCase = true) &&
-        !label.equals(if (cellular) "SIM" else "SIP", ignoreCase = true)
+    val badge = stringResource(if (cellular) R.string.sim_badge else R.string.sip_badge)
+    return name.trim().takeIf {
+        bound && it.isNotEmpty() && !it.equals(badge, ignoreCase = true) &&
+            !it.equals(if (cellular) "SIM" else "SIP", ignoreCase = true)
+    }
+}
+
+@Composable
+private fun IncomingCallRoute(call: UnifiedCallInfo) {
+    val cellular = call.transportType == CallTransportType.CELLULAR
+    val title = routeTitle(call.transportType)
+    val label = receivingLabel(call.transportType, call.lineId, call.lineLabel)
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -142,7 +156,7 @@ private fun IncomingCallRoute(call: UnifiedCallInfo) {
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
-            if (showLabel) {
+            if (label != null) {
                 Text(
                     label,
                     style = MaterialTheme.typography.bodyLarge,
@@ -508,8 +522,10 @@ internal fun PixelInCallScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val route = routeTitle(secondaryInfo.transportType)
+                            val label = receivingLabel(secondaryInfo.transportType, secondaryInfo.lineId, secondaryInfo.lineLabel)
                             Text(
-                                text = "${stringResource(secondaryInfo.phase.labelRes)} • ${secondaryInfo.lineLabel}",
+                                text = listOfNotNull(route, stringResource(secondaryInfo.phase.labelRes), label).joinToString(" • "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

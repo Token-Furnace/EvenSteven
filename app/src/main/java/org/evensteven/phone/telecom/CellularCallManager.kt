@@ -436,7 +436,8 @@ class CellularCallManager(
             remoteName = name,
             remoteNumber = number,
             phase = mapPhase(call.stateCompat()),
-            lineLabel = simRepository.resolveLabelForHandle(call.details.accountHandle)
+            lineLabel = simRepository.resolveLabelForHandle(call.details.accountHandle),
+            lineId = call.details.accountHandle?.let { CallLineId.Sim(it.componentName.className, it.id) }
         )
     }
 
