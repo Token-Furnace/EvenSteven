@@ -28,7 +28,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Test native alignment checks
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Test release and native alignment checks
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
       - name: Check release tag against the Android version
@@ -43,12 +49,6 @@ jobs:
           source "$RUNNER_TEMP/fdroid/bin/activate"
           python -m pip install fdroidserver==2.4.6
           bash scripts/lint-fdroid.sh
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -100,6 +100,8 @@ jobs:
             --manifest shell/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml \
             --apk shell/build/outputs/apk/release/shell-release-unsigned.apk \
             --aab shell/build/outputs/bundle/release/shell-release.aab
+      - name: Check merged Play release permissions
+        run: python3 scripts/check_play_manifest.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
 
       - name: Check the base native dependency inventory
         run: |
