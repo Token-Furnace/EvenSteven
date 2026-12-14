@@ -790,35 +790,36 @@ class UnifiedCallCoordinator(
         }
         val canVideo = withVideo &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        val key = eng.makeCall(account.id, number, withVideo = canVideo)
+        val key = eng.makeCall(account.id, number, withVideo = canVideo) { id ->
+            if (conn != null) {
+                conn.sipCallId = id
+                sipConnections[id] = conn
+            }
+
+            _sipActiveCall.value = UnifiedCallInfo(
+                callId = id,
+                transportType = CallTransportType.SIP,
+                lineId = CallLineId.Sip(account.id),
+                lineLabel = account.effectiveLabel,
+                remoteNumber = number,
+                remoteName = displayName,
+                isIncoming = false,
+                phase = CallPhase.DIALING,
+                audioRoute = eng.currentRoute(id) ?: AudioRoute.EARPIECE,
+                availableRoutes = eng.availableRoutes(),
+                detailBadge = account.transport.label,
+                mediaEncryption = account.mediaEncryption,
+                isVideoCall = canVideo,
+                localVideoEnabled = canVideo,
+                canSwitchCamera = eng.canSwitchCamera()
+            )
+            CustomRingbackManager.startIfEnabled(appContext, settingsRepository)
+            launchInCallActivity()
+        }
         if (key == null) {
             conn?.markDisconnected(DisconnectCause.ERROR)
             return false
         }
-        if (conn != null) {
-            conn.sipCallId = key
-            sipConnections[key] = conn
-        }
-
-        _sipActiveCall.value = UnifiedCallInfo(
-            callId = key,
-            transportType = CallTransportType.SIP,
-            lineId = CallLineId.Sip(account.id),
-            lineLabel = account.effectiveLabel,
-            remoteNumber = number,
-            remoteName = displayName,
-            isIncoming = false,
-            phase = CallPhase.DIALING,
-            audioRoute = eng.currentRoute(key) ?: AudioRoute.EARPIECE,
-            availableRoutes = eng.availableRoutes(),
-            detailBadge = account.transport.label,
-            mediaEncryption = account.mediaEncryption,
-            isVideoCall = canVideo,
-            localVideoEnabled = canVideo,
-            canSwitchCamera = eng.canSwitchCamera()
-        )
-        CustomRingbackManager.startIfEnabled(appContext, settingsRepository)
-        launchInCallActivity()
         return true
     }
 

@@ -239,7 +239,12 @@ class BaresipSipEngine(
 
     // --------------------------------------------------------------- calls
 
-    override fun makeCall(accountId: String, target: String, withVideo: Boolean): String? {
+    override fun makeCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean,
+        onCreated: (String) -> Unit
+    ): String? {
         val account = accounts[accountId]?.account
         if (account == null) {
             listener.onSipLog("evensteven: makeCall unknown account $accountId")
@@ -256,6 +261,7 @@ class BaresipSipEngine(
         return when (val result = port.makeCall(accountId, target, withVideo)) {
             is BaresipNativePort.Result.Ok -> result.value?.also {
                 calls[it] = CallEntry(it, accountId, incoming = false, mandatoryEncryption = account.mediaEncryptionMandatory)
+                onCreated(it)
             }
             is BaresipNativePort.Result.Unsupported -> {
                 listener.onSipLog("evensteven: call unsupported: ${result.feature}")
