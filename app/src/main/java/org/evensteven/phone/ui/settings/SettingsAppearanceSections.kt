@@ -197,6 +197,7 @@ internal fun AppearanceSettingsSection(
     onSetGlyphEnabled: (Boolean) -> Unit,
     onShowFaq: () -> Unit,
     showSipLogs: Boolean,
+    onOpenPrivacyPolicy: () -> Unit,
     onToggleSipLogs: () -> Unit
 ) {
     Spacer(Modifier.height(14.dp))
@@ -363,16 +364,14 @@ internal fun AppearanceSettingsSection(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = "100% Telemetry Free • Zero GMS • Open-Source Stack",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
 
     Spacer(Modifier.height(8.dp))
+    TextButton(onClick = onOpenPrivacyPolicy) {
+        Text(stringResource(R.string.privacy_policy))
+    }
     TextButton(onClick = onToggleSipLogs) {
         Text(if (showSipLogs) "SIP Log ▲" else "SIP Log ▼")
     }

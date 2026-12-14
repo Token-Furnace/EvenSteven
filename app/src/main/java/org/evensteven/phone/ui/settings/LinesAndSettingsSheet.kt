@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.settings
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -66,6 +67,9 @@ import org.evensteven.phone.network.TailscaleStatus
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.WebPushCrypto
 import org.evensteven.phone.service.SipForegroundService
+
+private const val PRIVACY_POLICY_URL =
+    "https://github.com/WikiSteve/EvenSteven/blob/fcd0281646be4ff9e0645ad90044e94051b11d13/PRIVACY.md"
 
 /**
  * Settings sheet entry point (signature preserved for callers).
@@ -386,6 +390,13 @@ fun LinesAndSettingsSheet(
                     onSetGlyphEnabled = onSetGlyphEnabled,
                     onShowFaq = { showFaq = true },
                     showSipLogs = showSipLogs,
+                    onOpenPrivacyPolicy = {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)))
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, R.string.privacy_unavailable, Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     onToggleSipLogs = { showSipLogs = !showSipLogs }
                 )
             }
