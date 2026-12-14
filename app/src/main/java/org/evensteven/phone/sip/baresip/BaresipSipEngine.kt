@@ -258,10 +258,9 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: video call unsupported by this baresip build")
             return null
         }
-        return when (val result = port.makeCall(accountId, target, withVideo)) {
+        val key = when (val result = port.makeCall(accountId, target, withVideo)) {
             is BaresipNativePort.Result.Ok -> result.value?.also {
                 calls[it] = CallEntry(it, accountId, incoming = false, mandatoryEncryption = account.mediaEncryptionMandatory)
-                onCreated(it)
             }
             is BaresipNativePort.Result.Unsupported -> {
                 listener.onSipLog("evensteven: call unsupported: ${result.feature}")
@@ -272,6 +271,7 @@ class BaresipSipEngine(
                 null
             }
         }
+        return key?.also(onCreated)
     }
 
     override fun answer(key: String, withVideo: Boolean) {
