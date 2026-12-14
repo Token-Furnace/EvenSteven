@@ -13,12 +13,46 @@ class Manifest(unittest.TestCase):
     def setUp(self):
         self.root = ET.Element("manifest", package="org.evensteven.phone")
         ET.SubElement(self.root, "uses-sdk").set(ANDROID + "targetSdkVersion", "36")
-        ET.SubElement(self.root, "application")
+        app = ET.SubElement(self.root, "application")
+        self.service = ET.SubElement(app, "service")
+        self.service.set(ANDROID + "name", "org.evensteven.phone.service.SipForegroundService")
+        self.service.set(ANDROID + "exported", "false")
+        self.service.set(ANDROID + "stopWithTask", "false")
+        self.service.set(ANDROID + "foregroundServiceType", "phoneCall|dataSync|camera")
         for name in PERMISSIONS:
             ET.SubElement(self.root, "uses-permission").set(ANDROID + "name", name)
 
     def test_baseline(self):
         check(self.root)
+
+    def test_bundle_and_merged_foreground_types(self):
+        for types in ("0x00000045", "dataSync|camera|phoneCall"):
+            self.service.set(ANDROID + "foregroundServiceType", types)
+            check(self.root)
+
+    def test_service_drift_without_permission_changes(self):
+        for attr, value in (("foregroundServiceType", "phoneCall|camera"),
+                            ("foregroundServiceType", "phoneCall|dataSync|camera|microphone"),
+                            ("foregroundServiceType", "0x000000c5"),
+                            ("foregroundServiceType", "phoneCall|dataSync|camera|camera"),
+                            ("name", "org.evensteven.phone.OtherService"),
+                            ("exported", "true"), ("stopWithTask", "true")):
+            with self.subTest(attr=attr, value=value):
+                saved = self.service.attrib.copy()
+                self.service.set(ANDROID + attr, value)
+                with self.assertRaises(ValueError):
+                    check(self.root)
+                self.service.attrib = saved
+
+    def test_service_count_and_missing_types(self):
+        app = self.root.find("application")
+        extra = ET.SubElement(app, "service", self.service.attrib)
+        with self.assertRaises(ValueError):
+            check(self.root)
+        app.remove(extra)
+        del self.service.attrib[ANDROID + "foregroundServiceType"]
+        with self.assertRaises(ValueError):
+            check(self.root)
 
     def test_drift(self):
         for tag in ("uses-permission", "uses-permission-sdk-23"):
