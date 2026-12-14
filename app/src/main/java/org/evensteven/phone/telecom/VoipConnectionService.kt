@@ -159,13 +159,11 @@ class VoipConnection(
     }
 
     override fun onHold() {
-        setOnHold()
-        sipCallId?.let { EvenStevenApp.instance.callCoordinator.setSipHold(it, true) }
+        sipCallId?.let { EvenStevenApp.instance.callCoordinator.setSipHold(it, true, this) }
     }
 
     override fun onUnhold() {
-        setActive()
-        sipCallId?.let { EvenStevenApp.instance.callCoordinator.setSipHold(it, false) }
+        sipCallId?.let { EvenStevenApp.instance.callCoordinator.setSipHold(it, false, this) }
     }
 
     override fun onPlayDtmfTone(c: Char) {

@@ -75,7 +75,8 @@ interface SipEngine {
     fun hasCall(key: String): Boolean
     fun getCallStats(key: String): SipCallStatsSnapshot?
     fun setMute(muted: Boolean)
-    fun setHold(key: String, hold: Boolean)
+    /** Returns true only when the native hold command was accepted for the live call. */
+    fun setHold(key: String, hold: Boolean): Boolean
     fun sendDtmf(key: String, digit: Char)
     fun setAudioRoute(key: String?, route: AudioRoute)
     fun availableRoutes(): Set<AudioRoute>
