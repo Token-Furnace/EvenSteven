@@ -1092,7 +1092,7 @@ class LinphoneEngine(
         log("SIP state: ${state.name} [$detail] ${message.ifBlank { "" }}".trim())
         when (state) {
             Call.State.IncomingReceived, Call.State.IncomingEarlyMedia -> {
-                if (keyOf(call) != null) return
+                if (storedKeyOf(call) != null) return
                 val key = UUID.randomUUID().toString()
                 calls[key] = call
                 val remote = call.remoteAddress
@@ -1164,7 +1164,7 @@ class LinphoneEngine(
             }
 
             Call.State.Released -> {
-                keyOf(call)?.let { key ->
+                storedKeyOf(call)?.let { key ->
                     if (!endedKeys.contains(key)) finishCall(key, message)
                     calls.remove(key)
                     endedKeys.remove(key)
@@ -1184,27 +1184,19 @@ class LinphoneEngine(
         listener.onCallEnded(key, reason)
     }
 
-    private fun keyOf(call: Call): String? {
-        calls.entries.firstOrNull { it.value === call }?.let { return it.key }
-        // Fallback for cases where the SDK hands us a recreated wrapper for the same
-        // logical call. A SIP Call-ID alone is NOT unique: a PBX/proxy can fork the
-        // same INVITE back to this app, so a forked incoming leg shares the Call-ID
-        // with our outgoing call. Matching on Call-ID alone lets the fork's end
-        // (e.g. "SIP 200 Call completed elsewhere") kill the active call's UI.
-        // Require call-id + direction + remote address AND a single unambiguous match.
-        val cid = runCatching { call.callLog?.callId }.getOrNull()
-        if (cid.isNullOrEmpty()) return null
-        val dir = runCatching { call.dir }.getOrNull()
-        val remote = runCatching { call.remoteAddressAsString }.getOrNull()
-        val candidates = calls.entries.filter { (_, existing) ->
-            runCatching {
-                existing.callLog?.callId == cid &&
-                    existing.dir == dir &&
-                    existing.remoteAddressAsString == remote
-            }.getOrDefault(false)
-        }
-        return candidates.singleOrNull()?.key
-    }
+    private fun keyOf(call: Call): String? = storedKeyOf(call)?.takeUnless { it in endedKeys }
+
+    private fun storedKeyOf(call: Call): String? = runCatching {
+        calls.resolveCall(
+            event = call,
+            pointer = { it.nativePointer },
+            dialog = { it.callLog?.callId },
+            sameEndpoint = { stored, event ->
+                val remote = event.remoteAddressAsString
+                !remote.isNullOrBlank() && stored.dir == event.dir && stored.remoteAddressAsString == remote
+            }
+        )
+    }.getOrNull()
 
     private fun accountIdOf(account: Account): String? {
         // Strict reference equality so removed/stale Account objects finishing unregister
