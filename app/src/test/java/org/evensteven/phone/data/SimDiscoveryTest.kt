@@ -16,6 +16,18 @@ class SimDiscoveryTest {
         assertEquals(expected, matchSubscriptions(accounts.reversed(), both.reversed()))
     }
 
+    @Test fun followsSubscriptionsWhenLogicalSlotsSwap() {
+        val accounts = listOf("personal" to physical.id, "work" to embedded.id)
+        assertEquals(listOf("personal" to physical, "work" to embedded), matchSubscriptions(accounts, both))
+
+        val movedPhysical = physical.copy(slot = 1)
+        val movedEmbedded = embedded.copy(slot = 0)
+        assertEquals(
+            listOf("work" to movedEmbedded, "personal" to movedPhysical),
+            matchSubscriptions(accounts, listOf(movedPhysical, movedEmbedded))
+        )
+    }
+
     @Test fun retainsSecondSlotWhenFirstIsDisabled() {
         val lines = matchSubscriptions(listOf("work" to 17), listOf(embedded))
         assertEquals(1, lines.single().second.slot)
