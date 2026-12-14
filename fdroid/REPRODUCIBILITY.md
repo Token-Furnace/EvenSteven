@@ -6,7 +6,7 @@ The draft targets the full app. The launcher-only shell shares its package name 
 
 Use clean, independent builds of the same immutable Git revision. Build Linphone and the Go bridge from source using the recipe. Remove the vendored AMR plugin and set fdroidWithoutAmr=true before building. Keep keystore.properties outside both checkouts. Do not replace a failed native build with a cached library when grading source reproducibility.
 
-The Go bridge records an absolute module replacement path even with trimpath. Give both builders the same internal checkout path in separate, private filesystems. Verify that the paths used by the F-Droid builder and upstream release job agree. Compare the two native archives and both unsigned APKs. Preserve evidence of any difference before changing an input.
+The Go bridge records an absolute module replacement path even with trimpath. Run `bash scripts/build-tailscale-bridge.sh --reproducible` in each isolated builder. The recipe passes the same option. Each builder must have a private /tmp. The script creates /tmp/evensteven exclusively and refuses a pre-existing directory. Only the Go module is staged there. Compare the two native archives and both unsigned APKs. Preserve evidence of any difference before changing an input.
 
 ## Signing rehearsal
 

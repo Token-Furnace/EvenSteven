@@ -51,7 +51,22 @@ export CGO_LDFLAGS="${CGO_LDFLAGS:-} -Wl,-z,max-page-size=16384 -Wl,-z,common-pa
 # ---------------------------------------------------------------------------
 
 mkdir -p "${ROOT_DIR}/app/libs"
-cd "${ROOT_DIR}/tailscale-bridge"
+# gomobile records the absolute module replacement in both Go libraries,
+# even with -trimpath. Release builders use a private /tmp at the same path.
+module="$ROOT_DIR/tailscale-bridge"
+if [[ ${1:-} == --reproducible ]]; then
+    stage=/tmp/evensteven
+    mkdir -m 700 "$stage" || exit 1
+    trap 'rm -rf -- "$stage"' EXIT
+    cp -R "$module" "$stage/tailscale-bridge"
+    module="$stage/tailscale-bridge"
+    shift
+fi
+if (( $# )); then
+    echo "Usage: $0 [--reproducible]" >&2
+    exit 2
+fi
+cd "$module"
 
 go test -v ./...
 
