@@ -89,7 +89,8 @@ private class PendingSqlDatabase : SqlDatabase {
                 "body" to args[5],
                 "first_received_at" to args[6],
                 "last_received_at" to args[7],
-                "conflicted" to args[8])
+                "conflicted" to args[8],
+                "generation" to args[9])
             1
         }
         else -> error("unsupported SQL: $sql")
@@ -97,6 +98,7 @@ private class PendingSqlDatabase : SqlDatabase {
 
     override fun query(sql: String, args: List<Any?>): List<Map<String, Any?>> =
         when (sql.trim()) {
+            SmsSchema.PENDING_COLUMNS -> listOf(mapOf("name" to "generation"))
             SmsSchema.SELECT_PENDING.trim() -> entries.flatMap { (key, parts) ->
                 parts.values.map { part ->
                     mapOf(

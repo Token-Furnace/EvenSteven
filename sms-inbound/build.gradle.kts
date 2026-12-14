@@ -16,4 +16,5 @@ kotlin {
 dependencies {
     implementation(project(":sms-persistence"))
     testImplementation(libs.junit)
+    testRuntimeOnly(libs.sqlite.jdbc)
 }

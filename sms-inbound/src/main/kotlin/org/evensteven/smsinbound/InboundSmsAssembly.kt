@@ -1,6 +1,7 @@
 package org.evensteven.smsinbound
 
 import org.evensteven.smspersistence.CompletedMarker
+import org.evensteven.smspersistence.InsertResult
 import org.evensteven.smspersistence.SmsSchema
 import org.evensteven.smspersistence.SmsStore
 import org.evensteven.smspersistence.SqlDatabase
@@ -32,6 +33,7 @@ data class IncomingPart(
     val partIndex: Int,
     val totalParts: Int,
     val body: String,
+    /** Preserve this timestamp on replay. A new receipt time can identify a reused reference. */
     val receivedAt: Long,
 )
 
@@ -48,6 +50,8 @@ data class PendingMessage(
     val firstReceivedAt: Long,
     val lastReceivedAt: Long,
     val conflicted: Boolean = false,
+    /** Earliest segment receipt, independent of processing order and the TTL clock. */
+    val generation: Long = firstReceivedAt,
 ) {
     /** Part bodies are stored for assembly but never logged. */
     override fun toString(): String =
@@ -186,7 +190,8 @@ object InboundAssembly {
             parts = (existing?.parts ?: emptyMap()) + (part.partIndex to part.body),
             firstReceivedAt = existing?.firstReceivedAt ?: now,
             lastReceivedAt = now,
-            conflicted = existing?.conflicted ?: false)
+            conflicted = existing?.conflicted ?: false,
+            generation = minOf(existing?.generation ?: part.receivedAt, part.receivedAt))
         // Bound pending bytes/messages for this SIM before completing.
         current = boundPending(current.copy(
             pending = current.pending + (key to pending)), part.subscriptionId)
@@ -200,7 +205,7 @@ object InboundAssembly {
             }
             val name = runCatching { contactLookup(part.sender) }.getOrNull()
             val message = AssembledMessage(key, body, total, now, name,
-                pending.firstReceivedAt)
+                pending.generation)
             val saved = retain(current.saved + message,
                 current.config.retentionCount, current.config.retentionBytes)
             // Saved-only notification: never notify for an evicted message.
@@ -340,8 +345,11 @@ class InMemoryPendingJournal : PendingJournal {
  */
 class SqlitePendingJournal(private val database: SqlDatabase) : PendingJournal {
     init {
-        database.transaction {
+        database.schemaTransaction {
             database.execute(SmsSchema.CREATE_PENDING)
+            if (database.query(SmsSchema.PENDING_COLUMNS).none { it["name"] == "generation" }) {
+                database.execute(SmsSchema.ADD_PENDING_GENERATION)
+            }
         }
     }
 
@@ -368,6 +376,8 @@ class SqlitePendingJournal(private val database: SqlDatabase) : PendingJournal {
                 lastReceivedAt = rows.maxOf {
                     (it.getValue("last_received_at") as Number).toLong()
                 },
+                // Older journals have only the original processing timestamp.
+                generation = ((first["generation"] ?: first.getValue("first_received_at")) as Number).toLong(),
                 conflicted = rows.any {
                     (it.getValue("conflicted") as Number).toInt() != 0
                 })
@@ -384,7 +394,7 @@ class SqlitePendingJournal(private val database: SqlDatabase) : PendingJournal {
                     message.key.subscriptionId, message.key.sender,
                     message.key.reference, index, message.totalParts, body,
                     message.firstReceivedAt, message.lastReceivedAt,
-                    if (message.conflicted) 1 else 0))
+                    if (message.conflicted) 1 else 0, message.generation))
             }
         }
     }
@@ -496,13 +506,16 @@ class PersistentInboundAssembler(
             // both present or both absent after a crash or role loss.
             // A failed transaction must leave the last part retryable. Once committed,
             // a cleanup failure must not make the same message eligible for a second alert.
-            store.saveAssembled(row, marker)
-            state = result.state
+            val inserted = store.saveAssembled(row, marker) == InsertResult.INSERTED
+            // A replay can outlive the bounded marker. Keep the refreshed marker
+            // and cleared pending state without evicting a saved message or notifying.
+            state = if (inserted) result.state else result.state.copy(saved = state.saved)
             // Completion cleanup, after the save is durable: a crash before
             // this clear leaves a pending entry that replays as DUPLICATE,
             // so nothing is lost and nothing is stored twice.
             journal?.clear(message.key)
             store.pruneCompleted(now - config.completedTtlMillis)
+            if (!inserted) return AssemblyResult(state, PartOutcome.DUPLICATE)
         } else {
             syncPending(result.state)
             state = result.state
@@ -587,7 +600,7 @@ class PersistentInboundAssembler(
                     subscriptionId = pending.key.subscriptionId,
                     sender = pending.key.sender,
                     reference = pending.key.reference,
-                    generation = pending.firstReceivedAt,
+                    generation = pending.generation,
                     completedAt = now))
             journal?.clear(pending.key)
             state = state.copy(
@@ -606,7 +619,7 @@ class PersistentInboundAssembler(
             pending.parts[it] ?: ""
         },
         receivedAt = pending.lastReceivedAt,
-        generation = pending.firstReceivedAt)
+        generation = pending.generation)
 
 
     private fun syncPending(state: InboundState) {

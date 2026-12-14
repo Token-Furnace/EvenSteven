@@ -134,6 +134,8 @@ object SmsSchema {
             completed_at INTEGER NOT NULL,
             PRIMARY KEY (subscription_id, sender, reference)
         )"""
+    const val PENDING_COLUMNS = "PRAGMA table_info(pending_part)"
+    const val ADD_PENDING_GENERATION = "ALTER TABLE pending_part ADD COLUMN generation INTEGER"
     const val CREATE_PENDING = """
         CREATE TABLE IF NOT EXISTS pending_part (
             subscription_id INTEGER NOT NULL,
@@ -145,20 +147,21 @@ object SmsSchema {
             first_received_at INTEGER NOT NULL,
             last_received_at INTEGER NOT NULL,
             conflicted INTEGER NOT NULL DEFAULT 0,
+            generation INTEGER,
             PRIMARY KEY (subscription_id, sender, reference, part_index)
         )"""
     const val PENDING_RECORD = """
         INSERT OR REPLACE INTO pending_part
             (subscription_id, sender, reference, part_index, total_parts,
-             body, first_received_at, last_received_at, conflicted)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"""
+             body, first_received_at, last_received_at, conflicted, generation)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
     const val PENDING_CLEAR = """
         DELETE FROM pending_part
         WHERE subscription_id = ? AND sender = ? AND reference = ?"""
     const val PENDING_CLEAR_ALL = "DELETE FROM pending_part"
     const val SELECT_PENDING = """
         SELECT subscription_id, sender, reference, part_index, total_parts,
-               body, first_received_at, last_received_at, conflicted
+               body, first_received_at, last_received_at, conflicted, generation
         FROM pending_part
         ORDER BY first_received_at, subscription_id, sender, reference, part_index"""
     const val COUNT_PENDING = "SELECT COUNT(*) AS n FROM pending_part"
