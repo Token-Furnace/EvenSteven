@@ -1,0 +1,29 @@
+# EvenSteven privacy policy
+
+Updated December 14, 2026 · WikiSteve · Android package `org.evensteven.phone`
+
+EvenSteven is a dialer for mobile and internet calls. You can open it without a WikiSteve account. You choose which mobile line or internet calling service to use. Those services process your communications under their own policies.
+
+## What the dialer uses
+
+- **Contacts and call history.** With permission, EvenSteven uses contact names, photos and numbers on your device for search, caller identification and recent calls. As the default phone app with call log access, it can read Android call records and delete entries you select. Deleting a system record also affects other dialers that read that history.
+- **Phone and SIM information.** Android supplies details about available lines, accounts and call state so the app can display the right line and handle calls. Android and your carrier handle cellular calls. They receive dialing information and carry your call.
+- **Voice, video and Bluetooth.** The microphone supplies call audio. The camera supplies video when you send video. Bluetooth access lets you use connected audio devices. The people you call and the services carrying the call receive the media you transmit.
+- **Internet calls and messages.** When you configure a SIP account, the app registers with that service and may reconnect in the background, including after a restart. Your provider processes authentication data, network addresses, caller and destination identifiers, call timing and routing information. SIP messages travel to the recipient through the configured service. Other participants may see your identity or network address. Your provider may also handle media.
+- **Network connections.** The app checks network availability. For non-local SIP accounts outside Tailscale, the Linphone engine can contact Zadarma's STUN service to discover your public network address. That service can see your IP address and port.
+- **Optional connections.** If you enable push wake-ups, the selected UnifiedPush distributor or ntfy server handles subscription identifiers, endpoints or topics and wake-up messages. The configured SIP service may receive push registration details. If you enable built-in Tailscale, your chosen network and its coordination service process device identity, authentication and network information to connect your device. Your network administrator may be able to see connected devices.
+- **Notifications and diagnostics.** Caller details or messages may appear on the lock screen, depending on your settings. Diagnostic logs may contain addresses, account labels, numbers and network details. Copying a log or push endpoint places it on the device clipboard. Check and redact sensitive details before you share anything.
+
+## Protection and retention
+
+EvenSteven protects stored SIP account settings and saved authentication secrets such as ntfy tokens and Tailscale auth keys using Android Keystore-backed encryption. Other app data, including SIP call history, messages, favorites, network state and preferences, is stored in app storage. Do not assume those records are separately encrypted. Android app backup is disabled in the manifest.
+
+Internet calling security depends on the provider, account settings and negotiated connection. SIP signaling and call media have separate encryption settings. Some configurations allow unencrypted traffic. A secure signaling connection alone does not guarantee private audio, video or messages.
+
+You can remove SIP accounts from the app, delete messages or conversations, and delete call records. Removing an account does not automatically erase its history. Local records can remain until deleted or until you clear app storage or uninstall EvenSteven. Clearing storage removes local configuration, so keep any information you need to set up the app again.
+
+Android contacts, system call history, clipboard copies and records held by recipients or providers may remain after uninstalling. Manage Android permissions and the default phone role in system settings. Contact the relevant service to revoke access, close an external account or ask about its retention and deletion practices.
+
+## Contact
+
+For privacy or deletion questions, contact WikiSteve at [steve@wikisteve.com](mailto:steve@wikisteve.com). Include the app version and a brief description. Do not send passwords, authentication keys, private messages or call records.
