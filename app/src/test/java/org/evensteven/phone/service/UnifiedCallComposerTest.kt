@@ -451,6 +451,23 @@ class UnifiedCallComposerTest {
     // =========================================================================
 
     @Test
+    fun resolveTransport_blankTargetCannotMatchEmptySlots() {
+        for (id in listOf("", " ")) {
+            assertNull(UnifiedCallActionPlanner.resolveTransport(id, id, id, id, CallTransportType.SIP))
+        }
+    }
+
+    @Test
+    fun resolveTransport_hintCannotAuthorizeStaleOrMismatchedTarget() {
+        for (hint in CallTransportType.entries) {
+            assertNull(UnifiedCallActionPlanner.resolveTransport("gone", "sip", "cell", null, hint, hint))
+        }
+        val cell = CallTransportType.CELLULAR
+        assertNull(UnifiedCallActionPlanner.resolveTransport("sip", "sip", "cell", null, cell, cell))
+        assertEquals(cell, UnifiedCallActionPlanner.resolveTransport("second", "sip", "cell", "second", null, cell))
+    }
+
+    @Test
     fun resolveTransport_sipMatch_returnsSip() {
         assertEquals(
             CallTransportType.SIP,

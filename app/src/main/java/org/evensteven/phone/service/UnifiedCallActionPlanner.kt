@@ -22,16 +22,21 @@ object UnifiedCallActionPlanner {
         sipCallId: String?,
         cellularPrimaryId: String?,
         cellularSecondaryId: String?,
-        primaryTransport: CallTransportType?
+        primaryTransport: CallTransportType?,
+        transportHint: CallTransportType? = null
     ): CallTransportType? {
-        if (callId != null) {
-            if (callId == sipCallId) return CallTransportType.SIP
-            if (callId == cellularPrimaryId || callId == cellularSecondaryId) {
-                return CallTransportType.CELLULAR
-            }
-            return null
+        if (callId == null) return transportHint ?: primaryTransport
+        if (callId.isBlank()) return null
+        // A transport hint narrows the eligible calls. It cannot establish identity.
+        if (transportHint != CallTransportType.CELLULAR && callId == sipCallId) {
+            return CallTransportType.SIP
         }
-        return primaryTransport
+        if (transportHint != CallTransportType.SIP &&
+            (callId == cellularPrimaryId || callId == cellularSecondaryId)
+        ) {
+            return CallTransportType.CELLULAR
+        }
+        return null
     }
 
     fun planSwap(
