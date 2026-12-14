@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
@@ -929,7 +930,12 @@ class UnifiedCallCoordinator(
 
     fun hangupSipCall(callId: String) = requestSipEnd(callId, DisconnectCause.LOCAL)
 
-    private val sipEnds = SipEndRequests()
+    private val sipEnds = SipEndRequests { check ->
+        scope.launch {
+            delay(5_000L)
+            check()
+        }
+    }
 
     private fun requestSipEnd(callId: String, cause: Int) {
         val owner = engine ?: return
@@ -941,6 +947,7 @@ class UnifiedCallCoordinator(
                     sipConnections[callId] === connection
             },
             hasCall = { owner.hasCall(callId) },
+            reconcile = { owner.reconcileEnd(callId) },
             send = {
                 if (cause == DisconnectCause.REJECTED) owner.decline(callId) else owner.hangup(callId)
             },
