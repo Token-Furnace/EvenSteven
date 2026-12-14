@@ -116,7 +116,9 @@
     <string name="settings_subtitle">SIM كارتىلار، SIP ھېساباتلىرى، قاتتىق يۆنىلىش، كۆرۈنۈش</string>
     <string name="sim_rename_title">SIM كارتا نامىنى ئۆزگەرتىش</string>
     <string name="sim_rename_hint">خاس نام (مەسىلەن: شەخسىي / خىزمەت)</string>
-    <string name="sim_none_detected">ئاكتىپ SIM كارتا تېپىلمىدى (تېلېفون ئىجازىتى بېرىڭ)</string>
+    <string name="sim_none_detected">ئاكتىپ SIM لىنىيە يوق</string>
+    <string name="sim_permission_required">SIM لىنىيەلەرنى تېپىش ئۈچۈن تېلېفون زىيارىتىگە رۇخسەت قىلىڭ</string>
+    <string name="sim_discovery_unavailable">SIM لىنىيەلەر ۋاقىتلىق ئىشلەتكىلى بولمايدۇ</string>
     <string name="rename">نام ئۆزگەرتىش</string>
 
     <string name="routing_section_title">قاتتىق تېلېفون يۆنىلىشى</string>

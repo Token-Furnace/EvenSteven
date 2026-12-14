@@ -116,7 +116,9 @@
     <string name="settings_subtitle">SIM-Karten, SIP-Konten, striktes Routing, Design</string>
     <string name="sim_rename_title">SIM-Karte umbenennen</string>
     <string name="sim_rename_hint">Eigener Name (z. B. Privat / Arbeit)</string>
-    <string name="sim_none_detected">Keine aktiven SIM-Karten erkannt (Telefonberechtigung erteilen)</string>
+    <string name="sim_none_detected">Keine aktiven SIM-Leitungen</string>
+    <string name="sim_permission_required">Telefonzugriff erlauben, um SIM-Leitungen zu finden</string>
+    <string name="sim_discovery_unavailable">SIM-Leitungen vorübergehend nicht verfügbar</string>
     <string name="rename">Umbenennen</string>
 
     <string name="routing_section_title">Striktes Anruf-Routing</string>
