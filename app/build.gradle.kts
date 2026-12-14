@@ -102,6 +102,16 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            providers.gradleProperty("robolectricOfflineDir").orNull?.let { directory ->
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty("robolectric.dependency.dir", rootProject.file(directory).absolutePath)
+            }
+        }
+    }
+
     lint {
         checkReleaseBuilds = true
     }
@@ -165,6 +175,9 @@ dependencies {
     implementation(files("libs/tailscale-bridge.aar"))
 
     testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 }
 
 // ---------------------------------------------------------------------------

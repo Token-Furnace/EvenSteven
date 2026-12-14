@@ -80,10 +80,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.invisibleToUser
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1006,6 +1012,7 @@ internal fun PixelInCallScreen(
  * 4 tiles never overflow on 360–393dp screens (fixed 78dp tiles needed 392dp and got pushed
  * out of alignment). Label has a fixed single-line height so icons stay on one baseline.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun RowScope.PixelControlTile(
     icon: ImageVector,
@@ -1028,12 +1035,13 @@ private fun RowScope.PixelControlTile(
             modifier = Modifier
                 .size(58.dp)
                 .clip(CircleShape)
-                .clickable(enabled = enabled, onClick = onClick)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label }
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = label,
+                    contentDescription = null,
                     tint = when {
                         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                         active -> MaterialTheme.colorScheme.surface
@@ -1050,7 +1058,8 @@ private fun RowScope.PixelControlTile(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 2.dp),
+                .padding(horizontal = 2.dp)
+                .clearAndSetSemantics { invisibleToUser() },
             color = if (enabled) {
                 MaterialTheme.colorScheme.onSurfaceVariant
             } else {
