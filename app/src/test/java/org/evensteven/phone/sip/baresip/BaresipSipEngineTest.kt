@@ -381,7 +381,7 @@ class BaresipSipEngineTest {
         val liveKey = engine.makeCall("acc-1", "sip:bob@example.com")!!
         port.emit(BaresipNativePort.Event.VideoState(liveKey, true, false, true, true))
         assertEquals(1, listener.audioDevices.size)
-        assertEquals(listOf("REGISTER ok"), listener.logs)
+        assertEquals(listOf("evensteven: native diagnostic suppressed"), listener.logs)
         assertEquals(listOf("acc-1:sip:bob:Bob:hello:m-2"), listener.messages)
         assertEquals(listOf("m-2:DELIVERED:"), listener.messageStates)
         assertEquals(listOf("$liveKey:true:false:true:true"), listener.videoStates)

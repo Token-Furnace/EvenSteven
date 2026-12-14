@@ -200,7 +200,8 @@ class PerCallMandatoryEncryptionTest {
         assertTrue(port.hungUp.isEmpty())
         assertTrue(listener.ended.isEmpty())
         assertTrue(listener.encryptions.isEmpty())
-        assertTrue(listener.logs.any { it.contains("late encryption for ended call ghost suppressed") })
+        assertTrue(listener.logs.any { it.contains("late encryption for ended call suppressed") })
+        assertTrue(listener.logs.none { it.contains("ghost") })
     }
 
     @Test fun duplicateNoneAfterTerminationSuppressedExactlyOnce() {

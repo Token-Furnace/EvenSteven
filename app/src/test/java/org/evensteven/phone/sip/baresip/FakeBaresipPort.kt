@@ -36,6 +36,17 @@ class FakeBaresipPort(
     var nextCallId = "call-1"
     var makeCallResult: BaresipNativePort.Result? = null
     var messageResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok("msg-1")
+    var initResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var addAccountResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var updateAccountResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var answerResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var switchCameraResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var videoWindowsResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var videoEnabledResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var videoUpgradeResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var zrtpResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var dtmfResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var audioRouteResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
     var stats: BaresipNativePort.CallStats? = defaultStats()
     var routes: Set<AudioRoute> = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
     var route: AudioRoute = AudioRoute.EARPIECE
@@ -49,7 +60,7 @@ class FakeBaresipPort(
 
     override fun initialize(config: BaresipNativePort.Config): BaresipNativePort.Result {
         initCount++
-        return BaresipNativePort.Result.Ok()
+        return initResult
     }
 
     override fun shutdown() {
@@ -58,12 +69,12 @@ class FakeBaresipPort(
 
     override fun addAccount(account: BaresipNativePort.Account): BaresipNativePort.Result {
         added += account
-        return BaresipNativePort.Result.Ok()
+        return addAccountResult
     }
 
     override fun updateAccount(account: BaresipNativePort.Account): BaresipNativePort.Result {
         updated += account
-        return BaresipNativePort.Result.Ok()
+        return updateAccountResult
     }
 
     override fun removeAccount(accountId: String): BaresipNativePort.Result {
@@ -83,7 +94,7 @@ class FakeBaresipPort(
 
     override fun answer(callId: String, video: Boolean): BaresipNativePort.Result {
         answered += callId to video
-        return BaresipNativePort.Result.Ok()
+        return answerResult
     }
 
     override fun decline(callId: String, busy: Boolean): BaresipNativePort.Result {
@@ -117,13 +128,13 @@ class FakeBaresipPort(
 
     override fun sendDtmf(callId: String, digit: Char): BaresipNativePort.Result {
         dtmf += callId to digit
-        return BaresipNativePort.Result.Ok()
+        return dtmfResult
     }
 
     override fun setAudioRoute(route: AudioRoute): BaresipNativePort.Result {
         routesSet += route
         this.route = route
-        return BaresipNativePort.Result.Ok()
+        return audioRouteResult
     }
 
     override fun availableRoutes(): Set<AudioRoute> = routes
@@ -134,24 +145,24 @@ class FakeBaresipPort(
 
     override fun setVideoEnabled(callId: String, enabled: Boolean): BaresipNativePort.Result {
         videoEnabled += callId to enabled
-        return BaresipNativePort.Result.Ok()
+        return videoEnabledResult
     }
 
     override fun setVideoWindows(remoteView: Any?, previewView: Any?): BaresipNativePort.Result =
-        BaresipNativePort.Result.Ok()
+        videoWindowsResult
 
     override fun respondToVideoUpgrade(callId: String, accept: Boolean): BaresipNativePort.Result {
         videoUpgrades += callId to accept
-        return BaresipNativePort.Result.Ok()
+        return videoUpgradeResult
     }
 
-    override fun switchCamera(): BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    override fun switchCamera(): BaresipNativePort.Result = switchCameraResult
 
     override fun canSwitchCamera(): Boolean = canSwitch
 
     override fun verifyZrtpSas(callId: String, verified: Boolean): BaresipNativePort.Result {
         zrtp += callId to verified
-        return BaresipNativePort.Result.Ok()
+        return zrtpResult
     }
 
     override fun sendMessage(accountId: String, target: String, body: String): BaresipNativePort.Result {
