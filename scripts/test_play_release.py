@@ -1,0 +1,107 @@
+import hashlib
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+import zipfile
+
+from check_play_manifest import ANDROID, PERMISSIONS, check
+
+
+class Manifest(unittest.TestCase):
+    def setUp(self):
+        self.root = ET.Element("manifest", package="org.evensteven.phone")
+        ET.SubElement(self.root, "uses-sdk").set(ANDROID + "targetSdkVersion", "36")
+        ET.SubElement(self.root, "application")
+        for name in PERMISSIONS:
+            ET.SubElement(self.root, "uses-permission").set(ANDROID + "name", name)
+
+    def test_baseline(self):
+        check(self.root)
+
+    def test_drift(self):
+        for tag in ("uses-permission", "uses-permission-sdk-23"):
+            node = ET.SubElement(self.root, tag)
+            node.set(ANDROID + "name", "android.permission.READ_SMS")
+            with self.assertRaises(ValueError):
+                check(self.root)
+            self.root.remove(node)
+        self.root[-1].set(ANDROID + "maxSdkVersion", "30")
+        with self.assertRaises(ValueError):
+            check(self.root)
+        self.root.remove(self.root[-1])
+        with self.assertRaises(ValueError):
+            check(self.root)
+
+    def test_release_identity(self):
+        for node, attr, value in ((self.root, "package", "wrong"),
+                                  (self.root[0], ANDROID + "targetSdkVersion", "35"),
+                                  (self.root[1], ANDROID + "debuggable", "true"),
+                                  (self.root[1], ANDROID + "testOnly", "true")):
+            old = node.attrib.copy()
+            node.set(attr, value)
+            with self.assertRaises(ValueError):
+                check(self.root)
+            node.attrib = old
+
+
+class Upload(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.directory = Path(temp.name)
+        src = Path(__file__).resolve().with_name("VerifyPlayUpload.java")
+        subprocess.run(["javac", "--release", "17", "-d", cls.directory, src], check=True)
+        store = ["-keystore", "fixture.p12", "-storepass", "disposable"]
+        cls.pins = []
+        for alias in ("upload", "other", "Android Debug"):
+            key = ["keytool", *store, "-alias", alias]
+            subprocess.run([*key, "-genkeypair", "-keyalg", "EC", "-dname", "CN=" + alias],
+                           cwd=cls.directory, check=True, capture_output=True)
+            cert = subprocess.check_output([*key, "-exportcert"], cwd=cls.directory)
+            cls.pins.append(hashlib.sha256(cert).hexdigest())
+        cls.sign = ["jarsigner", *store]
+
+    def bundle(self, alias="upload", member="base/manifest/AndroidManifest.xml"):
+        with zipfile.ZipFile(self.directory / "test.aab", "w") as archive:
+            archive.writestr(member, b"fixture")
+        if alias:
+            subprocess.run([*self.sign, "test.aab", alias], cwd=self.directory, check=True, capture_output=True)
+
+    def verify(self, upload=0, app=1):
+        return subprocess.run(["java", "VerifyPlayUpload", "test.aab", self.pins[upload], self.pins[app]],
+                              cwd=self.directory, capture_output=True, text=True)
+
+    def test_certificate_roles(self):
+        self.bundle()
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Unexpected upload", self.verify(1, 0).stderr)
+        self.assertIn("separate upload", self.verify(0, 0).stderr)
+
+    def test_debug_and_missing_base(self):
+        self.bundle("Android Debug")
+        self.assertIn("Debug signer", self.verify(2).stderr)
+        self.bundle(member="other")
+        self.assertIn("Missing base", self.verify().stderr)
+
+    def test_unsigned_or_partial(self):
+        self.bundle(None)
+        self.assertIn("one verified signer", self.verify().stderr)
+        self.bundle()
+        with zipfile.ZipFile(self.directory / "test.aab", "a") as archive:
+            archive.writestr("META-INF/extra", b"unsigned")
+        self.assertIn("one verified signer", self.verify().stderr)
+
+    def test_modified_signed_payload(self):
+        self.bundle()
+        path = self.directory / "test.aab"
+        with zipfile.ZipFile(path) as archive:
+            members = {name: archive.read(name) for name in archive.namelist()}
+        members["base/manifest/AndroidManifest.xml"] = b"changed"
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, data in members.items():
+                archive.writestr(name, data)
+        self.assertIn("SecurityException", self.verify().stderr)
