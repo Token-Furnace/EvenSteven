@@ -174,16 +174,6 @@ class BaresipSipEngine(
         accounts.keys.forEach { port.register(it, true) }
     }
 
-    // A failed native release must not prevent the remaining releases.
-    private inline fun release(operation: String, action: () -> Boolean) {
-        val success = try {
-            action()
-        } catch (_: Exception) {
-            false
-        }
-        if (!success) listener.onSipLog("evensteven: $operation failed during teardown")
-    }
-
     override fun removeAll() {
         calls.keys.toList().forEach { key ->
             // A synchronous CallEnded still needs the entry to notify the listener.
@@ -213,6 +203,16 @@ class BaresipSipEngine(
                 port.shutdown()
             }
         }
+    }
+
+    // A failed native release must not prevent the remaining releases.
+    private inline fun release(operation: String, action: () -> Boolean) {
+        val success = try {
+            action()
+        } catch (_: Exception) {
+            false
+        }
+        if (!success) listener.onSipLog("evensteven: $operation failed during teardown")
     }
 
     // -------------------------------------------------------------- codecs
