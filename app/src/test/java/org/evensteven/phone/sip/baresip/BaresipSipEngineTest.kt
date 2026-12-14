@@ -197,6 +197,63 @@ class BaresipSipEngineTest {
 
     // --------------------------------------------------------------- calls
 
+    private fun ring(id: String = "acc-1", key: String = "pending") {
+        port.emit(BaresipNativePort.Event.IncomingCall(key, id, "101", "Bob"))
+    }
+
+    @Test
+    fun disablingAccountEndsOnlyItsPendingCallsOnce() {
+        engine.syncAccounts(listOf(account(), account("other")))
+        ring()
+        ring("other", "survivor")
+        port.hangupReentersEnd = true
+        engine.syncAccounts(listOf(account(enabled = false), account("other")))
+        port.emit(BaresipNativePort.Event.CallEnded("pending", "late"))
+        engine.answer("pending")
+        engine.answer("survivor")
+        assertEquals(listOf("pending"), port.hungUp)
+        assertEquals(listOf("pending:normal"), listener.ended)
+        assertEquals(listOf("survivor" to false), port.answered)
+    }
+
+    @Test
+    fun invalidAccountUpdateWithdrawsPendingCall() {
+        engine.syncAccounts(listOf(account()))
+        ring()
+        engine.syncAccounts(listOf(account(transport = SipTransport.UDP)))
+        port.emit(BaresipNativePort.Event.Encryption("pending", SipMediaEncryption.NONE))
+        engine.answer("pending")
+        assertTrue(port.answered.isEmpty())
+        assertFalse(engine.hasCall("pending"))
+        assertEquals(1, listener.ended.size)
+    }
+
+    @Test
+    fun failedHangupCannotMakeOldCallAnswerableOnReaddedAccount() {
+        engine.syncAccounts(listOf(account()))
+        ring()
+        port.hangupResult = BaresipNativePort.Result.Error(1, "failed")
+        engine.syncAccounts(emptyList())
+        engine.syncAccounts(listOf(account(username = "replacement")))
+        engine.answer("pending")
+        assertTrue(port.answered.isEmpty())
+        assertEquals(listOf("pending"), port.hungUp)
+        assertTrue(engine.hasCall("pending"))
+        assertTrue(listener.ended.isEmpty())
+        port.emit(BaresipNativePort.Event.CallEnded("pending", "remote"))
+        assertEquals(listOf("pending:remote"), listener.ended)
+    }
+
+    @Test
+    fun answeredCallSurvivesRemovalBeforeConnectedEvent() {
+        engine.syncAccounts(listOf(account()))
+        ring()
+        engine.answer("pending")
+        engine.syncAccounts(emptyList())
+        assertTrue(engine.hasCall("pending"))
+        assertTrue(port.hungUp.isEmpty())
+    }
+
     @Test
     fun incomingCallLifecycleIsForwarded() {
         engine.syncAccounts(listOf(account()))
