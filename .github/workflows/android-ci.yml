@@ -79,14 +79,18 @@ jobs:
 
       - name: Run unit, fuzz & localization tests
         id: unit
-        run: gradle testDebugUnitTest --no-daemon --console=plain
+        run: >
+          gradle testDebugUnitTest :screening-core:test :sms-persistence:test
+          :sms-provider:test :sms-inbound:test --no-daemon --console=plain
 
       - name: Upload Android unit test results
         if: always() && steps.unit.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
           name: EvenSteven-unit-test-results
-          path: "**/build/test-results/testDebugUnitTest/*.xml"
+          path: |
+            **/build/test-results/testDebugUnitTest/*.xml
+            **/build/test-results/test/*.xml
           if-no-files-found: error
 
       - name: Build Debug & Release APKs
