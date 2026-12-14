@@ -29,7 +29,7 @@ import org.evensteven.phone.sip.VoipEngineListener
  * - mandatory encryption additionally requires TLS signalling and a non-NONE
  *   media encryption;
  * - an audio route that is not available is not applied;
- * - unencrypted media on a mandatory-encryption call terminates the call.
+ * - a call ends if the reported media encryption differs from its required mode.
  */
 class BaresipSipEngine(
     private val port: BaresipNativePort,
@@ -43,9 +43,12 @@ class BaresipSipEngine(
         val accountId: String,
         val incoming: Boolean,
         // Account settings can change while media is still flowing.
-        val mandatoryEncryption: Boolean,
+        val requiredEncryption: SipMediaEncryption?,
         var held: Boolean = false,
     )
+
+    private val SipAccount.requiredEncryption: SipMediaEncryption?
+        get() = mediaEncryption.takeIf { mediaEncryptionMandatory }
 
     private val accounts = LinkedHashMap<String, AccountEntry>()
     private val calls = LinkedHashMap<String, CallEntry>()
@@ -255,7 +258,9 @@ class BaresipSipEngine(
         }
         return when (val result = port.makeCall(accountId, target, withVideo)) {
             is BaresipNativePort.Result.Ok -> result.value?.also {
-                calls[it] = CallEntry(it, accountId, incoming = false, mandatoryEncryption = account.mediaEncryptionMandatory)
+                calls[it] = CallEntry(
+                    it, accountId, incoming = false, requiredEncryption = account.requiredEncryption,
+                )
             }
             is BaresipNativePort.Result.Unsupported -> {
                 listener.onSipLog("evensteven: call unsupported: ${result.feature}")
@@ -420,7 +425,9 @@ class BaresipSipEngine(
                     port.hangup(event.callId)
                     return
                 }
-                calls[event.callId] = CallEntry(event.callId, event.accountId, incoming = true, mandatoryEncryption = account.mediaEncryptionMandatory)
+                calls[event.callId] = CallEntry(
+                    event.callId, event.accountId, incoming = true, requiredEncryption = account.requiredEncryption,
+                )
                 listener.onIncomingCall(
                     event.callId, event.accountId, event.number, event.name, event.hasVideoOffer,
                 )
@@ -480,7 +487,7 @@ class BaresipSipEngine(
         }
     }
 
-    /** No unencrypted fallback: unencrypted media on a mandatory call ends it. */
+    /** Check every negotiation against the mode required when the call started. */
     private fun handleEncryption(event: BaresipNativePort.Event.Encryption) {
         val entry = calls[event.callId]
         if (entry == null) {
@@ -490,10 +497,13 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: late encryption for ended call ${event.callId} suppressed")
             return
         }
-        if (entry.mandatoryEncryption && event.encryption == SipMediaEncryption.NONE) {
-            listener.onSipLog(
-                "evensteven: call ${event.callId} reported unencrypted media; terminating (no fallback)",
-            )
+        if (entry.requiredEncryption != null && event.encryption != entry.requiredEncryption) {
+            val reason = if (event.encryption == SipMediaEncryption.NONE) {
+                "unencrypted media rejected"
+            } else {
+                "unexpected media encryption"
+            }
+            listener.onSipLog("evensteven: call ${event.callId} $reason; terminating (no fallback)")
             // Remove BEFORE the port hangup: the native side may re-enter
             // synchronously with CallEnded, which must then be recognised as
             // the duplicate it is (exactly one onCallEnded overall). The
@@ -502,7 +512,7 @@ class BaresipSipEngine(
             val removed = calls.remove(event.callId)
             port.hangup(event.callId)
             if (removed != null) {
-                listener.onCallEnded(event.callId, "unencrypted media rejected")
+                listener.onCallEnded(event.callId, reason)
             }
             return
         }
