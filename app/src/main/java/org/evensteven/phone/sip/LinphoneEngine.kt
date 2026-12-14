@@ -57,6 +57,7 @@ class LinphoneEngine(
     private val recoveryRunnables = HashMap<String, Runnable>()
     private val consecutive503Failures = HashMap<String, Int>()
 
+    private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
     private val connectedKeys = HashSet<String>()
     private val remoteHeldKeys = HashSet<String>()
@@ -81,6 +82,12 @@ class LinphoneEngine(
             state: Call.State,
             message: String
         ) {
+            if (invite.active && state != Call.State.IncomingReceived &&
+                state != Call.State.IncomingEarlyMedia && keyOf(call) == null
+            ) {
+                invite.defer(call, state.isTerminal()) { handleCallState(call, state, message) }
+                return
+            }
             handleCallState(call, state, message)
         }
 
@@ -90,8 +97,12 @@ class LinphoneEngine(
             mediaEncryptionEnabled: Boolean,
             authenticationToken: String?
         ) {
-            val key = keyOf(call) ?: return
-            emitEncryptionState(key, call, authenticationToken)
+            val key = keyOf(call)
+            if (key != null) {
+                emitEncryptionState(key, call, authenticationToken)
+            } else if (invite.active) {
+                invite.defer(call) { keyOf(call)?.let { emitEncryptionState(it, call, authenticationToken) } }
+            }
         }
 
         override fun onAudioDevicesListUpdated(core: Core) {
@@ -695,7 +706,12 @@ class LinphoneEngine(
     // ---------------------------------------------------------------- Calls
 
     /** Strictly requires the exact requested accountId to exist in Linphone Core. Never falls back. */
-    override fun makeCall(accountId: String, target: String, withVideo: Boolean): String? {
+    override fun makeCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean,
+        onCreated: (String) -> Unit
+    ): String? {
         val meta = accountMeta[accountId]
         val linAccount = accounts[accountId]
         if (meta == null || linAccount == null) {
@@ -720,23 +736,28 @@ class LinphoneEngine(
         params.isVideoEnabled = withVideo
         params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
 
-        val call = core.inviteAddressWithParams(address, params)
+        val key = UUID.randomUUID().toString()
+        val call = invite.start(
+            create = { core.inviteAddressWithParams(address, params) },
+            bind = { calls[key] = it },
+            matches = { keyOf(it) == key },
+            terminal = { it.state.isTerminal() },
+            publish = { onCreated(key) }
+        )
         if (call == null) {
-            log("Call failed: INVITE could not be sent to $uri")
+            calls.remove(key)
+            log("Call failed: INVITE did not create a live call to $uri")
             return null
         }
-        val key = UUID.randomUUID().toString()
-        calls[key] = call
         val modeTag = if (withVideo) "VIDEO " else ""
         val encTag = if (meta.mediaEncryption != SipMediaEncryption.NONE) " [${meta.mediaEncryption.shortLabel}]" else ""
         log("[${meta.effectiveLabel}] ${modeTag}INVITE $uri$encTag")
 
-        val st = call.state
-        if (st == Call.State.Error || st == Call.State.End || st == Call.State.Released) {
-            mainHandler.post { finishCall(key, call.errorInfo?.phrase ?: "Call failed") }
-        }
         return key
     }
+
+    private fun Call.State.isTerminal() =
+        this == Call.State.Error || this == Call.State.End || this == Call.State.Released
 
     override fun answer(key: String, withVideo: Boolean) {
         val call = calls[key] ?: run {
