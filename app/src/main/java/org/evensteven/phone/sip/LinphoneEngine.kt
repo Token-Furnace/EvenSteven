@@ -908,16 +908,16 @@ class LinphoneEngine(
         )
     }
 
-    override fun decline(key: String, busy: Boolean) {
-        val call = calls[key] ?: return
-        runCatching { call.decline(if (busy) Reason.Busy else Reason.Declined) }
+    override fun decline(key: String, busy: Boolean): Boolean {
+        val call = calls[key] ?: return false
+        return runCatching { call.decline(if (busy) Reason.Busy else Reason.Declined) == 0 }.getOrDefault(false)
     }
 
     override fun hangup(key: String): Boolean {
-        cancelBluetoothRetry(key)
         val call = calls[key] ?: return false
-        runCatching { call.terminate() }
-        return true
+        val accepted = runCatching { call.terminate() == 0 }.getOrDefault(false)
+        if (accepted) cancelBluetoothRetry(key)
+        return accepted
     }
 
     override fun hasCall(key: String): Boolean = calls.containsKey(key)

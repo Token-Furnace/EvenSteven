@@ -925,24 +925,32 @@ class UnifiedCallCoordinator(
         }
     }
 
-    fun declineSipCall(callId: String) {
-        glyphManager.stop()
-        stopCustomRingbackIfCellularIdle()
-        sipConnections.remove(callId)?.markDisconnected(DisconnectCause.REJECTED)
-        if (engine?.hasCall(callId) == true) {
-            engine?.decline(callId)
-        } else {
-            clearSipActiveCall(callId)
-        }
-    }
+    fun declineSipCall(callId: String) = requestSipEnd(callId, DisconnectCause.REJECTED)
 
-    fun hangupSipCall(callId: String) {
-        glyphManager.stop()
-        stopCustomRingbackIfCellularIdle()
-        sipConnections.remove(callId)?.markDisconnected(DisconnectCause.LOCAL)
-        if (engine?.hangup(callId) != true) {
-            clearSipActiveCall(callId)
-        }
+    fun hangupSipCall(callId: String) = requestSipEnd(callId, DisconnectCause.LOCAL)
+
+    private val sipEnds = SipEndRequests()
+
+    private fun requestSipEnd(callId: String, cause: Int) {
+        val owner = engine ?: return
+        val connection = sipConnections[callId]
+        sipEnds.request(
+            callId, cause,
+            ownsCall = {
+                engine === owner && _sipActiveCall.value?.callId == callId &&
+                    sipConnections[callId] === connection
+            },
+            hasCall = { owner.hasCall(callId) },
+            send = {
+                if (cause == DisconnectCause.REJECTED) owner.decline(callId) else owner.hangup(callId)
+            },
+            finish = {
+                glyphManager.stop()
+                stopCustomRingbackIfCellularIdle()
+                sipConnections.remove(callId)?.markDisconnected(cause)
+                clearSipActiveCall(callId)
+            },
+        )
     }
 
     private fun toggleSipMute() {
@@ -1062,7 +1070,8 @@ class UnifiedCallCoordinator(
     }
 
     override fun onCallEnded(callKey: String, reason: String) {
-        sipConnections.remove(callKey)?.markDisconnected(DisconnectCause.REMOTE)
+        val cause = sipEnds.ended(callKey) ?: DisconnectCause.REMOTE
+        sipConnections.remove(callKey)?.markDisconnected(cause)
         val info = _sipActiveCall.value
         if (info == null || info.callId != callKey) return
         stopCustomRingbackIfCellularIdle()

@@ -70,7 +70,8 @@ interface SipEngine {
     fun switchCamera(): Boolean
     fun canSwitchCamera(): Boolean
     fun verifyZrtpSas(key: String, verified: Boolean)
-    fun decline(key: String, busy: Boolean = false)
+    /** True means the request was accepted. Call termination can be asynchronous. */
+    fun decline(key: String, busy: Boolean = false): Boolean
     fun hangup(key: String): Boolean
     fun hasCall(key: String): Boolean
     fun getCallStats(key: String): SipCallStatsSnapshot?

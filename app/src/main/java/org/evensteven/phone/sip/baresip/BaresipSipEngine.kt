@@ -339,9 +339,10 @@ class BaresipSipEngine(
         reportPortResult(port.verifyZrtpSas(key, verified), "verifyZrtpSas")
     }
 
-    override fun decline(key: String, busy: Boolean) {
-        if (!knownCall(key)) return
-        if (port.decline(key, busy) is BaresipNativePort.Result.Ok) calls.remove(key)
+    override fun decline(key: String, busy: Boolean): Boolean {
+        if (!knownCall(key) || port.decline(key, busy) !is BaresipNativePort.Result.Ok) return false
+        calls.remove(key)
+        return true
     }
 
     override fun hangup(key: String): Boolean {

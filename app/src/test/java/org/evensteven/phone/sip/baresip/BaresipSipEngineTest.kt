@@ -220,6 +220,52 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun failedEndRequestsKeepTheCallUntilNativeEnd() {
+        engine.syncAccounts(listOf(account()))
+        val failures = listOf(
+            BaresipNativePort.Result.Error(500, "failed"),
+            BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.CALL_STATS),
+        )
+        for ((index, failure) in failures.withIndex()) {
+            for (decline in listOf(true, false)) {
+                val key = "in-$index-$decline"
+                port.emit(BaresipNativePort.Event.IncomingCall(key, "acc-1", "+1555", "Bob"))
+                port.declineResult = failure
+                port.hangupResult = failure
+                assertFalse(if (decline) engine.decline(key) else engine.hangup(key))
+                assertTrue(engine.hasCall(key))
+                assertFalse(listener.ended.contains("$key:normal"))
+                port.emit(BaresipNativePort.Event.CallEnded(key, "normal"))
+                port.emit(BaresipNativePort.Event.CallEnded(key, "duplicate"))
+                assertFalse(engine.hasCall(key))
+                assertEquals(listOf("$key:normal"), listener.ended.filter { it.startsWith("$key:") })
+            }
+        }
+        assertEquals(2, port.declined.size)
+        assertEquals(2, port.hungUp.size)
+    }
+
+    @Test
+    fun synchronousEndBeforeAnErrorDoesNotReviveOrRepeatTheRequest() {
+        engine.syncAccounts(listOf(account()))
+        port.declineReentersEnd = true
+        port.hangupReentersEnd = true
+        port.declineResult = BaresipNativePort.Result.Error(500, "failed")
+        port.hangupResult = port.declineResult
+        for (key in listOf("decline", "hangup")) {
+            port.emit(BaresipNativePort.Event.IncomingCall(key, "acc-1", "+1555", "Bob"))
+            repeat(2) {
+                assertFalse(if (key == "decline") engine.decline(key) else engine.hangup(key))
+            }
+            assertFalse(engine.hasCall(key))
+            port.emit(BaresipNativePort.Event.CallEnded(key, "duplicate"))
+        }
+        assertEquals(listOf("decline:normal", "hangup:normal"), listener.ended)
+        assertEquals(listOf("decline" to false), port.declined)
+        assertEquals(listOf("hangup"), port.hungUp)
+    }
+
+    @Test
     fun outgoingCallEndedRemovesKey() {
         val key = startCall()
         assertTrue(engine.hasCall(key))
