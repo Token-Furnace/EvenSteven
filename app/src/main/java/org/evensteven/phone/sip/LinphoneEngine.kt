@@ -53,7 +53,7 @@ class LinphoneEngine(
 
     private val accounts = HashMap<String, Account>()
     private val accountMeta = HashMap<String, SipAccount>()
-    private val signatures = HashMap<String, String>()
+    private val registrationFields = HashMap<String, List<Any>>()
     private val recoveryRunnables = HashMap<String, Runnable>()
     private val consecutive503Failures = HashMap<String, Int>()
 
@@ -389,10 +389,10 @@ class LinphoneEngine(
                 return@forEach
             }
             val contactParams = pushContactParamsProvider().orEmpty()
-            val sig = signatureOf(acc, relayPort, contactParams)
-            if (signatures[acc.id] == sig && accounts.containsKey(acc.id)) return@forEach
+            val fields = acc.linphoneRegistrationFields(relayPort, contactParams)
+            if (registrationFields[acc.id] == fields && accounts.containsKey(acc.id)) return@forEach
             removeAccount(acc.id)
-            addAccount(acc, sig, relayPort, contactParams)
+            addAccount(acc, fields, relayPort, contactParams)
         }
 
         // Purge any orphaned accounts in liblinphone Core (e.g. after editing username/domain)
@@ -501,7 +501,7 @@ class LinphoneEngine(
 
     private fun addAccount(
         acc: SipAccount,
-        sig: String,
+        fields: List<Any>,
         embeddedRelayPort: Int? = null,
         contactUriParams: String = ""
     ) {
@@ -562,7 +562,7 @@ class LinphoneEngine(
 
         accounts[acc.id] = linAccount
         accountMeta[acc.id] = acc
-        signatures[acc.id] = sig
+        registrationFields[acc.id] = fields
         if (accounts.size == 1) {
             applyCoreEncryption(acc)
         }
@@ -580,7 +580,7 @@ class LinphoneEngine(
         consecutive503Failures.remove(id)
         val linAccount = accounts.remove(id) ?: return
         val prevMeta = accountMeta.remove(id)
-        signatures.remove(id)
+        registrationFields.remove(id)
         runCatching {
             val params = linAccount.params.clone()
             if (params.isRegisterEnabled) {
@@ -1252,17 +1252,6 @@ class LinphoneEngine(
             }
         }
 
-    private fun signatureOf(
-        acc: SipAccount,
-        embeddedRelayPort: Int? = null,
-        contactUriParams: String = ""
-    ): String = listOf(
-        acc.cleanUser, acc.authUsername.trim(), acc.password, acc.domain.trim(), acc.port,
-        acc.outboundProxy.trim(), acc.transport.name, acc.displayName, acc.registerExpirySec,
-        acc.useEmbeddedTailscale, acc.mediaEncryption.name, acc.mediaEncryptionMandatory,
-        embeddedRelayPort ?: 0, contactUriParams
-    ).joinToString("|")
-
     private fun isLocalAddress(host: String): Boolean {
         val h = host.trim().lowercase()
         return h == "localhost" ||
@@ -1285,3 +1274,14 @@ class LinphoneEngine(
         private val RECOVERY_BACKOFF_MS = longArrayOf(3_000L, 6_000L, 12_000L, 20_000L, 30_000L)
     }
 }
+
+// Compare fields separately because a delimiter can occur in account values.
+internal fun SipAccount.linphoneRegistrationFields(
+    embeddedRelayPort: Int?,
+    contactUriParams: String
+): List<Any> = listOf(
+    cleanUser, authUsername.trim(), password, domain.trim(), port,
+    outboundProxy.trim(), transport, displayName, registerExpirySec,
+    useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory,
+    embeddedRelayPort ?: 0, contactUriParams
+)
