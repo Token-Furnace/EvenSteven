@@ -800,7 +800,8 @@ fun LinesAndSettingsSheet(
                                     }
                                 }
                                 Text(
-                                    text = "${acc.username}@${acc.domain}:${acc.port} (${acc.transport.label})",
+                                    text = if (acc.requiresPolicyReview) stringResource(R.string.edit_account_title)
+                                    else "${acc.username}@${acc.domain}:${acc.port} (${acc.transport.label})",
                                     style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -809,6 +810,7 @@ fun LinesAndSettingsSheet(
                             }
                             Switch(
                                 checked = acc.enabled,
+                                enabled = !acc.requiresPolicyReview,
                                 onCheckedChange = { onToggleSipAccount(acc, it) }
                             )
                         }
@@ -1727,11 +1729,16 @@ private fun SipAccountEditorDialog(
     var password by remember(existing) { mutableStateOf(existing?.password ?: "") }
     var domain by remember(existing) { mutableStateOf(existing?.domain ?: preset.defaultDomain) }
     var port by remember(existing) { mutableStateOf((existing?.port ?: preset.defaultPort).toString()) }
-    var transport by remember(existing) { mutableStateOf(existing?.transport ?: preset.defaultTransport) }
+    val review = existing?.requiresPolicyReview == true
+    var transport by remember(existing) {
+        mutableStateOf(if (review) null else existing?.transport ?: preset.defaultTransport)
+    }
     var authUsername by remember(existing) { mutableStateOf(existing?.authUsername ?: "") }
     var outboundProxy by remember(existing) { mutableStateOf(existing?.outboundProxy ?: "") }
     var useEmbeddedTailscale by remember(existing) { mutableStateOf(existing?.useEmbeddedTailscale ?: false) }
-    var mediaEncryption by remember(existing) { mutableStateOf(existing?.mediaEncryption ?: SipMediaEncryption.NONE) }
+    var mediaEncryption by remember(existing) {
+        mutableStateOf(if (review) null else existing?.mediaEncryption ?: SipMediaEncryption.NONE)
+    }
     var mediaEncryptionMandatory by remember(existing) { mutableStateOf(existing?.mediaEncryptionMandatory ?: false) }
     var showPassword by remember(existing) { mutableStateOf(false) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
@@ -1804,7 +1811,7 @@ private fun SipAccountEditorDialog(
                                         preset = p
                                         if (p.defaultDomain.isNotEmpty()) domain = p.defaultDomain
                                         port = p.defaultPort.toString()
-                                        transport = p.defaultTransport
+                                        if (!review) transport = p.defaultTransport
                                         useEmbeddedTailscale = (p == ProviderPreset.TAILSCALE_PBX)
                                         if (displayName.isBlank() && p != ProviderPreset.CUSTOM) {
                                             displayName = p.brandName
@@ -1881,7 +1888,7 @@ private fun SipAccountEditorDialog(
 
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
-                        value = stringResource(mediaEncryption.labelRes),
+                        value = mediaEncryption?.let { stringResource(it.labelRes) }.orEmpty(),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.media_encryption_label)) },
@@ -1923,7 +1930,7 @@ private fun SipAccountEditorDialog(
                         }
                     }
                 }
-                if (mediaEncryption != SipMediaEncryption.NONE) {
+                if (mediaEncryption != null && mediaEncryption != SipMediaEncryption.NONE) {
                     SettingSwitchRow(
                         title = stringResource(R.string.media_encryption_mandatory_title),
                         subtitle = stringResource(R.string.media_encryption_mandatory_subtitle),
@@ -1955,11 +1962,14 @@ private fun SipAccountEditorDialog(
             }
         },
         confirmButton = {
-            val valid = username.isNotBlank() && domain.isNotBlank()
+            val valid = username.isNotBlank() && domain.isNotBlank() &&
+                transport != null && mediaEncryption != null
             Button(
                 enabled = valid,
                 onClick = {
-                    val parsedPort = port.toIntOrNull()?.coerceIn(1, 65535) ?: transport.defaultPort
+                    val selectedTransport = transport ?: return@Button
+                    val selectedMedia = mediaEncryption ?: return@Button
+                    val parsedPort = port.toIntOrNull()?.coerceIn(1, 65535) ?: selectedTransport.defaultPort
                     val acc = (existing ?: SipAccount(
                         displayName = "",
                         username = "",
@@ -1973,11 +1983,12 @@ private fun SipAccountEditorDialog(
                         domain = domain.trim(),
                         port = parsedPort,
                         outboundProxy = outboundProxy.trim(),
-                        transport = transport,
+                        transport = selectedTransport,
                         preset = preset,
                         useEmbeddedTailscale = useEmbeddedTailscale,
-                        mediaEncryption = mediaEncryption,
-                        mediaEncryptionMandatory = mediaEncryptionMandatory && mediaEncryption != SipMediaEncryption.NONE
+                        mediaEncryption = selectedMedia,
+                        requiresPolicyReview = false,
+                        mediaEncryptionMandatory = mediaEncryptionMandatory && selectedMedia != SipMediaEncryption.NONE
                     )
                     onSave(acc)
                 }

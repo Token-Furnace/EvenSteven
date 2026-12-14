@@ -1,5 +1,6 @@
 package org.evensteven.phone.sip.baresip
 
+import org.evensteven.phone.data.SipAccountRecords
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
@@ -70,6 +71,19 @@ class BaresipSipEngineTest {
             AccountStatus("real-account-id-42", RegistrationState.REGISTERING),
             listener.registrations.last(),
         )
+    }
+
+    @Test
+    fun damagedStoredLineDoesNotRegisterAlongsideHealthyLine() {
+        val records = SipAccountRecords.decode(
+            """[
+                {"id":"bad","username":"alice","password":"","domain":"example.invalid","transport":"unknown"},
+                {"id":"good","username":"bob","password":"","domain":"example.invalid","transport":"TLS"}
+            ]"""
+        )
+        engine.syncAccounts(records.accounts)
+        assertEquals(listOf("good"), port.added.map { it.id })
+        assertEquals(listOf("good" to false), port.registered)
     }
 
     @Test
