@@ -428,21 +428,21 @@ class BaresipSipEngine(
     }
 
     // The port controls a global route. Only an explicit null key or a live call may use it.
-    private fun canAccessRoute(key: String?): Boolean = key == null || key in calls
-
     override fun setAudioRoute(key: String?, route: AudioRoute) {
-        if (!canAccessRoute(key)) return
+        val target = key?.let { calls[it] ?: return }
         if (route !in availableRoutes()) {
             listener.onSipLog("evensteven: audio route $route is not available; keeping current route")
             return
         }
+        // Native route discovery can end a call and reuse its key before returning.
+        if (key != null && calls[key] !== target) return
         reportPortResult(port.setAudioRoute(route), "setAudioRoute")
     }
 
     override fun availableRoutes(): Set<AudioRoute> = port.availableRoutes()
 
     override fun currentRoute(key: String?): AudioRoute? =
-        if (canAccessRoute(key)) port.currentRoute(key) else null
+        if (key == null || key in calls) port.currentRoute(key) else null
 
     // ------------------------------------------------------ native mapping
 
