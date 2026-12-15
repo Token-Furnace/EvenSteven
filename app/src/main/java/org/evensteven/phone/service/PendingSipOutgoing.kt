@@ -1,0 +1,40 @@
+package org.evensteven.phone.service
+
+import java.util.UUID
+
+internal data class SipDialRequest(
+    val number: String,
+    val accountId: String,
+    val displayName: String,
+    val withVideo: Boolean
+)
+
+/** Telecom can report creation or failure after the caller has already fallen back. */
+internal class PendingSipOutgoing(private val elapsedMs: () -> Long) {
+    private data class Entry(val id: String, val request: SipDialRequest, val started: Long)
+    private var pending: Entry? = null
+
+    @Synchronized
+    fun isBusy(): Boolean {
+        val entry = pending ?: return false
+        if (elapsedMs() - entry.started in 0L..10_000L) return true
+        pending = null
+        return false
+    }
+
+    @Synchronized
+    fun register(request: SipDialRequest): String? {
+        if (isBusy()) return null
+        val id = UUID.randomUUID().toString()
+        pending = Entry(id, request, elapsedMs())
+        return id
+    }
+
+    @Synchronized
+    fun take(id: String): SipDialRequest? {
+        val entry = pending ?: return null
+        if (entry.id != id || !isBusy()) return null
+        pending = null
+        return entry.request
+    }
+}

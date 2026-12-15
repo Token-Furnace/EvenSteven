@@ -26,9 +26,7 @@ class UnifiedPushReceiver : BroadcastReceiver() {
             }
 
             UnifiedPushProtocol.ACTION_REGISTRATION_FAILED -> {
-                val reason = intent.getStringExtra(UnifiedPushProtocol.EXTRA_MESSAGE).orEmpty()
-                    .ifBlank { "Registration failed" }
-                app.pushNotificationManager.onUnifiedPushRegistrationFailed(token, reason)
+                app.pushNotificationManager.onUnifiedPushRegistrationFailed(token)
             }
 
             UnifiedPushProtocol.ACTION_UNREGISTERED -> {

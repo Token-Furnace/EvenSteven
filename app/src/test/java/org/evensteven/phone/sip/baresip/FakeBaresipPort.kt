@@ -24,6 +24,7 @@ class FakeBaresipPort(
     val hungUp = mutableListOf<String>()
     val held = mutableListOf<Pair<String, Boolean>>()
     val muted = mutableListOf<Boolean>()
+    var dtmfResult: () -> BaresipNativePort.Result = { BaresipNativePort.Result.Ok() }
     val dtmf = mutableListOf<Pair<String, Char>>()
     val routesSet = mutableListOf<AudioRoute>()
     val messages = mutableListOf<Triple<String, String, String>>()
@@ -86,9 +87,13 @@ class FakeBaresipPort(
         return BaresipNativePort.Result.Ok()
     }
 
+    var declineReentersEnd = false
+    var declineResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+
     override fun decline(callId: String, busy: Boolean): BaresipNativePort.Result {
         declined += callId to busy
-        return BaresipNativePort.Result.Ok()
+        if (declineReentersEnd) emit(BaresipNativePort.Event.CallEnded(callId, "normal"))
+        return declineResult
     }
 
     /** when true, hangup synchronously re-enters with CallEnded. */
@@ -117,7 +122,7 @@ class FakeBaresipPort(
 
     override fun sendDtmf(callId: String, digit: Char): BaresipNativePort.Result {
         dtmf += callId to digit
-        return BaresipNativePort.Result.Ok()
+        return dtmfResult()
     }
 
     override fun setAudioRoute(route: AudioRoute): BaresipNativePort.Result {
