@@ -1,0 +1,11 @@
+// Resolve only the exact JSON test dependency from verified runner-local files.
+settingsEvaluated { settings ->
+    settings.dependencyResolutionManagement.repositories {
+        exclusiveContent {
+            forRepository {
+                maven { url = new File(System.getenv('RUNNER_TEMP'), 'test-json').toURI() }
+            }
+            filter { includeVersion 'org.json', 'json', '20240303' }
+        }
+    }
+}

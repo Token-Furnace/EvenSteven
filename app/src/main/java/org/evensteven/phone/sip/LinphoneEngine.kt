@@ -53,10 +53,11 @@ class LinphoneEngine(
 
     private val accounts = HashMap<String, Account>()
     private val accountMeta = HashMap<String, SipAccount>()
-    private val signatures = HashMap<String, String>()
+    private val registrationFields = HashMap<String, List<Any>>()
     private val recoveryRunnables = HashMap<String, Runnable>()
     private val consecutive503Failures = HashMap<String, Int>()
 
+    private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
     private val connectedKeys = HashSet<String>()
     private val remoteHeldKeys = HashSet<String>()
@@ -81,6 +82,12 @@ class LinphoneEngine(
             state: Call.State,
             message: String
         ) {
+            if (invite.active && state != Call.State.IncomingReceived &&
+                state != Call.State.IncomingEarlyMedia && keyOf(call) == null
+            ) {
+                invite.defer(call, state.isTerminal()) { handleCallState(call, state, message) }
+                return
+            }
             handleCallState(call, state, message)
         }
 
@@ -90,8 +97,12 @@ class LinphoneEngine(
             mediaEncryptionEnabled: Boolean,
             authenticationToken: String?
         ) {
-            val key = keyOf(call) ?: return
-            emitEncryptionState(key, call, authenticationToken)
+            val key = keyOf(call)
+            if (key != null) {
+                emitEncryptionState(key, call, authenticationToken)
+            } else if (invite.active) {
+                invite.defer(call) { keyOf(call)?.let { emitEncryptionState(it, call, authenticationToken) } }
+            }
         }
 
         override fun onAudioDevicesListUpdated(core: Core) {
@@ -389,10 +400,10 @@ class LinphoneEngine(
                 return@forEach
             }
             val contactParams = pushContactParamsProvider().orEmpty()
-            val sig = signatureOf(acc, relayPort, contactParams)
-            if (signatures[acc.id] == sig && accounts.containsKey(acc.id)) return@forEach
+            val fields = acc.linphoneRegistrationFields(relayPort, contactParams)
+            if (registrationFields[acc.id] == fields && accounts.containsKey(acc.id)) return@forEach
             removeAccount(acc.id)
-            addAccount(acc, sig, relayPort, contactParams)
+            addAccount(acc, fields, relayPort, contactParams)
         }
 
         // Purge any orphaned accounts in liblinphone Core (e.g. after editing username/domain)
@@ -501,7 +512,7 @@ class LinphoneEngine(
 
     private fun addAccount(
         acc: SipAccount,
-        sig: String,
+        fields: List<Any>,
         embeddedRelayPort: Int? = null,
         contactUriParams: String = ""
     ) {
@@ -562,7 +573,7 @@ class LinphoneEngine(
 
         accounts[acc.id] = linAccount
         accountMeta[acc.id] = acc
-        signatures[acc.id] = sig
+        registrationFields[acc.id] = fields
         if (accounts.size == 1) {
             applyCoreEncryption(acc)
         }
@@ -580,7 +591,7 @@ class LinphoneEngine(
         consecutive503Failures.remove(id)
         val linAccount = accounts.remove(id) ?: return
         val prevMeta = accountMeta.remove(id)
-        signatures.remove(id)
+        registrationFields.remove(id)
         runCatching {
             val params = linAccount.params.clone()
             if (params.isRegisterEnabled) {
@@ -694,7 +705,12 @@ class LinphoneEngine(
     // ---------------------------------------------------------------- Calls
 
     /** Strictly requires the exact requested accountId to exist in Linphone Core. Never falls back. */
-    override fun makeCall(accountId: String, target: String, withVideo: Boolean): String? {
+    override fun makeCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean,
+        onCreated: (String) -> Unit
+    ): String? {
         val meta = accountMeta[accountId]
         val linAccount = accounts[accountId]
         if (meta == null || linAccount == null) {
@@ -719,23 +735,28 @@ class LinphoneEngine(
         params.isVideoEnabled = withVideo
         params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
 
-        val call = core.inviteAddressWithParams(address, params)
+        val key = UUID.randomUUID().toString()
+        val call = invite.start(
+            create = { core.inviteAddressWithParams(address, params) },
+            bind = { calls[key] = it },
+            matches = { keyOf(it) == key },
+            terminal = { it.state.isTerminal() },
+            publish = { onCreated(key) }
+        )
         if (call == null) {
-            log("Call failed: INVITE could not be sent")
+            calls.remove(key)
+            log("Call failed: INVITE did not create a live call")
             return null
         }
-        val key = UUID.randomUUID().toString()
-        calls[key] = call
         val modeTag = if (withVideo) "VIDEO " else ""
         val encTag = if (meta.mediaEncryption != SipMediaEncryption.NONE) " [${meta.mediaEncryption.shortLabel}]" else ""
         log("${modeTag}INVITE queued$encTag")
 
-        val st = call.state
-        if (st == Call.State.Error || st == Call.State.End || st == Call.State.Released) {
-            mainHandler.post { finishCall(key, call.errorInfo?.phrase ?: "Call failed") }
-        }
         return key
     }
+
+    private fun Call.State.isTerminal() =
+        this == Call.State.Error || this == Call.State.End || this == Call.State.Released
 
     override fun answer(key: String, withVideo: Boolean) {
         val call = calls[key] ?: run {
@@ -907,16 +928,36 @@ class LinphoneEngine(
         )
     }
 
-    override fun decline(key: String, busy: Boolean) {
-        val call = calls[key] ?: return
-        runCatching { call.decline(if (busy) Reason.Busy else Reason.Declined) }
+    override fun decline(key: String, busy: Boolean): Boolean {
+        val call = calls[key] ?: return false
+        return runCatching { call.decline(if (busy) Reason.Busy else Reason.Declined) == 0 }.getOrDefault(false)
     }
 
     override fun hangup(key: String): Boolean {
-        cancelBluetoothRetry(key)
         val call = calls[key] ?: return false
-        runCatching { call.terminate() }
-        return true
+        val accepted = runCatching { call.terminate() == 0 }.getOrDefault(false)
+        if (accepted) cancelBluetoothRetry(key)
+        return accepted
+    }
+
+    override fun reconcileEnd(key: String): Boolean {
+        val call = calls[key] ?: return false
+        if (key in endedKeys) return false
+        val state = runCatching { call.state }.getOrNull() ?: return false
+        if (calls[key] !== call || key in endedKeys) return false
+        return when (state) {
+            Call.State.Error, Call.State.End, Call.State.Released -> {
+                finishCall(key, "Call ended")
+                if (state == Call.State.Released && calls.remove(key, call)) endedKeys.remove(key)
+                false
+            }
+            Call.State.IncomingReceived, Call.State.IncomingEarlyMedia,
+            Call.State.Connected, Call.State.StreamsRunning, Call.State.Paused, Call.State.PausedByRemote,
+            Call.State.OutgoingRinging, Call.State.OutgoingEarlyMedia, Call.State.OutgoingProgress ->
+                runCatching { core.calls.any { it === call } }.getOrDefault(false) &&
+                    calls[key] === call && key !in endedKeys
+            else -> false
+        }
     }
 
     override fun hasCall(key: String): Boolean = calls.containsKey(key)
@@ -973,7 +1014,8 @@ class LinphoneEngine(
     }
 
     override fun sendDtmf(key: String, digit: Char) {
-        runCatching { calls[key]?.sendDtmf(digit) }
+        val call = calls[key] ?: return listener.onSipLog("DTMF refused: unknown call")
+        listener.sendDtmfOnce(digit) { call.sendDtmf(it) == 0 }
     }
 
     /**
@@ -1248,17 +1290,6 @@ class LinphoneEngine(
             }
         }
 
-    private fun signatureOf(
-        acc: SipAccount,
-        embeddedRelayPort: Int? = null,
-        contactUriParams: String = ""
-    ): String = listOf(
-        acc.cleanUser, acc.authUsername.trim(), acc.password, acc.domain.trim(), acc.port,
-        acc.outboundProxy.trim(), acc.transport.name, acc.displayName, acc.registerExpirySec,
-        acc.useEmbeddedTailscale, acc.mediaEncryption.name, acc.mediaEncryptionMandatory,
-        embeddedRelayPort ?: 0, contactUriParams
-    ).joinToString("|")
-
     private fun isLocalAddress(host: String): Boolean {
         val h = host.trim().lowercase()
         return h == "localhost" ||
@@ -1281,3 +1312,14 @@ class LinphoneEngine(
         private val RECOVERY_BACKOFF_MS = longArrayOf(3_000L, 6_000L, 12_000L, 20_000L, 30_000L)
     }
 }
+
+// Compare fields separately because a delimiter can occur in account values.
+internal fun SipAccount.linphoneRegistrationFields(
+    embeddedRelayPort: Int?,
+    contactUriParams: String
+): List<Any> = listOf(
+    cleanUser, authUsername.trim(), password, domain.trim(), port,
+    outboundProxy.trim(), transport, displayName, registerExpirySec,
+    useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory,
+    embeddedRelayPort ?: 0, contactUriParams
+)

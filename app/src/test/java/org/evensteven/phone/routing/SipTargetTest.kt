@@ -71,6 +71,26 @@ class SipTargetTest {
     }
 
     @Test
+    fun portsMustBeUnsignedAndFitIn16Bits() {
+        for (host in listOf("acme.com", "192.0.2.1", "[2001:db8::1]")) {
+            for (port in listOf("", "-1", "+5060", "65536", "٦٥٥٣٦", "2147483648")) {
+                assertInvalid("sip:alice@$host:$port", SipTarget.InvalidReason.ILLEGAL_CHARACTER)
+            }
+            for (port in listOf("0", "5060", "65535")) {
+                val input = "sips:alice@$host:$port;transport=tcp"
+                assertEquals(input, uri(input))
+            }
+            assertEquals("sip:alice@$host:5060", uri("sip:alice@$host:٥٠٦٠"))
+        }
+    }
+
+    @Test
+    fun percentEscapesRequireHexDigitsAfterNormalization() {
+        assertInvalid("sip:al%ＦＦice@acme.com", SipTarget.InvalidReason.ILLEGAL_CHARACTER)
+        assertEquals("sip:al%2Bice@acme.com", uri("sip:al%2Bice@acme.com"))
+    }
+
+    @Test
     fun unicodeDigitsBidiAndPastedContacts_areHandled() {
         assertEquals("sip:112@pbx.local", uri("sip:١١٢@pbx.local"))
         assertEquals("sip:112@biloxi.com", uri("１１２"))
