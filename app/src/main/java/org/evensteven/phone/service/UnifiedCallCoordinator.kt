@@ -300,7 +300,7 @@ class UnifiedCallCoordinator(
         ) {
             is RouteResult.Rejected -> {
                 val msg = formatRouteError(result.error)
-                onSipLog("STRICT ROUTE BLOCKED: $msg")
+                onSipLog("STRICT ROUTE BLOCKED")
                 _lastStrictError.value = msg
                 CallPlacementResult.Blocked(msg)
             }
@@ -397,7 +397,7 @@ class UnifiedCallCoordinator(
                 // forceEmergencyViaSim == false, bypass TelecomManager.placeCall() completely
                 // so Android/OEM firmware can NEVER hijack it into real cellular emergency services.
                 if (decision.bypassTelecomForEmergency) {
-                    onSipLog("Local PBX mode: direct SIP INVITE (Telecom bypassed for ${decision.target})")
+                    onSipLog("Local PBX mode: direct SIP INVITE (Telecom bypassed)")
                     val started = initiateSipOutgoing(
                         conn = null,
                         number = decision.target,
@@ -577,7 +577,7 @@ class UnifiedCallCoordinator(
         } catch (t: Throwable) {
             val err = "${t.javaClass.simpleName}: ${t.message}"
             engineInitError = err
-            onSipLog("Engine init error: $err")
+            onSipLog("Engine init error: ${t.javaClass.simpleName}")
             null
         }
     }
@@ -1014,7 +1014,7 @@ class UnifiedCallCoordinator(
 
         showSipIncomingCallUi(callKey)
         val reported = sipTelecomHelper.reportIncomingSipCall(callKey, number, accountId, callInfo.remoteName)
-        onSipLog("Incoming SIP $number (video=$hasVideoOffer, telecom=$reported)")
+        onSipLog("Incoming SIP (video=$hasVideoOffer, telecom=$reported)")
     }
 
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
