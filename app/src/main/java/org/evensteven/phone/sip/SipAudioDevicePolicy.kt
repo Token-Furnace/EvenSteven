@@ -67,9 +67,16 @@ internal object SipAudioDevicePolicy {
             AudioRoute.BLUETOOTH, AudioRoute.WIRED_HEADSET -> when {
                 typeOf(output) in inTypes && canRecord(output) -> output
                 typeOf(output) !in inTypes -> null
-                outputs.count { headsetKey(it) == headsetKey(output) } != 1 -> null
-                else -> inputs.singleOrNull {
-                    typeOf(it) == typeOf(output) && headsetKey(it) == headsetKey(output)
+                else -> {
+                    val key = headsetKey(output)
+                    // Two missing identifiers do not establish that the endpoints belong together.
+                    if (key.first.isBlank() || key.second.isBlank() ||
+                        outputs.count { headsetKey(it) == key } != 1
+                    ) {
+                        null
+                    } else {
+                        inputs.singleOrNull { typeOf(it) == typeOf(output) && headsetKey(it) == key }
+                    }
                 }
             }
         }

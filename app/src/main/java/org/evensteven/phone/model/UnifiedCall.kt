@@ -12,7 +12,12 @@ enum class CallTransportType {
 enum class CallDirection {
     INCOMING,
     OUTGOING,
-    MISSED
+    MISSED,
+    REJECTED,
+    BLOCKED,
+    ANSWERED_ELSEWHERE,
+    VOICEMAIL,
+    UNKNOWN
 }
 
 enum class CallPhase(@StringRes val labelRes: Int) {
