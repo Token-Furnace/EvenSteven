@@ -74,4 +74,45 @@ class CellularDtmfTest {
         tones.finish()
         assertEquals(listOf("a:1", "a:stop"), events)
     }
+
+    @Test
+    fun failedPlayCannotStopANewerToneStartedByTheCallback() {
+        lateinit var tones: CellularDtmf<String>
+        tones = CellularDtmf(
+            play = { call, digit ->
+                events += "$call:$digit"
+                if (call == "a") {
+                    tones.send("b", '2')
+                    error("play failed")
+                }
+            },
+            stop = { events += "$it:stop" },
+            schedule = { task, _ -> timers.add(task) },
+        )
+
+        tones.send("a", '1')
+        assertEquals(listOf("a:1", "a:stop", "b:2"), events)
+        timers.single().run()
+        tones.finish()
+        assertEquals(listOf("a:1", "a:stop", "b:2", "b:stop"), events)
+    }
+
+    @Test
+    fun failedStopDoesNotPreventTheNextToneOrRepeatTheStop() {
+        val tones = CellularDtmf<String>(
+            play = { call, digit -> events += "$call:$digit" },
+            stop = {
+                events += "$it:stop"
+                error("stop failed")
+            },
+            schedule = { task, _ -> timers.add(task) },
+        )
+
+        tones.send("a", '1')
+        tones.send("b", '2')
+        assertEquals(listOf("a:1", "a:stop", "b:2"), events)
+        timers.forEach { it.run() }
+        tones.finish()
+        assertEquals(listOf("a:1", "a:stop", "b:2", "b:stop"), events)
+    }
 }
