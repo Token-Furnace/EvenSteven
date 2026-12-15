@@ -27,4 +27,4 @@ Android contacts, system call history, clipboard copies and records held by reci
 
 ## Contact
 
-For privacy or deletion questions, contact WikiSteve at [steve@wikisteve.com](mailto:steve@wikisteve.com). Include the app version and a brief description. Do not send passwords, authentication keys, private messages or call records.
+For privacy or deletion questions, use the [Contact Us form](https://www.aitokenfurnace.com/contact/). Include the app version and a brief description. Do not send passwords, authentication keys, private messages or call records.
