@@ -93,6 +93,7 @@ class CellularDtmfTest {
         tones.send("a", '1')
         assertEquals(listOf("a:1", "a:stop", "b:2"), events)
         timers.single().run()
+        assertEquals(listOf("a:1", "a:stop", "b:2", "b:stop"), events)
         tones.finish()
         assertEquals(listOf("a:1", "a:stop", "b:2", "b:stop"), events)
     }
@@ -111,7 +112,11 @@ class CellularDtmfTest {
         tones.send("a", '1')
         tones.send("b", '2')
         assertEquals(listOf("a:1", "a:stop", "b:2"), events)
-        timers.forEach { it.run() }
+        assertEquals(2, timers.size)
+        timers.first().run()
+        assertEquals(listOf("a:1", "a:stop", "b:2"), events)
+        timers.last().run()
+        assertEquals(listOf("a:1", "a:stop", "b:2", "b:stop"), events)
         tones.finish()
         assertEquals(listOf("a:1", "a:stop", "b:2", "b:stop"), events)
     }
