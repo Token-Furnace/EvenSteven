@@ -7,12 +7,7 @@ import android.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.json.JSONArray
-import org.json.JSONObject
-import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.SipAccount
-import org.evensteven.phone.model.SipMediaEncryption
-import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.push.WebPushCrypto
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
@@ -31,31 +26,21 @@ class SipAccountRepository(context: Context) {
     private val _accounts = MutableStateFlow<List<SipAccount>>(emptyList())
     val accounts: StateFlow<List<SipAccount>> = _accounts.asStateFlow()
 
+    private var records = loadAccounts()
+
     init {
-        _accounts.value = loadAccounts()
+        _accounts.value = records.accounts
     }
 
     fun getAccounts(): List<SipAccount> = _accounts.value
 
     fun getAccount(id: String): SipAccount? = _accounts.value.firstOrNull { it.id == id }
 
-    fun saveAccount(account: SipAccount) {
-        val current = _accounts.value.toMutableList()
-        val idx = current.indexOfFirst { it.id == account.id }
-        if (idx >= 0) {
-            current[idx] = account
-        } else {
-            current.add(account)
-        }
-        persistAccounts(current)
-        _accounts.value = current
-    }
+    @Synchronized
+    fun saveAccount(account: SipAccount) = persistAccounts(records.save(account))
 
-    fun deleteAccount(accountId: String) {
-        val updated = _accounts.value.filterNot { it.id == accountId }
-        persistAccounts(updated)
-        _accounts.value = updated
-    }
+    @Synchronized
+    fun deleteAccount(accountId: String) = persistAccounts(records.delete(accountId))
 
     fun getTailscaleAuthKey(): String {
         val raw = prefs.getString(KEY_TS_AUTH_KEY_ENC, null) ?: return ""
@@ -96,72 +81,21 @@ class SipAccountRepository(context: Context) {
         return keys
     }
 
-    private fun persistAccounts(list: List<SipAccount>) {
-        val array = JSONArray()
-        list.forEach { acc ->
-            array.put(
-                JSONObject().apply {
-                    put("id", acc.id)
-                    put("displayName", acc.displayName)
-                    put("username", acc.username)
-                    put("authUsername", acc.authUsername)
-                    put("password", acc.password)
-                    put("domain", acc.domain)
-                    put("port", acc.port)
-                    put("outboundProxy", acc.outboundProxy)
-                    put("transport", acc.transport.name)
-                    put("preset", acc.preset.name)
-                    put("enabled", acc.enabled)
-                    put("useEmbeddedTailscale", acc.useEmbeddedTailscale)
-                    put("mediaEncryption", acc.mediaEncryption.name)
-                    put("mediaEncryptionMandatory", acc.mediaEncryptionMandatory)
-                    put("registerExpirySec", acc.registerExpirySec)
-                    put("keepAliveIntervalSec", acc.keepAliveIntervalSec)
-                }
-            )
-        }
-        val encrypted = encrypt(array.toString())
+    private fun persistAccounts(updated: SipAccountRecords) {
+        if (updated === records) return
+        val encrypted = encrypt(updated.encode())
         prefs.edit().putString(KEY_ACCOUNTS_ENC, encrypted).apply()
+        records = updated
+        _accounts.value = updated.accounts
     }
 
-    private fun loadAccounts(): List<SipAccount> {
-        val raw = prefs.getString(KEY_ACCOUNTS_ENC, null) ?: return emptyList()
-        val json = decrypt(raw) ?: return emptyList()
+    private fun loadAccounts(): SipAccountRecords {
+        val raw = prefs.getString(KEY_ACCOUNTS_ENC, null)
+        val json = raw?.let(::decrypt) ?: "[]"
         return try {
-            val array = JSONArray(json)
-            buildList {
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    add(
-                        SipAccount(
-                            id = obj.getString("id"),
-                            displayName = obj.optString("displayName", ""),
-                            username = obj.getString("username"),
-                            authUsername = obj.optString("authUsername", ""),
-                            password = obj.getString("password"),
-                            domain = obj.getString("domain"),
-                            port = obj.optInt("port", 5060),
-                            outboundProxy = obj.optString("outboundProxy", ""),
-                            transport = runCatching {
-                                SipTransport.valueOf(obj.optString("transport", "UDP"))
-                            }.getOrDefault(SipTransport.UDP),
-                            preset = runCatching {
-                                ProviderPreset.valueOf(obj.optString("preset", "CUSTOM"))
-                            }.getOrDefault(ProviderPreset.CUSTOM),
-                            enabled = obj.optBoolean("enabled", true),
-                            useEmbeddedTailscale = obj.optBoolean("useEmbeddedTailscale", false),
-                            mediaEncryption = runCatching {
-                                SipMediaEncryption.valueOf(obj.optString("mediaEncryption", "NONE"))
-                            }.getOrDefault(SipMediaEncryption.NONE),
-                            mediaEncryptionMandatory = obj.optBoolean("mediaEncryptionMandatory", false),
-                            registerExpirySec = obj.optInt("registerExpirySec", 180),
-                            keepAliveIntervalSec = obj.optInt("keepAliveIntervalSec", 25)
-                        )
-                    )
-                }
-            }
+            SipAccountRecords.decode(json)
         } catch (_: Exception) {
-            emptyList()
+            SipAccountRecords.decode("[]")
         }
     }
 

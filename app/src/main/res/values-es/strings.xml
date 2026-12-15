@@ -116,7 +116,9 @@
     <string name="settings_subtitle">SIM, cuentas SIP, enrutamiento estricto, tema</string>
     <string name="sim_rename_title">Renombrar tarjeta SIM</string>
     <string name="sim_rename_hint">Nombre personalizado (ej. Personal / Trabajo)</string>
-    <string name="sim_none_detected">No se detectaron SIM activas (concede permiso de Teléfono)</string>
+    <string name="sim_none_detected">Sin líneas SIM activas</string>
+    <string name="sim_permission_required">Permite el acceso al teléfono para encontrar líneas SIM</string>
+    <string name="sim_discovery_unavailable">Líneas SIM no disponibles temporalmente</string>
     <string name="rename">Renombrar</string>
 
     <string name="routing_section_title">Enrutamiento estricto</string>
@@ -313,4 +315,11 @@
     <string name="call_stats_discarded">Paquetes descartados</string>
     <string name="call_stats_jitter">Variación del retardo</string>
     <string name="call_stats_traffic">%1$s kbps • Paquetes %2$s • Pérdida %3$s</string>
+    <string name="history_outgoing">Llamada saliente</string>
+    <string name="history_missed">Llamada perdida</string>
+    <string name="history_declined">Rechazada</string>
+    <string name="history_blocked">Bloqueada</string>
+    <string name="history_elsewhere">Atendida en otro dispositivo</string>
+    <string name="history_voicemail">Buzón de voz</string>
+    <string name="history_unknown">Desconocida</string>
 </resources>
