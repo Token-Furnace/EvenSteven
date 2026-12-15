@@ -929,16 +929,36 @@ class LinphoneEngine(
         )
     }
 
-    override fun decline(key: String, busy: Boolean) {
-        val call = calls[key] ?: return
-        runCatching { call.decline(if (busy) Reason.Busy else Reason.Declined) }
+    override fun decline(key: String, busy: Boolean): Boolean {
+        val call = calls[key] ?: return false
+        return runCatching { call.decline(if (busy) Reason.Busy else Reason.Declined) == 0 }.getOrDefault(false)
     }
 
     override fun hangup(key: String): Boolean {
-        cancelBluetoothRetry(key)
         val call = calls[key] ?: return false
-        runCatching { call.terminate() }
-        return true
+        val accepted = runCatching { call.terminate() == 0 }.getOrDefault(false)
+        if (accepted) cancelBluetoothRetry(key)
+        return accepted
+    }
+
+    override fun reconcileEnd(key: String): Boolean {
+        val call = calls[key] ?: return false
+        if (key in endedKeys) return false
+        val state = runCatching { call.state }.getOrNull() ?: return false
+        if (calls[key] !== call || key in endedKeys) return false
+        return when (state) {
+            Call.State.Error, Call.State.End, Call.State.Released -> {
+                finishCall(key, "Call ended")
+                if (state == Call.State.Released && calls.remove(key, call)) endedKeys.remove(key)
+                false
+            }
+            Call.State.IncomingReceived, Call.State.IncomingEarlyMedia,
+            Call.State.Connected, Call.State.StreamsRunning, Call.State.Paused, Call.State.PausedByRemote,
+            Call.State.OutgoingRinging, Call.State.OutgoingEarlyMedia, Call.State.OutgoingProgress ->
+                runCatching { core.calls.any { it === call } }.getOrDefault(false) &&
+                    calls[key] === call && key !in endedKeys
+            else -> false
+        }
     }
 
     override fun hasCall(key: String): Boolean = calls.containsKey(key)

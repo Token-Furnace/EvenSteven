@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
@@ -793,8 +794,19 @@ class UnifiedCallCoordinator(
     }
 
     fun onSipIncomingConnectionCreated(callId: String, conn: VoipConnection) {
-        sipConnections[callId] = conn
+        val current = _sipActiveCall.value
+        if (callId.isBlank() || current?.callId != callId || current.phase != CallPhase.INCOMING ||
+            conn.sipCallId != callId || !conn.isIncoming || current.lineId != CallLineId.Sip(conn.accountId)
+        ) {
+            conn.markDisconnected(DisconnectCause.ERROR)
+            return
+        }
+        val existing = sipConnections.putIfAbsent(callId, conn)
+        if (existing != null && existing !== conn) conn.markDisconnected(DisconnectCause.ERROR)
     }
+
+    internal fun ownsSipConnection(conn: VoipConnection): Boolean =
+        sipConnections.ownsSipConnection(_sipActiveCall.value?.callId, conn.sipCallId, conn)
 
     fun showSipIncomingCallUi(callId: String) {
         if (callId.isBlank() || incomingSipUiShownForCallId == callId) return
@@ -884,24 +896,38 @@ class UnifiedCallCoordinator(
         }
     }
 
-    fun declineSipCall(callId: String) {
-        glyphManager.stop()
-        stopCustomRingbackIfCellularIdle()
-        sipConnections.remove(callId)?.markDisconnected(DisconnectCause.REJECTED)
-        if (engine?.hasCall(callId) == true) {
-            engine?.decline(callId)
-        } else {
-            clearSipActiveCall(callId)
+    fun declineSipCall(callId: String) = requestSipEnd(callId, DisconnectCause.REJECTED)
+
+    fun hangupSipCall(callId: String) = requestSipEnd(callId, DisconnectCause.LOCAL)
+
+    private val sipEnds = SipEndRequests { check ->
+        scope.launch {
+            delay(5_000L)
+            check()
         }
     }
 
-    fun hangupSipCall(callId: String) {
-        glyphManager.stop()
-        stopCustomRingbackIfCellularIdle()
-        sipConnections.remove(callId)?.markDisconnected(DisconnectCause.LOCAL)
-        if (engine?.hangup(callId) != true) {
-            clearSipActiveCall(callId)
-        }
+    private fun requestSipEnd(callId: String, cause: Int) {
+        val owner = engine ?: return
+        val connection = sipConnections[callId]
+        sipEnds.request(
+            callId, cause,
+            ownsCall = {
+                engine === owner && _sipActiveCall.value?.callId == callId &&
+                    sipConnections[callId] === connection
+            },
+            hasCall = { owner.hasCall(callId) },
+            reconcile = { owner.reconcileEnd(callId) },
+            send = {
+                if (cause == DisconnectCause.REJECTED) owner.decline(callId) else owner.hangup(callId)
+            },
+            finish = {
+                glyphManager.stop()
+                stopCustomRingbackIfCellularIdle()
+                sipConnections.remove(callId)?.markDisconnected(cause)
+                clearSipActiveCall(callId)
+            },
+        )
     }
 
     private fun toggleSipMute() {
@@ -1021,11 +1047,12 @@ class UnifiedCallCoordinator(
     }
 
     override fun onCallEnded(callKey: String, reason: String) {
-        stopCustomRingbackIfCellularIdle()
-        glyphManager.stop()
-        sipConnections.remove(callKey)?.markDisconnected(DisconnectCause.REMOTE)
+        val cause = sipEnds.ended(callKey) ?: DisconnectCause.REMOTE
+        sipConnections.remove(callKey)?.markDisconnected(cause)
         val info = _sipActiveCall.value
         if (info == null || info.callId != callKey) return
+        stopCustomRingbackIfCellularIdle()
+        glyphManager.stop()
 
         val durationSec = if (info.connectedAtMs > 0L) {
             ((System.currentTimeMillis() - info.connectedAtMs) / 1000L).coerceAtLeast(0L)
