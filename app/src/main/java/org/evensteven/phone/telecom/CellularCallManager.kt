@@ -68,6 +68,11 @@ class CellularCallManager(
     private val onCellularIncomingWhileSipActive: () -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val dtmf = CellularDtmf<Call>(
+        play = { call, digit -> call.playDtmfTone(digit) },
+        stop = { call -> call.stopDtmfTone() },
+        schedule = { task, delay -> mainHandler.postDelayed(task, delay) },
+    )
     private val lookupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
@@ -160,6 +165,7 @@ class CellularCallManager(
     fun onCallRemoved(call: Call) {
         // Strictly ignore removal callbacks for calls we filtered out (e.g. self-managed SIP)
         if (!calls.contains(call)) return
+        dtmf.disconnected(call)
         callbacks.remove(call)?.let { runCatching { call.unregisterCallback(it) } }
         calls.remove(call)
         callIds.remove(call)
@@ -191,6 +197,7 @@ class CellularCallManager(
     }
 
     fun onServiceDestroyed() {
+        dtmf.finish()
         calls.toList().forEach { call ->
             callbacks.remove(call)?.let { runCatching { call.unregisterCallback(it) } }
         }
@@ -285,19 +292,21 @@ class CellularCallManager(
         runCatching { inCallService?.setAudioRoute(telecomRoute) }
     }
 
-    fun sendDtmf(digit: Char) {
+    fun sendDtmf(callId: String, digit: Char) {
         val target = primaryCallObject() ?: return
-        runCatching {
-            target.playDtmfTone(digit)
-            mainHandler.postDelayed({ runCatching { target.stopDtmfTone() } }, 180L)
-        }
+        if (callIds[target] != callId || target.stateCompat() != Call.STATE_ACTIVE) return
+        dtmf.send(target, digit)
     }
 
     // ---------------------------------------------------------------- Internal State
 
     private fun refreshState() {
         // Remove dead disconnected calls cleanly
-        calls.removeAll { it.stateCompat() == Call.STATE_DISCONNECTED }
+        calls.removeAll { call ->
+            val disconnected = call.stateCompat() == Call.STATE_DISCONNECTED
+            if (disconnected) dtmf.disconnected(call)
+            disconnected
+        }
 
         val topLevel = topLevelCalls()
         val primary = selectPrimaryCall(topLevel)
