@@ -193,7 +193,8 @@ data class SipAccount(
     val mediaEncryption: SipMediaEncryption = SipMediaEncryption.NONE,
     val mediaEncryptionMandatory: Boolean = false,
     val registerExpirySec: Int = 180,
-    val keepAliveIntervalSec: Int = 25
+    val keepAliveIntervalSec: Int = 25,
+    val requiresPolicyReview: Boolean = false
 ) {
     val cleanUser: String
         get() = username.trim().substringBefore('@')

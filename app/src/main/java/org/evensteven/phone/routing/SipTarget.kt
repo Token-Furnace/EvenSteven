@@ -206,7 +206,8 @@ object SipTarget {
             if (value[i] == '%') {
                 if (i + 2 >= value.length) return false
                 val hex = value.substring(i + 1, i + 3)
-                val code = hex.toIntOrNull(16) ?: return false
+                if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return false
+                val code = hex.toInt(16)
                 if (code < 0x20 || code == 0x7F) return false
                 i += 3
             } else {
@@ -215,6 +216,9 @@ object SipTarget {
         }
         return true
     }
+
+    private fun isValidPort(port: String): Boolean =
+        port.all { it in '0'..'9' } && port.toIntOrNull()?.let { it <= 65535 } == true
 
     private fun isValidDomain(domain: String): Boolean {
         if (domain.isEmpty()) return false
@@ -242,7 +246,7 @@ object SipTarget {
             if (rest.isNotEmpty()) {
                 if (!rest.startsWith(":")) return false
                 val port = rest.substring(1)
-                if (port.isEmpty() || port.toIntOrNull() == null) return false
+                if (!isValidPort(port)) return false
             }
         } else {
             val host = hostPart.substringBefore(':')
@@ -253,7 +257,7 @@ object SipTarget {
             if (host.contains(':')) return false
             if (hostPart.contains(':')) {
                 val port = hostPart.substringAfter(':')
-                if (port.isEmpty() || port.toIntOrNull() == null) return false
+                if (!isValidPort(port)) return false
             }
         }
 
