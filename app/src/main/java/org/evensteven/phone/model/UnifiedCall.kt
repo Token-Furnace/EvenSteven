@@ -124,12 +124,16 @@ data class DeviceContact(
     val number: String,
     val photoUri: String? = null,
     val contactId: Long? = null,
-    val digitsOnly: String = searchDigits(number),
-    val t9Name: String = toT9Key(name)
+    val digitsOnly: String = numberIndex(number),
+    val t9Name: String = toT9Key(name),
+    val sourceCall: UnifiedCallRecord? = null
 ) {
     val initialChar: String = name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "?"
 
     companion object {
+        fun numberIndex(number: String): String =
+            searchDigits(number.substringBefore('@').substringBefore(';').substringBefore('?'))
+
         // Search indexes only. Never rewrite the stored or dialed address.
         fun searchDigits(text: String, dialpadOnly: Boolean = false): String = buildString(text.length) {
             var i = 0

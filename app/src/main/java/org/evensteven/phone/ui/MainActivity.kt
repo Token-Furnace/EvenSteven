@@ -124,8 +124,11 @@ import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.i18n.TelephoneSearch
+import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.ContactMatch
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.LineTransportKind
@@ -299,12 +302,28 @@ private fun EvenStevenMainScreen(
     var hasPhonePermission by remember {
         mutableStateOf(hasPermission(context, Manifest.permission.READ_PHONE_STATE))
     }
+    val contactDirectoryState = remember { org.evensteven.phone.ui.contacts.ContactDirectoryState<DeviceContact>() }
     var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
+
+    fun refreshContactsPermission() {
+        hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
+        if (!hasContactsPermission) {
+            contactDirectoryState.onPermissionRevoked()
+            deviceContacts = emptyList()
+            selectedContactForCard = null
+        }
+    }
+
+    fun selectContact(contact: DeviceContact?) {
+        if (contact != null) refreshContactsPermission()
+        contactDirectoryState.onContactSelected(contact)
+        selectedContactForCard = contactDirectoryState.selectedContact
+    }
 
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
+        refreshContactsPermission()
         hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
         app.simRepository.refreshSims()
         app.callLogRepository.refreshAll()
@@ -404,7 +423,7 @@ private fun EvenStevenMainScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
-                hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
+                refreshContactsPermission()
                 hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
                 app.simRepository.refreshSims()
                 // Role/permission may have changed while backgrounded: invalidate
@@ -433,7 +452,16 @@ private fun EvenStevenMainScreen(
 
     LaunchedEffect(hasContactsPermission, contactsRefreshTick) {
         if (hasContactsPermission) {
-            deviceContacts = withContext(Dispatchers.IO) { loadDeviceContacts(context) }
+            val generation = contactDirectoryState.onPermissionGranted()
+            val loaded = withContext(Dispatchers.IO) { loadDeviceContacts(context) }
+            refreshContactsPermission()
+            if (hasContactsPermission && contactDirectoryState.loadGeneration == generation) {
+                contactDirectoryState.onContactsLoaded(generation, loaded)
+                deviceContacts = contactDirectoryState.contacts
+                if (selectedContactForCard?.contactId != null) {
+                    selectedContactForCard = contactDirectoryState.selectedContact
+                }
+            }
         }
     }
 
@@ -468,28 +496,29 @@ private fun EvenStevenMainScreen(
         }
     }
 
-    // Memoized filtered lists — zero per-frame filtering during scroll!
-    val filteredFavorites = remember(favorites, searchQuery) {
-        if (searchQuery.isBlank()) favorites
-        else favorites.filter {
-            it.name.contains(searchQuery, ignoreCase = true) ||
-                it.number.contains(searchQuery, ignoreCase = true)
+    val query = remember(searchQuery) { TelephoneSearch.parseQuery(searchQuery) }
+    val favoriteDigits = remember(favorites) { favorites.map { TelephoneSearch.indexDigits(it.number) } }
+    val recentDigits = remember(callLogs) { callLogs.map { TelephoneSearch.indexDigits(it.remoteNumber) } }
+    val filteredFavorites = remember(favorites, query) {
+        if (query.raw.isBlank()) favorites
+        else favorites.filterIndexed { i, favorite ->
+            TelephoneSearch.matchesFavorite(favorite, query, favoriteDigits[i]) ||
+                favorite.name.contains(query.raw, ignoreCase = true)
         }
     }
 
-    val filteredLogs = remember(callLogs, recentsFilter, searchQuery) {
-        if (recentsFilter == RecentsFilter.ALL && searchQuery.isBlank()) callLogs
-        else callLogs.filter { rec ->
+    val filteredLogs = remember(callLogs, recentsFilter, query) {
+        if (recentsFilter == RecentsFilter.ALL && query.raw.isBlank()) callLogs
+        else callLogs.filterIndexed { i, rec ->
             val matchesFilter = when (recentsFilter) {
                 RecentsFilter.ALL -> true
                 RecentsFilter.SIM -> rec.transportType == CallTransportType.CELLULAR
                 RecentsFilter.SIP -> rec.transportType == CallTransportType.SIP
             }
-            val matchesQuery = searchQuery.isBlank() ||
-                rec.remoteName.contains(searchQuery, ignoreCase = true) ||
-                rec.remoteNumber.contains(searchQuery, ignoreCase = true) ||
-                rec.lineLabel.contains(searchQuery, ignoreCase = true)
-            matchesFilter && matchesQuery
+            matchesFilter && (query.raw.isBlank() ||
+                TelephoneSearch.matchesRecent(rec, query, recentDigits[i]) ||
+                rec.remoteName.contains(query.raw, ignoreCase = true) ||
+                rec.lineLabel.contains(query.raw, ignoreCase = true))
         }
     }
 
@@ -497,15 +526,12 @@ private fun EvenStevenMainScreen(
         filteredLogs.any { it.transportType == CallTransportType.SIP }
     }
 
-    val filteredContacts = remember(deviceContacts, searchQuery) {
-        if (searchQuery.isBlank()) deviceContacts
-        else {
-            val digits = DeviceContact.searchDigits(searchQuery)
-            deviceContacts.filter { c ->
-                c.name.contains(searchQuery, ignoreCase = true) ||
-                    c.number.contains(searchQuery, ignoreCase = true) ||
-                    (digits.length >= 2 && (c.digitsOnly.contains(digits) || c.t9Name.contains(digits)))
-            }
+    val filteredContacts = remember(deviceContacts, query) {
+        if (query.raw.isBlank()) deviceContacts
+        else deviceContacts.filter { contact ->
+            TelephoneSearch.matchesContact(contact, query) ||
+                TelephoneSearch.matchesContactT9(contact, query) ||
+                contact.name.contains(query.raw, ignoreCase = true)
         }
     }
 
@@ -865,16 +891,17 @@ private fun EvenStevenMainScreen(
                         )
                     },
                     onOpenDetails = { rec ->
-                        val recDigits = DeviceContact.searchDigits(rec.remoteNumber)
-                        val matched = deviceContacts.firstOrNull { dc ->
-                            (recDigits.length >= 7 && dc.digitsOnly.endsWith(recDigits.takeLast(9))) ||
-                                dc.number.equals(rec.remoteNumber, ignoreCase = true)
-                        }
-                        selectedContactForCard = matched ?: DeviceContact(
+                        // One transport-aware matcher for both entry points. Only a
+                        // unique identity is attached; an ambiguous recent entry
+                        // opens as itself instead of borrowing another contact.
+                        val matched = (CallIdentityMatcher.contactFor(rec, deviceContacts)
+                            as? ContactMatch.Unique)?.contact
+                        selectContact(matched)
+                        if (selectedContactForCard == null) selectedContactForCard = DeviceContact(
                             id = "recent_${rec.uniqueKey}",
                             name = rec.remoteName.ifBlank { rec.remoteNumber },
                             number = rec.remoteNumber,
-                            contactId = null
+                            sourceCall = rec
                         )
                     },
                     onAddFavorite = { rec ->
@@ -902,7 +929,7 @@ private fun EvenStevenMainScreen(
                             )
                         )
                     },
-                    onOpenContactCard = { contact -> selectedContactForCard = contact },
+                    onOpenContactCard = { contact -> selectContact(contact) },
                     onQuickCall = { contact ->
                         handleListTap(TapSource.Contact(contact.number, contact.name))
                     }
@@ -1036,15 +1063,15 @@ private fun EvenStevenMainScreen(
             lines = availableLines,
             recentHistory = callLogs,
             onCallDefault = {
-                selectedContactForCard = null
+                selectContact(null)
                 handleListTap(TapSource.Contact(contact.number, contact.name))
             },
             onCallViaLine = { chosenLine ->
-                selectedContactForCard = null
+                selectContact(null)
                 app.callCoordinator.placeCall(contact.number, chosenLine, contact.name)
             },
             onOpenInDialpad = {
-                selectedContactForCard = null
+                selectContact(null)
                 dialpadNumber = contact.number
                 showDialpad = true
             },
@@ -1053,7 +1080,7 @@ private fun EvenStevenMainScreen(
                     FavoriteContact(name = contact.name, number = contact.number)
                 )
             },
-            onDismiss = { selectedContactForCard = null }
+            onDismiss = { selectContact(null) }
         )
     }
 
@@ -1842,6 +1869,6 @@ private fun loadDeviceContacts(context: Context): List<DeviceContact> {
                 }
             }
         }
-    }
+    }.onFailure { return emptyList() }
     return result.values.toList()
 }

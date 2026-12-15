@@ -71,6 +71,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.ui.CallHistoryIndicator
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.DeviceContact
@@ -108,14 +109,9 @@ fun ContactCardSheet(
         }
     }
 
-    val contactHistory = remember(contact.digitsOnly, recentHistory) {
-        if (contact.digitsOnly.length < 4) emptyList()
-        else {
-            val suffix = contact.digitsOnly.takeLast(9)
-            recentHistory.filter { rec ->
-                DeviceContact.searchDigits(rec.remoteNumber).endsWith(suffix)
-            }.take(3)
-        }
+    val contactHistory = remember(contact.number, contact.sourceCall, recentHistory) {
+        // Same matcher as the recents entry: no suffix joins, at most three calls.
+        CallIdentityMatcher.historyFor(contact.number, recentHistory, source = contact.sourceCall)
     }
 
     ModalBottomSheet(
