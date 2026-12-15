@@ -100,7 +100,9 @@ class DiagnosticPrivacyTest {
     @Test
     fun answerErrorKeepsLabelAndCodeOnly() {
         val secret = "SECRET_ANSWER_12cd"
-        val key = startCall()
+        syncOk()
+        val key = "SECRET_INCOMING_KEY"
+        port.emit(BaresipNativePort.Event.IncomingCall(key, "acc-1", "101", "Bob"))
         port.answerResult = err(486, secret)
         engine.answer(key)
         assertNoSentinel(secret, key)
@@ -143,9 +145,9 @@ class DiagnosticPrivacyTest {
         assertTrue(listener.logs.any { it.contains("verifyZrtpSas failed") && it.contains("502") })
         listener.logs.clear()
 
-        port.dtmfResult = err(code, secret)
+        port.dtmfResult = { err(code, secret) }
         engine.sendDtmf(key, '5')
-        assertTrue(listener.logs.any { it.contains("sendDtmf failed") && it.contains("502") })
+        assertEquals(listOf("DTMF send failed"), listener.logs)
         listener.logs.clear()
 
         port.audioRouteResult = err(code, secret)
@@ -238,6 +240,7 @@ class DiagnosticPrivacyTest {
     fun unknownCallLogHasNoDynamicId() {
         val secretKey = "SECRET_UNKNOWN_CALL_08e6"
         engine.answer(secretKey)
+        engine.setHold(secretKey, true)
         assertNoSentinel(secretKey)
         assertTrue(listener.logs.any { it.contains("unknown call") })
     }
