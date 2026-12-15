@@ -44,6 +44,18 @@ class CellularDtmfTest {
     }
 
     @Test
+    fun disconnectingAnEqualButDistinctCallKeepsTheActiveTimer() {
+        val active = String(charArrayOf('a'))
+        val other = String(charArrayOf('a'))
+
+        dtmf.send(active, '1')
+        dtmf.disconnected(other)
+        timers.single().run()
+
+        assertEquals(listOf("a:1", "a:stop"), events)
+    }
+
+    @Test
     fun unsupportedDigitDoesNotInterruptTone() {
         dtmf.send("a", '9')
         dtmf.send("a", 'x')
