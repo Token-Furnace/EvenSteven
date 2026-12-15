@@ -50,6 +50,34 @@ class OutgoingInviteTest {
         assertEquals(listOf("bound", "published"), events)
     }
 
+    private fun releaseDuringInvite(next: String?): String? {
+        val calls = mutableMapOf("old" to "ended")
+        val endedKeys = mutableSetOf("old")
+        fun storedKeyOf(call: String) = calls.entries.singleOrNull { it.value == call }?.key
+        return start {
+            invite.dispatchState("ended", true, ::storedKeyOf) {
+                val key = checkNotNull(storedKeyOf("ended"))
+                calls.remove(key)
+                assertTrue(endedKeys.remove(key))
+                events += "released"
+            }
+            assertTrue(calls.isEmpty())
+            assertTrue(endedKeys.isEmpty())
+            invite.dispatchState("mine", false, ::storedKeyOf) { events += "ringing" }
+            next
+        }
+    }
+
+    @Test fun previousLegReleasedBeforeNewInvitePublishes() {
+        assertEquals("mine", releaseDuringInvite("mine"))
+        assertEquals(listOf("released", "bound", "published", "ringing"), events)
+    }
+
+    @Test fun previousLegReleasedEvenWhenNewInviteFails() {
+        assertNull(releaseDuringInvite(null))
+        assertEquals(listOf("released"), events)
+    }
+
     @Test fun nestedDialCannotReplaceOuterCallbacks() {
         start {
             invite.defer("mine") { events += "ringing" }

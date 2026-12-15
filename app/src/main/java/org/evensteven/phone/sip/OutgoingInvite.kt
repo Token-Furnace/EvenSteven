@@ -7,6 +7,13 @@ internal class OutgoingInvite<C : Any> {
     private var pending: MutableList<Event<C>>? = null
     val active: Boolean get() = pending != null
 
+    // An ended call still owns its Released callback until its stored entry is removed.
+    // Only an unbound call can belong to the invite currently being created.
+    fun dispatchState(call: C, terminal: Boolean, storedKeyOf: (C) -> String?, deliver: () -> Unit) {
+        if (active && storedKeyOf(call) == null) defer(call, terminal, deliver)
+        else deliver()
+    }
+
     fun defer(call: C, terminal: Boolean = false, deliver: () -> Unit) {
         checkNotNull(pending).add(Event(call, terminal, deliver))
     }
