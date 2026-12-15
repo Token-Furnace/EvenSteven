@@ -120,4 +120,27 @@ class CellularDtmfTest {
         tones.finish()
         assertEquals(listOf("a:1", "a:stop", "b:2", "b:stop"), events)
     }
+
+    @Test
+    fun oldSchedulingFailureKeepsNewToneAlive() {
+        val trace = mutableListOf<String>()
+        val scheduled = mutableListOf<Runnable>()
+        lateinit var tones: CellularDtmf<String>
+        tones = CellularDtmf(
+            play = { call, digit ->
+                trace += "$call:$digit"
+                if (call == "a") tones.send("b", '2')
+            },
+            stop = { trace += "$it:stop" },
+            schedule = { task, _ ->
+                if (scheduled.isEmpty()) scheduled.add(task) else false
+            }
+        )
+        tones.send("a", '1')
+        assertEquals(listOf("a:1", "a:stop", "b:2"), trace)
+        scheduled.single().run()
+        assertEquals(listOf("a:1", "a:stop", "b:2", "b:stop"), trace)
+        tones.finish()
+        assertEquals(listOf("a:1", "a:stop", "b:2", "b:stop"), trace)
+    }
 }
