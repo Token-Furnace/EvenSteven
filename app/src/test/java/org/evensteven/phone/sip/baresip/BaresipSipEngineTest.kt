@@ -266,6 +266,24 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun nativeUpdateRefusalWithdrawsPendingCallAndRejectsStaleRegistration() {
+        engine.syncAccounts(listOf(account()))
+        val previous = port.attempts.getValue("acc-1")
+        ring()
+        port.hangupReentersEnd = true
+        port.updateResult = BaresipNativePort.Result.Error(403, "private native details")
+        engine.syncAccounts(listOf(account(username = "bob")))
+        assertEquals(1, port.updated.size)
+        assertEquals(listOf("acc-1"), port.removed)
+        port.emit(BaresipNativePort.Event.Registration("acc-1", previous, RegistrationState.REGISTERED))
+        engine.answer("pending")
+        assertTrue(port.answered.isEmpty())
+        assertEquals(listOf("pending"), port.hungUp)
+        assertEquals(listOf("pending:normal"), listener.ended)
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+    }
+
+    @Test
     fun disablingAccountEndsOnlyItsPendingCallsOnce() {
         engine.syncAccounts(listOf(account(), account("other")))
         ring()

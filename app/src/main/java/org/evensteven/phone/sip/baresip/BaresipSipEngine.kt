@@ -123,7 +123,7 @@ class BaresipSipEngine(
                 accounts[id] = AccountEntry(account)
                 register(id, refresh = false, announce = true)
             } else {
-                if (existing != null) port.removeAccount(id)
+                if (existing != null) removeAccount(id)
                 reportRegistrationFailure(id, result)
             }
         }
