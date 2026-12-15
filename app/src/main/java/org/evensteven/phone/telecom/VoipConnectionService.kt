@@ -22,36 +22,20 @@ class VoipConnectionService : ConnectionService() {
         connectionManagerPhoneAccount: PhoneAccountHandle?,
         request: ConnectionRequest
     ): Connection {
-        val extras = request.extras
-        val requestId = extras?.getString(SipTelecomHelper.EXTRA_REQUEST_ID).orEmpty()
-        val number = extras?.getString(SipTelecomHelper.EXTRA_REMOTE_NUMBER)
-            ?: request.address?.schemeSpecificPart.orEmpty()
-        val displayName = extras?.getString(SipTelecomHelper.EXTRA_REMOTE_NAME) ?: number
-        val accountId = extras?.getString(SipTelecomHelper.EXTRA_SIP_ACCOUNT_ID).orEmpty()
-
-        val conn = VoipConnection(
-            sipCallId = null,
-            accountId = accountId,
-            remoteNumber = number,
-            remoteName = displayName,
-            isIncoming = false
-        ).apply {
-            setAddress(
-                request.address ?: Uri.fromParts("sip", number, null),
-                TelecomManager.PRESENTATION_ALLOWED
-            )
-            setCallerDisplayName(displayName, TelecomManager.PRESENTATION_ALLOWED)
-            setDialing()
-        }
-
-        EvenStevenApp.instance.callCoordinator.onSipOutgoingConnectionCreated(
-            requestId = requestId,
-            conn = conn,
-            number = number,
-            accountId = accountId,
-            displayName = displayName
-        )
-        return conn
+        val id = request.extras?.getString(SipTelecomHelper.EXTRA_REQUEST_ID).orEmpty()
+        return EvenStevenApp.instance.callCoordinator.onSipOutgoingConnectionCreated(id) { pending ->
+            VoipConnection(
+                sipCallId = null,
+                accountId = pending.accountId,
+                remoteNumber = pending.number,
+                remoteName = pending.displayName,
+                isIncoming = false
+            ).apply {
+                setAddress(SipTelecomHelper.sipAddressOf(pending.number), TelecomManager.PRESENTATION_ALLOWED)
+                setCallerDisplayName(pending.displayName, TelecomManager.PRESENTATION_ALLOWED)
+                setDialing()
+            }
+        } ?: Connection.createFailedConnection(DisconnectCause(DisconnectCause.ERROR))
     }
 
     override fun onCreateIncomingConnection(

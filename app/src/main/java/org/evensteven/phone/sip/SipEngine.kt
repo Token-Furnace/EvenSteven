@@ -62,7 +62,12 @@ interface SipEngine {
     fun onNetworkAvailable()
     fun onPushWake()
     fun removeAll()
-    fun makeCall(accountId: String, target: String, withVideo: Boolean = false): String?
+    fun makeCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean = false,
+        onCreated: (String) -> Unit = {}
+    ): String?
     fun answer(key: String, withVideo: Boolean = false)
     fun setVideoWindows(remoteView: Any?, previewView: Any?)
     fun setVideoEnabled(key: String, enabled: Boolean)

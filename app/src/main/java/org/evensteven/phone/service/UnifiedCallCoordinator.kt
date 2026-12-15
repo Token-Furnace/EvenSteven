@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.telecom.DisconnectCause
 import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
@@ -23,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
+import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
@@ -63,7 +65,6 @@ import org.evensteven.phone.ui.incall.InCallActivity
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.UUID
 
 sealed class CallPlacementResult {
     data object Placed : CallPlacementResult()
@@ -110,14 +111,7 @@ class UnifiedCallCoordinator(
     private val sipConnections = HashMap<String, VoipConnection>()
     private var incomingSipUiShownForCallId: String? = null
 
-    private data class PendingSipOutgoing(
-        val number: String,
-        val accountId: String,
-        val displayName: String,
-        val withVideo: Boolean = false,
-        val createdAtMs: Long = System.currentTimeMillis()
-    )
-    private val pendingSipOutgoing = HashMap<String, PendingSipOutgoing>()
+    private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
 
     private var lastPlacedKey: String? = null
     private var lastPlacedAtMs: Long = 0L
@@ -147,10 +141,10 @@ class UnifiedCallCoordinator(
     private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
 
     val availableLines: StateFlow<AvailableLinesSnapshot> = combine(
-        simRepository.sims,
+        simRepository.inventory,
         sipAccountRepository.accounts,
         _accountStatuses
-    ) { sims, sipAccounts, statuses ->
+    ) { inventory, sipAccounts, statuses ->
         val sipDescriptors = sipAccounts.map { acc ->
             val st = statuses[acc.id]
             SipLineDescriptor(
@@ -163,7 +157,7 @@ class UnifiedCallCoordinator(
                 registrationDetail = st?.detail.orEmpty()
             )
         }
-        AvailableLinesSnapshot(sims = sims, sips = sipDescriptors)
+        AvailableLinesSnapshot(sims = inventory.lines, sips = sipDescriptors)
     }.stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
@@ -241,8 +235,10 @@ class UnifiedCallCoordinator(
      * Builds an immediate, synchronous snapshot of live SIMs, SIP accounts, and SIP statuses.
      * Prevents any coroutine dispatch lag from `combine(...).stateIn(...)` during strict routing.
      */
-    fun currentLinesSnapshot(): AvailableLinesSnapshot {
-        val sims = simRepository.sims.value
+    fun currentLinesSnapshot(): AvailableLinesSnapshot = linesFor(simRepository.inventory.value)
+
+    private fun linesFor(inventory: SimInventory): AvailableLinesSnapshot {
+        val sims = inventory.lines
         val sipAccounts = sipAccountRepository.accounts.value
         val statuses = _accountStatuses.value
         val sipDescriptors = sipAccounts.map { acc ->
@@ -289,8 +285,8 @@ class UnifiedCallCoordinator(
             return CallPlacementResult.Placed
         }
 
-        simRepository.refreshSims()
-        val lines = currentLinesSnapshot()
+        val inventory = simRepository.refreshSims()
+        val lines = linesFor(inventory)
         val policy = settingsRepository.current.routingPolicy
 
         return when (
@@ -310,7 +306,7 @@ class UnifiedCallCoordinator(
             }
 
             is RouteResult.Proceed -> {
-                val placedResult = executeDecision(result.decision, displayName, withVideo)
+                val placedResult = executeDecision(result.decision, inventory, displayName, withVideo)
                 if (placedResult is CallPlacementResult.Placed) {
                     lastPlacedKey = dedupeKey
                     lastPlacedAtMs = System.currentTimeMillis()
@@ -323,6 +319,7 @@ class UnifiedCallCoordinator(
     @SuppressLint("MissingPermission")
     private fun executeDecision(
         decision: RouteDecision,
+        inventory: SimInventory,
         displayName: String,
         withVideo: Boolean = false
     ): CallPlacementResult {
@@ -337,8 +334,11 @@ class UnifiedCallCoordinator(
                     return CallPlacementResult.Blocked(msg)
                 }
 
-                // Re-verify the exact PhoneAccountHandle right before dialing (zero fallback)
-                val handle = simRepository.findHandle(decision.sim.id)
+                val handle = if (decision.isEmergency) {
+                    simRepository.findHandle(decision.sim.id)
+                } else {
+                    simRepository.revalidateHandle(inventory, decision.sim.id)
+                }
                 if (handle == null) {
                     val msg = appContext.getString(R.string.route_err_sim_unavailable, decision.sim.effectiveLabel)
                     _lastStrictError.value = msg
@@ -384,10 +384,7 @@ class UnifiedCallCoordinator(
             }
 
             is RouteDecision.PlaceSipCall -> {
-                val now = System.currentTimeMillis()
-                pendingSipOutgoing.entries.removeAll { now - it.value.createdAtMs > 10_000L }
-
-                if (_sipActiveCall.value != null || pendingSipOutgoing.isNotEmpty()) {
+                if (_sipActiveCall.value != null || pendingSipOutgoing.isBusy()) {
                     val msg = appContext.getString(R.string.route_err_sip_busy)
                     _lastStrictError.value = msg
                     return CallPlacementResult.Blocked(msg)
@@ -417,30 +414,13 @@ class UnifiedCallCoordinator(
                     }
                 }
 
-                val requestId = UUID.randomUUID().toString()
-                pendingSipOutgoing[requestId] = PendingSipOutgoing(
-                    number = decision.target,
-                    accountId = decision.accountId,
-                    displayName = effectiveDisplayName,
-                    withVideo = withVideo,
-                    createdAtMs = now
-                )
+                val requestId = pendingSipOutgoing.register(
+                    SipDialRequest(decision.target, decision.accountId, effectiveDisplayName, withVideo)
+                ) ?: return CallPlacementResult.Blocked(appContext.getString(R.string.route_err_sip_busy))
 
-                val placedInTelecom = sipTelecomHelper.placeOutgoingSipCall(
-                    requestId = requestId,
-                    number = decision.target,
-                    accountId = decision.accountId,
-                    displayName = effectiveDisplayName
-                )
-                if (!placedInTelecom) {
-                    pendingSipOutgoing.remove(requestId)
-                    val started = initiateSipOutgoing(
-                        conn = null,
-                        number = decision.target,
-                        accountId = decision.accountId,
-                        displayName = effectiveDisplayName,
-                        withVideo = withVideo
-                    )
+                if (!sipTelecomHelper.placeOutgoingSipCall(requestId, decision.target)) {
+                    val pending = pendingSipOutgoing.take(requestId)
+                    val started = pending != null && startPendingSipCall(pending, null)
                     if (!started) {
                         val msg = appContext.getString(R.string.route_err_sip_engine)
                         _lastStrictError.value = msg
@@ -566,7 +546,7 @@ class UnifiedCallCoordinator(
     fun sendDtmf(digit: Char) {
         val primary = callState.value.primaryCall ?: return
         when (primary.transportType) {
-            CallTransportType.CELLULAR -> cellularCallManager.sendDtmf(digit)
+            CallTransportType.CELLULAR -> cellularCallManager.sendDtmf(primary.callId, digit)
             CallTransportType.SIP -> sendSipDtmf(primary.callId, digit)
         }
     }
@@ -736,39 +716,28 @@ class UnifiedCallCoordinator(
 
     // ---------------------------------------------------------------- SIP ConnectionService Callbacks
 
-    fun onSipOutgoingConnectionCreated(
+    internal fun onSipOutgoingConnectionCreated(
         requestId: String,
-        conn: VoipConnection,
-        number: String,
-        accountId: String,
-        displayName: String
-    ) {
-        val pending = pendingSipOutgoing.remove(requestId)
-        val exactNumber = pending?.number ?: number
-        val exactAccountId = pending?.accountId ?: accountId
-        val exactName = pending?.displayName ?: displayName
-        val withVideo = pending?.withVideo ?: false
-
-        val started = initiateSipOutgoing(conn, exactNumber, exactAccountId, exactName, withVideo)
-        if (!started) {
-            conn.markDisconnected(DisconnectCause.ERROR)
-            _lastStrictError.value = appContext.getString(R.string.route_err_sip_engine)
-        }
+        createConnection: (SipDialRequest) -> VoipConnection
+    ): VoipConnection? {
+        val pending = pendingSipOutgoing.take(requestId) ?: return null
+        val conn = createConnection(pending)
+        startPendingSipCall(pending, conn)
+        return conn
     }
 
     fun onSipTelecomOutgoingRejected(requestId: String) {
-        val pending = pendingSipOutgoing.remove(requestId) ?: return
+        val pending = pendingSipOutgoing.take(requestId) ?: return
         onSipLog("Telecom rejected self-managed SIP call, dialing strictly via the selected SIP engine")
-        val started = initiateSipOutgoing(
-            conn = null,
-            number = pending.number,
-            accountId = pending.accountId,
-            displayName = pending.displayName,
-            withVideo = pending.withVideo
-        )
+        startPendingSipCall(pending, null)
+    }
+
+    private fun startPendingSipCall(request: SipDialRequest, conn: VoipConnection?): Boolean {
+        val started = initiateSipOutgoing(conn, request.number, request.accountId, request.displayName, request.withVideo)
         if (!started) {
             _lastStrictError.value = appContext.getString(R.string.route_err_sip_engine)
         }
+        return started
     }
 
     private fun initiateSipOutgoing(
@@ -791,35 +760,36 @@ class UnifiedCallCoordinator(
         }
         val canVideo = withVideo &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        val key = eng.makeCall(account.id, number, withVideo = canVideo)
+        val key = eng.makeCall(account.id, number, withVideo = canVideo) { id ->
+            if (conn != null) {
+                conn.sipCallId = id
+                sipConnections[id] = conn
+            }
+
+            _sipActiveCall.value = UnifiedCallInfo(
+                callId = id,
+                transportType = CallTransportType.SIP,
+                lineId = CallLineId.Sip(account.id),
+                lineLabel = account.effectiveLabel,
+                remoteNumber = number,
+                remoteName = displayName,
+                isIncoming = false,
+                phase = CallPhase.DIALING,
+                audioRoute = eng.currentRoute(id) ?: AudioRoute.EARPIECE,
+                availableRoutes = eng.availableRoutes(),
+                detailBadge = account.transport.label,
+                mediaEncryption = account.mediaEncryption,
+                isVideoCall = canVideo,
+                localVideoEnabled = canVideo,
+                canSwitchCamera = eng.canSwitchCamera()
+            )
+            CustomRingbackManager.startIfEnabled(appContext, settingsRepository)
+            launchInCallActivity()
+        }
         if (key == null) {
             conn?.markDisconnected(DisconnectCause.ERROR)
             return false
         }
-        if (conn != null) {
-            conn.sipCallId = key
-            sipConnections[key] = conn
-        }
-
-        _sipActiveCall.value = UnifiedCallInfo(
-            callId = key,
-            transportType = CallTransportType.SIP,
-            lineId = CallLineId.Sip(account.id),
-            lineLabel = account.effectiveLabel,
-            remoteNumber = number,
-            remoteName = displayName,
-            isIncoming = false,
-            phase = CallPhase.DIALING,
-            audioRoute = eng.currentRoute(key) ?: AudioRoute.EARPIECE,
-            availableRoutes = eng.availableRoutes(),
-            detailBadge = account.transport.label,
-            mediaEncryption = account.mediaEncryption,
-            isVideoCall = canVideo,
-            localVideoEnabled = canVideo,
-            canSwitchCamera = eng.canSwitchCamera()
-        )
-        CustomRingbackManager.startIfEnabled(appContext, settingsRepository)
-        launchInCallActivity()
         return true
     }
 
