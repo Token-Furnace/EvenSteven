@@ -116,7 +116,9 @@
     <string name="settings_subtitle">כרטיסי SIM, חשבונות SIP, ניתוב קפדני, עיצוב</string>
     <string name="sim_rename_title">שנה שם לכרטיס SIM</string>
     <string name="sim_rename_hint">שם מותאם (למשל אישי / עבודה)</string>
-    <string name="sim_none_detected">לא זוהו כרטיסי SIM פעילים (אשר הרשאת טלפון)</string>
+    <string name="sim_none_detected">אין קווי SIM פעילים</string>
+    <string name="sim_permission_required">אפשרו גישה לטלפון כדי למצוא קווי SIM</string>
+    <string name="sim_discovery_unavailable">קווי SIM אינם זמינים באופן זמני</string>
     <string name="rename">שנה שם</string>
 
     <string name="routing_section_title">ניתוב שיחות קפדני</string>
@@ -313,4 +315,11 @@
     <string name="call_stats_discarded">מנות שנזרקו</string>
     <string name="call_stats_jitter">שונות בהשהיה</string>
     <string name="call_stats_traffic">%1$s kbps • מנות %2$s • אובדן %3$s</string>
+    <string name="history_outgoing">שיחה יוצאת</string>
+    <string name="history_missed">שיחה שלא נענתה</string>
+    <string name="history_declined">נדחתה</string>
+    <string name="history_blocked">נחסמה</string>
+    <string name="history_elsewhere">נענתה במכשיר אחר</string>
+    <string name="history_voicemail">תא קולי</string>
+    <string name="history_unknown">לא ידוע</string>
 </resources>

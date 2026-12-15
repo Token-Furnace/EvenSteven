@@ -116,7 +116,9 @@
     <string name="settings_subtitle">SIM-карти, SIP-акаунти, сувора маршрутизація, тема</string>
     <string name="sim_rename_title">Перейменувати SIM-карту</string>
     <string name="sim_rename_hint">Власна назва (напр. Особиста / Робоча)</string>
-    <string name="sim_none_detected">Активних SIM-карт не виявлено (надайте дозвіл «Телефон»)</string>
+    <string name="sim_none_detected">Немає активних SIM-ліній</string>
+    <string name="sim_permission_required">Дозвольте доступ до телефону, щоб знайти SIM-лінії</string>
+    <string name="sim_discovery_unavailable">SIM-лінії тимчасово недоступні</string>
     <string name="rename">Перейменувати</string>
 
     <string name="routing_section_title">Сувора маршрутизація дзвінків</string>
@@ -313,4 +315,11 @@
     <string name="call_stats_discarded">Відкинуті пакети</string>
     <string name="call_stats_jitter">Джитер</string>
     <string name="call_stats_traffic">%1$s kbps • Пакети %2$s • Втрати %3$s</string>
+    <string name="history_outgoing">Вихідний виклик</string>
+    <string name="history_missed">Пропущений виклик</string>
+    <string name="history_declined">Відхилено</string>
+    <string name="history_blocked">Заблоковано</string>
+    <string name="history_elsewhere">Відповідь на іншому пристрої</string>
+    <string name="history_voicemail">Голосова пошта</string>
+    <string name="history_unknown">Невідомо</string>
 </resources>

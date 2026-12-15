@@ -62,7 +62,12 @@ interface SipEngine {
     fun onNetworkAvailable()
     fun onPushWake()
     fun removeAll()
-    fun makeCall(accountId: String, target: String, withVideo: Boolean = false): String?
+    fun makeCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean = false,
+        onCreated: (String) -> Unit = {}
+    ): String?
     fun answer(key: String, withVideo: Boolean = false)
     fun setVideoWindows(remoteView: Any?, previewView: Any?)
     fun setVideoEnabled(key: String, enabled: Boolean)
@@ -70,9 +75,12 @@ interface SipEngine {
     fun switchCamera(): Boolean
     fun canSwitchCamera(): Boolean
     fun verifyZrtpSas(key: String, verified: Boolean)
-    fun decline(key: String, busy: Boolean = false)
+    /** True means the request was accepted. Call termination can be asynchronous. */
+    fun decline(key: String, busy: Boolean = false): Boolean
     fun hangup(key: String): Boolean
     fun hasCall(key: String): Boolean
+    /** Deliver a missed end if known. Return true only for a positively identified live call. */
+    fun reconcileEnd(key: String): Boolean = false
     fun getCallStats(key: String): SipCallStatsSnapshot?
     fun setMute(muted: Boolean)
     /** Returns true only when the native hold command was accepted for the live call. */

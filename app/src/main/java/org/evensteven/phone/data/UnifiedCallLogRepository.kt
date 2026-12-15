@@ -44,6 +44,7 @@ class UnifiedCallLogRepository(
     private val _callLogs = MutableStateFlow<List<UnifiedCallRecord>>(emptyList())
     val callLogs: StateFlow<List<UnifiedCallRecord>> = _callLogs.asStateFlow()
 
+    private val favoritesGeneration = AtomicLong(0L)
     private val _favorites = MutableStateFlow<List<FavoriteContact>>(emptyList())
     val favorites: StateFlow<List<FavoriteContact>> = _favorites.asStateFlow()
 
@@ -98,24 +99,30 @@ class UnifiedCallLogRepository(
         val gen = refreshGeneration.incrementAndGet()
         ioScope.launch {
             val contactLookup = buildContactNameLookup()
-            val sipLogs = readLocalSipLogs().map { applyContactName(it, contactLookup) }
-                .sortedByDescending { it.timestampMs }.take(300)
-            val cellularLogs = readSystemCellularLogs(gen).map { applyContactName(it, contactLookup) }
-            val merged = (sipLogs + cellularLogs)
+            val sipLogs = readLocalSipLogs().sortedByDescending { it.timestampMs }.take(300)
+            val merged = (sipLogs + readSystemCellularLogs(gen))
                 .sortedByDescending { it.timestampMs }
                 .take(300)
-            val favs = readFavorites()
-            // Serialize publication with role changes. A background query must
-            // never put cellular rows back after the main thread cleared them.
+            val history = HistorySnapshot(sipLogs, merged) { applyContactName(it, contactLookup) }
             withContext(Dispatchers.Main.immediate) {
                 if (gen != refreshGeneration.get()) return@withContext
-                _callLogs.value = if (DefaultDialerHelper.hasCallLogAccess(appContext)) {
-                    merged
-                } else {
-                    sipLogs
-                }
-                _favorites.value = favs
+                _callLogs.value = history.visible(
+                    callLogAccess = DefaultDialerHelper.hasCallLogAccess(appContext),
+                    contactsAccess = ContextCompat.checkSelfPermission(
+                        appContext, Manifest.permission.READ_CONTACTS
+                    ) == PackageManager.PERMISSION_GRANTED
+                )
             }
+            refreshFavorites()
+        }
+    }
+
+    // A favorite edit supersedes earlier favorite reads, never a permission refresh.
+    private suspend fun refreshFavorites() {
+        val generation = favoritesGeneration.incrementAndGet()
+        val rows = readFavorites()
+        withContext(Dispatchers.Main.immediate) {
+            if (generation == favoritesGeneration.get()) _favorites.value = rows
         }
     }
 
@@ -210,7 +217,7 @@ class UnifiedCallLogRepository(
             } else {
                 writableDatabase.insert("favorites", null, values)
             }
-            _favorites.value = readFavorites()
+            refreshFavorites()
         }
     }
 
@@ -232,14 +239,14 @@ class UnifiedCallLogRepository(
                 put("pinned_line_key", contact.pinnedLineKey)
             }
             writableDatabase.update("favorites", values, "id = ?", arrayOf(contact.id.toString()))
-            _favorites.value = readFavorites()
+            refreshFavorites()
         }
     }
 
     fun removeFavorite(id: Long) {
         ioScope.launch {
             writableDatabase.delete("favorites", "id = ?", arrayOf(id.toString()))
-            _favorites.value = readFavorites()
+            refreshFavorites()
         }
     }
 
@@ -313,7 +320,7 @@ class UnifiedCallLogRepository(
                         ?: storedLabel.ifBlank { "SIP" }
                     val direction = runCatching {
                         CallDirection.valueOf(cursor.getString(5))
-                    }.getOrDefault(CallDirection.OUTGOING)
+                    }.getOrDefault(CallDirection.UNKNOWN)
 
                     list.add(
                         UnifiedCallRecord(
@@ -378,14 +385,7 @@ class UnifiedCallLogRepository(
                     if (compName?.contains(appContext.packageName) == true) continue
 
                     val (simLineId, simLabel) = simRepository.resolveBySystemLogIds(compName, phoneAccId)
-                    val direction = when (callType) {
-                        CallLog.Calls.INCOMING_TYPE -> CallDirection.INCOMING
-                        CallLog.Calls.OUTGOING_TYPE -> CallDirection.OUTGOING
-                        CallLog.Calls.MISSED_TYPE,
-                        CallLog.Calls.REJECTED_TYPE,
-                        CallLog.Calls.BLOCKED_TYPE -> CallDirection.MISSED
-                        else -> CallDirection.OUTGOING
-                    }
+                    val direction = cellularCallDirection(callType)
 
                     list.add(
                         UnifiedCallRecord(
@@ -448,4 +448,15 @@ class UnifiedCallLogRepository(
             return if (digits.isNotEmpty()) digits else lower
         }
     }
+}
+
+internal fun cellularCallDirection(type: Int): CallDirection = when (type) {
+    CallLog.Calls.INCOMING_TYPE -> CallDirection.INCOMING
+    CallLog.Calls.OUTGOING_TYPE -> CallDirection.OUTGOING
+    CallLog.Calls.MISSED_TYPE -> CallDirection.MISSED
+    CallLog.Calls.REJECTED_TYPE -> CallDirection.REJECTED
+    CallLog.Calls.BLOCKED_TYPE -> CallDirection.BLOCKED
+    CallLog.Calls.ANSWERED_EXTERNALLY_TYPE -> CallDirection.ANSWERED_ELSEWHERE
+    CallLog.Calls.VOICEMAIL_TYPE -> CallDirection.VOICEMAIL
+    else -> CallDirection.UNKNOWN
 }

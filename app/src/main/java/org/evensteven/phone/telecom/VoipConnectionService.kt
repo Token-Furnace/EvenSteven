@@ -10,6 +10,7 @@ import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.service.UnifiedCallCoordinator
 
 /**
  * Self-Managed ConnectionService exclusively for EvenSteven SIP calls.
@@ -21,36 +22,20 @@ class VoipConnectionService : ConnectionService() {
         connectionManagerPhoneAccount: PhoneAccountHandle?,
         request: ConnectionRequest
     ): Connection {
-        val extras = request.extras
-        val requestId = extras?.getString(SipTelecomHelper.EXTRA_REQUEST_ID).orEmpty()
-        val number = extras?.getString(SipTelecomHelper.EXTRA_REMOTE_NUMBER)
-            ?: request.address?.schemeSpecificPart.orEmpty()
-        val displayName = extras?.getString(SipTelecomHelper.EXTRA_REMOTE_NAME) ?: number
-        val accountId = extras?.getString(SipTelecomHelper.EXTRA_SIP_ACCOUNT_ID).orEmpty()
-
-        val conn = VoipConnection(
-            sipCallId = null,
-            accountId = accountId,
-            remoteNumber = number,
-            remoteName = displayName,
-            isIncoming = false
-        ).apply {
-            setAddress(
-                request.address ?: Uri.fromParts("sip", number, null),
-                TelecomManager.PRESENTATION_ALLOWED
-            )
-            setCallerDisplayName(displayName, TelecomManager.PRESENTATION_ALLOWED)
-            setDialing()
-        }
-
-        EvenStevenApp.instance.callCoordinator.onSipOutgoingConnectionCreated(
-            requestId = requestId,
-            conn = conn,
-            number = number,
-            accountId = accountId,
-            displayName = displayName
-        )
-        return conn
+        val id = request.extras?.getString(SipTelecomHelper.EXTRA_REQUEST_ID).orEmpty()
+        return EvenStevenApp.instance.callCoordinator.onSipOutgoingConnectionCreated(id) { pending ->
+            VoipConnection(
+                sipCallId = null,
+                accountId = pending.accountId,
+                remoteNumber = pending.number,
+                remoteName = pending.displayName,
+                isIncoming = false
+            ).apply {
+                setAddress(SipTelecomHelper.sipAddressOf(pending.number), TelecomManager.PRESENTATION_ALLOWED)
+                setCallerDisplayName(pending.displayName, TelecomManager.PRESENTATION_ALLOWED)
+                setDialing()
+            }
+        } ?: Connection.createFailedConnection(DisconnectCause(DisconnectCause.ERROR))
     }
 
     override fun onCreateIncomingConnection(
@@ -117,13 +102,17 @@ class VoipConnection(
         audioModeIsVoip = true
     }
 
-    override fun onShowIncomingCallUi() {
-        EvenStevenApp.instance.callCoordinator.showSipIncomingCallUi(sipCallId.orEmpty())
+    private inline fun withOwner(action: UnifiedCallCoordinator.(String) -> Unit) {
+        val id = sipCallId ?: return
+        val coordinator = EvenStevenApp.instance.callCoordinator
+        if (coordinator.ownsSipConnection(this)) coordinator.action(id)
     }
+
+    override fun onShowIncomingCallUi() = withOwner { showSipIncomingCallUi(it) }
 
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
-    override fun onCallAudioStateChanged(state: CallAudioState) {
+    override fun onCallAudioStateChanged(state: CallAudioState) = withOwner {
         val currentRoute = when (state.route) {
             CallAudioState.ROUTE_SPEAKER -> AudioRoute.SPEAKER
             CallAudioState.ROUTE_BLUETOOTH -> AudioRoute.BLUETOOTH
@@ -138,37 +127,20 @@ class VoipConnection(
             if ((mask and CallAudioState.ROUTE_WIRED_HEADSET) != 0) add(AudioRoute.WIRED_HEADSET)
         }.ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
 
-        EvenStevenApp.instance.callCoordinator.onSipAudioRouteUpdated(currentRoute, available)
+        onSipAudioRouteUpdated(currentRoute, available)
     }
 
-    override fun onAnswer() {
-        setActive()
-        sipCallId?.let { EvenStevenApp.instance.callCoordinator.answerSipCall(it) }
-    }
+    override fun onAnswer() = withOwner { answerSipCall(it) }
 
-    override fun onReject() {
-        setDisconnected(DisconnectCause(DisconnectCause.REJECTED))
-        destroy()
-        sipCallId?.let { EvenStevenApp.instance.callCoordinator.declineSipCall(it) }
-    }
+    override fun onReject() = withOwner { declineSipCall(it) }
 
-    override fun onDisconnect() {
-        setDisconnected(DisconnectCause(DisconnectCause.LOCAL))
-        destroy()
-        sipCallId?.let { EvenStevenApp.instance.callCoordinator.hangupSipCall(it) }
-    }
+    override fun onDisconnect() = withOwner { hangupSipCall(it) }
 
-    override fun onHold() {
-        sipCallId?.let { EvenStevenApp.instance.callCoordinator.setSipHold(it, true, this) }
-    }
+    override fun onHold() = withOwner { setSipHold(it, true, this@VoipConnection) }
 
-    override fun onUnhold() {
-        sipCallId?.let { EvenStevenApp.instance.callCoordinator.setSipHold(it, false, this) }
-    }
+    override fun onUnhold() = withOwner { setSipHold(it, false, this@VoipConnection) }
 
-    override fun onPlayDtmfTone(c: Char) {
-        sipCallId?.let { EvenStevenApp.instance.callCoordinator.sendSipDtmf(it, c) }
-    }
+    override fun onPlayDtmfTone(c: Char) = withOwner { sendSipDtmf(it, c) }
 
     @Suppress("DEPRECATION")
     fun switchAudioRoute(route: AudioRoute) {

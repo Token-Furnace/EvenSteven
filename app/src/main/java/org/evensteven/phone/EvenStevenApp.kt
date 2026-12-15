@@ -93,7 +93,7 @@ class EvenStevenApp : Application() {
                     callCoordinator.syncSipAccounts(sipAccountRepository.getAccounts())
                 }
             },
-            onWakeSip = { _, _ ->
+            onWakeSip = {
                 if (settingsRepository.current.embeddedTailscaleEnabled) {
                     embeddedTailscaleManager.startIfEnabled()
                     embeddedTailscaleManager.rebindRelays()
