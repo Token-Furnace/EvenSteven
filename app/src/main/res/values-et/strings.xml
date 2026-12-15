@@ -116,7 +116,9 @@
     <string name="settings_subtitle">SIM-kaardid, SIP-kontod, range marsruutimine, teema</string>
     <string name="sim_rename_title">Nimeta SIM-kaart ümber</string>
     <string name="sim_rename_hint">Kohandatud nimi (nt Isiklik / Töö)</string>
-    <string name="sim_none_detected">Aktiivseid SIM-kaarte ei tuvastatud (anna telefoniluba)</string>
+    <string name="sim_none_detected">Aktiivseid SIM-liine pole</string>
+    <string name="sim_permission_required">Luba telefonile juurdepääs SIM-liinide leidmiseks</string>
+    <string name="sim_discovery_unavailable">SIM-liinid on ajutiselt kättesaamatud</string>
     <string name="rename">Nimeta ümber</string>
 
     <string name="routing_section_title">Range kõnede marsruutimine</string>
@@ -313,4 +315,11 @@
     <string name="call_stats_discarded">Kõrvale jäetud paketid</string>
     <string name="call_stats_jitter">Värin</string>
     <string name="call_stats_traffic">%1$s kbps • Paketid %2$s • Kadu %3$s</string>
+    <string name="history_outgoing">Väljuv kõne</string>
+    <string name="history_missed">Vastamata kõne</string>
+    <string name="history_declined">Tagasi lükatud</string>
+    <string name="history_blocked">Blokeeritud</string>
+    <string name="history_elsewhere">Vastatud mujal</string>
+    <string name="history_voicemail">Kõnepost</string>
+    <string name="history_unknown">Teadmata</string>
 </resources>
