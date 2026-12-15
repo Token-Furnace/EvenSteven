@@ -140,9 +140,10 @@ class PerCallMandatoryEncryptionTest {
         assertTerminatedOnce("in-1")
     }
 
-    @Test fun mandatoryIncomingRemovalNoneTerminates() {
+    @Test fun mandatoryConnectedIncomingRemovalNoneTerminates() {
         engine.syncAccounts(listOf(mandatoryAccount()))
         incoming("in-1")
+        port.emit(BaresipNativePort.Event.CallConnected("in-1", "opus"))
         engine.syncAccounts(emptyList())
         emitNone("in-1")
         assertTerminatedOnce("in-1")

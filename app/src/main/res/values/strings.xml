@@ -328,4 +328,11 @@
     <string name="call_stats_discarded">Discarded packets</string>
     <string name="call_stats_jitter">Jitter</string>
     <string name="call_stats_traffic">%1$s kbps • Packets %2$s • Loss %3$s</string>
+    <string name="history_outgoing">Outgoing call</string>
+    <string name="history_missed">Missed call</string>
+    <string name="history_declined">Declined</string>
+    <string name="history_blocked">Blocked</string>
+    <string name="history_elsewhere">Answered elsewhere</string>
+    <string name="history_voicemail">Voicemail</string>
+    <string name="history_unknown">Unknown</string>
 </resources>

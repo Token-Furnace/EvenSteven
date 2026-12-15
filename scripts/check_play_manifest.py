@@ -23,6 +23,42 @@ def check_foreground_services(app):
         raise ValueError(f"Review SIP foreground service types {types!r}")
 
 
+def check_default_dialer(app):
+    """Keep the release consistent with the Default Phone handler declaration."""
+    def component(tag, name):
+        matches = [node for node in app.findall(tag) if node.get(ANDROID + "name") == name]
+        if (len(matches) != 1 or matches[0].get(ANDROID + "enabled", "true") != "true"
+                or matches[0].get(ANDROID + "exported") != "true"):
+            raise ValueError(f"Review default dialer component {name}")
+        return matches[0]
+
+    def named(node, path, name):
+        return any(child.get(ANDROID + "name") == name for child in node.findall(path))
+
+    if app.get(ANDROID + "enabled", "true") != "true":
+        raise ValueError("Default dialer application disabled")
+    activity = component("activity", "org.evensteven.phone.ui.MainActivity")
+    schemes = set()
+    for intent in activity.findall("intent-filter"):
+        if (named(intent, "action", "android.intent.action.DIAL")
+                and named(intent, "category", "android.intent.category.DEFAULT")):
+            data = intent.findall("data")
+            if not data:
+                schemes.add(None)
+            elif all(set(item.attrib) == {ANDROID + "scheme"} for item in data):
+                schemes.update(item.get(ANDROID + "scheme") for item in data)
+    if not {None, "tel"} <= schemes:
+        raise ValueError("Default dialer needs plain and tel DIAL intents")
+
+    service = component("service", "org.evensteven.phone.telecom.EvenStevenInCallService")
+    ui = [meta.get(ANDROID + "value") for meta in service.findall("meta-data")
+          if meta.get(ANDROID + "name") == "android.telecom.IN_CALL_SERVICE_UI"]
+    if (service.get(ANDROID + "permission") != "android.permission.BIND_INCALL_SERVICE"
+            or not named(service, "intent-filter/action", "android.telecom.InCallService")
+            or ui != ["true"]):
+        raise ValueError("Review default dialer InCallService binding and UI")
+
+
 def check(root):
     if root.tag != "manifest" or root.get("package") != "org.evensteven.phone":
         raise ValueError("Unexpected package")
@@ -33,6 +69,7 @@ def check(root):
     for flag in ("debuggable", "testOnly"):
         if root.find("application").get(ANDROID + flag, "false") != "false":
             raise ValueError(f"Release must disable {flag}")
+    check_default_dialer(root.find("application"))
     check_foreground_services(root.find("application"))
     names = []
     for node in root:
