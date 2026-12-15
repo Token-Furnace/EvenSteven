@@ -313,7 +313,7 @@ class UnifiedCallLogRepository(
                         ?: storedLabel.ifBlank { "SIP" }
                     val direction = runCatching {
                         CallDirection.valueOf(cursor.getString(5))
-                    }.getOrDefault(CallDirection.OUTGOING)
+                    }.getOrDefault(CallDirection.UNKNOWN)
 
                     list.add(
                         UnifiedCallRecord(
@@ -378,14 +378,7 @@ class UnifiedCallLogRepository(
                     if (compName?.contains(appContext.packageName) == true) continue
 
                     val (simLineId, simLabel) = simRepository.resolveBySystemLogIds(compName, phoneAccId)
-                    val direction = when (callType) {
-                        CallLog.Calls.INCOMING_TYPE -> CallDirection.INCOMING
-                        CallLog.Calls.OUTGOING_TYPE -> CallDirection.OUTGOING
-                        CallLog.Calls.MISSED_TYPE,
-                        CallLog.Calls.REJECTED_TYPE,
-                        CallLog.Calls.BLOCKED_TYPE -> CallDirection.MISSED
-                        else -> CallDirection.OUTGOING
-                    }
+                    val direction = cellularCallDirection(callType)
 
                     list.add(
                         UnifiedCallRecord(
@@ -448,4 +441,15 @@ class UnifiedCallLogRepository(
             return if (digits.isNotEmpty()) digits else lower
         }
     }
+}
+
+internal fun cellularCallDirection(type: Int): CallDirection = when (type) {
+    CallLog.Calls.INCOMING_TYPE -> CallDirection.INCOMING
+    CallLog.Calls.OUTGOING_TYPE -> CallDirection.OUTGOING
+    CallLog.Calls.MISSED_TYPE -> CallDirection.MISSED
+    CallLog.Calls.REJECTED_TYPE -> CallDirection.REJECTED
+    CallLog.Calls.BLOCKED_TYPE -> CallDirection.BLOCKED
+    CallLog.Calls.ANSWERED_EXTERNALLY_TYPE -> CallDirection.ANSWERED_ELSEWHERE
+    CallLog.Calls.VOICEMAIL_TYPE -> CallDirection.VOICEMAIL
+    else -> CallDirection.UNKNOWN
 }
