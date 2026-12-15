@@ -116,7 +116,9 @@
     <string name="settings_subtitle">شرائح SIM، حسابات SIP، التوجيه الصارم، المظهر</string>
     <string name="sim_rename_title">إعادة تسمية شريحة SIM</string>
     <string name="sim_rename_hint">اسم مخصص (مثل: شخصي / عمل)</string>
-    <string name="sim_none_detected">لم يتم اكتشاف شرائح SIM نشطة (امنح إذن الهاتف)</string>
+    <string name="sim_none_detected">لا توجد خطوط SIM نشطة</string>
+    <string name="sim_permission_required">اسمح بالوصول إلى الهاتف للعثور على خطوط SIM</string>
+    <string name="sim_discovery_unavailable">خطوط SIM غير متاحة مؤقتًا</string>
     <string name="rename">تسمية</string>
 
     <string name="routing_section_title">توجيه المكالمات الصارم</string>

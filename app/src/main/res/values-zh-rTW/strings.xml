@@ -116,7 +116,9 @@
     <string name="settings_subtitle">SIM 卡、SIP 帳號、嚴格路由、外觀</string>
     <string name="sim_rename_title">重新命名 SIM 卡</string>
     <string name="sim_rename_hint">自訂名稱（例如：個人 / 工作）</string>
-    <string name="sim_none_detected">未偵測到使用中的 SIM 卡（請授予電話權限）</string>
+    <string name="sim_none_detected">沒有使用中的 SIM 線路</string>
+    <string name="sim_permission_required">允許電話存取權限以尋找 SIM 線路</string>
+    <string name="sim_discovery_unavailable">SIM 線路暫時無法使用</string>
     <string name="rename">重新命名</string>
 
     <string name="routing_section_title">嚴格通話路由</string>
