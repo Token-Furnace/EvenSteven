@@ -34,12 +34,7 @@ class SipTelecomHelper(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun placeOutgoingSipCall(
-        requestId: String,
-        number: String,
-        accountId: String,
-        displayName: String
-    ): Boolean {
+    fun placeOutgoingSipCall(requestId: String, number: String): Boolean {
         return try {
             registerPhoneAccount()
             val uri = sipAddressOf(number)
@@ -50,9 +45,6 @@ class SipTelecomHelper(private val context: Context) {
                     TelecomManager.EXTRA_OUTGOING_CALL_EXTRAS,
                     Bundle().apply {
                         putString(EXTRA_REQUEST_ID, requestId)
-                        putString(EXTRA_SIP_ACCOUNT_ID, accountId)
-                        putString(EXTRA_REMOTE_NUMBER, number)
-                        putString(EXTRA_REMOTE_NAME, displayName)
                     }
                 )
             }
@@ -86,23 +78,23 @@ class SipTelecomHelper(private val context: Context) {
         }
     }
 
-    /**
-     * Builds a well-formed Telecom address. Never calls fromParts with a value that already
-     * has a scheme (which would produce sip:sip:...). The self-managed PhoneAccount only
-     * advertises "sip", so a sips: target is wrapped as sip: for Telecom; the true target is
-     * carried in EXTRA_REMOTE_NUMBER and used by the engine, so it is not downgraded.
-     */
-    private fun sipAddressOf(number: String): Uri {
-        val trimmed = number.trim()
-        return when {
-            trimmed.startsWith("sip:", ignoreCase = true) -> Uri.parse(trimmed)
-            trimmed.startsWith("sips:", ignoreCase = true) ->
-                Uri.parse("sip:" + trimmed.substring("sips:".length))
-            else -> Uri.fromParts(PhoneAccount.SCHEME_SIP, trimmed, null)
-        }
-    }
-
     companion object {
+        /**
+         * Builds a well-formed Telecom address. Never calls fromParts with a value that already
+         * has a scheme (which would produce sip:sip:...). The self-managed PhoneAccount only
+         * advertises "sip", so a sips: target is wrapped as sip: for Telecom; the true target is
+         * kept in the pending request and used by the engine without downgrading it.
+         */
+        internal fun sipAddressOf(number: String): Uri {
+            val trimmed = number.trim()
+            return when {
+                trimmed.startsWith("sip:", ignoreCase = true) -> Uri.parse(trimmed)
+                trimmed.startsWith("sips:", ignoreCase = true) ->
+                    Uri.parse("sip:" + trimmed.substring("sips:".length))
+                else -> Uri.fromParts(PhoneAccount.SCHEME_SIP, trimmed, null)
+            }
+        }
+
         const val ACCOUNT_ID = "evensteven_self_managed_voip"
         const val EXTRA_REQUEST_ID = "extra_request_id"
         const val EXTRA_SIP_CALL_ID = "extra_sip_call_id"
