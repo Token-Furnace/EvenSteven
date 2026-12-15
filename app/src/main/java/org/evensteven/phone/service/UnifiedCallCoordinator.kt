@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.telecom.DisconnectCause
 import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
@@ -63,7 +64,6 @@ import org.evensteven.phone.ui.incall.InCallActivity
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.UUID
 
 sealed class CallPlacementResult {
     data object Placed : CallPlacementResult()
@@ -110,14 +110,7 @@ class UnifiedCallCoordinator(
     private val sipConnections = HashMap<String, VoipConnection>()
     private var incomingSipUiShownForCallId: String? = null
 
-    private data class PendingSipOutgoing(
-        val number: String,
-        val accountId: String,
-        val displayName: String,
-        val withVideo: Boolean = false,
-        val createdAtMs: Long = System.currentTimeMillis()
-    )
-    private val pendingSipOutgoing = HashMap<String, PendingSipOutgoing>()
+    private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
 
     private var lastPlacedKey: String? = null
     private var lastPlacedAtMs: Long = 0L
@@ -390,10 +383,7 @@ class UnifiedCallCoordinator(
             }
 
             is RouteDecision.PlaceSipCall -> {
-                val now = System.currentTimeMillis()
-                pendingSipOutgoing.entries.removeAll { now - it.value.createdAtMs > 10_000L }
-
-                if (_sipActiveCall.value != null || pendingSipOutgoing.isNotEmpty()) {
+                if (_sipActiveCall.value != null || pendingSipOutgoing.isBusy()) {
                     val msg = appContext.getString(R.string.route_err_sip_busy)
                     _lastStrictError.value = msg
                     return CallPlacementResult.Blocked(msg)
@@ -423,30 +413,13 @@ class UnifiedCallCoordinator(
                     }
                 }
 
-                val requestId = UUID.randomUUID().toString()
-                pendingSipOutgoing[requestId] = PendingSipOutgoing(
-                    number = decision.target,
-                    accountId = decision.accountId,
-                    displayName = effectiveDisplayName,
-                    withVideo = withVideo,
-                    createdAtMs = now
-                )
+                val requestId = pendingSipOutgoing.register(
+                    SipDialRequest(decision.target, decision.accountId, effectiveDisplayName, withVideo)
+                ) ?: return CallPlacementResult.Blocked(appContext.getString(R.string.route_err_sip_busy))
 
-                val placedInTelecom = sipTelecomHelper.placeOutgoingSipCall(
-                    requestId = requestId,
-                    number = decision.target,
-                    accountId = decision.accountId,
-                    displayName = effectiveDisplayName
-                )
-                if (!placedInTelecom) {
-                    pendingSipOutgoing.remove(requestId)
-                    val started = initiateSipOutgoing(
-                        conn = null,
-                        number = decision.target,
-                        accountId = decision.accountId,
-                        displayName = effectiveDisplayName,
-                        withVideo = withVideo
-                    )
+                if (!sipTelecomHelper.placeOutgoingSipCall(requestId, decision.target)) {
+                    val pending = pendingSipOutgoing.take(requestId)
+                    val started = pending != null && startPendingSipCall(pending, null)
                     if (!started) {
                         val msg = appContext.getString(R.string.route_err_sip_engine)
                         _lastStrictError.value = msg
@@ -742,39 +715,28 @@ class UnifiedCallCoordinator(
 
     // ---------------------------------------------------------------- SIP ConnectionService Callbacks
 
-    fun onSipOutgoingConnectionCreated(
+    internal fun onSipOutgoingConnectionCreated(
         requestId: String,
-        conn: VoipConnection,
-        number: String,
-        accountId: String,
-        displayName: String
-    ) {
-        val pending = pendingSipOutgoing.remove(requestId)
-        val exactNumber = pending?.number ?: number
-        val exactAccountId = pending?.accountId ?: accountId
-        val exactName = pending?.displayName ?: displayName
-        val withVideo = pending?.withVideo ?: false
-
-        val started = initiateSipOutgoing(conn, exactNumber, exactAccountId, exactName, withVideo)
-        if (!started) {
-            conn.markDisconnected(DisconnectCause.ERROR)
-            _lastStrictError.value = appContext.getString(R.string.route_err_sip_engine)
-        }
+        createConnection: (SipDialRequest) -> VoipConnection
+    ): VoipConnection? {
+        val pending = pendingSipOutgoing.take(requestId) ?: return null
+        val conn = createConnection(pending)
+        startPendingSipCall(pending, conn)
+        return conn
     }
 
     fun onSipTelecomOutgoingRejected(requestId: String) {
-        val pending = pendingSipOutgoing.remove(requestId) ?: return
+        val pending = pendingSipOutgoing.take(requestId) ?: return
         onSipLog("Telecom rejected self-managed SIP call, dialing strictly via the selected SIP engine")
-        val started = initiateSipOutgoing(
-            conn = null,
-            number = pending.number,
-            accountId = pending.accountId,
-            displayName = pending.displayName,
-            withVideo = pending.withVideo
-        )
+        startPendingSipCall(pending, null)
+    }
+
+    private fun startPendingSipCall(request: SipDialRequest, conn: VoipConnection?): Boolean {
+        val started = initiateSipOutgoing(conn, request.number, request.accountId, request.displayName, request.withVideo)
         if (!started) {
             _lastStrictError.value = appContext.getString(R.string.route_err_sip_engine)
         }
+        return started
     }
 
     private fun initiateSipOutgoing(
