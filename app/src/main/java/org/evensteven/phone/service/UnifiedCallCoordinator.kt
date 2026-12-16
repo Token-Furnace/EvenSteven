@@ -968,8 +968,10 @@ class UnifiedCallCoordinator(
             availableRoutes = engine?.availableRoutes() ?: info.availableRoutes
         ) ?: return
         CustomRingbackManager.stop()
-        glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
-        sipConnections[callKey]?.setActive()
+        if (info.connectedAtMs <= 0L && !updated.isOnHold) {
+            glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
+            sipConnections[callKey]?.setActive()
+        }
         _sipActiveCall.value = updated
         SipForegroundService.showOngoingCallNotification(appContext, updated)
     }

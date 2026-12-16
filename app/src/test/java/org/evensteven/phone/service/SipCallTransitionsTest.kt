@@ -258,6 +258,34 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun connected_duplicateRefreshesMediaWithoutShorteningCallHistory() {
+        for (incoming in listOf(true, false)) {
+            val first = SipCallTransitions.connected(
+                sipCall(isIncoming = incoming, phase = CallPhase.CONNECTING),
+                callId, "PCMU", 100_000L, AudioRoute.EARPIECE, setOf(AudioRoute.EARPIECE)
+            )!!
+            val routes = setOf(AudioRoute.BLUETOOTH, AudioRoute.SPEAKER)
+            val updated = SipCallTransitions.connected(
+                first, callId, "Opus", 140_000L, AudioRoute.BLUETOOTH, routes
+            )!!
+
+            assertEquals(65L, SipCallTransitions.classifyEnded(updated, 165_900L).durationSec)
+            assertEquals(first.copy(
+                detailBadge = "Opus", audioRoute = AudioRoute.BLUETOOTH, availableRoutes = routes
+            ), updated)
+        }
+    }
+
+    @Test
+    fun connected_duplicateDoesNotResumeHeldCall() {
+        val held = sipCall(phase = CallPhase.ON_HOLD, isOnHold = true, connectedAtMs = 100_000L)
+        val updated = SipCallTransitions.connected(
+            held, callId, "Opus", 140_000L, held.audioRoute, held.availableRoutes
+        )
+        assertEquals(held.copy(detailBadge = "Opus"), updated)
+    }
+
+    @Test
     fun connected_mismatchedCallId_returnsNull() {
         val current = sipCall(phase = CallPhase.RINGING)
 
@@ -933,5 +961,35 @@ class SipCallTransitionsTest {
         assertFalse(SipCallTransitions.shouldResetIncomingUiShown(null, callId))
         assertFalse(SipCallTransitions.shouldResetIncomingUiShown(null, null))
         assertFalse(SipCallTransitions.shouldResetIncomingUiShown(callId, null))
+    }
+
+    @Test
+    fun localHoldRequiresAConnectedCallBeforeSignallingTelecom() {
+        for (phase in CallPhase.entries - setOf(CallPhase.ACTIVE, CallPhase.ON_HOLD)) {
+            for (hold in listOf(true, false)) {
+                assertNull(phase.name, SipCallTransitions.hold(sipCall(phase = phase), callId, hold))
+            }
+        }
+    }
+
+    @Test
+    fun earlyRemoteHoldTakesEffectOnlyOnConnection() {
+        for (phase in listOf(CallPhase.INCOMING, CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING)) {
+            val call = sipCall(phase = phase)
+            val held = SipCallTransitions.remoteHold(call, callId, true)!!
+            assertEquals(call.copy(isOnHold = true), held)
+            assertEquals(call, SipCallTransitions.remoteHold(held, callId, false))
+            val connected = SipCallTransitions.connected(held, callId, "PCMU", 100L, held.audioRoute, emptySet())
+            assertEquals(CallPhase.ON_HOLD, connected?.phase)
+        }
+    }
+
+    @Test
+    fun remoteHoldCannotReviveAnEndedCall() {
+        for (phase in listOf(CallPhase.IDLE, CallPhase.DISCONNECTING, CallPhase.ENDED)) {
+            val call = sipCall(phase = phase)
+            assertEquals(call, SipCallTransitions.remoteHold(call, callId, true))
+            assertEquals(call, SipCallTransitions.remoteHold(call, callId, false))
+        }
     }
 }
