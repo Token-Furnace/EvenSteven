@@ -136,9 +136,9 @@ class VoipConnection(
 
     override fun onDisconnect() = withOwner { hangupSipCall(it) }
 
-    override fun onHold() = withOwner { setSipHold(it, true) }
+    override fun onHold() = withOwner { setSipHold(it, true, this@VoipConnection) }
 
-    override fun onUnhold() = withOwner { setSipHold(it, false) }
+    override fun onUnhold() = withOwner { setSipHold(it, false, this@VoipConnection) }
 
     override fun onPlayDtmfTone(c: Char) = withOwner { sendSipDtmf(it, c) }
 
