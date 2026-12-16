@@ -68,6 +68,11 @@ class CellularCallManager(
     private val onCellularIncomingWhileSipActive: () -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val dtmf = CellularDtmf<Call>(
+        play = { call, digit -> call.playDtmfTone(digit) },
+        stop = { call -> call.stopDtmfTone() },
+        schedule = { task, delay -> mainHandler.postDelayed(task, delay) },
+    )
     private val lookupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
@@ -157,12 +162,23 @@ class CellularCallManager(
         launchInCallScreenIfNeeded(isIncoming)
     }
 
-    fun onCallRemoved(call: Call) {
-        // Strictly ignore removal callbacks for calls we filtered out (e.g. self-managed SIP)
-        if (!calls.contains(call)) return
-        callbacks.remove(call)?.let { runCatching { call.unregisterCallback(it) } }
+    /**
+     * Single release path for a tracked call: unregister its callback and drop
+     * its id and entry. Returns false for calls we never tracked (e.g. filtered
+     * self-managed SIP), so their removal callbacks stay ignored.
+     */
+    private fun releaseCall(call: Call): Boolean {
+        val callback = callbacks.remove(call) ?: return false
+        dtmf.disconnected(call)
+        runCatching { call.unregisterCallback(callback) }
         calls.remove(call)
         callIds.remove(call)
+        return true
+    }
+
+    fun onCallRemoved(call: Call) {
+        // Strictly ignore removal callbacks for calls we filtered out (e.g. self-managed SIP)
+        if (!releaseCall(call)) return
 
         if (calls.isEmpty()) {
             inCallService = null
@@ -191,6 +207,7 @@ class CellularCallManager(
     }
 
     fun onServiceDestroyed() {
+        dtmf.finish()
         calls.toList().forEach { call ->
             callbacks.remove(call)?.let { runCatching { call.unregisterCallback(it) } }
         }
@@ -272,19 +289,18 @@ class CellularCallManager(
         runCatching { inCallService?.setAudioRoute(telecomRoute) }
     }
 
-    fun sendDtmf(digit: Char) {
+    fun sendDtmf(callId: String, digit: Char) {
         val target = primaryCallObject() ?: return
-        runCatching {
-            target.playDtmfTone(digit)
-            mainHandler.postDelayed({ runCatching { target.stopDtmfTone() } }, 180L)
-        }
+        if (callIds[target] != callId || target.stateCompat() != Call.STATE_ACTIVE) return
+        dtmf.send(target, digit)
     }
 
     // ---------------------------------------------------------------- Internal State
 
     private fun refreshState() {
-        // Remove dead disconnected calls cleanly
-        calls.removeAll { it.stateCompat() == Call.STATE_DISCONNECTED }
+        // Remove dead disconnected calls cleanly: release callback and id first,
+        // or a later onCallRemoved would return early and leak them (issue #66).
+        calls.filter { it.stateCompat() == Call.STATE_DISCONNECTED }.forEach { releaseCall(it) }
 
         val topLevel = topLevelCalls()
         val primary = selectPrimaryCall(topLevel)

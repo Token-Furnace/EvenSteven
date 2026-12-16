@@ -116,7 +116,9 @@
     <string name="settings_subtitle">SIM kartes, SIP konti, stingrā maršrutēšana, tēma</string>
     <string name="sim_rename_title">Pārdēvēt SIM karti</string>
     <string name="sim_rename_hint">Pielāgots nosaukums (piem. Personīgā / Darba)</string>
-    <string name="sim_none_detected">Nav atrastas aktīvas SIM kartes (piešķiriet tālruņa atļauju)</string>
+    <string name="sim_none_detected">Nav aktīvu SIM līniju</string>
+    <string name="sim_permission_required">Atļaujiet piekļuvi tālrunim, lai atrastu SIM līnijas</string>
+    <string name="sim_discovery_unavailable">SIM līnijas laiku nav pieejamas</string>
     <string name="rename">Pārdēvēt</string>
 
     <string name="routing_section_title">Stingrā zvanu maršrutēšana</string>
@@ -174,7 +176,7 @@
 
     <string name="faq_title">BUJ un privātums</string>
     <string name="faq_q1">Vai EvenSteven vāc telemetriju vai prasa GMS?</string>
-    <string name="faq_a1">Nē. EvenSteven ir 100% bez telemetrijas, analītikas un Google Mobile Services (GMS).</string>
+    <string name="faq_a1" formatted="false">Nē. EvenSteven ir 100% bez telemetrijas, analītikas un Google Mobile Services (GMS).</string>
     <string name="faq_q2">Kā stingrā maršrutēšana novērš nepareizas līnijas zvanus?</string>
     <string name="faq_a2">Fail-closed CallRouter nekad klusībā nepārslēdzas no SIP uz SIM vai starp SIM kartēm.</string>
     <string name="faq_q3">Kā tiek glabātas SIP paroles?</string>
@@ -313,4 +315,11 @@
     <string name="call_stats_discarded">Atmestās paketes</string>
     <string name="call_stats_jitter">Aiztures svārstības</string>
     <string name="call_stats_traffic">%1$s kbps • Paketes %2$s • Zudumi %3$s</string>
+    <string name="history_outgoing">Izejošais zvans</string>
+    <string name="history_missed">Neatbildēts zvans</string>
+    <string name="history_declined">Noraidīts</string>
+    <string name="history_blocked">Bloķēts</string>
+    <string name="history_elsewhere">Atbildēts citur</string>
+    <string name="history_voicemail">Balss pasts</string>
+    <string name="history_unknown">Nezināms</string>
 </resources>

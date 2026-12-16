@@ -1,0 +1,195 @@
+"""F-Droid recipe/CI validator tests. Synthetic mutated trees in tmp only."""
+
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+REAL = ROOT
+sys.path.insert(0, str(ROOT / "scripts"))
+from fdroid_checks import validate
+
+
+def make_tree(dst):
+    dst = Path(dst)
+    for sub, src in [
+        ("fdroid", REAL / "fdroid/org.evensteven.phone.yml"),
+        ("app", REAL / "app/build.gradle.kts"),
+        (".github/workflows", REAL / ".github/workflows/android-ci.yml"),
+        ("scripts", REAL / "scripts/build-tailscale-bridge.sh"),
+    ]:
+        (dst / sub).mkdir(parents=True, exist_ok=True)
+        shutil.copy(src, dst / sub / src.name)
+    shutil.copy(REAL / "LICENSE", dst / "LICENSE")
+    return dst
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self._t = tempfile.TemporaryDirectory()
+        self.root = make_tree(Path(self._t.name) / "co")
+
+    def tearDown(self):
+        self._t.cleanup()
+
+    def mutate(self, rel, old, new, count=1):
+        p = self.root / rel
+        t = p.read_text()
+        assert old in t, (rel, old)
+        p.write_text(t.replace(old, new, count))
+        return p
+
+    def fails(self, name):
+        r = validate(self.root)
+        self.assertEqual(r["verdict"], "FAIL", r)
+        self.assertTrue(
+            any(c["check"] == name and not c["ok"] for c in r["checks"]), r["checks"]
+        )
+        return r
+
+
+class PositiveTests(Case):
+    def test_real_checkout_ready_with_disable_warning(self):
+        r = validate(REAL)
+        self.assertEqual(r["verdict"], "READY", [c for c in r["checks"] if not c["ok"]])
+        self.assertTrue(any(w.startswith("build_disabled:") for w in r["warnings"]))
+
+        self.assertEqual(r["application_id"], "org.evensteven.phone")
+
+    def test_copied_tree_ready(self):
+        self.assertEqual(validate(self.root)["verdict"], "READY")
+
+    def test_cli_exit_codes(self):
+        ok = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(ROOT / "scripts/fdroid_checks.py"),
+                str(self.root),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        json.loads(ok.stdout)
+
+
+class MutationTests(Case):
+    def test_gradle_version_bump_breaks_recipe_match(self):
+        self.mutate(
+            "app/build.gradle.kts",
+            f'versionName = "{validate(REAL)["gradle_version"][0]}"',
+            'versionName = "1.2.0"',
+        )
+        self.fails("recipe_version_matches_gradle")
+
+    def test_current_version_code_forge(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            f"CurrentVersionCode: {validate(REAL)['gradle_version'][1]}",
+            "CurrentVersionCode: 99",
+        )
+        self.fails("current_version_matches_gradle")
+
+    def test_amr_removal_missing(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "rm -f src/main/jniLibs/*/libmsamr.so",
+            "true",
+        )
+        self.fails("amr_removed_in_prebuild")
+
+    def test_amr_removal_after_property_order(self):
+        p = self.root / "fdroid/org.evensteven.phone.yml"
+        t = p.read_text()
+        t = t.replace("- rm -f src/main/jniLibs/*/libmsamr.so\n", "").replace(
+            "echo fdroidWithoutAmr=true >> ../gradle.properties",
+            "echo fdroidWithoutAmr=true >> ../gradle.properties\n      - rm -f src/main/jniLibs/*/libmsamr.so",
+        )
+        p.write_text(t)
+        self.fails("amr_removal_before_property")
+
+    def test_property_name_typo_in_gradle(self):
+        self.mutate(
+            "app/build.gradle.kts",
+            'gradleProperty("fdroidWithoutAmr")',
+            'gradleProperty("fdroidWithoutAMR")',
+        )
+        self.fails("gradle_reads_fdroid_property")
+
+    def test_property_set_false(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "fdroidWithoutAmr=true",
+            "fdroidWithoutAmr=false",
+        )
+        self.fails("fdroid_property_set_in_prebuild")
+
+    def test_ci_release_gate_loses_amr_requirement(self):
+        self.mutate(".github/workflows/android-ci.yml", "--require-lib libmsamr.so", "")
+        self.fails("ci_release_gate_requires_amr")
+
+    def test_ci_fdroid_step_property_dropped(self):
+        self.mutate(".github/workflows/android-ci.yml", "-PfdroidWithoutAmr=true", "")
+        self.fails("ci_fdroid_step_sets_property")
+
+    def test_updatecheckdata_regex_broken(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            r"versionCode\s*=\s*(\d+)",
+            "versionCd\\s*=\\s*(\\d+)",
+        )
+        self.fails("updatecheckdata_extracts_versions")
+
+    def test_repo_owner_forge(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "Repo: https://github.com/WikiSteve/EvenSteven.git",
+            "Repo: https://github.com/EvilCorp/EvenSteven.git",
+        )
+        self.fails("repo_is_git_wikisteven")
+
+    def test_license_forge(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml", "License: GPL-3.0-only", "License: MIT"
+        )
+        self.fails("license_gpl3_only")
+
+    def test_download_tool_introduced(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "apt-get update",
+            "apt-get update && curl -O https://example.org/x.so",
+        )
+        self.fails("no_download_tools")
+
+    def test_gomobile_pin_drift_in_recipe(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "gomobile@v0.0.0-20261202152028-1141fba19917",
+            "gomobile@v0.0.0-20990101000000000000",
+        )
+        self.fails("gomobile_pin_consistent")
+
+    def test_missing_file_fails_closed(self):
+        (self.root / "LICENSE").unlink()
+        r = validate(self.root)
+        self.assertEqual(r["verdict"], "FAIL")
+
+    def test_disable_removed_still_ready_no_warning(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "    disable: Awaiting first EvenSteven release\n",
+            "",
+        )
+        r = validate(self.root)
+        self.assertEqual(r["verdict"], "READY")
+        self.assertEqual(r["warnings"], [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

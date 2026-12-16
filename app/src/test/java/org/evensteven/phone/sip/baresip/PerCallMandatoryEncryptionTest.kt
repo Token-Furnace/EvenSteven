@@ -81,6 +81,39 @@ class PerCallMandatoryEncryptionTest {
 
     // ---- mandatory at creation, then weakened by replacement/removal ----
 
+    @Test fun outboundRenegotiationCannotReplaceMandatorySrtpWithDtls() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("out")
+        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.SRTP))
+        engine.syncAccounts(listOf(account(media = SipMediaEncryption.DTLS)))
+        repeat(2) { port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.DTLS)) }
+
+        assertFalse(engine.hasCall(key))
+        assertEquals(listOf(key), port.hungUp)
+        assertEquals(listOf("$key:unexpected media encryption"), listener.ended)
+        assertEquals(listOf(Triple(key, SipMediaEncryption.SRTP, false)), listener.encryptions)
+    }
+
+    @Test fun incomingMandatoryDtlsRejectsSrtpEvenAfterAccountRemoval() {
+        engine.syncAccounts(listOf(account(media = SipMediaEncryption.DTLS)))
+        incoming("in")
+        engine.syncAccounts(emptyList())
+        port.emit(BaresipNativePort.Event.Encryption("in", SipMediaEncryption.SRTP))
+
+        assertFalse(engine.hasCall("in"))
+        assertEquals(listOf("in"), port.hungUp)
+        assertTrue(listener.encryptions.isEmpty())
+    }
+
+    @Test fun optionalEncryptionStillReportsTheNegotiatedMode() {
+        engine.syncAccounts(listOf(account(mandatory = false)))
+        val key = makeCall("optional")
+        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.DTLS))
+
+        assertTrue(engine.hasCall(key))
+        assertEquals(listOf(Triple(key, SipMediaEncryption.DTLS, false)), listener.encryptions)
+    }
+
     @Test fun mandatoryOutgoingReplacementToOptionalNoneTerminates() {
         engine.syncAccounts(listOf(mandatoryAccount()))
         val key = makeCall("call-1")
@@ -107,9 +140,10 @@ class PerCallMandatoryEncryptionTest {
         assertTerminatedOnce("in-1")
     }
 
-    @Test fun mandatoryIncomingRemovalNoneTerminates() {
+    @Test fun mandatoryConnectedIncomingRemovalNoneTerminates() {
         engine.syncAccounts(listOf(mandatoryAccount()))
         incoming("in-1")
+        port.emit(BaresipNativePort.Event.CallConnected("in-1", "opus"))
         engine.syncAccounts(emptyList())
         emitNone("in-1")
         assertTerminatedOnce("in-1")
@@ -200,7 +234,8 @@ class PerCallMandatoryEncryptionTest {
         assertTrue(port.hungUp.isEmpty())
         assertTrue(listener.ended.isEmpty())
         assertTrue(listener.encryptions.isEmpty())
-        assertTrue(listener.logs.any { it.contains("late encryption for ended call ghost suppressed") })
+        assertTrue(listener.logs.any { it.contains("late encryption for ended call suppressed") })
+        assertTrue(listener.logs.none { it.contains("ghost") })
     }
 
     @Test fun duplicateNoneAfterTerminationSuppressedExactlyOnce() {
