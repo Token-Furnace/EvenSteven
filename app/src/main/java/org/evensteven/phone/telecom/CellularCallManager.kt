@@ -75,8 +75,8 @@ class CellularCallManager(
     )
     private val lookupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    @Volatile
-    var inCallService: InCallService? = null
+    internal val binding = InCallBinding<InCallService>(::clearServiceState)
+    val inCallService: InCallService? get() = binding.current
 
     private val calls = mutableListOf<Call>()
     private val callIds = HashMap<Call, String>()
@@ -104,8 +104,7 @@ class CellularCallManager(
     }
 
     fun onCallAdded(service: InCallService, call: Call) {
-        if (shouldIgnoreCall(call)) return
-        inCallService = service
+        if (!binding.owns(service) || shouldIgnoreCall(call)) return
         ensureNotificationChannels()
 
         if (calls.contains(call)) return
@@ -114,24 +113,28 @@ class CellularCallManager(
         callIds[call] = callId
 
         val callback = object : Call.Callback() {
+            private fun refreshIfCurrent() {
+                if (binding.owns(service) && callbacks[call] === this) refreshState()
+            }
+
             override fun onStateChanged(c: Call, state: Int) {
-                refreshState()
+                refreshIfCurrent()
             }
 
             override fun onDetailsChanged(c: Call, details: Call.Details) {
-                refreshState()
+                refreshIfCurrent()
             }
 
             override fun onChildrenChanged(c: Call, children: MutableList<Call>) {
-                refreshState()
+                refreshIfCurrent()
             }
 
             override fun onParentChanged(c: Call, parent: Call?) {
-                refreshState()
+                refreshIfCurrent()
             }
 
             override fun onConferenceableCallsChanged(c: Call, conferenceableCalls: MutableList<Call>) {
-                refreshState()
+                refreshIfCurrent()
             }
         }
         callbacks[call] = callback
@@ -144,6 +147,7 @@ class CellularCallManager(
                 val resolved = lookupContact(number)
                 if (resolved != null) {
                     mainHandler.post {
+                        if (!binding.owns(service) || callbacks[call] !== callback) return@post
                         if (contactCache.size > 200) contactCache.clear()
                         contactCache[number] = resolved
                         refreshState()
@@ -160,6 +164,11 @@ class CellularCallManager(
 
         refreshState()
         launchInCallScreenIfNeeded(isIncoming)
+    }
+
+    fun onCallRemoved(service: InCallService, call: Call) {
+        if (!binding.owns(service)) return
+        onCallRemoved(call)
     }
 
     /**
@@ -181,7 +190,6 @@ class CellularCallManager(
         if (!releaseCall(call)) return
 
         if (calls.isEmpty()) {
-            inCallService = null
             isMuted = false
             CustomRingbackManager.stop()
             glyphManager.stop()
@@ -193,7 +201,8 @@ class CellularCallManager(
     }
 
     @Suppress("DEPRECATION")
-    fun onAudioStateChanged(audioState: CallAudioState) {
+    fun onAudioStateChanged(service: InCallService, audioState: CallAudioState) {
+        if (!binding.owns(service)) return
         isMuted = audioState.isMuted
         currentAudioRoute = mapRoute(audioState.route)
         availableAudioRoutes = buildSet {
@@ -208,17 +217,26 @@ class CellularCallManager(
 
     fun onServiceDestroyed() {
         dtmf.finish()
-        calls.toList().forEach { call ->
-            callbacks.remove(call)?.let { runCatching { call.unregisterCallback(it) } }
+        isMuted = false
+        currentAudioRoute = AudioRoute.EARPIECE
+        availableAudioRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+        if (callbacks.isEmpty() && calls.isEmpty()) return
+
+        // Disconnected calls may already have left the visible list.
+        val registered = callbacks.toMap()
+        callbacks.clear()
+        registered.forEach { (call, callback) ->
+            runCatching { call.unregisterCallback(callback) }
         }
         calls.clear()
         callIds.clear()
-        inCallService = null
         CustomRingbackManager.stop()
         glyphManager.stop()
         cancelCellularNotification()
         _snapshot.value = CellularCallsSnapshot()
     }
+
+    private fun clearServiceState() = onServiceDestroyed()
 
     // ---------------------------------------------------------------- Actions
 
