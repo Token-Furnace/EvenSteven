@@ -101,7 +101,7 @@ jobs:
       - name: Build Debug & Release APKs
         run: gradle assembleDebug :app:assembleDebugAndroidTest assembleRelease bundleRelease lintRelease --no-daemon --console=plain
 
-<      - name: Verify the standalone shell
+      - name: Verify the standalone shell
         run: |
           gradle -PshellOnly :shell:dependencies --configuration releaseRuntimeClasspath --console=plain > "$RUNNER_TEMP/shell-deps.txt"
           python3 scripts/check_shell.py \
