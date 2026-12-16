@@ -179,7 +179,7 @@ class DiagnosticPrivacyTest {
     @Test
     fun addAccountErrorDetailKeepsCodeDropsMessage() {
         val secret = "SECRET_ADDACC_90d3"
-        port.addAccountResult = err(603, secret)
+        port.addResult = err(603, secret)
         engine.syncAccounts(listOf(account()))
         val status = listener.registrations.last()
         assertEquals(RegistrationState.ERROR, status.state)
@@ -193,12 +193,12 @@ class DiagnosticPrivacyTest {
     fun updateAccountErrorKeepsCodeWithoutNativeText() {
         syncOk()
         val secret = "SECRET_UPDATE"
-        port.updateAccountResult = err(503, secret)
+        port.updateResult = err(503, secret)
         engine.syncAccounts(listOf(account().copy(domain = "changed.example.com")))
         assertEquals(1, port.updated.size)
         val status = listener.registrations.last()
         assertEquals(RegistrationState.ERROR, status.state)
-        assertEquals("503", status.detail)
+        assertEquals("registration failed (503)", status.detail)
         assertNoSentinel(secret)
     }
 
@@ -233,7 +233,7 @@ class DiagnosticPrivacyTest {
         assertEquals(null, engine.sendSipMessage(secretId, "sip:bob@example.com", "hi"))
         assertEquals(null, engine.makeCall(secretId, "sip:bob@example.com"))
         assertNoSentinel(secretId)
-        assertTrue(listener.logs.any { it.contains("unknown account") })
+        assertTrue(listener.logs.any { it.contains("unavailable account") })
     }
 
     @Test
@@ -294,7 +294,7 @@ class DiagnosticPrivacyTest {
         assertEquals(listOf("in-privacy-1:acc-1:+15550001111:Bob Privacy:true"), listener.incoming)
 
         // Native registration event detail untouched.
-        port.emit(BaresipNativePort.Event.Registration("acc-1", RegistrationState.REGISTERED, "native detail with code 200"))
+        port.emit(BaresipNativePort.Event.Registration("acc-1", port.attempts.getValue("acc-1"), RegistrationState.REGISTERED, "native detail with code 200"))
         assertEquals("native detail with code 200", listener.registrations.last().detail)
         assertEquals(RegistrationState.REGISTERED, listener.registrations.last().state)
 

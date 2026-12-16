@@ -17,6 +17,11 @@ class FakeBaresipPort(
     val added = mutableListOf<BaresipNativePort.Account>()
     val updated = mutableListOf<BaresipNativePort.Account>()
     val removed = mutableListOf<String>()
+    val attempts = mutableMapOf<String, Long>()
+    var onRegister: ((String, Long) -> Unit)? = null
+    var addResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var updateResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    var registerResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
     val registered = mutableListOf<Pair<String, Boolean>>()
     val callsMade = mutableListOf<Triple<String, String, Boolean>>()
     val answered = mutableListOf<Pair<String, Boolean>>()
@@ -38,8 +43,6 @@ class FakeBaresipPort(
     var makeCallResult: BaresipNativePort.Result? = null
     var messageResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok("msg-1")
     var initResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
-    var addAccountResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
-    var updateAccountResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
     var answerResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
     var switchCameraResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
     var videoWindowsResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
@@ -69,12 +72,12 @@ class FakeBaresipPort(
 
     override fun addAccount(account: BaresipNativePort.Account): BaresipNativePort.Result {
         added += account
-        return addAccountResult
+        return addResult
     }
 
     override fun updateAccount(account: BaresipNativePort.Account): BaresipNativePort.Result {
         updated += account
-        return updateAccountResult
+        return updateResult
     }
 
     override fun removeAccount(accountId: String): BaresipNativePort.Result {
@@ -82,9 +85,11 @@ class FakeBaresipPort(
         return BaresipNativePort.Result.Ok()
     }
 
-    override fun register(accountId: String, refresh: Boolean): BaresipNativePort.Result {
+    override fun register(accountId: String, refresh: Boolean, attemptId: Long): BaresipNativePort.Result {
         registered += accountId to refresh
-        return BaresipNativePort.Result.Ok()
+        attempts[accountId] = attemptId
+        onRegister?.invoke(accountId, attemptId)
+        return registerResult
     }
 
     override fun makeCall(accountId: String, target: String, video: Boolean): BaresipNativePort.Result {
