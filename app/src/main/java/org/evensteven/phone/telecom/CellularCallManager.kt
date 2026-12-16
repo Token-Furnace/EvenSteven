@@ -222,35 +222,22 @@ class CellularCallManager(
 
     // ---------------------------------------------------------------- Actions
 
-    fun answer(callId: String? = null) {
-        val target = findCall(callId) ?: primaryCallObject() ?: return
-        glyphManager.stop()
-        runCatching { target.answer(VideoProfile.STATE_AUDIO_ONLY) }
-    }
+    fun answer(callId: String? = null) = dispatch(callId, CellularAction.ANSWER)
 
-    fun decline(callId: String? = null) {
-        val target = findCall(callId) ?: primaryCallObject() ?: return
-        glyphManager.stop()
-        CustomRingbackManager.stop()
-        runCatching {
-            if (target.stateCompat() == Call.STATE_RINGING) {
-                target.reject(false, null)
-            } else {
-                target.disconnect()
-            }
-        }
-    }
+    fun decline(callId: String? = null) = dispatch(callId, CellularAction.DECLINE)
 
-    fun hangup(callId: String? = null) {
-        val target = findCall(callId) ?: primaryCallObject() ?: return
-        glyphManager.stop()
-        CustomRingbackManager.stop()
-        runCatching {
-            if (target.stateCompat() == Call.STATE_RINGING) {
-                target.reject(false, null)
-            } else {
-                target.disconnect()
-            }
+    fun hangup(callId: String? = null) = dispatch(callId, CellularAction.HANGUP)
+
+    private fun dispatch(callId: String?, action: CellularAction) = dispatchCellularAction(
+        topLevelCalls(), callId, action, ::primaryCallObject, callIds::get,
+        phaseOf = { mapPhase(it.stateCompat()) },
+        stopGlyph = { glyphManager.stop() },
+        stopRingback = { CustomRingbackManager.stop() },
+    ) { target, operation ->
+        when (operation) {
+            CellularAction.ANSWER -> target.answer(VideoProfile.STATE_AUDIO_ONLY)
+            CellularAction.DECLINE -> target.reject(false, null)
+            CellularAction.HANGUP -> target.disconnect()
         }
     }
 
@@ -365,11 +352,6 @@ class CellularCallManager(
     }
 
     private fun primaryCallObject(): Call? = selectPrimaryCall(topLevelCalls())
-
-    private fun findCall(callId: String?): Call? {
-        if (callId.isNullOrBlank()) return null
-        return callIds.entries.firstOrNull { it.value == callId }?.key
-    }
 
     private fun buildUnifiedInfo(call: Call): UnifiedCallInfo {
         val id = callIds[call] ?: "cell_unknown"
@@ -558,6 +540,7 @@ class CellularCallManager(
             21,
             Intent(context, CallActionReceiver::class.java).apply {
                 action = if (isIncoming) CallActionReceiver.ACTION_DECLINE else CallActionReceiver.ACTION_HANGUP
+                data = Uri.parse(cellularActionUri(info.callId))
                 putExtra(CallActionReceiver.EXTRA_CALL_ID, info.callId)
                 putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.CELLULAR.name)
             },
@@ -569,6 +552,7 @@ class CellularCallManager(
             22,
             Intent(context, InCallActivity::class.java).apply {
                 action = CallActionReceiver.ACTION_ANSWER
+                data = Uri.parse(cellularActionUri(info.callId))
                 putExtra(CallActionReceiver.EXTRA_CALL_ID, info.callId)
                 putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.CELLULAR.name)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP

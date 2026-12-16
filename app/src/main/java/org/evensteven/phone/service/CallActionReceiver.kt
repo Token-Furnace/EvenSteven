@@ -6,12 +6,29 @@ import android.content.Intent
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.model.CallTransportType
 
+internal data class NotificationTarget(val id: String, val transport: CallTransportType)
+
+internal fun notificationTarget(id: String?, transport: String?, data: String?): NotificationTarget? {
+    if (id.isNullOrBlank()) return null
+    return when (transport) {
+        CallTransportType.CELLULAR.name -> {
+            if (data != org.evensteven.phone.telecom.cellularActionUri(id)) return null
+            NotificationTarget(id, CallTransportType.CELLULAR)
+        }
+        CallTransportType.SIP.name -> if (data == null) NotificationTarget(id, CallTransportType.SIP) else null
+        else -> null
+    }
+}
+
+internal fun Intent.notificationTarget(): NotificationTarget? = notificationTarget(
+    getStringExtra(CallActionReceiver.EXTRA_CALL_ID),
+    getStringExtra(CallActionReceiver.EXTRA_TRANSPORT),
+    dataString,
+)
+
 class CallActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val callId = intent.getStringExtra(EXTRA_CALL_ID)
-        val transport = intent.getStringExtra(EXTRA_TRANSPORT)?.let {
-            runCatching { CallTransportType.valueOf(it) }.getOrNull()
-        }
+        val (callId, transport) = intent.notificationTarget() ?: return
         val coordinator = EvenStevenApp.instance.callCoordinator
         when (intent.action) {
             ACTION_ANSWER -> coordinator.answerCurrentOrById(callId, transport)

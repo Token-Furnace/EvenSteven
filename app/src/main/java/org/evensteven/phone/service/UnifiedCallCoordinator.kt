@@ -556,6 +556,7 @@ class UnifiedCallCoordinator(
             if (cellularCallManager.snapshot.value.primary?.callId == callId ||
                 cellularCallManager.snapshot.value.secondary?.callId == callId
             ) return CallTransportType.CELLULAR
+            return null
         }
         return callState.value.primaryCall?.transportType
     }
