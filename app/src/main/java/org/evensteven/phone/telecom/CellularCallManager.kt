@@ -68,15 +68,20 @@ class CellularCallManager(
     private val onCellularIncomingWhileSipActive: () -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val dtmf = CellularDtmf<Call>(
+        play = { call, digit -> call.playDtmfTone(digit) },
+        stop = { call -> call.stopDtmfTone() },
+        schedule = { task, delay -> mainHandler.postDelayed(task, delay) },
+    )
     private val lookupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    @Volatile
-    var inCallService: InCallService? = null
+    internal val binding = InCallBinding<InCallService>(::clearServiceState)
+    val inCallService: InCallService? get() = binding.current
 
     private val calls = mutableListOf<Call>()
     private val callIds = HashMap<Call, String>()
     private val callbacks = HashMap<Call, Call.Callback>()
-    private val contactCache = HashMap<String, ResolvedContact>()
+    private val contacts = CallContacts<Call, ResolvedContact>()
 
     private var currentAudioRoute: AudioRoute = AudioRoute.EARPIECE
     private var availableAudioRoutes: Set<AudioRoute> = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
@@ -99,8 +104,7 @@ class CellularCallManager(
     }
 
     fun onCallAdded(service: InCallService, call: Call) {
-        if (shouldIgnoreCall(call)) return
-        inCallService = service
+        if (!binding.owns(service) || shouldIgnoreCall(call)) return
         ensureNotificationChannels()
 
         if (calls.contains(call)) return
@@ -109,43 +113,32 @@ class CellularCallManager(
         callIds[call] = callId
 
         val callback = object : Call.Callback() {
+            private fun refreshIfCurrent() {
+                if (binding.owns(service) && callbacks[call] === this) refreshState()
+            }
+
             override fun onStateChanged(c: Call, state: Int) {
-                refreshState()
+                refreshIfCurrent()
             }
 
             override fun onDetailsChanged(c: Call, details: Call.Details) {
-                refreshState()
+                refreshIfCurrent()
             }
 
             override fun onChildrenChanged(c: Call, children: MutableList<Call>) {
-                refreshState()
+                refreshIfCurrent()
             }
 
             override fun onParentChanged(c: Call, parent: Call?) {
-                refreshState()
+                refreshIfCurrent()
             }
 
             override fun onConferenceableCallsChanged(c: Call, conferenceableCalls: MutableList<Call>) {
-                refreshState()
+                refreshIfCurrent()
             }
         }
         callbacks[call] = callback
         call.registerCallback(callback)
-
-        // Resolve contact info asynchronously for caller name & photo
-        val number = extractNumber(call)
-        if (number.isNotBlank() && !contactCache.containsKey(number)) {
-            lookupScope.launch {
-                val resolved = lookupContact(number)
-                if (resolved != null) {
-                    mainHandler.post {
-                        if (contactCache.size > 200) contactCache.clear()
-                        contactCache[number] = resolved
-                        refreshState()
-                    }
-                }
-            }
-        }
 
         val isIncoming = call.stateCompat() == Call.STATE_RINGING
         if (isIncoming) {
@@ -157,15 +150,30 @@ class CellularCallManager(
         launchInCallScreenIfNeeded(isIncoming)
     }
 
-    fun onCallRemoved(call: Call) {
-        // Strictly ignore removal callbacks for calls we filtered out (e.g. self-managed SIP)
-        if (!calls.contains(call)) return
-        callbacks.remove(call)?.let { runCatching { call.unregisterCallback(it) } }
+    fun onCallRemoved(service: InCallService, call: Call) {
+        if (!binding.owns(service) || call !in calls) return
+        refreshState(removed = call)
+    }
+
+    /**
+     * Single release path for a tracked call: unregister its callback and drop
+     * its id and entry. Returns false for calls we never tracked (e.g. filtered
+     * self-managed SIP), so their removal callbacks stay ignored.
+     */
+    private fun releaseCall(call: Call): Boolean {
+        val callback = callbacks.remove(call) ?: return false
+        dtmf.disconnected(call)
+        runCatching { call.unregisterCallback(callback) }
         calls.remove(call)
         callIds.remove(call)
+        return true
+    }
+
+    fun onCallRemoved(call: Call) {
+        // Strictly ignore removal callbacks for calls we filtered out (e.g. self-managed SIP)
+        if (!releaseCall(call)) return
 
         if (calls.isEmpty()) {
-            inCallService = null
             isMuted = false
             CustomRingbackManager.stop()
             glyphManager.stop()
@@ -177,7 +185,8 @@ class CellularCallManager(
     }
 
     @Suppress("DEPRECATION")
-    fun onAudioStateChanged(audioState: CallAudioState) {
+    fun onAudioStateChanged(service: InCallService, audioState: CallAudioState) {
+        if (!binding.owns(service)) return
         isMuted = audioState.isMuted
         currentAudioRoute = mapRoute(audioState.route)
         availableAudioRoutes = buildSet {
@@ -190,50 +199,51 @@ class CellularCallManager(
         refreshState()
     }
 
+    private fun resetAudioState() {
+        isMuted = false
+        currentAudioRoute = AudioRoute.EARPIECE
+        availableAudioRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+    }
+
     fun onServiceDestroyed() {
-        calls.toList().forEach { call ->
-            callbacks.remove(call)?.let { runCatching { call.unregisterCallback(it) } }
+        dtmf.finish()
+        resetAudioState()
+        if (callbacks.isEmpty() && calls.isEmpty()) return
+
+        val registered = callbacks.toMap()
+        callbacks.clear()
+        contacts.clear()
+        registered.forEach { (call, callback) ->
+            runCatching { call.unregisterCallback(callback) }
         }
         calls.clear()
         callIds.clear()
-        inCallService = null
         CustomRingbackManager.stop()
         glyphManager.stop()
         cancelCellularNotification()
         _snapshot.value = CellularCallsSnapshot()
     }
 
+    private fun clearServiceState() = onServiceDestroyed()
+
     // ---------------------------------------------------------------- Actions
 
-    fun answer(callId: String? = null) {
-        val target = findCall(callId) ?: primaryCallObject() ?: return
-        glyphManager.stop()
-        runCatching { target.answer(VideoProfile.STATE_AUDIO_ONLY) }
-    }
+    fun answer(callId: String? = null) = dispatch(callId, CellularAction.ANSWER)
 
-    fun decline(callId: String? = null) {
-        val target = findCall(callId) ?: primaryCallObject() ?: return
-        glyphManager.stop()
-        CustomRingbackManager.stop()
-        runCatching {
-            if (target.stateCompat() == Call.STATE_RINGING) {
-                target.reject(false, null)
-            } else {
-                target.disconnect()
-            }
-        }
-    }
+    fun decline(callId: String? = null) = dispatch(callId, CellularAction.DECLINE)
 
-    fun hangup(callId: String? = null) {
-        val target = findCall(callId) ?: primaryCallObject() ?: return
-        glyphManager.stop()
-        CustomRingbackManager.stop()
-        runCatching {
-            if (target.stateCompat() == Call.STATE_RINGING) {
-                target.reject(false, null)
-            } else {
-                target.disconnect()
-            }
+    fun hangup(callId: String? = null) = dispatch(callId, CellularAction.HANGUP)
+
+    private fun dispatch(callId: String?, action: CellularAction) = dispatchCellularAction(
+        topLevelCalls(), callId, action, ::primaryCallObject, callIds::get,
+        phaseOf = { mapPhase(it.stateCompat()) },
+        stopGlyph = { glyphManager.stop() },
+        stopRingback = { CustomRingbackManager.stop() },
+    ) { target, operation ->
+        when (operation) {
+            CellularAction.ANSWER -> target.answer(VideoProfile.STATE_AUDIO_ONLY)
+            CellularAction.DECLINE -> target.reject(false, null)
+            CellularAction.HANGUP -> target.disconnect()
         }
     }
 
@@ -285,23 +295,30 @@ class CellularCallManager(
         runCatching { inCallService?.setAudioRoute(telecomRoute) }
     }
 
-    fun sendDtmf(digit: Char) {
+    fun sendDtmf(callId: String, digit: Char) {
         val target = primaryCallObject() ?: return
-        runCatching {
-            target.playDtmfTone(digit)
-            mainHandler.postDelayed({ runCatching { target.stopDtmfTone() } }, 180L)
-        }
+        if (callIds[target] != callId || target.stateCompat() != Call.STATE_ACTIVE) return
+        dtmf.send(target, digit)
     }
 
     // ---------------------------------------------------------------- Internal State
 
-    private fun refreshState() {
-        // Remove dead disconnected calls cleanly
-        calls.removeAll { it.stateCompat() == Call.STATE_DISCONNECTED }
+    private fun refreshState(removed: Call? = null) {
+        // Telecom may report DISCONNECTED before onCallRemoved or skip that state.
+        // Release callback and id first, or a later onCallRemoved would return
+        // early and leak them (issue #66).
+        val retired = calls.filter { it === removed || it.stateCompat() == Call.STATE_DISCONNECTED }
+        for (call in retired) {
+            contacts.forget(call)
+            releaseCall(call)
+        }
+        if (retired.isNotEmpty() && calls.isEmpty()) resetAudioState()
 
         val topLevel = topLevelCalls()
         val primary = selectPrimaryCall(topLevel)
         val secondary = topLevel.firstOrNull { it !== primary }
+        // A conference child can change identity while it has no displayed row.
+        calls.forEach { if (it !== primary && it !== secondary) contacts.forget(it) }
 
         syncRingbackAndGlyph(primary)
 
@@ -315,6 +332,7 @@ class CellularCallManager(
         } else {
             cancelCellularNotification()
         }
+        if (retired.isNotEmpty()) onCallLogDirty()
     }
 
     private fun syncRingbackAndGlyph(primary: Call?) {
@@ -350,18 +368,13 @@ class CellularCallManager(
 
     private fun primaryCallObject(): Call? = selectPrimaryCall(topLevelCalls())
 
-    private fun findCall(callId: String?): Call? {
-        if (callId.isNullOrBlank()) return null
-        return callIds.entries.firstOrNull { it.value == callId }?.key
-    }
-
     private fun buildUnifiedInfo(call: Call): UnifiedCallInfo {
         val id = callIds[call] ?: "cell_unknown"
         val details = call.details
         val state = call.stateCompat()
         val isConf = details.hasProperty(Call.Details.PROPERTY_CONFERENCE)
         val number = extractNumber(call)
-        val cached = contactCache[number]
+        val cached = contactFor(call, number)
         val callerDisplayName = details.callerDisplayName?.trim().orEmpty()
         val resolvedName = when {
             isConf -> context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
@@ -422,7 +435,7 @@ class CellularCallManager(
     private fun buildSecondaryInfo(call: Call): SecondaryCallInfo {
         val id = callIds[call] ?: "cell_secondary"
         val number = extractNumber(call)
-        val cached = contactCache[number]
+        val cached = contactFor(call, number)
         val isConf = call.details.hasProperty(Call.Details.PROPERTY_CONFERENCE)
         val name = when {
             isConf -> context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
@@ -445,11 +458,29 @@ class CellularCallManager(
         return Uri.decode(uri.schemeSpecificPart.orEmpty())
     }
 
-    private fun lookupContact(phoneNumber: String): ResolvedContact? {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS)
-            != PackageManager.PERMISSION_GRANTED
-        ) return null
+    private fun canReadContacts() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
+            PackageManager.PERMISSION_GRANTED
 
+    private fun contactFor(call: Call, number: String): ResolvedContact? {
+        if (!canReadContacts()) {
+            contacts.clear()
+            return null
+        }
+        return contacts.resolve(call, number) { complete ->
+            lookupScope.launch {
+                val resolved = lookupContact(number) ?: return@launch
+                mainHandler.post {
+                    if (canReadContacts() && extractNumber(call) == number && complete(resolved)) {
+                        refreshState()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun lookupContact(phoneNumber: String): ResolvedContact? {
+        if (!canReadContacts()) return null
         return runCatching {
             val lookupUri = Uri.withAppendedPath(
                 ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
@@ -542,6 +573,7 @@ class CellularCallManager(
             21,
             Intent(context, CallActionReceiver::class.java).apply {
                 action = if (isIncoming) CallActionReceiver.ACTION_DECLINE else CallActionReceiver.ACTION_HANGUP
+                data = Uri.parse(cellularActionUri(info.callId))
                 putExtra(CallActionReceiver.EXTRA_CALL_ID, info.callId)
                 putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.CELLULAR.name)
             },
@@ -553,6 +585,7 @@ class CellularCallManager(
             22,
             Intent(context, InCallActivity::class.java).apply {
                 action = CallActionReceiver.ACTION_ANSWER
+                data = Uri.parse(cellularActionUri(info.callId))
                 putExtra(CallActionReceiver.EXTRA_CALL_ID, info.callId)
                 putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.CELLULAR.name)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP

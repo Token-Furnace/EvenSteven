@@ -14,8 +14,9 @@ object UnifiedCallActionPlanner {
     }
 
     /**
-     * A non-null [callId] matching SIP/cellular wins; otherwise (including no
-     * match) falls through to [primaryTransport], preserving the original logic.
+     * A non-null [callId] matching SIP/cellular wins. An unknown non-null id
+     * fails closed (null) so an action is never applied to the wrong call
+     * (main #43f0f8c); a null [callId] falls through to [primaryTransport].
      */
     fun resolveTransport(
         callId: String?,
@@ -29,6 +30,7 @@ object UnifiedCallActionPlanner {
             if (callId == cellularPrimaryId || callId == cellularSecondaryId) {
                 return CallTransportType.CELLULAR
             }
+            return null
         }
         return primaryTransport
     }

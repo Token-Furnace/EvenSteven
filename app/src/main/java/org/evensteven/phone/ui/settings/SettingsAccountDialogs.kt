@@ -69,11 +69,16 @@ internal fun SipAccountEditorDialog(
     var password by remember(existing) { mutableStateOf(existing?.password ?: "") }
     var domain by remember(existing) { mutableStateOf(existing?.domain ?: preset.defaultDomain) }
     var port by remember(existing) { mutableStateOf((existing?.port ?: preset.defaultPort).toString()) }
-    var transport by remember(existing) { mutableStateOf(existing?.transport ?: preset.defaultTransport) }
+    val review = existing?.requiresPolicyReview == true
+    var transport by remember(existing) {
+        mutableStateOf<SipTransport?>(if (review) null else existing?.transport ?: preset.defaultTransport)
+    }
     var authUsername by remember(existing) { mutableStateOf(existing?.authUsername ?: "") }
     var outboundProxy by remember(existing) { mutableStateOf(existing?.outboundProxy ?: "") }
     var useEmbeddedTailscale by remember(existing) { mutableStateOf(existing?.useEmbeddedTailscale ?: false) }
-    var mediaEncryption by remember(existing) { mutableStateOf(existing?.mediaEncryption ?: SipMediaEncryption.NONE) }
+    var mediaEncryption by remember(existing) {
+        mutableStateOf<SipMediaEncryption?>(if (review) null else existing?.mediaEncryption ?: SipMediaEncryption.NONE)
+    }
     var mediaEncryptionMandatory by remember(existing) { mutableStateOf(existing?.mediaEncryptionMandatory ?: false) }
     var showPassword by remember(existing) { mutableStateOf(false) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
@@ -147,7 +152,7 @@ internal fun SipAccountEditorDialog(
                                         preset = applied.preset
                                         domain = applied.domain
                                         port = applied.portText
-                                        transport = applied.transport
+                                        if (!review) transport = applied.transport
                                         useEmbeddedTailscale = applied.useEmbeddedTailscale
                                         displayName = applied.displayName
                                         providerMenuExpanded = false
@@ -222,7 +227,7 @@ internal fun SipAccountEditorDialog(
 
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
-                        value = stringResource(mediaEncryption.labelRes),
+                        value = mediaEncryption?.let { stringResource(it.labelRes) }.orEmpty(),
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.media_encryption_label)) },
@@ -262,7 +267,7 @@ internal fun SipAccountEditorDialog(
                         }
                     }
                 }
-                if (mediaEncryption != SipMediaEncryption.NONE) {
+                if (mediaEncryption != null && mediaEncryption != SipMediaEncryption.NONE) {
                     SettingsSwitchRow(
                         title = stringResource(R.string.media_encryption_mandatory_title),
                         subtitle = stringResource(R.string.media_encryption_mandatory_subtitle),
@@ -294,11 +299,14 @@ internal fun SipAccountEditorDialog(
             }
         },
         confirmButton = {
-            val valid = isValidSipAccountForm(username, domain)
+            val valid = isValidSipAccountForm(username, domain) &&
+                transport != null && mediaEncryption != null
             Button(
                 enabled = valid,
                 onClick = {
-                    val parsedPort = parsePort(port, transport)
+                    val selectedTransport = transport ?: return@Button
+                    val selectedMedia = mediaEncryption ?: return@Button
+                    val parsedPort = parsePort(port, selectedTransport)
                     val acc = (existing ?: SipAccount(
                         displayName = "",
                         username = "",
@@ -312,11 +320,12 @@ internal fun SipAccountEditorDialog(
                         domain = domain.trim(),
                         port = parsedPort,
                         outboundProxy = outboundProxy.trim(),
-                        transport = transport,
+                        transport = selectedTransport,
                         preset = preset,
                         useEmbeddedTailscale = useEmbeddedTailscale,
-                        mediaEncryption = mediaEncryption,
-                        mediaEncryptionMandatory = effectiveMediaEncryptionMandatory(mediaEncryptionMandatory, mediaEncryption)
+                        mediaEncryption = selectedMedia,
+                        requiresPolicyReview = false,
+                        mediaEncryptionMandatory = effectiveMediaEncryptionMandatory(mediaEncryptionMandatory, selectedMedia)
                     )
                     onSave(acc)
                 }

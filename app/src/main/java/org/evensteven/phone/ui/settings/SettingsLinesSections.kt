@@ -225,7 +225,8 @@ internal fun SipAccountCard(
                         }
                     }
                     Text(
-                        text = "${acc.username}@${acc.domain}:${acc.port} (${acc.transport.label})",
+                        text = if (acc.requiresPolicyReview) stringResource(R.string.edit_account_title)
+                        else "${acc.username}@${acc.domain}:${acc.port} (${acc.transport.label})",
                         style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -234,6 +235,7 @@ internal fun SipAccountCard(
                 }
                 Switch(
                     checked = acc.enabled,
+                    enabled = !acc.requiresPolicyReview,
                     onCheckedChange = { onToggle(acc, it) }
                 )
             }

@@ -10,11 +10,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.SimLineDescriptor
 
-data class BoundSimLine(val descriptor: SimLineDescriptor, val handle: PhoneAccountHandle)
+data class BoundSimLine<T>(val descriptor: SimLineDescriptor, val handle: T, val subscriptionId: Int? = null)
+
+// A handle can be reassigned without changing its ID. Slot and display labels can move.
+internal fun <T> BoundSimLine<T>.revalidate(read: () -> List<BoundSimLine<T>>): T? {
+    val fresh = read().singleOrNull { it.descriptor.id == descriptor.id } ?: return null
+    return fresh.handle.takeIf { it == handle && fresh.subscriptionId == subscriptionId }
+}
 
 enum class SimStatus { READY, EMPTY, RESTRICTED, UNAVAILABLE }
 
-data class SimInventory(val status: SimStatus, val bindings: List<BoundSimLine> = emptyList()) {
+data class SimInventory(val status: SimStatus, val bindings: List<BoundSimLine<PhoneAccountHandle>> = emptyList()) {
     val lines = bindings.map { it.descriptor }
 }
 
@@ -26,9 +32,7 @@ class SimRepository(context: Context) {
     val inventory = current.asStateFlow()
 
     @Synchronized
-    fun refreshSims() {
-        current.value = load()
-    }
+    fun refreshSims(): SimInventory = load().also { current.value = it }
 
     private fun canRead() =
         app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
@@ -64,6 +68,10 @@ class SimRepository(context: Context) {
         }.apply()
         refreshSims()
     }
+
+    fun revalidateHandle(selected: SimInventory, id: CallLineId.Sim): PhoneAccountHandle? =
+        selected.bindings.singleOrNull { it.descriptor.id == id }
+            ?.revalidate { refreshSims().bindings }
 
     fun findHandle(id: CallLineId.Sim): PhoneAccountHandle? {
         if (!canRead()) return null

@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.contacts
 
 import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.RegistrationState
@@ -39,8 +40,9 @@ data class ContactHistoryEntry(
  * Everything [ContactCardSheet] needs to render, derived without Android/Compose.
  *
  * Boundaries are preserved exactly: [displayName] is `contact.name` with no
- * fallback, and history matching uses `contact.digitsOnly` as given (a stale
- * value is intentionally not recomputed from [displayNumber]).
+ * fallback. History uses the transport-aware [CallIdentityMatcher] on
+ * [displayNumber] (main #113); [ContactHistoryLookup] is retained as the
+ * legacy digits-only lookup.
  */
 data class ContactCardUiState(
     val displayName: String,
@@ -95,10 +97,14 @@ object ContactCardPresentation {
             },
             lineOptions = options,
             showLineSection = lines.sims.isNotEmpty() || lines.enabledSips.isNotEmpty(),
-            history = ContactHistoryLookup.historyFor(
-                contactDigitsOnly = contact.digitsOnly,
-                recentHistory = recentHistory,
-                limit = 3
+            // Landed on main (#113): transport-aware identity matching, no
+            // suffix joins. ContactHistoryLookup above remains the legacy pure
+            // lookup; the card itself now uses the same matcher as recents.
+            history = CallIdentityMatcher.historyFor(
+                contactNumber = contact.number,
+                calls = recentHistory,
+                limit = 3,
+                source = contact.sourceCall
             ).map { rec ->
                 ContactHistoryEntry(record = rec, showDuration = rec.durationSec > 0)
             }

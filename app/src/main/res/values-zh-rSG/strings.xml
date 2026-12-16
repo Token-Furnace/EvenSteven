@@ -302,4 +302,11 @@
     <string name="call_stats_discarded">已丢弃的数据包</string>
     <string name="call_stats_jitter">抖动</string>
     <string name="call_stats_traffic">%1$s kbps • 数据包 %2$s • 丢包率 %3$s</string>
+    <string name="history_outgoing">呼出电话</string>
+    <string name="history_missed">未接来电</string>
+    <string name="history_declined">已拒接</string>
+    <string name="history_blocked">已拦截</string>
+    <string name="history_elsewhere">已在其他设备接听</string>
+    <string name="history_voicemail">语音信箱</string>
+    <string name="history_unknown">未知</string>
 </resources>

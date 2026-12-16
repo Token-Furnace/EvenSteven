@@ -1,0 +1,242 @@
+package org.evensteven.phone.screening
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Checks how role ownership affects screening decisions.
+ */
+class ScreeningCoordinatorTest {
+
+    private class FakeSnapshots(
+        var sdk: Int = 35,
+        var available: Boolean = true,
+        var held: Boolean = true,
+        var ownEligible: Boolean = true,
+        var stale: Boolean = false,
+        val queued: ArrayDeque<RoleSnapshot> = ArrayDeque(),
+    ) : RoleSnapshotSource {
+        override fun snapshot(nowMs: Long): RoleSnapshot {
+            queued.removeFirstOrNull()?.let { return it }
+            return RoleSnapshot(
+                takenAtMs = if (stale) nowMs - 10_000 else nowMs,
+                sdkInt = sdk, roleAvailable = available, roleHeld = held,
+                ownComponentEligible = ownEligible
+            )
+        }
+    }
+
+    private val enabled = ScreeningConfig(enabled = true)
+
+    private fun call(
+        number: String? = "+12045550199",
+        presentation: CallerPresentation = CallerPresentation.ALLOWED,
+        identity: CallerIdentity = CallerIdentity.Unsaved,
+    ) = IncomingCall(number, presentation, identity)
+
+    private fun coordinator(
+        snapshots: FakeSnapshots = FakeSnapshots(),
+        config: ScreeningConfig = enabled,
+        clock: () -> Long = { 0L },
+        budget: Long = 500,
+    ) = ScreeningCoordinator(snapshots, config, clock, budgetMs = budget)
+
+    // ---- eligible path: policy applies unchanged ----
+    @Test
+    fun eligible_saved_rings() {
+        assertEquals(ScreeningOutcome.Allow,
+            coordinator().onIncomingCall(call(identity = CallerIdentity.Saved("Bug"))))
+    }
+
+    @Test
+    fun eligible_unsaved_rings_by_default() {
+        assertEquals(ScreeningOutcome.Allow, coordinator().onIncomingCall(call()))
+    }
+
+    @Test
+    fun eligible_unsaved_silent_reject_only_opt_in() {
+        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
+            coordinator(config = enabled.copy(rejectUnknown = true)).onIncomingCall(call()))
+    }
+
+    @Test
+    fun eligible_explicit_deny_rejects() {
+        assertEquals(ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
+            coordinator(config = enabled.copy(explicitDeny = setOf("+12045550199"))).onIncomingCall(call()))
+    }
+
+    // ---- unsupported OS ----
+    @Test
+    fun unsupported_os_fails_open_allow() {
+        val c = coordinator(FakeSnapshots(sdk = 28), enabled.copy(rejectUnknown = true, explicitDeny = setOf("+12045550199")))
+        assertEquals(ScreeningOutcome.Allow, c.onIncomingCall(call()))
+    }
+
+    // ---- stale snapshot ----
+    @Test
+    fun stale_snapshot_fails_open_allow_never_reject() {
+        val c = coordinator(FakeSnapshots(stale = true), enabled.copy(rejectUnknown = true))
+        val out = c.onIncomingCall(call())
+        assertEquals(ScreeningOutcome.Allow, out)
+        assertFalse(out is ScreeningOutcome.SilentReject || out is ScreeningOutcome.Reject)
+    }
+
+    // ---- revocation / eligibility ----
+    @Test
+    fun role_revoked_at_start_produces_no_response() {
+        assertEquals(ScreeningOutcome.NoResponse,
+            coordinator(FakeSnapshots(held = false), enabled.copy(rejectUnknown = true)).onIncomingCall(call()))
+    }
+
+    @Test
+    fun own_component_not_eligible_produces_no_response() {
+        assertEquals(ScreeningOutcome.NoResponse,
+            coordinator(FakeSnapshots(ownEligible = false)).onIncomingCall(call()))
+    }
+
+    @Test
+    fun role_unavailable_produces_no_response() {
+        assertEquals(ScreeningOutcome.NoResponse,
+            coordinator(FakeSnapshots(available = false)).onIncomingCall(call()))
+    }
+
+    @Test
+    fun revocation_mid_lookup_produces_no_response_never_reject() {
+        val queued = ArrayDeque<RoleSnapshot>()
+        queued.add(RoleSnapshot(0, 35, true, true, true))         // start: eligible
+        queued.add(RoleSnapshot(0, 35, true, false, true))        // after lookup: revoked
+        val out = coordinator(FakeSnapshots(queued = queued), enabled.copy(rejectUnknown = true))
+            .onIncomingCall(call())
+        assertEquals(ScreeningOutcome.NoResponse, out)
+        assertFalse(out is ScreeningOutcome.Reject || out is ScreeningOutcome.SilentReject)
+    }
+
+    @Test
+    fun own_component_ineligible_at_start_alone_blocks_policy() {
+        // Independently discriminates the START gate: ineligible first, eligible on the
+        // recheck. Without the start gate the policy would reject (config opt-in).
+        val queued = ArrayDeque<RoleSnapshot>()
+        queued.add(RoleSnapshot(0, 35, true, true, false))   // start: not eligible
+        queued.add(RoleSnapshot(0, 35, true, true, true))    // after: eligible
+        val out = coordinator(FakeSnapshots(queued = queued), enabled.copy(rejectUnknown = true))
+            .onIncomingCall(call())
+        assertEquals(ScreeningOutcome.NoResponse, out)
+        assertFalse(out is ScreeningOutcome.SilentReject)
+    }
+
+    @Test
+    fun no_response_is_not_a_ring_or_reject() {
+        val out = coordinator(FakeSnapshots(held = false)).onIncomingCall(call())
+        assertTrue(out is ScreeningOutcome.NoResponse)
+        assertFalse(out is ScreeningOutcome.Allow)
+    }
+
+    // ---- timeout (inclusive) ----
+    @Test
+    fun equality_deadline_fails_open_allow() {
+        val times = ArrayDeque(listOf(0L, 100L, 100L))
+        val c = coordinator(config = enabled.copy(rejectUnknown = true), clock = { times.removeFirst() }, budget = 100)
+        assertEquals(ScreeningOutcome.Allow, c.onIncomingCall(call()))
+    }
+
+    @Test
+    fun below_deadline_keeps_policy() {
+        val times = ArrayDeque(listOf(0L, 99L, 99L))
+        val c = coordinator(config = enabled.copy(rejectUnknown = true), clock = { times.removeFirst() }, budget = 100)
+        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN), c.onIncomingCall(call()))
+    }
+
+    // ---- integrated policy fail-opens ----
+    @Test
+    fun integrated_policy_failopens_preserved() {
+        val cfg = enabled.copy(rejectUnknown = true)
+        assertEquals(ScreeningOutcome.Allow,
+            coordinator(config = cfg).onIncomingCall(call(presentation = CallerPresentation.UNKNOWN)))
+        assertEquals(ScreeningOutcome.Allow,
+            coordinator(config = cfg).onIncomingCall(call(number = null)))
+        assertEquals(ScreeningOutcome.Allow,
+            coordinator(config = cfg).onIncomingCall(call(number = "+")))
+        assertEquals(ScreeningOutcome.Allow,
+            coordinator(config = cfg).onIncomingCall(call(identity = CallerIdentity.LookupError)))
+        assertEquals(ScreeningOutcome.Allow,
+            coordinator(config = cfg).onIncomingCall(call(identity = CallerIdentity.ContactsUnavailable)))
+    }
+
+    // ---- role gateway retained in the integrated module ----
+    @Test
+    fun gateway_sdk_gate_and_denied_granted() {
+        val g = FakeRoleGateway(sdkInt = 28)
+        val o = ScreeningRoleOptIn(g)
+        assertEquals(ScreeningOptInState.UNSUPPORTED, o.state())
+        assertNull(o.requestIntent())
+        g.sdkInt = 35
+        assertEquals(ScreeningOptInState.DENIED, o.state())
+        g.held += ScreeningRoleOptIn.ROLE_CALL_SCREENING
+        assertEquals(ScreeningOptInState.GRANTED, o.state())
+        assertNull("no relaunch when granted", o.requestIntent())
+    }
+
+    @Test
+    fun gateway_no_intent_until_explicitly_requested() {
+        val g = FakeRoleGateway()
+        val o = ScreeningRoleOptIn(g)
+        o.state(); o.onResume(); o.onActivityResult()
+        assertEquals(0, g.intentCalls)
+        assertNotNull(o.requestIntent())
+        assertEquals(1, g.intentCalls)
+    }
+
+    @Test
+    fun gateway_roles_are_independent() {
+        val g = FakeRoleGateway(held = mutableSetOf(ScreeningRoleOptIn.ROLE_DIALER))
+        val o = ScreeningRoleOptIn(g)
+        assertEquals(ScreeningOptInState.DENIED, o.state())
+        assertTrue(o.dialerRoleHeld())
+        assertFalse(o.smsRoleHeld())
+        g.held += ScreeningRoleOptIn.ROLE_CALL_SCREENING
+        assertEquals(ScreeningOptInState.GRANTED, o.state())
+        g.held -= ScreeningRoleOptIn.ROLE_DIALER
+        assertEquals(ScreeningOptInState.GRANTED, o.onResume())
+    }
+
+    @Test
+    fun production_manifest_does_not_register_screening() {
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        }
+        val manifest = java.io.File(requireNotNull(System.getenv("EVENSTEVEN_MANIFEST")))
+        val document = factory.newDocumentBuilder().parse(manifest)
+        val android = "http://schemas.android.com/apk/res/android"
+        val services = document.getElementsByTagName("service")
+        for (index in 0 until services.length) {
+            val service = services.item(index) as org.w3c.dom.Element
+            assertFalse(service.getAttributeNS(android, "permission") == "android.permission.BIND_SCREENING_SERVICE")
+            val actions = service.getElementsByTagName("action")
+            for (i in 0 until actions.length) {
+                val action = actions.item(i) as org.w3c.dom.Element
+                assertFalse(action.getAttributeNS(android, "name") == "android.telecom.CallScreeningService")
+            }
+        }
+    }
+
+    private class FakeRoleGateway(
+        override var sdkInt: Int = 35,
+        val available: MutableSet<String> = mutableSetOf(
+            ScreeningRoleOptIn.ROLE_CALL_SCREENING, ScreeningRoleOptIn.ROLE_DIALER, ScreeningRoleOptIn.ROLE_SMS
+        ),
+        val held: MutableSet<String> = mutableSetOf(),
+    ) : RoleGateway {
+        var intentCalls = 0
+        override fun isRoleAvailable(role: String) = role in available
+        override fun isRoleHeld(role: String) = role in held
+        override fun createRequestIntent(role: String): Any? {
+            intentCalls++
+            return if (role in available) "intent:$role" else null
+        }
+    }
+}
