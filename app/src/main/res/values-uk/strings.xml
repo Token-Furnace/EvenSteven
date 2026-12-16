@@ -51,7 +51,6 @@
     <string name="reset">Скинути</string>
     <string name="confirm">Підтвердити</string>
 
-    <string name="enter_number">Введіть номер</string>
     <string name="backspace">Стерти</string>
     <string name="select_line">Виберіть лінію</string>
     <string name="choose_line_title">Виберіть лінію для дзвінка</string>
@@ -106,17 +105,15 @@
     <string name="reg_error">Помилка</string>
 
     <string name="provider_local_name">Локальна АТС / LAN</string>
-    <string name="provider_local_desc">Asterisk, FreePBX, 3CX або локальний SIP-сервер</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">Хмарна АТС та SIP-телефонія Zadarma</string>
     <string name="provider_custom_name">Інший SIP</string>
-    <string name="provider_custom_desc">Ручне налаштування сервера, порту та проксі</string>
 
     <string name="settings_title">Лінії та налаштування</string>
     <string name="settings_subtitle">SIM-карти, SIP-акаунти, сувора маршрутизація, тема</string>
     <string name="sim_rename_title">Перейменувати SIM-карту</string>
     <string name="sim_rename_hint">Власна назва (напр. Особиста / Робоча)</string>
-    <string name="sim_none_detected">Активних SIM-карт не виявлено (надайте дозвіл «Телефон»)</string>
+    <string name="sim_none_detected">Немає активних SIM-ліній</string>
+    <string name="sim_permission_required">Дозвольте доступ до телефону, щоб знайти SIM-лінії</string>
+    <string name="sim_discovery_unavailable">SIM-лінії тимчасово недоступні</string>
     <string name="rename">Перейменувати</string>
 
     <string name="routing_section_title">Сувора маршрутизація дзвінків</string>
@@ -131,11 +128,6 @@
     <string name="tap_behavior_ask">Завжди запитувати лінію перед дзвінком</string>
 
     <string name="appearance_section_title">Вигляд та звук</string>
-    <string name="theme_title">Тема оформлення</string>
-    <string name="theme_system">Системна</string>
-    <string name="theme_light">Світла</string>
-    <string name="theme_dark">Темна</string>
-    <string name="theme_oled">OLED Чорна</string>
     <string name="dynamic_color_title">Динамічні кольори Material You</string>
     <string name="dynamic_color_subtitle">Акценти зі шпалер системи (Android 12+)</string>
 
@@ -191,10 +183,7 @@
     <string name="contact_action_copy">Копіювати</string>
     <string name="contact_number_copied">Номер скопійовано</string>
     <string name="contact_call_via_section">Подзвонити через лінію</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">Підключено (%1$s) • Прямий SIP/RTP</string>
-    <string name="tailscale_disconnected">Відключено — відкрийте Tailscale для АТС у Tailnet</string>
-    <string name="tailscale_not_installed">Додаток Tailscale не знайдено (підтримка 100.x та .ts.net)</string>
     <string name="tailscale_open">Відкрити</string>
     <string name="ts_embedded_title">Вбудований Tailscale (без VPN-слота)</string>
     <string name="ts_embedded_subtitle">Userspace-вузол усередині EvenSteven — сумісний з іншим VPN</string>
@@ -315,4 +304,11 @@
     <string name="call_stats_traffic">%1$s kbps • Пакети %2$s • Втрати %3$s</string>
     <string name="privacy_policy">Політика конфіденційності</string>
     <string name="privacy_unavailable">Жоден браузер не зміг відкрити політику конфіденційності.</string>
+    <string name="history_outgoing">Вихідний виклик</string>
+    <string name="history_missed">Пропущений виклик</string>
+    <string name="history_declined">Відхилено</string>
+    <string name="history_blocked">Заблоковано</string>
+    <string name="history_elsewhere">Відповідь на іншому пристрої</string>
+    <string name="history_voicemail">Голосова пошта</string>
+    <string name="history_unknown">Невідомо</string>
 </resources>

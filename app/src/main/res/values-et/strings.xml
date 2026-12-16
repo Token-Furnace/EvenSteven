@@ -51,7 +51,6 @@
     <string name="reset">Lähtesta</string>
     <string name="confirm">Kinnita</string>
 
-    <string name="enter_number">Sisesta number</string>
     <string name="backspace">Kustuta</string>
     <string name="select_line">Vali liin</string>
     <string name="choose_line_title">Vali helistamise liin</string>
@@ -106,17 +105,15 @@
     <string name="reg_error">Viga</string>
 
     <string name="provider_local_name">Kohalik PBX / LAN</string>
-    <string name="provider_local_desc">Asterisk, FreePBX, 3CX või kohalik SIP-server</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">Zadarma pilve-PBX ja SIP</string>
     <string name="provider_custom_name">Kohandatud SIP</string>
-    <string name="provider_custom_desc">Serveri, pordi ja puhverserveri käsitsi seadistamine</string>
 
     <string name="settings_title">Liinid ja seaded</string>
     <string name="settings_subtitle">SIM-kaardid, SIP-kontod, range marsruutimine, teema</string>
     <string name="sim_rename_title">Nimeta SIM-kaart ümber</string>
     <string name="sim_rename_hint">Kohandatud nimi (nt Isiklik / Töö)</string>
-    <string name="sim_none_detected">Aktiivseid SIM-kaarte ei tuvastatud (anna telefoniluba)</string>
+    <string name="sim_none_detected">Aktiivseid SIM-liine pole</string>
+    <string name="sim_permission_required">Luba telefonile juurdepääs SIM-liinide leidmiseks</string>
+    <string name="sim_discovery_unavailable">SIM-liinid on ajutiselt kättesaamatud</string>
     <string name="rename">Nimeta ümber</string>
 
     <string name="routing_section_title">Range kõnede marsruutimine</string>
@@ -131,11 +128,6 @@
     <string name="tap_behavior_ask">Küsi alati, millist liini kasutada</string>
 
     <string name="appearance_section_title">Välimus ja heli</string>
-    <string name="theme_title">Teema</string>
-    <string name="theme_system">Süsteem</string>
-    <string name="theme_light">Hele</string>
-    <string name="theme_dark">Tume</string>
-    <string name="theme_oled">OLED Süsimust</string>
     <string name="dynamic_color_title">Material You dünaamilised värvid</string>
     <string name="dynamic_color_subtitle">Taustapildi aktsentvärvid (Android 12+)</string>
 
@@ -191,10 +183,7 @@
     <string name="contact_action_copy">Kopeeri</string>
     <string name="contact_number_copied">Number kopeeritud</string>
     <string name="contact_call_via_section">Helista liini kaudu</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">Ühendatud (%1$s) • Otsene SIP/RTP</string>
-    <string name="tailscale_disconnected">Katkestatud — ava Tailscale Tailnet PBX jaoks</string>
-    <string name="tailscale_not_installed">Tailscale rakendust ei leitud (toetab 100.x ja .ts.net)</string>
     <string name="tailscale_open">Ava</string>
     <string name="ts_embedded_title">Sisseehitatud Tailscale (ilma VPN-pesata)</string>
     <string name="ts_embedded_subtitle">Userspace-võrk EvenSteven sees — töötab koos teiste VPN-idega</string>
@@ -315,4 +304,11 @@
     <string name="call_stats_traffic">%1$s kbps • Paketid %2$s • Kadu %3$s</string>
     <string name="privacy_policy">Privaatsuspoliitika</string>
     <string name="privacy_unavailable">Ükski brauser ei suutnud privaatsuspoliitikat avada.</string>
+    <string name="history_outgoing">Väljuv kõne</string>
+    <string name="history_missed">Vastamata kõne</string>
+    <string name="history_declined">Tagasi lükatud</string>
+    <string name="history_blocked">Blokeeritud</string>
+    <string name="history_elsewhere">Vastatud mujal</string>
+    <string name="history_voicemail">Kõnepost</string>
+    <string name="history_unknown">Teadmata</string>
 </resources>

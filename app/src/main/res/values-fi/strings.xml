@@ -51,7 +51,6 @@
     <string name="reset">Nollaa</string>
     <string name="confirm">Vahvista</string>
 
-    <string name="enter_number">Syötä numero</string>
     <string name="backspace">Pyyhi</string>
     <string name="select_line">Valitse linja</string>
     <string name="choose_line_title">Valitse soitettava linja</string>
@@ -106,17 +105,15 @@
     <string name="reg_error">Virhe</string>
 
     <string name="provider_local_name">Paikallinen PBX / LAN</string>
-    <string name="provider_local_desc">Asterisk, FreePBX, 3CX tai paikallinen SIP-palvelin</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">Zadarma pilvi-PBX ja SIP</string>
     <string name="provider_custom_name">Mukautettu SIP</string>
-    <string name="provider_custom_desc">Palvelimen, portin ja välityspalvelimen manuaalinen asetus</string>
 
     <string name="settings_title">Linjat ja asetukset</string>
     <string name="settings_subtitle">SIM-kortit, SIP-tilit, tiukka reititys, ulkoasu</string>
     <string name="sim_rename_title">Nimeä SIM-kortti uudelleen</string>
     <string name="sim_rename_hint">Mukautettu nimi (esim. Henkilökohtainen / Työ)</string>
-    <string name="sim_none_detected">Aktiivisia SIM-kortteja ei havaittu (myönnä puhelinlupa)</string>
+    <string name="sim_none_detected">Ei aktiivisia SIM-linjoja</string>
+    <string name="sim_permission_required">Salli puhelimen käyttö SIM-linjojen löytämiseksi</string>
+    <string name="sim_discovery_unavailable">SIM-linjat ovat väliaikaisesti ei saatavilla</string>
     <string name="rename">Nimeä</string>
 
     <string name="routing_section_title">Tiukka puhelunreititys</string>
@@ -131,11 +128,6 @@
     <string name="tap_behavior_ask">Kysy aina ennen soittoa</string>
 
     <string name="appearance_section_title">Ulkoasu ja ääni</string>
-    <string name="theme_title">Teema</string>
-    <string name="theme_system">Järjestelmä</string>
-    <string name="theme_light">Vaalea</string>
-    <string name="theme_dark">Tumma</string>
-    <string name="theme_oled">OLED Sysimusta</string>
     <string name="dynamic_color_title">Material You -dynaamiset värit</string>
     <string name="dynamic_color_subtitle">Taustakuvan korostusvärit (Android 12+)</string>
 
@@ -191,10 +183,7 @@
     <string name="contact_action_copy">Kopioi</string>
     <string name="contact_number_copied">Numero kopioitu</string>
     <string name="contact_call_via_section">Soita linjalla</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">Yhdistetty (%1$s) • Suora SIP/RTP</string>
-    <string name="tailscale_disconnected">Ei yhteyttä — avaa Tailscale Tailnet-PBX:ää varten</string>
-    <string name="tailscale_not_installed">Tailscale-sovellusta ei havaittu (tukee 100.x &amp; .ts.net)</string>
     <string name="tailscale_open">Avaa</string>
     <string name="ts_embedded_title">Sisäinen Tailscale (ei VPN-paikkaa)</string>
     <string name="ts_embedded_subtitle">Userspace-verkko EvenStevenissa — yhteensopiva muiden VPN-sovellusten kanssa</string>
@@ -315,4 +304,11 @@
     <string name="call_stats_traffic">%1$s kbps • Paketit %2$s • Hävikki %3$s</string>
     <string name="privacy_policy">Tietosuojakäytäntö</string>
     <string name="privacy_unavailable">Yksikään selain ei voinut avata tietosuojakäytäntöä.</string>
+    <string name="history_outgoing">Lähtevä puhelu</string>
+    <string name="history_missed">Vastaamaton puhelu</string>
+    <string name="history_declined">Hylätty</string>
+    <string name="history_blocked">Estetty</string>
+    <string name="history_elsewhere">Vastattu muualla</string>
+    <string name="history_voicemail">Vastaaja</string>
+    <string name="history_unknown">Tuntematon</string>
 </resources>

@@ -27,5 +27,8 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "EvenSteven"
-include(":app")
-include(":feature-api")
+include(":shell", ":shell-ui", ":shell-settings")
+if (!providers.gradleProperty("shellOnly").isPresent) {
+    include(":app", ":feature-api", ":screening-core")
+    include(":sms-persistence", ":sms-provider", ":sms-inbound")
+}

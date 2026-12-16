@@ -7,7 +7,7 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 
 /**
- * Pure interface for emergency number detection so CallRouter is 100% deterministic and unit-testable.
+ * Pure interface for emergency number detection so routing is 100% deterministic and unit-testable.
  */
 fun interface EmergencyNumberDetector {
     fun isEmergencyNumber(normalizedNumber: String): Boolean
@@ -103,7 +103,12 @@ sealed class ListTapDecision {
 }
 
 /**
- * Fail-closed, zero-fallback call router.
+ * Fail-closed, zero-fallback call router: thin adapter over the pure, deterministic
+ * [RoutingPolicyEngine] and [DialStringNormalizer] (kotlin stdlib + same-package
+ * [SipTarget] only; no Android/SDK/feature dependency in the extracted policy).
+ * This object maps the existing model types ([AvailableLinesSnapshot], [CallLineId],
+ * [RegistrationState], [ListTapBehavior]) onto pure immutable inputs and maps pure
+ * outcomes back, preserving every pre-existing public signature for other teams.
  *
  * Security & Safety Invariants:
  * 1. NEVER silently falls back from SIP to SIM, or from SIM to SIP, or from SIM1 to SIM2,
@@ -124,135 +129,14 @@ object CallRouter {
         policy: RoutingPolicy,
         emergencyDetector: EmergencyNumberDetector
     ): RouteResult {
-        val cleanedInput = stripInvisibleBidi(rawNumber).trim()
-        if (cleanedInput.isEmpty()) {
-            return RouteResult.Rejected(RouteError.EmptyNumber)
-        }
-
-        val isSipUri = isSipUriFormat(cleanedInput)
-        val emergencyCandidate = extractEmergencyCandidate(cleanedInput)
-        val isEmergency = emergencyCandidate.isNotEmpty() &&
-            emergencyDetector.isEmergencyNumber(emergencyCandidate)
-
-        // Rule 1: Forced emergency via cellular when safety toggle is ON
-        if (isEmergency && policy.forceEmergencyViaSim) {
-            if (requestedLine is CallLineId.Sim) {
-                val exactSim = lines.findSim(requestedLine)
-                if (exactSim != null) {
-                    return RouteResult.Proceed(
-                        RouteDecision.PlaceCellularCall(
-                            sim = exactSim,
-                            number = emergencyCandidate,
-                            isEmergency = true
-                        )
-                    )
-                }
-            }
-            return RouteResult.Proceed(
-                RouteDecision.PlaceEmergencyCellular(
-                    preferredSim = lines.sims.firstOrNull(),
-                    number = emergencyCandidate
-                )
-            )
-        }
-
-        // Rule 2: Explicit line is mandatory (fail-closed)
-        if (requestedLine == null) {
-            return RouteResult.Rejected(RouteError.NoLineSelected)
-        }
-
-        return when (requestedLine) {
-            is CallLineId.Sim -> routeViaSim(
-                rawNumber = cleanedInput,
-                isSipUri = isSipUri,
-                requestedSim = requestedLine,
-                lines = lines
-            )
-
-            is CallLineId.Sip -> routeViaSip(
-                rawNumber = cleanedInput,
-                requestedSip = requestedLine,
-                lines = lines,
-                isEmergencyLike = isEmergency
-            )
-        }
-    }
-
-    private fun routeViaSim(
-        rawNumber: String,
-        isSipUri: Boolean,
-        requestedSim: CallLineId.Sim,
-        lines: AvailableLinesSnapshot
-    ): RouteResult {
-        if (isSipUri) {
-            return RouteResult.Rejected(RouteError.InvalidNumberForSim(rawNumber))
-        }
-        val exactSim = lines.findSim(requestedSim)
-            ?: return RouteResult.Rejected(RouteError.SimUnavailable(requestedSim.handleId))
-
-        // Never silently drop letters from a SIM dial string (e.g. 1-800-FLOWERS must not
-        // become 1800). SIP-style input was already rejected above.
-        val normalizedForSim = normalizeUnicodeDigits(rawNumber).trim()
-            .removePrefix("tel:").removePrefix("TEL:")
-        if (normalizedForSim.any { it.isLetter() }) {
-            return RouteResult.Rejected(RouteError.InvalidNumberForSim(rawNumber))
-        }
-
-        val dialable = normalizeCellularNumber(rawNumber)
-        if (dialable.isEmpty()) {
-            return RouteResult.Rejected(RouteError.EmptyNumber)
-        }
-
-        return RouteResult.Proceed(
-            RouteDecision.PlaceCellularCall(
-                sim = exactSim,
-                number = dialable,
-                isEmergency = false
-            )
+        val outcome = RoutingPolicyEngine.route(
+            rawNumber = rawNumber,
+            requestedLine = requestedLine.toRef(),
+            lines = lines.toSnapshot(),
+            policy = policy.toInput(),
+            isEmergencyNumber = { emergencyDetector.isEmergencyNumber(it) }
         )
-    }
-
-    private fun routeViaSip(
-        rawNumber: String,
-        requestedSip: CallLineId.Sip,
-        lines: AvailableLinesSnapshot,
-        isEmergencyLike: Boolean
-    ): RouteResult {
-        val exactSip = lines.findSip(requestedSip)
-            ?: return RouteResult.Rejected(RouteError.SipAccountNotFound(requestedSip.accountId))
-
-        if (!exactSip.enabled) {
-            return RouteResult.Rejected(RouteError.SipAccountDisabled(exactSip.effectiveLabel))
-        }
-
-        if (exactSip.registrationState != RegistrationState.REGISTERED) {
-            return RouteResult.Rejected(
-                RouteError.SipAccountNotOnline(
-                    accountLabel = exactSip.effectiveLabel,
-                    state = exactSip.registrationState,
-                    detail = exactSip.registrationDetail
-                )
-            )
-        }
-
-        // Canonicalize here (authoritative): "doug" -> sip:doug@<account domain>,
-        // "alice@acme.com" -> sip:alice@acme.com, sip:/sips: preserved.
-        val resolved = SipTarget.resolve(rawNumber, exactSip.domain)
-        if (resolved is SipTarget.Result.Invalid) {
-            return RouteResult.Rejected(
-                RouteError.InvalidSipTarget(rawNumber, resolved.reason)
-            )
-        }
-        val target = (resolved as SipTarget.Result.Resolved).uri
-
-        return RouteResult.Proceed(
-            RouteDecision.PlaceSipCall(
-                accountId = exactSip.accountId,
-                accountLabel = exactSip.effectiveLabel,
-                target = target,
-                bypassTelecomForEmergency = isEmergencyLike
-            )
-        )
+        return outcome.toRouteResult(lines)
     }
 
     /**
@@ -264,16 +148,12 @@ object CallRouter {
         lines: AvailableLinesSnapshot,
         hasEverSelectedLine: Boolean
     ): CallLineId? {
-        if (current != null) {
-            return if (isLineSelectable(current, lines)) current else null
-        }
-        if (hasEverSelectedLine) {
-            // User previously had a line and it vanished — require explicit re-selection.
-            return null
-        }
-        // Very first launch with no prior selection: auto-select ONLY if there is unambiguously 1 line.
-        val allSelectable: List<CallLineId> = lines.sims.map { it.id } + lines.enabledSips.map { it.id }
-        return if (allSelectable.size == 1) allSelectable.first() else null
+        val validated = RoutingPolicyEngine.validateSelectedLine(
+            current = current.toRef(),
+            lines = lines.toSnapshot(),
+            hasEverSelectedLine = hasEverSelectedLine
+        )
+        return validated.toCallLineId()
     }
 
     /**
@@ -287,123 +167,145 @@ object CallRouter {
         policy: RoutingPolicy,
         emergencyDetector: EmergencyNumberDetector
     ): ListTapDecision {
-        val candidate = extractEmergencyCandidate(source.number.trim())
-        if (policy.forceEmergencyViaSim && candidate.isNotEmpty() && emergencyDetector.isEmergencyNumber(candidate)) {
-            val validSim = if (currentSelectedLine is CallLineId.Sim && isLineSelectable(currentSelectedLine, lines)) {
-                currentSelectedLine
-            } else {
-                null
-            }
-            return ListTapDecision.DialWithLine(validSim)
+        val (kind, rememberedLine) = when (source) {
+            is TapSource.Recent -> RoutingTapKind.RECENT to source.lastLineId?.toRef()
+            is TapSource.Favorite -> RoutingTapKind.FAVORITE to source.pinnedLineId?.toRef()
+            is TapSource.Contact -> RoutingTapKind.CONTACT to null
         }
-
-        // An explicit per-favorite pinned line always takes precedence over generic list-tap policies
-        // (including ALWAYS_ASK), while still failing closed to AskUser if that exact pinned line is gone.
-        if (source is TapSource.Favorite && source.pinnedLineId != null) {
-            return if (isLineSelectable(source.pinnedLineId, lines)) {
-                ListTapDecision.DialWithLine(source.pinnedLineId)
-            } else {
-                ListTapDecision.AskUser
-            }
-        }
-
-        return when (policy.listTapBehavior) {
-            ListTapBehavior.ALWAYS_ASK -> ListTapDecision.AskUser
-
-            ListTapBehavior.ALWAYS_SELECTED_LINE -> {
-                if (currentSelectedLine != null && isLineSelectable(currentSelectedLine, lines)) {
-                    ListTapDecision.DialWithLine(currentSelectedLine)
-                } else {
-                    ListTapDecision.AskUser
-                }
-            }
-
-            ListTapBehavior.SMART_REMEMBER -> {
-                when (source) {
-                    is TapSource.Favorite -> {
-                        val target = source.pinnedLineId ?: currentSelectedLine
-                        if (target != null && isLineSelectable(target, lines)) {
-                            ListTapDecision.DialWithLine(target)
-                        } else {
-                            ListTapDecision.AskUser
-                        }
-                    }
-
-                    is TapSource.Recent -> {
-                        val target = source.lastLineId ?: currentSelectedLine
-                        if (target != null && isLineSelectable(target, lines)) {
-                            ListTapDecision.DialWithLine(target)
-                        } else {
-                            ListTapDecision.AskUser
-                        }
-                    }
-
-                    is TapSource.Contact -> {
-                        if (currentSelectedLine != null && isLineSelectable(currentSelectedLine, lines)) {
-                            ListTapDecision.DialWithLine(currentSelectedLine)
-                        } else {
-                            ListTapDecision.AskUser
-                        }
-                    }
-                }
-            }
+        val outcome = RoutingPolicyEngine.resolveListTap(
+            number = source.number,
+            kind = kind,
+            rememberedLine = rememberedLine,
+            currentSelectedLine = currentSelectedLine.toRef(),
+            lines = lines.toSnapshot(),
+            policy = policy.toInput(),
+            isEmergencyNumber = { emergencyDetector.isEmergencyNumber(it) }
+        )
+        return when (outcome) {
+            is RoutingTapOutcome.Dial -> ListTapDecision.DialWithLine(outcome.line.toCallLineId())
+            is RoutingTapOutcome.AskUser -> ListTapDecision.AskUser
         }
     }
 
-    fun isLineSelectable(lineId: CallLineId?, lines: AvailableLinesSnapshot): Boolean = when (lineId) {
-        is CallLineId.Sim -> lines.findSim(lineId) != null
-        is CallLineId.Sip -> lines.findSip(lineId)?.enabled == true
-        null -> false
-    }
+    fun isLineSelectable(lineId: CallLineId?, lines: AvailableLinesSnapshot): Boolean =
+        RoutingPolicyEngine.isLineSelectable(lineId.toRef(), lines.toSnapshot())
 
-    fun isSipUriFormat(input: String): Boolean {
-        val lower = input.trim().lowercase()
-        return lower.startsWith("sip:") || lower.startsWith("sips:") || lower.contains('@')
-    }
+    fun isSipUriFormat(input: String): Boolean = DialStringNormalizer.isSipUriFormat(input)
 
     /**
      * Strips invisible Unicode bidi / zero-width marks (common when pasting RTL phone numbers)
      * and converts Arabic-Indic, Persian, and full-width Unicode digits to ASCII 0-9.
      */
-    fun stripInvisibleBidi(input: String): String = buildString(input.length) {
-        for (ch in input) {
-            val isInvisibleBidi = ch in '\u200B'..'\u200F' ||
-                ch in '\u202A'..'\u202E' ||
-                ch in '\u2066'..'\u2069' ||
-                ch == '\uFEFF' ||
-                ch == '\u061C'
-            if (!isInvisibleBidi) append(ch)
-        }
+    fun stripInvisibleBidi(input: String): String = DialStringNormalizer.stripInvisibleBidi(input)
+
+    fun normalizeUnicodeDigits(input: String): String = DialStringNormalizer.normalizeUnicodeDigits(input)
+
+    fun extractEmergencyCandidate(input: String): String =
+        DialStringNormalizer.extractEmergencyCandidate(input)
+
+    fun normalizeCellularNumber(input: String): String =
+        DialStringNormalizer.normalizeCellularNumber(input)
+
+    // ------------------------------------------------------------------
+    // Adapter mappings between existing model types and pure inputs.
+    // ------------------------------------------------------------------
+
+    private fun CallLineId?.toRef(): RoutingLineRef = when (this) {
+        null -> RoutingLineRef.None
+        is CallLineId.Sim -> RoutingLineRef.SimRef(storageKey = storageKey, handleId = handleId)
+        is CallLineId.Sip -> RoutingLineRef.SipRef(accountId = accountId)
     }
 
-    fun normalizeUnicodeDigits(input: String): String = buildString(input.length) {
-        for (ch in stripInvisibleBidi(input)) {
-            if (ch.isDigit() && ch !in '0'..'9') {
-                val value = Character.getNumericValue(ch)
-                if (value in 0..9) append(('0'.code + value).toChar())
+    private fun RoutingLineRef?.toCallLineId(): CallLineId? = when (this) {
+        null, RoutingLineRef.None -> null
+        is RoutingLineRef.SimRef -> CallLineId.fromStorageKey(storageKey)
+        is RoutingLineRef.SipRef -> CallLineId.Sip(accountId)
+    }
+
+    private fun AvailableLinesSnapshot.toSnapshot(): RoutingSnapshot = RoutingSnapshot(
+        sims = sims.map { SimRoutingLine(storageKey = it.id.storageKey, handleId = it.id.handleId) },
+        sips = sips.map {
+            SipRoutingLine(
+                accountId = it.accountId,
+                domain = it.domain,
+                enabled = it.enabled,
+                registrationState = it.registrationState.toRouting(),
+                registrationDetail = it.registrationDetail,
+                effectiveLabel = it.effectiveLabel
+            )
+        }
+    )
+
+    private fun RoutingPolicy.toInput(): RoutingPolicyInput = RoutingPolicyInput(
+        forceEmergencyViaSim = forceEmergencyViaSim,
+        listTapBehavior = listTapBehavior.toRouting()
+    )
+
+    private fun RegistrationState.toRouting(): RoutingRegistrationState = when (this) {
+        RegistrationState.UNREGISTERED -> RoutingRegistrationState.UNREGISTERED
+        RegistrationState.REGISTERING -> RoutingRegistrationState.REGISTERING
+        RegistrationState.REGISTERED -> RoutingRegistrationState.REGISTERED
+        RegistrationState.ERROR -> RoutingRegistrationState.ERROR
+    }
+
+    private fun RoutingRegistrationState.toRegistrationState(): RegistrationState = when (this) {
+        RoutingRegistrationState.UNREGISTERED -> RegistrationState.UNREGISTERED
+        RoutingRegistrationState.REGISTERING -> RegistrationState.REGISTERING
+        RoutingRegistrationState.REGISTERED -> RegistrationState.REGISTERED
+        RoutingRegistrationState.ERROR -> RegistrationState.ERROR
+    }
+
+    private fun ListTapBehavior.toRouting(): RoutingListTapBehavior = when (this) {
+        ListTapBehavior.SMART_REMEMBER -> RoutingListTapBehavior.SMART_REMEMBER
+        ListTapBehavior.ALWAYS_SELECTED_LINE -> RoutingListTapBehavior.ALWAYS_SELECTED_LINE
+        ListTapBehavior.ALWAYS_ASK -> RoutingListTapBehavior.ALWAYS_ASK
+    }
+
+    private fun RoutingOutcome.toRouteResult(lines: AvailableLinesSnapshot): RouteResult = when (this) {
+        is RoutingOutcome.Cellular -> {
+            val selected = if (isEmergency) {
+                lines.sims.firstOrNull { it.id.storageKey == sim.storageKey }
             } else {
-                append(ch)
-            }
+                lines.sims.singleOrNull { it.id.storageKey == sim.storageKey }
+            } ?: return RouteResult.Rejected(RouteError.SimUnavailable(sim.handleId))
+            RouteResult.Proceed(
+                RouteDecision.PlaceCellularCall(sim = selected, number = number, isEmergency = isEmergency)
+            )
         }
+
+        is RoutingOutcome.EmergencyCellular -> RouteResult.Proceed(
+            RouteDecision.PlaceEmergencyCellular(
+                preferredSim = preferredSim?.let { p ->
+                    lines.sims.firstOrNull { it.id.storageKey == p.storageKey }
+                },
+                number = number
+            )
+        )
+
+        is RoutingOutcome.SipCall -> RouteResult.Proceed(
+            RouteDecision.PlaceSipCall(
+                accountId = accountId,
+                accountLabel = accountLabel,
+                target = target,
+                bypassTelecomForEmergency = bypassTelecomForEmergency
+            )
+        )
+
+        is RoutingOutcome.Rejected -> RouteResult.Rejected(error.toRouteError())
     }
 
-    fun extractEmergencyCandidate(input: String): String {
-        val asciiDigits = normalizeUnicodeDigits(input).trim()
-        val strippedUri = asciiDigits
-            .removePrefix("tel:")
-            .removePrefix("TEL:")
-            .removePrefix("sip:")
-            .removePrefix("SIP:")
-            .removePrefix("sips:")
-            .removePrefix("SIPS:")
-            .substringBefore('@')
-            .substringBefore(';')
-        return strippedUri.filter { it in '0'..'9' || it == '+' || it == '*' || it == '#' }
-    }
-
-    fun normalizeCellularNumber(input: String): String {
-        val asciiDigits = normalizeUnicodeDigits(input).trim()
-        val stripped = asciiDigits.removePrefix("tel:").removePrefix("TEL:")
-        return stripped.filter { it in '0'..'9' || it == '+' || it == '*' || it == '#' || it == ',' || it == ';' }
+    private fun RoutingRejection.toRouteError(): RouteError = when (this) {
+        RoutingRejection.EmptyNumber -> RouteError.EmptyNumber
+        RoutingRejection.NoLineSelected -> RouteError.NoLineSelected
+        is RoutingRejection.InvalidNumberForSim -> RouteError.InvalidNumberForSim(number)
+        is RoutingRejection.SimUnavailable -> RouteError.SimUnavailable(requestedHandleId)
+        is RoutingRejection.SipAccountNotFound -> RouteError.SipAccountNotFound(accountId)
+        is RoutingRejection.SipAccountDisabled -> RouteError.SipAccountDisabled(accountLabel)
+        is RoutingRejection.SipAccountNotOnline -> RouteError.SipAccountNotOnline(
+            accountLabel = accountLabel,
+            state = state.toRegistrationState(),
+            detail = detail
+        )
+        is RoutingRejection.InvalidSipTarget -> RouteError.InvalidSipTarget(input, reason)
     }
 }

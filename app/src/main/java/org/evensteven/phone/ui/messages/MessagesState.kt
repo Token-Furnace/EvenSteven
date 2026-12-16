@@ -1,0 +1,397 @@
+package org.evensteven.phone.ui.messages
+
+import androidx.compose.runtime.Immutable
+
+/**
+ * Pure UI state/models/events for the Messages tab.
+ *
+ * Zero imports from `model.*`, `messaging.*`, android, or Compose UI.
+ * Model conversion lives in `MessagesMapping.kt`; this file takes primitives only,
+ * so it is unit-testable without Android/repo/SDK types.
+ *
+ * Ordering contract (preserved from the original composables): lists are rendered
+ * in the order they are given. Nothing here sorts by timestamp or key.
+ */
+
+/** Android-free mirror of `RegistrationState` (which carries a `@StringRes labelRes`). */
+enum class RegistrationKind {
+    UNREGISTERED,
+    REGISTERING,
+    REGISTERED,
+    ERROR
+}
+
+val RegistrationKind.isRegistered: Boolean get() = this == RegistrationKind.REGISTERED
+
+/** Android-free mirror of `VoipMessageStatus`. */
+enum class MessageStatusKind {
+    QUEUED,
+    SENDING,
+    SENT,
+    DELIVERED,
+    FAILED,
+    RECEIVED
+}
+
+/**
+ * Pure mirror of `messaging.VoipMessageSendResult`. The mapping file converts the
+ * real result to this type; reducers below depend only on this sealed type.
+ */
+sealed interface SendOutcome {
+    data class Dispatched(
+        val externalMessageId: String = "",
+        val threadKey: String = ""
+    ) : SendOutcome
+
+    data class Failed(val reason: String) : SendOutcome
+}
+
+/** Reason of a [SendOutcome.Failed], or null when dispatched. */
+val SendOutcome.failureReasonOrNull: String?
+    get() = (this as? SendOutcome.Failed)?.reason
+
+/**
+ * One conversation row. Mirrors the original `LazyColumn` row:
+ * key is `threadKey` verbatim (no disambiguation, exactly as before),
+ * timestamps stay raw [Long]s (formatting stays in the composable).
+ */
+@Immutable
+data class ThreadListItemUi(
+    val threadKey: String,
+    val accountId: String,
+    val remoteAddress: String,
+    val remoteDisplayName: String,
+    val title: String,
+    val preview: String,
+    val initial: String,
+    val unreadCount: Int,
+    val timestampMs: Long,
+    val accountLabel: String,
+    val registrationKind: RegistrationKind
+) {
+    /** LazyColumn key — identical to [threadKey], as in the original. */
+    val key: String get() = threadKey
+
+    val hasUnread: Boolean get() = unreadCount > 0
+    val isRegistered: Boolean get() = registrationKind.isRegistered
+}
+
+/**
+ * One message bubble. [body] and [errorDetail] are raw/untrimmed, exactly as the
+ * original (retry re-sends the original body verbatim).
+ *
+ * [stableKey] is unique within its list even when [id] is duplicated;
+ * [id] stays raw because delete/copy act on it.
+ * Status indicators reproduce the original outgoing-only gating:
+ * incoming messages never show status icons, retry, or error detail.
+ */
+@Immutable
+data class MessageItemUi(
+    val stableKey: String,
+    val id: String,
+    val accountId: String,
+    val remoteAddress: String,
+    val body: String,
+    val isOutgoing: Boolean,
+    val status: MessageStatusKind,
+    val errorDetail: String,
+    val timestampMs: Long
+) {
+    /** Error text to render: only outgoing + FAILED + non-blank detail. */
+    val visibleErrorDetail: String?
+        get() = if (canRetry && errorDetail.isNotBlank()) errorDetail else null
+
+    val canRetry: Boolean get() = isOutgoing && status == MessageStatusKind.FAILED
+    val isFailed: Boolean get() = status == MessageStatusKind.FAILED
+
+    val showSendingIndicator: Boolean
+        get() = isOutgoing &&
+            (status == MessageStatusKind.SENDING || status == MessageStatusKind.QUEUED)
+
+    val showSentIndicator: Boolean
+        get() = isOutgoing &&
+            (status == MessageStatusKind.SENT || status == MessageStatusKind.DELIVERED)
+
+    val showFailedIndicator: Boolean get() = canRetry
+}
+
+/** One enabled-account chip in the new-message dialog (enabled only, order preserved). */
+@Immutable
+data class AccountOptionUi(
+    val id: String,
+    val label: String,
+    val registrationKind: RegistrationKind,
+    val isSelected: Boolean = false
+) {
+    val isRegistered: Boolean get() = registrationKind.isRegistered
+}
+
+/**
+ * State for the thread sheet: composer draft, send error, long-press action
+ * target, and availability.
+ *
+ * The action target is held by [actionMessageKey] (the unique stable key) plus
+ * [actionMessageId] (the raw id delete/copy act on) — never by a whole message
+ * object — so two messages sharing an id stay individually addressable.
+ */
+@Immutable
+data class ThreadUiState(
+    val draft: String = "",
+    val sendError: String? = null,
+    val actionMessageId: String? = null,
+    val actionMessageKey: String? = null,
+    val isOnline: Boolean = false
+) {
+    /** Original send-button enablement: `isOnline && draft.isNotBlank()`. */
+    val canSend: Boolean get() = isOnline && draft.isNotBlank()
+
+    /** Original call-button enablement. */
+    val canCall: Boolean get() = isOnline
+
+    /** Body that would be sent: `draft.trim()` (never sent when blank). */
+    val trimmedDraft: String get() = draft.trim()
+
+    /** Non-blank-only view of [sendError], matching the original visibility check. */
+    val visibleSendError: String? get() = sendError?.takeIf { it.isNotBlank() }
+
+    val hasActionMessage: Boolean get() = actionMessageKey != null || actionMessageId != null
+
+    /** Trimmed draft to send, or null when it is blank (original early-return). */
+    fun draftForSendOrNull(): String? = trimmedDraft.takeIf { it.isNotEmpty() }
+}
+
+/**
+ * State for the new-message dialog.
+ *
+ * [selectedRegistration] mirrors the selected account's external registration
+ * state; it is updated via [NewMessageUiEvent.RegistrationChanged] /
+ * [NewMessageUiEvent.AccountSelected] as statuses change.
+ */
+@Immutable
+data class NewMessageUiState(
+    val selectedAccountId: String = "",
+    val target: String = "",
+    val body: String = "",
+    val errorText: String? = null,
+    val selectedRegistration: RegistrationKind = RegistrationKind.UNREGISTERED
+) {
+    /**
+     * Exact original rule (untrimmed `isNotBlank` checks):
+     * selected id non-blank && REGISTERED && target non-blank && body non-blank.
+     */
+    val canSend: Boolean
+        get() = selectedAccountId.isNotBlank() &&
+            selectedRegistration == RegistrationKind.REGISTERED &&
+            target.isNotBlank() &&
+            body.isNotBlank()
+
+    val trimmedTarget: String get() = target.trim()
+    val trimmedBody: String get() = body.trim()
+
+    /** Non-blank-only view of [errorText], matching the original visibility check. */
+    val visibleErrorText: String? get() = errorText?.takeIf { it.isNotBlank() }
+
+    /** Original offline warning is shown whenever the selected account is not REGISTERED. */
+    val showOfflineWarning: Boolean get() = selectedRegistration != RegistrationKind.REGISTERED
+
+    /** Send arguments (trimmed target/body, as original), or null while [!canSend]. */
+    fun sendPayloadOrNull(): NewMessageSendPayload? =
+        if (canSend) NewMessageSendPayload(selectedAccountId, trimmedTarget, trimmedBody) else null
+}
+
+@Immutable
+data class NewMessageSendPayload(
+    val accountId: String,
+    val target: String,
+    val body: String
+)
+
+// ---------------------------------------------------------------------------
+// Events + reducers (pure; lead wires them to Compose state)
+// ---------------------------------------------------------------------------
+
+sealed interface ThreadUiEvent {
+    /** Composer text changed. Original also cleared the send error. */
+    data class DraftChanged(val text: String) : ThreadUiEvent
+
+    /** External availability (account present + enabled + REGISTERED) changed. */
+    data class IsOnlineChanged(val isOnline: Boolean) : ThreadUiEvent
+
+    /**
+     * A send attempt finished. [clearDraftOnSuccess] is true for the composer
+     * path (original cleared the draft) and false for message retry
+     * (original kept the draft, only cleared/set the error).
+     */
+    data class SendOutcomeReceived(
+        val outcome: SendOutcome,
+        val clearDraftOnSuccess: Boolean
+    ) : ThreadUiEvent
+
+    /** Convenience: failed send/retry keeps the draft and sets the error. */
+    data class SendFailed(val reason: String) : ThreadUiEvent
+
+    /** Convenience success: error cleared; draft cleared only if requested. */
+    data class SendSucceeded(val clearDraftOnSuccess: Boolean = true) : ThreadUiEvent
+
+    /** Long-press on a bubble. [stableKey] disambiguates duplicate [messageId]s. */
+    data class MessageLongPressed(
+        val messageId: String,
+        val stableKey: String
+    ) : ThreadUiEvent {
+        constructor(messageId: String) : this(messageId, stableKey = messageId)
+    }
+
+    /** Action dialog dismissed (including after copy/delete). */
+    data object ActionDismissed : ThreadUiEvent
+}
+
+fun reduceThreadUiState(state: ThreadUiState, event: ThreadUiEvent): ThreadUiState =
+    when (event) {
+        is ThreadUiEvent.DraftChanged -> state.copy(draft = event.text, sendError = null)
+        is ThreadUiEvent.IsOnlineChanged -> state.copy(isOnline = event.isOnline)
+        is ThreadUiEvent.SendOutcomeReceived ->
+            applyThreadSendOutcome(state, event.outcome, event.clearDraftOnSuccess)
+        is ThreadUiEvent.SendFailed -> state.copy(sendError = event.reason)
+        is ThreadUiEvent.SendSucceeded ->
+            state.copy(draft = if (event.clearDraftOnSuccess) "" else state.draft, sendError = null)
+        is ThreadUiEvent.MessageLongPressed ->
+            state.copy(actionMessageId = event.messageId, actionMessageKey = event.stableKey)
+        ThreadUiEvent.ActionDismissed ->
+            state.copy(actionMessageId = null, actionMessageKey = null)
+    }
+
+/**
+ * Applies a send result the way the original imperative code did:
+ * dispatched clears the error (and the draft only for the composer path);
+ * failed sets the error and always preserves the draft.
+ */
+fun applyThreadSendOutcome(
+    state: ThreadUiState,
+    outcome: SendOutcome,
+    clearDraftOnSuccess: Boolean
+): ThreadUiState =
+    when (outcome) {
+        is SendOutcome.Dispatched -> state.copy(
+            draft = if (clearDraftOnSuccess) "" else state.draft,
+            sendError = null
+        )
+        is SendOutcome.Failed -> state.copy(sendError = outcome.reason)
+    }
+
+sealed interface NewMessageUiEvent {
+    /** Chip tap. Original also cleared the error; [registrationKind] is that account's kind. */
+    data class AccountSelected(
+        val accountId: String,
+        val registrationKind: RegistrationKind
+    ) : NewMessageUiEvent
+
+    /** External registration state of the selected account changed (error preserved). */
+    data class RegistrationChanged(val registrationKind: RegistrationKind) : NewMessageUiEvent
+
+    data class TargetChanged(val text: String) : NewMessageUiEvent
+    data class BodyChanged(val text: String) : NewMessageUiEvent
+    data class SendFailed(val reason: String) : NewMessageUiEvent
+
+    /** Dispatched clears the error (lead then dismisses); Failed sets it. */
+    data class SendOutcomeReceived(val outcome: SendOutcome) : NewMessageUiEvent
+}
+
+fun reduceNewMessageUiState(state: NewMessageUiState, event: NewMessageUiEvent): NewMessageUiState =
+    when (event) {
+        is NewMessageUiEvent.AccountSelected -> state.copy(
+            selectedAccountId = event.accountId,
+            selectedRegistration = event.registrationKind,
+            errorText = null
+        )
+        is NewMessageUiEvent.RegistrationChanged ->
+            state.copy(selectedRegistration = event.registrationKind)
+        is NewMessageUiEvent.TargetChanged -> state.copy(target = event.text, errorText = null)
+        is NewMessageUiEvent.BodyChanged -> state.copy(body = event.text, errorText = null)
+        is NewMessageUiEvent.SendFailed -> state.copy(errorText = event.reason)
+        is NewMessageUiEvent.SendOutcomeReceived -> when (val outcome = event.outcome) {
+            is SendOutcome.Dispatched -> state.copy(errorText = null)
+            is SendOutcome.Failed -> state.copy(errorText = outcome.reason)
+        }
+    }
+
+// ---------------------------------------------------------------------------
+// Pure helpers (exact original semantics)
+// ---------------------------------------------------------------------------
+
+/** First letter-or-digit of [displayName], uppercased, or "?" — verbatim original. */
+fun initialFor(displayName: String): String =
+    displayName.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "?"
+
+/**
+ * Account label with the original "SIP" fallback. Null-only: a present-but-blank
+ * label stays blank, exactly like `accountLabels[id] ?: "SIP"` in the original.
+ */
+fun accountLabelOrFallback(label: String?): String = label ?: "SIP"
+
+/** Body as sent by the original send handlers. */
+fun trimForSend(text: String): String = text.trim()
+
+/** Exact original thread-header subtitle: `"<label> • <remoteAddress>"`. */
+fun threadHeaderSubtitle(accountLabel: String?, remoteAddress: String): String =
+    "${accountLabelOrFallback(accountLabel)} • $remoteAddress"
+
+/** `account.enabled && state == REGISTERED`. */
+fun isOnline(accountEnabled: Boolean, registrationKind: RegistrationKind): Boolean =
+    accountEnabled && registrationKind == RegistrationKind.REGISTERED
+
+/** Thread-header form: `account != null && account.enabled && state == REGISTERED`. */
+fun isOnline(
+    accountPresent: Boolean,
+    accountEnabled: Boolean,
+    registrationKind: RegistrationKind
+): Boolean =
+    accountPresent && accountEnabled && registrationKind == RegistrationKind.REGISTERED
+
+/**
+ * Exact original default-account choice over the ENABLED accounts (caller filters):
+ * first REGISTERED, else first enabled, else "".
+ */
+fun defaultAccountId(
+    enabledAccountIds: List<String>,
+    registrationKindsById: Map<String, RegistrationKind>
+): String =
+    enabledAccountIds.firstOrNull { registrationKindsById[it] == RegistrationKind.REGISTERED }
+        ?: enabledAccountIds.firstOrNull()
+        ?: ""
+
+/**
+ * LazyColumn key for a message. [occurrenceIndex] is the 0-based occurrence of
+ * this raw id among equal ids in list order: 0 keeps the bare id (the original
+ * key for the common unique-id case), later occurrences get `"<id>#<n>"`.
+ */
+fun stableMessageKey(messageId: String, occurrenceIndex: Int): String {
+    require(occurrenceIndex >= 0) { "occurrenceIndex must be >= 0" }
+    return if (occurrenceIndex == 0) messageId else "$messageId#$occurrenceIndex"
+}
+
+/**
+ * Unique keys for [messageIds], same size and order, duplicates kept.
+ * Also survives adversarial ids (e.g. a real id literally equal to a generated
+ * `"<id>#1"` key) by bumping the suffix until unused.
+ */
+fun stableMessageKeys(messageIds: List<String>): List<String> {
+    val occurrenceById = mutableMapOf<String, Int>()
+    val used = mutableSetOf<String>()
+    return messageIds.map { id ->
+        val occurrence = occurrenceById[id] ?: 0
+        occurrenceById[id] = occurrence + 1
+        var suffix = occurrence
+        var candidate = stableMessageKey(id, suffix)
+        while (candidate in used) {
+            suffix++
+            candidate = "$id#$suffix"
+        }
+        used += candidate
+        candidate
+    }
+}
+
+/** Finds the long-pressed message: unique stable key first, raw id as fallback. */
+fun resolveActionMessage(items: List<MessageItemUi>, state: ThreadUiState): MessageItemUi? =
+    items.firstOrNull { it.stableKey == state.actionMessageKey }
+        ?: items.firstOrNull { it.id == state.actionMessageId }

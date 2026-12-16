@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_empty_title">Ühtegi funktsiooni pole veel installitud</string>
+    <string name="shell_empty_message">EvenSteven on valmis. Funktsioonid ilmuvad siia pärast installimist.</string>
+    <string name="theme_title">Teema</string>
+    <string name="theme_system">Süsteem</string>
+    <string name="theme_light">Hele</string>
+    <string name="theme_dark">Tume</string>
+    <string name="theme_oled">OLED Süsimust</string>
+</resources>

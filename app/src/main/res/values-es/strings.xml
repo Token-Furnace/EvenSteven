@@ -51,7 +51,6 @@
     <string name="reset">Restablecer</string>
     <string name="confirm">Confirmar</string>
 
-    <string name="enter_number">Introduce número</string>
     <string name="backspace">Borrar</string>
     <string name="select_line">Elegir línea</string>
     <string name="choose_line_title">Elegir línea para llamar</string>
@@ -106,17 +105,15 @@
     <string name="reg_error">Error</string>
 
     <string name="provider_local_name">PBX Local / LAN</string>
-    <string name="provider_local_desc">Asterisk, FreePBX, 3CX o servidor SIP local</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">PBX en la nube y SIP Zadarma</string>
     <string name="provider_custom_name">SIP personalizado</string>
-    <string name="provider_custom_desc">Configuración manual de servidor, puerto y proxy</string>
 
     <string name="settings_title">Líneas y ajustes</string>
     <string name="settings_subtitle">SIM, cuentas SIP, enrutamiento estricto, tema</string>
     <string name="sim_rename_title">Renombrar tarjeta SIM</string>
     <string name="sim_rename_hint">Nombre personalizado (ej. Personal / Trabajo)</string>
-    <string name="sim_none_detected">No se detectaron SIM activas (concede permiso de Teléfono)</string>
+    <string name="sim_none_detected">Sin líneas SIM activas</string>
+    <string name="sim_permission_required">Permite el acceso al teléfono para encontrar líneas SIM</string>
+    <string name="sim_discovery_unavailable">Líneas SIM no disponibles temporalmente</string>
     <string name="rename">Renombrar</string>
 
     <string name="routing_section_title">Enrutamiento estricto</string>
@@ -131,11 +128,6 @@
     <string name="tap_behavior_ask">Preguntar siempre qué línea usar</string>
 
     <string name="appearance_section_title">Apariencia y audio</string>
-    <string name="theme_title">Tema</string>
-    <string name="theme_system">Sistema</string>
-    <string name="theme_light">Claro</string>
-    <string name="theme_dark">Oscuro</string>
-    <string name="theme_oled">OLED Negro puro</string>
     <string name="dynamic_color_title">Colores dinámicos Material You</string>
     <string name="dynamic_color_subtitle">Paleta del fondo de pantalla (Android 12+)</string>
 
@@ -191,10 +183,7 @@
     <string name="contact_action_copy">Copiar</string>
     <string name="contact_number_copied">Número copiado</string>
     <string name="contact_call_via_section">Llamar por línea</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">Conectado (%1$s) • SIP/RTP directo</string>
-    <string name="tailscale_disconnected">Desconectado — abre Tailscale para PBX en Tailnet</string>
-    <string name="tailscale_not_installed">App Tailscale no detectada (soporta 100.x y .ts.net)</string>
     <string name="tailscale_open">Abrir</string>
     <string name="ts_embedded_title">Tailscale integrado (sin ranura VPN)</string>
     <string name="ts_embedded_subtitle">Red userspace en EvenSteven — compatible con otras apps VPN</string>
@@ -315,4 +304,11 @@
     <string name="call_stats_traffic">%1$s kbps • Paquetes %2$s • Pérdida %3$s</string>
     <string name="privacy_policy">Política de privacidad</string>
     <string name="privacy_unavailable">Ningún navegador pudo abrir la política de privacidad.</string>
+    <string name="history_outgoing">Llamada saliente</string>
+    <string name="history_missed">Llamada perdida</string>
+    <string name="history_declined">Rechazada</string>
+    <string name="history_blocked">Bloqueada</string>
+    <string name="history_elsewhere">Atendida en otro dispositivo</string>
+    <string name="history_voicemail">Buzón de voz</string>
+    <string name="history_unknown">Desconocida</string>
 </resources>

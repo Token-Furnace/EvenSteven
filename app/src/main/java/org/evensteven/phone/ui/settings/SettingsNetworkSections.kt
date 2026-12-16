@@ -1,0 +1,402 @@
+package org.evensteven.phone.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.VpnLock
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.evensteven.phone.R
+import org.evensteven.phone.network.EmbeddedTailscaleState
+import org.evensteven.phone.push.PushMode
+
+// ---------- Default dialer / battery banners ----------
+
+@Composable
+internal fun DefaultDialerBanner(isDefaultDialer: Boolean, onRequestDefaultDialer: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (isDefaultDialer) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.primaryContainer
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isDefaultDialer) Icons.Rounded.CheckCircle else Icons.Rounded.PhoneAndroid,
+                contentDescription = null,
+                tint = if (isDefaultDialer) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                }
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = if (isDefaultDialer) {
+                        stringResource(R.string.default_dialer_active)
+                    } else {
+                        stringResource(R.string.default_dialer_title)
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium
+                )
+                if (!isDefaultDialer) {
+                    Text(
+                        text = stringResource(R.string.default_dialer_subtitle),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+            if (!isDefaultDialer) {
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = onRequestDefaultDialer) {
+                    Text(stringResource(R.string.set_default))
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
+@Composable
+internal fun BatteryOptimizationBanner(onOpenBatterySettings: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.BatteryAlert,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.battery_opt_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+                Text(
+                    text = stringResource(R.string.battery_opt_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton(
+                onClick = onOpenBatterySettings,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(stringResource(R.string.battery_opt_action))
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
+// ---------- Tailscale (embedded + system) card ----------
+
+/** Immutable snapshot of everything the Tailscale card renders; no settings/repository types. */
+internal data class TailscaleCardState(
+    val embeddedEnabled: Boolean,
+    val embeddedState: EmbeddedTailscaleState,
+    val embeddedTailscaleIp: String,
+    val embeddedDetail: String,
+    val embeddedLoginUrl: String,
+    val systemInstalled: Boolean,
+    val systemConnected: Boolean,
+    val systemTailscaleIp: String?
+)
+
+@Composable
+internal fun TailscaleSettingsCard(
+    state: TailscaleCardState,
+    onToggleEmbedded: (Boolean) -> Unit,
+    onOpenEmbeddedLogin: () -> Unit,
+    onConfigureClick: () -> Unit,
+    onRefreshSystem: () -> Unit,
+    onOpenSystem: () -> Unit
+) {
+    val embState = state.embeddedState
+    val tsDotColor = when {
+        embState == EmbeddedTailscaleState.RUNNING -> Color(0xFF34A853)
+        embState == EmbeddedTailscaleState.STARTING -> Color(0xFFFBBC04)
+        embState == EmbeddedTailscaleState.NEEDS_LOGIN -> Color(0xFFFF9800)
+        embState == EmbeddedTailscaleState.ERROR -> MaterialTheme.colorScheme.error
+        state.systemConnected -> Color(0xFF34A853)
+        else -> MaterialTheme.colorScheme.outline
+    }
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.VpnLock,
+                    contentDescription = null,
+                    tint = if (embState == EmbeddedTailscaleState.RUNNING || state.systemConnected) {
+                        Color(0xFF34A853)
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.ts_embedded_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(tsDotColor)
+                        )
+                    }
+                    val derived = embeddedTailscaleStatusText(
+                        state = embState,
+                        embeddedTailscaleIp = state.embeddedTailscaleIp,
+                        embeddedDetail = state.embeddedDetail,
+                        systemTailscaleConnected = state.systemConnected,
+                        systemTailscaleIp = state.systemTailscaleIp
+                    )
+                    val statusText = when (derived.kind) {
+                        EmbeddedTailscaleStatusTextKind.CONNECTED ->
+                            stringResource(R.string.ts_embedded_connected, derived.argument.orEmpty())
+                        EmbeddedTailscaleStatusTextKind.STARTING ->
+                            stringResource(R.string.ts_embedded_starting)
+                        EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN ->
+                            stringResource(R.string.ts_embedded_needs_login)
+                        EmbeddedTailscaleStatusTextKind.ERROR ->
+                            stringResource(R.string.ts_embedded_error, derived.argument.orEmpty())
+                        EmbeddedTailscaleStatusTextKind.SYSTEM_CONNECTED ->
+                            stringResource(R.string.tailscale_connected, derived.argument.orEmpty())
+                        EmbeddedTailscaleStatusTextKind.STOPPED_SUBTITLE ->
+                            stringResource(R.string.ts_embedded_subtitle)
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (embState == EmbeddedTailscaleState.ERROR) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = state.embeddedEnabled,
+                    onCheckedChange = onToggleEmbedded
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isNotBlank()) {
+                    Button(
+                        onClick = onOpenEmbeddedLogin,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(stringResource(R.string.ts_embedded_sign_in))
+                    }
+                }
+                OutlinedButton(
+                    onClick = onConfigureClick,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(stringResource(R.string.ts_embedded_configure))
+                }
+                Spacer(Modifier.weight(1f))
+                if (state.systemInstalled && !state.embeddedEnabled) {
+                    IconButton(onClick = onRefreshSystem, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    TextButton(onClick = onOpenSystem) {
+                        Text(stringResource(R.string.tailscale_open))
+                    }
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+}
+
+// ---------- Push notifications card ----------
+
+/** Immutable snapshot of everything the Push card renders; runtime/repository types stay in the sheet. */
+internal data class PushCardState(
+    val pushEnabled: Boolean,
+    val pushConnected: Boolean,
+    val pushStatusDetail: String,
+    val pushMode: PushMode,
+    val displayEndpoint: String
+)
+
+@Composable
+internal fun PushSettingsCard(
+    state: PushCardState,
+    onTogglePush: (Boolean) -> Unit,
+    onConfigureClick: () -> Unit,
+    onCopyEndpointClick: () -> Unit,
+    onTestWakeClick: () -> Unit
+) {
+    val pushActive = state.pushEnabled
+    val pushColor = when {
+        pushActive && state.pushConnected -> Color(0xFF34A853)
+        pushActive -> Color(0xFFFBBC04)
+        else -> MaterialTheme.colorScheme.outline
+    }
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsActive,
+                    contentDescription = null,
+                    tint = if (pushActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(pushColor)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.push_card_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    val derived = pushSubtitleText(state.pushEnabled, state.pushMode, state.pushStatusDetail)
+                    val subtitleText = when (derived.kind) {
+                        PushSubtitleKind.DISABLED -> stringResource(R.string.push_status_disabled)
+                        PushSubtitleKind.DETAIL -> derived.detailText.orEmpty()
+                        PushSubtitleKind.ACTIVE -> stringResource(R.string.push_status_active)
+                    }
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(checked = state.pushEnabled, onCheckedChange = onTogglePush)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onConfigureClick,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(stringResource(R.string.ts_embedded_configure))
+                }
+                if (state.displayEndpoint.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = onCopyEndpointClick,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.push_copy_endpoint))
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                if (pushActive) {
+                    TextButton(onClick = onTestWakeClick) {
+                        Text(stringResource(R.string.push_test_wake))
+                    }
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+}

@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import com.android.build.api.variant.FilterConfiguration
 import java.io.FileInputStream
 import java.util.Properties
@@ -14,6 +16,8 @@ plugins {
 
 // The F-Droid source-only recipe removes the vendored AMR plugin.
 val fdroidWithoutAmr = providers.gradleProperty("fdroidWithoutAmr").orNull == "true"
+
+val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
 // APK splits and the pre-build check must agree on the ABIs we ship.
 val shippedAbis = listOf("arm64-v8a", "armeabi-v7a")
@@ -109,6 +113,16 @@ android {
         includeInBundle = false
     }
 
+    if (smsRoleProof) {
+        flavorDimensions += "smsRoleScope"
+        productFlavors {
+            create("smsRoleProof") {
+                dimension = "smsRoleScope"
+                applicationIdSuffix = ".smsroleproof"
+            }
+        }
+    }
+
     androidResources {
         // Strip unused ~8.5 MB of Linphone sample tracks & MKV ringtones while keeping rootca.pem, grammars, and tones
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:dont_wait_too_long.mkv:its_a_game.mkv:soft_as_snow.mkv:house_keeping.mkv:four_hands_together.mkv:notes_of_the_optimistic.mkv:leaving_dreams.mkv:toy-mono.wav:hello16000.wav:hello8000.wav"
@@ -146,17 +160,20 @@ if (enableAbiSplits) {
 
 dependencies {
     implementation(project(":feature-api"))
+    implementation(project(":shell-ui"))
+    if (smsRoleProof) {
+        add("smsRoleProofImplementation", project(":sms-inbound"))
+        add("smsRoleProofImplementation", project(":sms-persistence"))
+        add("smsRoleProofImplementation", project(":sms-provider"))
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
-    implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
-    implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.linphone.sdk) {
         exclude(group = "com.google.firebase")
@@ -165,7 +182,14 @@ dependencies {
     implementation(files("libs/tailscale-bridge.aar"))
 
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
     debugImplementation(libs.androidx.ui.tooling)
+}
+
+androidComponents.beforeVariants { variant ->
+    if (smsRoleProof && variant.buildType != "debug") {
+        variant.enable = false
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -188,6 +212,17 @@ dependencies {
 // ---------------------------------------------------------------------------
 androidComponents.onVariants { variant ->
     val variantLabel = variant.name.replaceFirstChar { it.uppercase() }
+    // Project dependencies expose many variant artifacts. Request their JNI
+    // directories explicitly and keep all external archives in their original form.
+    val runtime = variant.runtimeConfiguration.incoming
+    val archives = runtime.artifactView {
+        componentFilter { it !is ProjectComponentIdentifier }
+    }.files
+    val projectJni = runtime.artifactView {
+        componentFilter { it is ProjectComponentIdentifier }
+        attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "android-jni")
+    }.files
+    val nativeInputs = archives + projectJni
     val verifyTask = tasks.register<Exec>("verify${variantLabel}16kNativeInputs") {
         description = "Fail before compilation if any resolved prebuilt native " +
             "library for a shipped 64-bit ABI is not 16 KiB aligned."
@@ -196,7 +231,7 @@ androidComponents.onVariants { variant ->
         val verifierScript = rootProject.file("scripts/verify-16k-apk.py")
         inputs.property("abis", shippedAbis)
         inputs.property("fdroidWithoutAmr", fdroidWithoutAmr)
-        inputs.files(variant.runtimeConfiguration)
+        inputs.files(nativeInputs)
         inputs.files(checkerScript, verifierScript)
         inputs.files(variant.sources.jniLibs!!.all)
         doFirst {
@@ -208,7 +243,7 @@ androidComponents.onVariants { variant ->
             if (!fdroidWithoutAmr && "arm64-v8a" in shipped64) {
                 command += listOf("--require-lib", "arm64-v8a/libmsamr.so")
             }
-            command += variant.runtimeConfiguration.files.map { it.absolutePath }
+            command += nativeInputs.files.map { it.absolutePath }
             command += jniLibDirs.map { it.absolutePath }
             commandLine(command)
         }

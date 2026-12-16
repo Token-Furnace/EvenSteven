@@ -1,0 +1,1059 @@
+package org.evensteven.phone.ui.incall
+
+import org.evensteven.phone.R
+import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.SecondaryCallInfo
+import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.UnifiedCallState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * behavioral regression tests for the in-call screen.
+ *
+ * These pin the pure decisions extracted from the original InCallActivity
+ * into ui/incall — the canonical [InCallLogic] object in InCallLogic.kt, the
+ * top-level stale-call helpers in the same file, and the keypad helpers /
+ * [DtmfBuffer] in InCallKeypadState.kt — replayed without a device:
+ *  - DTMF key input: valid keys are 0-9, '*', '#'; everything else rejected.
+ *  - DTMF buffer reset on call replacement, preserved for the same call,
+ *    and snapshot/restore across activity recreation.
+ *  - Proximity-sensor lock predicate matrix.
+ *  - Avatar initial edge cases (blank / sip: / sips: / '@' / digits / names).
+ *  - Two-route audio toggle cycle and when the route dialog replaces it.
+ *  - Duration formatting, elapsed seconds, timer-tick gating/clamping.
+ *  - Stale-call guard negatives: mismatched id, mismatched transport, blank.
+ *  - Video-stage, local-PiP, avatar-pulse, incoming-controls and
+ *    video-offer banner predicates (incl. UnifiedCallInfo overloads).
+ *  - Label-resource stability for route/phase names shown in the UI.
+ *
+ * Reference/a11y inventory of the original InCallActivity (now housed in
+ * InCallScreen.kt after extraction) that integration must preserve —
+ * verified by reading the original file fully, and re-grepped after the
+ * extraction so the lead does not lose any of it:
+ *  - No Modifier.testTag and no semantics {} anywhere in ui/incall; no
+ *    explicit view ids (Compose-only screen).
+ *  - contentDescription is null (decorative) on almost every icon EXCEPT:
+ *    the SIP stats badge icon (R.string.call_stats_title), the hangup
+ *    button icon (R.string.hangup — that button carries no text, so this
+ *    is its spoken name), and PixelControlTile, which passes its label as
+ *    the icon contentDescription. Tile labels: R.string.keypad / mute /
+ *    audio-route labelRes / merge / hold|resume / video / switch_camera.
+ *  - Direct R.string labels: answer, decline, answer_with_video, swap,
+ *    hangup, keypad, mute, merge, hold, resume, video, switch_camera,
+ *    phase_on_hold, call_stats_title, call_stats_unavailable,
+ *    call_stats_peer, call_stats_audio, call_stats_video,
+ *    call_stats_traffic, call_stats_discarded, call_stats_jitter,
+ *    media_encryption_label, close, audio_route_title, zrtp_sas_banner,
+ *    zrtp_verify_action, zrtp_dialog_title, zrtp_dialog_body,
+ *    zrtp_verify_confirm, zrtp_verify_reject, video_upgrade_request.
+ *    Dynamic: phase.labelRes (secondary banner + timer fallback),
+ *    audioRoute.labelRes, route.labelRes (audio dialog rows).
+ *  - Hardcoded text (not resources): "SIM"/"SIP" transport prefix and the
+ *    stats row labels "Call-ID", "RX", "TX", "RTT".
+ *
+ * Known gap: secondary-call banner visibility is still the inline check
+ * `secondary != null` in InCallScreen.kt; no pure predicate was extracted
+ * for it, so it cannot be unit-tested here without a Compose UI test.
+ * [twoCallStateCarriesSecondaryForBanner] only pins the state shape.
+ */
+class InCallRegressionTest {
+
+    private fun unifiedCall(
+        callId: String = "call-1",
+        transportType: CallTransportType = CallTransportType.SIP,
+        phase: CallPhase = CallPhase.ACTIVE,
+        remoteName: String = "Alice",
+        remoteNumber: String = "sip:alice@example.com",
+        audioRoute: AudioRoute = AudioRoute.EARPIECE,
+        isVideoCall: Boolean = false,
+        localVideoEnabled: Boolean = false,
+        remoteVideoEnabled: Boolean = false,
+        incomingVideoOffer: Boolean = false
+    ): UnifiedCallInfo = UnifiedCallInfo(
+        callId = callId,
+        transportType = transportType,
+        lineId = null,
+        lineLabel = if (transportType == CallTransportType.SIP) "SIP" else "SIM",
+        remoteNumber = remoteNumber,
+        remoteName = remoteName,
+        isIncoming = phase == CallPhase.INCOMING,
+        phase = phase,
+        audioRoute = audioRoute,
+        isVideoCall = isVideoCall,
+        localVideoEnabled = localVideoEnabled,
+        remoteVideoEnabled = remoteVideoEnabled,
+        incomingVideoOffer = incomingVideoOffer
+    )
+
+    // ---------------------------------------------------------------- DTMF input
+
+    @Test
+    fun validDigitsStarAndHashAreAccepted() {
+        for (ch in '0'..'9') {
+            assertTrue("digit '$ch' must be valid DTMF", InCallLogic.isValidDtmf(ch))
+            assertTrue("digit '$ch' must be valid DTMF", isValidDtmfDigit(ch))
+        }
+        assertTrue(InCallLogic.isValidDtmf('*'))
+        assertTrue(InCallLogic.isValidDtmf('#'))
+        assertTrue(isValidDtmfDigit('*'))
+        assertTrue(isValidDtmfDigit('#'))
+    }
+
+    @Test
+    fun invalidCharactersAreRejected() {
+        val invalid = listOf(
+            'A', 'a', 'P', 'W', // letters incl. dial-string pause/wait chars
+            '+', '-', '.', ',', '/', '(', ')', // punctuation
+            ' ', '\t', '\n', // whitespace/control
+            '５', // fullwidth digit five: a digit, but not a DTMF key
+            'é' // non-ASCII letter
+        )
+        for (ch in invalid) {
+            assertFalse("'$ch' must not be valid DTMF", InCallLogic.isValidDtmf(ch))
+            assertFalse("'$ch' must not be valid DTMF", isValidDtmfDigit(ch))
+        }
+    }
+
+    @Test
+    fun keypadRowsMatchOriginalLayoutExactly() {
+        val expected = listOf(
+            listOf('1', '2', '3'),
+            listOf('4', '5', '6'),
+            listOf('7', '8', '9'),
+            listOf('*', '0', '#')
+        )
+        assertEquals(expected, DTMF_KEYPAD_ROWS)
+        assertEquals(expected, InCallLogic.DTMF_ROWS)
+    }
+
+    @Test
+    fun dtmfKeysAreRowMajorFlatteningWithNoDuplicates() {
+        val expected = listOf('1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#')
+        assertEquals(expected, DTMF_KEYS)
+        assertEquals(expected, InCallLogic.DTMF_KEYS)
+        assertEquals(DTMF_KEYPAD_ROWS.flatten(), DTMF_KEYS)
+        assertEquals(12, DTMF_KEYS.size)
+        assertEquals(12, DTMF_KEYS.toSet().size)
+        for (ch in DTMF_KEYS) {
+            assertTrue("keypad key '$ch' must be valid DTMF", isValidDtmfDigit(ch))
+        }
+    }
+
+    @Test
+    fun sanitizeDtmfDigitsDropsInvalidCharactersAndHandlesNull() {
+        assertEquals("", sanitizeDtmfDigits(null))
+        assertEquals("", sanitizeDtmfDigits(""))
+        assertEquals("45#6", sanitizeDtmfDigits("4A5# +6x"))
+        assertEquals("*0#", sanitizeDtmfDigits("*５0#é"))
+    }
+
+    @Test
+    fun dtmfTextAfterAppendOnlyAppendsValidDigits() {
+        assertEquals("123", dtmfTextAfterAppend("12", '3'))
+        assertEquals("12#", dtmfTextAfterAppend("12", '#'))
+        assertEquals("12", dtmfTextAfterAppend("12", 'A'))
+        assertEquals("12", dtmfTextAfterAppend("12", ' '))
+        assertEquals("7", dtmfTextAfterAppend("", '7'))
+    }
+
+    @Test
+    fun dtmfTextForCallClearsOnlyWhenCallIdChanges() {
+        assertEquals("45", dtmfTextForCall("45", previousCallId = "call-1", newCallId = "call-1"))
+        assertEquals("", dtmfTextForCall("45", previousCallId = "call-1", newCallId = "call-2"))
+        assertEquals("", dtmfTextForCall("45", previousCallId = "call-1", newCallId = ""))
+        assertEquals("45", dtmfTextForCall("45", previousCallId = "", newCallId = ""))
+    }
+
+    // ---------------------------------------------------------------- DTMF buffer
+
+    @Test
+    fun bufferDefaultsToEmptyUnbound() {
+        val buffer = DtmfBuffer()
+        assertEquals("", buffer.callId)
+        assertEquals("", buffer.text)
+        assertTrue(buffer.isEmpty)
+        assertEquals(0, buffer.length)
+    }
+
+    @Test
+    fun bufferConstructorSanitizesInitialText() {
+        val buffer = DtmfBuffer(callId = "call-1", initialText = "1A2# x")
+        assertEquals("call-1", buffer.callId)
+        assertEquals("12#", buffer.text)
+        assertFalse(buffer.isEmpty)
+        assertEquals(3, buffer.length)
+    }
+
+    @Test
+    fun appendValidDigitReturnsNewBufferAndLeavesOriginalUnchanged() {
+        val original = DtmfBuffer("call-1", "1")
+        val appended = original.append('2').append('#')
+        assertEquals("1", original.text)
+        assertEquals("12#", appended.text)
+        assertEquals("call-1", appended.callId)
+    }
+
+    @Test
+    fun appendInvalidDigitLeavesBufferUnchanged() {
+        val buffer = DtmfBuffer("call-1", "5")
+        for (ch in listOf('A', ' ', '+', '-', '\n', '５')) {
+            assertEquals("append('$ch') must not change the buffer", buffer, buffer.append(ch))
+        }
+        assertEquals("5", buffer.text)
+        assertEquals("call-1", buffer.callId)
+    }
+
+    @Test
+    fun appendStringFoldsValidDigitsInOrder() {
+        val buffer = DtmfBuffer("call-1").append("4A5#*0 ")
+        assertEquals("45#*0", buffer.text)
+        assertEquals("call-1", buffer.callId)
+        assertEquals("", DtmfBuffer("call-1").append("A +").text)
+    }
+
+    @Test
+    fun onCallIdChangedWithDifferentIdClearsBufferAndRebindsCall() {
+        val replaced = DtmfBuffer("call-1", "99").onCallIdChanged("call-2")
+        assertEquals("call-2", replaced.callId)
+        assertEquals("", replaced.text)
+    }
+
+    @Test
+    fun onCallIdChangedWithSameIdPreservesBuffer() {
+        val buffer = DtmfBuffer("call-1", "45")
+        assertEquals(buffer, buffer.onCallIdChanged("call-1"))
+        assertEquals("45", buffer.onCallIdChanged("call-1").text)
+    }
+
+    @Test
+    fun onCallIdChangedToBlankIdClearsWhenDifferentButNotWhenSame() {
+        val cleared = DtmfBuffer("call-1", "7").onCallIdChanged("")
+        assertEquals("", cleared.callId)
+        assertEquals("", cleared.text)
+
+        val preserved = DtmfBuffer("", "8").onCallIdChanged("")
+        assertEquals("8", preserved.text)
+    }
+
+    @Test
+    fun forCallIsAliasOfOnCallIdChanged() {
+        val buffer = DtmfBuffer("call-1", "7")
+        assertEquals(buffer.onCallIdChanged("call-2"), buffer.forCall("call-2"))
+        assertEquals(buffer.onCallIdChanged("call-1"), buffer.forCall("call-1"))
+    }
+
+    @Test
+    fun resetClearsTextButKeepsCallBinding() {
+        val reset = DtmfBuffer("call-1", "123").reset()
+        assertEquals("call-1", reset.callId)
+        assertEquals("", reset.text)
+        assertTrue(reset.isEmpty)
+    }
+
+    @Test
+    fun digitsTypedAfterReplacementBelongOnlyToNewCall() {
+        val buffer = DtmfBuffer("call-1", "12")
+            .onCallIdChanged("call-2")
+            .append('3')
+            .append('#')
+        assertEquals("call-2", buffer.callId)
+        assertEquals("3#", buffer.text)
+        assertEquals(DtmfBufferSnapshot("call-2", "3#"), buffer.snapshot())
+    }
+
+    @Test
+    fun bufferEqualityIncludesCallIdAndText() {
+        assertEquals(DtmfBuffer("call-1", "12"), DtmfBuffer("call-1", "12"))
+        assertEquals(
+            DtmfBuffer("call-1", "12").hashCode(),
+            DtmfBuffer("call-1", "12").hashCode()
+        )
+        assertFalse(DtmfBuffer("call-1", "12") == DtmfBuffer("call-2", "12"))
+        assertFalse(DtmfBuffer("call-1", "12") == DtmfBuffer("call-1", "13"))
+    }
+
+    // ------------------------------------------------- recreation snapshot / restore
+
+    @Test
+    fun snapshotCapturesCallIdAndTextWithEmptyDefaults() {
+        assertEquals(
+            DtmfBufferSnapshot("call-1", "6*0"),
+            DtmfBuffer("call-1", "6*0").snapshot()
+        )
+        val default = DtmfBufferSnapshot()
+        assertEquals("", default.callId)
+        assertEquals("", default.text)
+    }
+
+    @Test
+    fun snapshotRestoreRoundTripsAcrossRecreationForSameCall() {
+        val before = DtmfBuffer("call-1", "12#")
+        val recreated = DtmfBuffer.restore(before.snapshot(), currentCallId = "call-1")
+        assertEquals(before, recreated)
+        assertEquals("12#", recreated.text)
+        assertEquals("call-1", recreated.callId)
+    }
+
+    @Test
+    fun restoreDefaultsToSnapshotCallIdWhenCurrentIdOmitted() {
+        val restored = DtmfBuffer.restore(DtmfBufferSnapshot("call-7", "89"))
+        assertEquals("call-7", restored.callId)
+        assertEquals("89", restored.text)
+    }
+
+    @Test
+    fun restoreDiscardsSnapshotBelongingToReplacedCall() {
+        val restored = DtmfBuffer.restore(
+            DtmfBufferSnapshot("call-1", "12#"),
+            currentCallId = "call-2"
+        )
+        assertEquals("call-2", restored.callId)
+        assertEquals("", restored.text)
+    }
+
+    @Test
+    fun restoreOfNullSnapshotYieldsEmptyBufferForCurrentCall() {
+        val withCurrent = DtmfBuffer.restore(null, currentCallId = "call-9")
+        assertEquals("call-9", withCurrent.callId)
+        assertEquals("", withCurrent.text)
+
+        val withoutCurrent = DtmfBuffer.restore(null)
+        assertEquals("", withoutCurrent.callId)
+        assertEquals("", withoutCurrent.text)
+    }
+
+    @Test
+    fun restoreSanitizesSnapshotText() {
+        val restored = DtmfBuffer.restore(
+            DtmfBufferSnapshot("call-1", "1A2# x５"),
+            currentCallId = "call-1"
+        )
+        assertEquals("12#", restored.text)
+    }
+
+    // ---------------------------------------------------------------- proximity
+
+    @Test
+    fun proximityPhaseSetMatchesOriginalLiveCallSet() {
+        assertEquals(
+            setOf(
+                CallPhase.DIALING, CallPhase.RINGING, CallPhase.INCOMING,
+                CallPhase.CONNECTING, CallPhase.ACTIVE, CallPhase.ON_HOLD
+            ),
+            PROXIMITY_LOCK_PHASES
+        )
+    }
+
+    @Test
+    fun proximityLocksForEveryLivePhaseOnEarpieceWithKeypadClosed() {
+        for (phase in PROXIMITY_LOCK_PHASES) {
+            assertTrue(
+                "phase $phase on earpiece must lock proximity",
+                InCallLogic.shouldLockProximity(
+                    phase = phase,
+                    audioRoute = AudioRoute.EARPIECE,
+                    isVideoCall = false,
+                    showKeypad = false
+                )
+            )
+        }
+    }
+
+    @Test
+    fun proximityNeverLocksForEndedPhasesOrNullPhase() {
+        for (phase in listOf(CallPhase.IDLE, CallPhase.DISCONNECTING, CallPhase.ENDED)) {
+            assertFalse(
+                "phase $phase must not lock proximity",
+                InCallLogic.shouldLockProximity(phase, AudioRoute.EARPIECE, false, false)
+            )
+        }
+        assertFalse(InCallLogic.shouldLockProximity(null, AudioRoute.EARPIECE, false, false))
+    }
+
+    @Test
+    fun proximityNeverLocksOnNonEarpieceRoutes() {
+        for (route in listOf(AudioRoute.SPEAKER, AudioRoute.BLUETOOTH, AudioRoute.WIRED_HEADSET)) {
+            assertFalse(
+                "route $route must not lock proximity",
+                InCallLogic.shouldLockProximity(CallPhase.ACTIVE, route, false, false)
+            )
+        }
+        assertFalse(InCallLogic.shouldLockProximity(CallPhase.ACTIVE, null, false, false))
+    }
+
+    @Test
+    fun proximityNeverLocksDuringVideoCallOrWhileKeypadShown() {
+        assertFalse(InCallLogic.shouldLockProximity(CallPhase.ACTIVE, AudioRoute.EARPIECE, isVideoCall = true, showKeypad = false))
+        assertFalse(InCallLogic.shouldLockProximity(CallPhase.ACTIVE, AudioRoute.EARPIECE, isVideoCall = false, showKeypad = true))
+        assertFalse(InCallLogic.shouldLockProximity(CallPhase.ON_HOLD, AudioRoute.EARPIECE, isVideoCall = true, showKeypad = true))
+        assertTrue(InCallLogic.shouldLockProximity(CallPhase.ON_HOLD, AudioRoute.EARPIECE, isVideoCall = false, showKeypad = false))
+    }
+
+    @Test
+    fun proximityCallOverloadHandlesNullAndDelegates() {
+        assertFalse(shouldLockProximity(null, showKeypad = false))
+        assertTrue(shouldLockProximity(unifiedCall(), showKeypad = false))
+        assertFalse(shouldLockProximity(unifiedCall(audioRoute = AudioRoute.SPEAKER), showKeypad = false))
+        assertFalse(shouldLockProximity(unifiedCall(isVideoCall = true), showKeypad = false))
+        assertFalse(shouldLockProximity(unifiedCall(phase = CallPhase.ENDED), showKeypad = false))
+        assertFalse(shouldLockProximity(unifiedCall(), showKeypad = true))
+    }
+
+    // ---------------------------------------------------------------- avatar initial
+
+    @Test
+    fun avatarInitialForPlainNamesIsUppercaseFirstLetter() {
+        assertEquals("A", InCallLogic.avatarInitial("alice"))
+        assertEquals("B", InCallLogic.avatarInitial("Bob"))
+        assertEquals("C", InCallLogic.avatarInitial("  carol"))
+        assertEquals("A", InCallLogic.avatarInitial("Alice Smith"))
+    }
+
+    @Test
+    fun avatarInitialIsNullForBlankNames() {
+        assertNull(InCallLogic.avatarInitial(""))
+        assertNull(InCallLogic.avatarInitial("   "))
+        assertNull(InCallLogic.avatarInitial("\t\n"))
+        assertNull(avatarInitial(null)) // top-level overload accepts null
+    }
+
+    @Test
+    fun avatarInitialIsNullForSipUris() {
+        assertNull(InCallLogic.avatarInitial("sip:alice@example.com"))
+        assertNull(InCallLogic.avatarInitial("SIP:alice@example.com"))
+        assertNull(InCallLogic.avatarInitial("sips:bob@example.com"))
+        assertNull(InCallLogic.avatarInitial("Sips:bob@example.com"))
+        assertNull(InCallLogic.avatarInitial("  sip:alice@example.com"))
+    }
+
+    @Test
+    fun avatarInitialIsNullForBareAddressesContainingAtSign() {
+        assertNull(InCallLogic.avatarInitial("alice@example.com"))
+        assertNull(InCallLogic.avatarInitial("@example.com"))
+        assertNull(InCallLogic.avatarInitial("alice@"))
+    }
+
+    @Test
+    fun avatarInitialIsNullForDigitsOnlyAndSymbolicLabels() {
+        assertNull(InCallLogic.avatarInitial("5550100"))
+        assertNull(InCallLogic.avatarInitial("+1 555 0100"))
+        assertNull(InCallLogic.avatarInitial("123"))
+        assertNull(InCallLogic.avatarInitial("---"))
+        assertNull(InCallLogic.avatarInitial("***"))
+        assertNull(InCallLogic.avatarInitial("#42"))
+    }
+
+    @Test
+    fun avatarInitialUsesFirstLetterAfterLeadingDigits() {
+        // Labels containing a letter are not treated as numbers, and the
+        // initial is the first *letter*, skipping leading digits/symbols.
+        assertEquals("A", InCallLogic.avatarInitial("1alice"))
+        assertEquals("B", InCallLogic.avatarInitial("42Bob"))
+    }
+
+    @Test
+    fun avatarInitialHandlesUnicodeLetters() {
+        assertEquals("É", InCallLogic.avatarInitial("émile"))
+        assertEquals("Ñ", InCallLogic.avatarInitial("ñandú"))
+    }
+
+    @Test
+    fun looksLikeSipUriOrNumberMatchesAvatarFallbackCases() {
+        assertTrue(looksLikeSipUriOrNumber(null))
+        assertTrue(looksLikeSipUriOrNumber(""))
+        assertTrue(looksLikeSipUriOrNumber("   "))
+        assertTrue(looksLikeSipUriOrNumber("sip:alice@example.com"))
+        assertTrue(looksLikeSipUriOrNumber("alice@example.com"))
+        assertTrue(looksLikeSipUriOrNumber("5550100"))
+        assertFalse(looksLikeSipUriOrNumber("alice"))
+        assertFalse(looksLikeSipUriOrNumber("1alice"))
+    }
+
+    @Test
+    fun avatarInitialForCallUsesRemoteNameOnly() {
+        assertEquals("A", avatarInitialForCall(unifiedCall(remoteName = "alice")))
+        assertNull(avatarInitialForCall(null))
+        assertNull(avatarInitialForCall(unifiedCall(remoteName = "sip:alice@example.com")))
+        assertNull(avatarInitialForCall(unifiedCall(remoteName = "", remoteNumber = "Bob")))
+    }
+
+    // ---------------------------------------------------------------- audio route cycle
+
+    @Test
+    fun nextAudioRouteFromSpeakerGoesToEarpiece() {
+        assertEquals(AudioRoute.EARPIECE, InCallLogic.nextAudioRoute(AudioRoute.SPEAKER))
+    }
+
+    @Test
+    fun nextAudioRouteFromEarpieceGoesToSpeaker() {
+        assertEquals(AudioRoute.SPEAKER, InCallLogic.nextAudioRoute(AudioRoute.EARPIECE))
+    }
+
+    @Test
+    fun nextAudioRouteFromBluetoothAndWiredHeadsetGoesToSpeaker() {
+        // The original two-route toggle had a single else-branch: anything
+        // that is not SPEAKER toggles to SPEAKER. Preserve that exactly.
+        assertEquals(AudioRoute.SPEAKER, InCallLogic.nextAudioRoute(AudioRoute.BLUETOOTH))
+        assertEquals(AudioRoute.SPEAKER, InCallLogic.nextAudioRoute(AudioRoute.WIRED_HEADSET))
+    }
+
+    @Test
+    fun nextAudioRouteTwiceReturnsToOriginalForEarpieceAndSpeaker() {
+        assertEquals(
+            AudioRoute.SPEAKER,
+            InCallLogic.nextAudioRoute(InCallLogic.nextAudioRoute(AudioRoute.SPEAKER))
+        )
+        assertEquals(
+            AudioRoute.EARPIECE,
+            InCallLogic.nextAudioRoute(InCallLogic.nextAudioRoute(AudioRoute.EARPIECE))
+        )
+    }
+
+    @Test
+    fun audioRouteDialogNeededOnlyWhenMoreThanTwoRoutesAvailable() {
+        assertFalse(InCallLogic.needsAudioRouteDialog(0))
+        assertFalse(InCallLogic.needsAudioRouteDialog(1))
+        assertFalse(InCallLogic.needsAudioRouteDialog(2))
+        assertTrue(InCallLogic.needsAudioRouteDialog(3))
+        assertTrue(InCallLogic.needsAudioRouteDialog(4))
+        assertFalse(InCallLogic.needsAudioRouteDialog(-1))
+
+        assertFalse(needsAudioRouteDialog(emptyList<AudioRoute>()))
+        assertFalse(
+            needsAudioRouteDialog(listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER))
+        )
+        assertTrue(
+            needsAudioRouteDialog(
+                listOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.BLUETOOTH)
+            )
+        )
+        assertTrue(needsAudioRouteDialog(AudioRoute.values().toSet()))
+    }
+
+    // ---------------------------------------------------------------- duration / elapsed
+
+    @Test
+    fun formatDurationBelowOneHourIsZeroPaddedMmSs() {
+        assertEquals("00:00", InCallLogic.formatDuration(0))
+        assertEquals("00:05", InCallLogic.formatDuration(5))
+        assertEquals("00:59", InCallLogic.formatDuration(59))
+        assertEquals("01:00", InCallLogic.formatDuration(60))
+        assertEquals("01:01", InCallLogic.formatDuration(61))
+        assertEquals("09:59", InCallLogic.formatDuration(599))
+        assertEquals("59:59", InCallLogic.formatDuration(3599))
+    }
+
+    @Test
+    fun formatDurationAtAndAboveOneHourUsesUnpaddedHours() {
+        assertEquals("1:00:00", InCallLogic.formatDuration(3600))
+        assertEquals("1:01:01", InCallLogic.formatDuration(3661))
+        assertEquals("10:00:00", InCallLogic.formatDuration(36000))
+        assertEquals("23:59:59", InCallLogic.formatDuration(86399))
+        assertEquals("100:00:00", InCallLogic.formatDuration(360000))
+    }
+
+    @Test
+    fun formatDurationPreservesOriginalNegativeArithmetic() {
+        // Frozen quirk: formatDuration does NOT coerce negatives (the
+        // elapsedSeconds path already clamps, so the UI timer can never
+        // reach this). -1s formats as "00:-1", -61s as "-1:-1".
+        assertEquals("00:-1", InCallLogic.formatDuration(-1))
+        assertEquals("-1:-1", InCallLogic.formatDuration(-61))
+    }
+
+    @Test
+    fun elapsedSecondsComputesWholeSeconds() {
+        assertEquals(0L, InCallLogic.elapsedSeconds(nowMs = 1000L, connectedAtMs = 1000L))
+        assertEquals(1L, InCallLogic.elapsedSeconds(nowMs = 2000L, connectedAtMs = 1000L))
+        assertEquals(61L, InCallLogic.elapsedSeconds(nowMs = 62_500L, connectedAtMs = 1000L))
+        assertEquals(3600L, InCallLogic.elapsedSeconds(nowMs = 3_601_000L, connectedAtMs = 1000L))
+    }
+
+    @Test
+    fun elapsedSecondsTruncatesSubSecondRemainder() {
+        assertEquals(0L, InCallLogic.elapsedSeconds(nowMs = 1999L, connectedAtMs = 1000L))
+        assertEquals(1L, InCallLogic.elapsedSeconds(nowMs = 2000L, connectedAtMs = 1000L))
+        assertEquals(1L, InCallLogic.elapsedSeconds(nowMs = 2999L, connectedAtMs = 1000L))
+    }
+
+    @Test
+    fun elapsedSecondsClampsNegativeDifferenceToZero() {
+        // Clock skew / reconnect races must never show a negative timer.
+        assertEquals(0L, InCallLogic.elapsedSeconds(nowMs = 500L, connectedAtMs = 1000L))
+        assertEquals(0L, InCallLogic.elapsedSeconds(nowMs = 0L, connectedAtMs = 1000L))
+    }
+
+    @Test
+    fun elapsedSecondsWithZeroConnectedAtYieldsZeroViaFacade() {
+        // InCallLogic.elapsedSeconds delegates to the gated canonical
+        // top-level form: a non-positive connect time yields 0 (the timer
+        // composable additionally gates on ACTIVE/ON_HOLD via
+        // shouldTickCallTimer, tested in the phase-overload test below).
+        assertEquals(0L, InCallLogic.elapsedSeconds(nowMs = 10_000L, connectedAtMs = 0L))
+        assertEquals(0L, InCallLogic.elapsedSeconds(nowMs = 0L, connectedAtMs = 0L))
+        assertEquals(0L, InCallLogic.elapsedSeconds(nowMs = 10_000L, connectedAtMs = -5L))
+    }
+
+    @Test
+    fun shouldTickCallTimerOnlyForActiveOrOnHoldWithConnectTime() {
+        assertTrue(shouldTickCallTimer(CallPhase.ACTIVE, connectedAtMs = 1000L))
+        assertTrue(shouldTickCallTimer(CallPhase.ON_HOLD, connectedAtMs = 1000L))
+        assertFalse(shouldTickCallTimer(CallPhase.DIALING, connectedAtMs = 1000L))
+        assertFalse(shouldTickCallTimer(CallPhase.RINGING, connectedAtMs = 1000L))
+        assertFalse(shouldTickCallTimer(CallPhase.INCOMING, connectedAtMs = 1000L))
+        assertFalse(shouldTickCallTimer(CallPhase.CONNECTING, connectedAtMs = 1000L))
+        assertFalse(shouldTickCallTimer(CallPhase.ENDED, connectedAtMs = 1000L))
+        assertFalse(shouldTickCallTimer(null, connectedAtMs = 1000L))
+        assertFalse(shouldTickCallTimer(CallPhase.ACTIVE, connectedAtMs = 0L))
+        assertFalse(shouldTickCallTimer(CallPhase.ON_HOLD, connectedAtMs = -1L))
+        assertEquals(500L, CALL_TIMER_TICK_MS)
+    }
+
+    @Test
+    fun elapsedSecondsPhaseOverloadGatesOnTimerPredicate() {
+        // Canonical top-level overload takes (phase, connectedAtMs, nowMs):
+        // 0 unless shouldTickCallTimer holds.
+        assertEquals(
+            61L,
+            elapsedSeconds(phase = CallPhase.ACTIVE, connectedAtMs = 1000L, nowMs = 62_500L)
+        )
+        assertEquals(
+            61L,
+            elapsedSeconds(phase = CallPhase.ON_HOLD, connectedAtMs = 1000L, nowMs = 62_500L)
+        )
+        assertEquals(
+            0L,
+            elapsedSeconds(phase = CallPhase.DIALING, connectedAtMs = 1000L, nowMs = 62_500L)
+        )
+        assertEquals(
+            0L,
+            elapsedSeconds(phase = CallPhase.ACTIVE, connectedAtMs = 0L, nowMs = 62_500L)
+        )
+        assertEquals(
+            0L,
+            elapsedSeconds(phase = null, connectedAtMs = 1000L, nowMs = 62_500L)
+        )
+    }
+
+    // ---------------------------------------------------------------- stale-call guard
+
+    @Test
+    fun isCurrentCallAcceptsExactIdAndTransportMatch() {
+        assertTrue(
+            InCallLogic.isCurrentCall(
+                expectedId = "call-1",
+                expectedTransport = CallTransportType.SIP,
+                actualId = "call-1",
+                actualTransport = CallTransportType.SIP
+            )
+        )
+        assertTrue(
+            InCallLogic.isCurrentCall("call-2", CallTransportType.CELLULAR, "call-2", CallTransportType.CELLULAR)
+        )
+    }
+
+    @Test
+    fun isCurrentCallRejectsMismatchedId() {
+        assertFalse(
+            InCallLogic.isCurrentCall("call-1", CallTransportType.SIP, "call-2", CallTransportType.SIP)
+        )
+        assertFalse(
+            InCallLogic.isCurrentCall("call-2", CallTransportType.CELLULAR, "call-1", CallTransportType.CELLULAR)
+        )
+        assertFalse(
+            InCallLogic.isCurrentCall("Call-1", CallTransportType.SIP, "call-1", CallTransportType.SIP)
+        )
+    }
+
+    @Test
+    fun isCurrentCallRejectsMismatchedTransportWhenBothKnown() {
+        assertFalse(
+            InCallLogic.isCurrentCall("call-1", CallTransportType.SIP, "call-1", CallTransportType.CELLULAR)
+        )
+        assertFalse(
+            InCallLogic.isCurrentCall("call-1", CallTransportType.CELLULAR, "call-1", CallTransportType.SIP)
+        )
+    }
+
+    @Test
+    fun isCurrentCallAllowsUnknownTransportOnEitherSideWhenIdsMatch() {
+        // Transport guards only when both sides know it; a missing hint
+        // must not block an otherwise exact id match.
+        assertTrue(InCallLogic.isCurrentCall("call-1", null, "call-1", CallTransportType.SIP))
+        assertTrue(InCallLogic.isCurrentCall("call-1", CallTransportType.SIP, "call-1", null))
+        assertTrue(InCallLogic.isCurrentCall("call-1", null, "call-1", null))
+    }
+
+    @Test
+    fun isCurrentCallRejectsBlankOrMissingIds() {
+        val sip = CallTransportType.SIP
+        assertFalse(InCallLogic.isCurrentCall("", sip, "call-1", sip))
+        assertFalse(InCallLogic.isCurrentCall("   ", sip, "call-1", sip))
+        assertFalse(InCallLogic.isCurrentCall(null, sip, "call-1", sip))
+        assertFalse(InCallLogic.isCurrentCall("call-1", sip, "", sip))
+        assertFalse(InCallLogic.isCurrentCall("call-1", sip, "   ", sip))
+        assertFalse(InCallLogic.isCurrentCall("call-1", sip, null, sip))
+        assertFalse(InCallLogic.isCurrentCall(null, null, null, null))
+        assertFalse(InCallLogic.isCurrentCall("", null, "", null))
+    }
+
+    @Test
+    fun callIdMatchesRequiresNonBlankExactEquality() {
+        assertTrue(callIdMatches("call-1", "call-1"))
+        assertFalse(callIdMatches("call-1", "call-2"))
+        assertFalse(callIdMatches("Call-1", "call-1"))
+        assertFalse(callIdMatches("", "call-1"))
+        assertFalse(callIdMatches("   ", "call-1"))
+        assertFalse(callIdMatches(null, "call-1"))
+        assertFalse(callIdMatches("call-1", ""))
+        assertFalse(callIdMatches("call-1", null))
+        assertFalse(callIdMatches(null, null))
+        assertFalse(callIdMatches("", ""))
+    }
+
+    @Test
+    fun callIdentityMatchesUsesStrictTransportEquality() {
+        // Canonical top-level identity is STRICT: transports must be exactly
+        // equal (null equals only null). This deliberately differs from the
+        // InCallLogic.isCurrentCall facade, where a null transport on either
+        // side is a wildcard (see isCurrentCallAllowsUnknownTransport...).
+        assertTrue(callIdentityMatches("call-1", CallTransportType.SIP, "call-1", CallTransportType.SIP))
+        assertTrue(callIdentityMatches("call-1", null, "call-1", null))
+        assertFalse(callIdentityMatches("call-1", null, "call-1", CallTransportType.SIP))
+        assertFalse(callIdentityMatches("call-1", CallTransportType.SIP, "call-1", null))
+        assertFalse(callIdentityMatches("call-1", CallTransportType.SIP, "call-1", CallTransportType.CELLULAR))
+        assertFalse(callIdentityMatches("call-1", CallTransportType.SIP, "call-2", CallTransportType.SIP))
+        assertFalse(callIdentityMatches("", CallTransportType.SIP, "call-1", CallTransportType.SIP))
+        assertFalse(callIdentityMatches(null, null, "call-1", null))
+    }
+
+    @Test
+    fun runIfCallMatchesOnlyRunsActionForCurrentCall() {
+        var fired = false
+        val matched = runIfCallMatches("call-1", CallTransportType.SIP, "call-1", CallTransportType.SIP) {
+            fired = true
+            "ran"
+        }
+        assertEquals("ran", matched)
+        assertTrue(fired)
+
+        fired = false
+        val stale = runIfCallMatches("call-1", CallTransportType.SIP, "call-2", CallTransportType.SIP) {
+            fired = true
+            "ran"
+        }
+        assertNull(stale)
+        assertFalse(fired)
+    }
+
+    @Test
+    fun staleCallGuardCapturedFromCallMatchesOnlyThatCall() {
+        val captured = unifiedCall(callId = "call-1", transportType = CallTransportType.SIP)
+        val guard = StaleCallGuard(captured)
+        assertEquals("call-1", guard.capturedCallId)
+        assertEquals(CallTransportType.SIP, guard.capturedTransport)
+
+        assertTrue(guard.matches(captured))
+        assertTrue(guard.matches("call-1", CallTransportType.SIP))
+        assertFalse(guard.matches("call-1", null)) // strict identity: null transport equals only null
+        assertTrue(guard.matchesCallId("call-1")) // id-only by design
+        assertFalse(guard.matches(unifiedCall(callId = "call-2")))
+        assertFalse(guard.matches("call-1", CallTransportType.CELLULAR))
+        assertFalse(guard.matches("call-2", CallTransportType.SIP))
+        assertFalse(guard.matches(null as UnifiedCallInfo?))
+        assertFalse(guard.matchesCallId(null))
+        assertFalse(guard.matchesCallId(""))
+        assertFalse(guard.matchesCallId("call-2"))
+    }
+
+    @Test
+    fun staleCallGuardFromNullCallNeverMatches() {
+        val guard = StaleCallGuard(null as UnifiedCallInfo?)
+        assertNull(guard.capturedCallId)
+        assertNull(guard.capturedTransport)
+        assertFalse(guard.matches(unifiedCall()))
+        assertFalse(guard.matches("call-1", CallTransportType.SIP))
+        assertFalse(guard.matchesCallId("call-1"))
+
+        val blankGuard = StaleCallGuard("", CallTransportType.SIP)
+        assertFalse(blankGuard.matches("", CallTransportType.SIP))
+        assertFalse(blankGuard.matchesCallId(""))
+    }
+
+    @Test
+    fun staleCallGuardRunsActionOnlyWhileCapturedCallIsCurrent() {
+        val guard = StaleCallGuard("call-1", CallTransportType.CELLULAR)
+        var firedFor = ""
+
+        assertFalse(guard.guard("call-2", CallTransportType.CELLULAR) { firedFor = "stale-id" })
+        assertFalse(guard.guard("call-1", CallTransportType.SIP) { firedFor = "stale-transport" })
+        assertFalse(guard.guard(null as UnifiedCallInfo?) { firedFor = "stale-null" })
+        assertEquals("", firedFor)
+
+        assertTrue(guard.guard("call-1", CallTransportType.CELLULAR) { firedFor = "current" })
+        assertEquals("current", firedFor)
+
+        val cellularCall = unifiedCall(callId = "call-1", transportType = CallTransportType.CELLULAR)
+        assertTrue(guard.guard(cellularCall) { firedFor = "current-call" })
+        assertEquals("current-call", firedFor)
+
+        assertEquals("value", guard.runIfMatches("call-1", CallTransportType.CELLULAR) { "value" })
+        assertNull(guard.runIfMatches("call-9", CallTransportType.CELLULAR) { "value" })
+        assertNull(guard.runIfMatches(null as UnifiedCallInfo?) { "value" })
+        assertEquals("value", guard.runIfMatches(cellularCall) { "value" })
+        assertNull(
+            guard.runIfMatches(unifiedCall(callId = "call-2", transportType = CallTransportType.CELLULAR)) { "value" }
+        )
+    }
+
+    // ---------------------------------------------------------------- video stage / pulse / banners
+
+    @Test
+    fun showVideoStageRequiresSipWithSomeVideo() {
+        assertTrue(
+            InCallLogic.showVideoStage(
+                transport = CallTransportType.SIP, phase = CallPhase.ACTIVE,
+                localVideo = true, remoteVideo = false
+            )
+        )
+        assertTrue(
+            InCallLogic.showVideoStage(
+                transport = CallTransportType.SIP, phase = CallPhase.ACTIVE,
+                localVideo = false, remoteVideo = true
+            )
+        )
+        assertTrue(
+            InCallLogic.showVideoStage(
+                transport = CallTransportType.SIP, phase = CallPhase.ACTIVE,
+                localVideo = true, remoteVideo = true
+            )
+        )
+    }
+
+    @Test
+    fun showVideoStageRejectsIncomingCellularAndAudiolessSipCalls() {
+        assertFalse(
+            InCallLogic.showVideoStage(
+                transport = CallTransportType.SIP, phase = CallPhase.INCOMING,
+                localVideo = true, remoteVideo = true
+            )
+        )
+        assertFalse(
+            InCallLogic.showVideoStage(
+                transport = CallTransportType.CELLULAR, phase = CallPhase.ACTIVE,
+                localVideo = true, remoteVideo = true
+            )
+        )
+        assertFalse(
+            InCallLogic.showVideoStage(
+                transport = CallTransportType.SIP, phase = CallPhase.ACTIVE,
+                localVideo = false, remoteVideo = false
+            )
+        )
+    }
+
+    @Test
+    fun showVideoStageOnlyExcludesIncomingPhase() {
+        for (phase in CallPhase.values()) {
+            assertEquals(
+                "phase $phase",
+                phase != CallPhase.INCOMING,
+                InCallLogic.showVideoStage(
+                    transport = CallTransportType.SIP, phase = phase,
+                    localVideo = false, remoteVideo = true
+                )
+            )
+        }
+    }
+
+    @Test
+    fun shouldShowVideoStageCallOverloadHandlesNullAndDelegates() {
+        assertFalse(shouldShowVideoStage(null))
+        assertTrue(shouldShowVideoStage(unifiedCall(localVideoEnabled = true)))
+        assertTrue(shouldShowVideoStage(unifiedCall(remoteVideoEnabled = true)))
+        assertFalse(shouldShowVideoStage(unifiedCall()))
+        assertFalse(shouldShowVideoStage(unifiedCall(phase = CallPhase.INCOMING, localVideoEnabled = true)))
+        assertFalse(
+            InCallLogic.showVideoStage(
+                unifiedCall(transportType = CallTransportType.CELLULAR, localVideoEnabled = true)
+            )
+        )
+    }
+
+    @Test
+    fun localVideoPipRequiresStageAndLocalVideo() {
+        assertTrue(shouldShowLocalVideoPip(showVideoStage = true, localVideoEnabled = true))
+        assertFalse(shouldShowLocalVideoPip(showVideoStage = true, localVideoEnabled = false))
+        assertFalse(shouldShowLocalVideoPip(showVideoStage = false, localVideoEnabled = true))
+        assertFalse(shouldShowLocalVideoPip(showVideoStage = false, localVideoEnabled = false))
+
+        assertFalse(shouldShowLocalVideoPip(null))
+        assertTrue(shouldShowLocalVideoPip(unifiedCall(localVideoEnabled = true)))
+        assertFalse(shouldShowLocalVideoPip(unifiedCall(remoteVideoEnabled = true)))
+        assertFalse(shouldShowLocalVideoPip(unifiedCall(phase = CallPhase.INCOMING, localVideoEnabled = true)))
+        assertFalse(
+            shouldShowLocalVideoPip(
+                unifiedCall(transportType = CallTransportType.CELLULAR, localVideoEnabled = true)
+            )
+        )
+    }
+
+    @Test
+    fun pulsingPhaseSetMatchesOriginalAvatarPulseSet() {
+        assertEquals(
+            setOf(CallPhase.DIALING, CallPhase.RINGING, CallPhase.INCOMING, CallPhase.CONNECTING),
+            PULSING_PHASES
+        )
+        assertTrue(PROXIMITY_LOCK_PHASES.containsAll(PULSING_PHASES))
+    }
+
+    @Test
+    fun isPulsingPhaseMatchesPulseSet() {
+        for (phase in PULSING_PHASES) {
+            assertTrue("$phase must pulse", InCallLogic.isPulsingPhase(phase))
+        }
+        for (phase in listOf(CallPhase.IDLE, CallPhase.ACTIVE, CallPhase.ON_HOLD, CallPhase.DISCONNECTING, CallPhase.ENDED)) {
+            assertFalse("$phase must not pulse", InCallLogic.isPulsingPhase(phase))
+        }
+        // Canonical top-level forms additionally accept nulls.
+        assertFalse(isPulsing(null as CallPhase?))
+        assertFalse(isPulsing(null as UnifiedCallInfo?))
+        assertTrue(isPulsing(unifiedCall(phase = CallPhase.RINGING)))
+        assertFalse(isPulsing(unifiedCall(phase = CallPhase.ACTIVE)))
+    }
+
+    @Test
+    fun incomingControlsVisibleOnlyForIncomingPhase() {
+        assertTrue(isIncomingControlsVisible(CallPhase.INCOMING))
+        assertFalse(isIncomingControlsVisible(CallPhase.ACTIVE))
+        assertFalse(isIncomingControlsVisible(CallPhase.DIALING))
+        assertFalse(isIncomingControlsVisible(CallPhase.ENDED))
+        assertFalse(isIncomingControlsVisible(null))
+    }
+
+    @Test
+    fun answerWithVideoRequiresIncomingSipVideoOffer() {
+        assertTrue(
+            shouldShowAnswerWithVideo(
+                CallTransportType.SIP, CallPhase.INCOMING, incomingVideoOffer = true
+            )
+        )
+        assertFalse(
+            shouldShowAnswerWithVideo(
+                CallTransportType.SIP, CallPhase.INCOMING, incomingVideoOffer = false
+            )
+        )
+        assertFalse(
+            shouldShowAnswerWithVideo(
+                CallTransportType.CELLULAR, CallPhase.INCOMING, incomingVideoOffer = true
+            )
+        )
+        assertFalse(
+            shouldShowAnswerWithVideo(
+                CallTransportType.SIP, CallPhase.ACTIVE, incomingVideoOffer = true
+            )
+        )
+        assertFalse(shouldShowAnswerWithVideo(null, CallPhase.INCOMING, incomingVideoOffer = true))
+        assertFalse(shouldShowAnswerWithVideo(CallTransportType.SIP, null, incomingVideoOffer = true))
+
+        assertTrue(
+            shouldShowAnswerWithVideo(
+                unifiedCall(phase = CallPhase.INCOMING, incomingVideoOffer = true)
+            )
+        )
+        assertFalse(shouldShowAnswerWithVideo(null))
+        assertFalse(
+            shouldShowAnswerWithVideo(
+                unifiedCall(phase = CallPhase.INCOMING, incomingVideoOffer = false)
+            )
+        )
+    }
+
+    @Test
+    fun incomingVideoUpgradeBannerRequiresActiveSipOffer() {
+        assertTrue(
+            shouldShowIncomingVideoUpgradeBanner(
+                CallTransportType.SIP, CallPhase.ACTIVE, incomingVideoOffer = true
+            )
+        )
+        assertFalse(
+            shouldShowIncomingVideoUpgradeBanner(
+                CallTransportType.SIP, CallPhase.ACTIVE, incomingVideoOffer = false
+            )
+        )
+        assertFalse(
+            shouldShowIncomingVideoUpgradeBanner(
+                CallTransportType.SIP, CallPhase.INCOMING, incomingVideoOffer = true
+            )
+        )
+        assertFalse(
+            shouldShowIncomingVideoUpgradeBanner(
+                CallTransportType.CELLULAR, CallPhase.ACTIVE, incomingVideoOffer = true
+            )
+        )
+        assertFalse(
+            shouldShowIncomingVideoUpgradeBanner(null, CallPhase.ACTIVE, incomingVideoOffer = true)
+        )
+
+        assertTrue(shouldShowIncomingVideoUpgradeBanner(unifiedCall(incomingVideoOffer = true)))
+        assertFalse(shouldShowIncomingVideoUpgradeBanner(null))
+        assertFalse(shouldShowIncomingVideoUpgradeBanner(unifiedCall(incomingVideoOffer = false)))
+    }
+
+    // ---------------------------------------------------------------- label / state references
+
+    @Test
+    fun audioRouteLabelResourcesAreStable() {
+        assertEquals(R.string.audio_earpiece, AudioRoute.EARPIECE.labelRes)
+        assertEquals(R.string.audio_speaker, AudioRoute.SPEAKER.labelRes)
+        assertEquals(R.string.audio_bluetooth, AudioRoute.BLUETOOTH.labelRes)
+        assertEquals(R.string.audio_headset, AudioRoute.WIRED_HEADSET.labelRes)
+    }
+
+    @Test
+    fun callPhaseLabelResourcesAreStable() {
+        // These back the secondary banner line and the timer fallback text.
+        assertEquals(R.string.phase_ended, CallPhase.IDLE.labelRes)
+        assertEquals(R.string.phase_dialing, CallPhase.DIALING.labelRes)
+        assertEquals(R.string.phase_ringing, CallPhase.RINGING.labelRes)
+        assertEquals(R.string.phase_incoming, CallPhase.INCOMING.labelRes)
+        assertEquals(R.string.phase_connecting, CallPhase.CONNECTING.labelRes)
+        assertEquals(R.string.phase_active, CallPhase.ACTIVE.labelRes)
+        assertEquals(R.string.phase_on_hold, CallPhase.ON_HOLD.labelRes)
+        assertEquals(R.string.phase_disconnecting, CallPhase.DISCONNECTING.labelRes)
+        assertEquals(R.string.phase_ended, CallPhase.ENDED.labelRes)
+    }
+
+    @Test
+    fun twoCallStateCarriesSecondaryForBanner() {
+        val secondary = SecondaryCallInfo(
+            callId = "secondary-1",
+            transportType = CallTransportType.CELLULAR,
+            remoteName = "Bob",
+            remoteNumber = "+1 555 0100",
+            phase = CallPhase.ON_HOLD,
+            lineLabel = "SIM"
+        )
+        val state = UnifiedCallState(
+            primaryCall = unifiedCall(),
+            secondaryCall = secondary
+        )
+        assertEquals(secondary, state.secondaryCall)
+        assertEquals("secondary-1", state.secondaryCall?.callId)
+        assertTrue(state.hasActiveCall)
+
+        val noSecondary = UnifiedCallState(primaryCall = unifiedCall(), secondaryCall = null)
+        assertNull(noSecondary.secondaryCall)
+
+        val empty = UnifiedCallState()
+        assertNull(empty.primaryCall)
+        assertNull(empty.secondaryCall)
+        assertFalse(empty.hasActiveCall)
+    }
+}

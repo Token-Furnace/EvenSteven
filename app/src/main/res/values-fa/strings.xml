@@ -51,7 +51,6 @@
     <string name="reset">بازنشانی</string>
     <string name="confirm">تأیید</string>
 
-    <string name="enter_number">شماره را وارد کنید</string>
     <string name="backspace">پاک کردن</string>
     <string name="select_line">انتخاب خط</string>
     <string name="choose_line_title">انتخاب خط تماس</string>
@@ -106,17 +105,15 @@
     <string name="reg_error">خطا</string>
 
     <string name="provider_local_name">سانترال محلی / LAN</string>
-    <string name="provider_local_desc">Asterisk، FreePBX، 3CX یا سرور SIP محلی</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">سانترال ابری و SIP زادارما</string>
     <string name="provider_custom_name">SIP سفارشی</string>
-    <string name="provider_custom_desc">تنظیم دستی سرور، پورت و پروکسی</string>
 
     <string name="settings_title">خطوط و تنظیمات</string>
     <string name="settings_subtitle">سیم‌کارت‌ها، حساب‌های SIP، مسیریابی سخت‌گیرانه، پوسته</string>
     <string name="sim_rename_title">تغییر نام سیم‌کارت</string>
     <string name="sim_rename_hint">نام دلخواه (مثلاً شخصی / کاری)</string>
-    <string name="sim_none_detected">سیم‌کارت فعالی شناسایی نشد (مجوز تلفن را بدهید)</string>
+    <string name="sim_none_detected">خط سیم فعالی نیست</string>
+    <string name="sim_permission_required">برای یافتن خطوط سیم، دسترسی به تلفن را مجاز کنید</string>
+    <string name="sim_discovery_unavailable">خطوط سیم موقتاً در دسترس نیستند</string>
     <string name="rename">تغییر نام</string>
 
     <string name="routing_section_title">مسیریابی سخت‌گیرانه تماس</string>
@@ -131,11 +128,6 @@
     <string name="tap_behavior_ask">همیشه قبل از تماس پرسیده شود</string>
 
     <string name="appearance_section_title">ظاهر و صدا</string>
-    <string name="theme_title">پوسته</string>
-    <string name="theme_system">سیستم</string>
-    <string name="theme_light">روشن</string>
-    <string name="theme_dark">تاریک</string>
-    <string name="theme_oled">سیاه مطلق OLED</string>
     <string name="dynamic_color_title">رنگ‌های پویا Material You</string>
     <string name="dynamic_color_subtitle">استفاده از رنگ‌های تصویر زمینه (Android 12+)</string>
 
@@ -191,10 +183,7 @@
     <string name="contact_action_copy">کپی</string>
     <string name="contact_number_copied">شماره کپی شد</string>
     <string name="contact_call_via_section">تماس از طریق خط</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">متصل (%1$s) • SIP/RTP مستقیم</string>
-    <string name="tailscale_disconnected">قطع — برای اتصال به PBX در Tailnet، برنامه Tailscale را باز کنید</string>
-    <string name="tailscale_not_installed">برنامه Tailscale یافت نشد (پشتیبانی از 100.x و .ts.net)</string>
     <string name="tailscale_open">باز کردن</string>
     <string name="ts_embedded_title">Tailscale داخلی (بدون اشغال VPN)</string>
     <string name="ts_embedded_subtitle">گره داخلی در EvenSteven — سازگار با سایر برنامه‌های VPN</string>
@@ -315,4 +304,11 @@
     <string name="call_stats_traffic">%1$s kbps • بسته‌ها %2$s • اتلاف %3$s</string>
     <string name="privacy_policy">خط‌مشی حریم خصوصی</string>
     <string name="privacy_unavailable">هیچ مرورگری نتوانست خط‌مشی حریم خصوصی را باز کند.</string>
+    <string name="history_outgoing">تماس خروجی</string>
+    <string name="history_missed">تماس از دست رفته</string>
+    <string name="history_declined">رد شده</string>
+    <string name="history_blocked">مسدود شده</string>
+    <string name="history_elsewhere">پاسخ در دستگاه دیگر</string>
+    <string name="history_voicemail">پست صوتی</string>
+    <string name="history_unknown">نامشخص</string>
 </resources>

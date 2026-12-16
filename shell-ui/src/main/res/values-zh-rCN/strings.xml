@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_empty_title">尚未安装任何功能</string>
+    <string name="shell_empty_message">EvenSteven 已准备就绪。安装功能后，它们将出现在此处。</string>
+    <string name="theme_title">主题</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_oled">OLED 纯黑</string>
+</resources>

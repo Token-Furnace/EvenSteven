@@ -1,0 +1,36 @@
+package org.evensteven.phone.routing
+
+enum class RoutingRegistrationState { UNREGISTERED, REGISTERING, REGISTERED, ERROR }
+enum class RoutingListTapBehavior { SMART_REMEMBER, ALWAYS_SELECTED_LINE, ALWAYS_ASK }
+enum class RoutingTapKind { RECENT, FAVORITE, CONTACT }
+
+data class SimRoutingLine(val storageKey: String, val handleId: String)
+
+data class SipRoutingLine(
+    val accountId: String,
+    val domain: String,
+    val enabled: Boolean,
+    val registrationState: RoutingRegistrationState,
+    val registrationDetail: String,
+    val effectiveLabel: String
+)
+
+data class RoutingSnapshot(val sims: List<SimRoutingLine>, val sips: List<SipRoutingLine>) {
+    val enabledSips: List<SipRoutingLine> get() = sips.filter { it.enabled }
+    // Emergency calls retain the platform inventory's first matching SIM preference.
+    fun emergencySim(storageKey: String): SimRoutingLine? = sims.firstOrNull { it.storageKey == storageKey }
+
+    fun findSim(storageKey: String): SimRoutingLine? = sims.singleOrNull { it.storageKey == storageKey }
+    fun findSip(accountId: String): SipRoutingLine? = sips.singleOrNull { it.accountId == accountId }
+}
+
+sealed interface RoutingLineRef {
+    data class SimRef(val storageKey: String, val handleId: String) : RoutingLineRef
+    data class SipRef(val accountId: String) : RoutingLineRef
+    data object None : RoutingLineRef
+}
+
+data class RoutingPolicyInput(
+    val forceEmergencyViaSim: Boolean = true,
+    val listTapBehavior: RoutingListTapBehavior = RoutingListTapBehavior.SMART_REMEMBER
+)
