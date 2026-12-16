@@ -1,0 +1,15 @@
+// Only the unit-test invocation receives this temporary, verified repository.
+settingsEvaluated { settings ->
+    settings.dependencyResolutionManagement.repositories {
+        exclusiveContent {
+            forRepository {
+                maven { url = new File(System.getenv('RUNNER_TEMP'), 'sms-jdbc').toURI() }
+            }
+            filter {
+                includeVersion 'org.xerial', 'sqlite-jdbc', '3.46.0.0'
+                includeVersion 'org.slf4j', 'slf4j-api', '1.7.36'
+                includeVersion 'org.slf4j', 'slf4j-parent', '1.7.36'
+            }
+        }
+    }
+}

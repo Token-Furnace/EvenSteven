@@ -24,12 +24,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -51,7 +51,7 @@ jobs:
           bash scripts/lint-fdroid.sh
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: tailscale-bridge/go.mod
 
@@ -73,22 +73,29 @@ jobs:
           bash scripts/build-tailscale-bridge.sh
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.11.1'
+
+      - name: Verify SQLite JDBC test dependencies
+        run: bash .github/ci/stage-sms-jdbc.sh
 
       - name: Run unit, fuzz & localization tests
         id: unit
         run: |
           bash .github/ci/stage-json.sh
-          gradle -I .github/ci/json.init.gradle testDebugUnitTest --no-daemon --console=plain
+          gradle -I .github/ci/json.init.gradle -I .github/ci/sms-jdbc.init.gradle \
+            testDebugUnitTest :screening-core:test :sms-persistence:test \
+            :sms-provider:test :sms-inbound:test --no-daemon --console=plain
 
       - name: Upload Android unit test results
         if: always() && steps.unit.outcome != 'skipped'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: EvenSteven-unit-test-results
-          path: "**/build/test-results/testDebugUnitTest/*.xml"
+          path: |
+            **/build/test-results/testDebugUnitTest/*.xml
+            **/build/test-results/test/*.xml
           if-no-files-found: error
 
       - name: Build Debug & Release APKs
@@ -104,7 +111,7 @@ jobs:
             app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Upload Release APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: EvenSteven-release-apk
           path: app/build/outputs/apk/release/app-release-unsigned.apk
@@ -129,7 +136,7 @@ jobs:
           sha256sum -c SHA256SUMS
 
       - name: Upload unsigned distribution candidates
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: unsigned-distribution-${{ github.sha }}
           path: dist/
@@ -137,7 +144,7 @@ jobs:
 
       - name: Retain lint reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-lint
           path: "**/build/reports/lint-results-release.*"
@@ -155,12 +162,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Download release APK artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: EvenSteven-release-apk
           path: release-apk

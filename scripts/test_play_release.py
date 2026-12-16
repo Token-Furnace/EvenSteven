@@ -19,6 +19,21 @@ class Manifest(unittest.TestCase):
         self.service.set(ANDROID + "exported", "false")
         self.service.set(ANDROID + "stopWithTask", "false")
         self.service.set(ANDROID + "foregroundServiceType", "phoneCall|dataSync|camera")
+        self.dialer = ET.SubElement(app, "activity", {
+            ANDROID + "name": "org.evensteven.phone.ui.MainActivity", ANDROID + "exported": "true"})
+        for scheme in (None, "tel"):
+            intent = ET.SubElement(self.dialer, "intent-filter")
+            ET.SubElement(intent, "action").set(ANDROID + "name", "android.intent.action.DIAL")
+            ET.SubElement(intent, "category").set(ANDROID + "name", "android.intent.category.DEFAULT")
+            if scheme:
+                ET.SubElement(intent, "data").set(ANDROID + "scheme", scheme)
+        self.calls = ET.SubElement(app, "service", {
+            ANDROID + "name": "org.evensteven.phone.telecom.EvenStevenInCallService",
+            ANDROID + "exported": "true", ANDROID + "permission": "android.permission.BIND_INCALL_SERVICE"})
+        ET.SubElement(self.calls, "meta-data", {
+            ANDROID + "name": "android.telecom.IN_CALL_SERVICE_UI", ANDROID + "value": "true"})
+        binding = ET.SubElement(self.calls, "intent-filter")
+        ET.SubElement(binding, "action").set(ANDROID + "name", "android.telecom.InCallService")
         for name in PERMISSIONS:
             ET.SubElement(self.root, "uses-permission").set(ANDROID + "name", name)
 
@@ -29,6 +44,29 @@ class Manifest(unittest.TestCase):
         for types in ("0x00000045", "dataSync|camera|phoneCall"):
             self.service.set(ANDROID + "foregroundServiceType", types)
             check(self.root)
+
+    def test_phone_handler_drift_with_unchanged_permissions(self):
+        for node, attr, value in (
+            (self.root.find("application"), "enabled", "false"),
+            (self.dialer, "exported", "false"),
+            (self.dialer, "enabled", "false"),
+            (self.dialer[0].find("action"), "name", "android.intent.action.VIEW"),
+            (self.dialer[1].find("category"), "name", "android.intent.category.BROWSABLE"),
+            (self.dialer[1].find("data"), "scheme", "sip"),
+            (self.calls, "enabled", "false"),
+            (self.calls, "exported", "false"),
+            (self.calls, "permission", "android.permission.CALL_PHONE"),
+            (self.calls.find("meta-data"), "value", "false"),
+            (self.calls.find("intent-filter/action"), "name", "android.telecom.ConnectionService"),
+        ):
+            with self.subTest(node=node.tag, attr=attr, value=value):
+                saved = node.attrib.copy()
+                node.set(ANDROID + attr, value)
+                try:
+                    with self.assertRaisesRegex(ValueError, "dialer"):
+                        check(self.root)
+                finally:
+                    node.attrib = saved
 
     def test_service_drift_without_permission_changes(self):
         for attr, value in (("foregroundServiceType", "phoneCall|camera"),
