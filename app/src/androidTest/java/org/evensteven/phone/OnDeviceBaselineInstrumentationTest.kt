@@ -1,0 +1,43 @@
+package org.evensteven.phone
+
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.ui.MainActivity
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * On-device baseline regressions (silent: no calls, no audio, no role grants).
+ *
+ * 1. The dialer cold-launches to RESUMED on a real Android runtime.
+ * 2. Merely launching never claims the default-dialer role: the app must keep
+ *    asking through the visible role flow, so a clean install cannot silently
+ *    take over the phone role (matches the install-test discipline).
+ */
+@RunWith(AndroidJUnit4::class)
+class OnDeviceBaselineInstrumentationTest {
+
+    @Test
+    fun mainActivityColdLaunchesToResumed() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertTrue(activity.isResumed)
+            }
+        }
+    }
+
+    @Test
+    fun launchingNeverClaimsTheDefaultDialerRole() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertFalse(
+                    "a clean launch must not silently hold the default dialer role",
+                    DefaultDialerHelper.isDefaultDialer(activity)
+                )
+            }
+        }
+    }
+}
