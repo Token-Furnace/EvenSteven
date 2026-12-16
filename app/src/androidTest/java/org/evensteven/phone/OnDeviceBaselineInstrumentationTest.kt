@@ -31,9 +31,31 @@ class OnDeviceBaselineInstrumentationTest {
         Thread.sleep(500)
     }
 
+    /** Pre-grants the runtime permissions the cold launch asks for, so no
+     *  permission dialog can sit on top of the activity under test. */
+    private fun grantLaunchPermissions() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val target = "org.evensteven.phone"
+        val permissions = listOf(
+            "android.permission.RECORD_AUDIO",
+            "android.permission.READ_CONTACTS",
+            "android.permission.READ_PHONE_STATE",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.BLUETOOTH_SCAN",
+            "android.permission.BLUETOOTH_CONNECT",
+            "android.permission.NEARBY_WIFI_DEVICES",
+        )
+        for (permission in permissions) {
+            automation
+                .executeShellCommand("pm grant $target $permission")
+                .close()
+        }
+    }
+
     @Test
     fun mainActivityColdLaunchesToResumed() {
         wakeAndDismissKeyguard()
+        grantLaunchPermissions()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             assertTrue(
                 "activity should reach RESUMED after cold launch",
@@ -44,6 +66,8 @@ class OnDeviceBaselineInstrumentationTest {
 
     @Test
     fun launchingNeverClaimsTheDefaultDialerRole() {
+        wakeAndDismissKeyguard()
+        grantLaunchPermissions()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertFalse(
