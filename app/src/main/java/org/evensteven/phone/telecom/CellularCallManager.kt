@@ -81,7 +81,7 @@ class CellularCallManager(
     private val calls = mutableListOf<Call>()
     private val callIds = HashMap<Call, String>()
     private val callbacks = HashMap<Call, Call.Callback>()
-    private val contactCache = HashMap<String, ResolvedContact>()
+    private val contacts = CallContacts<Call, ResolvedContact>()
 
     private var currentAudioRoute: AudioRoute = AudioRoute.EARPIECE
     private var availableAudioRoutes: Set<AudioRoute> = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
@@ -139,22 +139,6 @@ class CellularCallManager(
         }
         callbacks[call] = callback
         call.registerCallback(callback)
-
-        // Resolve contact info asynchronously for caller name & photo
-        val number = extractNumber(call)
-        if (number.isNotBlank() && !contactCache.containsKey(number)) {
-            lookupScope.launch {
-                val resolved = lookupContact(number)
-                if (resolved != null) {
-                    mainHandler.post {
-                        if (!binding.owns(service) || callbacks[call] !== callback) return@post
-                        if (contactCache.size > 200) contactCache.clear()
-                        contactCache[number] = resolved
-                        refreshState()
-                    }
-                }
-            }
-        }
 
         val isIncoming = call.stateCompat() == Call.STATE_RINGING
         if (isIncoming) {
@@ -228,6 +212,7 @@ class CellularCallManager(
 
         val registered = callbacks.toMap()
         callbacks.clear()
+        contacts.clear()
         registered.forEach { (call, callback) ->
             runCatching { call.unregisterCallback(callback) }
         }
@@ -324,6 +309,7 @@ class CellularCallManager(
         // early and leak them (issue #66).
         val retired = calls.filter { it === removed || it.stateCompat() == Call.STATE_DISCONNECTED }
         for (call in retired) {
+            contacts.forget(call)
             releaseCall(call)
         }
         if (retired.isNotEmpty() && calls.isEmpty()) resetAudioState()
@@ -331,6 +317,8 @@ class CellularCallManager(
         val topLevel = topLevelCalls()
         val primary = selectPrimaryCall(topLevel)
         val secondary = topLevel.firstOrNull { it !== primary }
+        // A conference child can change identity while it has no displayed row.
+        calls.forEach { if (it !== primary && it !== secondary) contacts.forget(it) }
 
         syncRingbackAndGlyph(primary)
 
@@ -386,7 +374,7 @@ class CellularCallManager(
         val state = call.stateCompat()
         val isConf = details.hasProperty(Call.Details.PROPERTY_CONFERENCE)
         val number = extractNumber(call)
-        val cached = contactCache[number]
+        val cached = contactFor(call, number)
         val callerDisplayName = details.callerDisplayName?.trim().orEmpty()
         val resolvedName = when {
             isConf -> context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
@@ -447,7 +435,7 @@ class CellularCallManager(
     private fun buildSecondaryInfo(call: Call): SecondaryCallInfo {
         val id = callIds[call] ?: "cell_secondary"
         val number = extractNumber(call)
-        val cached = contactCache[number]
+        val cached = contactFor(call, number)
         val isConf = call.details.hasProperty(Call.Details.PROPERTY_CONFERENCE)
         val name = when {
             isConf -> context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
@@ -470,11 +458,29 @@ class CellularCallManager(
         return Uri.decode(uri.schemeSpecificPart.orEmpty())
     }
 
-    private fun lookupContact(phoneNumber: String): ResolvedContact? {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS)
-            != PackageManager.PERMISSION_GRANTED
-        ) return null
+    private fun canReadContacts() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
+            PackageManager.PERMISSION_GRANTED
 
+    private fun contactFor(call: Call, number: String): ResolvedContact? {
+        if (!canReadContacts()) {
+            contacts.clear()
+            return null
+        }
+        return contacts.resolve(call, number) { complete ->
+            lookupScope.launch {
+                val resolved = lookupContact(number) ?: return@launch
+                mainHandler.post {
+                    if (canReadContacts() && extractNumber(call) == number && complete(resolved)) {
+                        refreshState()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun lookupContact(phoneNumber: String): ResolvedContact? {
+        if (!canReadContacts()) return null
         return runCatching {
             val lookupUri = Uri.withAppendedPath(
                 ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
