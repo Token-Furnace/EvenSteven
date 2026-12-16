@@ -26,7 +26,7 @@ class CellularCallLifecycleOrderingTest {
         get() = section("fun onCallRemoved(call: Call)", "\n    @Suppress")
 
     private val refreshBody: String
-        get() = section("private fun refreshState()", "\n    private fun ")
+        get() = section("private fun refreshState(removed: Call? = null)", "\n    private fun ")
 
     @Test
     fun removalReleasesTheCallbackBeforeAnyEarlyReturn() {

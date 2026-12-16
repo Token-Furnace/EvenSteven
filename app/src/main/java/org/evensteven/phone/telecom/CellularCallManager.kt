@@ -167,8 +167,8 @@ class CellularCallManager(
     }
 
     fun onCallRemoved(service: InCallService, call: Call) {
-        if (!binding.owns(service)) return
-        onCallRemoved(call)
+        if (!binding.owns(service) || call !in calls) return
+        refreshState(removed = call)
     }
 
     /**
@@ -215,14 +215,17 @@ class CellularCallManager(
         refreshState()
     }
 
-    fun onServiceDestroyed() {
-        dtmf.finish()
+    private fun resetAudioState() {
         isMuted = false
         currentAudioRoute = AudioRoute.EARPIECE
         availableAudioRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+    }
+
+    fun onServiceDestroyed() {
+        dtmf.finish()
+        resetAudioState()
         if (callbacks.isEmpty() && calls.isEmpty()) return
 
-        // Disconnected calls may already have left the visible list.
         val registered = callbacks.toMap()
         callbacks.clear()
         registered.forEach { (call, callback) ->
@@ -315,10 +318,15 @@ class CellularCallManager(
 
     // ---------------------------------------------------------------- Internal State
 
-    private fun refreshState() {
-        // Remove dead disconnected calls cleanly: release callback and id first,
-        // or a later onCallRemoved would return early and leak them (issue #66).
-        calls.filter { it.stateCompat() == Call.STATE_DISCONNECTED }.forEach { releaseCall(it) }
+    private fun refreshState(removed: Call? = null) {
+        // Telecom may report DISCONNECTED before onCallRemoved or skip that state.
+        // Release callback and id first, or a later onCallRemoved would return
+        // early and leak them (issue #66).
+        val retired = calls.filter { it === removed || it.stateCompat() == Call.STATE_DISCONNECTED }
+        for (call in retired) {
+            releaseCall(call)
+        }
+        if (retired.isNotEmpty() && calls.isEmpty()) resetAudioState()
 
         val topLevel = topLevelCalls()
         val primary = selectPrimaryCall(topLevel)
@@ -336,6 +344,7 @@ class CellularCallManager(
         } else {
             cancelCellularNotification()
         }
+        if (retired.isNotEmpty()) onCallLogDirty()
     }
 
     private fun syncRingbackAndGlyph(primary: Call?) {
