@@ -1,5 +1,6 @@
 package org.evensteven.phone
 
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.evensteven.phone.telecom.DefaultDialerHelper
@@ -23,9 +24,10 @@ class OnDeviceBaselineInstrumentationTest {
     @Test
     fun mainActivityColdLaunchesToResumed() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                assertTrue(activity.isResumed)
-            }
+            assertTrue(
+                "activity should reach RESUMED after cold launch",
+                scenario.state.isAtLeast(Lifecycle.State.RESUMED)
+            )
         }
     }
 
