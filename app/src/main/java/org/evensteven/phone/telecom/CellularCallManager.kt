@@ -162,13 +162,23 @@ class CellularCallManager(
         launchInCallScreenIfNeeded(isIncoming)
     }
 
-    fun onCallRemoved(call: Call) {
-        // Strictly ignore removal callbacks for calls we filtered out (e.g. self-managed SIP)
-        if (!calls.contains(call)) return
+    /**
+     * Single release path for a tracked call: unregister its callback and drop
+     * its id and entry. Returns false for calls we never tracked (e.g. filtered
+     * self-managed SIP), so their removal callbacks stay ignored.
+     */
+    private fun releaseCall(call: Call): Boolean {
+        val callback = callbacks.remove(call) ?: return false
         dtmf.disconnected(call)
-        callbacks.remove(call)?.let { runCatching { call.unregisterCallback(it) } }
+        runCatching { call.unregisterCallback(callback) }
         calls.remove(call)
         callIds.remove(call)
+        return true
+    }
+
+    fun onCallRemoved(call: Call) {
+        // Strictly ignore removal callbacks for calls we filtered out (e.g. self-managed SIP)
+        if (!releaseCall(call)) return
 
         if (calls.isEmpty()) {
             inCallService = null
@@ -301,12 +311,9 @@ class CellularCallManager(
     // ---------------------------------------------------------------- Internal State
 
     private fun refreshState() {
-        // Remove dead disconnected calls cleanly
-        calls.removeAll { call ->
-            val disconnected = call.stateCompat() == Call.STATE_DISCONNECTED
-            if (disconnected) dtmf.disconnected(call)
-            disconnected
-        }
+        // Remove dead disconnected calls cleanly: release callback and id first,
+        // or a later onCallRemoved would return early and leak them (issue #66).
+        calls.filter { it.stateCompat() == Call.STATE_DISCONNECTED }.forEach { releaseCall(it) }
 
         val topLevel = topLevelCalls()
         val primary = selectPrimaryCall(topLevel)
