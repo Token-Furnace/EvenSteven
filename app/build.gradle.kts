@@ -160,7 +160,7 @@ if (enableAbiSplits) {
 
 dependencies {
     implementation(project(":feature-api"))
-<    implementation(project(":shell-ui"))
+    implementation(project(":shell-ui"))
     if (smsRoleProof) {
         add("smsRoleProofImplementation", project(":sms-inbound"))
         add("smsRoleProofImplementation", project(":sms-persistence"))
