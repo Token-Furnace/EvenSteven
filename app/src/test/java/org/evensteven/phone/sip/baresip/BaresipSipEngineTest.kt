@@ -184,6 +184,56 @@ class BaresipSipEngineTest {
         assertEquals(AudioRoute.EARPIECE, engine.currentRoute(active))
     }
 
+    private fun duringRouteLookup(callback: () -> Unit) {
+        engine = BaresipSipEngine(object : BaresipNativePort by port {
+            override fun availableRoutes(): Set<AudioRoute> {
+                callback()
+                return port.availableRoutes()
+            }
+        }, listener)
+    }
+
+    @Test
+    fun callEndingDuringLookupCannotRerouteAnotherCall() {
+        duringRouteLookup { port.emit(BaresipNativePort.Event.CallEnded("call-1", "normal")) }
+        val first = startCall()
+        port.nextCallId = "call-2"
+        val other = engine.makeCall("acc-1", "sip:carol@example.com")!!
+
+        engine.setAudioRoute(first, AudioRoute.SPEAKER)
+
+        assertFalse(engine.hasCall(first))
+        assertTrue(engine.hasCall(other))
+        assertTrue(port.routesSet.isEmpty())
+    }
+
+    @Test
+    fun endingAnotherCallDuringLookupPreservesTargetRouteChange() {
+        duringRouteLookup { port.emit(BaresipNativePort.Event.CallEnded("call-2", "normal")) }
+        val target = startCall()
+        port.nextCallId = "call-2"
+        val other = engine.makeCall("acc-1", "sip:carol@example.com")!!
+
+        engine.setAudioRoute(target, AudioRoute.SPEAKER)
+
+        assertFalse(engine.hasCall(other))
+        assertEquals(listOf(AudioRoute.SPEAKER), port.routesSet)
+    }
+
+    @Test
+    fun replacementWithSameKeyCannotInheritRouteChange() {
+        duringRouteLookup {
+            port.emit(BaresipNativePort.Event.CallEnded("call-1", "normal"))
+            port.emit(BaresipNativePort.Event.IncomingCall("call-1", "acc-1", "bob", "Bob", false))
+        }
+        val first = startCall()
+
+        engine.setAudioRoute(first, AudioRoute.SPEAKER)
+
+        assertTrue(engine.hasCall(first))
+        assertTrue(port.routesSet.isEmpty())
+    }
+
     @Test
     fun unknownCallCannotReadTheGlobalRoute() {
         startCall()
@@ -213,6 +263,24 @@ class BaresipSipEngineTest {
 
     private fun ring(id: String = "acc-1", key: String = "pending") {
         port.emit(BaresipNativePort.Event.IncomingCall(key, id, "101", "Bob"))
+    }
+
+    @Test
+    fun nativeUpdateRefusalWithdrawsPendingCallAndRejectsStaleRegistration() {
+        engine.syncAccounts(listOf(account()))
+        val previous = port.attempts.getValue("acc-1")
+        ring()
+        port.hangupReentersEnd = true
+        port.updateResult = BaresipNativePort.Result.Error(403, "private native details")
+        engine.syncAccounts(listOf(account(username = "bob")))
+        assertEquals(1, port.updated.size)
+        assertEquals(listOf("acc-1"), port.removed)
+        port.emit(BaresipNativePort.Event.Registration("acc-1", previous, RegistrationState.REGISTERED))
+        engine.answer("pending")
+        assertTrue(port.answered.isEmpty())
+        assertEquals(listOf("pending"), port.hungUp)
+        assertEquals(listOf("pending:normal"), listener.ended)
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
     }
 
     @Test
@@ -288,6 +356,52 @@ class BaresipSipEngineTest {
         port.emit(BaresipNativePort.Event.CallEnded("call-9", "normal"))
         assertFalse(engine.hasCall("call-9"))
         assertEquals(listOf("call-9:normal"), listener.ended)
+    }
+
+    @Test
+    fun failedEndRequestsKeepTheCallUntilNativeEnd() {
+        engine.syncAccounts(listOf(account()))
+        val failures = listOf(
+            BaresipNativePort.Result.Error(500, "failed"),
+            BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.CALL_STATS),
+        )
+        for ((index, failure) in failures.withIndex()) {
+            for (decline in listOf(true, false)) {
+                val key = "in-$index-$decline"
+                port.emit(BaresipNativePort.Event.IncomingCall(key, "acc-1", "+1555", "Bob"))
+                port.declineResult = failure
+                port.hangupResult = failure
+                assertFalse(if (decline) engine.decline(key) else engine.hangup(key))
+                assertTrue(engine.hasCall(key))
+                assertFalse(listener.ended.contains("$key:normal"))
+                port.emit(BaresipNativePort.Event.CallEnded(key, "normal"))
+                port.emit(BaresipNativePort.Event.CallEnded(key, "duplicate"))
+                assertFalse(engine.hasCall(key))
+                assertEquals(listOf("$key:normal"), listener.ended.filter { it.startsWith("$key:") })
+            }
+        }
+        assertEquals(2, port.declined.size)
+        assertEquals(2, port.hungUp.size)
+    }
+
+    @Test
+    fun synchronousEndBeforeAnErrorDoesNotReviveOrRepeatTheRequest() {
+        engine.syncAccounts(listOf(account()))
+        port.declineReentersEnd = true
+        port.hangupReentersEnd = true
+        port.declineResult = BaresipNativePort.Result.Error(500, "failed")
+        port.hangupResult = port.declineResult
+        for (key in listOf("decline", "hangup")) {
+            port.emit(BaresipNativePort.Event.IncomingCall(key, "acc-1", "+1555", "Bob"))
+            repeat(2) {
+                assertFalse(if (key == "decline") engine.decline(key) else engine.hangup(key))
+            }
+            assertFalse(engine.hasCall(key))
+            port.emit(BaresipNativePort.Event.CallEnded(key, "duplicate"))
+        }
+        assertEquals(listOf("decline:normal", "hangup:normal"), listener.ended)
+        assertEquals(listOf("decline" to false), port.declined)
+        assertEquals(listOf("hangup"), port.hungUp)
     }
 
     @Test
@@ -397,6 +511,40 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun onlyAsciiDtmfReachesThePort() {
+        val key = startCall()
+        "0123456789*#aBcD".forEach { engine.sendDtmf(key, it) }
+        "٣५５+!,; ".forEach { engine.sendDtmf(key, it) }
+        assertEquals("0123456789*#ABCD".map { key to it }, port.dtmf)
+    }
+
+    @Test
+    fun dtmfFailureDoesNotRetryOrExposeNativeDetails() {
+        val key = startCall()
+        port.dtmfResult = { BaresipNativePort.Result.Error(500, "secret digit 7") }
+        engine.sendDtmf(key, '7')
+        port.dtmfResult = { error("secret digit 3") }
+        engine.sendDtmf(key, '3')
+        assertEquals(listOf(key to '7', key to '3'), port.dtmf)
+        assertEquals(listOf("DTMF send failed", "DTMF send failed"), listener.logs.filter { "DTMF" in it })
+        assertFalse(listener.logs.any { "secret digit" in it })
+    }
+
+    @Test
+    fun restoredPreferencesCannotDisableMandatoryFallbackCodecs() {
+        val saved = listOf(
+            AudioCodecPreference("PCMU/8000/1", false),
+            AudioCodecPreference("OPUS/48000/2", false),
+            AudioCodecPreference("PCMA/8000/1", false),
+        )
+        engine.applyAudioCodecPreferences(saved)
+        assertEquals(
+            listOf(saved[0].copy(enabled = true), saved[1], saved[2].copy(enabled = true)),
+            port.preferences,
+        )
+    }
+
+    @Test
     fun muteHoldAndCodecsDelegate() {
         val key = startCall()
         engine.setMute(true)
@@ -424,6 +572,88 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun closeContinuesAfterNativeReleaseFailures() {
+        val native = object : BaresipNativePort by port {
+            override fun hangup(callId: String): BaresipNativePort.Result {
+                if (callId == "call-1") error("private native detail")
+                return port.hangup(callId)
+            }
+
+            override fun removeAccount(accountId: String): BaresipNativePort.Result {
+                if (accountId == "acc-1") error("private native detail")
+                return port.removeAccount(accountId)
+            }
+        }
+        engine = BaresipSipEngine(native, listener)
+        engine.syncAccounts(listOf(account(), account("acc-2", username = "bob")))
+        val first = requireNotNull(engine.makeCall("acc-1", "sip:bob@example.com"))
+        port.nextCallId = "call-2"
+        val second = requireNotNull(engine.makeCall("acc-2", "sip:alice@example.com"))
+        engine.close()
+        engine.close()
+        assertFalse(engine.hasCall(first))
+        assertFalse(engine.hasCall(second))
+        assertEquals(listOf(second), port.hungUp)
+        assertEquals(listOf("acc-2"), port.removed)
+        assertEquals(1, port.shutdownCount)
+        assertTrue(listener.logs.any { "hangup" in it })
+        assertTrue(listener.logs.any { "removeAccount" in it })
+        assertFalse(listener.logs.any { "private native detail" in it })
+    }
+
+    @Test
+    fun removeAllDeliversSynchronousCallEndExactlyOnce() {
+        val native = object : BaresipNativePort by port {
+            override fun hangup(callId: String): BaresipNativePort.Result {
+                port.emit(BaresipNativePort.Event.CallEnded(callId, "normal"))
+                return port.hangup(callId)
+            }
+        }
+        engine = BaresipSipEngine(native, listener)
+        val key = startCall()
+        engine.removeAll()
+        port.emit(BaresipNativePort.Event.CallEnded(key, "late"))
+        assertEquals(listOf("$key:normal"), listener.ended)
+        assertFalse(engine.hasCall(key))
+    }
+
+    @Test
+    fun rejectedHangupIsReportedWithoutLeakingTheNativeMessage() {
+        val native = object : BaresipNativePort by port {
+            override fun hangup(callId: String) =
+                BaresipNativePort.Result.Error(500, "private native detail")
+        }
+        engine = BaresipSipEngine(native, listener)
+        val key = startCall()
+        engine.removeAll()
+        engine.close()
+        assertFalse(engine.hasCall(key))
+        assertEquals(listOf("acc-1"), port.removed)
+        assertEquals(1, listener.logs.count { "hangup" in it })
+        assertFalse(listener.logs.any { "private native detail" in it })
+        assertEquals(1, port.shutdownCount)
+    }
+
+    @Test
+    fun failedListenerDetachStillShutsDownAndIgnoresLateEvents() {
+        val native = object : BaresipNativePort by port {
+            var attached = false
+            override fun setEventListener(listener: (BaresipNativePort.Event) -> Unit) {
+                check(!attached)
+                attached = true
+                port.setEventListener(listener)
+            }
+        }
+        engine = BaresipSipEngine(native, listener)
+        val key = startCall()
+        engine.close()
+        port.emit(BaresipNativePort.Event.IncomingCall("late", "acc-1", "+1", "Late"))
+        assertFalse(engine.hasCall("late"))
+        assertEquals(listOf(key), port.hungUp)
+        assertEquals(1, port.shutdownCount)
+    }
+
+    @Test
     fun removeAllAndCloseAreCleanTeardown() {
         val key = startCall()
         port.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
@@ -437,8 +667,118 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun registrationFromRemovedAccountCannotResurrectIt() {
+        engine.syncAccounts(listOf(account()))
+        val delayed = BaresipNativePort.Event.Registration("acc-1", port.attempts.getValue("acc-1"), RegistrationState.REGISTERED)
+        engine.syncAccounts(emptyList())
+        val before = listener.registrations.toList()
+        port.emit(delayed)
+        assertEquals(before, listener.registrations)
+    }
+
+    @Test
+    fun reusedAccountIdAcceptsOnlyCurrentRegistration() {
+        engine.syncAccounts(listOf(account()))
+        val first = port.attempts.getValue("acc-1")
+        engine.syncAccounts(emptyList())
+        engine.syncAccounts(listOf(account(), account(id = "acc-2")))
+        val second = port.attempts.getValue("acc-1")
+        val before = listener.registrations.size
+        port.emit(BaresipNativePort.Event.Registration("acc-1", first, RegistrationState.REGISTERED))
+        port.emit(BaresipNativePort.Event.Registration("acc-2", second, RegistrationState.REGISTERED))
+        assertEquals(before, listener.registrations.size)
+        port.emit(BaresipNativePort.Event.Registration("acc-1", second, RegistrationState.REGISTERED))
+        assertEquals(before + 1, listener.registrations.size)
+    }
+
+    @Test
+    fun refreshAcceptsInlineResultAndIgnoresSupersededAttempt() {
+        port.onRegister = { id, attempt ->
+            port.emit(BaresipNativePort.Event.Registration(id, attempt, RegistrationState.REGISTERED))
+        }
+        engine.syncAccounts(listOf(account()))
+        val first = port.attempts.getValue("acc-1")
+        engine.refreshRegistrations()
+        port.emit(BaresipNativePort.Event.Registration("acc-1", first, RegistrationState.ERROR))
+        assertEquals(
+            listOf(RegistrationState.REGISTERING, RegistrationState.REGISTERED, RegistrationState.REGISTERED),
+            listener.registrations.map { it.state },
+        )
+    }
+
+    @Test
+    fun failedUpdateCannotRegisterObsoleteCredentialsOnWake() {
+        engine.syncAccounts(listOf(account()))
+        port.updateResult = BaresipNativePort.Result.Error(400, "private account details")
+        engine.syncAccounts(listOf(account(username = "bob")))
+        engine.onPushWake()
+        assertEquals(1, port.registered.size)
+        assertNull(engine.makeCall("acc-1", "sip:bob@example.com"))
+        assertTrue(port.callsMade.isEmpty())
+        assertEquals(listOf("acc-1"), port.removed)
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+        assertFalse(listener.registrations.last().detail.contains("private"))
+    }
+
+    @Test
+    fun failedRegisterInvalidatesAttemptAndRedactsPortMessage() {
+        port.caps = port.caps.copy(messaging = true)
+        port.registerResult = BaresipNativePort.Result.Error(503, "private account details")
+        engine.syncAccounts(listOf(account()))
+        val failed = port.attempts.getValue("acc-1")
+        port.emit(BaresipNativePort.Event.Registration("acc-1", failed, RegistrationState.REGISTERED))
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+        assertNull(engine.sendSipMessage("acc-1", "sip:bob@example.com", "blocked"))
+        assertTrue(port.messages.isEmpty())
+        assertFalse(listener.registrations.last().detail.contains("private"))
+    }
+
+    @Test
+    fun failedAddNeverRegistersOrDials() {
+        port.addResult = BaresipNativePort.Result.Error(400, "private details")
+        engine.syncAccounts(listOf(account()))
+        assertEquals(RegistrationState.ERROR, listener.registrations.single().state)
+        assertTrue(port.registered.isEmpty())
+        assertNull(engine.makeCall("acc-1", "sip:bob@example.com"))
+    }
+
+    @Test
+    fun rejectedRefreshIgnoresOldSuccessUntilNextAttempt() {
+        port.caps = port.caps.copy(messaging = true)
+        engine.syncAccounts(listOf(account()))
+        val old = port.attempts.getValue("acc-1")
+        port.registerResult = BaresipNativePort.Result.Error(503, "unavailable")
+        engine.refreshRegistrations()
+        port.emit(BaresipNativePort.Event.Registration("acc-1", old, RegistrationState.REGISTERED))
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+        assertNull(engine.sendSipMessage("acc-1", "sip:bob@example.com", "blocked"))
+        assertTrue(port.messages.isEmpty())
+        assertNull(engine.makeCall("acc-1", "sip:bob@example.com"))
+        port.registerResult = BaresipNativePort.Result.Ok()
+        engine.onNetworkAvailable()
+        val current = port.attempts.getValue("acc-1")
+        port.emit(BaresipNativePort.Event.Registration("acc-1", current, RegistrationState.REGISTERED))
+        assertEquals(RegistrationState.REGISTERED, listener.registrations.last().state)
+        assertEquals("call-1", engine.makeCall("acc-1", "sip:bob@example.com"))
+        assertEquals("msg-1", engine.sendSipMessage("acc-1", "sip:bob@example.com", "ready"))
+        assertEquals("ready", port.messages.single().third)
+    }
+
+    @Test
+    fun portReattachedToNewEngineIgnoresOldAttempt() {
+        engine.syncAccounts(listOf(account()))
+        val old = port.attempts.getValue("acc-1")
+        engine.close()
+        engine = BaresipSipEngine(port, listener)
+        engine.syncAccounts(listOf(account()))
+        port.emit(BaresipNativePort.Event.Registration("acc-1", old, RegistrationState.REGISTERED))
+        assertEquals(RegistrationState.REGISTERING, listener.registrations.last().state)
+    }
+
+    @Test
     fun miscellaneousNativeEventsAreForwarded() {
-        port.emit(BaresipNativePort.Event.Registration("acc-1", RegistrationState.REGISTERED, "ok"))
+        engine.syncAccounts(listOf(account()))
+        port.emit(BaresipNativePort.Event.Registration("acc-1", port.attempts.getValue("acc-1"), RegistrationState.REGISTERED, "ok"))
         assertEquals(
             AccountStatus("acc-1", RegistrationState.REGISTERED, "ok"),
             listener.registrations.last(),
@@ -452,7 +792,7 @@ class BaresipSipEngineTest {
         val liveKey = engine.makeCall("acc-1", "sip:bob@example.com")!!
         port.emit(BaresipNativePort.Event.VideoState(liveKey, true, false, true, true))
         assertEquals(1, listener.audioDevices.size)
-        assertEquals(listOf("REGISTER ok"), listener.logs)
+        assertEquals(listOf("evensteven: native diagnostic suppressed"), listener.logs)
         assertEquals(listOf("acc-1:sip:bob:Bob:hello:m-2"), listener.messages)
         assertEquals(listOf("m-2:DELIVERED:"), listener.messageStates)
         assertEquals(listOf("$liveKey:true:false:true:true"), listener.videoStates)
