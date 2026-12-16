@@ -277,7 +277,7 @@ private fun EvenStevenMainScreen(
     val contactDirectoryState = remember { org.evensteven.phone.ui.contacts.ContactDirectoryState<DeviceContact>() }
     var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
 
-<    // Navigation transitions go through the pure MainNavigationState reducer; Compose vars
+    // Navigation transitions go through the pure MainNavigationState reducer; Compose vars
     // remain the storage (showDialpad/dialpadNumber stay rememberSaveable for recreation).
     fun snapshotNav(): MainNavigationState = MainNavigationState(
         tab = MainTab.fromIndex(selectedTab),
@@ -437,7 +437,7 @@ private fun EvenStevenMainScreen(
     }
 
     LaunchedEffect(hasContactsPermission, contactsRefreshTick) {
-<        if (MainPermissionDecisions.shouldLoadDeviceContacts(hasContactsPermission)) {
+        if (MainPermissionDecisions.shouldLoadDeviceContacts(hasContactsPermission)) {
             val generation = contactDirectoryState.onPermissionGranted()
             val loaded = withContext(Dispatchers.IO) { loadDeviceContacts(context) }
             refreshContactsPermission()
@@ -1065,7 +1065,7 @@ private fun EvenStevenMainScreen(
                 app.callCoordinator.placeCall(contact.number, chosenLine, contact.name)
             },
             onOpenInDialpad = {
-<                selectContact(null)
+                selectContact(null)
                 applyNav(snapshotNav().openDialpad(contact.number))
             },
             onAddToFavorites = {

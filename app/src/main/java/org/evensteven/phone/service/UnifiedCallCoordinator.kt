@@ -186,7 +186,7 @@ class UnifiedCallCoordinator(
      * Builds an immediate, synchronous snapshot of live SIMs, SIP accounts, and SIP statuses.
      * Prevents any coroutine dispatch lag from `combine(...).stateIn(...)` during strict routing.
      */
-<    fun currentLinesSnapshot(): AvailableLinesSnapshot = linesFor(simRepository.inventory.value)
+    fun currentLinesSnapshot(): AvailableLinesSnapshot = linesFor(simRepository.inventory.value)
 
     private fun linesFor(inventory: SimInventory): AvailableLinesSnapshot =
         UnifiedCallComposer.buildAvailableLines(
@@ -323,7 +323,7 @@ class UnifiedCallCoordinator(
             }
 
             is RouteDecision.PlaceSipCall -> {
-<                if (_sipActiveCall.value != null || pendingSipOutgoing.isBusy()) {
+                if (_sipActiveCall.value != null || pendingSipOutgoing.isBusy()) {
                     val msg = appContext.getString(R.string.route_err_sip_busy)
                     _lastStrictError.value = msg
                     return CallPlacementResult.Blocked(msg)
@@ -450,7 +450,7 @@ class UnifiedCallCoordinator(
         val state = callState.value
         val primary = state.primaryCall ?: return
         val secondary = state.secondaryCall ?: return
-<        when (UnifiedCallActionPlanner.planSwap(primary.transportType, secondary.transportType)) {
+        when (UnifiedCallActionPlanner.planSwap(primary.transportType, secondary.transportType)) {
             UnifiedCallActionPlanner.SwapAction.CELLULAR_SWAP -> cellularCallManager.swapCalls()
             UnifiedCallActionPlanner.SwapAction.CELLULAR_HOLD_SIP_UNHOLD -> {
                 cellularCallManager.toggleHold()
@@ -486,7 +486,7 @@ class UnifiedCallCoordinator(
         }
     }
 
-<    private fun resolveTransport(callId: String?): CallTransportType? =
+    private fun resolveTransport(callId: String?): CallTransportType? =
         UnifiedCallActionPlanner.resolveTransport(
             callId = callId,
             sipCallId = _sipActiveCall.value?.callId,
@@ -864,7 +864,7 @@ class UnifiedCallCoordinator(
         _sipActiveCall.value = updated
     }
 
-<    fun setSipHold(callId: String, hold: Boolean, source: VoipConnection? = null): Boolean {
+    fun setSipHold(callId: String, hold: Boolean, source: VoipConnection? = null): Boolean {
         val liveEngine = engine ?: return false
         val connection = sipConnections[callId]
         if (source != null && source !== connection) return false

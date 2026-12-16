@@ -116,7 +116,7 @@ fun ContactCardSheet(
         }
     }
 
-<    ModalBottomSheet(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -414,7 +414,7 @@ fun ContactCardSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(6.dp))
-<                uiState.history.forEach { entry ->
+                uiState.history.forEach { entry ->
                     val rec = entry.record
                     Row(
                         modifier = Modifier
