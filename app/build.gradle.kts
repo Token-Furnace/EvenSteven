@@ -184,6 +184,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")
     debugImplementation(libs.androidx.ui.tooling)
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }
 
 androidComponents.beforeVariants { variant ->
