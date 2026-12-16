@@ -22,7 +22,7 @@ class PushNotificationManager(
     private val sipAccountRepository: SipAccountRepository,
     private val logSink: (String) -> Unit,
     private val onEndpointChanged: () -> Unit,
-    private val onWakeSip: (source: String, detail: String) -> Unit
+    private val onWakeSip: () -> Unit
 ) {
 
     private val appContext = context.applicationContext
@@ -118,9 +118,7 @@ class PushNotificationManager(
                             )
                         }
                     },
-                    onWake = { preview ->
-                        handleIncomingPushWake("ntfy", preview)
-                    },
+                    onWake = ::handleIncomingPushWake,
                     logSink = { line ->
                         mainHandler.post { logSink(line) }
                     }
@@ -141,7 +139,7 @@ class PushNotificationManager(
         }
         val token = settingsRepository.getOrCreatePushToken()
         UnifiedPushProtocol.sendRegister(appContext, dist, token)
-        logSink("UnifiedPush: requested registration from $dist")
+        logSink("UnifiedPush: requested registration")
     }
 
     fun unregisterUnifiedPushIfNeeded(previousDistributor: String) {
@@ -182,16 +180,16 @@ class PushNotificationManager(
         }
     }
 
-    fun onUnifiedPushRegistrationFailed(token: String, reason: String) {
+    fun onUnifiedPushRegistrationFailed(token: String) {
         val expected = settingsRepository.getOrCreatePushToken()
         if (token.isNotBlank() && token != expected) return
         mainHandler.post {
             _state.value = _state.value.copy(
                 active = settingsRepository.current.pushEnabled,
                 connected = false,
-                statusDetail = reason
+                statusDetail = "Registration failed"
             )
-            logSink("UnifiedPush registration failed: $reason")
+            logSink("UnifiedPush registration failed")
         }
     }
 
@@ -217,7 +215,7 @@ class PushNotificationManager(
      */
     fun handleUnifiedPushMessage(bytes: ByteArray) {
         if (!settingsRepository.current.pushWebPushEncrypted) {
-            handleIncomingPushWake("UnifiedPush", String(bytes, Charsets.UTF_8).take(80))
+            handleIncomingPushWake()
             return
         }
         val plain = WebPushCrypto.decrypt(bytes, sipAccountRepository.getOrCreateWebPushKeys())
@@ -227,22 +225,20 @@ class PushNotificationManager(
         }
         val payload = runCatching { JSONObject(String(plain, Charsets.UTF_8)) }.getOrNull()
         if (payload?.optString("type") == "cancel") {
-            mainHandler.post { logSink("UnifiedPush: wake-up cancelled (${payload.optString("reason")})") }
+            mainHandler.post { logSink("UnifiedPush: wake-up cancelled") }
             return
         }
-        val caller = listOf(payload?.optString("callerName"), payload?.optString("callerNumber"))
-            .filterNot { it.isNullOrBlank() }.joinToString(" ")
-        handleIncomingPushWake("Web Push", caller.ifBlank { "encrypted" })
+        handleIncomingPushWake()
     }
 
-    fun handleIncomingPushWake(source: String, payloadPreview: String) {
+    fun handleIncomingPushWake() {
         acquireBriefWakeLock()
         mainHandler.post {
             val now = System.currentTimeMillis()
             _state.value = _state.value.copy(lastWakeAtMs = now)
-            logSink("Push wake received ($source${if (payloadPreview.isNotBlank()) ": $payloadPreview" else ""}) — waking SIP")
+            logSink("Push wake received — waking SIP")
             SipForegroundService.start(appContext)
-            onWakeSip(source, payloadPreview)
+            onWakeSip()
         }
     }
 

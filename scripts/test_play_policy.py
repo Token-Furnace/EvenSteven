@@ -49,5 +49,24 @@ class PlayPolicy(unittest.TestCase):
         self.assertIn("CallTransportType.SIP", invalidation)
         publish = repo.split("withContext(Dispatchers.Main.immediate)", 1)[1].split("fun addSip", 1)[0]
         self.assertLess(publish.index("gen != refreshGeneration.get()"), publish.index("_callLogs.value ="))
-        self.assertIn("_callLogs.value = if (DefaultDialerHelper.hasCallLogAccess(appContext))", publish)
-        self.assertRegex(publish, r"else\s*\{\s*sipLogs\s*\}")
+        self.assertIn("_callLogs.value = history.visible(", publish)
+        self.assertIn("callLogAccess = DefaultDialerHelper.hasCallLogAccess(appContext)", publish)
+        self.assertIn("contactsAccess = ContextCompat.checkSelfPermission(", publish)
+        self.assertIn("appContext, Manifest.permission.READ_CONTACTS", publish)
+        self.assertIn("== PackageManager.PERMISSION_GRANTED", publish)
+        selection = (SRC / "data/HistorySnapshot.kt").read_text()
+        self.assertIn("callLogAccess && contactsAccess -> namedMerged", selection)
+        self.assertIn("callLogAccess -> merged", selection)
+        self.assertIn("contactsAccess -> namedSip", selection)
+        self.assertIn("else -> sip", selection)
+
+    def test_favorite_writes_cannot_cancel_history_permission_refresh(self):
+        repo = (SRC / "data/UnifiedCallLogRepository.kt").read_text()
+        for name in ("addFavorite", "updateFavorite", "removeFavorite"):
+            body = repo.split(f"fun {name}(", 1)[1].split("\n    }", 1)[0]
+            self.assertIn("refreshFavorites()", body)
+            self.assertNotIn("refreshGeneration", body)
+        reload = repo.split("suspend fun refreshFavorites()", 1)[1].split("\n    }", 1)[0]
+        self.assertNotIn("refreshGeneration", reload)
+        self.assertLess(reload.index("favoritesGeneration.incrementAndGet()"), reload.index("readFavorites()"))
+        self.assertIn("if (generation == favoritesGeneration.get()) _favorites.value = rows", reload)

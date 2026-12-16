@@ -315,4 +315,11 @@
     <string name="call_stats_discarded">Kõrvale jäetud paketid</string>
     <string name="call_stats_jitter">Värin</string>
     <string name="call_stats_traffic">%1$s kbps • Paketid %2$s • Kadu %3$s</string>
+    <string name="history_outgoing">Väljuv kõne</string>
+    <string name="history_missed">Vastamata kõne</string>
+    <string name="history_declined">Tagasi lükatud</string>
+    <string name="history_blocked">Blokeeritud</string>
+    <string name="history_elsewhere">Vastatud mujal</string>
+    <string name="history_voicemail">Kõnepost</string>
+    <string name="history_unknown">Teadmata</string>
 </resources>
