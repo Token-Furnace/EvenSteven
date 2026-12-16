@@ -56,7 +56,6 @@
     <string name="confirm">Подтвердить</string>
 
     <!-- Набор номера и выбор линии -->
-    <string name="enter_number">Введите номер</string>
     <string name="backspace">Стереть</string>
     <string name="select_line">Выберите линию</string>
     <string name="choose_line_title">Выберите линию для вызова</string>
@@ -116,11 +115,7 @@
 
     <!-- Провайдеры -->
     <string name="provider_local_name">Локальная АТС / LAN</string>
-    <string name="provider_local_desc">Asterisk, FreePBX, 3CX или локальный SIP-сервер</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">Облачная АТС и SIP-телефония Zadarma</string>
     <string name="provider_custom_name">Другой SIP</string>
-    <string name="provider_custom_desc">Ручная настройка сервера, порта и прокси</string>
 
     <!-- Линии и настройки -->
     <string name="settings_title">Линии и настройки</string>
@@ -144,11 +139,6 @@
     <string name="tap_behavior_ask">Всегда спрашивать, с какой линии звонить</string>
 
     <string name="appearance_section_title">Внешний вид и звук</string>
-    <string name="theme_title">Тема оформления</string>
-    <string name="theme_system">Системная</string>
-    <string name="theme_light">Светлая</string>
-    <string name="theme_dark">Тёмная</string>
-    <string name="theme_oled">OLED Чёрная</string>
     <string name="dynamic_color_title">Динамические цвета Material You</string>
     <string name="dynamic_color_subtitle">Акценты из обоев системы (Android 12+)</string>
 
@@ -206,10 +196,7 @@
     <string name="contact_action_copy">Копировать</string>
     <string name="contact_number_copied">Номер скопирован</string>
     <string name="contact_call_via_section">Позвонить через линию</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">Подключено (%1$s) • Прямой SIP/RTP</string>
-    <string name="tailscale_disconnected">Отключено — откройте Tailscale для связи с АТС в Tailnet</string>
-    <string name="tailscale_not_installed">Приложение Tailscale не найдено (поддержка 100.x и .ts.net)</string>
     <string name="tailscale_open">Открыть</string>
     <string name="ts_embedded_title">Встроенный Tailscale (без VPN-слота)</string>
     <string name="ts_embedded_subtitle">Userspace-узел внутри EvenSteven — работает вместе с другим VPN</string>

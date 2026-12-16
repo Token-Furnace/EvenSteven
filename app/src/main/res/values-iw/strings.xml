@@ -51,7 +51,6 @@
     <string name="reset">אפס</string>
     <string name="confirm">אישור</string>
 
-    <string name="enter_number">הזן מספר</string>
     <string name="backspace">מחק תו</string>
     <string name="select_line">בחר קו</string>
     <string name="choose_line_title">בחר קו לשיחה</string>
@@ -106,11 +105,7 @@
     <string name="reg_error">שגיאה</string>
 
     <string name="provider_local_name">מרכזיה מקומית / LAN</string>
-    <string name="provider_local_desc">Asterisk, FreePBX, 3CX או שרת SIP מקומי</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">מרכזיית ענן ו-SIP של Zadarma</string>
     <string name="provider_custom_name">SIP מותאם אישית</string>
-    <string name="provider_custom_desc">הגדרה ידנית של שרת, פורט ופרוקסי</string>
 
     <string name="settings_title">קווים והגדרות</string>
     <string name="settings_subtitle">כרטיסי SIM, חשבונות SIP, ניתוב קפדני, עיצוב</string>
@@ -133,11 +128,6 @@
     <string name="tap_behavior_ask">שאל תמיד באיזה קו להשתמש</string>
 
     <string name="appearance_section_title">מראה ושמע</string>
-    <string name="theme_title">ערכת נושא</string>
-    <string name="theme_system">מערכת</string>
-    <string name="theme_light">בהיר</string>
-    <string name="theme_dark">כהה</string>
-    <string name="theme_oled">OLED שחור מוחלט</string>
     <string name="dynamic_color_title">צבעים דינמיים Material You</string>
     <string name="dynamic_color_subtitle">שימוש בצבעי הטפט (Android 12+)</string>
 
@@ -193,10 +183,7 @@
     <string name="contact_action_copy">העתק</string>
     <string name="contact_number_copied">המספר הועתק</string>
     <string name="contact_call_via_section">חיוג דרך קו</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">מחובר (%1$s) • SIP/RTP ישיר</string>
-    <string name="tailscale_disconnected">מנותק — פתח את Tailscale לחיבור למרכזיית Tailnet</string>
-    <string name="tailscale_not_installed">אפליקציית Tailscale לא זוהתה (תומך ב-100.x ו-.ts.net)</string>
     <string name="tailscale_open">פתח</string>
     <string name="ts_embedded_title">Tailscale מובנה (ללא תפיסת VPN)</string>
     <string name="ts_embedded_subtitle">רשת מובנית בתוך EvenSteven — תואמת לאפליקציות VPN אחרות</string>

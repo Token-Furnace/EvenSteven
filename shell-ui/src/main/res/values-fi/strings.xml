@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_empty_title">Yhtään ominaisuutta ei ole vielä asennettu</string>
+    <string name="shell_empty_message">EvenSteven on valmis. Ominaisuudet näkyvät täällä asentamisen jälkeen.</string>
+    <string name="theme_title">Teema</string>
+    <string name="theme_system">Järjestelmä</string>
+    <string name="theme_light">Vaalea</string>
+    <string name="theme_dark">Tumma</string>
+    <string name="theme_oled">OLED Sysimusta</string>
+</resources>

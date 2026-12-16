@@ -51,7 +51,6 @@
     <string name="reset">Скінуць</string>
     <string name="confirm">Пацвердзіць</string>
 
-    <string name="enter_number">Увядзіце нумар</string>
     <string name="backspace">Сцерці</string>
     <string name="select_line">Выберыце лінію</string>
     <string name="choose_line_title">Выберыце лінію для выкліку</string>
@@ -106,11 +105,7 @@
     <string name="reg_error">Памылка</string>
 
     <string name="provider_local_name">Лакальная АТС / LAN</string>
-    <string name="provider_local_desc">Asterisk, FreePBX, 3CX або лакальны SIP-сервер</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">Воблачная АТС і SIP-тэлефанія Zadarma</string>
     <string name="provider_custom_name">Іншы SIP</string>
-    <string name="provider_custom_desc">Ручная налада сервера, порта і проксі</string>
 
     <string name="settings_title">Лініі і налады</string>
     <string name="settings_subtitle">SIM-карты, SIP-акаўнты, строгая маршрутызацыя, тэма</string>
@@ -133,11 +128,6 @@
     <string name="tap_behavior_ask">Заўсёды пытаць лінію перад званком</string>
 
     <string name="appearance_section_title">Выгляд і гук</string>
-    <string name="theme_title">Тэма афармлення</string>
-    <string name="theme_system">Сістэмная</string>
-    <string name="theme_light">Светлая</string>
-    <string name="theme_dark">Цёмная</string>
-    <string name="theme_oled">OLED Чорная</string>
     <string name="dynamic_color_title">Дынамічныя колеры Material You</string>
     <string name="dynamic_color_subtitle">Акцэнты са шпалер сістэмы (Android 12+)</string>
 
@@ -193,10 +183,7 @@
     <string name="contact_action_copy">Капіяваць</string>
     <string name="contact_number_copied">Нумар скапіяваны</string>
     <string name="contact_call_via_section">Патэлефанаваць праз лінію</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">Падключана (%1$s) • Прамы SIP/RTP</string>
-    <string name="tailscale_disconnected">Адключана — адкрыйце Tailscale для АТС у Tailnet</string>
-    <string name="tailscale_not_installed">Праграма Tailscale не знойдзена (падтрымка 100.x і .ts.net)</string>
     <string name="tailscale_open">Адкрыць</string>
     <string name="ts_embedded_title">Убудаваны Tailscale (без VPN-слота)</string>
     <string name="ts_embedded_subtitle">Userspace-вузел унутры EvenSteven — працуе з іншым VPN</string>

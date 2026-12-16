@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_empty_title">Dar neįdiegta jokių funkcijų</string>
+    <string name="shell_empty_message">EvenSteven pasiruošęs. Funkcijos atsiras čia jas įdiegus.</string>
+    <string name="theme_title">Tema</string>
+    <string name="theme_system">Sistemos</string>
+    <string name="theme_light">Šviesi</string>
+    <string name="theme_dark">Tamsi</string>
+    <string name="theme_oled">OLED Juoda</string>
+</resources>

@@ -1,0 +1,453 @@
+package org.evensteven.phone.ui.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ArrowDropUp
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.evensteven.phone.R
+import org.evensteven.phone.model.AudioCodecInfo
+import org.evensteven.phone.model.ProviderPreset
+import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.SipTransport
+
+// ---------- SIP account editor ----------
+
+@Composable
+internal fun SipAccountEditorDialog(
+    existing: SipAccount?,
+    onSave: (SipAccount) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var preset by remember(existing) { mutableStateOf(existing?.preset ?: ProviderPreset.LOCAL_PBX) }
+    var displayName by remember(existing) { mutableStateOf(existing?.displayName ?: "") }
+    var username by remember(existing) { mutableStateOf(existing?.username ?: "") }
+    var password by remember(existing) { mutableStateOf(existing?.password ?: "") }
+    var domain by remember(existing) { mutableStateOf(existing?.domain ?: preset.defaultDomain) }
+    var port by remember(existing) { mutableStateOf((existing?.port ?: preset.defaultPort).toString()) }
+    val review = existing?.requiresPolicyReview == true
+    var transport by remember(existing) {
+        mutableStateOf<SipTransport?>(if (review) null else existing?.transport ?: preset.defaultTransport)
+    }
+    var authUsername by remember(existing) { mutableStateOf(existing?.authUsername ?: "") }
+    var outboundProxy by remember(existing) { mutableStateOf(existing?.outboundProxy ?: "") }
+    var useEmbeddedTailscale by remember(existing) { mutableStateOf(existing?.useEmbeddedTailscale ?: false) }
+    var mediaEncryption by remember(existing) {
+        mutableStateOf<SipMediaEncryption?>(if (review) null else existing?.mediaEncryption ?: SipMediaEncryption.NONE)
+    }
+    var mediaEncryptionMandatory by remember(existing) { mutableStateOf(existing?.mediaEncryptionMandatory ?: false) }
+    var showPassword by remember(existing) { mutableStateOf(false) }
+    var providerMenuExpanded by remember { mutableStateOf(false) }
+    var encryptionMenuExpanded by remember { mutableStateOf(false) }
+
+    val selectedProviderLabel = if (preset.nameRes != null) {
+        stringResource(preset.nameRes!!)
+    } else if (preset.regionTag.isNotEmpty()) {
+        "${preset.brandName} (${preset.regionTag})"
+    } else {
+        preset.brandName
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (existing == null) R.string.new_account_title else R.string.edit_account_title
+                )
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (existing == null) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = selectedProviderLabel,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(stringResource(R.string.provider_label)) },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = if (providerMenuExpanded) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
+                                    contentDescription = null
+                                )
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clickable { providerMenuExpanded = true }
+                        )
+                        DropdownMenu(
+                            expanded = providerMenuExpanded,
+                            onDismissRequest = { providerMenuExpanded = false }
+                        ) {
+                            ProviderPreset.entries.forEach { p ->
+                                val itemLabel = if (p.nameRes != null) {
+                                    stringResource(p.nameRes)
+                                } else if (p.regionTag.isNotEmpty()) {
+                                    "${p.brandName} (${p.regionTag})"
+                                } else {
+                                    p.brandName
+                                }
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = itemLabel,
+                                            fontWeight = if (preset == p) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (preset == p) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    onClick = {
+                                        val applied = applySipPreset(p, domain, displayName)
+                                        preset = applied.preset
+                                        domain = applied.domain
+                                        port = applied.portText
+                                        if (!review) transport = applied.transport
+                                        useEmbeddedTailscale = applied.useEmbeddedTailscale
+                                        displayName = applied.displayName
+                                        providerMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = displayName,
+                    onValueChange = { displayName = it },
+                    label = { Text(stringResource(R.string.account_name_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text(stringResource(R.string.username_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(stringResource(R.string.password_hint)) },
+                    singleLine = true,
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = null
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = domain,
+                        onValueChange = { domain = it },
+                        label = { Text(stringResource(R.string.server_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(2f)
+                    )
+                    OutlinedTextField(
+                        value = port,
+                        onValueChange = { port = filterPortInput(it) },
+                        label = { Text(stringResource(R.string.port_hint)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Text(stringResource(R.string.transport_label), style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SipTransport.entries.forEach { t ->
+                        FilterChip(
+                            selected = transport == t,
+                            onClick = {
+                                transport = t
+                                port = portTextAfterTransportSwitch(port, t)
+                            },
+                            label = { Text(t.label) }
+                        )
+                    }
+                }
+
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = mediaEncryption?.let { stringResource(it.labelRes) }.orEmpty(),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(stringResource(R.string.media_encryption_label)) },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = if (encryptionMenuExpanded) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
+                                contentDescription = null
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable { encryptionMenuExpanded = true }
+                    )
+                    DropdownMenu(
+                        expanded = encryptionMenuExpanded,
+                        onDismissRequest = { encryptionMenuExpanded = false }
+                    ) {
+                        SipMediaEncryption.entries.forEach { enc ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(enc.labelRes),
+                                        fontWeight = if (mediaEncryption == enc) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (mediaEncryption == enc) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                onClick = {
+                                    mediaEncryption = enc
+                                    mediaEncryptionMandatory = mediaEncryptionMandatoryAfterSelection(enc, mediaEncryptionMandatory)
+                                    encryptionMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                if (mediaEncryption != null && mediaEncryption != SipMediaEncryption.NONE) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.media_encryption_mandatory_title),
+                        subtitle = stringResource(R.string.media_encryption_mandatory_subtitle),
+                        checked = mediaEncryptionMandatory,
+                        onCheckedChange = { mediaEncryptionMandatory = it }
+                    )
+                }
+
+                OutlinedTextField(
+                    value = authUsername,
+                    onValueChange = { authUsername = it },
+                    label = { Text(stringResource(R.string.auth_user_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = outboundProxy,
+                    onValueChange = { outboundProxy = it },
+                    label = { Text(stringResource(R.string.outbound_proxy_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.sip_use_embedded_ts_title),
+                    subtitle = stringResource(R.string.sip_use_embedded_ts_subtitle),
+                    checked = useEmbeddedTailscale,
+                    onCheckedChange = { useEmbeddedTailscale = it }
+                )
+            }
+        },
+        confirmButton = {
+            val valid = isValidSipAccountForm(username, domain) &&
+                transport != null && mediaEncryption != null
+            Button(
+                enabled = valid,
+                onClick = {
+                    val selectedTransport = transport ?: return@Button
+                    val selectedMedia = mediaEncryption ?: return@Button
+                    val parsedPort = parsePort(port, selectedTransport)
+                    val acc = (existing ?: SipAccount(
+                        displayName = "",
+                        username = "",
+                        password = "",
+                        domain = ""
+                    )).copy(
+                        displayName = effectiveSipDisplayName(displayName, domain),
+                        username = username.trim(),
+                        authUsername = authUsername.trim(),
+                        password = password,
+                        domain = domain.trim(),
+                        port = parsedPort,
+                        outboundProxy = outboundProxy.trim(),
+                        transport = selectedTransport,
+                        preset = preset,
+                        useEmbeddedTailscale = useEmbeddedTailscale,
+                        mediaEncryption = selectedMedia,
+                        requiresPolicyReview = false,
+                        mediaEncryptionMandatory = effectiveMediaEncryptionMandatory(mediaEncryptionMandatory, selectedMedia)
+                    )
+                    onSave(acc)
+                }
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+// ---------- SIP audio codecs ----------
+
+@Composable
+internal fun AudioCodecsDialog(
+    initialCodecs: List<AudioCodecInfo>,
+    onSave: (List<AudioCodecInfo>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var codecs by remember(initialCodecs) { mutableStateOf(initialCodecs) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.audio_codecs_title)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.audio_codecs_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(4.dp))
+                if (codecs.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.audio_codecs_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    codecs.forEachIndexed { index, codec ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = codec.displayTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = codec.displaySubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { codecs = moveAudioCodecUp(codecs, index) },
+                                    enabled = index > 0,
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.ArrowUpward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { codecs = moveAudioCodecDown(codecs, index) },
+                                    enabled = index < codecs.lastIndex,
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.ArrowDownward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Switch(
+                                    checked = if (codec.isMandatoryFallback) true else codec.enabled,
+                                    enabled = !codec.isMandatoryFallback,
+                                    onCheckedChange = { checked ->
+                                        codecs = toggleAudioCodecAt(codecs, index, checked)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(codecs) },
+                enabled = codecs.isNotEmpty()
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}

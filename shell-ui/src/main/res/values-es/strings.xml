@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_empty_title">Aún no hay funciones instaladas</string>
+    <string name="shell_empty_message">EvenSteven está listo. Las funciones aparecerán aquí después de instalarse.</string>
+    <string name="theme_title">Tema</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="theme_oled">OLED Negro puro</string>
+</resources>

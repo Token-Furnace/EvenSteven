@@ -51,7 +51,6 @@
     <string name="reset">إعادة تعيين</string>
     <string name="confirm">تأكيد</string>
 
-    <string name="enter_number">أدخل الرقم</string>
     <string name="backspace">حذف</string>
     <string name="select_line">اختر الخط</string>
     <string name="choose_line_title">اختر خط الاتصال</string>
@@ -106,11 +105,7 @@
     <string name="reg_error">خطأ</string>
 
     <string name="provider_local_name">بدالة محلية / LAN</string>
-    <string name="provider_local_desc">Asterisk أو FreePBX أو 3CX أو خادم SIP محلي</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">بدالة سحابية و SIP من Zadarma</string>
     <string name="provider_custom_name">SIP مخصص</string>
-    <string name="provider_custom_desc">إعداد يدوي للخادم والمنفذ والوكيل</string>
 
     <string name="settings_title">الخطوط والإعدادات</string>
     <string name="settings_subtitle">شرائح SIM، حسابات SIP، التوجيه الصارم، المظهر</string>
@@ -133,11 +128,6 @@
     <string name="tap_behavior_ask">السؤال دائماً قبل الاتصال</string>
 
     <string name="appearance_section_title">المظهر والصوت</string>
-    <string name="theme_title">السمة</string>
-    <string name="theme_system">النظام</string>
-    <string name="theme_light">فاتح</string>
-    <string name="theme_dark">داكن</string>
-    <string name="theme_oled">أسود نقي OLED</string>
     <string name="dynamic_color_title">ألوان Material You الديناميكية</string>
     <string name="dynamic_color_subtitle">استخدام ألوان الخلفية (Android 12+)</string>
 
@@ -193,10 +183,7 @@
     <string name="contact_action_copy">نسخ</string>
     <string name="contact_number_copied">تم نسخ الرقم</string>
     <string name="contact_call_via_section">الاتصال عبر خط</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">متصل (%1$s) • SIP/RTP مباشر</string>
-    <string name="tailscale_disconnected">غير متصل — افتح Tailscale للوصول إلى بدالة Tailnet</string>
-    <string name="tailscale_not_installed">تطبيق Tailscale غير مثبت (يدعم 100.x و .ts.net)</string>
     <string name="tailscale_open">فتح</string>
     <string name="ts_embedded_title">Tailscale مدمج (بدون حجز VPN)</string>
     <string name="ts_embedded_subtitle">شبكة داخل EvenSteven — متوافقة مع تطبيقات VPN الأخرى</string>

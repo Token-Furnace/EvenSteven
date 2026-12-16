@@ -37,15 +37,12 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import org.evensteven.phone.model.AvailableLinesSnapshot
-import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RegistrationState
-import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
-import org.evensteven.phone.model.SipLineDescriptor
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
@@ -145,19 +142,7 @@ class UnifiedCallCoordinator(
         sipAccountRepository.accounts,
         _accountStatuses
     ) { inventory, sipAccounts, statuses ->
-        val sipDescriptors = sipAccounts.map { acc ->
-            val st = statuses[acc.id]
-            SipLineDescriptor(
-                accountId = acc.id,
-                displayName = acc.displayName,
-                username = acc.username,
-                domain = acc.domain,
-                enabled = acc.enabled,
-                registrationState = st?.state ?: RegistrationState.UNREGISTERED,
-                registrationDetail = st?.detail.orEmpty()
-            )
-        }
-        AvailableLinesSnapshot(sims = inventory.lines, sips = sipDescriptors)
+        UnifiedCallComposer.buildAvailableLines(inventory.lines, sipAccounts, statuses)
     }.stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
@@ -168,41 +153,7 @@ class UnifiedCallCoordinator(
         cellularCallManager.snapshot,
         _sipActiveCall
     ) { cellSnap, sipCall ->
-        val cellPrimary = cellSnap.primary
-        val cellSecondary = cellSnap.secondary
-        when {
-            cellPrimary != null && sipCall != null -> {
-                // Prioritize incoming call first, otherwise cellular primary with SIP shown as secondary
-                if (sipCall.phase == CallPhase.INCOMING && cellPrimary.phase != CallPhase.INCOMING) {
-                    UnifiedCallState(
-                        primaryCall = sipCall,
-                        secondaryCall = SecondaryCallInfo(
-                            callId = cellPrimary.callId,
-                            transportType = CallTransportType.CELLULAR,
-                            remoteName = cellPrimary.remoteName,
-                            remoteNumber = cellPrimary.remoteNumber,
-                            phase = cellPrimary.phase,
-                            lineLabel = cellPrimary.lineLabel
-                        )
-                    )
-                } else {
-                    UnifiedCallState(
-                        primaryCall = cellPrimary,
-                        secondaryCall = SecondaryCallInfo(
-                            callId = sipCall.callId,
-                            transportType = CallTransportType.SIP,
-                            remoteName = sipCall.remoteName,
-                            remoteNumber = sipCall.remoteNumber,
-                            phase = sipCall.phase,
-                            lineLabel = sipCall.lineLabel
-                        )
-                    )
-                }
-            }
-            cellPrimary != null -> UnifiedCallState(primaryCall = cellPrimary, secondaryCall = cellSecondary)
-            sipCall != null -> UnifiedCallState(primaryCall = sipCall, secondaryCall = null)
-            else -> UnifiedCallState()
-        }
+        UnifiedCallComposer.compose(cellSnap.primary, cellSnap.secondary, sipCall)
     }.stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
@@ -237,24 +188,12 @@ class UnifiedCallCoordinator(
      */
     fun currentLinesSnapshot(): AvailableLinesSnapshot = linesFor(simRepository.inventory.value)
 
-    private fun linesFor(inventory: SimInventory): AvailableLinesSnapshot {
-        val sims = inventory.lines
-        val sipAccounts = sipAccountRepository.accounts.value
-        val statuses = _accountStatuses.value
-        val sipDescriptors = sipAccounts.map { acc ->
-            val st = statuses[acc.id]
-            SipLineDescriptor(
-                accountId = acc.id,
-                displayName = acc.displayName,
-                username = acc.username,
-                domain = acc.domain,
-                enabled = acc.enabled,
-                registrationState = st?.state ?: RegistrationState.UNREGISTERED,
-                registrationDetail = st?.detail.orEmpty()
-            )
-        }
-        return AvailableLinesSnapshot(sims = sims, sips = sipDescriptors)
-    }
+    private fun linesFor(inventory: SimInventory): AvailableLinesSnapshot =
+        UnifiedCallComposer.buildAvailableLines(
+            sims = inventory.lines,
+            accounts = sipAccountRepository.accounts.value,
+            statuses = _accountStatuses.value
+        )
 
     fun resolveListTap(source: TapSource): ListTapDecision {
         simRepository.refreshSims()
@@ -280,8 +219,8 @@ class UnifiedCallCoordinator(
     ): CallPlacementResult {
         // Prevent accidental rapid double-tap duplicate calls within 800ms
         val now = System.currentTimeMillis()
-        val dedupeKey = "${rawNumber.trim()}|${requestedLine?.storageKey.orEmpty()}|$withVideo"
-        if (dedupeKey == lastPlacedKey && (now - lastPlacedAtMs) < 800L) {
+        val dedupeKey = CallPlacementGuard.dedupeKey(rawNumber, requestedLine?.storageKey, withVideo)
+        if (CallPlacementGuard.isDuplicate(dedupeKey, lastPlacedKey, lastPlacedAtMs, now)) {
             return CallPlacementResult.Placed
         }
 
@@ -511,19 +450,16 @@ class UnifiedCallCoordinator(
         val state = callState.value
         val primary = state.primaryCall ?: return
         val secondary = state.secondaryCall ?: return
-        if (primary.transportType == CallTransportType.CELLULAR &&
-            secondary.transportType == CallTransportType.CELLULAR
-        ) {
-            cellularCallManager.swapCalls()
-        } else if (primary.transportType == CallTransportType.CELLULAR &&
-            secondary.transportType == CallTransportType.SIP
-        ) {
-            cellularCallManager.toggleHold()
-            setSipHold(secondary.callId, false)
-        } else if (primary.transportType == CallTransportType.SIP &&
-            secondary.transportType == CallTransportType.CELLULAR
-        ) {
-            if (setSipHold(primary.callId, true)) cellularCallManager.toggleHold()
+        when (UnifiedCallActionPlanner.planSwap(primary.transportType, secondary.transportType)) {
+            UnifiedCallActionPlanner.SwapAction.CELLULAR_SWAP -> cellularCallManager.swapCalls()
+            UnifiedCallActionPlanner.SwapAction.CELLULAR_HOLD_SIP_UNHOLD -> {
+                cellularCallManager.toggleHold()
+                setSipHold(secondary.callId, false)
+            }
+            UnifiedCallActionPlanner.SwapAction.SIP_HOLD_CELLULAR_TOGGLE -> {
+                if (setSipHold(primary.callId, true)) cellularCallManager.toggleHold()
+            }
+            UnifiedCallActionPlanner.SwapAction.NONE -> Unit
         }
     }
 
@@ -550,16 +486,14 @@ class UnifiedCallCoordinator(
         }
     }
 
-    private fun resolveTransport(callId: String?): CallTransportType? {
-        if (callId != null) {
-            if (_sipActiveCall.value?.callId == callId) return CallTransportType.SIP
-            if (cellularCallManager.snapshot.value.primary?.callId == callId ||
-                cellularCallManager.snapshot.value.secondary?.callId == callId
-            ) return CallTransportType.CELLULAR
-            return null
-        }
-        return callState.value.primaryCall?.transportType
-    }
+    private fun resolveTransport(callId: String?): CallTransportType? =
+        UnifiedCallActionPlanner.resolveTransport(
+            callId = callId,
+            sipCallId = _sipActiveCall.value?.callId,
+            cellularPrimaryId = cellularCallManager.snapshot.value.primary?.callId,
+            cellularSecondaryId = cellularCallManager.snapshot.value.secondary?.callId,
+            primaryTransport = callState.value.primaryCall?.transportType
+        )
 
     // ---------------------------------------------------------------- SIP Engine Management
 
@@ -609,25 +543,34 @@ class UnifiedCallCoordinator(
 
         // Fail-closed: strictly validate the exact requested SIP account is enabled & REGISTERED.
         val account = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId }
-            ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.route_err_sip_missing))
-        if (!account.enabled) {
-            return VoipMessageSendResult.Failed(
-                appContext.getString(R.string.route_err_sip_disabled, account.effectiveLabel)
-            )
-        }
         val status = _accountStatuses.value[accountId]
-        if (status?.state != RegistrationState.REGISTERED) {
-            val stateLabel = appContext.getString((status?.state ?: RegistrationState.UNREGISTERED).labelRes)
-            val detailSuffix = if (!status?.detail.isNullOrBlank()) " — ${status!!.detail}" else ""
-            return VoipMessageSendResult.Failed(
-                appContext.getString(R.string.route_err_sip_offline, account.effectiveLabel, "$stateLabel$detailSuffix")
+        when (val gate = SipCallGuards.gateForMessage(
+            accountExists = account != null,
+            accountEnabled = account?.enabled ?: false,
+            status = status
+        )) {
+            SipCallGuards.MessageAccountGate.Ok -> Unit
+            SipCallGuards.MessageAccountGate.Missing -> return VoipMessageSendResult.Failed(
+                appContext.getString(R.string.route_err_sip_missing)
             )
+            SipCallGuards.MessageAccountGate.Disabled -> return VoipMessageSendResult.Failed(
+                appContext.getString(R.string.route_err_sip_disabled, account!!.effectiveLabel)
+            )
+            is SipCallGuards.MessageAccountGate.NotOnline -> {
+                val stateLabel = appContext.getString(gate.state.labelRes)
+                val detailSuffix = if (gate.detail.isNotBlank()) " — ${gate.detail}" else ""
+                return VoipMessageSendResult.Failed(
+                    appContext.getString(R.string.route_err_sip_offline, account!!.effectiveLabel, "$stateLabel$detailSuffix")
+                )
+            }
         }
+        val usableAccount = account!!
+        val registeredStatus = status!!
 
         val eng = ensureEngine()
             ?: return VoipMessageSendResult.Failed(engineInitError ?: appContext.getString(R.string.route_err_sip_engine))
-        val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(cleanTarget, account.domain)
-        val canonicalThreadKey = VoipMessageRepository.threadKeyOf(accountId, canonicalRemote, account.domain)
+        val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(cleanTarget, usableAccount.domain)
+        val canonicalThreadKey = VoipMessageRepository.threadKeyOf(accountId, canonicalRemote, usableAccount.domain)
         val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)
         val label = displayName.trim().ifBlank { canonicalRemote.substringBefore('@').ifBlank { canonicalRemote } }
         return if (msgId != null) {
@@ -642,8 +585,8 @@ class UnifiedCallCoordinator(
             )
             VoipMessageSendResult.Dispatched(msgId, canonicalThreadKey)
         } else {
-            val stateLabel = appContext.getString((status.state).labelRes)
-            val err = appContext.getString(R.string.route_err_sip_offline, account.effectiveLabel, stateLabel)
+            val stateLabel = appContext.getString((registeredStatus.state).labelRes)
+            val err = appContext.getString(R.string.route_err_sip_offline, usableAccount.effectiveLabel, stateLabel)
             voipMessageRepository?.recordOutgoing(
                 accountId = accountId,
                 remoteAddress = canonicalRemote,
@@ -747,17 +690,18 @@ class UnifiedCallCoordinator(
         displayName: String,
         withVideo: Boolean = false
     ): Boolean {
-        if (_sipActiveCall.value != null) {
+        if (SipCallGuards.isBusyForIncoming(sipActiveExists = _sipActiveCall.value != null)) {
             conn?.markDisconnected(DisconnectCause.BUSY)
             return false
         }
         // STRICT: exact accountId lookup ONLY — zero fallback to any other account
-        val account = sipAccountRepository.getAccount(accountId)?.takeIf { it.enabled }
+        val lookedUp = sipAccountRepository.getAccount(accountId)
         val eng = ensureEngine()
-        if (account == null || eng == null) {
+        if (!SipCallGuards.accountUsableForOutgoing(lookedUp?.enabled) || eng == null) {
             conn?.markDisconnected(DisconnectCause.ERROR)
             return false
         }
+        val account = lookedUp!!
         val canVideo = withVideo &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val key = eng.makeCall(account.id, number, withVideo = canVideo) { id ->
@@ -809,11 +753,10 @@ class UnifiedCallCoordinator(
         sipConnections.ownsSipConnection(_sipActiveCall.value?.callId, conn.sipCallId, conn)
 
     fun showSipIncomingCallUi(callId: String) {
-        if (callId.isBlank() || incomingSipUiShownForCallId == callId) return
-        val info = _sipActiveCall.value ?: return
-        if (info.callId != callId || info.phase != CallPhase.INCOMING) return
+        val info = _sipActiveCall.value
+        if (!SipCallTransitions.shouldShowIncomingUi(info, callId, incomingSipUiShownForCallId)) return
         incomingSipUiShownForCallId = callId
-        SipForegroundService.showIncomingCallNotification(appContext, info)
+        SipForegroundService.showIncomingCallNotification(appContext, info!!)
         launchInCallActivity()
     }
 
@@ -821,16 +764,10 @@ class UnifiedCallCoordinator(
 
     fun answerSipCall(callId: String, withVideo: Boolean = false) {
         val info = _sipActiveCall.value ?: return
-        if (info.callId != callId || info.phase != CallPhase.INCOMING) return
         val canVideo = withVideo &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
         glyphManager.stop()
-        val updated = info.copy(
-            phase = CallPhase.CONNECTING,
-            isVideoCall = canVideo,
-            localVideoEnabled = canVideo,
-            incomingVideoOffer = false
-        )
         _sipActiveCall.value = updated
         SipForegroundService.showOngoingCallNotification(appContext, updated)
         sipConnections[callId]?.setActive()
@@ -844,38 +781,28 @@ class UnifiedCallCoordinator(
 
     fun toggleSipVideo() {
         val info = _sipActiveCall.value ?: return
-        val next = !info.localVideoEnabled
-        if (next && ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            return
-        }
-        engine?.setVideoEnabled(info.callId, next)
-        val updated = info.copy(
-            localVideoEnabled = next,
-            isVideoCall = next || info.remoteVideoEnabled,
-            incomingVideoOffer = false
-        )
-        _sipActiveCall.value = updated
-        if (next && info.audioRoute == AudioRoute.EARPIECE) {
+        val hasPermission =
+            ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val result = SipCallTransitions.toggleVideo(info, hasPermission) ?: return
+        engine?.setVideoEnabled(info.callId, result.nextEnabled)
+        _sipActiveCall.value = result.info
+        if (result.shouldUpgradeToSpeaker) {
             selectSipAudioRoute(AudioRoute.SPEAKER)
         }
-        SipForegroundService.showOngoingCallNotification(appContext, updated)
+        SipForegroundService.showOngoingCallNotification(appContext, result.info)
     }
 
     fun respondToRemoteVideoUpgrade(accept: Boolean) {
         val info = _sipActiveCall.value ?: return
-        val canAccept = accept &&
+        val hasPermission =
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        engine?.respondToRemoteVideoUpgrade(info.callId, canAccept)
-        val updated = info.copy(
-            incomingVideoOffer = false,
-            localVideoEnabled = canAccept,
-            isVideoCall = canAccept
-        )
-        _sipActiveCall.value = updated
-        if (canAccept && info.audioRoute == AudioRoute.EARPIECE) {
+        val result = SipCallTransitions.respondToVideoUpgrade(info, accept, hasPermission) ?: return
+        engine?.respondToRemoteVideoUpgrade(info.callId, result.canAccept)
+        _sipActiveCall.value = result.info
+        if (result.shouldUpgradeToSpeaker) {
             selectSipAudioRoute(AudioRoute.SPEAKER)
         }
-        SipForegroundService.showOngoingCallNotification(appContext, updated)
+        SipForegroundService.showOngoingCallNotification(appContext, result.info)
     }
 
     fun switchSipCamera() {
@@ -891,7 +818,7 @@ class UnifiedCallCoordinator(
 
     private fun stopCustomRingbackIfCellularIdle() {
         val cellPhase = cellularCallManager.snapshot.value.primary?.phase
-        if (cellPhase != CallPhase.DIALING && cellPhase != CallPhase.CONNECTING) {
+        if (UnifiedCallActionPlanner.shouldStopCustomRingback(cellPhase)) {
             CustomRingbackManager.stop()
         }
     }
@@ -932,9 +859,9 @@ class UnifiedCallCoordinator(
 
     private fun toggleSipMute() {
         val info = _sipActiveCall.value ?: return
-        val next = !info.isMuted
-        engine?.setMute(next)
-        _sipActiveCall.value = info.copy(isMuted = next)
+        val updated = SipCallTransitions.toggleMute(info) ?: return
+        engine?.setMute(updated.isMuted)
+        _sipActiveCall.value = updated
     }
 
     fun setSipHold(callId: String, hold: Boolean, source: VoipConnection? = null): Boolean {
@@ -952,7 +879,7 @@ class UnifiedCallCoordinator(
 
     private fun pauseActiveSipCallIfAny() {
         val sip = _sipActiveCall.value ?: return
-        if (sip.phase == CallPhase.ACTIVE && !sip.isOnHold) {
+        if (UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(sip.phase, sip.isOnHold)) {
             setSipHold(sip.callId, true)
         }
     }
@@ -972,7 +899,9 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value ?: return
         engine?.setAudioRoute(info.callId, current)
         val engRoutes = engine?.availableRoutes().orEmpty()
-        _sipActiveCall.value = info.copy(audioRoute = current, availableRoutes = available + engRoutes)
+        SipCallTransitions.audioRouteUpdated(info, current, available + engRoutes)?.let {
+            _sipActiveCall.value = it
+        }
     }
 
     // ---------------------------------------------------------------- VoipEngineListener
@@ -989,7 +918,7 @@ class UnifiedCallCoordinator(
         name: String,
         hasVideoOffer: Boolean
     ) {
-        if (_sipActiveCall.value != null) {
+        if (SipCallGuards.isBusyForIncoming(sipActiveExists = _sipActiveCall.value != null)) {
             engine?.decline(callKey, busy = true)
             return
         }
@@ -1020,30 +949,27 @@ class UnifiedCallCoordinator(
     }
 
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
-        val info = _sipActiveCall.value ?: return
-        if (info.callId != callKey) return
-        if (earlyMedia) {
+        val result = SipCallTransitions.ringing(_sipActiveCall.value, callKey, earlyMedia)
+        if (result.stopRingback) {
             // Remote PBX is playing early media audio; stop local custom ringback to prevent clash
             CustomRingbackManager.stop()
         }
-        if (info.phase == CallPhase.DIALING) {
-            _sipActiveCall.value = info.copy(phase = CallPhase.RINGING)
-        }
+        result.info?.let { _sipActiveCall.value = it }
     }
 
     override fun onCallConnected(callKey: String, codecName: String) {
         val info = _sipActiveCall.value ?: return
-        if (info.callId != callKey) return
+        val updated = SipCallTransitions.connected(
+            current = info,
+            callKey = callKey,
+            codecName = codecName,
+            nowMs = System.currentTimeMillis(),
+            audioRoute = engine?.currentRoute(callKey) ?: info.audioRoute,
+            availableRoutes = engine?.availableRoutes() ?: info.availableRoutes
+        ) ?: return
         CustomRingbackManager.stop()
         glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
         sipConnections[callKey]?.setActive()
-        val updated = info.copy(
-            phase = CallPhase.ACTIVE,
-            connectedAtMs = System.currentTimeMillis(),
-            detailBadge = codecName,
-            audioRoute = engine?.currentRoute(callKey) ?: info.audioRoute,
-            availableRoutes = engine?.availableRoutes() ?: info.availableRoutes
-        )
         _sipActiveCall.value = updated
         SipForegroundService.showOngoingCallNotification(appContext, updated)
     }
@@ -1056,17 +982,10 @@ class UnifiedCallCoordinator(
         stopCustomRingbackIfCellularIdle()
         glyphManager.stop()
 
-        val durationSec = if (info.connectedAtMs > 0L) {
-            ((System.currentTimeMillis() - info.connectedAtMs) / 1000L).coerceAtLeast(0L)
-        } else 0L
+        val nowMs = System.currentTimeMillis()
+        val ended = SipCallTransitions.classifyEnded(info, nowMs)
 
-        val direction = when {
-            info.isIncoming && info.connectedAtMs == 0L -> CallDirection.MISSED
-            info.isIncoming -> CallDirection.INCOMING
-            else -> CallDirection.OUTGOING
-        }
-
-        if (direction == CallDirection.MISSED) {
+        if (ended.isMissed) {
             SipForegroundService.showMissedCallNotification(
                 appContext,
                 info.lineLabel,
@@ -1080,21 +999,16 @@ class UnifiedCallCoordinator(
             remoteName = info.remoteName,
             accountId = accountId,
             accountLabel = info.lineLabel,
-            direction = direction,
-            timestampMs = System.currentTimeMillis(),
-            durationSec = durationSec
+            direction = ended.direction,
+            timestampMs = nowMs,
+            durationSec = ended.durationSec
         )
         clearSipActiveCall(callKey)
     }
 
     override fun onRemoteHoldChanged(callKey: String, onHold: Boolean) {
-        val info = _sipActiveCall.value ?: return
-        if (info.callId == callKey) {
-            _sipActiveCall.value = info.copy(
-                isOnHold = onHold,
-                phase = if (onHold) CallPhase.ON_HOLD else CallPhase.ACTIVE
-            )
-        }
+        val updated = SipCallTransitions.remoteHold(_sipActiveCall.value, callKey, onHold) ?: return
+        _sipActiveCall.value = updated
     }
 
     override fun onCallEncryptionChanged(
@@ -1103,13 +1017,8 @@ class UnifiedCallCoordinator(
         verified: Boolean,
         sasToken: String
     ) {
-        val info = _sipActiveCall.value ?: return
-        if (info.callId != callKey) return
-        _sipActiveCall.value = info.copy(
-            mediaEncryption = encryption,
-            encryptionVerified = verified,
-            zrtpSasToken = sasToken
-        )
+        val updated = SipCallTransitions.encryption(_sipActiveCall.value, callKey, encryption, verified, sasToken) ?: return
+        _sipActiveCall.value = updated
     }
 
     override fun onCallVideoStateChanged(
@@ -1120,31 +1029,33 @@ class UnifiedCallCoordinator(
         canSwitchCamera: Boolean
     ) {
         val info = _sipActiveCall.value ?: return
-        if (info.callId != callKey) return
-        val wasVideo = info.isVideoCall
-        val nowVideo = localVideoEnabled || remoteVideoEnabled
-        val updated = info.copy(
-            isVideoCall = nowVideo,
-            localVideoEnabled = localVideoEnabled,
-            remoteVideoEnabled = remoteVideoEnabled,
-            incomingVideoOffer = incomingVideoOffer,
-            canSwitchCamera = canSwitchCamera
+        val result = SipCallTransitions.videoState(
+            current = info,
+            callKey = callKey,
+            local = localVideoEnabled,
+            remote = remoteVideoEnabled,
+            incomingOffer = incomingVideoOffer,
+            canSwitch = canSwitchCamera
         )
+        val updated = result.info ?: return
+        if (updated.callId != callKey) return
         _sipActiveCall.value = updated
-        if (nowVideo && !wasVideo && info.audioRoute == AudioRoute.EARPIECE) {
+        if (result.shouldUpgradeToSpeaker) {
             selectSipAudioRoute(AudioRoute.SPEAKER)
         }
-        if (nowVideo != wasVideo) {
+        if (result.shouldNotify) {
             SipForegroundService.showOngoingCallNotification(appContext, updated)
         }
     }
 
     override fun onAudioDevicesChanged() {
         val info = _sipActiveCall.value ?: return
-        _sipActiveCall.value = info.copy(
+        val updated = SipCallTransitions.audioDevicesUpdated(
+            current = info,
             audioRoute = engine?.currentRoute(info.callId) ?: info.audioRoute,
             availableRoutes = engine?.availableRoutes() ?: info.availableRoutes
-        )
+        ) ?: return
+        _sipActiveCall.value = updated
     }
 
     override fun onSipLog(line: String) {
@@ -1197,7 +1108,7 @@ class UnifiedCallCoordinator(
     }
 
     private fun clearSipActiveCall(callKey: String) {
-        if (incomingSipUiShownForCallId == callKey) {
+        if (SipCallTransitions.shouldResetIncomingUiShown(incomingSipUiShownForCallId, callKey)) {
             incomingSipUiShownForCallId = null
         }
         val info = _sipActiveCall.value

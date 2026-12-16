@@ -156,24 +156,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class IncomingIntentEvent(
-    val id: Long = System.nanoTime(),
-    val dialNumber: String = "",
-    val openLinePicker: Boolean = false,
-    val openMessageThreadKey: String = ""
-)
-
-private data class PendingLinePick(
-    val number: String,
-    val displayName: String,
-    val filterKind: LineTransportKind? = null,
-    val withVideo: Boolean = false
-)
-
-private enum class RecentsFilter {
-    ALL, SIM, SIP
-}
-
 class MainActivity : ComponentActivity() {
 
     private val intentEvents = MutableStateFlow<IncomingIntentEvent?>(null)
@@ -206,36 +188,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun parseIntent(intent: Intent?) {
-        if (intent == null) return
-        val threadKey = intent.getStringExtra(EXTRA_OPEN_MESSAGE_THREAD).orEmpty()
-        if (threadKey.isNotBlank()) {
-            intentEvents.value = IncomingIntentEvent(openMessageThreadKey = threadKey)
-            return
-        }
-        val extraNumber = intent.getStringExtra(EXTRA_INITIAL_NUMBER).orEmpty()
-        val openPicker = intent.getBooleanExtra(EXTRA_OPEN_LINE_PICKER, false)
-        if (extraNumber.isNotBlank()) {
-            intentEvents.value = IncomingIntentEvent(dialNumber = extraNumber, openLinePicker = openPicker)
-            return
-        }
-
-        val data = intent.data ?: return
-        val scheme = data.scheme?.lowercase().orEmpty()
-        if (scheme == "tel" || scheme == "sip" || scheme == "sips") {
-            val ssp = data.schemeSpecificPart.orEmpty().trim()
-            // Never Uri.decode a SIP scheme-specific part: it can turn %40 into '@' and change
-            // the parsed user/host. Keep the scheme so external sips: links are not downgraded.
-            val raw = when (scheme) {
-                "sip", "sips" ->
-                    if (ssp.startsWith("sip:", ignoreCase = true) ||
-                        ssp.startsWith("sips:", ignoreCase = true)
-                    ) ssp else "$scheme:$ssp"
-                else -> Uri.decode(ssp)
-            }
-            if (raw.isNotBlank()) {
-                intentEvents.value = IncomingIntentEvent(dialNumber = raw, openLinePicker = false)
-            }
-        }
+        // Routing precedence lives in MainIntentRouter; only tel: parts are Uri-decoded there
+        // (via decodeTel), so SIP %40 escapes can never turn into '@'.
+        val route = MainIntentRouter.routeNullable(
+            snapshot = intent?.let {
+                MainIntentSnapshot(
+                    openMessageThreadKey = it.getStringExtra(EXTRA_OPEN_MESSAGE_THREAD),
+                    initialNumber = it.getStringExtra(EXTRA_INITIAL_NUMBER),
+                    openLinePicker = it.getBooleanExtra(EXTRA_OPEN_LINE_PICKER, false),
+                    dataScheme = it.data?.scheme,
+                    dataSchemeSpecificPart = it.data?.schemeSpecificPart
+                )
+            },
+            decodeTel = { Uri.decode(it) }
+        )
+        MainIntentRouter.toEvent(route)?.let { intentEvents.value = it }
     }
 
     companion object {
@@ -271,13 +238,18 @@ private fun EvenStevenMainScreen(
     val totalUnreadMessages by app.voipMessageRepository.totalUnreadCount.collectAsState()
     val messagesVersion by app.voipMessageRepository.messagesVersion.collectAsState()
 
-    var selectedTab by remember { mutableIntStateOf(1) }
+    var selectedTab by remember { mutableIntStateOf(MainNavigationDefaults.DEFAULT_TAB.index) }
     var recentsFilter by remember { mutableStateOf(RecentsFilter.ALL) }
     var selectedRecentKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var showDialpad by rememberSaveable {
-        mutableStateOf(app.settingsRepository.current.openDialpadOnStart && incomingEvent == null)
+        mutableStateOf(
+            MainNavigationDefaults.initialShowDialpad(
+                openDialpadOnStart = app.settingsRepository.current.openDialpadOnStart,
+                hasIncomingEvent = incomingEvent != null
+            )
+        )
     }
     var dialpadNumber by rememberSaveable { mutableStateOf("") }
     var showSettingsSheet by remember { mutableStateOf(false) }
@@ -304,6 +276,28 @@ private fun EvenStevenMainScreen(
     }
     val contactDirectoryState = remember { org.evensteven.phone.ui.contacts.ContactDirectoryState<DeviceContact>() }
     var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
+
+    // Navigation transitions go through the pure MainNavigationState reducer; Compose vars
+    // remain the storage (showDialpad/dialpadNumber stay rememberSaveable for recreation).
+    fun snapshotNav(): MainNavigationState = MainNavigationState(
+        tab = MainTab.fromIndex(selectedTab),
+        showDialpad = showDialpad,
+        dialpadNumber = dialpadNumber,
+        activeMessageThreadKey = activeMessageThreadKey,
+        pendingLinePick = pendingLinePick,
+        recentsFilter = recentsFilter,
+        selectedRecentKeys = selectedRecentKeys
+    )
+
+    fun applyNav(next: MainNavigationState) {
+        selectedTab = next.tab.index
+        showDialpad = next.showDialpad
+        dialpadNumber = next.dialpadNumber
+        activeMessageThreadKey = next.activeMessageThreadKey
+        pendingLinePick = next.pendingLinePick
+        recentsFilter = next.recentsFilter
+        selectedRecentKeys = next.selectedRecentKeys
+    }
 
     fun refreshContactsPermission() {
         hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
@@ -334,8 +328,14 @@ private fun EvenStevenMainScreen(
     ) {
         isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
         if (isDefaultDialer) {
-            val missing = listOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
-                .filterNot { hasPermission(context, it) }
+            val grantedCallLog = listOf(
+                Manifest.permission.READ_CALL_LOG,
+                Manifest.permission.WRITE_CALL_LOG
+            ).filter { hasPermission(context, it) }.toSet()
+            val missing = MainPermissionDecisions.callLogPermissionsToRequestAfterDefaultDialer(
+                isDefaultDialer = isDefaultDialer,
+                granted = grantedCallLog
+            )
             if (missing.isNotEmpty() && DefaultDialerHelper.isDefaultDialer(context)) {
                 permissionsLauncher.launch(missing.toTypedArray())
             }
@@ -364,10 +364,14 @@ private fun EvenStevenMainScreen(
                     withVideo = withVideo
                 )
                 if (result is CallPlacementResult.Placed) {
-                    showDialpad = false
+                    applyNav(snapshotNav().closeDialpad())
                 }
             }
-            if (withVideo && !hasPermission(context, Manifest.permission.CAMERA)) {
+            if (MainPermissionDecisions.needsCameraPermissionForCall(
+                    withVideo = withVideo,
+                    hasCamera = hasPermission(context, Manifest.permission.CAMERA)
+                )
+            ) {
                 pendingCameraAction = place
                 cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
             } else {
@@ -377,44 +381,26 @@ private fun EvenStevenMainScreen(
 
     LaunchedEffect(incomingEvent) {
         if (incomingEvent != null) {
-            when {
-                incomingEvent.openMessageThreadKey.isNotBlank() -> {
-                    selectedTab = 3
-                    showDialpad = false
-                    activeMessageThreadKey = incomingEvent.openMessageThreadKey
-                    app.voipMessageRepository.markThreadRead(incomingEvent.openMessageThreadKey)
-                }
-                incomingEvent.openLinePicker -> {
-                    pendingLinePick = PendingLinePick(incomingEvent.dialNumber, incomingEvent.dialNumber)
-                }
-                else -> {
-                    dialpadNumber = incomingEvent.dialNumber
-                    showDialpad = true
-                }
+            applyNav(snapshotNav().applyIncomingEvent(incomingEvent))
+            if (incomingEvent.openMessageThreadKey.isNotBlank()) {
+                app.voipMessageRepository.markThreadRead(incomingEvent.openMessageThreadKey)
             }
             onConsumeIncomingEvent()
         }
     }
 
     LaunchedEffect(Unit) {
-        val perms = buildList {
-            add(Manifest.permission.RECORD_AUDIO)
-            add(Manifest.permission.READ_CONTACTS)
-            add(Manifest.permission.READ_PHONE_STATE)
-            add(Manifest.permission.CALL_PHONE)
-            add(Manifest.permission.ANSWER_PHONE_CALLS)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                add(Manifest.permission.BLUETOOTH_CONNECT)
-            }
-        }
-        val missing = perms.filter { !hasPermission(context, it) }
+        val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
+        val granted = perms.filter { hasPermission(context, it) }.toSet()
+        val missing = MainPermissionDecisions.missingPermissions(perms, granted)
         if (missing.isNotEmpty()) {
             permissionsLauncher.launch(missing.toTypedArray())
         }
-        if (sipAccounts.any { it.enabled } || settings.embeddedTailscaleEnabled) {
+        if (MainPermissionDecisions.shouldStartSipForegroundService(
+                hasEnabledSip = sipAccounts.any { it.enabled },
+                embeddedTsEnabled = settings.embeddedTailscaleEnabled
+            )
+        ) {
             SipForegroundService.start(context)
         }
     }
@@ -451,7 +437,7 @@ private fun EvenStevenMainScreen(
     }
 
     LaunchedEffect(hasContactsPermission, contactsRefreshTick) {
-        if (hasContactsPermission) {
+        if (MainPermissionDecisions.shouldLoadDeviceContacts(hasContactsPermission)) {
             val generation = contactDirectoryState.onPermissionGranted()
             val loaded = withContext(Dispatchers.IO) { loadDeviceContacts(context) }
             refreshContactsPermission()
@@ -470,9 +456,7 @@ private fun EvenStevenMainScreen(
         selectedRecentKeys = emptySet()
     }
     LaunchedEffect(selectedTab) {
-        if (selectedTab != 1 && selectedRecentKeys.isNotEmpty()) {
-            selectedRecentKeys = emptySet()
-        }
+        applyNav(snapshotNav().selectTab(MainTab.fromIndex(selectedTab)))
     }
 
     val requestDefaultDialer: () -> Unit = remember(context) {
@@ -565,6 +549,21 @@ private fun EvenStevenMainScreen(
         sims.isNotEmpty() -> "${sims.size} SIM"
         else -> stringResource(R.string.lines_badge)
     }
+
+    // Feature boundaries: only the selected tab and flagged sheets are composed below.
+    // Unselected features (settings, dialpad, message thread, editors) are never initialized.
+    val shellPlan = MainShellFeatureBoundaries.plan(
+        state = snapshotNav(),
+        showSettingsSheet = showSettingsSheet,
+        hasSelectedContact = selectedContactForCard != null,
+        hasConversationForActiveThread = conversations.any {
+            it.threadKey == activeMessageThreadKey
+        },
+        showNewMessageDialog = showNewMessageDialog,
+        showAddFavoriteDialog = showAddFavoriteDialog,
+        hasEditingFavorite = editingFavorite != null,
+        strictErrorPresent = strictError != null
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -769,7 +768,7 @@ private fun EvenStevenMainScreen(
             }
         },
         floatingActionButton = {
-            if (selectedTab == 3) {
+            if (shellPlan.fabAction == MainFabAction.COMPOSE_NEW_MESSAGE) {
                 FloatingActionButton(
                     onClick = { showNewMessageDialog = true },
                     shape = RoundedCornerShape(18.dp),
@@ -780,10 +779,7 @@ private fun EvenStevenMainScreen(
                 }
             } else {
                 FloatingActionButton(
-                    onClick = {
-                        dialpadNumber = ""
-                        showDialpad = true
-                    },
+                    onClick = { applyNav(snapshotNav().openDialpad()) },
                     shape = RoundedCornerShape(18.dp),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -836,8 +832,8 @@ private fun EvenStevenMainScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (selectedTab) {
-                0 -> FavoritesTab(
+            when (shellPlan.tab) {
+                MainTab.FAVORITES -> FavoritesTab(
                     favorites = filteredFavorites,
                     gridState = favoritesGridState,
                     availableLines = availableLines,
@@ -855,31 +851,30 @@ private fun EvenStevenMainScreen(
                     onRemove = { app.callLogRepository.removeFavorite(it) }
                 )
 
-                1 -> RecentsTab(
+                MainTab.RECENTS -> RecentsTab(
                     logs = filteredLogs,
                     hasVisibleSipLogs = hasVisibleSipLogs,
                     listState = recentsListState,
                     filter = recentsFilter,
                     selectedKeys = selectedRecentKeys,
                     onFilterChange = {
-                        recentsFilter = it
-                        selectedRecentKeys = emptySet()
+                        applyNav(snapshotNav().changeRecentsFilter(it))
                     },
                     onToggleSelect = { key ->
-                        selectedRecentKeys = if (key in selectedRecentKeys) {
-                            selectedRecentKeys - key
-                        } else {
-                            selectedRecentKeys + key
-                        }
+                        applyNav(snapshotNav().toggleRecentSelection(key))
                     },
                     onSelectAll = {
-                        selectedRecentKeys = filteredLogs.map { it.uniqueKey }.toSet()
+                        applyNav(
+                            snapshotNav().selectVisibleRecents(
+                                filteredLogs.map { it.uniqueKey }.toSet()
+                            )
+                        )
                     },
-                    onClearSelection = { selectedRecentKeys = emptySet() },
+                    onClearSelection = { applyNav(snapshotNav().clearRecentSelection()) },
                     onDeleteSelected = {
                         val toDelete = filteredLogs.filter { it.uniqueKey in selectedRecentKeys }
                         app.callLogRepository.deleteCallRecords(toDelete)
-                        selectedRecentKeys = emptySet()
+                        applyNav(snapshotNav().clearRecentSelection())
                     },
                     onCall = { rec ->
                         handleListTap(
@@ -916,17 +911,16 @@ private fun EvenStevenMainScreen(
                     onClearSip = { app.callLogRepository.clearSipCallLogs() }
                 )
 
-                2 -> ContactsTab(
+                MainTab.CONTACTS -> ContactsTab(
                     contacts = filteredContacts,
                     listState = contactsListState,
-                    hasPermission = hasContactsPermission && hasPhonePermission,
+                    hasPermission = MainPermissionDecisions.canShowContactsContent(
+                        hasContacts = hasContactsPermission,
+                        hasPhone = hasPhonePermission
+                    ),
                     onRequestPermission = {
                         permissionsLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.READ_CONTACTS,
-                                Manifest.permission.READ_PHONE_STATE,
-                                Manifest.permission.CALL_PHONE
-                            )
+                            MainPermissionDecisions.contactsTabPermissions().toTypedArray()
                         )
                     },
                     onOpenContactCard = { contact -> selectContact(contact) },
@@ -935,17 +929,17 @@ private fun EvenStevenMainScreen(
                     }
                 )
 
-                3 -> MessagesTab(
+                MainTab.MESSAGES -> MessagesTab(
                     conversations = filteredConversations,
                     listState = messagesListState,
                     sipAccounts = sipAccounts,
                     sipStatuses = sipStatuses,
                     onOpenConversation = { conv ->
-                        activeMessageThreadKey = conv.threadKey
+                        applyNav(snapshotNav().openMessageThread(conv.threadKey))
                         app.voipMessageRepository.markThreadRead(conv.threadKey)
                     },
                     onDeleteConversation = { key ->
-                        if (activeMessageThreadKey == key) activeMessageThreadKey = null
+                        applyNav(snapshotNav().onConversationDeleted(key))
                         app.voipMessageRepository.deleteThread(key)
                     },
                     onComposeNew = { showNewMessageDialog = true }
@@ -954,7 +948,7 @@ private fun EvenStevenMainScreen(
         }
     }
 
-    if (showDialpad) {
+    if (shellPlan.showDialpadSheet) {
         DialpadSheet(
             initialNumber = dialpadNumber,
             lines = availableLines,
@@ -972,11 +966,11 @@ private fun EvenStevenMainScreen(
             onAskLine = { number, displayName, filterKind, withVideo ->
                 pendingLinePick = PendingLinePick(number, displayName, filterKind, withVideo)
             },
-            onDismiss = { showDialpad = false }
+            onDismiss = { applyNav(snapshotNav().closeDialpad()) }
         )
     }
 
-    if (showSettingsSheet) {
+    if (shellPlan.showSettingsSheet) {
         LinesAndSettingsSheet(
             simInventory = simInventory,
             sipAccounts = sipAccounts,
@@ -1057,7 +1051,7 @@ private fun EvenStevenMainScreen(
     }
 
     // Contact Card Sheet (opens on contact tap instead of immediate call)
-    selectedContactForCard?.let { contact ->
+    if (shellPlan.showContactCard) selectedContactForCard?.let { contact ->
         ContactCardSheet(
             contact = contact,
             lines = availableLines,
@@ -1072,8 +1066,7 @@ private fun EvenStevenMainScreen(
             },
             onOpenInDialpad = {
                 selectContact(null)
-                dialpadNumber = contact.number
-                showDialpad = true
+                applyNav(snapshotNav().openDialpad(contact.number))
             },
             onAddToFavorites = {
                 app.callLogRepository.addFavorite(
@@ -1084,7 +1077,7 @@ private fun EvenStevenMainScreen(
         )
     }
 
-    pendingLinePick?.let { pick ->
+    if (shellPlan.showLinePicker) pendingLinePick?.let { pick ->
         LinePickerDialog(
             targetDisplay = pick.displayName.ifBlank { pick.number },
             lines = availableLines,
@@ -1104,7 +1097,7 @@ private fun EvenStevenMainScreen(
 
     activeMessageThreadKey?.let { threadKey ->
         val conv = conversations.firstOrNull { it.threadKey == threadKey }
-        if (conv != null) {
+        if (shellPlan.showMessageThread && conv != null) {
             val threadMessages = remember(threadKey, messagesVersion) {
                 app.voipMessageRepository.getMessagesForThread(threadKey)
             }
@@ -1118,34 +1111,38 @@ private fun EvenStevenMainScreen(
                     app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
                 },
                 onCallPeer = { accountId, target, displayName ->
-                    activeMessageThreadKey = null
+                    applyNav(snapshotNav().closeMessageThread())
                     app.callCoordinator.placeCall(target, CallLineId.Sip(accountId), displayName)
                 },
                 onDeleteMessage = { msgId ->
                     app.voipMessageRepository.deleteMessage(msgId)
                 },
                 onDeleteThread = {
-                    activeMessageThreadKey = null
+                    applyNav(snapshotNav().closeMessageThread())
                     app.voipMessageRepository.deleteThread(threadKey)
                 },
                 onActiveThreadChanged = { openKey ->
                     app.callCoordinator.activeMessageThreadKey = openKey
                 },
-                onDismiss = { activeMessageThreadKey = null }
+                onDismiss = { applyNav(snapshotNav().closeMessageThread()) }
             )
         }
     }
 
-    if (showNewMessageDialog) {
+    if (shellPlan.showNewMessageDialog) {
         NewSipMessageDialog(
             sipAccounts = sipAccounts,
             sipStatuses = sipStatuses,
             onSend = { accountId, target, body ->
                 val result = app.callCoordinator.sendSipMessage(accountId, target, body)
                 if (result is VoipMessageSendResult.Dispatched) {
-                    activeMessageThreadKey = result.threadKey.ifBlank {
-                        VoipMessageRepository.threadKeyOf(accountId, target)
-                    }
+                    applyNav(
+                        snapshotNav().openMessageThread(
+                            result.threadKey.ifBlank {
+                                VoipMessageRepository.threadKeyOf(accountId, target)
+                            }
+                        )
+                    )
                 }
                 result
             },
@@ -1153,7 +1150,7 @@ private fun EvenStevenMainScreen(
         )
     }
 
-    if (showAddFavoriteDialog || editingFavorite != null) {
+    if (shellPlan.showFavoriteEditor) {
         val currentFav = editingFavorite
         FavoriteEditorDialog(
             existing = currentFav,
@@ -1186,7 +1183,7 @@ private fun EvenStevenMainScreen(
         )
     }
 
-    strictError?.let { errorMsg ->
+    if (shellPlan.showStrictError) strictError?.let { errorMsg ->
         StrictRouteErrorDialog(
             message = errorMsg,
             onDismiss = { app.callCoordinator.consumeStrictError() }

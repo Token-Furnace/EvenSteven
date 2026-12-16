@@ -51,7 +51,6 @@
     <string name="reset">リセット</string>
     <string name="confirm">確認</string>
 
-    <string name="enter_number">番号を入力</string>
     <string name="backspace">1文字削除</string>
     <string name="select_line">回線を選択</string>
     <string name="choose_line_title">発信する回線を選択</string>
@@ -106,11 +105,7 @@
     <string name="reg_error">エラー</string>
 
     <string name="provider_local_name">ローカルPBX / LAN</string>
-    <string name="provider_local_desc">Asterisk、FreePBX、3CX、ローカルSIPサーバー</string>
-    <string name="provider_zadarma_name">Zadarma</string>
-    <string name="provider_zadarma_desc">Zadarma クラウドPBX &amp; SIP</string>
     <string name="provider_custom_name">カスタムSIP</string>
-    <string name="provider_custom_desc">サーバー・ポート・プロキシを手動設定</string>
 
     <string name="settings_title">回線と設定</string>
     <string name="settings_subtitle">SIMカード、SIPアカウント、厳格ルーティング、外観</string>
@@ -133,11 +128,6 @@
     <string name="tap_behavior_ask">発信前に毎回確認する</string>
 
     <string name="appearance_section_title">外観とサウンド</string>
-    <string name="theme_title">テーマ</string>
-    <string name="theme_system">システム</string>
-    <string name="theme_light">ライト</string>
-    <string name="theme_dark">ダーク</string>
-    <string name="theme_oled">OLED 完全ブラック</string>
     <string name="dynamic_color_title">Material You ダイナミックカラー</string>
     <string name="dynamic_color_subtitle">壁紙のアクセントカラーを使用（Android 12+）</string>
 
@@ -193,10 +183,7 @@
     <string name="contact_action_copy">コピー</string>
     <string name="contact_number_copied">番号をコピーしました</string>
     <string name="contact_call_via_section">回線を選んで発信</string>
-    <string name="tailscale_title">Tailscale VPN</string>
     <string name="tailscale_connected">接続済み（%1$s）• 直接SIP/RTP</string>
-    <string name="tailscale_disconnected">未接続 — Tailnet PBXへ接続するにはTailscaleを開いてください</string>
-    <string name="tailscale_not_installed">Tailscaleアプリ未検出（100.x / .ts.net対応）</string>
     <string name="tailscale_open">開く</string>
     <string name="ts_embedded_title">内蔵 Tailscale (VPN枠を使用しない)</string>
     <string name="ts_embedded_subtitle">EvenSteven 内のユーザー空間ノード — 他の VPN アプリと併用可能</string>

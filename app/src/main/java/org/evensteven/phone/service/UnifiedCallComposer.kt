@@ -1,0 +1,73 @@
+package org.evensteven.phone.service
+
+import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SecondaryCallInfo
+import org.evensteven.phone.model.SimLineDescriptor
+import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.SipLineDescriptor
+import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.UnifiedCallState
+
+/** Pure composition of cellular + SIP calls into a unified call state. */
+object UnifiedCallComposer {
+
+    /** An incoming SIP call outranks a non-incoming cellular primary; otherwise cellular wins. */
+    fun compose(
+        cellPrimary: UnifiedCallInfo?,
+        cellSecondary: SecondaryCallInfo?,
+        sipCall: UnifiedCallInfo?
+    ): UnifiedCallState = when {
+        cellPrimary != null && sipCall != null -> {
+            if (sipCall.phase == CallPhase.INCOMING && cellPrimary.phase != CallPhase.INCOMING) {
+                UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
+            } else {
+                UnifiedCallState(primaryCall = cellPrimary, secondaryCall = sipAsSecondary(sipCall))
+            }
+        }
+        cellPrimary != null -> UnifiedCallState(primaryCall = cellPrimary, secondaryCall = cellSecondary)
+        sipCall != null -> UnifiedCallState(primaryCall = sipCall, secondaryCall = null)
+        else -> UnifiedCallState()
+    }
+
+    fun sipAsSecondary(sip: UnifiedCallInfo): SecondaryCallInfo = SecondaryCallInfo(
+        callId = sip.callId,
+        transportType = CallTransportType.SIP,
+        remoteName = sip.remoteName,
+        remoteNumber = sip.remoteNumber,
+        phase = sip.phase,
+        lineLabel = sip.lineLabel
+    )
+
+    fun cellularAsSecondary(cell: UnifiedCallInfo): SecondaryCallInfo = SecondaryCallInfo(
+        callId = cell.callId,
+        transportType = CallTransportType.CELLULAR,
+        remoteName = cell.remoteName,
+        remoteNumber = cell.remoteNumber,
+        phase = cell.phase,
+        lineLabel = cell.lineLabel
+    )
+
+    fun buildAvailableLines(
+        sims: List<SimLineDescriptor>,
+        accounts: List<SipAccount>,
+        statuses: Map<String, AccountStatus>
+    ): AvailableLinesSnapshot = AvailableLinesSnapshot(
+        sims = sims,
+        sips = accounts.map { account ->
+            val st = statuses[account.id]
+            SipLineDescriptor(
+                accountId = account.id,
+                displayName = account.displayName,
+                username = account.username,
+                domain = account.domain,
+                enabled = account.enabled,
+                registrationState = st?.state ?: RegistrationState.UNREGISTERED,
+                registrationDetail = st?.detail.orEmpty()
+            )
+        }
+    )
+}

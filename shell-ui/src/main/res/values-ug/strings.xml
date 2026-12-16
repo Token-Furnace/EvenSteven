@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_empty_title">ھېچقانداق ئىقتىدار ئورناتىلىپ بولمىدى</string>
+    <string name="shell_empty_message">EvenSteven تەيار. ئىقتىدارلار ئورناتىلغاندىن كېيىن بۇ يەردە كۆرۈنىدۇ.</string>
+    <string name="theme_title">ئۇسلۇب</string>
+    <string name="theme_system">سىستېما</string>
+    <string name="theme_light">يورۇق</string>
+    <string name="theme_dark">قاراڭغۇ</string>
+    <string name="theme_oled">OLED ساپ قارا</string>
+</resources>
