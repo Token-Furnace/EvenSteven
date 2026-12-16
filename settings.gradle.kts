@@ -29,3 +29,7 @@ dependencyResolutionManagement {
 rootProject.name = "EvenSteven"
 include(":app")
 include(":feature-api")
+include(":screening-core")
+include(":sms-persistence")
+include(":sms-provider")
+include(":sms-inbound")

@@ -116,7 +116,9 @@
     <string name="settings_subtitle">SIM كارتىلار، SIP ھېساباتلىرى، قاتتىق يۆنىلىش، كۆرۈنۈش</string>
     <string name="sim_rename_title">SIM كارتا نامىنى ئۆزگەرتىش</string>
     <string name="sim_rename_hint">خاس نام (مەسىلەن: شەخسىي / خىزمەت)</string>
-    <string name="sim_none_detected">ئاكتىپ SIM كارتا تېپىلمىدى (تېلېفون ئىجازىتى بېرىڭ)</string>
+    <string name="sim_none_detected">ئاكتىپ SIM لىنىيە يوق</string>
+    <string name="sim_permission_required">SIM لىنىيەلەرنى تېپىش ئۈچۈن تېلېفون زىيارىتىگە رۇخسەت قىلىڭ</string>
+    <string name="sim_discovery_unavailable">SIM لىنىيەلەر ۋاقىتلىق ئىشلەتكىلى بولمايدۇ</string>
     <string name="rename">نام ئۆزگەرتىش</string>
 
     <string name="routing_section_title">قاتتىق تېلېفون يۆنىلىشى</string>
@@ -313,4 +315,11 @@
     <string name="call_stats_discarded">تاشلىۋېتىلگەن بوغچىلار</string>
     <string name="call_stats_jitter">كېچىكىش تەۋرىنىشى</string>
     <string name="call_stats_traffic">%1$s kbps • سانلىق مەلۇمات بوغچىسى %2$s • يوقىلىش نىسبىتى %3$s</string>
+    <string name="history_outgoing">چىققان تېلېفون</string>
+    <string name="history_missed">جاۋابسىز تېلېفون</string>
+    <string name="history_declined">رەت قىلىندى</string>
+    <string name="history_blocked">توسۇلدى</string>
+    <string name="history_elsewhere">باشقا ئۈسكۈنىدە جاۋاب بېرىلدى</string>
+    <string name="history_voicemail">ئاۋازلىق خەت</string>
+    <string name="history_unknown">نامەلۇم</string>
 </resources>
