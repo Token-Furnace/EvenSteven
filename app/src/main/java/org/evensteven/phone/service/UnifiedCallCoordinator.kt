@@ -398,7 +398,7 @@ class UnifiedCallCoordinator(
         transportHint: CallTransportType? = null,
         withVideo: Boolean = false
     ) {
-        val targetTransport = transportHint ?: resolveTransport(callId) ?: return
+        val targetTransport = resolveTransport(callId, transportHint) ?: return
         when (targetTransport) {
             CallTransportType.CELLULAR -> cellularCallManager.answer(callId)
             CallTransportType.SIP -> {
@@ -409,7 +409,7 @@ class UnifiedCallCoordinator(
     }
 
     fun declineCurrentOrById(callId: String? = null, transportHint: CallTransportType? = null) {
-        val targetTransport = transportHint ?: resolveTransport(callId) ?: return
+        val targetTransport = resolveTransport(callId, transportHint) ?: return
         when (targetTransport) {
             CallTransportType.CELLULAR -> cellularCallManager.decline(callId)
             CallTransportType.SIP -> {
@@ -420,7 +420,7 @@ class UnifiedCallCoordinator(
     }
 
     fun hangupCurrentOrById(callId: String? = null, transportHint: CallTransportType? = null) {
-        val targetTransport = transportHint ?: resolveTransport(callId) ?: return
+        val targetTransport = resolveTransport(callId, transportHint) ?: return
         when (targetTransport) {
             CallTransportType.CELLULAR -> cellularCallManager.hangup(callId)
             CallTransportType.SIP -> {
@@ -486,14 +486,17 @@ class UnifiedCallCoordinator(
         }
     }
 
-    private fun resolveTransport(callId: String?): CallTransportType? =
-        UnifiedCallActionPlanner.resolveTransport(
+    private fun resolveTransport(callId: String?, hint: CallTransportType?): CallTransportType? {
+        val cellular = cellularCallManager.snapshot.value
+        return UnifiedCallActionPlanner.resolveTransport(
             callId = callId,
             sipCallId = _sipActiveCall.value?.callId,
-            cellularPrimaryId = cellularCallManager.snapshot.value.primary?.callId,
-            cellularSecondaryId = cellularCallManager.snapshot.value.secondary?.callId,
-            primaryTransport = callState.value.primaryCall?.transportType
+            cellularPrimaryId = cellular.primary?.callId,
+            cellularSecondaryId = cellular.secondary?.callId,
+            primaryTransport = callState.value.primaryCall?.transportType,
+            transportHint = hint,
         )
+    }
 
     // ---------------------------------------------------------------- SIP Engine Management
 

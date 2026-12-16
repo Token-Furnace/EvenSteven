@@ -14,25 +14,33 @@ object UnifiedCallActionPlanner {
     }
 
     /**
-     * A non-null [callId] matching SIP/cellular wins. An unknown non-null id
-     * fails closed (null) so an action is never applied to the wrong call
-     * (main #43f0f8c); a null [callId] falls through to [primaryTransport].
+     * Only an untargeted action may use the primary transport. An explicit
+     * call ID must still belong to one of the current calls: a non-null
+     * [callId] matching SIP/cellular wins, an unknown non-null id fails
+     * closed (null) so an action is never applied to the wrong call
+     * (main #43f0f8c), and a null [callId] falls through to
+     * [primaryTransport] (or the transport hint).
      */
     fun resolveTransport(
         callId: String?,
         sipCallId: String?,
         cellularPrimaryId: String?,
         cellularSecondaryId: String?,
-        primaryTransport: CallTransportType?
+        primaryTransport: CallTransportType?,
+        transportHint: CallTransportType? = null
     ): CallTransportType? {
-        if (callId != null) {
-            if (callId == sipCallId) return CallTransportType.SIP
-            if (callId == cellularPrimaryId || callId == cellularSecondaryId) {
-                return CallTransportType.CELLULAR
-            }
-            return null
+        if (callId == null) return transportHint ?: primaryTransport
+        if (callId.isBlank()) return null
+        // A transport hint narrows the eligible calls. It cannot establish identity.
+        if (transportHint != CallTransportType.CELLULAR && callId == sipCallId) {
+            return CallTransportType.SIP
         }
-        return primaryTransport
+        if (transportHint != CallTransportType.SIP &&
+            (callId == cellularPrimaryId || callId == cellularSecondaryId)
+        ) {
+            return CallTransportType.CELLULAR
+        }
+        return null
     }
 
     fun planSwap(

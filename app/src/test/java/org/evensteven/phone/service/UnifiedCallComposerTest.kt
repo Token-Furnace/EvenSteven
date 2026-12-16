@@ -451,6 +451,23 @@ class UnifiedCallComposerTest {
     // =========================================================================
 
     @Test
+    fun resolveTransport_blankTargetCannotMatchEmptySlots() {
+        for (id in listOf("", " ")) {
+            assertNull(UnifiedCallActionPlanner.resolveTransport(id, id, id, id, CallTransportType.SIP))
+        }
+    }
+
+    @Test
+    fun resolveTransport_hintCannotAuthorizeStaleOrMismatchedTarget() {
+        for (hint in CallTransportType.entries) {
+            assertNull(UnifiedCallActionPlanner.resolveTransport("gone", "sip", "cell", null, hint, hint))
+        }
+        val cell = CallTransportType.CELLULAR
+        assertNull(UnifiedCallActionPlanner.resolveTransport("sip", "sip", "cell", null, cell, cell))
+        assertEquals(cell, UnifiedCallActionPlanner.resolveTransport("second", "sip", "cell", "second", null, cell))
+    }
+
+    @Test
     fun resolveTransport_sipMatch_returnsSip() {
         assertEquals(
             CallTransportType.SIP,
@@ -487,12 +504,16 @@ class UnifiedCallComposerTest {
     // Main-side fail-closed change (43f0f8c): an unknown non-null id must not
     // fall back to the primary call's transport; only a null id does that.
     @Test
-    fun resolveTransport_unknownId_failsClosedToNull() {
+    fun resolveTransport_unknownId_doesNotUsePrimaryCellularTransport() {
         assertNull(
             UnifiedCallActionPlanner.resolveTransport(
                 "no-such-call", "sip-1", "cell-1", null, CallTransportType.CELLULAR
             )
         )
+    }
+
+    @Test
+    fun resolveTransport_unknownId_doesNotUsePrimarySipTransport() {
         assertNull(
             UnifiedCallActionPlanner.resolveTransport(
                 "no-such-call", null, null, null, CallTransportType.SIP
