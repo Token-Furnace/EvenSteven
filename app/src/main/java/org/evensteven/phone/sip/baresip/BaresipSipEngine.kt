@@ -451,10 +451,14 @@ class BaresipSipEngine(
         if (port.setMute(muted) is BaresipNativePort.Result.Ok) this.muted = muted
     }
 
-    override fun setHold(key: String, hold: Boolean) {
-        if (!knownCall(key)) return
-        if (port.hold(key, hold) is BaresipNativePort.Result.Ok) {
-            calls[key]?.held = hold
+    override fun setHold(key: String, hold: Boolean): Boolean {
+        if (!knownCall(key)) return false
+        val entry = calls[key] ?: return false
+        return if (port.hold(key, hold) is BaresipNativePort.Result.Ok && calls[key] === entry) {
+            entry.held = hold
+            true
+        } else {
+            false
         }
     }
 

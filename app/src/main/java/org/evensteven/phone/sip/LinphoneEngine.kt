@@ -1008,9 +1008,10 @@ class LinphoneEngine(
         core.setMicEnabled(!muted)
     }
 
-    override fun setHold(key: String, hold: Boolean) {
-        val call = calls[key] ?: return
-        runCatching { if (hold) call.pause() else call.resume() }
+    override fun setHold(key: String, hold: Boolean): Boolean {
+        val call = calls[key] ?: return false
+        return runCatching { if (hold) call.pause() == 0 else call.resume() == 0 }
+            .getOrDefault(false) && calls[key] === call
     }
 
     override fun sendDtmf(key: String, digit: Char) {
