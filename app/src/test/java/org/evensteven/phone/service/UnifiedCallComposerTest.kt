@@ -501,6 +501,8 @@ class UnifiedCallComposerTest {
         )
     }
 
+    // Main-side fail-closed change (43f0f8c): an unknown non-null id must not
+    // fall back to the primary call's transport; only a null id does that.
     @Test
     fun resolveTransport_unknownId_doesNotUsePrimaryCellularTransport() {
         assertNull(

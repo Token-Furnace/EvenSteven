@@ -29,9 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.CallMade
-import androidx.compose.material.icons.automirrored.rounded.CallMissed
-import androidx.compose.material.icons.automirrored.rounded.CallReceived
 import androidx.compose.material.icons.automirrored.rounded.Message
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Call
@@ -74,7 +71,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
-import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.ui.CallHistoryIndicator
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.RegistrationState
@@ -419,23 +416,13 @@ fun ContactCardSheet(
                 Spacer(Modifier.height(6.dp))
                 uiState.history.forEach { entry ->
                     val rec = entry.record
-                    val dirIcon = when (rec.direction) {
-                        CallDirection.OUTGOING -> Icons.AutoMirrored.Rounded.CallMade
-                        CallDirection.INCOMING -> Icons.AutoMirrored.Rounded.CallReceived
-                        CallDirection.MISSED -> Icons.AutoMirrored.Rounded.CallMissed
-                    }
-                    val dirColor = when (rec.direction) {
-                        CallDirection.MISSED -> MaterialTheme.colorScheme.error
-                        CallDirection.INCOMING -> MaterialTheme.colorScheme.primary
-                        CallDirection.OUTGOING -> Color(0xFF34A853)
-                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(dirIcon, contentDescription = null, tint = dirColor, modifier = Modifier.size(16.dp))
+                        CallHistoryIndicator(rec.direction, Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = "${rec.lineLabel} • ${dateFormat.format(Date(rec.timestampMs))}",

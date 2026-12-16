@@ -11,14 +11,21 @@ import org.evensteven.phone.EvenStevenApp
  */
 class EvenStevenInCallService : InCallService() {
 
+    private val manager get() = EvenStevenApp.instance.cellularCallManager
+
+    override fun onCreate() {
+        super.onCreate()
+        manager.binding.attach(this)
+    }
+
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
-        EvenStevenApp.instance.cellularCallManager.onCallAdded(this, call)
+        manager.onCallAdded(this, call)
     }
 
     override fun onCallRemoved(call: Call) {
         super.onCallRemoved(call)
-        EvenStevenApp.instance.cellularCallManager.onCallRemoved(call)
+        manager.onCallRemoved(this, call)
     }
 
     @Deprecated("Deprecated in Java")
@@ -26,12 +33,12 @@ class EvenStevenInCallService : InCallService() {
     override fun onCallAudioStateChanged(audioState: CallAudioState?) {
         super.onCallAudioStateChanged(audioState)
         if (audioState != null) {
-            EvenStevenApp.instance.cellularCallManager.onAudioStateChanged(audioState)
+            manager.onAudioStateChanged(this, audioState)
         }
     }
 
     override fun onDestroy() {
-        EvenStevenApp.instance.cellularCallManager.onServiceDestroyed()
+        manager.binding.detach(this)
         super.onDestroy()
     }
 }

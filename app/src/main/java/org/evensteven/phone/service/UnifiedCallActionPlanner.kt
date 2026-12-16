@@ -15,7 +15,11 @@ object UnifiedCallActionPlanner {
 
     /**
      * Only an untargeted action may use the primary transport. An explicit
-     * call ID must still belong to one of the current calls.
+     * call ID must still belong to one of the current calls: a non-null
+     * [callId] matching SIP/cellular wins, an unknown non-null id fails
+     * closed (null) so an action is never applied to the wrong call
+     * (main #43f0f8c), and a null [callId] falls through to
+     * [primaryTransport] (or the transport hint).
      */
     fun resolveTransport(
         callId: String?,

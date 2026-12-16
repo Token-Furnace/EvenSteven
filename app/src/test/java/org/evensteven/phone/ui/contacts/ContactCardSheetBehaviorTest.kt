@@ -246,9 +246,11 @@ class ContactCardSheetBehaviorTest {
             listOf(staleMatch),
             ContactHistoryLookup.historyFor(contact.digitsOnly, listOf(realNumberMatch, staleMatch))
         )
-        // Presentation must look history up by the as-given digitsOnly, not recompute it.
+        // The direct legacy lookup above still uses as-given digits. The card
+        // presentation itself follows main #113 and matches by contact.number
+        // via CallIdentityMatcher, so it finds the real-number record instead.
         val state = presentation(contact, recentHistory = listOf(realNumberMatch, staleMatch))
-        assertEquals(listOf(staleMatch), state.history.map { it.record })
+        assertEquals(listOf(realNumberMatch), state.history.map { it.record })
     }
 
     @Test

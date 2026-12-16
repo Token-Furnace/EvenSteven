@@ -302,4 +302,11 @@
     <string name="call_stats_discarded">Verworfene Pakete</string>
     <string name="call_stats_jitter">Jitter</string>
     <string name="call_stats_traffic">%1$s kbps • Pakete %2$s • Verlust %3$s</string>
+    <string name="history_outgoing">Ausgehender Anruf</string>
+    <string name="history_missed">Verpasster Anruf</string>
+    <string name="history_declined">Abgelehnt</string>
+    <string name="history_blocked">Blockiert</string>
+    <string name="history_elsewhere">Andernorts angenommen</string>
+    <string name="history_voicemail">Mailbox</string>
+    <string name="history_unknown">Unbekannt</string>
 </resources>

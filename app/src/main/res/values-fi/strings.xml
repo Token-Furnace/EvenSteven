@@ -302,4 +302,11 @@
     <string name="call_stats_discarded">Hylätyt paketit</string>
     <string name="call_stats_jitter">Viivevaihtelu</string>
     <string name="call_stats_traffic">%1$s kbps • Paketit %2$s • Hävikki %3$s</string>
+    <string name="history_outgoing">Lähtevä puhelu</string>
+    <string name="history_missed">Vastaamaton puhelu</string>
+    <string name="history_declined">Hylätty</string>
+    <string name="history_blocked">Estetty</string>
+    <string name="history_elsewhere">Vastattu muualla</string>
+    <string name="history_voicemail">Vastaaja</string>
+    <string name="history_unknown">Tuntematon</string>
 </resources>

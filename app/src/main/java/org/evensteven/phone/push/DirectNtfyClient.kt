@@ -17,7 +17,7 @@ class DirectNtfyClient(
     private val sseUrl: String,
     private val authToken: String,
     private val onStateChanged: (connected: Boolean, detail: String) -> Unit,
-    private val onWake: (payloadPreview: String) -> Unit,
+    private val onWake: () -> Unit,
     private val logSink: (String) -> Unit
 ) {
 
@@ -73,7 +73,7 @@ class DirectNtfyClient(
                 val code = conn.responseCode
                 if (code !in 200..299) {
                     val msg = "HTTP $code"
-                    logSink("ntfy SSE error: $msg ($sseUrl)")
+                    logSink("ntfy SSE error: $msg")
                     onStateChanged(false, msg)
                 } else {
                     backoffMs = 3_000L
@@ -91,8 +91,7 @@ class DirectNtfyClient(
                 }
             } catch (t: Throwable) {
                 if (!running.get()) break
-                val msg = t.message?.take(60) ?: t.javaClass.simpleName
-                onStateChanged(false, msg)
+                onStateChanged(false, t.javaClass.simpleName)
             } finally {
                 runCatching { conn?.disconnect() }
                 if (activeConnection === conn) activeConnection = null
@@ -116,13 +115,8 @@ class DirectNtfyClient(
     private fun handleSseData(jsonText: String) {
         if (jsonText.isEmpty()) return
         val obj = runCatching { JSONObject(jsonText) }.getOrNull()
-        if (obj != null) {
-            val event = obj.optString("event", "message")
-            if (event == "open" || event == "keepalive") return
-            val preview = obj.optString("message", "").ifBlank { obj.optString("title", "wake") }
-            onWake(preview.take(80))
-        } else {
-            onWake(jsonText.take(80))
-        }
+        val event = obj?.optString("event", "message")
+        if (event == "open" || event == "keepalive") return
+        onWake()
     }
 }
