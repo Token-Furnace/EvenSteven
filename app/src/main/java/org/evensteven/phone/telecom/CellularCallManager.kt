@@ -68,6 +68,11 @@ class CellularCallManager(
     private val onCellularIncomingWhileSipActive: () -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val dtmf = CellularDtmf<Call>(
+        play = { call, digit -> call.playDtmfTone(digit) },
+        stop = { call -> call.stopDtmfTone() },
+        schedule = { task, delay -> mainHandler.postDelayed(task, delay) },
+    )
     private val lookupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     internal val binding = InCallBinding<InCallService>(::clearServiceState)
@@ -166,6 +171,35 @@ class CellularCallManager(
         refreshState(removed = call)
     }
 
+    /**
+     * Single release path for a tracked call: unregister its callback and drop
+     * its id and entry. Returns false for calls we never tracked (e.g. filtered
+     * self-managed SIP), so their removal callbacks stay ignored.
+     */
+    private fun releaseCall(call: Call): Boolean {
+        val callback = callbacks.remove(call) ?: return false
+        dtmf.disconnected(call)
+        runCatching { call.unregisterCallback(callback) }
+        calls.remove(call)
+        callIds.remove(call)
+        return true
+    }
+
+    fun onCallRemoved(call: Call) {
+        // Strictly ignore removal callbacks for calls we filtered out (e.g. self-managed SIP)
+        if (!releaseCall(call)) return
+
+        if (calls.isEmpty()) {
+            isMuted = false
+            CustomRingbackManager.stop()
+            glyphManager.stop()
+            cancelCellularNotification()
+        }
+
+        refreshState()
+        onCallLogDirty()
+    }
+
     @Suppress("DEPRECATION")
     fun onAudioStateChanged(service: InCallService, audioState: CallAudioState) {
         if (!binding.owns(service)) return
@@ -187,7 +221,8 @@ class CellularCallManager(
         availableAudioRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
     }
 
-    private fun clearServiceState() {
+    fun onServiceDestroyed() {
+        dtmf.finish()
         resetAudioState()
         if (callbacks.isEmpty() && calls.isEmpty()) return
 
@@ -203,6 +238,8 @@ class CellularCallManager(
         cancelCellularNotification()
         _snapshot.value = CellularCallsSnapshot()
     }
+
+    private fun clearServiceState() = onServiceDestroyed()
 
     // ---------------------------------------------------------------- Actions
 
@@ -273,23 +310,21 @@ class CellularCallManager(
         runCatching { inCallService?.setAudioRoute(telecomRoute) }
     }
 
-    fun sendDtmf(digit: Char) {
+    fun sendDtmf(callId: String, digit: Char) {
         val target = primaryCallObject() ?: return
-        runCatching {
-            target.playDtmfTone(digit)
-            mainHandler.postDelayed({ runCatching { target.stopDtmfTone() } }, 180L)
-        }
+        if (callIds[target] != callId || target.stateCompat() != Call.STATE_ACTIVE) return
+        dtmf.send(target, digit)
     }
 
     // ---------------------------------------------------------------- Internal State
 
     private fun refreshState(removed: Call? = null) {
         // Telecom may report DISCONNECTED before onCallRemoved or skip that state.
+        // Release callback and id first, or a later onCallRemoved would return
+        // early and leak them (issue #66).
         val retired = calls.filter { it === removed || it.stateCompat() == Call.STATE_DISCONNECTED }
         for (call in retired) {
-            calls.remove(call)
-            callIds.remove(call)
-            callbacks.remove(call)?.let { runCatching { call.unregisterCallback(it) } }
+            releaseCall(call)
         }
         if (retired.isNotEmpty() && calls.isEmpty()) resetAudioState()
 

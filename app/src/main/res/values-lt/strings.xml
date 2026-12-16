@@ -116,7 +116,9 @@
     <string name="settings_subtitle">SIM kortelės, SIP paskyros, griežtas maršrutizavimas, tema</string>
     <string name="sim_rename_title">Pervadinti SIM kortelę</string>
     <string name="sim_rename_hint">Pasirinktinis pavadinimas (pvz. Asmeninė / Darbo)</string>
-    <string name="sim_none_detected">Aktyvių SIM kortelių nerasta (suteikite telefono leidimą)</string>
+    <string name="sim_none_detected">Nėra aktyvių SIM linijų</string>
+    <string name="sim_permission_required">Leiskite pasiekti telefoną, kad rastumėte SIM linijas</string>
+    <string name="sim_discovery_unavailable">SIM linijos laikinai nepasiekiamos</string>
     <string name="rename">Pervadinti</string>
 
     <string name="routing_section_title">Griežtas skambučių maršrutizavimas</string>
@@ -174,7 +176,7 @@
 
     <string name="faq_title">DUK ir privatumas</string>
     <string name="faq_q1">Ar EvenSteven renka telemetriją arba reikalauja GMS?</string>
-    <string name="faq_a1">Ne. Programėlė 100% be telemetrijos, sekiklių ir Google Mobile Services (GMS).</string>
+    <string name="faq_a1" formatted="false">Ne. Programėlė 100% be telemetrijos, sekiklių ir Google Mobile Services (GMS).</string>
     <string name="faq_q2">Kaip griežtas maršrutizavimas apsaugo nuo klaidingos linijos?</string>
     <string name="faq_a2">Fail-closed CallRouter niekada tyliai neperjungia iš SIP į SIM ar tarp SIM kortelių.</string>
     <string name="faq_q3">Kaip saugomi SIP slaptažodžiai?</string>
@@ -313,4 +315,11 @@
     <string name="call_stats_discarded">Atmesti paketai</string>
     <string name="call_stats_jitter">Delsos svyravimai</string>
     <string name="call_stats_traffic">%1$s kbps • Paketai %2$s • Praradimas %3$s</string>
+    <string name="history_outgoing">Išeinantis skambutis</string>
+    <string name="history_missed">Praleistas skambutis</string>
+    <string name="history_declined">Atmesta</string>
+    <string name="history_blocked">Užblokuota</string>
+    <string name="history_elsewhere">Atsiliepta kitur</string>
+    <string name="history_voicemail">Balso paštas</string>
+    <string name="history_unknown">Nežinoma</string>
 </resources>
