@@ -165,18 +165,18 @@
     <string name="notif_hangup">ئۈزۈش</string>
 
     <string name="faq_title">سوئال-جاۋاب ۋە مەخپىيەتلىك</string>
-    <string name="faq_q1">EvenSteven تېلېمېترىيە يىغامدۇ ياكى GMS كېرەكمۇ؟</string>
-    <string name="faq_a1">ياق. 100% تېلېمېترىيەسىز بولۇپ، Google Mobile Services (GMS) نى تەلەپ قىلمايدۇ.</string>
+    <string name="faq_q1">قايسى مۇلازىمەتلەر تېلېفون قىلىشىمنى ئىشلەۋاتىدۇ؟</string>
+    <string name="faq_a1">Android ۋە ئالاقە تورى موبايل تېلېفونلىرىنى ئىشلەيدۇ. تور تېلېفونلىرى SIP تەمىنلىغۇچىڭىزنى ئىشلىتىدۇ ۋە باشقا تور مۇلازىمەتلىرىگە ئۇلىنىشى مۇمكىن. سىگنال ۋە ئاۋاز-رەسىم ئايرىم شىفىرلاش تەڭشەكلىرىگە ئىگە. بەزى تەڭشەكلەر شىفىرلانمىغان تېلېفونلارغا يول قويىدۇ.</string>
     <string name="faq_q2">قاتتىق يۆنىلىش خاتا لىنىيەدىن ئۇرۇشنى قانداق توسىدۇ؟</string>
     <string name="faq_a2">Fail-closed CallRouter ھەرگىز SIP دىن SIM غا ياكى باشقا SIM غا ئۆزلۈكىدىن ئالماشتۇرمايدۇ.</string>
     <string name="faq_q3">SIP پاروللىرى قانداق ساقلىنىدۇ؟</string>
-    <string name="faq_a3">بارلىق مەلۇماتلار AndroidKeyStore (AES-256-GCM) ئارقىلىق يەرلىكتە شىفىرلىنىدۇ.</string>
+    <string name="faq_a3">EvenSteven ساقلانغان SIP ھېساباتلىرىڭىزنى ئۈسكۈنىڭىزدە Android Keystore ئارقىلىق شىفىرلايدۇ. SIP تەمىنلىغۇچىڭىز ھېساباتىڭىزنى دەلىللەيدۇ. ھېساباتنى ئۆچۈرۈش ئۇچۇرلىرىڭىز ياكى تېلېفون خاتىرىسىنى ئۆچۈرۈۋەتمەيدۇ.</string>
     <string name="faq_q4">SIM ۋە SIP قانداق بىرلىكتە ئىشلەيدۇ؟</string>
     <string name="faq_a4">EvenSteven كۆچمە تېلېفون ئۈچۈن InCallService، SIP ئۈچۈن ئايرىم ConnectionService + Linphone ئىشلىتىدۇ.</string>
     <string name="faq_q5">خاس سىگنال، Nothing Glyph ۋە OLED ساپ قارا قانداق ئىشلەيدۇ؟</string>
     <string name="faq_a5">خاس سىگنال ئۇرۇۋاتقاندا يەرلىك ئاۋاز ھۆججىتىنى قويىدۇ. Nothing Glyph سىرتقى SDK سىز Nothing Phone دا ئىشلەيدۇ. OLED ساپ قارا #000000 رەڭ بىلەن Material You نى بىرلەشتۈرىدۇ.</string>
     <string name="faq_q6">EvenSteven قايسى ئوچۇق مەنبەلىك تېخنىكىلارنى ئىشلىتىدۇ؟</string>
-    <string name="faq_a6">Kotlin، Jetpack Compose (Material 3 / Material You)، AndroidX، Firebase/GMS چىقىرىۋېتىلگەن Linphone SDK (liblinphone, GPLv3)، Android Telecom (InCallService + Self-Managed ConnectionService) ۋە AndroidKeyStore AES-256-GCM ئىشلىتىلگەن. Fossify Phone ۋە LibreDial ئىدىيەلىرىگە ئاساسلانغان — 100% Telemetry Free.</string>
+    <string name="faq_a6">EvenSteven تور تېلېفونلىرى ئۈچۈن Kotlin، Jetpack Compose، Android Telecom ۋە Linphone ئىشلىتىدۇ. ئۇنىڭ لايىھىسى Fossify Phone ۋە LibreDial غا ئاساسلانغان.</string>
     <string name="recents_selected_count">تاللاندى: %1$d</string>
     <string name="select_all">ھەممىنى تاللاش</string>
     <string name="contact_action_sms">ئۇچۇر</string>
@@ -302,6 +302,8 @@
     <string name="call_stats_discarded">تاشلىۋېتىلگەن بوغچىلار</string>
     <string name="call_stats_jitter">كېچىكىش تەۋرىنىشى</string>
     <string name="call_stats_traffic">%1$s kbps • سانلىق مەلۇمات بوغچىسى %2$s • يوقىلىش نىسبىتى %3$s</string>
+    <string name="privacy_policy">شەخسىيەت سىياسىتى</string>
+    <string name="privacy_unavailable">ھېچقانداق توركۆرگۈچ شەخسىيەت سىياسىتىنى ئاچالمىدى.</string>
     <string name="history_outgoing">چىققان تېلېفون</string>
     <string name="history_missed">جاۋابسىز تېلېفون</string>
     <string name="history_declined">رەت قىلىندى</string>

@@ -30,6 +30,41 @@ A passing CI run alone cannot authorize publication.
   and applicable [closed testing](https://support.google.com/googleplay/android-developer/answer/14151465).
   Verify real incoming and outgoing calls on supported devices before promotion.
 
+## Reviewer access for the combined dialer
+
+Recheck these paths against the exact Play-delivered version, including optional
+modules. Do not use a production subscriber account or grant access to a private
+network. Keep passwords and keys out of the repository, images and logs.
+
+| Path | What the reviewer needs | Acceptance check |
+| --- | --- | --- |
+| Launch, settings and dial pad | No EvenSteven account | Start with clean app data and open Lines & Settings using the gear at the top of the dialer. |
+| Cellular call controls and history | Android default phone role and relevant permissions, mobile service for a real mobile call | Check the role prompt, refusal path, and behavior with a test SIM. No paid or emergency test calls. |
+| Lines & Settings → SIP Accounts → Add | Dedicated working SIP test identity, server, transport and test destination | Prove registration and a two-way call from a clean install. Limit the test service to test extensions without external dialing. Verify incoming calls and messaging where offered. |
+| Built-in Tailscale (no VPN slot) | Isolated test network and reusable reviewer access | Confirm that a second clean installation can join independently and reach only test resources. |
+
+Suggested opening for the combined build’s reviewer instructions
+
+> EvenSteven requires no app account or subscription. To make and receive
+> mobile calls, use a device with active mobile service, select EvenSteven
+> as the default phone app and grant the requested phone permissions.
+> No SIP or Tailscale sign-in is needed for mobile calls. Optional internet
+> calls and private networking use services chosen by the user.
+
+Provide the verified service-specific steps separately. Only describe call
+screening if the delivered build includes it and its role flow has been tested.
+
+Follow [Google's sign-in instructions](https://support.google.com/googleplay/android-developer/answer/15748846).
+An accessible configuration form alone does not demonstrate working service
+access. Supply English directions and verified, reusable credentials for each
+restricted path in Play Console. Check that no sign-up, purchase, one-time
+code, reviewer-owned account or developer intervention is needed. Rehearse
+from outside the development network. Keep the test service available for
+subsequent reviews, and update Console details when access changes.
+
+Before submitting, compare [the privacy policy](PRIVACY.md) with the delivered
+manifest, native SDK behavior, reachable network services and Data safety form.
+Check the public policy URL signed out and open it from the installed app.
 ## Before any Play upload
 
 Keep a dated release record outside the source tree. Record package, version

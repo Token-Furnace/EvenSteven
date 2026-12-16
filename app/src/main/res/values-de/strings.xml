@@ -165,18 +165,18 @@
     <string name="notif_hangup">Auflegen</string>
 
     <string name="faq_title">FAQ &amp; Datenschutz</string>
-    <string name="faq_q1">Sammelt EvenSteven Telemetrie oder benötigt es GMS?</string>
-    <string name="faq_a1">Nein. EvenSteven ist 100% telemetriefrei ohne Analytics, Tracker oder Google Mobile Services (GMS).</string>
+    <string name="faq_q1">Welche Dienste behandeln meine Anrufe?</string>
+    <string name="faq_a1">Android und Ihr Mobilfunkanbieter behandeln Mobilfunkanrufe. Internetanrufe nutzen Ihren SIP-Anbieter und können andere Netzdienste kontaktieren. Signalisierung und Medien haben getrennte Verschlüsselungseinstellungen. Manche Einstellungen erlauben unverschlüsselte Anrufe.</string>
     <string name="faq_q2">Wie verhindert striktes Routing falsche Leitungen?</string>
     <string name="faq_a2">Der Fail-Closed CallRouter macht niemals einen stillen Fallback von SIP auf SIM oder zwischen SIM-Karten.</string>
     <string name="faq_q3">Wie werden SIP-Passwörter gespeichert?</string>
-    <string name="faq_a3">Zugangsdaten werden lokal via AndroidKeyStore (AES-256-GCM) verschlüsselt und verlassen das Gerät nie.</string>
+    <string name="faq_a3">EvenSteven verschlüsselt gespeicherte SIP-Konten auf Ihrem Gerät mithilfe von Android Keystore. Ihr SIP-Anbieter authentifiziert Ihr Konto. Das Entfernen des Kontos löscht weder Ihre Nachrichten noch Ihren Anrufverlauf.</string>
     <string name="faq_q4">Wie arbeiten SIM und SIP zusammen?</string>
     <string name="faq_a4">EvenSteven fungiert als Standard-Telefon-App (InCallService) für GSM/VoLTE/CDMA und nutzt parallel einen isolierten Self-Managed ConnectionService + Linphone für SIP.</string>
     <string name="faq_q5">Wie funktionieren eigener Freizeichenton, Nothing Glyph und OLED Schwarz?</string>
     <string name="faq_a5">Der eigene Freizeichenton spielt Ihre lokale Audiodatei beim Wählen ab. Nothing Glyph nutzt native Muster auf Nothing Phones ohne externe SDKs. OLED Tiefschwarz verwendet echtes #000000 mit Material You Akzenten.</string>
     <string name="faq_q6">Welche Open-Source-Komponenten nutzt EvenSteven?</string>
-    <string name="faq_a6">Kotlin, Jetpack Compose (Material 3 / Material You), AndroidX, Linphone SDK (liblinphone, GPLv3) für SIP/RTP ohne Firebase/GMS, Android Telecom (InCallService &amp; Self-Managed ConnectionService) und AndroidKeyStore AES-256-GCM. Inspiriert von Open-Source Fossify Phone &amp; LibreDial — 100% Telemetry Free.</string>
+    <string name="faq_a6">EvenSteven nutzt Kotlin, Jetpack Compose, Android Telecom und Linphone für Internetanrufe. Sein Design orientiert sich an Fossify Phone und LibreDial.</string>
     <string name="recents_selected_count">Ausgewählt: %1$d</string>
     <string name="select_all">Alle auswählen</string>
     <string name="contact_action_sms">Nachricht</string>
@@ -302,6 +302,8 @@
     <string name="call_stats_discarded">Verworfene Pakete</string>
     <string name="call_stats_jitter">Jitter</string>
     <string name="call_stats_traffic">%1$s kbps • Pakete %2$s • Verlust %3$s</string>
+    <string name="privacy_policy">Datenschutzerklärung</string>
+    <string name="privacy_unavailable">Die Datenschutzerklärung konnte in keinem Browser geöffnet werden.</string>
     <string name="history_outgoing">Ausgehender Anruf</string>
     <string name="history_missed">Verpasster Anruf</string>
     <string name="history_declined">Abgelehnt</string>

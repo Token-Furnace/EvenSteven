@@ -3,6 +3,7 @@ package org.evensteven.phone.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -28,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -66,6 +68,10 @@ import org.evensteven.phone.network.TailscaleStatus
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.WebPushCrypto
 import org.evensteven.phone.service.SipForegroundService
+
+private const val PRIVACY_POLICY_URL =
+    "https://www.aitokenfurnace.com/projects/evensteven/privacy/"
+
 
 /**
  * Settings sheet entry point (signature preserved for callers).
@@ -388,6 +394,15 @@ fun LinesAndSettingsSheet(
                     showSipLogs = showSipLogs,
                     onToggleSipLogs = { showSipLogs = !showSipLogs }
                 )
+                TextButton(onClick = {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, R.string.privacy_unavailable, Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Text(stringResource(R.string.privacy_policy))
+                }
             }
 
             if (showSipLogs) {

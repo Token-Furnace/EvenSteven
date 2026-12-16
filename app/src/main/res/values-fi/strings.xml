@@ -165,18 +165,18 @@
     <string name="notif_hangup">Lopeta</string>
 
     <string name="faq_title">UKK ja tietosuoja</string>
-    <string name="faq_q1">Kerääkö EvenSteven telemetriaa tai vaatiiko se GMS:n?</string>
-    <string name="faq_a1">Ei. EvenSteven on 100% telemetriavapaa eikä vaadi Google Mobile Services (GMS) -palveluita.</string>
+    <string name="faq_q1">Mitkä palvelut käsittelevät puheluni?</string>
+    <string name="faq_a1">Android ja operaattorisi käsittelevät matkapuhelut. Internetpuhelut käyttävät SIP-palveluntarjoajaasi ja voivat ottaa yhteyttä muihin verkkopalveluihin. Signaloinnilla ja medialla on erilliset salausasetukset. Jotkin asetukset sallivat salaamattomat puhelut.</string>
     <string name="faq_q2">Miten tiukka reititys estää väärän linjan puhelut?</string>
     <string name="faq_a2">Fail-closed CallRouter ei koskaan vaihda hiljaa SIP:stä SIM:iin tai SIM-korttien välillä.</string>
     <string name="faq_q3">Miten SIP-salasanat tallennetaan?</string>
-    <string name="faq_a3">Tiedot salataan paikallisesti AndroidKeyStorella (AES-256-GCM) eivätkä ne poistu laitteelta.</string>
+    <string name="faq_a3">EvenSteven salaa laitteellesi tallennetut SIP-tilit Android Keystore -avaintallennuksen avulla. SIP-palveluntarjoajasi todentaa tilisi. Tilin poistaminen ei poista viestejäsi tai puheluhistoriaasi.</string>
     <string name="faq_q4">Miten SIM ja SIP toimivat yhdessä?</string>
     <string name="faq_a4">EvenSteven toimii oletuspuhelimena (InCallService) GSM/VoLTE/CDMA-puheluille ja erillisenä SIP ConnectionService + Linphone -moottorina.</string>
     <string name="faq_q5">Miten oma hälytysääni, Nothing Glyph ja OLED Sysimusta toimivat?</string>
     <string name="faq_a5">Oma hälytysääni toistaa paikallisen äänitiedoston soitettaessa. Nothing Glyph toimii Nothing Phone -laitteissa ilman ulkoisia SDK:ita. OLED Sysimusta käyttää aitoa #000000-taustaa Material You -korostuksilla.</string>
     <string name="faq_q6">Mitä avoimen lähdekoodin komponentteja EvenSteven käyttää?</string>
-    <string name="faq_a6">Kotlin, Jetpack Compose (Material 3 / Material You), AndroidX, Linphone SDK (liblinphone, GPLv3) ilman Firebasea/GMS:ää, Android Telecom (InCallService + Self-Managed ConnectionService) ja AndroidKeyStore AES-256-GCM. Yhdistää Fossify Phonen ja LibreDialin ideoita — 100% Telemetry Free.</string>
+    <string name="faq_a6">EvenSteven käyttää internetpuheluihin Kotlin-, Jetpack Compose-, Android Telecom- ja Linphone-teknologioita. Sen muotoilu pohjautuu Fossify Phone- ja LibreDial-sovelluksiin.</string>
     <string name="recents_selected_count">Valittu: %1$d</string>
     <string name="select_all">Valitse kaikki</string>
     <string name="contact_action_sms">Viesti</string>
@@ -302,6 +302,8 @@
     <string name="call_stats_discarded">Hylätyt paketit</string>
     <string name="call_stats_jitter">Viivevaihtelu</string>
     <string name="call_stats_traffic">%1$s kbps • Paketit %2$s • Hävikki %3$s</string>
+    <string name="privacy_policy">Tietosuojakäytäntö</string>
+    <string name="privacy_unavailable">Yksikään selain ei voinut avata tietosuojakäytäntöä.</string>
     <string name="history_outgoing">Lähtevä puhelu</string>
     <string name="history_missed">Vastaamaton puhelu</string>
     <string name="history_declined">Hylätty</string>

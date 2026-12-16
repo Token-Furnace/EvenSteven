@@ -165,18 +165,18 @@
     <string name="notif_hangup">إنهاء</string>
 
     <string name="faq_title">الأسئلة الشائعة والخصوصية</string>
-    <string name="faq_q1">هل يجمع EvenSteven بيانات تتبع أو يتطلب GMS؟</string>
-    <string name="faq_a1">لا. التطبيق خالٍ 100% من التتبع والتحليلات وخدمات Google Mobile Services (GMS).</string>
+    <string name="faq_q1">ما الخدمات التي تعالج مكالماتي؟</string>
+    <string name="faq_a1">يعالج Android وشركة الاتصالات الخاصة بك المكالمات الجوالة. أما مكالمات الإنترنت فتستخدم موفر SIP الخاص بك وقد تتصل بخدمات شبكة أخرى. ولإشارات الاتصال ووسائطه إعدادات تشفير منفصلة. وتسمح بعض الإعدادات بإجراء مكالمات غير مشفرة.</string>
     <string name="faq_q2">كيف يمنع التوجيه الصارم الاتصال بالخط الخطأ؟</string>
     <string name="faq_a2">يعمل CallRouter بنظام Fail-Closed ولا يحول أبداً بصمت من SIP إلى SIM أو بين الشرائح.</string>
     <string name="faq_q3">كيف تُحفظ كلمات مرور SIP؟</string>
-    <string name="faq_a3">يتم تشفير البيانات محلياً عبر AndroidKeyStore (AES-256-GCM) ولا تغادر جهازك أبداً.</string>
+    <string name="faq_a3">يشفر EvenSteven حسابات SIP المحفوظة على جهازك باستخدام Android Keystore. ويقوم موفر SIP الخاص بك بمصادقة حسابك. ولا تؤدي إزالة الحساب إلى حذف رسائلك أو سجل مكالماتك.</string>
     <string name="faq_q4">كيف يعمل SIM و SIP معاً؟</string>
     <string name="faq_a4">يعمل EvenSteven كهاتف افتراضي (InCallService) لمكالمات GSM/VoLTE/CDMA مع ConnectionService معزول + Linphone لمكالمات SIP.</string>
     <string name="faq_q5">كيف تعمل النغمة المخصصة و Nothing Glyph ووضع OLED الأسود النقي؟</string>
     <string name="faq_a5">تُشغّل النغمة المخصصة ملفك الصوتي المحلي أثناء الاتصال. يعمل Nothing Glyph على هواتف Nothing دون مكتبات خارجية. يستخدم OLED لوناً أسود حقيقياً #000000 مع ألوان Material You.</string>
     <string name="faq_q6">ما هي المكونات والتقنيات مفتوحة المصدر المستخدمة في EvenSteven؟</string>
-    <string name="faq_a6">مبني باستخدام Kotlin و Jetpack Compose (Material 3 / Material You) و AndroidX و Linphone SDK (liblinphone, GPLv3) بدون Firebase/GMS و Android Telecom (InCallService و Self-Managed ConnectionService) و AndroidKeyStore AES-256-GCM. يجمع أفكار Fossify Phone و LibreDial — خالٍ 100% من التتبع (Telemetry Free).</string>
+    <string name="faq_a6">يستخدم EvenSteven مكتبات Kotlin و Jetpack Compose و Android Telecom و Linphone لمكالمات الإنترنت. ويستند تصميمه إلى Fossify Phone و LibreDial.</string>
     <string name="recents_selected_count">المحدد: %1$d</string>
     <string name="select_all">تحديد الكل</string>
     <string name="contact_action_sms">رسالة</string>
@@ -302,6 +302,8 @@
     <string name="call_stats_discarded">الحزم المستبعدة</string>
     <string name="call_stats_jitter">تفاوت التأخير</string>
     <string name="call_stats_traffic">%1$s kbps • الحزم %2$s • الفقد %3$s</string>
+    <string name="privacy_policy">سياسة الخصوصية</string>
+    <string name="privacy_unavailable">تعذر على أي متصفح فتح سياسة الخصوصية.</string>
     <string name="history_outgoing">مكالمة صادرة</string>
     <string name="history_missed">مكالمة فائتة</string>
     <string name="history_declined">مرفوضة</string>

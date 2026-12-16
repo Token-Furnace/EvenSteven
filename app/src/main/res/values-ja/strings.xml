@@ -165,18 +165,18 @@
     <string name="notif_hangup">終了</string>
 
     <string name="faq_title">FAQとプライバシー</string>
-    <string name="faq_q1">EvenStevenはテレメトリ収集やGMSを必要としますか？</string>
-    <string name="faq_a1">いいえ。100%テレメトリフリーで、分析ツールやGoogle Mobile Services（GMS）は一切不要です。</string>
+    <string name="faq_q1">私の通話を処理するサービスはどこですか？</string>
+    <string name="faq_a1">モバイル通話は Android とキャリアが処理します。インターネット通話は SIP プロバイダーを使用し、他のネットワークサービスに接続する場合があります。シグナリングとメディアには個別の暗号化設定があります。一部の設定では暗号化されていない通話が許可されます。</string>
     <string name="faq_q2">厳格ルーティングはどう誤発信を防ぎますか？</string>
     <string name="faq_a2">フェイルクローズ設計のCallRouterにより、SIPからSIMや別SIMへの自動フォールバックは一切行いません。</string>
     <string name="faq_q3">SIPパスワードの保存方法は？</string>
-    <string name="faq_a3">AndroidKeyStore（AES-256-GCM）で端末内に暗号化保存され、外部送信されません。</string>
+    <string name="faq_a3">EvenSteven は Android Keystore を使用して、端末に保存された SIP アカウントを暗号化します。SIP プロバイダーがアカウントを認証します。アカウントを削除してもメッセージや通話履歴は削除されません。</string>
     <string name="faq_q4">SIMとSIPはどのように共存しますか？</string>
     <string name="faq_a4">SIM通話は標準InCallService、SIP通話は独立したSelf-Managed ConnectionService + Linphoneエンジンで完全に分離処理します。</string>
     <string name="faq_q5">カスタム呼出音・Nothing Glyph・OLEDブラックの仕組みは？</string>
     <string name="faq_a5">カスタム呼出音は発信中にローカル音声ファイルを再生します。Nothing Glyphは外部SDKなしでNothing Phoneの独自パターンを動作させます。OLEDブラックは完全な#000000とMaterial Youを両立します。</string>
     <string name="faq_q6">EvenStevenで使用しているオープンソース技術スタックは？</string>
-    <string name="faq_a6">Kotlin、Jetpack Compose（Material 3 / Material You）、AndroidX、Firebase/GMSを完全除外したLinphone SDK（liblinphone, GPLv3）、Android Telecom（InCallService + Self-Managed ConnectionService）、AndroidKeyStore AES-256-GCMを使用。Fossify PhoneとLibreDialに着想を得た100%テレメトリフリー設計です。</string>
+    <string name="faq_a6">EvenSteven はインターネット通話に Kotlin、Jetpack Compose、Android Telecom、Linphone を使用しています。その設計は Fossify Phone と LibreDial を参考にしています。</string>
     <string name="recents_selected_count">選択中: %1$d</string>
     <string name="select_all">すべて選択</string>
     <string name="contact_action_sms">メッセージ</string>
@@ -302,6 +302,8 @@
     <string name="call_stats_discarded">破棄パケット数</string>
     <string name="call_stats_jitter">ジッター</string>
     <string name="call_stats_traffic">%1$s kbps • パケット数 %2$s • 損失率 %3$s</string>
+    <string name="privacy_policy">プライバシーポリシー</string>
+    <string name="privacy_unavailable">ブラウザがプライバシーポリシーを開けませんでした。</string>
     <string name="history_outgoing">発信</string>
     <string name="history_missed">不在着信</string>
     <string name="history_declined">拒否</string>
