@@ -15,6 +15,8 @@ plugins {
 // The F-Droid source-only recipe removes the vendored AMR plugin.
 val fdroidWithoutAmr = providers.gradleProperty("fdroidWithoutAmr").orNull == "true"
 
+val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
+
 // APK splits and the pre-build check must agree on the ABIs we ship.
 val shippedAbis = listOf("arm64-v8a", "armeabi-v7a")
 
@@ -109,6 +111,16 @@ android {
         includeInBundle = false
     }
 
+    if (smsRoleProof) {
+        flavorDimensions += "smsRoleScope"
+        productFlavors {
+            create("smsRoleProof") {
+                dimension = "smsRoleScope"
+                applicationIdSuffix = ".smsroleproof"
+            }
+        }
+    }
+
     androidResources {
         // Strip unused ~8.5 MB of Linphone sample tracks & MKV ringtones while keeping rootca.pem, grammars, and tones
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:dont_wait_too_long.mkv:its_a_game.mkv:soft_as_snow.mkv:house_keeping.mkv:four_hands_together.mkv:notes_of_the_optimistic.mkv:leaving_dreams.mkv:toy-mono.wav:hello16000.wav:hello8000.wav"
@@ -146,6 +158,11 @@ if (enableAbiSplits) {
 
 dependencies {
     implementation(project(":feature-api"))
+    if (smsRoleProof) {
+        add("smsRoleProofImplementation", project(":sms-inbound"))
+        add("smsRoleProofImplementation", project(":sms-persistence"))
+        add("smsRoleProofImplementation", project(":sms-provider"))
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -165,7 +182,14 @@ dependencies {
     implementation(files("libs/tailscale-bridge.aar"))
 
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
     debugImplementation(libs.androidx.ui.tooling)
+}
+
+androidComponents.beforeVariants { variant ->
+    if (smsRoleProof && variant.buildType != "debug") {
+        variant.enable = false
+    }
 }
 
 // ---------------------------------------------------------------------------
