@@ -302,4 +302,11 @@
     <string name="call_stats_discarded">破棄パケット数</string>
     <string name="call_stats_jitter">ジッター</string>
     <string name="call_stats_traffic">%1$s kbps • パケット数 %2$s • 損失率 %3$s</string>
+    <string name="history_outgoing">発信</string>
+    <string name="history_missed">不在着信</string>
+    <string name="history_declined">拒否</string>
+    <string name="history_blocked">ブロック済み</string>
+    <string name="history_elsewhere">別の端末で応答</string>
+    <string name="history_voicemail">留守番電話</string>
+    <string name="history_unknown">不明</string>
 </resources>

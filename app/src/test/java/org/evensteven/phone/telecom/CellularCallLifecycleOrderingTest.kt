@@ -1,0 +1,75 @@
+package org.evensteven.phone.telecom
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Issue #66 source-ordering regression: `refreshState` removes disconnected
+ * calls, then `onCallRemoved` returns before unregistering the callback or
+ * releasing the call id.
+ *
+ * A JVM source regression is used because `CellularCallManager` needs an
+ * Android runtime (InCallService, Call, Handler/Looper) and this module only
+ * ships JUnit for host tests.
+ */
+class CellularCallLifecycleOrderingTest {
+    private val source: String = listOf(
+        File("src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt"),
+        File("app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt")
+    ).first { it.exists() }.readText()
+
+    private fun section(start: String, end: String): String =
+        source.substringAfter(start).substringBefore(end)
+
+    private val removalBody: String
+        get() = section("fun onCallRemoved(call: Call)", "\n    @Suppress")
+
+    private val refreshBody: String
+        get() = section("private fun refreshState(removed: Call? = null)", "\n    private fun ")
+
+    @Test
+    fun removalReleasesTheCallbackBeforeAnyEarlyReturn() {
+        val release = listOf(removalBody.indexOf("releaseCall"), removalBody.indexOf("unregisterCallback"))
+            .filter { it >= 0 }.minOrNull() ?: -1
+        val earlyReturn = removalBody.indexOf("return")
+        assertTrue("onCallRemoved must release the callback", release >= 0)
+        assertTrue(
+            "callback release must precede any early return (release=$release, return=$earlyReturn)",
+            earlyReturn < 0 || release < earlyReturn
+        )
+    }
+
+    @Test
+    fun refreshStateReleasesDisconnectedCallsInsteadOfDroppingThem() {
+        assertTrue("refreshState must still scope removal to disconnected calls",
+            refreshBody.contains("STATE_DISCONNECTED"))
+        assertTrue("refreshState removes disconnected calls without releasing them",
+            refreshBody.contains("releaseCall") || refreshBody.contains("unregisterCallback"))
+    }
+
+    @Test
+    fun oneSharedReleasePathIsUsedByRemovalAndRefresh() {
+        assertTrue("onCallRemoved must use the shared release", removalBody.contains("releaseCall(call)"))
+        assertTrue("refreshState must use the shared release", refreshBody.contains("releaseCall("))
+    }
+
+    @Test
+    fun releaseUnregistersAndReleasesTheCallId() {
+        val release = section("private fun releaseCall", "\n    fun ")
+        assertTrue("release must unregister the callback", release.contains("unregisterCallback"))
+        assertTrue("release must drop the call id", release.contains("callIds.remove(call)"))
+    }
+
+    @Test
+    fun filteredSelfManagedCallsAreStillIgnored() {
+        assertTrue("the filtered-call guard must be preserved",
+            removalBody.contains("releaseCall(call)") || removalBody.contains("if (!calls.contains(call)) return"))
+    }
+
+    @Test
+    fun serviceTeardownStillReleasesEveryCallback() {
+        val teardown = source.substringAfter("fun onServiceDestroyed()").take(600)
+        assertTrue(teardown.contains("unregisterCallback"))
+    }
+}

@@ -301,7 +301,7 @@ fun LinesAndSettingsSheet(
                         Toast.makeText(context, R.string.push_endpoint_copied, Toast.LENGTH_SHORT).show()
                     },
                     onTestWakeClick = {
-                        app.pushNotificationManager.handleIncomingPushWake("Test", "manual")
+                        app.pushNotificationManager.handleIncomingPushWake()
                         Toast.makeText(context, R.string.push_test_triggered, Toast.LENGTH_SHORT).show()
                     }
                 )

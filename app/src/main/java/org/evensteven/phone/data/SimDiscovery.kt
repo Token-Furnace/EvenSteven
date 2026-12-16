@@ -19,11 +19,15 @@ internal fun <T> matchSubscriptions(
     accounts: List<Pair<T, Int>>,
     active: List<VoiceSubscription>
 ): List<Pair<T, VoiceSubscription>> {
-    val byId = active.groupBy { it.id }
-    val handles = accounts.groupBy({ it.second }, { it.first })
+    val byId = active.filter { it.id >= 0 && it.id != Int.MAX_VALUE }
+        .groupBy { it.id }
+    val mapped = accounts.filter { it.second in byId }
+    // Count before discarding duplicate rows so they cannot hide a conflicting mapping.
+    val handleCounts = mapped.groupingBy { it.first }.eachCount()
+    val handles = mapped.groupBy({ it.second }, { it.first })
     return handles.mapNotNull { (id, candidates) ->
-        if (id < 0 || id == Int.MAX_VALUE) return@mapNotNull null
         val account = candidates.singleOrNull() ?: return@mapNotNull null
+        if (handleCounts[account] != 1) return@mapNotNull null
         val subscription = byId[id]?.singleOrNull() ?: return@mapNotNull null
         if (subscription.slot < 0) return@mapNotNull null
         account to subscription
@@ -34,7 +38,7 @@ internal fun <T> matchSubscriptions(
 internal class SimDiscovery(private val context: Context) {
     private val telecom = context.getSystemService(TelecomManager::class.java)
 
-    fun read(): List<BoundSimLine> {
+    fun read(): List<BoundSimLine<PhoneAccountHandle>> {
         val handles = checkNotNull(telecom).callCapablePhoneAccounts.filter {
             it.userHandle == Process.myUserHandle() && it.componentName.packageName != context.packageName
         }
@@ -57,7 +61,7 @@ internal class SimDiscovery(private val context: Context) {
         val matches = matchSubscriptions(mapped, active)
         check(active.isEmpty() || matches.isNotEmpty())
         return matches.map { (handle, sim) ->
-            BoundSimLine(SimLineDescriptor(handle.lineId(), sim.slot, sim.label, highlightColor = sim.color), handle)
+            BoundSimLine(SimLineDescriptor(handle.lineId(), sim.slot, sim.label, highlightColor = sim.color), handle, sim.id)
         }
     }
 
@@ -65,7 +69,7 @@ internal class SimDiscovery(private val context: Context) {
         Build.VERSION.SDK_INT < 35 || SubscriptionManager.SERVICE_CAPABILITY_VOICE in serviceCapabilities
 
     // API 26–29 has no public subscription lookup by handle. Never infer a slot from list order.
-    private fun readSimAccount(handle: PhoneAccountHandle): BoundSimLine? {
+    private fun readSimAccount(handle: PhoneAccountHandle): BoundSimLine<PhoneAccountHandle>? {
         val account = telecom?.getPhoneAccount(handle) ?: return null
         if (!account.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION) ||
             account.hasCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED) ||
