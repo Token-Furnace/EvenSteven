@@ -9,6 +9,13 @@ private call records, debug fixtures or signing material. Preserve upstream
 attribution and provide matching GPL source. Test one installed build of the
 dialer family at a time on each device.
 
+For every Play-facing change, record policy and data-flow impact in the PR,
+including any SDK, permission, role, store copy or delivery changes. Follow the
+release gates in PLAY-READINESS.md before any upload, including internal tests.
+Never auto-accept terms, certify policy compliance or change signing enrollment.
+Keep the developer-controlled app signing identity consistent across stores and
+use a separate upload key. CI artifacts are for review only.
+
 English is the default for development, examples and store copy. Respect the
 Android language preference. Keep every advertised locale at full resource and
 format parity. Store listings stay English-only until all supported locales

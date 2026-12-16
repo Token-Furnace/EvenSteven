@@ -50,6 +50,32 @@ class CallRouterTest {
         num in setOf("112", "911", "101", "102", "103", "104")
     }
 
+    @Test fun duplicateSimRejectsOrdinaryCallsButPreservesEmergencyPreference() {
+        val single = AvailableLinesSnapshot(listOf(sim1), emptyList())
+        assertEquals(sim1Id, CallRouter.validateSelectedLine(null, single, false))
+        val duplicate = single.copy(sims = listOf(sim1, sim1.copy(slotIndex = 1)))
+        val ordinary = CallRouter.route("12345", sim1Id, duplicate, RoutingPolicy(), emergencyDetector)
+        assertEquals(RouteResult.Rejected(RouteError.SimUnavailable(sim1Id.handleId)), ordinary)
+        val emergency = CallRouter.route("911", sim1Id, duplicate, RoutingPolicy(), emergencyDetector)
+        assertEquals(RouteResult.Proceed(RouteDecision.PlaceCellularCall(sim1, "911", true)), emergency)
+    }
+
+    @Test fun ambiguousPbxExtensionAndStaleFavoriteNeverFallBack() {
+        val lines = AvailableLinesSnapshot(
+            listOf(sim1), listOf(sip1Online, sip1Online.copy(domain = "other.invalid"))
+        )
+        val policy = RoutingPolicy(forceEmergencyViaSim = false)
+        val extension = CallRouter.route("112", sip1Id, lines, policy, emergencyDetector)
+        assertEquals(RouteResult.Rejected(RouteError.SipAccountNotFound(sip1Id.accountId)), extension)
+        for (pin in listOf(sip1Id, sim2Id)) {
+            val favorite = TapSource.Favorite("12345", "Test", pin)
+            assertEquals(
+                ListTapDecision.AskUser,
+                CallRouter.resolveListTap(favorite, sim1Id, lines, policy, emergencyDetector)
+            )
+        }
+    }
+
     // =========================================================================
     // 1. EMERGENCY ROUTING (STRICT TOGGLE ON vs OFF)
     // =========================================================================
