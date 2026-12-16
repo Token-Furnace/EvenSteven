@@ -77,18 +77,25 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Verify SQLite JDBC test dependencies
+        run: bash .github/ci/stage-sms-jdbc.sh
+
       - name: Run unit, fuzz & localization tests
         id: unit
         run: |
           bash .github/ci/stage-json.sh
-          gradle -I .github/ci/json.init.gradle testDebugUnitTest --no-daemon --console=plain
+          gradle -I .github/ci/json.init.gradle -I .github/ci/sms-jdbc.init.gradle \
+            testDebugUnitTest :screening-core:test :sms-persistence:test \
+            :sms-provider:test :sms-inbound:test --no-daemon --console=plain
 
       - name: Upload Android unit test results
         if: always() && steps.unit.outcome != 'skipped'
         uses: actions/upload-artifact@v7
         with:
           name: EvenSteven-unit-test-results
-          path: "**/build/test-results/testDebugUnitTest/*.xml"
+          path: |
+            **/build/test-results/testDebugUnitTest/*.xml
+            **/build/test-results/test/*.xml
           if-no-files-found: error
 
       - name: Build Debug & Release APKs
