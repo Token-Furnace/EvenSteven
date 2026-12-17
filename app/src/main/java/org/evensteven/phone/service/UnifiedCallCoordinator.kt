@@ -969,6 +969,11 @@ class UnifiedCallCoordinator(
             return
         }
         val account = sipAccountRepository.getAccount(accountId)
+        if (!SipCallGuards.canAcceptIncoming(accountId, account?.enabled ?: false)) {
+            engine?.decline(callKey)
+            onSipLog("Incoming SIP rejected: account not usable")
+            return
+        }
         val callInfo = UnifiedCallInfo(
             callId = callKey,
             transportType = CallTransportType.SIP,
