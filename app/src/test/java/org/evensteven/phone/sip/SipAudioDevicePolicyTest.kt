@@ -520,4 +520,30 @@ class SipAudioDevicePolicyTest {
         assertFalse(line.contains(builtinMic.name))
         assertFalse(line.contains(builtinMic.product))
     }
+
+    @Test
+    fun describeUnavailableWithFallbackReportsFallbackOutput() {
+        val line = SipAudioDevicePolicy.describe(
+            route = AudioRoute.BLUETOOTH,
+            outputType = AudioDevice.Type.Speaker,
+            inputType = null,
+            inputMatchesRoute = false,
+            outputPresent = false,
+        )
+        assertTrue(line.contains("playback fell back to the core default output (Speaker)"))
+        assertTrue(line.contains("state=UNAVAILABLE"))
+    }
+
+    @Test
+    fun describeUnavailableWithoutFallbackKeepsRouteUnchanged() {
+        val line = SipAudioDevicePolicy.describe(
+            route = AudioRoute.BLUETOOTH,
+            outputType = null,
+            inputType = null,
+            inputMatchesRoute = false,
+            outputPresent = false,
+        )
+        assertTrue(line.contains("route unchanged"))
+        assertTrue(line.contains("state=UNAVAILABLE"))
+    }
 }

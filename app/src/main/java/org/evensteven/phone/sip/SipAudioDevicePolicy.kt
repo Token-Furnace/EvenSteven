@@ -201,10 +201,16 @@ internal object SipAudioDevicePolicy {
                     "Audio route ${route.name}: mixed (no matching microphone); " +
                         "playback=$playback, capture=$capture, state=${ReportedState.MIXED.name}"
             }
-            ReportedState.UNAVAILABLE ->
-                "Audio route ${route.name}: unavailable (is not available); " +
-                    "no playback device available, route unchanged; playback=$playback, capture=$capture, " +
-                    "state=${ReportedState.UNAVAILABLE.name}"
+            ReportedState.UNAVAILABLE -> when (outputType) {
+                null ->
+                    "Audio route ${route.name}: unavailable (is not available); " +
+                        "no playback device available, route unchanged; playback=$playback, capture=$capture, " +
+                        "state=${ReportedState.UNAVAILABLE.name}"
+                else ->
+                    "Audio route ${route.name}: unavailable (is not available); " +
+                        "no playback device available, playback fell back to the core default output ($playback); " +
+                        "playback=$playback, capture=$capture, state=${ReportedState.UNAVAILABLE.name}"
+            }
         }
     }
 
