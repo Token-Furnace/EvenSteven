@@ -1,6 +1,7 @@
 """Offline F-Droid recipe + CI release-policy validator (stdlib only, read-only).
 Checks recipe (fdroid/org.evensteven.phone.yml) against app/build.gradle.kts,
-LICENSE, .github/workflows/android-ci.yml and scripts/build-tailscale-bridge.sh
+settings.gradle.kts, app/src/main/AndroidManifest.xml, LICENSE,
+.github/workflows/android-ci.yml and scripts/build-tailscale-bridge.sh
 in a checkout tree. Verdict READY iff no FAIL checks; `disable:` is a WARN."""
 
 import json
@@ -33,7 +34,9 @@ def validate(root):
     ci_p = root / ".github/workflows/android-ci.yml"
     lic_p = root / "LICENSE"
     bridge_p = root / "scripts/build-tailscale-bridge.sh"
-    for p in (recipe_p, gradle_p, ci_p, lic_p):
+    settings_p = root / "settings.gradle.kts"
+    manifest_p = root / "app/src/main/AndroidManifest.xml"
+    for p in (recipe_p, gradle_p, ci_p, lic_p, settings_p, manifest_p):
         ok(f"exists:{p.relative_to(root)}", p.is_file())
     if not all(c["ok"] for c in checks):
         return {"verdict": "FAIL", "checks": checks, "warnings": warns}
@@ -42,6 +45,8 @@ def validate(root):
     ci = ci_p.read_text()
     lic = lic_p.read_text()
     bridge = bridge_p.read_text() if bridge_p.is_file() else ""
+    settings = settings_p.read_text()
+    manifest = manifest_p.read_text()
     # package identity
     app_id = (re.search(r'applicationId\s*=\s*"([^"]+)"', gradle) or [None, None])[1]
     ok(
@@ -141,6 +146,67 @@ def validate(root):
         "!fdroidWithoutAmr" in gradle
         and "--require-lib" in gradle
         and "libmsamr.so" in gradle,
+    )
+    # recipe Firebase strip, Maven redirect, Tailscale build (issue #24 F1)
+    firebase_needles = [
+        "rm -r liblinphone/wrappers/java/classes/org/linphone/core/tools/firebase",
+        "sed -i -e '/import com.google.firebase.FirebaseApp/d' "
+        "-e '/FirebaseApp.initializeApp/d' "
+        "liblinphone/wrappers/java/classes/org/linphone/core/tools/PushNotificationUtils.java",
+        "sed -i '/com.google.firebase/d' cmake/Android/gradle/build.gradle.cmake",
+    ]
+    firebase_missing = [n for n in firebase_needles if n not in recipe]
+    ok(
+        "recipe_firebase_stripped",
+        not firebase_missing,
+        f"fdroid/org.evensteven.phone.yml "
+        f"{len(firebase_needles) - len(firebase_missing)}/{len(firebase_needles)} "
+        f"missing={firebase_missing}",
+    )
+    maven_url = 'url = uri("https://download.linphone.org/maven_repository/")'
+    maven_recipe_needles = [
+        "grep -Fq 'https://download.linphone.org/maven_repository/' "
+        "../settings.gradle.kts",
+        "s|^        maven {\\n            url = uri("
+        '"https://download[.]linphone[.]org/maven_repository/")$|'
+        "        mavenLocal() {|",
+    ]
+    maven_recipe_missing = [n for n in maven_recipe_needles if n not in recipe]
+    maven_url_count = settings.count(maven_url)
+    ok(
+        "recipe_maven_redirect",
+        not maven_recipe_missing and maven_url_count >= 1,
+        f"fdroid/org.evensteven.phone.yml "
+        f"{len(maven_recipe_needles) - len(maven_recipe_missing)}/"
+        f"{len(maven_recipe_needles)} missing={maven_recipe_missing}; "
+        f"settings.gradle.kts url count={maven_url_count} needle={maven_url!r}",
+    )
+    tailscale_needle = "bash ../scripts/build-tailscale-bridge.sh"
+    ok(
+        "recipe_builds_tailscale",
+        tailscale_needle in recipe,
+        f"fdroid/org.evensteven.phone.yml "
+        f"count={recipe.count(tailscale_needle)} needle={tailscale_needle!r}",
+    )
+    gradle_exclude_needles = [
+        'exclude(group = "com.google.firebase")',
+        'exclude(group = "com.google.android.gms")',
+    ]
+    gradle_exclude_missing = [n for n in gradle_exclude_needles if n not in gradle]
+    manifest_needles = [
+        'android:name="org.linphone.core.tools.firebase.FirebaseMessaging"\n'
+        '            tools:node="remove" />'
+    ]
+    manifest_missing = [n for n in manifest_needles if n not in manifest]
+    ok(
+        "gradle_excludes_firebase_gms",
+        not gradle_exclude_missing and not manifest_missing,
+        f"app/build.gradle.kts "
+        f"{len(gradle_exclude_needles) - len(gradle_exclude_missing)}/"
+        f"{len(gradle_exclude_needles)} missing={gradle_exclude_missing}; "
+        f"app/src/main/AndroidManifest.xml "
+        f"{len(manifest_needles) - len(manifest_missing)}/{len(manifest_needles)} "
+        f"missing={manifest_missing}",
     )
     # no forbidden prebuilt downloads in recipe build/prebuild
     ok("no_download_tools", not re.search(r"\b(curl|wget)\b", recipe))
