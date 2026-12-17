@@ -10,8 +10,10 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.SipAudioDevicePolicy
 import org.evensteven.phone.sip.SipEngine
+import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.sendDtmfOnce
 
@@ -29,6 +31,9 @@ import org.evensteven.phone.sip.sendDtmfOnce
  * Fail-closed rules:
  * - an account that requests encryption the native build cannot provide is
  *   rejected (never registered without it);
+ * - an account whose signaling route the shared descriptor refuses, or that
+ *   requires the embedded relay this port does not implement, is rejected
+ *   (never registered direct);
  * - mandatory encryption additionally requires TLS signalling and a non-NONE
  *   media encryption;
  * - an audio route that is not available is not applied;
@@ -98,7 +103,8 @@ class BaresipSipEngine(
         for ((id, account) in desired) {
             val existing = accounts[id]
             if (existing != null && existing.account == account) continue
-            val rejection = validateAccount(account)
+            val routeResult = SignalingRoute.resolve(account)
+            val rejection = validateAccount(account, routeResult)
             if (rejection != null) {
                 if (existing != null) {
                     removeAccount(id)
@@ -119,10 +125,18 @@ class BaresipSipEngine(
             }
             // Invalidate old callbacks before entering native code, including on update failure.
             accounts.remove(id)
-            val native = account.toNative()
+            // validateAccount above refused every non-Spec route, so this cast holds.
+            val routeSpec = (routeResult as SignalingRoute.Spec)
+            val native = account.toNative(routeSpec)
             val result = if (existing == null) port.addAccount(native) else port.updateAccount(native)
             if (result is BaresipNativePort.Result.Ok) {
                 accounts[id] = AccountEntry(account)
+                val droppedOrClampedFields =
+                    SignalingRoute.droppedOrClampedFields(account, SipEngineKind.BARESIP)
+                if (droppedOrClampedFields.isNotEmpty()) {
+                    val fieldNames = droppedOrClampedFields.sorted().joinToString(",")
+                    listener.onSipLog("evensteven: account route fields not applied by this engine: $fieldNames")
+                }
                 register(id, refresh = false, announce = true)
             } else {
                 if (existing != null) removeAccount(id)
@@ -134,9 +148,19 @@ class BaresipSipEngine(
     /**
      * Returns a rejection reason, or null when the account may be used.
      * A requested encryption capability that is missing is always a failure -
-     * never a silent downgrade to plaintext.
+     * never a silent downgrade to plaintext. Likewise a refused signaling
+     * route, or an embedded-relay requirement this port cannot satisfy, is
+     * refused here (field names only, no stored values) instead of being
+     * registered direct.
      */
-    private fun validateAccount(account: SipAccount): String? {
+    private fun validateAccount(account: SipAccount, routeResult: SignalingRoute.Result): String? {
+        when (routeResult) {
+            is SignalingRoute.Refused -> return "invalid signaling route fields: " +
+                routeResult.fields.sorted().joinToString(",")
+            is SignalingRoute.Spec -> if (routeResult.requiresRelay) {
+                return "embedded relay required but unavailable in this engine: useEmbeddedTailscale"
+            }
+        }
         val caps = port.capabilities()
         if (account.mediaEncryptionMandatory) {
             if (account.mediaEncryption == SipMediaEncryption.NONE) {
@@ -651,18 +675,22 @@ class BaresipSipEngine(
         return failure
     }
 
-    private fun SipAccount.toNative() = BaresipNativePort.Account(
+    private fun SipAccount.toNative(spec: SignalingRoute.Spec) = BaresipNativePort.Account(
         id = id,
         uri = sipUri,
         authUser = effectiveAuthUser,
         password = password,
-        transport = transport,
+        transport = spec.transport,
         mediaEncryption = mediaEncryption,
         mediaEncryptionMandatory = mediaEncryptionMandatory,
         outboundProxy = outboundProxy.trim().ifBlank { null },
         registerExpirySec = registerExpirySec,
         keepAliveIntervalSec = keepAliveIntervalSec,
         port = port,
+        routeHostBare = spec.routeHostBare,
+        routePort = spec.routePort,
+        tlsServerName = spec.tlsServerName,
+        requiresRelay = spec.requiresRelay,
     )
 
     private fun BaresipNativePort.CallStats.toSnapshot() = SipCallStatsSnapshot(

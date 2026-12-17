@@ -170,6 +170,101 @@ class BaresipSipEngineTest {
         assertTrue(listener.logs.any { it.contains("without encryption") })
     }
 
+    // ------------------------------------------------- signaling route (issue #51)
+
+    @Test
+    fun relayRequiredAccountIsRefusedBeforePort() {
+        engine.syncAccounts(
+            listOf(
+                account().copy(
+                    useEmbeddedTailscale = true,
+                    domain = "relay-sentinel.example",
+                    password = "SECRET_PW_RELAY",
+                )
+            ),
+        )
+        // No direct request after relay failure: the port never sees the account.
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("useEmbeddedTailscale"))
+        assertTrue(listener.logs.any { it.contains("useEmbeddedTailscale") })
+        assertTrue(listener.logs.none { it.contains("relay-sentinel") || it.contains("SECRET_PW_RELAY") })
+        assertFalse(status.detail.contains("relay-sentinel") || status.detail.contains("SECRET_PW_RELAY"))
+    }
+
+    @Test
+    fun relayRequirementAppearingOnUpdateRemovesExistingAccount() {
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.added.size)
+        engine.syncAccounts(listOf(account().copy(useEmbeddedTailscale = true)))
+        assertEquals(listOf("acc-1"), port.removed)
+        assertEquals(1, port.added.size)
+        assertEquals(1, port.registered.size)
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+    }
+
+    @Test
+    fun conflictingEmbeddedAndFieldPortsAreRefusedBeforePort() {
+        engine.syncAccounts(
+            listOf(account().copy(domain = "conflict-sentinel.example:5070", port = 5080)),
+        )
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("port") && status.detail.contains("domain"))
+        assertTrue(listener.logs.none { it.contains("conflict-sentinel") })
+        assertFalse(status.detail.contains("conflict-sentinel"))
+    }
+
+    @Test
+    fun descriptorRouteFieldsAreCapturedByPortForNormalAccount() {
+        engine.syncAccounts(
+            listOf(account().copy(outboundProxy = "proxy.example.com:5090", port = 5090)),
+        )
+        val native = port.added.single()
+        assertEquals("proxy.example.com", native.routeHostBare)
+        assertEquals(5090, native.routePort)
+        assertEquals("proxy.example.com", native.tlsServerName)
+        assertFalse(native.requiresRelay)
+        assertEquals(SipTransport.TLS, native.transport)
+        // Identity URI and the raw stored fields keep their previous meaning.
+        assertEquals("sip:alice@example.com", native.uri)
+        assertEquals("proxy.example.com:5090", native.outboundProxy)
+        assertEquals(5090, native.port)
+    }
+
+    @Test
+    fun ipv6RouteIsCarriedInBaresipPortContract() {
+        engine.syncAccounts(listOf(account().copy(domain = "[2001:db8::1]", port = 5061)))
+        val native = port.added.single()
+        assertEquals("2001:db8::1", native.routeHostBare)
+        assertEquals(5061, native.routePort)
+        assertEquals("2001:db8::1", native.tlsServerName)
+        assertFalse(native.requiresRelay)
+    }
+
+    @Test
+    fun attributionLogNamesDroppedFieldWithoutDomainOrPasswordValues() {
+        engine.syncAccounts(
+            listOf(
+                account().copy(
+                    domain = "attribution-sentinel.example",
+                    password = "SECRET_PW_ATTR",
+                )
+            ),
+        )
+        assertEquals(1, port.added.size)
+        assertTrue(listener.logs.any { it.contains("displayName") })
+        assertTrue(
+            listener.logs.none {
+                it.contains("attribution-sentinel") || it.contains("SECRET_PW_ATTR")
+            }
+        )
+    }
+
     @Test
     fun endedCallCannotRerouteTheNextCall() {
         val ended = startCall()
@@ -800,7 +895,15 @@ class BaresipSipEngineTest {
         val liveKey = engine.makeCall("acc-1", "sip:bob@example.com")!!
         port.emit(BaresipNativePort.Event.VideoState(liveKey, true, false, true, true))
         assertEquals(1, listener.audioDevices.size)
-        assertEquals(listOf("evensteven: native diagnostic suppressed"), listener.logs)
+        // The first sync applied the account: its displayName is attributed
+        // (field name only) because the port contract carries no display name.
+        assertEquals(
+            listOf(
+                "evensteven: account route fields not applied by this engine: displayName",
+                "evensteven: native diagnostic suppressed",
+            ),
+            listener.logs,
+        )
         assertEquals(listOf("acc-1:sip:bob:Bob:hello:m-2"), listener.messages)
         assertEquals(listOf("m-2:DELIVERED:"), listener.messageStates)
         assertEquals(listOf("$liveKey:true:false:true:true"), listener.videoStates)

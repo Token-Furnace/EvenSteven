@@ -397,6 +397,31 @@ class LinphoneEngine(
         (accounts.keys - wanted.keys).toList().forEach { removeAccount(it) }
 
         wanted.values.forEach { acc ->
+            // Descriptor gate first: a refused or IPv6-literal route never
+            // reaches the relay provider or liblinphone. Field names only in
+            // logs; stored host values never logged.
+            val routeSpec = when (val route = SignalingRoute.resolve(acc.toSignalingRouteInput())) {
+                is SignalingRoute.Refused -> {
+                    removeAccount(acc.id)
+                    listener.onRegistrationChanged(
+                        AccountStatus(acc.id, RegistrationState.ERROR, "Invalid SIP address")
+                    )
+                    val refusedFields = route.fields.sorted().joinToString(",")
+                    log("account route refused: fields=$refusedFields")
+                    return@forEach
+                }
+                is SignalingRoute.Spec -> {
+                    if (route.routeIsIpv6Literal) {
+                        removeAccount(acc.id)
+                        listener.onRegistrationChanged(
+                            AccountStatus(acc.id, RegistrationState.ERROR, "Invalid SIP address")
+                        )
+                        log("account route refused: IPv6 route literal unsupported by this engine")
+                        return@forEach
+                    }
+                    route
+                }
+            }
             val relayPort = if (acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(acc.domain)) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
@@ -413,7 +438,7 @@ class LinphoneEngine(
             val fields = acc.linphoneRegistrationFields(relayPort, contactParams)
             if (registrationFields[acc.id] == fields && accounts.containsKey(acc.id)) return@forEach
             removeAccount(acc.id)
-            addAccount(acc, fields, relayPort, contactParams)
+            addAccount(acc, fields, relayPort, contactParams, routeSpec)
         }
 
         // Purge any orphaned accounts in liblinphone Core (e.g. after editing username/domain)
@@ -524,19 +549,23 @@ class LinphoneEngine(
         acc: SipAccount,
         fields: List<Any>,
         embeddedRelayPort: Int? = null,
-        contactUriParams: String = ""
+        contactUriParams: String = "",
+        routeSpec: SignalingRoute.Spec
     ) {
         val domain = acc.domain.trim()
         val user = acc.cleanUser
+        // Relay branch keeps the loopback server address; routeSpec was still
+        // computed (and gated above) for validation and tlsServerName. No
+        // per-account server-name override exists in these params yet (#52).
         val serverUri = if (embeddedRelayPort != null && embeddedRelayPort > 0) {
-            val relayTransport = when (acc.transport) {
+            val relayTransport = when (routeSpec.transport) {
                 SipTransport.TCP -> "tcp"
                 SipTransport.TLS -> "tls"
                 SipTransport.UDP -> "udp"
             }
             "sip:127.0.0.1:$embeddedRelayPort;transport=$relayTransport"
         } else {
-            serverUriOf(acc)
+            serverUriOf(routeSpec)
         }
         val identity = factory.createAddress("sip:$user@$domain")
         val server = factory.createAddress(serverUri)
@@ -561,6 +590,11 @@ class LinphoneEngine(
         params.serverAddress = server
         params.isRegisterEnabled = true
         params.expires = acc.registerExpirySec.coerceIn(60, 120)
+        val droppedOrClampedFields = SignalingRoute.droppedOrClampedFields(acc, SipEngineKind.LINPHONE)
+        if (droppedOrClampedFields.isNotEmpty()) {
+            val fieldNames = droppedOrClampedFields.sorted().joinToString(",")
+            log("account route fields not applied by this engine: $fieldNames")
+        }
         params.setPushNotificationAllowed(false)
         params.isOutboundProxyEnabled = true
         if (contactUriParams.isNotBlank()) {
@@ -1298,21 +1332,21 @@ class LinphoneEngine(
 
     private fun typesOf(route: AudioRoute): Set<AudioDevice.Type> = SipAudioDevicePolicy.outputTypes(route)
 
-    private fun serverUriOf(acc: SipAccount): String {
-        val host = acc.outboundProxy.trim().ifBlank { acc.domain.trim() }
-            .removePrefix("sip:").removePrefix("sips:")
-        val defaultPort = if (acc.transport == SipTransport.TLS) 5061 else 5060
-        val hostPort = when {
-            host.contains(':') -> host
-            acc.port != defaultPort -> "$host:${acc.port}"
-            else -> host
-        }
-        val transport = when (acc.transport) {
+    // Descriptor rendering. Emission rules preserved from the old heuristic:
+    // the port is omitted when it equals the transport default, and the
+    // transport parameter is always emitted exactly once (the descriptor
+    // rejects stored ';' parameters, so no duplicate can be produced).
+    private fun serverUriOf(spec: SignalingRoute.Spec): String {
+        val transport = when (spec.transport) {
             SipTransport.UDP -> "udp"
             SipTransport.TCP -> "tcp"
             SipTransport.TLS -> "tls"
         }
-        return "sip:$hostPort;transport=$transport"
+        val portSuffix = spec.routePort
+            ?.takeIf { it != spec.transport.defaultPort }
+            ?.let { ":$it" }
+            .orEmpty()
+        return "sip:${spec.routeHostBracketed}$portSuffix;transport=$transport"
     }
 
     private fun targetUriOf(target: String, domain: String): String? =
