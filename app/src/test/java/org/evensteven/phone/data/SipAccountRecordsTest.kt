@@ -2,6 +2,7 @@ package org.evensteven.phone.data
 
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.sip.SignalingProxyType
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -18,6 +19,12 @@ class SipAccountRecordsTest {
         assertFalse(account.requiresPolicyReview)
         assertEquals(SipTransport.UDP, account.transport)
         assertEquals(SipMediaEncryption.NONE, account.mediaEncryption)
+        assertEquals(SignalingProxyType.NONE, account.signalingProxyType)
+        assertEquals("", account.signalingProxyHost)
+        assertNull(account.signalingProxyPort)
+        assertEquals("", account.signalingProxyUsername)
+        assertEquals("", account.signalingProxyPassword)
+        assertFalse(account.signalingProxyAuthRequired)
     }
 
     @Test fun unknownPolicyStaysDisabledAcrossUnrelatedSaveAndRestart() {
@@ -59,5 +66,49 @@ class SipAccountRecordsTest {
         assertFalse(saved.accounts.single().enabled)
         assertEquals(repaired, saved.accounts.single())
         assertTrue(saved.save(repaired.copy(enabled = true)).accounts.single().enabled)
+    }
+
+    @Test fun unknownSignalingProxyTypeStaysDisabledAcrossSave() {
+        val raw = JSONArray().put(line("a").put("signalingProxyType", "future-socks")).put(line("b"))
+        val records = SipAccountRecords.decode(raw.toString())
+        val bad = records.accounts.first()
+        assertTrue(bad.requiresPolicyReview)
+        assertFalse(bad.enabled)
+        assertEquals(SignalingProxyType.NONE, bad.signalingProxyType)
+        assertSame(records, records.save(bad.copy(enabled = true)))
+        val encoded = records.save(records.accounts.last().copy(displayName = "Office")).encode()
+        assertEquals("future-socks", JSONArray(encoded).getJSONObject(0).get("signalingProxyType"))
+        val restored = SipAccountRecords.decode(encoded)
+        assertEquals(listOf("b"), restored.accounts.filter { it.enabled }.map { it.id })
+        assertEquals("Office", restored.accounts.last().displayName)
+    }
+
+    @Test fun signalingProxyFieldsRoundTripIncludingPassword() {
+        val records = SipAccountRecords.decode(JSONArray().put(line("a")).toString())
+        val withProxy = records.accounts.single().copy(
+            signalingProxyType = SignalingProxyType.SOCKS5,
+            signalingProxyHost = "socks-sentinel.example",
+            signalingProxyPort = 1081,
+            signalingProxyUsername = "proxy-user-sentinel",
+            signalingProxyPassword = "PROXY_SECRET_SENTINEL",
+            signalingProxyAuthRequired = true,
+        )
+        val encoded = records.save(withProxy).encode()
+        val stored = JSONArray(encoded).getJSONObject(0)
+        assertEquals("SOCKS5", stored.getString("signalingProxyType"))
+        assertEquals("socks-sentinel.example", stored.getString("signalingProxyHost"))
+        assertEquals(1081, stored.getInt("signalingProxyPort"))
+        assertEquals("proxy-user-sentinel", stored.getString("signalingProxyUsername"))
+        assertEquals("PROXY_SECRET_SENTINEL", stored.getString("signalingProxyPassword"))
+        assertTrue(stored.getBoolean("signalingProxyAuthRequired"))
+        val restored = SipAccountRecords.decode(encoded).accounts.single()
+        assertEquals(withProxy, restored)
+        assertTrue(restored.enabled)
+        assertFalse(restored.requiresPolicyReview)
+
+        val withoutPort = withProxy.copy(signalingProxyPort = null)
+        val nullPortEncoded = records.save(withoutPort).encode()
+        assertTrue(JSONArray(nullPortEncoded).getJSONObject(0).isNull("signalingProxyPort"))
+        assertNull(SipAccountRecords.decode(nullPortEncoded).accounts.single().signalingProxyPort)
     }
 }
