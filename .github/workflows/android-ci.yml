@@ -132,7 +132,7 @@ jobs:
             --device-spec=scripts/device-spec-arm64.json \
             --ks="$RUNNER_TEMP/ci-bundle-test.keystore" \
             --ks-pass=pass:ci-test-only \
-            --key-alias=ci-test \
+            --ks-key-alias=ci-test \
             --key-pass=pass:ci-test-only
           export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
           test -n "$ZIPALIGN"
