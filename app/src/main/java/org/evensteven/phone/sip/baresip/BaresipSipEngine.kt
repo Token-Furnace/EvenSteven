@@ -30,6 +30,35 @@ import org.evensteven.phone.sip.sendDtmfOnce
  * from the native port must be delivered on the same thread as the engine
  * calls. A native implementation must post them there.
  *
+ * Delivery confinement (#45 F2): the port listener is wrapped so every
+ * event, registration included, is delivered through `eventPoster` with
+ * the `engineEpoch` captured at capture time. A queued delivery whose
+ * epoch no longer matches, or that arrives after close, is dropped
+ * silently. The production factory MUST inject a main-looper poster
+ * (for example `Handler(Looper.getMainLooper())::post`, as in
+ * LinphoneEngine) when #43 wires this engine; the direct default runs
+ * the delivery inline and is for JVM tests/staging only, where it keeps
+ * existing single-threaded tests behaviour-identical. No locks are
+ * added: poster-only confinement is deliberate, and a lock held across
+ * `port.*` calls could deadlock against a native thread trying to
+ * deliver while the engine thread waits inside the port. A callback
+ * a port posts during `port.makeCall` therefore runs only after
+ * makeCall returns and the call entry has been inserted.
+ *
+ * Recycled native ids (#45 F3a, interim only): `endedNativeIds` is a
+ * tombstone set suppressing a post-end incoming resurrection for an
+ * ended id until `makeCall` rebinds that id and clears it. This is not
+ * F3 proper: without a capture-time epoch on port events, a delayed
+ * event from a dead incarnation remains indistinguishable from a live
+ * event for a rebound id. Epoch fields on events and logical call
+ * keys are deferred to the #43 port design; no port API change is
+ * made here.
+ *
+ * Off-thread attribution (#45 F1): an event (or a `makeCall` port
+ * call) arriving off the constructing thread logs one category-only
+ * line (event type plus `off-thread`, plus call present/absent, never
+ * ids, names or numbers) through [VoipEngineListener.onSipLog].
+ *
  * Fail-closed rules:
  * - an account that requests encryption the native build cannot provide is
  *   rejected (never registered without it);
@@ -44,6 +73,7 @@ import org.evensteven.phone.sip.sendDtmfOnce
 class BaresipSipEngine(
     private val port: BaresipNativePort,
     private val listener: VoipEngineListener,
+    private val eventPoster: (Runnable) -> Unit = { it.run() },
 ) : SipEngine {
 
     private class AccountEntry(val account: SipAccount, var attemptId: Long? = null)
@@ -68,6 +98,13 @@ class BaresipSipEngine(
     private val SipAccount.requiredEncryption: SipMediaEncryption?
         get() = EncryptionGuard.requiredEncryption(mediaEncryption, mediaEncryptionMandatory)
 
+    // Constructing thread, for #45 F1 off-thread attribution only.
+    private val engineThread: Thread = Thread.currentThread()
+    // Bumped by close() so queued-but-undelivered events are dropped (#45 F2).
+    private val engineEpoch = AtomicLong(0)
+    // #45 F3a interim tombstone: ended native ids, cleared on makeCall rebind.
+    private val endedNativeIds = mutableSetOf<String>()
+
     private val accounts = LinkedHashMap<String, AccountEntry>()
     private val calls = LinkedHashMap<String, CallEntry>()
 
@@ -75,12 +112,50 @@ class BaresipSipEngine(
     // account (received) or sent via a known account may forward state.
     private val messageAccounts = LinkedHashMap<String, String>()
     private var closed = false
+    // Mirrors [closed] for the poster wrapper; no second source of truth.
+    private val closedFlag: Boolean
+        get() = closed
     private var initialized = false
     private var initFailure: String? = null
     private var muted = false
 
     init {
-        port.setEventListener(::onNativeEvent)
+        port.setEventListener { e ->
+            val g = engineEpoch.get()
+            eventPoster {
+                if (g == engineEpoch.get() && !closedFlag) onNativeEvent(e)
+            }
+        }
+    }
+
+    private fun markEnded(nativeId: String) {
+        endedNativeIds += nativeId
+    }
+
+    // #45 F1: category-only attribution. Never ids, names or numbers.
+    private fun logIfOffThread(category: String, callPresent: Boolean) {
+        if (Thread.currentThread() !== engineThread) {
+            val presence = if (callPresent) "present" else "absent"
+            listener.onSipLog("evensteven: off-thread $category call=$presence")
+        }
+    }
+
+    private fun logOffThreadEvent(event: BaresipNativePort.Event) {
+        if (Thread.currentThread() === engineThread) return
+        val callId = when (event) {
+            is BaresipNativePort.Event.IncomingCall -> event.callId
+            is BaresipNativePort.Event.CallRinging -> event.callId
+            is BaresipNativePort.Event.CallConnected -> event.callId
+            is BaresipNativePort.Event.CallEnded -> event.callId
+            is BaresipNativePort.Event.RemoteHold -> event.callId
+            is BaresipNativePort.Event.Encryption -> event.callId
+            is BaresipNativePort.Event.VideoState -> event.callId
+            else -> null
+        }
+        logIfOffThread(
+            event.javaClass.simpleName,
+            callId != null && callId in calls,
+        )
     }
 
     // ------------------------------------------------------------ accounts
@@ -255,7 +330,7 @@ class BaresipSipEngine(
         calls.keys.toList().forEach { key ->
             // A synchronous CallEnded still needs the entry to notify the listener.
             release("hangup") { port.hangup(key) is BaresipNativePort.Result.Ok }
-            calls.remove(key)
+            if (calls.remove(key) != null) markEnded(key)
         }
         accounts.keys.toList().forEach { id ->
             accounts.remove(id)
@@ -268,6 +343,8 @@ class BaresipSipEngine(
     /** Full teardown of the injected native port (not part of the upstream interface). */
     fun close() {
         if (closed) return
+        // Invalidate queued-but-undelivered events first (#45 F2).
+        engineEpoch.incrementAndGet()
         closed = true
         try {
             release("detach listener") {
@@ -365,6 +442,13 @@ class BaresipSipEngine(
      * [SipTarget.resolve] against the selected account's domain before the
      * port is called, mirroring LinphoneEngine. Invalid targets never
      * reach the port.
+     *
+     * Sync-during-dial (#45 F2): the call entry is inserted only after
+     * `port.makeCall` returns. With a production poster, a callback the
+     * port posts during the call is queued and runs after that return,
+     * so the entry exists when it is delivered. With the direct
+     * (test/staging) poster it runs inline before the entry exists,
+     * as before.
      */
     override fun makeCall(
         accountId: String,
@@ -390,13 +474,21 @@ class BaresipSipEngine(
             return null
         }
         val resolvedTarget = targetUriOf(target, account.domain) ?: return null
-        val key = when (val result = port.makeCall(accountId, resolvedTarget, withVideo)) {
+        val result = port.makeCall(accountId, resolvedTarget, withVideo)
+        // #45 F1: present/absent is sampled before insertion below.
+        logIfOffThread(
+            "makeCall",
+            (result as? BaresipNativePort.Result.Ok)?.value?.let { it in calls } ?: false,
+        )
+        val key = when (result) {
             is BaresipNativePort.Result.Ok -> {
                 val created = result.value
                 if (created == null) {
                     listener.onSipLog("evensteven: call failed: missing call id")
                     null
                 } else {
+                    // Rebind clears the #45 F3a tombstone for a recycled id.
+                    endedNativeIds.remove(created)
                     calls[created] = CallEntry(
                         created, accountId, incoming = false,
                         requiredEncryption = account.requiredEncryption,
@@ -494,7 +586,7 @@ class BaresipSipEngine(
 
     override fun decline(key: String, busy: Boolean): Boolean {
         if (!knownCall(key) || port.decline(key, busy) !is BaresipNativePort.Result.Ok) return false
-        calls.remove(key)
+        if (calls.remove(key) != null) markEnded(key)
         return true
     }
 
@@ -507,7 +599,10 @@ class BaresipSipEngine(
         entry.terminating = true
         return if (port.hangup(key) is BaresipNativePort.Result.Ok) {
             // A synchronous native end may already have consumed this call.
-            if (calls.remove(key) != null) listener.onCallEnded(key, "local hangup")
+            if (calls.remove(key) != null) {
+                markEnded(key)
+                listener.onCallEnded(key, "local hangup")
+            }
             true
         } else {
             // Failed hangup: keep the call available unless a synchronous
@@ -527,7 +622,7 @@ class BaresipSipEngine(
                 if (calls[key] !== entry) {
                     false
                 } else {
-                    calls.remove(key)
+                    if (calls.remove(key) != null) markEnded(key)
                     listener.onCallEnded(key, "Call ended")
                     false
                 }
@@ -664,6 +759,7 @@ class BaresipSipEngine(
     // ------------------------------------------------------ native mapping
 
     private fun onNativeEvent(event: BaresipNativePort.Event) {
+        logOffThreadEvent(event)
         if (closed) return
         when (event) {
             is BaresipNativePort.Event.Registration -> {
@@ -674,6 +770,12 @@ class BaresipSipEngine(
             }
             is BaresipNativePort.Event.IncomingCall -> {
                 if (event.callId in calls) return
+                // #45 F3a: a post-end incoming for an ended native id is
+                // suppressed, not resurrected. makeCall rebind clears it.
+                if (event.callId in endedNativeIds) {
+                    listener.onSipLog("evensteven: incoming for ended call suppressed")
+                    return
+                }
                 val account = accounts[event.accountId]?.account
                 if (account == null) {
                     port.hangup(event.callId)
@@ -708,6 +810,7 @@ class BaresipSipEngine(
                 // Terminate exactly once: a duplicate/late end for an already
                 // terminated (or never-known) call is suppressed.
                 if (calls.remove(event.callId) != null) {
+                    markEnded(event.callId)
                     listener.onCallEnded(event.callId, event.reason)
                 } else {
                     listener.onSipLog("evensteven: duplicate/late end for call suppressed")
@@ -787,6 +890,7 @@ class BaresipSipEngine(
             // synthetic end below is emitted only if the call is still ours
             // to end — i.e. remove() returned the entry.
             val removed = calls.remove(event.callId)
+            if (removed != null) markEnded(event.callId)
             port.hangup(event.callId)
             if (removed != null) {
                 listener.onCallEnded(event.callId, reason)
