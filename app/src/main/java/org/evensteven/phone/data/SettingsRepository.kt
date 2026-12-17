@@ -14,6 +14,7 @@ import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.routing.RoutingPolicy
+import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.shell.settings.ShellPreferences
 import java.util.UUID
 
@@ -47,12 +48,28 @@ data class AppSettings(
     val pushWebPushEncrypted: Boolean = false,
     // Raw stored SIP engine choice; null = absent. Preserved verbatim
     // (unknown values included) — never mapped to an enum/default here.
-    val sipEngineChoiceRaw: String? = null
+    val sipEngineChoiceRaw: String? = null,
+    // Local call-screening policy (#36). Defaults are fail-open: disabled and
+    // no rules unless explicitly enabled.
+    val screeningEnabled: Boolean = false,
+    val screeningRejectUnknown: Boolean = false,
+    val screeningRejectWithheld: Boolean = false,
+    val screeningForeignPrefixes: Set<String> = emptySet(),
+    val screeningExplicitDeny: Set<String> = emptySet(),
 ) {
     val routingPolicy: RoutingPolicy
         get() = RoutingPolicy(
             forceEmergencyViaSim = forceEmergencyViaSim,
             listTapBehavior = listTapBehavior
+        )
+
+    val screeningConfig: ScreeningConfig
+        get() = ScreeningConfig(
+            enabled = screeningEnabled,
+            rejectUnknown = screeningRejectUnknown,
+            rejectWithheld = screeningRejectWithheld,
+            foreignPrefixes = screeningForeignPrefixes,
+            explicitDeny = screeningExplicitDeny,
         )
 }
 
@@ -67,10 +84,22 @@ class SettingsRepository(context: Context) {
 
     val current: AppSettings get() = _settings.value
 
-    private fun load(): AppSettings = SettingsSnapshotMapper.map(
-        values = prefs.all,
-        themeMode = shellPreferences.themeMode
-    )
+    private fun load(): AppSettings {
+        val base = SettingsSnapshotMapper.map(
+            values = prefs.all,
+            themeMode = shellPreferences.themeMode
+        )
+        // #36 screening policy decodes from the same prefs map via its codec
+        // (rebased onto the #211 mapper load; AppSettings defaults stay fail-open).
+        val screening = ScreeningConfigCodec.decode(prefs.all)
+        return base.copy(
+            screeningEnabled = screening.enabled,
+            screeningRejectUnknown = screening.rejectUnknown,
+            screeningRejectWithheld = screening.rejectWithheld,
+            screeningForeignPrefixes = screening.foreignPrefixes,
+            screeningExplicitDeny = screening.explicitDeny,
+        )
+    }
 
     fun setThemeMode(mode: ThemeMode) {
         shellPreferences.themeMode = mode
@@ -230,6 +259,26 @@ class SettingsRepository(context: Context) {
     fun setSipEngineChoiceRaw(raw: String?) {
         prefs.edit().putString(KEY_SIP_ENGINE_CHOICE, SettingsValueEncoder.encodeSipEngineChoiceRaw(raw)).apply()
         _settings.value = _settings.value.copy(sipEngineChoiceRaw = raw)
+    }
+
+    fun setScreeningConfig(config: ScreeningConfig) {
+        val encoded = ScreeningConfigCodec.encode(config)
+        prefs.edit()
+            .putBoolean(ScreeningConfigCodec.KEY_ENABLED, encoded[ScreeningConfigCodec.KEY_ENABLED] as Boolean)
+            .putBoolean(ScreeningConfigCodec.KEY_REJECT_UNKNOWN, encoded[ScreeningConfigCodec.KEY_REJECT_UNKNOWN] as Boolean)
+            .putBoolean(ScreeningConfigCodec.KEY_REJECT_WITHHELD, encoded[ScreeningConfigCodec.KEY_REJECT_WITHHELD] as Boolean)
+            .putString(ScreeningConfigCodec.KEY_FOREIGN_PREFIXES, encoded[ScreeningConfigCodec.KEY_FOREIGN_PREFIXES] as String)
+            .putString(ScreeningConfigCodec.KEY_EXPLICIT_DENY, encoded[ScreeningConfigCodec.KEY_EXPLICIT_DENY] as String)
+            .apply()
+        // Re-decode to normalize (trim/drop blanks) exactly as persisted.
+        val normalized = ScreeningConfigCodec.decode(encoded)
+        _settings.value = _settings.value.copy(
+            screeningEnabled = normalized.enabled,
+            screeningRejectUnknown = normalized.rejectUnknown,
+            screeningRejectWithheld = normalized.rejectWithheld,
+            screeningForeignPrefixes = normalized.foreignPrefixes,
+            screeningExplicitDeny = normalized.explicitDeny,
+        )
     }
 
     fun getOrCreatePushToken(): String {
