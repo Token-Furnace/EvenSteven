@@ -311,4 +311,7 @@
     <string name="history_elsewhere">باشقا ئۈسكۈنىدە جاۋاب بېرىلدى</string>
     <string name="history_voicemail">ئاۋازلىق خەت</string>
     <string name="history_unknown">نامەلۇم</string>
+    <string name="recording_start">جاڭىراشنى خاتىرىلەش</string>
+    <string name="recording_stop">خاتىرىلەشنى توختىتىش</string>
+    <string name="recording_active">خاتىرىلەۋاتىدۇ</string>
 </resources>

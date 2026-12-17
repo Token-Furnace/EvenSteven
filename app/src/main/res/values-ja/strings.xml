@@ -311,4 +311,7 @@
     <string name="history_elsewhere">別の端末で応答</string>
     <string name="history_voicemail">留守番電話</string>
     <string name="history_unknown">不明</string>
+    <string name="recording_start">通話を録音</string>
+    <string name="recording_stop">録音を停止</string>
+    <string name="recording_active">録音中</string>
 </resources>

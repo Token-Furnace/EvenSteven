@@ -311,4 +311,7 @@
     <string name="history_elsewhere">تم الرد على جهاز آخر</string>
     <string name="history_voicemail">البريد الصوتي</string>
     <string name="history_unknown">غير معروفة</string>
+    <string name="recording_start">تسجيل المكالمة</string>
+    <string name="recording_stop">إيقاف التسجيل</string>
+    <string name="recording_active">جارٍ التسجيل</string>
 </resources>
