@@ -19,10 +19,59 @@ cancellation and recovery. Enable the feature only after installation and a
 successful startup check. A missing required module must leave that route
 unavailable. Never place the call on another route without user approval.
 
-**Today** Linphone and the Tailscale bridge still ship in the APK. There is no
-module downloader yet. Disabling a feature should stop its work. Native libraries
-may remain mapped until process exit. Direct APK and F-Droid builds must work
-without Google Play services.
+**Today** Linphone and the Tailscale bridge still ship in the `:app` APK
+(standard and F-Droid-recipe builds; not in the standalone `:shell`). There is
+no module downloader yet. Disabling a feature should stop its work. Native
+libraries may remain mapped until process exit. Direct APK and F-Droid builds
+must work without Google Play services.
+
+### Which build ships what
+
+F-Droid is not a separate Gradle variant: it is the same `:app` module built
+by the recipe in `fdroid/org.evensteven.phone.yml`. The recipe is currently
+disabled (`disable: Awaiting first EvenSteven release`) and its full source
+build is still unproven in F-Droid's build environment (see "Automated
+release checks" below); CI only smoke-tests the no-AMR property on the
+standard SDK build. The matrix below describes what each variant in the
+tree ships today:
+
+| Feature | Standard `:app` (full direct build) | F-Droid `:app` (recipe build) | Standalone `:shell` (cellular base, no engines) |
+|---|---|---|---|
+| Linphone engine | Bundled (Maven SDK) | Bundled, built from source by the recipe | None |
+| AMR codec | Required (`libmsamr.so` vendored) | Removed in recipe prebuild | None |
+| Tailscale bridge | Bundled (local AAR) | Built from source in the recipe build | None |
+| Push (UnifiedPush/ntfy) | UnifiedPush distributor + direct ntfy | Same as standard `:app` | None |
+| Firebase/GMS | Excluded (Gradle + manifest) | Excluded; also stripped from source Linphone | Absent |
+| SMS/carrier | Cellular calls via Telecom; carrier-SMS modules only in the debug `smsRoleProof` flavor | Same as standard `:app` | None shipped (designated base module only) |
+| Screening | Not linked (`:screening-core` has no dependent) | Same as standard `:app` | Not included (`-PshellOnly` excludes it) |
+
+Evidence: Linphone `org.linphone:linphone-sdk-android:5.4.129`
+(`gradle/libs.versions.toml`, `app/build.gradle.kts`, Maven repository in
+`settings.gradle.kts`); F-Droid recipe pins commit
+`b24793071262b6dac754b6e36a598c82dc471818`, builds Linphone from source and
+redirects its Maven repository to `mavenLocal()`, removes `libmsamr.so`,
+strips Firebase from the source Linphone tree, and builds the Tailscale
+bridge via `scripts/build-tailscale-bridge.sh`
+(`fdroid/org.evensteven.phone.yml`); AMR required in the standard variant
+and forbidden in the F-Droid variant, and `libgojni.so`/`liblinphone.so`
+required in both (`scripts/check-distribution.sh`); Firebase/GMS groups
+excluded in `app/build.gradle.kts` and the Firebase service removed at
+manifest merge (`app/src/main/AndroidManifest.xml`); push lives in the
+`:app` push package (`UnifiedPushProtocol`, `DirectNtfyClient`); carrier
+SMS modules are linked only by the debug-only `smsRoleProof` flavor
+(`app/build.gradle.kts`); the shell closure is
+`:shell` -> `:shell-ui` -> `:shell-settings` with no permissions, roles or
+services in its manifest (`shell/build.gradle.kts`,
+`shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
+`-PshellOnly` drops `:app`, `:feature-api`, `:screening-core` and `:sms-*`
+in `settings.gradle.kts`.
+
+Dependency direction: `:app` -> `:feature-api` <- impls (`:screening-core`
+and the `:sms-*` modules declare `api(project(":feature-api"))`); `:shell`
+is independent of `:feature-api`. Bundled-vs-omitted capability reporting
+at runtime is not implemented yet — the Gradle flags (`fdroidWithoutAmr`,
+`smsRoleProof`, `shellOnly`) stay at build time — and is blocked on #13
+(FeatureManager).
 
 ## How the engines fit together
 
