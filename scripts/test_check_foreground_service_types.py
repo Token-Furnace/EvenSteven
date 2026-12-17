@@ -81,6 +81,23 @@ VARIABLE_UNION_OK = f"""
         ServiceCompat.startForeground(this, 1, notif, fgsType)
 """
 
+CONDITIONAL_ZERO_BRANCH = f"""
+        val fgsType = if (Build.VERSION.SDK_INT >= 34) {PHONE} else 0
+        ServiceCompat.startForeground(this, 1, notif, fgsType)
+"""
+
+CONDITIONAL_ZERO_BRANCH_INLINE = f"""
+        ServiceCompat.startForeground(
+            this, 1, notif,
+            if (Build.VERSION.SDK_INT >= 34) {PHONE} else 0
+        )
+"""
+
+CONDITIONAL_CONST_ONLY = f"""
+        val fgsType = if (Build.VERSION.SDK_INT >= 34) {PHONE} else {DATA}
+        ServiceCompat.startForeground(this, 1, notif, fgsType)
+"""
+
 UNRESOLVABLE = """
         fun start(requestedType: Int) {
             ServiceCompat.startForeground(this, 1, notif, requestedType)
@@ -121,8 +138,39 @@ def manifest(types, service="FixtureService"):
     return MANIFEST.format(service=service, type_attr=type_attr)
 
 
-def service_source(body, name="FixtureService"):
-    return SERVICE.format(name=name, body=body)
+def manifest_with_services(entries, package=None):
+    """Build a manifest from (service_name, types_or_None) entries."""
+    pkg_attr = f'\n    package="{package}"' if package else ""
+    blocks = []
+    for name, types in entries:
+        type_attr = (
+            ""
+            if types is None
+            else f'\n            android:foregroundServiceType="{types}"'
+        )
+        blocks.append(
+            "        <service\n"
+            f'            android:name="{name}"\n'
+            f'            android:exported="false"{type_attr} />'
+        )
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android"'
+        f"{pkg_attr}>\n"
+        "    <application>\n"
+        + "\n".join(blocks)
+        + "\n    </application>\n"
+        "</manifest>\n"
+    )
+
+
+def service_source(body, name="FixtureService", package="org.evensteven.phone.service"):
+    source = SERVICE.format(name=name, body=body)
+    if package != "org.evensteven.phone.service":
+        source = source.replace(
+            "package org.evensteven.phone.service", f"package {package}", 1
+        )
+    return source
 
 
 class CheckForegroundServiceTypesTests(unittest.TestCase):
@@ -212,6 +260,129 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
         rc, out, err = self.one("phoneCall|dataSync", VARIABLE_UNION_OK)
         self.assertEqual(rc, 0, out + err)
 
+    def test_conditional_zero_branch_variable_fails_as_zero(self):
+        rc, out, err = self.one("phoneCall", CONDITIONAL_ZERO_BRANCH)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("fgs-type-zero", out)
+        self.assertIn(
+            "1 violation(s): 1 error, 0 warning, 0 allowlisted", out
+        )
+
+    def test_conditional_zero_branch_inline_fails_as_zero(self):
+        rc, out, err = self.one("phoneCall", CONDITIONAL_ZERO_BRANCH_INLINE)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("fgs-type-zero", out)
+        self.assertIn(
+            "1 violation(s): 1 error, 0 warning, 0 allowlisted", out
+        )
+
+    def test_conditional_constant_only_passes(self):
+        rc, out, err = self.one(
+            "phoneCall|dataSync", CONDITIONAL_CONST_ONLY
+        )
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("0 violation(s): 0 error, 0 warning", out)
+
+    # --- simple-name collisions / multi-manifest merge -----------------
+
+    def test_same_simple_name_services_checked_against_own_package(self):
+        manifest_text = manifest_with_services(
+            [
+                ("com.example.alpha.SharedNameService", "phoneCall"),
+                ("com.example.beta.SharedNameService", "dataSync"),
+            ]
+        )
+        alpha_rel = (
+            "app/src/main/java/com/example/alpha/SharedNameService.kt"
+        )
+        beta_rel = (
+            "app/src/main/java/com/example/beta/SharedNameService.kt"
+        )
+        bad_for_alpha = f"""
+        ServiceCompat.startForeground(this, 1, notif, {DATA})
+"""
+        good_for_beta = f"""
+        ServiceCompat.startForeground(this, 1, notif, {DATA})
+"""
+        rc, out, err = self.run_checker(
+            {
+                MANIFEST_REL: manifest_text,
+                alpha_rel: service_source(
+                    bad_for_alpha,
+                    name="SharedNameService",
+                    package="com.example.alpha",
+                ),
+                beta_rel: service_source(
+                    good_for_beta,
+                    name="SharedNameService",
+                    package="com.example.beta",
+                ),
+            }
+        )
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("fgs-type-undeclared", out)
+        self.assertIn("com.example.alpha.SharedNameService", out)
+        self.assertIn("FOREGROUND_SERVICE_TYPE_DATA_SYNC", out)
+        self.assertIn("1 violation(s): 1 error, 0 warning", out)
+        self.assertNotIn("com.example.beta.SharedNameService", out)
+
+    def test_unqualified_same_simple_name_is_unresolved(self):
+        manifest_text = manifest_with_services(
+            [
+                ("com.example.alpha.SharedNameService", "phoneCall"),
+                ("com.example.beta.SharedNameService", "dataSync"),
+            ]
+        )
+        unqualified_source = (
+            "import android.app.Service\n"
+            "import android.content.Intent\n"
+            "import android.content.pm.ServiceInfo\n"
+            "import android.os.IBinder\n"
+            "import androidx.core.app.ServiceCompat\n\n"
+            "class SharedNameService : Service() {\n"
+            "    override fun onBind(intent: Intent?): IBinder? = null\n"
+            "    override fun onStartCommand(intent: Intent?, flags: Int, "
+            "startId: Int): Int {\n"
+            "        ServiceCompat.startForeground(\n"
+            f"            this, 1, notif, {PHONE}\n"
+            "        )\n"
+            "        return START_STICKY\n"
+            "    }\n"
+            "}\n"
+        )
+        rc, out, err = self.run_checker(
+            {
+                MANIFEST_REL: manifest_text,
+                "app/src/main/java/SharedNameService.kt": unqualified_source,
+            }
+        )
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("fgs-service-unresolved", out)
+        self.assertIn("ambiguous", out)
+        self.assertIn("1 violation(s): 0 error, 1 warning", out)
+
+    def test_multi_manifest_disjoint_types_union_accepted(self):
+        first_manifest = manifest_with_services(
+            [(".service.FixtureService", "phoneCall")],
+            package="org.evensteven.phone",
+        )
+        second_manifest = manifest_with_services(
+            [("org.evensteven.phone.service.FixtureService", "dataSync")]
+        )
+        rc, out, err = self.run_checker(
+            {
+                MANIFEST_REL: first_manifest,
+                "shell/src/main/AndroidManifest.xml": second_manifest,
+                KT_REL: service_source(
+                    f"""
+        ServiceCompat.startForeground(this, 1, notif, {PHONE} or {DATA})
+"""
+                ),
+            }
+        )
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("0 violation(s): 0 error, 0 warning", out)
+
     # --- unresolvable -------------------------------------------------
 
     def test_unresolvable_expression_warns_not_crash(self):
@@ -270,15 +441,32 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
 
     # --- real packet tree ---------------------------------------------
 
-    def test_real_tree_passes(self):
+    def test_real_tree_conditional_zero_sites_flagged(self):
+        # Fix 1 intentionally changes the two ``fgsType`` conditionals in
+        # SipForegroundService.kt that mix constants with an ``else 0``
+        # branch: they are now fgs-type-zero errors instead of clean literal
+        # type sets. The literal 0 fallback remains allowlisted.
         r = subprocess.run(
             [sys.executable, str(CHK), "--root", str(REPO_ROOT)],
             capture_output=True,
             text=True,
         )
         out = r.stdout + r.stderr
-        self.assertEqual(r.returncode, 0, out)
-        self.assertIn("0 violation(s): 0 error, 0 warning, 1 allowlisted", out)
+        self.assertEqual(r.returncode, 1, out)
+        self.assertIn("fgs-type-zero", out)
+        self.assertIn(
+            "app/src/main/java/org/evensteven/phone/service/"
+            "SipForegroundService.kt:438:",
+            out,
+        )
+        self.assertIn(
+            "app/src/main/java/org/evensteven/phone/service/"
+            "SipForegroundService.kt:541:",
+            out,
+        )
+        self.assertIn(
+            "2 violation(s): 2 error, 0 warning, 1 allowlisted", out
+        )
         self.assertNotIn("fgs-type-undeclared", out)
 
 
