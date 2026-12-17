@@ -73,6 +73,43 @@ class CellularCallLifecycleOrderingTest {
         assertTrue(teardown.contains("unregisterCallback"))
     }
 
+    // Issue #29 D1: the presentation gate must be decided before the first
+    // contact lookup in both identity builders, and the no-lookup path must
+    // forget any cached contact (allowed->restricted transition).
+    @Test
+    fun presentationGatePrecedesContactLookupInPrimaryInfo() {
+        val body = section("private fun buildUnifiedInfo", "\n    private fun ")
+        val gate = body.indexOf("presentationAllowsIdentity")
+        val lookup = body.indexOf("contactFor")
+        assertTrue("buildUnifiedInfo must gate on presentation", gate >= 0)
+        assertTrue("buildUnifiedInfo must still look up contacts", lookup >= 0)
+        assertTrue(
+            "presentation gate must precede first contact lookup (gate=$gate, lookup=$lookup)",
+            gate < lookup,
+        )
+        assertTrue(
+            "no-lookup path must forget the cached contact",
+            body.contains("contacts.forget(call)"),
+        )
+    }
+
+    @Test
+    fun presentationGatePrecedesContactLookupInSecondaryInfo() {
+        val body = section("private fun buildSecondaryInfo", "\n    private fun ")
+        val gate = body.indexOf("presentationAllowsIdentity")
+        val lookup = body.indexOf("contactFor")
+        assertTrue("buildSecondaryInfo must gate on presentation", gate >= 0)
+        assertTrue("buildSecondaryInfo must still look up contacts", lookup >= 0)
+        assertTrue(
+            "presentation gate must precede first contact lookup (gate=$gate, lookup=$lookup)",
+            gate < lookup,
+        )
+        assertTrue(
+            "no-lookup path must forget the cached contact",
+            body.contains("contacts.forget(call)"),
+        )
+    }
+
     @Test
     fun serviceTeardownClearsContactsAndObserverBeforeEarlyReturn() {
         val teardown = section("fun onServiceDestroyed()", "\n    private fun clearServiceState")
