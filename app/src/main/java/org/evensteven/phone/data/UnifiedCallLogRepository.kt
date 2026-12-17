@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.model.CallDirection
-import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.FavoriteContact
@@ -398,22 +397,19 @@ class UnifiedCallLogRepository(
                     val storedLabel = cursor.getString(4)
                     val liveLabel = sipAccountRepository.getAccount(accountId)?.effectiveLabel
                         ?: storedLabel.ifBlank { "SIP" }
-                    val direction = runCatching {
-                        CallDirection.valueOf(cursor.getString(5))
-                    }.getOrDefault(CallDirection.UNKNOWN)
 
                     list.add(
-                        UnifiedCallRecord(
-                            uniqueKey = "sip_$id",
-                            localDbId = id,
-                            transportType = CallTransportType.SIP,
-                            lineId = if (accountId.isNotBlank()) CallLineId.Sip(accountId) else null,
-                            lineLabel = liveLabel,
-                            remoteNumber = number,
-                            remoteName = name.ifBlank { number },
-                            direction = direction,
-                            timestampMs = cursor.getLong(6),
-                            durationSec = cursor.getLong(7)
+                        SystemCallLogMapper.mapSipRow(
+                            SipCallLogRow(
+                                id = id,
+                                remoteNumber = number,
+                                remoteName = name,
+                                accountId = accountId,
+                                storedDirection = cursor.getString(5),
+                                timestampMs = cursor.getLong(6),
+                                durationSec = cursor.getLong(7)
+                            ),
+                            lineLabel = liveLabel
                         )
                     )
                 }
@@ -465,25 +461,19 @@ class UnifiedCallLogRepository(
                     if (compName?.contains(appContext.packageName) == true) continue
 
                     val (simLineId, simLabel) = simRepository.resolveBySystemLogIds(compName, phoneAccId)
-                    val direction = cellularCallDirection(callType)
 
                     list.add(
-                        UnifiedCallRecord(
-                            uniqueKey = "cell_$sysId",
-                            systemCallLogId = sysId,
-                            transportType = CallTransportType.CELLULAR,
-                            lineId = simLineId,
-                            lineLabel = simLabel,
-                            remoteNumber = number,
-                            remoteName = cachedName.ifBlank { number.ifBlank { "Unknown" } },
-                            nameSource = when {
-                                cachedName.isNotBlank() -> CallerNameSource.SYSTEM_CACHED
-                                number.isNotBlank() -> CallerNameSource.NUMBER
-                                else -> CallerNameSource.UNKNOWN
-                            },
-                            direction = direction,
-                            timestampMs = dateMs,
-                            durationSec = durationSec
+                        SystemCallLogMapper.mapSystemRow(
+                            SystemCallLogRow(
+                                systemCallLogId = sysId,
+                                number = number,
+                                cachedName = cachedName,
+                                providerType = callType,
+                                timestampMs = dateMs,
+                                durationSec = durationSec,
+                                lineId = simLineId,
+                                lineLabel = simLabel
+                            )
                         )
                     )
                     count++
@@ -586,13 +576,5 @@ class UnifiedCallLogRepository(
     }
 }
 
-internal fun cellularCallDirection(type: Int): CallDirection = when (type) {
-    CallLog.Calls.INCOMING_TYPE -> CallDirection.INCOMING
-    CallLog.Calls.OUTGOING_TYPE -> CallDirection.OUTGOING
-    CallLog.Calls.MISSED_TYPE -> CallDirection.MISSED
-    CallLog.Calls.REJECTED_TYPE -> CallDirection.REJECTED
-    CallLog.Calls.BLOCKED_TYPE -> CallDirection.BLOCKED
-    CallLog.Calls.ANSWERED_EXTERNALLY_TYPE -> CallDirection.ANSWERED_ELSEWHERE
-    CallLog.Calls.VOICEMAIL_TYPE -> CallDirection.VOICEMAIL
-    else -> CallDirection.UNKNOWN
-}
+internal fun cellularCallDirection(type: Int): CallDirection =
+    SystemCallLogMapper.directionFor(type)

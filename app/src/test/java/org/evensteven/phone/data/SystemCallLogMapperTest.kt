@@ -1,0 +1,186 @@
+package org.evensteven.phone.data
+
+import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallOutcome
+import org.evensteven.phone.model.CallTransportType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Pure mapper tests for issue #34: a mixed provider row matrix must keep
+ * blocked, rejected, missed, answered and unknown dispositions distinct,
+ * legacy SIP rows must still decode, and role loss must keep dropping
+ * cellular rows while preserving SIP history.
+ */
+class SystemCallLogMapperTest {
+
+    private fun systemRow(
+        id: Long,
+        type: Int,
+        durationSec: Long = 30L,
+        cachedName: String = ""
+    ) = SystemCallLogRow(
+        systemCallLogId = id,
+        number = "+15550100",
+        cachedName = cachedName,
+        providerType = type,
+        timestampMs = 1_700_000_000_000L + id,
+        durationSec = durationSec,
+        lineId = null,
+        lineLabel = "SIM 1"
+    )
+
+    private fun mapped(type: Int, durationSec: Long = 30L) =
+        SystemCallLogMapper.mapSystemRow(systemRow(1L, type, durationSec))
+
+    @Test
+    fun mixedProviderRowsKeepEveryOutcomeDistinct() {
+        // One mixed cursor: blocked, rejected, missed, an unsupported type and
+        // a zero-duration incoming row the provider still recorded as answered.
+        val rows = listOf(
+            systemRow(1L, SystemCallLogMapper.ProviderType.BLOCKED),
+            systemRow(2L, SystemCallLogMapper.ProviderType.REJECTED),
+            systemRow(3L, SystemCallLogMapper.ProviderType.MISSED),
+            systemRow(4L, 999),
+            systemRow(5L, SystemCallLogMapper.ProviderType.INCOMING, durationSec = 0L)
+        )
+
+        val mapped = rows.map { SystemCallLogMapper.mapSystemRow(it) }
+
+        assertEquals(
+            listOf(
+                CallDirection.BLOCKED to CallOutcome.BLOCKED,
+                CallDirection.REJECTED to CallOutcome.REJECTED,
+                CallDirection.MISSED to CallOutcome.MISSED,
+                CallDirection.UNKNOWN to CallOutcome.UNKNOWN,
+                CallDirection.INCOMING to CallOutcome.ANSWERED
+            ),
+            mapped.map { it.direction to it.outcome }
+        )
+        // The three dispositions the Recents list used to conflate stay apart.
+        assertNotEquals(mapped[0].outcome, mapped[1].outcome)
+        assertNotEquals(mapped[0].outcome, mapped[2].outcome)
+        assertNotEquals(mapped[1].outcome, mapped[2].outcome)
+    }
+
+    @Test
+    fun zeroDurationAnsweredRecordIsNeverReclassifiedAsMissed() {
+        val record = mapped(SystemCallLogMapper.ProviderType.INCOMING, durationSec = 0L)
+
+        assertEquals(CallDirection.INCOMING, record.direction)
+        assertEquals(CallOutcome.ANSWERED, record.outcome)
+        assertEquals(0L, record.durationSec)
+    }
+
+    @Test
+    fun unsupportedProviderTypeDoesNotInventAnOutgoingOrMissedOutcome() {
+        val record = mapped(Int.MAX_VALUE)
+
+        assertEquals(CallDirection.UNKNOWN, record.direction)
+        assertEquals(CallOutcome.UNKNOWN, record.outcome)
+    }
+
+    @Test
+    fun outcomeIsDerivedFromProviderTypeOnlyAndKeepsExistingDirectionValues() {
+        assertEquals(CallOutcome.ANSWERED, mapped(SystemCallLogMapper.ProviderType.OUTGOING).outcome)
+        assertEquals(
+            CallDirection.ANSWERED_ELSEWHERE,
+            mapped(SystemCallLogMapper.ProviderType.ANSWERED_EXTERNALLY).direction
+        )
+        assertEquals(
+            CallOutcome.ANSWERED,
+            mapped(SystemCallLogMapper.ProviderType.ANSWERED_EXTERNALLY).outcome
+        )
+        // Voicemail has no answered/missed provider disposition here.
+        assertEquals(CallDirection.VOICEMAIL, mapped(SystemCallLogMapper.ProviderType.VOICEMAIL).direction)
+        assertEquals(CallOutcome.UNKNOWN, mapped(SystemCallLogMapper.ProviderType.VOICEMAIL).outcome)
+    }
+
+    @Test
+    fun systemRowMappingPreservesIdsNamesAndLine() {
+        val record = SystemCallLogMapper.mapSystemRow(
+            systemRow(42L, SystemCallLogMapper.ProviderType.BLOCKED, cachedName = "Cached")
+        )
+
+        assertEquals("cell_42", record.uniqueKey)
+        assertEquals(42L, record.systemCallLogId)
+        assertEquals(CallTransportType.CELLULAR, record.transportType)
+        assertEquals("Cached", record.remoteName)
+        assertEquals("SIM 1", record.lineLabel)
+    }
+
+    @Test
+    fun legacySipRowDecodesDirectionAndDefaultsOutcome() {
+        val record = SystemCallLogMapper.mapSipRow(
+            SipCallLogRow(
+                id = 7L,
+                remoteNumber = "sip:bob@pbx.example",
+                remoteName = "",
+                accountId = "acct-1",
+                storedDirection = "MISSED",
+                timestampMs = 123L,
+                durationSec = 0L
+            ),
+            lineLabel = "PBX One"
+        )
+
+        assertEquals("sip_7", record.uniqueKey)
+        assertEquals(7L, record.localDbId)
+        assertEquals(CallTransportType.SIP, record.transportType)
+        assertEquals(CallLineId.Sip("acct-1"), record.lineId)
+        assertEquals("PBX One", record.lineLabel)
+        // Blank stored name keeps the old number fallback.
+        assertEquals("sip:bob@pbx.example", record.remoteName)
+        assertEquals(CallDirection.MISSED, record.direction)
+        // No outcome column exists in SIP history: legacy rows decode defaulted.
+        assertEquals(CallOutcome.UNKNOWN, record.outcome)
+    }
+
+    @Test
+    fun sipRowWithUnreadableDirectionStillDecodesAsUnknown() {
+        val record = SystemCallLogMapper.mapSipRow(
+            SipCallLogRow(
+                id = 8L,
+                remoteNumber = "101",
+                remoteName = "Desk",
+                accountId = "",
+                storedDirection = "not-a-direction",
+                timestampMs = 456L,
+                durationSec = 9L
+            ),
+            lineLabel = "SIP"
+        )
+
+        assertEquals(CallDirection.UNKNOWN, record.direction)
+        assertEquals(CallOutcome.UNKNOWN, record.outcome)
+        assertNull(record.lineId)
+    }
+
+    @Test
+    fun roleLossDropsCellularRowsButKeepsSipHistoryAndOutcomes() {
+        val sip = SystemCallLogMapper.mapSipRow(
+            SipCallLogRow(1L, "101", "Desk", "acct", "INCOMING", 1L, 5L),
+            lineLabel = "PBX"
+        )
+        val blocked = SystemCallLogMapper.mapSystemRow(
+            systemRow(2L, SystemCallLogMapper.ProviderType.BLOCKED)
+        )
+        val missed = SystemCallLogMapper.mapSystemRow(
+            systemRow(3L, SystemCallLogMapper.ProviderType.MISSED)
+        )
+        val snapshot = HistorySnapshot(listOf(sip), listOf(missed, blocked, sip)) { it }
+
+        // Call-log access lost: every cellular row goes, SIP history stays.
+        assertEquals(listOf(sip), snapshot.visible(callLogAccess = false, contactsAccess = false))
+        // Access kept: outcomes survive publication untouched.
+        val visible = snapshot.visible(callLogAccess = true, contactsAccess = false)
+        assertEquals(listOf(missed, blocked, sip), visible)
+        assertTrue(visible.filter { it.transportType == CallTransportType.CELLULAR }
+            .map { it.outcome }
+            .containsAll(listOf(CallOutcome.MISSED, CallOutcome.BLOCKED)))
+    }
+}
