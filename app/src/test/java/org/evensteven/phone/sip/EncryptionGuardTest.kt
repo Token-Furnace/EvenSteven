@@ -178,4 +178,121 @@ class EncryptionGuardTest {
             )
         }
     }
+
+    // -------------------------------------- settle policy (#46 VM136 abort)
+    //
+    // At Connected the params can still report NONE before negotiation
+    // settles; EncryptionConfirmationPolicy holds that transient
+    // observation (never forwards as protected, never terminates) and
+    // only terminates on a settled or grace-sustained mismatch. The
+    // settled semantics above remain EncryptionGuard.decide's contract.
+
+    private fun confirm(
+        required: SipMediaEncryption?,
+        negotiated: SipMediaEncryption,
+        settled: Boolean,
+        firstMismatchAtMs: Long?,
+        nowMs: Long,
+    ) = EncryptionConfirmationPolicy.decide(
+        required = required,
+        negotiated = negotiated,
+        settled = settled,
+        firstMismatchAtMs = firstMismatchAtMs,
+        nowMs = nowMs,
+        graceMs = 3_000L,
+    )
+
+    @Test
+    fun transientNoneAtConnectedThenSrtpForwardsWithoutTerminate() {
+        // Pre-settlement NONE at Connected: hold, do not terminate.
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Hold,
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.NONE, settled = false, firstMismatchAtMs = null, nowMs = 1_000L),
+        )
+        // Still unsettled NONE inside the grace window: hold.
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Hold,
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.NONE, settled = false, firstMismatchAtMs = 1_000L, nowMs = 2_999L),
+        )
+        // Negotiation settles on SRTP: forward (confirmed), no terminate.
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Forward,
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.SRTP, settled = false, firstMismatchAtMs = 1_000L, nowMs = 3_100L),
+        )
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Forward,
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.SRTP, settled = true, firstMismatchAtMs = 1_000L, nowMs = 3_100L),
+        )
+    }
+
+    @Test
+    fun sustainedNoneTerminatesOnceWindowElapsesAndWhenSettled() {
+        // Sustained NONE at/after the grace window terminates, even unsettled.
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.NONE, settled = false, firstMismatchAtMs = 1_000L, nowMs = 4_000L),
+        )
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.NONE, settled = false, firstMismatchAtMs = 1_000L, nowMs = 9_000L),
+        )
+        // A settled NONE (StreamsRunning / settle re-check) terminates at once.
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 1_100L),
+        )
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = null, nowMs = 1_100L),
+        )
+    }
+
+    @Test
+    fun dtlsRequiredMismatchTerminatesEvenUnsettled() {
+        // Wrong non-NONE mode is an explicit negotiation result, not lag:
+        // it terminates immediately, settled or not (no plaintext forward,
+        // no wrong-mode forward).
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.SRTP, settled = false, firstMismatchAtMs = null, nowMs = 1_000L),
+        )
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.SRTP, settled = true, firstMismatchAtMs = null, nowMs = 1_000L),
+        )
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.DTLS, settled = false, firstMismatchAtMs = null, nowMs = 1_000L),
+        )
+        // Mandatory DTLS with settled NONE terminates; unsettled NONE holds.
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = null, nowMs = 1_000L),
+        )
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Hold,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = false, firstMismatchAtMs = null, nowMs = 1_000L),
+        )
+        // Exact DTLS match forwards even before settlement.
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Forward,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.DTLS, settled = false, firstMismatchAtMs = null, nowMs = 1_000L),
+        )
+    }
+
+    @Test
+    fun notRequiredForwardsEveryNegotiatedModeWhileUnsettled() {
+        for (negotiated in SipMediaEncryption.entries) {
+            assertEquals(
+                "negotiated=$negotiated",
+                EncryptionConfirmationPolicy.Decision.Forward,
+                confirm(null, negotiated, settled = false, firstMismatchAtMs = null, nowMs = 1_000L),
+            )
+            assertEquals(
+                "negotiated=$negotiated settled",
+                EncryptionConfirmationPolicy.Decision.Forward,
+                confirm(null, negotiated, settled = true, firstMismatchAtMs = 1_000L, nowMs = 9_000L),
+            )
+        }
+    }
 }
