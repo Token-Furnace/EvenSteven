@@ -3,6 +3,7 @@ package org.evensteven.phone.telecom
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
+import android.util.Log
 import org.evensteven.phone.EvenStevenApp
 
 /**
@@ -16,6 +17,7 @@ class EvenStevenInCallService : InCallService() {
     override fun onCreate() {
         super.onCreate()
         manager.binding.attach(this)
+        Log.w(TAG, "onCreate: attached")
     }
 
     override fun onCallAdded(call: Call) {
@@ -38,7 +40,12 @@ class EvenStevenInCallService : InCallService() {
     }
 
     override fun onDestroy() {
+        Log.w(TAG, "onDestroy: detaching")
         manager.binding.detach(this)
         super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "EvenStevenInCallService"
     }
 }
