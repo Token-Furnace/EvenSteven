@@ -1517,6 +1517,101 @@ class BaresipSipEngineTest {
         assertTrue(listener.ended.isEmpty())
     }
 
+    // ------------------------------------------- issue #44 slice B teardown pins
+
+    @Test
+    fun declineOnLiveIncomingCallRecordsOnceAndSecondDeclineRecordsNothing() {
+        engine.syncAccounts(listOf(account()))
+        val epoch = port.epochOf("decline-once")
+        port.emitIncomingCall("decline-once", epoch, "acc-1", "+1555", "Bob")
+
+        assertTrue(engine.decline("decline-once", busy = true))
+        assertEquals(listOf("decline-once" to true), port.declined)
+        assertEquals(listOf(Triple("decline-once", epoch, true)), port.declineRequests)
+        assertTrue(port.staleDeclines.isEmpty())
+        assertFalse(engine.hasCall("decline-once"))
+
+        assertFalse(engine.decline("decline-once", busy = true))
+        assertEquals(listOf("decline-once" to true), port.declined)
+        assertEquals(listOf(Triple("decline-once", epoch, true)), port.declineRequests)
+        assertTrue(port.staleDeclines.isEmpty())
+        assertTrue(listener.ended.isEmpty())
+    }
+
+    @Test
+    fun declineAfterEndRecordsNothingAtPort() {
+        engine.syncAccounts(listOf(account()))
+        val epoch = port.epochOf("decline-after-end")
+        port.emitIncomingCall("decline-after-end", epoch, "acc-1", "+1555", "Bob")
+        port.emitCallEnded("decline-after-end", epoch, "remote")
+        assertEquals(listOf("decline-after-end:remote"), listener.ended)
+
+        assertFalse(engine.decline("decline-after-end", busy = true))
+
+        assertTrue(port.declined.isEmpty())
+        assertTrue(port.declineRequests.isEmpty())
+        assertTrue(port.staleDeclines.isEmpty())
+        assertFalse(engine.hasCall("decline-after-end"))
+        assertEquals(listOf("decline-after-end:remote"), listener.ended)
+    }
+
+    @Test
+    fun hangupOnLiveCallRecordsOnceAndReentrantEndEndsExactlyOnce() {
+        engine.syncAccounts(listOf(account()))
+        val epoch = port.epochOf("hangup-once")
+        port.emitIncomingCall("hangup-once", epoch, "acc-1", "+1555", "Bob")
+        port.hangupReentersEnd = true
+
+        assertTrue(engine.hangup("hangup-once"))
+        assertEquals(listOf("hangup-once"), port.hungUp)
+        assertEquals(listOf("hangup-once" to epoch), port.hangupRequests)
+        assertTrue(port.staleHangups.isEmpty())
+        assertEquals(listOf("hangup-once:normal"), listener.ended)
+        assertFalse(engine.hasCall("hangup-once"))
+
+        assertFalse(engine.hangup("hangup-once"))
+        assertEquals(listOf("hangup-once"), port.hungUp)
+        assertEquals(listOf("hangup-once" to epoch), port.hangupRequests)
+        assertTrue(port.staleHangups.isEmpty())
+        assertEquals(listOf("hangup-once:normal"), listener.ended)
+    }
+
+    @Test
+    fun staleEpochHangupIsRecordedOnlyInStaleHangups() {
+        engine.syncAccounts(listOf(account()))
+        val firstEpoch = port.epochOf("stale-hangup")
+        port.emitIncomingCall("stale-hangup", firstEpoch, "acc-1", "101", "Bob")
+        val recycled = port.recycleCallId("stale-hangup")
+        assertTrue(recycled != firstEpoch)
+
+        assertTrue(engine.hangup("stale-hangup"))
+
+        assertEquals(listOf("stale-hangup" to firstEpoch), port.hangupRequests)
+        assertEquals(listOf("stale-hangup" to firstEpoch), port.staleHangups)
+        assertTrue(port.hungUp.isEmpty())
+        assertTrue(port.staleDeclines.isEmpty())
+        assertTrue(listener.ended.isEmpty())
+        assertFalse(engine.hasCall("stale-hangup"))
+    }
+
+    @Test
+    fun staleEpochDeclineIsRecordedOnlyInStaleDeclines() {
+        engine.syncAccounts(listOf(account()))
+        val firstEpoch = port.epochOf("stale-decline")
+        port.emitIncomingCall("stale-decline", firstEpoch, "acc-1", "101", "Bob")
+        val recycled = port.recycleCallId("stale-decline")
+        assertTrue(recycled != firstEpoch)
+
+        assertTrue(engine.decline("stale-decline", busy = true))
+
+        assertEquals(listOf(Triple("stale-decline", firstEpoch, true)), port.declineRequests)
+        assertEquals(listOf(Triple("stale-decline", firstEpoch, true)), port.staleDeclines)
+        assertTrue(port.declined.isEmpty())
+        assertTrue(port.staleHangups.isEmpty())
+        assertTrue(listener.ended.isEmpty())
+        assertFalse(engine.hasCall("stale-decline"))
+    }
+
     @Test
     fun setMuteFailureIsLoggedWithCodeOnly() {
         port.muteResult = BaresipNativePort.Result.Error(488, "secret mute detail")
