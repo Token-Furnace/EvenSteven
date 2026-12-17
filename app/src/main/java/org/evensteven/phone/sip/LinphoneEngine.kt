@@ -17,6 +17,8 @@ import org.linphone.core.MediaDirection
 import org.linphone.core.MediaEncryption
 import org.linphone.core.PayloadType
 import org.linphone.core.Reason
+import org.evensteven.feature.BundledFeatures
+import org.evensteven.feature.OptionalFeature
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
@@ -192,6 +194,13 @@ class LinphoneEngine(
         val loadedCodecs = getAudioCodecs().filter { it.enabled }.joinToString(", ") { "${it.mimeType}/${it.clockRate}" }
         val loadedVideo = videoTypes.filter { it.enabled() }.joinToString(", ") { it.mimeType }
         log("Linphone core started (audio: $loadedCodecs | video: $loadedVideo)")
+        val bundledFeatures = BundledFeatures.bundledFeatures(
+            fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
+            smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
+        )
+        if (OptionalFeature.AMR_CODEC !in bundledFeatures) {
+            log("AMR omitted (fdroidWithoutAmr): BuildConfig.FDROID_WITHOUT_AMR=${BuildConfig.FDROID_WITHOUT_AMR} bundledFeatures=$bundledFeatures")
+        }
     }
 
     // ---------------------------------------------------------------- Audio Codecs
