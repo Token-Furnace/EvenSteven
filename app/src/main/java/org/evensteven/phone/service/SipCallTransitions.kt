@@ -189,6 +189,54 @@ object SipCallTransitions {
         )
     }
 
+    fun conferenceMerged(
+        current: UnifiedCallInfo?,
+        callId: String?,
+        secondaryCallId: String
+    ): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        val legs = listOf(
+            org.evensteven.phone.model.ConferenceLeg(callId = callId, ended = false),
+            org.evensteven.phone.model.ConferenceLeg(callId = secondaryCallId, ended = false)
+        )
+        return current.copy(
+            isConference = true,
+            conferenceCount = legs.count { !it.ended },
+            conferenceLegs = legs,
+            canMerge = false
+        )
+    }
+
+    fun conferenceLegEnded(
+        current: UnifiedCallInfo?,
+        callId: String?,
+        endedCallId: String
+    ): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        val legIndex = current.conferenceLegs.indexOfFirst { it.callId == endedCallId }
+        if (legIndex < 0) return current
+        val updatedLegs = current.conferenceLegs.toMutableList()
+        val leg = updatedLegs[legIndex]
+        if (leg.ended) return current
+        updatedLegs[legIndex] = leg.copy(ended = true)
+        val liveCount = updatedLegs.count { !it.ended }
+        return if (liveCount == 0) {
+            current.copy(
+                isConference = false,
+                conferenceCount = 0,
+                conferenceLegs = updatedLegs,
+                canMerge = false
+            )
+        } else {
+            current.copy(
+                isConference = true,
+                conferenceCount = liveCount,
+                conferenceLegs = updatedLegs,
+                canMerge = false
+            )
+        }
+    }
+
     /**
      * Issue #60 S1 eligibility gate, staged default-off: true only for the
      * identified ACTIVE, non-conference SIP call when per-call consent was
