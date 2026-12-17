@@ -14,6 +14,9 @@ import org.evensteven.smsinbound.AssembledMessage
 import org.evensteven.smsinbound.InboundAssembly
 import org.evensteven.smsinbound.InboundConfig
 import org.evensteven.smsinbound.PartOutcome
+import org.evensteven.smsinbound.InboundAlertMode
+import org.evensteven.smsinbound.SenderContactOutcome
+import org.evensteven.smsinbound.decideInboundAlert
 import org.evensteven.smsprovider.ContactLookup
 import org.evensteven.smsprovider.ContactResult
 import org.evensteven.smsprovider.SmsRoleGate
@@ -34,6 +37,7 @@ internal sealed interface IntakeOutcome {
         val message: AssembledMessage,
         val contact: ContactResult,
         val wireIdentity: String?,
+        val alertAllowed: Boolean,
     ) : IntakeOutcome
 }
 
@@ -41,6 +45,7 @@ internal sealed interface IntakeOutcome {
 internal class SmsCompleteMessageIntake(
     private val wallTime: () -> Long = System::currentTimeMillis,
     private val elapsedTime: () -> Long = SystemClock::elapsedRealtime,
+    private val alertMode: InboundAlertMode = InboundAlertMode.ALL,
     private val log: (String) -> Unit = {},
 ) {
     private val config = InboundConfig(retentionCount = 0, retentionBytes = 0)
@@ -127,7 +132,17 @@ internal class SmsCompleteMessageIntake(
         } else if (!durable) {
             multipart = state
         }
-        return IntakeOutcome.Complete(message, contact, wireIdentity)
+        val contactOutcome = when (contact) {
+            is ContactResult.Found -> SenderContactOutcome.SAVED
+            is ContactResult.Missing -> SenderContactOutcome.UNSAVED
+            is ContactResult.TimedOut, is ContactResult.AccessRevoked -> SenderContactOutcome.LOOKUP_FAILED
+        }
+        val alertAllowed = decideInboundAlert(alertMode, contactOutcome)
+        if (!alertAllowed) {
+            log.logSafely("inbound_alert_suppressed mode=$alertMode outcome=$contactOutcome")
+        }
+        // Storage/unread state is unchanged by alert policy; suppression records no alert.
+        return IntakeOutcome.Complete(message, contact, wireIdentity, alertAllowed)
     }
 
     private fun roleHeld(role: SmsRoleGate): Boolean = when (role.checkHeld("intake", log)) {

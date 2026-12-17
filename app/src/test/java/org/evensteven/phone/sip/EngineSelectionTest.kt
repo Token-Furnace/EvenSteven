@@ -147,6 +147,61 @@ class EngineSelectionTest {
         assertEquals("baresip", EngineSelection.logToken(SipEngineKind.BARESIP))
     }
 
+    // --- EngineChoiceParser matrix (issue #47 slice B) ---------------------
+    // Pins the persisted-token parsing contract. Token set is derived from
+    // SipEngineKind enum names (byte-identical to the serialization matched by
+    // EngineSelection.resolve before extraction): trim + uppercase + enum name.
+    // Current code is case-insensitive; this matrix pins that tolerance.
+
+    @Test
+    fun parserRoundTripsEachValidToken() {
+        // Canonical persisted tokens (enum names) round-trip.
+        assertEquals(SipEngineKind.LINPHONE, EngineChoiceParser.parse("LINPHONE"))
+        assertEquals(SipEngineKind.BARESIP, EngineChoiceParser.parse("BARESIP"))
+    }
+
+    @Test
+    fun parserAcceptsTrimmedAndCaseVariantTokensMatchingCurrentBehavior() {
+        // Current parsing is case-insensitive and trims; pin that tolerance.
+        val linphoneVariants = listOf("linphone", "Linphone", " LINPHONE ", "  linphone  ", "\tLINPHONE\n")
+        for (raw in linphoneVariants) {
+            assertEquals("linphone variant '$raw'", SipEngineKind.LINPHONE, EngineChoiceParser.parse(raw))
+        }
+        val baresipVariants = listOf("baresip", "Baresip", " BAREsIP ")
+        for (raw in baresipVariants) {
+            assertEquals("baresip variant '$raw'", SipEngineKind.BARESIP, EngineChoiceParser.parse(raw))
+        }
+    }
+
+    @Test
+    fun parserReturnsNullForNullEmptyAndWhitespace() {
+        assertNull(EngineChoiceParser.parse(null))
+        assertNull(EngineChoiceParser.parse(""))
+        assertNull(EngineChoiceParser.parse("   "))
+        assertNull(EngineChoiceParser.parse("\n\t "))
+    }
+
+    @Test
+    fun parserReturnsNullForUnknownGarbageAndNonMatchingTokens() {
+        // Unknown/garbage/case-variant-like-but-not-enum-name tokens are refused.
+        // (Case variants of valid names ARE accepted above; these are not valid names.)
+        val garbage = listOf(
+            "baresip2",
+            "LINPHONE2",
+            "unknown",
+            "SIP",
+            "none",
+            "null",
+            "LIN PHONE",
+            "BARE-SIP",
+            "linphonee",
+            "b are sip",
+        )
+        for (raw in garbage) {
+            assertNull("garbage '$raw' must parse as null", EngineChoiceParser.parse(raw))
+        }
+    }
+
     // --- decideSwitch matrix (issue #47) -----------------------------------
     // Category-only: no raw stored value in the result. Uses resolve() internally.
 

@@ -6,13 +6,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.linphone.core.AudioDevice
 import org.evensteven.phone.model.AudioRoute
 
 class SipAudioDevicePolicyTest {
 
     /** Mirrors how liblinphone enumerates Android devices: one entry per (type, capability). */
-    private data class Dev(val name: String, val type: AudioDevice.Type, val play: Boolean, val record: Boolean, val product: String = name.substringBeforeLast("-"))
+    private data class Dev(val name: String, val type: AudioDeviceKind, val play: Boolean, val record: Boolean, val product: String = name.substringBeforeLast("-"))
 
     private fun select(
         route: AudioRoute,
@@ -35,14 +34,14 @@ class SipAudioDevicePolicyTest {
         outputPresent = selection.output != null
     )
 
-    private val builtinMic = Dev("builtin-mic", AudioDevice.Type.Microphone, play = false, record = true)
-    private val earpiece = Dev("earpiece", AudioDevice.Type.Earpiece, play = true, record = false)
-    private val speaker = Dev("speaker", AudioDevice.Type.Speaker, play = true, record = false)
-    private val btRecord = Dev("bt-sco-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
-    private val btPlay = Dev("bt-sco-out", AudioDevice.Type.Bluetooth, play = true, record = false)
-    private val headsetRecord = Dev("wired-mic", AudioDevice.Type.Headset, play = false, record = true)
-    private val headsetPlay = Dev("wired-out", AudioDevice.Type.Headset, play = true, record = false)
-    private val headphones = Dev("headphones", AudioDevice.Type.Headphones, play = true, record = false)
+    private val builtinMic = Dev("builtin-mic", AudioDeviceKind.MICROPHONE, play = false, record = true)
+    private val earpiece = Dev("earpiece", AudioDeviceKind.EARPIECE, play = true, record = false)
+    private val speaker = Dev("speaker", AudioDeviceKind.SPEAKER, play = true, record = false)
+    private val btRecord = Dev("bt-sco-mic", AudioDeviceKind.BLUETOOTH, play = false, record = true)
+    private val btPlay = Dev("bt-sco-out", AudioDeviceKind.BLUETOOTH, play = true, record = false)
+    private val headsetRecord = Dev("wired-mic", AudioDeviceKind.WIRED_HEADSET, play = false, record = true)
+    private val headsetPlay = Dev("wired-out", AudioDeviceKind.WIRED_HEADSET, play = true, record = false)
+    private val headphones = Dev("headphones", AudioDeviceKind.WIRED_HEADPHONES, play = true, record = false)
 
     @Test
     fun bluetoothSelectsScoPlaybackAndScoCapture() {
@@ -117,11 +116,11 @@ class SipAudioDevicePolicyTest {
 
     @Test
     fun outputTypesUnchangedFromPreviousRoutePolicy() {
-        assertEquals(setOf(AudioDevice.Type.Earpiece), SipAudioDevicePolicy.outputTypes(AudioRoute.EARPIECE))
-        assertEquals(setOf(AudioDevice.Type.Speaker), SipAudioDevicePolicy.outputTypes(AudioRoute.SPEAKER))
-        assertEquals(setOf(AudioDevice.Type.Bluetooth), SipAudioDevicePolicy.outputTypes(AudioRoute.BLUETOOTH))
+        assertEquals(setOf(AudioDeviceKind.EARPIECE), SipAudioDevicePolicy.outputTypes(AudioRoute.EARPIECE))
+        assertEquals(setOf(AudioDeviceKind.SPEAKER), SipAudioDevicePolicy.outputTypes(AudioRoute.SPEAKER))
+        assertEquals(setOf(AudioDeviceKind.BLUETOOTH), SipAudioDevicePolicy.outputTypes(AudioRoute.BLUETOOTH))
         assertEquals(
-            setOf(AudioDevice.Type.Headset, AudioDevice.Type.Headphones),
+            setOf(AudioDeviceKind.WIRED_HEADSET, AudioDeviceKind.WIRED_HEADPHONES),
             SipAudioDevicePolicy.outputTypes(AudioRoute.WIRED_HEADSET)
         )
     }
@@ -154,8 +153,8 @@ class SipAudioDevicePolicyTest {
 
     @Test
     fun blankDriverDoesNotPairBluetoothCapture() {
-        val play = Dev("bt-out", AudioDevice.Type.Bluetooth, play = true, record = false)
-        val mic = Dev("bt-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+        val play = Dev("bt-out", AudioDeviceKind.BLUETOOTH, play = true, record = false)
+        val mic = Dev("bt-mic", AudioDeviceKind.BLUETOOTH, play = false, record = true)
         val devices = listOf(builtinMic, play, mic)
         val sel = select(AudioRoute.BLUETOOTH, devices) { "" to it.product }
         assertSame(play, sel.output)
@@ -165,8 +164,8 @@ class SipAudioDevicePolicyTest {
 
     @Test
     fun blankProductDoesNotPairBluetoothCapture() {
-        val play = Dev("bt-out", AudioDevice.Type.Bluetooth, play = true, record = false)
-        val mic = Dev("bt-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+        val play = Dev("bt-out", AudioDeviceKind.BLUETOOTH, play = true, record = false)
+        val mic = Dev("bt-mic", AudioDeviceKind.BLUETOOTH, play = false, record = true)
         val devices = listOf(builtinMic, play, mic)
         val sel = select(AudioRoute.BLUETOOTH, devices) { "test-driver" to "" }
         assertSame(play, sel.output)
@@ -176,8 +175,8 @@ class SipAudioDevicePolicyTest {
 
     @Test
     fun whitespaceOnlyDriverOrProductDoesNotPair() {
-        val play = Dev("bt-out", AudioDevice.Type.Bluetooth, play = true, record = false)
-        val mic = Dev("bt-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+        val play = Dev("bt-out", AudioDeviceKind.BLUETOOTH, play = true, record = false)
+        val mic = Dev("bt-mic", AudioDeviceKind.BLUETOOTH, play = false, record = true)
         val devices = listOf(builtinMic, play, mic)
         val sel = select(AudioRoute.BLUETOOTH, devices) { "   " to "bt" }
         assertSame(play, sel.output)
@@ -187,8 +186,8 @@ class SipAudioDevicePolicyTest {
 
     @Test
     fun keysAreNotTrimmedWhenMatching() {
-        val play = Dev("bt-out", AudioDevice.Type.Bluetooth, play = true, record = false)
-        val mic = Dev("bt-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+        val play = Dev("bt-out", AudioDeviceKind.BLUETOOTH, play = true, record = false)
+        val mic = Dev("bt-mic", AudioDeviceKind.BLUETOOTH, play = false, record = true)
         val devices = listOf(builtinMic, play, mic)
         val sel = select(AudioRoute.BLUETOOTH, devices) { d -> if (d.play) " driver " to "product" else "driver" to "product" }
         assertSame(play, sel.output)
@@ -207,8 +206,8 @@ class SipAudioDevicePolicyTest {
 
     @Test
     fun reversedKeyOrderDoesNotPair() {
-        val play = Dev("bt-out", AudioDevice.Type.Bluetooth, play = true, record = false)
-        val mic = Dev("bt-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+        val play = Dev("bt-out", AudioDeviceKind.BLUETOOTH, play = true, record = false)
+        val mic = Dev("bt-mic", AudioDeviceKind.BLUETOOTH, play = false, record = true)
         val devices = listOf(builtinMic, play, mic)
         val sel = select(AudioRoute.BLUETOOTH, devices) { d -> if (d.play) "driver" to "product" else "product" to "driver" }
         assertSame(play, sel.output)
@@ -218,7 +217,7 @@ class SipAudioDevicePolicyTest {
 
     @Test
     fun validFullDuplexBluetoothSelectsItself() {
-        val full = Dev("bt-full", AudioDevice.Type.Bluetooth, play = true, record = true)
+        val full = Dev("bt-full", AudioDeviceKind.BLUETOOTH, play = true, record = true)
         val devices = listOf(builtinMic, full)
         val sel = select(AudioRoute.BLUETOOTH, devices)
         assertSame(full, sel.output)
@@ -228,7 +227,7 @@ class SipAudioDevicePolicyTest {
 
     @Test
     fun fullDuplexBluetoothWorksWithBlankKey() {
-        val full = Dev("bt-full", AudioDevice.Type.Bluetooth, play = true, record = true)
+        val full = Dev("bt-full", AudioDeviceKind.BLUETOOTH, play = true, record = true)
         val devices = listOf(builtinMic, full)
         val sel = select(AudioRoute.BLUETOOTH, devices) { "" to "" }
         assertSame(full, sel.output)
@@ -238,8 +237,8 @@ class SipAudioDevicePolicyTest {
 
     @Test
     fun invalidPairWithNoBuiltinMicLeavesInputNull() {
-        val play = Dev("bt-out", AudioDevice.Type.Bluetooth, play = true, record = false)
-        val mic = Dev("bt-mic", AudioDevice.Type.Bluetooth, play = false, record = true)
+        val play = Dev("bt-out", AudioDeviceKind.BLUETOOTH, play = true, record = false)
+        val mic = Dev("bt-mic", AudioDeviceKind.BLUETOOTH, play = false, record = true)
         val devices = listOf(play, mic)
         val sel = select(AudioRoute.BLUETOOTH, devices) { "" to "bt" }
         assertSame(play, sel.output)
@@ -249,8 +248,8 @@ class SipAudioDevicePolicyTest {
 
     @Test
     fun absentFallbackOnWiredHeadset() {
-        val play = Dev("wired-out", AudioDevice.Type.Headset, play = true, record = false)
-        val mic = Dev("wired-mic", AudioDevice.Type.Headset, play = false, record = true)
+        val play = Dev("wired-out", AudioDeviceKind.WIRED_HEADSET, play = true, record = false)
+        val mic = Dev("wired-mic", AudioDeviceKind.WIRED_HEADSET, play = false, record = true)
         val devices = listOf(play, mic)
         val sel = select(AudioRoute.WIRED_HEADSET, devices) { "" to "wired" }
         assertSame(play, sel.output)
@@ -260,7 +259,7 @@ class SipAudioDevicePolicyTest {
 
     @Test
     fun wiredFullDuplexHeadsetIsBothOutputAndInput() {
-        val duplex = Dev("wired-duplex", AudioDevice.Type.Headset, play = true, record = true, product = "wired-duplex")
+        val duplex = Dev("wired-duplex", AudioDeviceKind.WIRED_HEADSET, play = true, record = true, product = "wired-duplex")
         val sel = select(AudioRoute.WIRED_HEADSET, listOf(builtinMic, duplex, speaker))
         assertSame(duplex, sel.output)
         assertSame(duplex, sel.input)
@@ -304,11 +303,11 @@ class SipAudioDevicePolicyTest {
 
     @Test
     fun staleBluetoothOutputIdSelectsFirstRemainingPairedDevice() {
-        val alphaPlay = Dev("alpha-out", AudioDevice.Type.Bluetooth, play = true, record = false, product = "alpha")
-        val alphaRecord = Dev("alpha-mic", AudioDevice.Type.Bluetooth, play = false, record = true, product = "alpha")
-        val betaPlay = Dev("beta-out", AudioDevice.Type.Bluetooth, play = true, record = false, product = "beta")
-        val betaRecord = Dev("beta-mic", AudioDevice.Type.Bluetooth, play = false, record = true, product = "beta")
-        val disconnected = Dev("gone-out", AudioDevice.Type.Bluetooth, play = true, record = false, product = "gone")
+        val alphaPlay = Dev("alpha-out", AudioDeviceKind.BLUETOOTH, play = true, record = false, product = "alpha")
+        val alphaRecord = Dev("alpha-mic", AudioDeviceKind.BLUETOOTH, play = false, record = true, product = "alpha")
+        val betaPlay = Dev("beta-out", AudioDeviceKind.BLUETOOTH, play = true, record = false, product = "beta")
+        val betaRecord = Dev("beta-mic", AudioDeviceKind.BLUETOOTH, play = false, record = true, product = "beta")
+        val disconnected = Dev("gone-out", AudioDeviceKind.BLUETOOTH, play = true, record = false, product = "gone")
         val devices = listOf(betaRecord, alphaPlay, alphaRecord, betaPlay, builtinMic)
         val sel = select(AudioRoute.BLUETOOTH, devices, disconnected)
         assertSame(alphaPlay, sel.output)
@@ -340,8 +339,8 @@ class SipAudioDevicePolicyTest {
 
         // A new paired headset appears; the stale current id must not resurrect
         // the removed device, and capture pairs with the new device, not the orphan.
-        val betaPlay = Dev("beta-out", AudioDevice.Type.Bluetooth, play = true, record = false, product = "beta")
-        val betaRecord = Dev("beta-mic", AudioDevice.Type.Bluetooth, play = false, record = true, product = "beta")
+        val betaPlay = Dev("beta-out", AudioDeviceKind.BLUETOOTH, play = true, record = false, product = "beta")
+        val betaRecord = Dev("beta-mic", AudioDeviceKind.BLUETOOTH, play = false, record = true, product = "beta")
         val replaced = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord, betaPlay, betaRecord), first.output)
         assertSame(betaPlay, replaced.output)
         assertSame(betaRecord, replaced.input)
@@ -445,8 +444,8 @@ class SipAudioDevicePolicyTest {
 
         // A new paired headset appears; the stale current id must not resurrect
         // the removed device, and the pair is confirmed again.
-        val betaPlay = Dev("beta-out", AudioDevice.Type.Bluetooth, play = true, record = false, product = "beta")
-        val betaRecord = Dev("beta-mic", AudioDevice.Type.Bluetooth, play = false, record = true, product = "beta")
+        val betaPlay = Dev("beta-out", AudioDeviceKind.BLUETOOTH, play = true, record = false, product = "beta")
+        val betaRecord = Dev("beta-mic", AudioDeviceKind.BLUETOOTH, play = false, record = true, product = "beta")
         val replaced =
             select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord, betaPlay, betaRecord), first.output)
         val replacedReported = SipAudioDevicePolicy.classify(AudioRoute.BLUETOOTH, replaced) { it.type }
@@ -525,7 +524,7 @@ class SipAudioDevicePolicyTest {
     fun describeUnavailableWithFallbackReportsFallbackOutput() {
         val line = SipAudioDevicePolicy.describe(
             route = AudioRoute.BLUETOOTH,
-            outputType = AudioDevice.Type.Speaker,
+            outputType = AudioDeviceKind.SPEAKER,
             inputType = null,
             inputMatchesRoute = false,
             outputPresent = false,
@@ -545,5 +544,37 @@ class SipAudioDevicePolicyTest {
         )
         assertTrue(line.contains("route unchanged"))
         assertTrue(line.contains("state=UNAVAILABLE"))
+    }
+
+    @Test
+    fun everyAudioRouteYieldsOutputKindsOrDocumentedEmptyCase() {
+        // Current behavior: every AudioRoute maps to a non-empty output kind set.
+        // No route yields an empty set today; if that changes, document the empty case here.
+        val expected = mapOf(
+            AudioRoute.EARPIECE to setOf(AudioDeviceKind.EARPIECE),
+            AudioRoute.SPEAKER to setOf(AudioDeviceKind.SPEAKER),
+            AudioRoute.BLUETOOTH to setOf(AudioDeviceKind.BLUETOOTH),
+            AudioRoute.WIRED_HEADSET to setOf(AudioDeviceKind.WIRED_HEADSET, AudioDeviceKind.WIRED_HEADPHONES)
+        )
+        AudioRoute.values().forEach { route ->
+            val kinds = SipAudioDevicePolicy.outputTypes(route)
+            assertTrue("route $route should have output kinds", kinds.isNotEmpty())
+            assertEquals("route $route output kinds", expected[route], kinds)
+        }
+    }
+
+    @Test
+    fun outputAndInputKindsAreTotalOverAllAudioRoutes() {
+        // Totality guard: every enum route is handled (Kotlin when on enum is exhaustive).
+        // Also pins that inputTypes is total for every route.
+        val seen = mutableSetOf<AudioRoute>()
+        for (route in AudioRoute.values()) {
+            val out = SipAudioDevicePolicy.outputTypes(route)
+            val inp = SipAudioDevicePolicy.inputTypes(route)
+            assertTrue("output kinds non-empty for $route", out.isNotEmpty())
+            assertTrue("input kinds non-empty for $route", inp.isNotEmpty())
+            seen += route
+        }
+        assertEquals(AudioRoute.values().toSet(), seen)
     }
 }
