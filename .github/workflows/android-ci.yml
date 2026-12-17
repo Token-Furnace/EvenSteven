@@ -69,6 +69,7 @@ jobs:
           go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261202152028-1141fba19917
           export PATH="$(go env GOPATH)/bin:$PATH"
           export ANDROID_NDK_HOME="$(ls -d ${ANDROID_HOME}/ndk/* | sort -V | tail -n 1)"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
           test ! -e "$GOPATH/pkg/gomobile"
           bash scripts/build-tailscale-bridge.sh
 
@@ -184,6 +185,17 @@ jobs:
           sha256sum *.apk *.aab commit.txt > SHA256SUMS
           sha256sum -c SHA256SUMS
 
+      - name: Snapshot build toolchain for evidence
+        # After the bridge step, so the exported ANDROID_NDK_HOME is the
+        # NDK actually selected there; the snapshot records its observed
+        # Pkg.Revision, not the separate pin in the F-Droid recipe.
+        # Missing Go/NDK degrade to unknown/null in the script (no fail).
+        run: |
+          python3 scripts/release-evidence.py snapshot-toolchain \
+            --out dist/toolchain.json \
+            --ndk "$ANDROID_NDK_HOME" --java "$JAVA_HOME" \
+            --go "$(command -v go)"
+
       - name: Upload unsigned distribution candidates
         uses: actions/upload-artifact@v7
         with:
@@ -228,3 +240,60 @@ jobs:
           python3 scripts/verify-16k-apk.py --abi arm64-v8a \
             --require-lib libgojni.so --require-lib libmsamr.so \
             --require-zipalign release-apk/app-release-unsigned.apk
+
+  # Issue #7: assemble the release-evidence manifest only after both gates
+  # above pass (needs). Hashes and JUnit counts are recomputed here from the
+  # downloaded bytes and XML, not taken from build-job logs. The toolchain
+  # snapshot rides inside the unsigned-distribution artifact (dist/), made
+  # in build-and-test after the bridge step exported ANDROID_NDK_HOME.
+  release-evidence:
+    name: Assemble release evidence
+    needs: [build-and-test, verify-release-16k]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download distribution candidates
+        uses: actions/download-artifact@v8
+        with:
+          name: unsigned-distribution-${{ github.sha }}
+          path: dist
+
+      - name: Download unit test results
+        uses: actions/download-artifact@v8
+        with:
+          name: EvenSteven-unit-test-results
+          path: test-results
+
+      - name: Check the build job checksum file first
+        run: (cd dist && sha256sum -c SHA256SUMS)
+
+      - name: Generate and self-verify the manifest
+        run: |
+          python3 scripts/release-evidence.py generate \
+            --dist dist --test-results test-results \
+            --toolchain dist/toolchain.json \
+            --source-commit "$(git rev-parse HEAD)" \
+            --source-ref "$GITHUB_REF" \
+            --workflow-run "$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT" \
+            --gate "build-and-test=pass" \
+            --gate "verify-release-16k=pass" \
+            --out dist/release-evidence.json
+          python3 scripts/release-evidence.py verify \
+            dist/release-evidence.json --dist dist --test-results test-results
+          (cd dist && sha256sum release-evidence.json > release-evidence.json.sha256)
+
+      - name: Upload release evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-evidence-${{ github.sha }}
+          path: |
+            dist/release-evidence.json
+            dist/release-evidence.json.sha256
+          if-no-files-found: error
