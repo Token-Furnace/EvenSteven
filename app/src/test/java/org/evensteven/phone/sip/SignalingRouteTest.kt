@@ -252,6 +252,217 @@ class SignalingRouteTest {
         )
     }
 
+    // ------------------------------------------------ signaling proxy (issue #52)
+
+    @Test fun absentSignalingProxyYieldsNullProxy() {
+        val spec = spec(
+            SignalingRouteInput(domain = "example.com", port = 5060, transport = SipTransport.TLS)
+        )
+        assertNull(spec.proxy)
+    }
+
+    @Test fun noneProxyIgnoresOtherProxyFields() {
+        val spec = spec(
+            SignalingRouteInput(
+                domain = "example.com", port = 5060, transport = SipTransport.TLS,
+                signalingProxyType = SignalingProxyType.NONE,
+                signalingProxyHost = "not a host!",
+                signalingProxyPort = 0,
+                signalingProxyUsername = "",
+                signalingProxyAuthRequired = true,
+            )
+        )
+        assertNull(spec.proxy)
+    }
+
+    @Test fun socks5HostOnlyDefaultsToPort1080() {
+        val spec = spec(
+            SignalingRouteInput(
+                domain = "registrar.example", port = 5061, transport = SipTransport.TLS,
+                signalingProxyType = SignalingProxyType.SOCKS5,
+                signalingProxyHost = "socks.example",
+                signalingProxyUsername = "socks-user",
+                signalingProxyAuthRequired = true,
+            )
+        )
+        assertEquals(
+            SignalingProxySpec(
+                type = SignalingProxyType.SOCKS5,
+                hostBare = "socks.example",
+                port = 1080,
+                username = "socks-user",
+                authRequired = true,
+            ),
+            spec.proxy,
+        )
+        val explicitPort = spec(
+            SignalingRouteInput(
+                domain = "registrar.example", port = 5061, transport = SipTransport.TLS,
+                signalingProxyType = SignalingProxyType.SOCKS5,
+                signalingProxyHost = "socks.example",
+                signalingProxyPort = 1082,
+            )
+        )
+        assertEquals(1082, explicitPort.proxy?.port)
+    }
+
+    @Test fun socks5EmbeddedPortWinsWhenNoFieldPortAndEqualPortsAgree() {
+        val embeddedOnly = spec(
+            SignalingRouteInput(
+                domain = "registrar.example", port = 5061, transport = SipTransport.TLS,
+                signalingProxyType = SignalingProxyType.SOCKS5,
+                signalingProxyHost = "socks.example:1081",
+            )
+        )
+        assertEquals("socks.example", embeddedOnly.proxy?.hostBare)
+        assertEquals(1081, embeddedOnly.proxy?.port)
+
+        val equal = spec(
+            SignalingRouteInput(
+                domain = "registrar.example", port = 5061, transport = SipTransport.TLS,
+                signalingProxyType = SignalingProxyType.SOCKS5,
+                signalingProxyHost = "socks.example:1081",
+                signalingProxyPort = 1081,
+            )
+        )
+        assertEquals(1081, equal.proxy?.port)
+    }
+
+    @Test fun socks5ConflictingEmbeddedAndFieldPortsRefuseNamingBothFields() {
+        assertEquals(
+            setOf("signalingProxyPort", "signalingProxyHost"),
+            refused(
+                SignalingRouteInput(
+                    domain = "registrar.example", port = 5061, transport = SipTransport.TLS,
+                    signalingProxyType = SignalingProxyType.SOCKS5,
+                    signalingProxyHost = "socks.example:1081",
+                    signalingProxyPort = 1082,
+                )
+            ),
+        )
+    }
+
+    @Test fun socks5BadHostOrPortRefusesNamingField() {
+        assertEquals(
+            setOf("signalingProxyPort"),
+            refused(
+                SignalingRouteInput(
+                    domain = "registrar.example", port = 5061, transport = SipTransport.TLS,
+                    signalingProxyType = SignalingProxyType.SOCKS5,
+                    signalingProxyHost = "socks.example",
+                    signalingProxyPort = 0,
+                )
+            ),
+        )
+        assertEquals(
+            setOf("signalingProxyPort"),
+            refused(
+                SignalingRouteInput(
+                    domain = "registrar.example", port = 5061, transport = SipTransport.TLS,
+                    signalingProxyType = SignalingProxyType.SOCKS5,
+                    signalingProxyHost = "socks.example",
+                    signalingProxyPort = 99999,
+                )
+            ),
+        )
+        for (badHost in listOf("", "not a host!", "user@socks.example", "socks.example:99999", "socks.example;transport=tcp")) {
+            assertEquals(
+                badHost,
+                setOf("signalingProxyHost"),
+                refused(
+                    SignalingRouteInput(
+                        domain = "registrar.example", port = 5061, transport = SipTransport.TLS,
+                        signalingProxyType = SignalingProxyType.SOCKS5,
+                        signalingProxyHost = badHost,
+                    )
+                ),
+            )
+        }
+    }
+
+    @Test fun socks5AuthRequiredWithBlankUsernameRefusesNamingUsername() {
+        assertEquals(
+            setOf("signalingProxyUsername"),
+            refused(
+                SignalingRouteInput(
+                    domain = "registrar.example", port = 5061, transport = SipTransport.TLS,
+                    signalingProxyType = SignalingProxyType.SOCKS5,
+                    signalingProxyHost = "socks.example",
+                    signalingProxyUsername = " ",
+                    signalingProxyAuthRequired = true,
+                )
+            ),
+        )
+    }
+
+    @Test fun tlsServerNameStaysRouteHostWhenProxyPresent() {
+        val spec = spec(
+            SignalingRouteInput(
+                domain = "registrar.example", port = 5061, transport = SipTransport.TLS,
+                signalingProxyType = SignalingProxyType.SOCKS5,
+                signalingProxyHost = "socks.example",
+            )
+        )
+        assertEquals("registrar.example", spec.routeHostBare)
+        assertEquals("registrar.example", spec.tlsServerName)
+        assertEquals("socks.example", spec.proxy?.hostBare)
+    }
+
+    @Test fun outboundProxyIsNeverReinterpretedAsSignalingProxy() {
+        val spec = spec(
+            SignalingRouteInput(
+                domain = "identity.example",
+                port = 5090,
+                outboundProxy = "sip-proxy.example:5090",
+                transport = SipTransport.TLS,
+            )
+        )
+        assertEquals("sip-proxy.example", spec.routeHostBare)
+        assertEquals("sip-proxy.example", spec.tlsServerName)
+        assertNull(spec.proxy)
+    }
+
+    @Test fun sipAccountAdapterCarriesSignalingProxyWithoutPassword() {
+        val account = SipAccount(
+            displayName = "Alice", username = "alice", password = "secret",
+            domain = "registrar.example", port = 5061, outboundProxy = "",
+            signalingProxyType = SignalingProxyType.SOCKS5,
+            signalingProxyHost = "socks.example:1081",
+            signalingProxyPort = null,
+            signalingProxyUsername = "socks-user",
+            signalingProxyPassword = "PROXY_PASS_SENTINEL",
+            signalingProxyAuthRequired = true,
+            transport = SipTransport.TLS,
+        )
+        val spec = spec(account.toSignalingRouteInput())
+        assertEquals(
+            SignalingProxySpec(
+                type = SignalingProxyType.SOCKS5,
+                hostBare = "socks.example",
+                port = 1081,
+                username = "socks-user",
+                authRequired = true,
+            ),
+            spec.proxy,
+        )
+        assertFalse(spec.proxy.toString().contains("PROXY_PASS_SENTINEL"))
+        assertEquals("registrar.example", spec.tlsServerName)
+    }
+
+    @Test fun hostClassClassifiesWithoutReturningTheHost() {
+        assertEquals("loopback", SignalingRoute.hostClass("localhost"))
+        assertEquals("loopback", SignalingRoute.hostClass("127.0.0.1"))
+        assertEquals("loopback", SignalingRoute.hostClass("127.1.2.3"))
+        assertEquals("loopback", SignalingRoute.hostClass("::1"))
+        assertEquals("ipv4", SignalingRoute.hostClass("192.168.1.10"))
+        assertEquals("ipv6", SignalingRoute.hostClass("2001:db8::1"))
+        assertEquals("ipv6", SignalingRoute.hostClass("[2001:db8::1]"))
+        assertEquals("fqdn", SignalingRoute.hostClass("socks-proxy.example"))
+        assertEquals("unknown", SignalingRoute.hostClass(""))
+        assertEquals("unknown", SignalingRoute.hostClass("not a host!"))
+        assertEquals("unknown", SignalingRoute.hostClass("999.999.999.999"))
+    }
+
     // ------------------------------------------------ dropped/clamped attribution
 
     @Test fun linphoneAlwaysDropsKeepAliveAndClampsOutOfRangeExpiry() {

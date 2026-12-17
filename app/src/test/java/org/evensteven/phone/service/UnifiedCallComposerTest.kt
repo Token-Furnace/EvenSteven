@@ -907,6 +907,57 @@ class UnifiedCallComposerTest {
         assertFalse(SipCallGuards.isBusyForIncoming(false))
     }
 
+    // #59 fix-4 staging: busy guard must decline when any SIP leg exists (primary or secondary).
+    @Test
+    fun isBusyForIncoming_trueWhenSecondaryLegExists() {
+        val primaryExists = false
+        val secondaryExists = true
+        assertTrue(SipCallGuards.isBusyForIncoming(primaryExists || secondaryExists))
+    }
+
+    @Test
+    fun planMerge_fix4_stageAllowed_sameAccountEncryptionHoldablePrimary() {
+        val primary = mergeLeg(
+            transport = CallTransportType.SIP,
+            phase = CallPhase.ACTIVE,
+            accountId = "acc-1",
+            requiredEncryption = SipMediaEncryption.SRTP,
+            holdable = true
+        )
+        val candidateSecondLeg = mergeLeg(
+            transport = CallTransportType.SIP,
+            phase = CallPhase.CONNECTING,
+            accountId = "acc-1",
+            requiredEncryption = SipMediaEncryption.SRTP,
+            holdable = false
+        )
+        assertEquals(MergeAction.SIP_STAGE, UnifiedCallActionPlanner.planMerge(primary, candidateSecondLeg))
+    }
+
+    @Test
+    fun planMerge_fix4_mismatchedAccountOrEncryption_refusedBusyPathUnchanged() {
+        val primary = mergeLeg(
+            phase = CallPhase.ACTIVE,
+            accountId = "acc-1",
+            requiredEncryption = SipMediaEncryption.SRTP,
+            holdable = true
+        )
+        val mismatchedAccount = mergeLeg(
+            phase = CallPhase.CONNECTING,
+            accountId = "acc-2",
+            requiredEncryption = SipMediaEncryption.SRTP
+        )
+        val mismatchedEncryption = mergeLeg(
+            phase = CallPhase.CONNECTING,
+            accountId = "acc-1",
+            requiredEncryption = SipMediaEncryption.NONE
+        )
+        assertEquals(MergeAction.NONE, UnifiedCallActionPlanner.planMerge(primary, mismatchedAccount))
+        assertEquals(MergeAction.NONE, UnifiedCallActionPlanner.planMerge(primary, mismatchedEncryption))
+        // Predicate NONE means coordinator must keep today's busy refusal (no staging).
+        assertTrue(SipCallGuards.isBusyForIncoming(true))
+    }
+
     // =========================================================================
     // SipCallGuards.gateForMessage(accountExists, accountEnabled, status)
     // =========================================================================

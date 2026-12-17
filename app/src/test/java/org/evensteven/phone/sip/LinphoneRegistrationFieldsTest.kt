@@ -34,4 +34,40 @@ class LinphoneRegistrationFieldsTest {
         assertNotEquals(account.fields(), account.linphoneRegistrationFields(null, "pn-param=test"))
         assertNotEquals(account.fields(), account.copy(mediaEncryptionMandatory = true).fields())
     }
+
+    @Test fun signalingProxyChangesRequireRegistration() {
+        val withProxy = account.copy(
+            signalingProxyType = SignalingProxyType.SOCKS5,
+            signalingProxyHost = "socks.example",
+            signalingProxyPort = 1080,
+            signalingProxyUsername = "socks-user",
+            signalingProxyPassword = "proxy-secret",
+            signalingProxyAuthRequired = true,
+        )
+        assertNotEquals(account.fields(), withProxy.fields())
+        assertNotEquals(
+            withProxy.fields(),
+            withProxy.copy(signalingProxyPassword = "rotated-secret").fields(),
+        )
+        assertNotEquals(
+            withProxy.fields(),
+            withProxy.copy(signalingProxyHost = "other-socks.example").fields(),
+        )
+        assertNotEquals(
+            withProxy.fields(),
+            withProxy.copy(signalingProxyPort = 1081).fields(),
+        )
+        assertNotEquals(
+            withProxy.fields(),
+            withProxy.copy(signalingProxyUsername = "other-user").fields(),
+        )
+        assertNotEquals(
+            withProxy.fields(),
+            withProxy.copy(signalingProxyAuthRequired = false).fields(),
+        )
+        assertNotEquals(
+            withProxy.fields(),
+            withProxy.copy(signalingProxyPort = null).fields(),
+        )
+    }
 }

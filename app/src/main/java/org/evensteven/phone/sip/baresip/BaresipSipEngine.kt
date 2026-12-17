@@ -12,6 +12,7 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.sip.EncryptionGuard
+import org.evensteven.phone.sip.SignalingProxyType
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.SipAudioDevicePolicy
 import org.evensteven.phone.sip.SipEngine
@@ -65,6 +66,9 @@ import org.evensteven.phone.sip.sendDtmfOnce
  * - an account whose signaling route the shared descriptor refuses, or that
  *   requires the embedded relay this port does not implement, is rejected
  *   (never registered direct);
+ * - an account that requires a network signaling proxy (issue #52) is
+ *   rejected unconditionally today: no SOCKS capability is claimed and no
+ *   port carries a proxy password yet (never registered direct);
  * - mandatory encryption additionally requires TLS signalling and a non-NONE
  *   media encryption;
  * - an audio route that is not available is not applied;
@@ -230,16 +234,30 @@ class BaresipSipEngine(
      * Returns a rejection reason, or null when the account may be used.
      * A requested encryption capability that is missing is always a failure -
      * never a silent downgrade to plaintext. Likewise a refused signaling
-     * route, or an embedded-relay requirement this port cannot satisfy, is
-     * refused here (field names only, no stored values) instead of being
-     * registered direct.
+     * route, an embedded-relay requirement this port cannot satisfy, or a
+     * required signaling proxy (issue #52) no dialer implements, is refused
+     * here (field names and the proxy type token only, no stored host,
+     * username or password values) instead of being registered direct.
      */
     private fun validateAccount(account: SipAccount, routeResult: SignalingRoute.Result): String? {
         when (routeResult) {
-            is SignalingRoute.Refused -> return "invalid signaling route fields: " +
-                routeResult.fields.sorted().joinToString(",")
-            is SignalingRoute.Spec -> if (routeResult.requiresRelay) {
-                return "embedded relay required but unavailable in this engine: useEmbeddedTailscale"
+            is SignalingRoute.Refused -> {
+                val proxyToken = if (account.signalingProxyType != SignalingProxyType.NONE) {
+                    " " + account.signalingProxyType.name + " signalingProxyType"
+                } else {
+                    ""
+                }
+                return "invalid signaling route fields: " +
+                    routeResult.fields.sorted().joinToString(",") + proxyToken
+            }
+            is SignalingRoute.Spec -> {
+                if (routeResult.requiresRelay) {
+                    return "embedded relay required but unavailable in this engine: useEmbeddedTailscale"
+                }
+                routeResult.proxy?.let { proxy ->
+                    return "signaling proxy unavailable in this engine: " + proxy.type.name +
+                        " signalingProxyType"
+                }
             }
         }
         val caps = port.capabilities()
@@ -915,6 +933,14 @@ class BaresipSipEngine(
         routePort = spec.routePort,
         tlsServerName = spec.tlsServerName,
         requiresRelay = spec.requiresRelay,
+        // Filled from the descriptor spec; unreachable for proxy accounts
+        // today because validateAccount refuses them before the port. The
+        // proxy password is not carried into the port contract (issue #52).
+        signalingProxyType = spec.proxy?.type ?: SignalingProxyType.NONE,
+        signalingProxyHost = spec.proxy?.hostBare ?: "",
+        signalingProxyPort = spec.proxy?.port,
+        signalingProxyUsername = spec.proxy?.username ?: "",
+        signalingProxyAuthRequired = spec.proxy?.authRequired ?: false,
     )
 
     private fun BaresipNativePort.CallStats.toSnapshot() = SipCallStatsSnapshot(
