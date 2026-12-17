@@ -289,7 +289,7 @@ class CellularCallManager(
         availableAudioRoutes = supportedRoutes(audioState.supportedRouteMask)
             .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
         logAudioStateTransition(audioState)
-        assertAudioStateForActiveCall(audioState)
+        logAudioAssertCandidate(audioState)
         refreshState()
     }
 
@@ -956,24 +956,26 @@ class CellularCallManager(
     }
 
     /**
-     * Assert-repair from the S25 default-dialer cellular diagnosis: Telecom
-     * engaged MODE_IN_CALL with earpiece route values and a transient
-     * mute=true at call start, leaving both directions silent. On an ACTIVE
-     * call, clear a transient framework mute (never when the user toggled
-     * mute on this call) and force earpiece only for an UNKNOWN/unspecified
-     * route when Bluetooth is NOT in the supported mask. Bluetooth/speaker/
-     * wired-headset routes are left alone. The one-shot flag is consumed only
-     * when a repair is actually performed, so a clean first callback cannot
-     * spend it and a later transient mute is still repaired once. At most one
-     * repair sequence per call.
+     * Observation-only successor to the #166 assert-repair: the policy still
+     * classifies a candidate transient-mute/unknown-route state on ACTIVE
+     * calls, but nothing is repaired anymore. The diagnosis behind #166 was
+     * not confirmed (the S25 silence was the system-wide silent setting,
+     * which neither mic-unmute nor an earpiece assert can fix), and the fixed
+     * build was never device-proven, so the app must not override call audio
+     * state on speculation. User mute toggles and explicit routes were
+     * already guarded by the policy; this keeps only the one-shot enum-only
+     * log so a future reproduced case is observable. Future no-audio
+     * diagnoses start with ringer/DND/stream volumes (see
+     * goals/handset-lanes/no-audio-first-steps.md).
      */
     @Suppress("DEPRECATION")
-    private fun assertAudioStateForActiveCall(audioState: CallAudioState) {
+    private fun logAudioAssertCandidate(audioState: CallAudioState) {
         val call = primaryCallObject() ?: return
         if (call.stateCompat() != Call.STATE_ACTIVE) return
 
+        val route = routeClass(audioState.route)
         val decision = CellularAudioAssertPolicy.decide(
-            route = routeClass(audioState.route),
+            route = route,
             isMuted = audioState.isMuted,
             bluetoothSupported =
                 (audioState.supportedRouteMask and CallAudioState.ROUTE_BLUETOOTH) != 0,
@@ -982,20 +984,13 @@ class CellularCallManager(
         )
         if (!decision.needsRepair) return
 
-        // Consume the one-shot assert only for a real repair sequence.
+        // Consume the one-shot observation only for a real candidate.
         audioAssertedCalls.add(call)
-
-        if (decision.clearMute) {
-            Log.w(TAG, "audio assert: clearing transient framework mute")
-            runCatching { inCallService?.setMuted(false) }
-        }
-        if (decision.resetRouteToEarpiece) {
-            Log.w(
-                TAG,
-                "audio assert: route=${mapRoute(audioState.route)} -> EARPIECE (BT not supported)"
-            )
-            runCatching { inCallService?.setAudioRoute(CallAudioState.ROUTE_EARPIECE) }
-        }
+        Log.w(
+            TAG,
+            "audio assert candidate: clearMute=${decision.clearMute} " +
+                "resetRoute=${decision.resetRouteToEarpiece} route=$route muted=${audioState.isMuted}"
+        )
     }
 
     @Suppress("DEPRECATION")
