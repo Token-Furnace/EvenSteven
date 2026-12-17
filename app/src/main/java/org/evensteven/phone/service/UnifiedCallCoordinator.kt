@@ -480,7 +480,11 @@ class UnifiedCallCoordinator(
     }
 
     fun sendDtmf(digit: Char) {
-        val primary = callState.value.primaryCall ?: return
+        val primary = callState.value.primaryCall
+        if (primary == null) {
+            onSipLog("DTMF refused: no primary call")
+            return
+        }
         when (primary.transportType) {
             CallTransportType.CELLULAR -> cellularCallManager.sendDtmf(primary.callId, digit)
             CallTransportType.SIP -> sendSipDtmf(primary.callId, digit)
@@ -911,7 +915,12 @@ class UnifiedCallCoordinator(
     }
 
     fun sendSipDtmf(callId: String, digit: Char) {
-        engine?.sendDtmf(callId, digit)
+        val eng = engine
+        if (eng == null) {
+            onSipLog("DTMF refused: no SIP engine")
+            return
+        }
+        eng.sendDtmf(callId, digit)
     }
 
     fun onSipAudioRouteUpdated(current: AudioRoute, available: Set<AudioRoute>) {
