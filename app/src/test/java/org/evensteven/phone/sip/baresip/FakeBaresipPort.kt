@@ -162,6 +162,8 @@ class FakeBaresipPort(
 
     /** invoked synchronously inside makeCall before it returns. */
     var makeCallHook: (() -> Unit)? = null
+    /** When true, makeCall synchronously emits CallRinging for the result call id before returning. */
+    var dialEmitsRingingSynchronously: Boolean = false
 
     override fun makeCall(accountId: String, target: String, video: Boolean): BaresipNativePort.Result {
         portCallThreads += Thread.currentThread()
@@ -169,7 +171,12 @@ class FakeBaresipPort(
         // Mint at dialog creation, before any callback can be queued for it.
         val epoch = mintCallEpoch(nextCallId)
         makeCallHook?.invoke()
-        return makeCallResult ?: BaresipNativePort.Result.Ok(nextCallId, epoch)
+        val result = makeCallResult ?: BaresipNativePort.Result.Ok(nextCallId, epoch)
+        if (dialEmitsRingingSynchronously) {
+            val callId = (result as? BaresipNativePort.Result.Ok)?.value
+            if (callId != null) emit(BaresipNativePort.Event.CallRinging(callId, epochOf(callId), earlyMedia = false))
+        }
+        return result
     }
 
     /** when true, answer synchronously re-enters with CallEnded for that call. */
