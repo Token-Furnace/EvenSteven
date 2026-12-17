@@ -20,7 +20,7 @@ Designated base module (default ``--base :shell``), determined from the tree:
 :shell's project closure today is :shell -> :shell-ui -> :shell-settings.
 
 :app is deliberately NOT the default base: it is the full engine app and
-legitimately declares libs.linphone.sdk today (app/build.gradle.kts:178;
+legitimately declares libs.linphone.sdk today (app/build.gradle.kts:183;
 README.md:22 "Linphone and the Tailscale bridge still ship in the APK").
 Guarding :app by default would flag that legitimate full build. Its engine
 deps are therefore reported as NOTE (informational), not VIOLATION. Use

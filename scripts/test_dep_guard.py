@@ -9,7 +9,7 @@ Designation under test (see check_dep_guard.py docstring): the cellular
 base app module is :shell (shell/build.gradle.kts, applicationId
 org.evensteven.phone, always included), not the full engine app :app,
 which legitimately declares libs.linphone.sdk today (app/build.gradle.kts:
-178). ":app" in the issue text is therefore read as "the base app module".
+183). ":app" in the issue text is therefore read as "the base app module".
 """
 
 import subprocess
@@ -84,7 +84,7 @@ class DepGuardTests(unittest.TestCase):
         # :app's legitimate Linphone dep is reported, not hidden, and does
         # not fail the :shell base guard (see module docstring).
         out = self.run_guard(ROOT).stdout
-        self.assertIn("app/build.gradle.kts:178", out)
+        self.assertIn("app/build.gradle.kts:183", out)
         self.assertIn(":app (outside base closure)", out)
 
     def test_engine_in_test_configuration_only_passes_with_note(self):
@@ -177,7 +177,7 @@ class DepGuardTests(unittest.TestCase):
         # --base is the escape hatch for the day :app becomes the base:
         # today it must (correctly) flag :app's current Linphone dep.
         self.assert_fail(self.run_guard(ROOT, "--base", ":app"),
-                         "app/build.gradle.kts:178")
+                         "app/build.gradle.kts:183")
 
     # -- input errors: exit 2, never a fake pass ---------------------------
 

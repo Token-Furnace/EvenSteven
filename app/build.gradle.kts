@@ -39,6 +39,11 @@ android {
         targetSdk = 36
         versionCode = 12
         versionName = "1.1.9-dev"
+        // Runtime capability flags (issue #24 F2): BuildConfig mirrors of the
+        // Gradle vals above, so -PfdroidWithoutAmr=true / -PsmsRoleProof=true
+        // builds differ at runtime, not only at build time. Boolean fields.
+        buildConfigField("boolean", "FDROID_WITHOUT_AMR", fdroidWithoutAmr.toString())
+        buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
