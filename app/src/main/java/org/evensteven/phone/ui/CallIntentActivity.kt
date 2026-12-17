@@ -9,9 +9,12 @@ import android.telecom.TelecomManager
 import androidx.activity.ComponentActivity
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.routing.CallRouter
+import org.evensteven.phone.routing.ExplicitSimMatch
 import org.evensteven.phone.routing.ListTapDecision
 import org.evensteven.phone.routing.TapSource
+import org.evensteven.phone.routing.matchExplicit
 import org.evensteven.phone.service.CallPlacementResult
 
 /**
@@ -37,7 +40,7 @@ class CallIntentActivity : ComponentActivity() {
         val app = EvenStevenApp.instance
         val coordinator = app.callCoordinator
         val settings = app.settingsRepository.current
-        app.simRepository.refreshSims()
+        val refreshedInventory = app.simRepository.refreshSims()
 
         // 1. Check explicit PhoneAccountHandle passed by Android system / car kit
         val explicitHandle: PhoneAccountHandle? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -48,7 +51,28 @@ class CallIntentActivity : ComponentActivity() {
         }
 
         if (explicitHandle != null && scheme == "tel") {
-            val simId = CallLineId.Sim(explicitHandle.componentName.className, explicitHandle.id)
+            val simId = CallLineId.Sim(
+                packageName = explicitHandle.componentName.packageName,
+                componentClassName = explicitHandle.componentName.className,
+                handleId = explicitHandle.id,
+                userId = userIdFromHandleString(explicitHandle.userHandle.toString())
+            )
+            // Full-identity gate before ordinary placement: only an Exact match
+            // against the refreshed inventory may place; Missing / Ambiguous /
+            // WrongProfile make zero placement attempts (no selected/default
+            // retry), falling through to the existing Blocked-style picker.
+            // Emergency-forced numbers bypass this gate unchanged so the router's
+            // first-SIM emergency exception (maintainer decision pending) is
+            // not altered by this fix.
+            val emergencyCandidate = CallRouter.extractEmergencyCandidate(rawNumber)
+            val emergencyForced = settings.forceEmergencyViaSim &&
+                emergencyCandidate.isNotEmpty() &&
+                coordinator.emergencyDetector.isEmergencyNumber(emergencyCandidate)
+            val candidates = refreshedInventory.lines.map { it.id }
+            if (!emergencyForced && matchExplicit(simId, candidates) !is ExplicitSimMatch.Exact) {
+                openMain(number = rawNumber, openPicker = false)
+                return
+            }
             val result = coordinator.placeCall(rawNumber, simId, rawNumber)
             if (result is CallPlacementResult.Blocked) {
                 openMain(number = rawNumber, openPicker = false)

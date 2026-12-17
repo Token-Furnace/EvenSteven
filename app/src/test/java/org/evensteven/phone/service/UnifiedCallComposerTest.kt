@@ -49,7 +49,7 @@ class UnifiedCallComposerTest {
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = callId,
         transportType = CallTransportType.CELLULAR,
-        lineId = CallLineId.Sim("com.example.Telephony", "handle-1"),
+        lineId = CallLineId.Sim("com.example", "com.example.Telephony", "handle-1", 0),
         lineLabel = "Personal SIM",
         remoteNumber = "+1555000102",
         remoteName = "Cell Remote",
@@ -83,7 +83,7 @@ class UnifiedCallComposerTest {
         component: String = "com.example.Telephony",
         handle: String = "handle-1"
     ): SimLineDescriptor = SimLineDescriptor(
-        id = CallLineId.Sim(component, handle),
+        id = CallLineId.Sim("com.example", component, handle, 0),
         slotIndex = 0,
         systemLabel = "Carrier A"
     )
@@ -384,10 +384,11 @@ class UnifiedCallComposerTest {
 
     @Test
     fun dedupeKey_includesSimLineStorageKey() {
-        val line = CallLineId.Sim("com.example.Telephony", "handle-1")
+        val line = CallLineId.Sim("com.example", "com.example.Telephony", "handle-1", 0)
 
+        assertTrue(line.storageKey.startsWith("sim2:"))
         assertEquals(
-            "123|sim:com.example.Telephony|handle-1|false",
+            "123|" + line.storageKey + "|false",
             CallPlacementGuard.dedupeKey("123", line.storageKey, false)
         )
     }

@@ -48,6 +48,7 @@ import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
+import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
 import org.evensteven.phone.routing.ListTapDecision
@@ -176,13 +177,27 @@ class UnifiedCallCoordinator(
         scope.launch {
             availableLines.collect { lines ->
                 val cfg = settingsRepository.current
-                val validated = CallRouter.validateSelectedLine(
-                    current = cfg.selectedLineId,
-                    lines = lines,
-                    hasEverSelectedLine = cfg.hasEverSelectedLine
-                )
-                if (validated != cfg.selectedLineId) {
-                    settingsRepository.setSelectedLine(validated, markAsUserChosen = false)
+                val rawSelected = cfg.selectedLineId
+                val legacy = rawSelected as? CallLineId.LegacySim
+                val migrated = legacy?.let { resolveLegacy(it, lines.sims.map { sim -> sim.id }) }
+                if (legacy != null && migrated == null) {
+                    // Ambiguous/missing legacy selection: leave the stored
+                    // value intact; it stays unavailable for ordinary routing
+                    // (fail-closed downstream) until a unique match exists or
+                    // the user re-selects a line.
+                } else {
+                    val effective = migrated ?: rawSelected
+                    if (migrated != null) {
+                        settingsRepository.setSelectedLine(migrated, markAsUserChosen = false)
+                    }
+                    val validated = CallRouter.validateSelectedLine(
+                        current = effective,
+                        lines = lines,
+                        hasEverSelectedLine = cfg.hasEverSelectedLine
+                    )
+                    if (validated != effective) {
+                        settingsRepository.setSelectedLine(validated, markAsUserChosen = false)
+                    }
                 }
             }
         }
@@ -206,10 +221,24 @@ class UnifiedCallCoordinator(
         )
 
     fun resolveListTap(source: TapSource): ListTapDecision {
-        simRepository.refreshSims()
+        val inventory = simRepository.refreshSims()
         val cfg = settingsRepository.current
+        // Parse-only legacy pins (favorites DB / recents) are substituted here,
+        // at use, only on a unique full-identity match; the stored legacy key
+        // is not rewritten. Unresolved legacy values flow through unchanged
+        // and fail closed to AskUser in the router below.
+        val legacyCandidates = inventory.lines.map { it.id }
+        val resolvedSource: TapSource = when (source) {
+            is TapSource.Recent -> (source.lastLineId as? CallLineId.LegacySim)
+                ?.let { legacy -> resolveLegacy(legacy, legacyCandidates) }
+                ?.let { resolved -> source.copy(lastLineId = resolved) } ?: source
+            is TapSource.Favorite -> (source.pinnedLineId as? CallLineId.LegacySim)
+                ?.let { legacy -> resolveLegacy(legacy, legacyCandidates) }
+                ?.let { resolved -> source.copy(pinnedLineId = resolved) } ?: source
+            is TapSource.Contact -> source
+        }
         return CallRouter.resolveListTap(
-            source = source,
+            source = resolvedSource,
             currentSelectedLine = cfg.selectedLineId,
             lines = currentLinesSnapshot(),
             policy = cfg.routingPolicy,

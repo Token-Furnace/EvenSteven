@@ -591,7 +591,7 @@ class SettingsSheetRegressionTest {
     @Test
     fun simLineDescriptor_effectiveLabelFallsBackThroughSystemAndSlot() {
         fun sim(slot: Int, system: String, custom: String = "") = SimLineDescriptor(
-            id = CallLineId.Sim(componentClassName = "com.example.Sim", handleId = "h$slot"),
+            id = CallLineId.Sim(packageName = "com.example", componentClassName = "com.example.Sim", handleId = "h$slot", userId = 0),
             slotIndex = slot,
             systemLabel = system,
             customName = custom
