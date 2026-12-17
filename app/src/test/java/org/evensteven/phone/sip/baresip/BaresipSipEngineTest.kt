@@ -1223,6 +1223,55 @@ class BaresipSipEngineTest {
         assertEquals(RegistrationState.REGISTERING, listener.registrations.last().state)
     }
 
+    // ------------------------------------ issue #43 registration attempts
+
+    @Test
+    fun supersededRegistrationAttemptDoesNotChangeForwardedStatus() {
+        engine.syncAccounts(listOf(account()))
+        val first = port.attempts.getValue("acc-1")
+        engine.refreshRegistrations()
+        val second = port.attempts.getValue("acc-1")
+        assertTrue("re-register must mint a fresh attempt", second > first)
+        val before = listener.registrations.toList()
+        val stale = port.emitSupersededRegistration("acc-1", RegistrationState.REGISTERED)
+        assertEquals(first, stale)
+        assertEquals(before, listener.registrations)
+    }
+
+    @Test
+    fun currentRegistrationAttemptChangesForwardedStatus() {
+        engine.syncAccounts(listOf(account()))
+        val current = port.attempts.getValue("acc-1")
+        port.emit(
+            BaresipNativePort.Event.Registration(
+                "acc-1", current, RegistrationState.REGISTERED, "ok",
+            ),
+        )
+        assertEquals(
+            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok"),
+            listener.registrations.last(),
+        )
+    }
+
+    @Test
+    fun reRegisteringIncrementsAttemptAndInvalidatesPrevious() {
+        engine.syncAccounts(listOf(account()))
+        val first = port.attempts.getValue("acc-1")
+        engine.refreshRegistrations()
+        val second = port.attempts.getValue("acc-1")
+        assertTrue("re-register must mint a fresh attempt", second > first)
+        assertEquals(listOf(first, second), port.registrationAttempts.getValue("acc-1"))
+        val before = listener.registrations.toList()
+        port.emit(
+            BaresipNativePort.Event.Registration("acc-1", first, RegistrationState.REGISTERED),
+        )
+        assertEquals("previous attempt must be ignored", before, listener.registrations)
+        port.emit(
+            BaresipNativePort.Event.Registration("acc-1", second, RegistrationState.REGISTERED),
+        )
+        assertEquals(RegistrationState.REGISTERED, listener.registrations.last().state)
+    }
+
     @Test
     fun miscellaneousNativeEventsAreForwarded() {
         engine.syncAccounts(listOf(account()))

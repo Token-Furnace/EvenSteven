@@ -1,7 +1,9 @@
 package org.evensteven.phone.sip.baresip
 
+import java.util.concurrent.atomic.AtomicLong
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.VoipMessageStatus
 
@@ -19,7 +21,12 @@ class FakeBaresipPort(
     val added = mutableListOf<BaresipNativePort.Account>()
     val updated = mutableListOf<BaresipNativePort.Account>()
     val removed = mutableListOf<String>()
+    /** Latest attempt id recorded per account (the engine-minted id it passed in). */
     val attempts = mutableMapOf<String, Long>()
+    /** Every attempt id recorded per account, oldest first, in registration order. */
+    val registrationAttempts = mutableMapOf<String, MutableList<Long>>()
+    /** Fake-owned source for superseded attempt ids (negative, disjoint from engine ids). */
+    private val supersededAttemptIds = AtomicLong()
     var onRegister: ((String, Long) -> Unit)? = null
     var addResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
     var updateResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
@@ -124,8 +131,33 @@ class FakeBaresipPort(
     override fun register(accountId: String, refresh: Boolean, attemptId: Long): BaresipNativePort.Result {
         registered += accountId to refresh
         attempts[accountId] = attemptId
+        registrationAttempts.getOrPut(accountId) { mutableListOf() } += attemptId
         onRegister?.invoke(accountId, attemptId)
         return registerResult
+    }
+
+    /**
+     * Mint a fresh attempt id that no register() call has used. Negative so it
+     * can never collide with the engine's monotonic positive attempt ids.
+     */
+    fun mintSupersededAttemptId(): Long = supersededAttemptIds.decrementAndGet()
+
+    /**
+     * Emit a Registration event for an attempt that is no longer current for
+     * [accountId]: the most recent superseded attempt when one was recorded,
+     * else a freshly minted id. Returns the attempt id carried by the event.
+     */
+    fun emitSupersededRegistration(
+        accountId: String,
+        state: RegistrationState = RegistrationState.REGISTERED,
+        detail: String = "",
+    ): Long {
+        val current = attempts[accountId]
+        val superseded = registrationAttempts[accountId]
+            ?.lastOrNull { it != current }
+            ?: mintSupersededAttemptId()
+        emit(BaresipNativePort.Event.Registration(accountId, superseded, state, detail))
+        return superseded
     }
 
     /** invoked synchronously inside makeCall before it returns. */
