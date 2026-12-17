@@ -446,6 +446,20 @@ object SipCallTransitions {
 
     fun shouldResetIncomingUiShown(shownForCallId: String?, endingCallKey: String?): Boolean =
         shownForCallId != null && shownForCallId == endingCallKey
+
+    /**
+     * Issue #55: glyph alerting is shared state, so ending/answering one call
+     * may stop it only when no *other* leg is still ringing. Stopping it
+     * unconditionally killed a newer/second incoming call's alerting.
+     */
+    fun shouldStopGlyphAfterCallEnds(
+        endingCallId: String,
+        active: UnifiedCallInfo?,
+        secondary: UnifiedCallInfo?
+    ): Boolean =
+        listOfNotNull(active, secondary).none {
+            it.callId != endingCallId && it.phase == CallPhase.INCOMING
+        }
 }
 
 // Top-level aliases for the nested result types (same underlying types).
