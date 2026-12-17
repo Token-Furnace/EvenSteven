@@ -6,12 +6,13 @@ import org.evensteven.phone.R
 import org.evensteven.phone.sip.SignalingProxyType
 import java.util.UUID
 
-enum class SipMediaEncryption(@StringRes val labelRes: Int, val shortLabel: String) {
-    NONE(R.string.enc_none, ""),
-    SRTP(R.string.enc_srtp, "SRTP"),
-    DTLS(R.string.enc_dtls, "DTLS"),
-    ZRTP(R.string.enc_zrtp, "ZRTP")
-}
+val SipMediaEncryption.labelRes: Int
+    get() = when (this) {
+        SipMediaEncryption.NONE -> R.string.enc_none
+        SipMediaEncryption.SRTP -> R.string.enc_srtp
+        SipMediaEncryption.DTLS -> R.string.enc_dtls
+        SipMediaEncryption.ZRTP -> R.string.enc_zrtp
+    }
 
 /**
  * Per-account media-relay policy (issue #53), separate from signaling:

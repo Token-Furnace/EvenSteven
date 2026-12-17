@@ -54,6 +54,7 @@ import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.model.labelRes
 
 // ---------- SIP account editor ----------
 
