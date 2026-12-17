@@ -341,12 +341,20 @@ class SipForegroundService : Service() {
                     .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
                     .setImportant(true)
                     .build()
+                // Lockscreen defense-in-depth (issue #29 D2): generic public
+                // version with no number/name; answer/decline and
+                // contentIntent stay on the main notification only.
+                val publicVersion = Notification.Builder(context, CHANNEL_INCOMING_CALL)
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setContentTitle(context.getString(R.string.history_unknown))
+                    .build()
                 val notif = Notification.Builder(context, CHANNEL_INCOMING_CALL)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
                     .setContentText("SIP (${call.lineLabel}) • ${call.remoteNumber}")
                     .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
                     .setContentIntent(fullScreenIntent)
+                    .setPublicVersion(publicVersion)
                     .apply { if (canFsi) setFullScreenIntent(fullScreenIntent, true) }
                     .setCategory(Notification.CATEGORY_CALL)
                     .setOngoing(true)
@@ -354,6 +362,13 @@ class SipForegroundService : Service() {
                 if (runCatching { nm.notify(CALL_NOTIFICATION_ID, notif) }.isSuccess) return
             }
 
+            // Lockscreen defense-in-depth (issue #29 D2): generic public
+            // version, no identity and no actions; main builder keeps its
+            // answer/decline actions and contentIntent.
+            val publicFallbackVersion = NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(context.getString(R.string.history_unknown))
+                .build()
             val fallback = NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
@@ -361,6 +376,7 @@ class SipForegroundService : Service() {
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setContentIntent(fullScreenIntent)
+                .setPublicVersion(publicFallbackVersion)
                 .apply { if (canFsi) setFullScreenIntent(fullScreenIntent, true) }
                 .addAction(0, context.getString(R.string.notif_answer), answerIntent)
                 .addAction(0, context.getString(R.string.notif_decline), declineIntent)
