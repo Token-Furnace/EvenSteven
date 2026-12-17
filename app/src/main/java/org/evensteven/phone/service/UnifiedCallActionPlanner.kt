@@ -56,12 +56,15 @@ object UnifiedCallActionPlanner {
         cellularPrimaryId: String?,
         cellularSecondaryId: String?,
         primaryTransport: CallTransportType?,
-        transportHint: CallTransportType? = null
+        transportHint: CallTransportType? = null,
+        sipSecondaryCallId: String? = null
     ): CallTransportType? {
         if (callId == null) return transportHint ?: primaryTransport
         if (callId.isBlank()) return null
         // A transport hint narrows the eligible calls. It cannot establish identity.
-        if (transportHint != CallTransportType.CELLULAR && callId == sipCallId) {
+        if (transportHint != CallTransportType.CELLULAR &&
+            (callId == sipCallId || callId == sipSecondaryCallId)
+        ) {
             return CallTransportType.SIP
         }
         if (transportHint != CallTransportType.SIP &&
