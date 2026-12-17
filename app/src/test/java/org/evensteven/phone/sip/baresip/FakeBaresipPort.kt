@@ -113,11 +113,18 @@ class FakeBaresipPort(
 
     /** when true, hangup synchronously re-enters with CallEnded. */
     var hangupReentersEnd = false
+    /** when true, hangup synchronously re-enters with CallConnected (peer answers as local hangup runs). */
+    var hangupReentersConnected = false
     var hangupResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
     private var reentered = false
+    private var reenteredConnected = false
 
     override fun hangup(callId: String): BaresipNativePort.Result {
         hungUp += callId
+        if (hangupReentersConnected && !reenteredConnected) {
+            reenteredConnected = true
+            listener?.invoke(BaresipNativePort.Event.CallConnected(callId, "opus"))
+        }
         if (hangupReentersEnd && !reentered) {
             reentered = true
             listener?.invoke(BaresipNativePort.Event.CallEnded(callId, "normal"))

@@ -54,6 +54,7 @@ class BaresipSipEngine(
         var held: Boolean = false,
     ) {
         var awaitingAnswer = incoming
+        var terminating = false
     }
 
     private val SipAccount.requiredEncryption: SipMediaEncryption?
@@ -427,11 +428,19 @@ class BaresipSipEngine(
 
     override fun hangup(key: String): Boolean {
         if (!knownCall(key)) return false
+        val entry = calls[key] ?: return false
+        // The peer may answer while the native hangup runs; mark first so a
+        // re-entrant CallConnected is suppressed like a late one. The call
+        // is removed below on the existing success/reentry paths only.
+        entry.terminating = true
         return if (port.hangup(key) is BaresipNativePort.Result.Ok) {
             // A synchronous native end may already have consumed this call.
             if (calls.remove(key) != null) listener.onCallEnded(key, "local hangup")
             true
         } else {
+            // Failed hangup: keep the call available unless a synchronous
+            // native end already consumed it (then it stays ended).
+            if (calls[key] === entry) entry.terminating = false
             false
         }
     }
@@ -518,7 +527,7 @@ class BaresipSipEngine(
             }
             is BaresipNativePort.Event.CallConnected -> {
                 val call = calls[event.callId]
-                if (call != null) {
+                if (call != null && !call.terminating) {
                     call.awaitingAnswer = false
                     listener.onCallConnected(event.callId, event.codecName)
                 } else {

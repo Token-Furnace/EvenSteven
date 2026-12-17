@@ -312,4 +312,33 @@ class SipAudioDevicePolicyTest {
         assertSame(builtinMic, sel.input)
         assertFalse(sel.inputMatchesRoute)
     }
+
+    @Test
+    fun successiveDeviceListChangesDropStaleBluetoothAndRePairCapture() {
+        val first = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord, btPlay))
+        assertSame(btPlay, first.output)
+        assertSame(btRecord, first.input)
+        assertTrue(first.inputMatchesRoute)
+
+        // Playback device removed: its orphan SCO record entry alone selects nothing.
+        val playbackGone = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord), first.output)
+        assertNull(playbackGone.output)
+        assertNull(playbackGone.input)
+        assertFalse(playbackGone.inputMatchesRoute)
+
+        // A new paired headset appears; the stale current id must not resurrect
+        // the removed device, and capture pairs with the new device, not the orphan.
+        val betaPlay = Dev("beta-out", AudioDevice.Type.Bluetooth, play = true, record = false, product = "beta")
+        val betaRecord = Dev("beta-mic", AudioDevice.Type.Bluetooth, play = false, record = true, product = "beta")
+        val replaced = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord, betaPlay, betaRecord), first.output)
+        assertSame(betaPlay, replaced.output)
+        assertSame(betaRecord, replaced.input)
+        assertTrue(replaced.inputMatchesRoute)
+
+        // Paired mic removed: output stays, capture falls back to the builtin mic.
+        val micGone = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord, betaPlay), replaced.output)
+        assertSame(betaPlay, micGone.output)
+        assertSame(builtinMic, micGone.input)
+        assertFalse(micGone.inputMatchesRoute)
+    }
 }
