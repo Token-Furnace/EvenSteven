@@ -18,8 +18,10 @@ Checks:
   5. wiring: settings.gradle.kts includes :core-model; app/build.gradle.kts
      depends on it
   6. anti-resurrection: the moved whole-file models are gone from app's
-     model package and CallLine.kt no longer declares CallLineId or
-     SimLineDescriptor
+     model package, CallLine.kt no longer declares CallLineId or
+     SimLineDescriptor, and types moved out of UnifiedCall.kt
+     (RecordState, LocalHoldState, CallOutcome, FavoriteContact) are
+     declared in core-model and nowhere in app's model package
   7. persistence pins: CallLineId.storageKey prefix constants/expressions
      and golden keys (Sim, LegacySim, Sip), and the entry order of the
      settings-persisted enums (ListTapBehavior, DialpadCallButtonMode,
@@ -45,6 +47,9 @@ MOVED_FILES = (
     "VoipMessage.kt",
     "CallerPresentation.kt",
 )
+
+# Types moved out of app's UnifiedCall.kt into core-model (same package).
+MOVED_TYPES = ("RecordState", "LocalHoldState", "CallOutcome", "FavoriteContact")
 
 # Entries stored by .name (SettingsRepository); order is part of the contract.
 PERSISTED_ENUMS = {
@@ -160,6 +165,27 @@ def problems(root):
         for name in ("CallLineId", "SimLineDescriptor"):
             if re.search(rf"(?m)^(?:sealed class|data class|enum class) {name}\b", text):
                 out.append(f"CallLine.kt still declares {name}")
+
+    # Types moved out of UnifiedCall.kt (#11 leaf slice): declared in
+    # core-model, never redeclared in app's model package.
+    core_text = "\n".join(
+        p.read_text(encoding="utf-8", errors="replace") for p in files
+    )
+    app_model_dir = root / APP_MODEL
+    app_text = (
+        "\n".join(
+            p.read_text(encoding="utf-8", errors="replace")
+            for p in sorted(app_model_dir.glob("*.kt"))
+        )
+        if app_model_dir.is_dir()
+        else ""
+    )
+    for name in MOVED_TYPES:
+        decl = rf"(?m)^(?:enum class|data class) {name}\b"
+        if not re.search(decl, core_text):
+            out.append(f"core-model no longer declares {name}")
+        if re.search(decl, app_text):
+            out.append(f"moved type still declared in app: {name}")
 
     calllineid = root / SRC / "org/evensteven/phone/model/CallLineId.kt"
     if not calllineid.is_file():
