@@ -58,12 +58,12 @@ class PerCallMandatoryEncryptionTest {
     }
 
     private fun incoming(callId: String) {
-        port.emit(BaresipNativePort.Event.IncomingCall(callId, "acc-1", "101", "Bob", false))
+        port.emitIncomingCall(callId, port.epochOf(callId), "acc-1", "101", "Bob", false)
         assertTrue(engine.hasCall(callId))
     }
 
     private fun emitNone(key: String) =
-        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.NONE))
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.NONE)
 
     private fun assertTerminatedOnce(key: String) {
         assertFalse(engine.hasCall(key))
@@ -84,9 +84,9 @@ class PerCallMandatoryEncryptionTest {
     @Test fun outboundRenegotiationCannotReplaceMandatorySrtpWithDtls() {
         engine.syncAccounts(listOf(mandatoryAccount()))
         val key = makeCall("out")
-        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.SRTP))
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.SRTP)
         engine.syncAccounts(listOf(account(media = SipMediaEncryption.DTLS)))
-        repeat(2) { port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.DTLS)) }
+        repeat(2) { port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.DTLS) }
 
         assertFalse(engine.hasCall(key))
         assertEquals(listOf(key), port.hungUp)
@@ -98,7 +98,7 @@ class PerCallMandatoryEncryptionTest {
         engine.syncAccounts(listOf(account(media = SipMediaEncryption.DTLS)))
         incoming("in")
         engine.syncAccounts(emptyList())
-        port.emit(BaresipNativePort.Event.Encryption("in", SipMediaEncryption.SRTP))
+        port.emitEncryption("in", port.epochOf("in"), SipMediaEncryption.SRTP)
 
         assertFalse(engine.hasCall("in"))
         assertEquals(listOf("in"), port.hungUp)
@@ -108,7 +108,7 @@ class PerCallMandatoryEncryptionTest {
     @Test fun optionalEncryptionStillReportsTheNegotiatedMode() {
         engine.syncAccounts(listOf(account(mandatory = false)))
         val key = makeCall("optional")
-        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.DTLS))
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.DTLS)
 
         assertTrue(engine.hasCall(key))
         assertEquals(listOf(Triple(key, SipMediaEncryption.DTLS, false)), listener.encryptions)
@@ -143,7 +143,7 @@ class PerCallMandatoryEncryptionTest {
     @Test fun mandatoryConnectedIncomingRemovalNoneTerminates() {
         engine.syncAccounts(listOf(mandatoryAccount()))
         incoming("in-1")
-        port.emit(BaresipNativePort.Event.CallConnected("in-1", "opus"))
+        port.emitCallConnected("in-1", port.epochOf("in-1"), "opus")
         engine.syncAccounts(emptyList())
         emitNone("in-1")
         assertTerminatedOnce("in-1")
@@ -205,7 +205,7 @@ class PerCallMandatoryEncryptionTest {
         engine.syncAccounts(listOf(mandatoryAccount()))
         val key = makeCall("call-1")
         engine.syncAccounts(listOf(optionalAccount()))
-        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.SRTP, verified = true))
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.SRTP, verified = true)
         assertTrue(engine.hasCall(key))
         assertTrue(port.hungUp.isEmpty())
         assertEquals(listOf(Triple(key, SipMediaEncryption.SRTP, true)), listener.encryptions)
@@ -244,7 +244,7 @@ class PerCallMandatoryEncryptionTest {
         emitNone(key)
         assertTerminatedOnce(key)
         emitNone(key)
-        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.SRTP))
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.SRTP)
         assertEquals(listOf(key), port.hungUp)
         assertEquals(listOf("$key:unencrypted media rejected"), listener.ended)
     }

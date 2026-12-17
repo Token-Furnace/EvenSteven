@@ -352,7 +352,7 @@ class BaresipSipEngineTest {
 
     @Test
     fun callEndingDuringLookupCannotRerouteAnotherCall() {
-        duringRouteLookup { port.emit(BaresipNativePort.Event.CallEnded("call-1", "normal")) }
+        duringRouteLookup { port.emitCallEnded("call-1", port.epochOf("call-1"), "normal") }
         val first = startCall()
         port.nextCallId = "call-2"
         val other = engine.makeCall("acc-1", "sip:carol@example.com")!!
@@ -366,7 +366,7 @@ class BaresipSipEngineTest {
 
     @Test
     fun endingAnotherCallDuringLookupPreservesTargetRouteChange() {
-        duringRouteLookup { port.emit(BaresipNativePort.Event.CallEnded("call-2", "normal")) }
+        duringRouteLookup { port.emitCallEnded("call-2", port.epochOf("call-2"), "normal") }
         val target = startCall()
         port.nextCallId = "call-2"
         val other = engine.makeCall("acc-1", "sip:carol@example.com")!!
@@ -378,20 +378,22 @@ class BaresipSipEngineTest {
     }
 
     @Test
-    fun replacementWithSameKeyCannotInheritRouteChange() {
+    fun replacementWithSameNativeIdCannotInheritRouteChange() {
+        var replacement: String? = null
         duringRouteLookup {
-            port.emit(BaresipNativePort.Event.CallEnded("call-1", "normal"))
-            // #45 F3a: replacement is now expressed by a makeCall rebind
-            // (which clears the tombstone); an incoming resurrection for
-            // the ended id would be suppressed.
+            port.emitCallEnded("call-1", port.epochOf("call-1"), "normal")
+            // #45 F3: a recycled native id binds a new logical key, so the old
+            // app handle can never inherit the replacement's state.
             port.nextCallId = "call-1"
-            engine.makeCall("acc-1", "sip:bob@example.com")
+            replacement = engine.makeCall("acc-1", "sip:bob@example.com")
         }
         val first = startCall()
 
         engine.setAudioRoute(first, AudioRoute.SPEAKER)
 
-        assertTrue(engine.hasCall(first))
+        assertFalse(engine.hasCall(first))
+        assertNotNull(replacement)
+        assertTrue(engine.hasCall(replacement!!))
         assertTrue(port.routesSet.isEmpty())
     }
 
@@ -423,7 +425,7 @@ class BaresipSipEngineTest {
     // --------------------------------------------------------------- calls
 
     private fun ring(id: String = "acc-1", key: String = "pending") {
-        port.emit(BaresipNativePort.Event.IncomingCall(key, id, "101", "Bob"))
+        port.emitIncomingCall(key, port.epochOf(key), id, "101", "Bob")
     }
 
     @Test
@@ -451,7 +453,7 @@ class BaresipSipEngineTest {
         ring("other", "survivor")
         port.hangupReentersEnd = true
         engine.syncAccounts(listOf(account(enabled = false), account("other")))
-        port.emit(BaresipNativePort.Event.CallEnded("pending", "late"))
+        port.emitCallEnded("pending", port.epochOf("pending"), "late")
         engine.answer("pending")
         engine.answer("survivor")
         assertEquals(listOf("pending"), port.hungUp)
@@ -464,7 +466,7 @@ class BaresipSipEngineTest {
         engine.syncAccounts(listOf(account()))
         ring()
         engine.syncAccounts(listOf(account(transport = SipTransport.UDP)))
-        port.emit(BaresipNativePort.Event.Encryption("pending", SipMediaEncryption.NONE))
+        port.emitEncryption("pending", port.epochOf("pending"), SipMediaEncryption.NONE)
         engine.answer("pending")
         assertTrue(port.answered.isEmpty())
         assertFalse(engine.hasCall("pending"))
@@ -483,7 +485,7 @@ class BaresipSipEngineTest {
         assertEquals(listOf("pending"), port.hungUp)
         assertTrue(engine.hasCall("pending"))
         assertTrue(listener.ended.isEmpty())
-        port.emit(BaresipNativePort.Event.CallEnded("pending", "remote"))
+        port.emitCallEnded("pending", port.epochOf("pending"), "remote")
         assertEquals(listOf("pending:remote"), listener.ended)
     }
 
@@ -500,21 +502,22 @@ class BaresipSipEngineTest {
     @Test
     fun incomingCallLifecycleIsForwarded() {
         engine.syncAccounts(listOf(account()))
-        port.emit(BaresipNativePort.Event.IncomingCall("call-9", "acc-1", "+1555", "Bob", true))
+        val epoch = port.epochOf("call-9")
+        port.emitIncomingCall("call-9", epoch, "acc-1", "+1555", "Bob", true)
         assertEquals(listOf("call-9:acc-1:+1555:Bob:true"), listener.incoming)
         assertTrue(engine.hasCall("call-9"))
 
         engine.answer("call-9")
         assertEquals(listOf("call-9" to false), port.answered)
 
-        port.emit(BaresipNativePort.Event.CallRinging("call-9", false))
-        port.emit(BaresipNativePort.Event.CallConnected("call-9", "opus"))
-        port.emit(BaresipNativePort.Event.RemoteHold("call-9", true))
+        port.emitCallRinging("call-9", epoch, false)
+        port.emitCallConnected("call-9", epoch, "opus")
+        port.emitRemoteHold("call-9", epoch, true)
         assertEquals(listOf("call-9:false"), listener.ringing)
         assertEquals(listOf("call-9:opus"), listener.connected)
         assertEquals(listOf("call-9" to true), listener.remoteHold)
 
-        port.emit(BaresipNativePort.Event.CallEnded("call-9", "normal"))
+        port.emitCallEnded("call-9", epoch, "normal")
         assertFalse(engine.hasCall("call-9"))
         assertEquals(listOf("call-9:normal"), listener.ended)
     }
@@ -529,14 +532,14 @@ class BaresipSipEngineTest {
         for ((index, failure) in failures.withIndex()) {
             for (decline in listOf(true, false)) {
                 val key = "in-$index-$decline"
-                port.emit(BaresipNativePort.Event.IncomingCall(key, "acc-1", "+1555", "Bob"))
+                port.emitIncomingCall(key, port.epochOf(key), "acc-1", "+1555", "Bob")
                 port.declineResult = failure
                 port.hangupResult = failure
                 assertFalse(if (decline) engine.decline(key) else engine.hangup(key))
                 assertTrue(engine.hasCall(key))
                 assertFalse(listener.ended.contains("$key:normal"))
-                port.emit(BaresipNativePort.Event.CallEnded(key, "normal"))
-                port.emit(BaresipNativePort.Event.CallEnded(key, "duplicate"))
+                port.emitCallEnded(key, port.epochOf(key), "normal")
+                port.emitCallEnded(key, port.epochOf(key), "duplicate")
                 assertFalse(engine.hasCall(key))
                 assertEquals(listOf("$key:normal"), listener.ended.filter { it.startsWith("$key:") })
             }
@@ -553,12 +556,12 @@ class BaresipSipEngineTest {
         port.declineResult = BaresipNativePort.Result.Error(500, "failed")
         port.hangupResult = port.declineResult
         for (key in listOf("decline", "hangup")) {
-            port.emit(BaresipNativePort.Event.IncomingCall(key, "acc-1", "+1555", "Bob"))
+            port.emitIncomingCall(key, port.epochOf(key), "acc-1", "+1555", "Bob")
             repeat(2) {
                 assertFalse(if (key == "decline") engine.decline(key) else engine.hangup(key))
             }
             assertFalse(engine.hasCall(key))
-            port.emit(BaresipNativePort.Event.CallEnded(key, "duplicate"))
+            port.emitCallEnded(key, port.epochOf(key), "duplicate")
         }
         assertEquals(listOf("decline:normal", "hangup:normal"), listener.ended)
         assertEquals(listOf("decline" to false), port.declined)
@@ -569,14 +572,14 @@ class BaresipSipEngineTest {
     fun outgoingCallEndedRemovesKey() {
         val key = startCall()
         assertTrue(engine.hasCall(key))
-        port.emit(BaresipNativePort.Event.CallEnded(key, "busy"))
+        port.emitCallEnded(key, port.epochOf(key), "busy")
         assertFalse(engine.hasCall(key))
     }
 
     @Test
     fun unencryptedMediaOnMandatoryCallTerminatesIt() {
         val key = startCall()
-        port.emit(BaresipNativePort.Event.Encryption(key, SipMediaEncryption.NONE))
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.NONE)
         assertEquals(listOf(key), port.hungUp)
         assertFalse(engine.hasCall(key))
         assertEquals(listOf("$key:unencrypted media rejected"), listener.ended)
@@ -586,8 +589,8 @@ class BaresipSipEngineTest {
     @Test
     fun encryptedMediaIsForwarded() {
         val key = startCall()
-        port.emit(
-            BaresipNativePort.Event.Encryption(key, SipMediaEncryption.SRTP, verified = true, sasToken = "1234"),
+        port.emitEncryption(
+            key, port.epochOf(key), SipMediaEncryption.SRTP, verified = true, sasToken = "1234",
         )
         assertEquals(listOf(Triple(key, SipMediaEncryption.SRTP, true)), listener.encryptions)
         assertTrue(port.hungUp.isEmpty())
@@ -790,14 +793,14 @@ class BaresipSipEngineTest {
     fun removeAllDeliversSynchronousCallEndExactlyOnce() {
         val native = object : BaresipNativePort by port {
             override fun hangup(callId: String): BaresipNativePort.Result {
-                port.emit(BaresipNativePort.Event.CallEnded(callId, "normal"))
+                port.emitCallEnded(callId, port.epochOf(callId), "normal")
                 return port.hangup(callId)
             }
         }
         engine = BaresipSipEngine(native, listener)
         val key = startCall()
         engine.removeAll()
-        port.emit(BaresipNativePort.Event.CallEnded(key, "late"))
+        port.emitCallEnded(key, port.epochOf(key), "late")
         assertEquals(listOf("$key:normal"), listener.ended)
         assertFalse(engine.hasCall(key))
     }
@@ -832,7 +835,7 @@ class BaresipSipEngineTest {
         engine = BaresipSipEngine(native, listener)
         val key = startCall()
         engine.close()
-        port.emit(BaresipNativePort.Event.IncomingCall("late", "acc-1", "+1", "Late"))
+        port.emitIncomingCall("late", port.epochOf("late"), "acc-1", "+1", "Late")
         assertFalse(engine.hasCall("late"))
         assertEquals(listOf(key), port.hungUp)
         assertEquals(1, port.shutdownCount)
@@ -841,7 +844,7 @@ class BaresipSipEngineTest {
     @Test
     fun removeAllAndCloseAreCleanTeardown() {
         val key = startCall()
-        port.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
+        port.emitCallConnected(key, port.epochOf(key), "opus")
         engine.removeAll()
         assertTrue(key in port.hungUp)
         assertTrue("acc-1" in port.removed)
@@ -975,7 +978,7 @@ class BaresipSipEngineTest {
         // video state is forwarded only for a live call; start one first.
         engine.syncAccounts(listOf(account()))
         val liveKey = engine.makeCall("acc-1", "sip:bob@example.com")!!
-        port.emit(BaresipNativePort.Event.VideoState(liveKey, true, false, true, true))
+        port.emitVideoState(liveKey, port.epochOf(liveKey), true, false, true, true)
         assertEquals(1, listener.audioDevices.size)
         // The first sync applied the account: its displayName is attributed
         // (field name only) because the port contract carries no display name.
@@ -1002,7 +1005,7 @@ class BaresipSipEngineTest {
         assertFalse(engine.hasCall(key))
         assertFalse(engine.reconcileEnd(key))
         assertEquals(1, listener.ended.size)
-        assertEquals(listOf(key), port.dialogStateQueries)
+        assertEquals(listOf(key to port.epochOf(key)), port.dialogStateQueries)
     }
 
     @Test
@@ -1012,7 +1015,7 @@ class BaresipSipEngineTest {
         assertTrue(engine.reconcileEnd(key))
         assertTrue(listener.ended.isEmpty())
         assertTrue(engine.hasCall(key))
-        assertEquals(listOf(key), port.dialogStateQueries)
+        assertEquals(listOf(key to port.epochOf(key)), port.dialogStateQueries)
     }
 
     @Test
@@ -1021,7 +1024,7 @@ class BaresipSipEngineTest {
         assertFalse(engine.reconcileEnd(key))
         assertTrue(engine.hasCall(key))
         assertTrue(listener.ended.isEmpty())
-        assertEquals(listOf(key), port.dialogStateQueries)
+        assertEquals(listOf(key to port.epochOf(key)), port.dialogStateQueries)
     }
 
     @Test
@@ -1092,7 +1095,7 @@ class BaresipSipEngineTest {
     @Test
     fun audioCapabilityFalseBlocksAnswerWithoutPortCall() {
         engine.syncAccounts(listOf(account()))
-        port.emit(BaresipNativePort.Event.IncomingCall("audio-answer", "acc-1", "101", "Bob"))
+        port.emitIncomingCall("audio-answer", port.epochOf("audio-answer"), "acc-1", "101", "Bob")
         port.caps = port.caps.copy(audio = false)
         engine.answer("audio-answer")
         assertTrue(port.answered.isEmpty())
@@ -1151,12 +1154,12 @@ class BaresipSipEngineTest {
     @Test
     fun successfulDeclineRemovesCallWithoutSyntheticEndAndSuppressesLateEnd() {
         engine.syncAccounts(listOf(account()))
-        port.emit(BaresipNativePort.Event.IncomingCall("decline-pin", "acc-1", "+1555", "Bob"))
+        port.emitIncomingCall("decline-pin", port.epochOf("decline-pin"), "acc-1", "+1555", "Bob")
         assertTrue(engine.decline("decline-pin", busy = true))
         assertEquals(listOf("decline-pin" to true), port.declined)
         assertFalse(engine.hasCall("decline-pin"))
         assertTrue(listener.ended.isEmpty())
-        port.emit(BaresipNativePort.Event.CallEnded("decline-pin", "normal"))
+        port.emitCallEnded("decline-pin", port.epochOf("decline-pin"), "normal")
         assertTrue(listener.ended.isEmpty())
     }
 
@@ -1195,7 +1198,7 @@ class BaresipSipEngineTest {
         assertEquals(listOf("m-ok:DELIVERED:", "msg-1:SENT:"), listener.messageStates)
     }
 
-    // ------------------------------------------- issue #45 F1/F2/F3a
+    // ------------------------------------------- issue #45 F1/F2/F3
 
     @Test
     fun queuedEventDuringMakeCallIsDeliveredAfterEntryInsert() {
@@ -1205,7 +1208,7 @@ class BaresipSipEngineTest {
         val e = BaresipSipEngine(p, l, eventPoster = { queued += it })
         e.syncAccounts(listOf(account()))
         p.makeCallHook = {
-            p.emit(BaresipNativePort.Event.CallConnected("call-1", "opus"))
+            p.emitCallConnected("call-1", p.epochOf("call-1"), "opus")
         }
         val key = e.makeCall("acc-1", "sip:bob@example.com")
         assertEquals("call-1", key)
@@ -1229,7 +1232,7 @@ class BaresipSipEngineTest {
         val e = BaresipSipEngine(p, l, eventPoster = { queued += it })
         e.syncAccounts(listOf(account()))
         val key = e.makeCall("acc-1", "sip:bob@example.com")!!
-        p.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
+        p.emitCallConnected(key, p.epochOf(key), "opus")
         assertEquals(1, queued.size)
         assertTrue(l.connected.isEmpty())
         e.close()
@@ -1248,7 +1251,7 @@ class BaresipSipEngineTest {
         val key = startCall()
         listener.logs.clear()
         val emitter = Thread {
-            port.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
+            port.emitCallConnected(key, port.epochOf(key), "opus")
         }
         emitter.start()
         emitter.join()
@@ -1260,29 +1263,33 @@ class BaresipSipEngineTest {
     }
 
     @Test
-    fun recycledIncomingAfterEndIsSuppressedUntilMakeCallRebind() {
+    fun recycledIncomingAfterEndSuppressesOnlySameEpoch() {
         engine.syncAccounts(listOf(account()))
-        port.emit(BaresipNativePort.Event.IncomingCall("call-x", "acc-1", "101", "Bob"))
+        val firstEpoch = port.epochOf("call-x")
+        port.emitIncomingCall("call-x", firstEpoch, "acc-1", "101", "Bob")
         assertTrue(engine.hasCall("call-x"))
-        port.emit(BaresipNativePort.Event.CallEnded("call-x", "normal"))
+        port.emitCallEnded("call-x", firstEpoch, "normal")
         assertFalse(engine.hasCall("call-x"))
         listener.logs.clear()
-        port.emit(BaresipNativePort.Event.IncomingCall("call-x", "acc-1", "101", "Bob"))
+        // Same-epoch late delivery is suppressed.
+        port.emitIncomingCall("call-x", firstEpoch, "acc-1", "101", "Bob")
         assertFalse(engine.hasCall("call-x"))
         assertEquals(1, listener.incoming.size)
         assertTrue(listener.logs.any { it.contains("incoming for ended call suppressed") })
-        port.nextCallId = "call-x"
-        assertEquals("call-x", engine.makeCall("acc-1", "sip:bob@example.com"))
-        assertTrue(engine.hasCall("call-x"))
+        // A new epoch is a new incarnation and binds before any makeCall rebind.
+        val recycled = port.recycleCallId("call-x")
+        port.emitIncomingCall("call-x", recycled, "acc-1", "101", "Bob")
+        assertTrue(engine.hasCall("call-x#$recycled"))
+        assertEquals(2, listener.incoming.size)
     }
 
     @Test
     fun sameThreadEventsProduceNoOffThreadLog() {
         val key = startCall()
         listener.logs.clear()
-        port.emit(BaresipNativePort.Event.CallRinging(key, false))
-        port.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
-        port.emit(BaresipNativePort.Event.RemoteHold(key, true))
+        port.emitCallRinging(key, port.epochOf(key), false)
+        port.emitCallConnected(key, port.epochOf(key), "opus")
+        port.emitRemoteHold(key, port.epochOf(key), true)
         port.nextCallId = "call-2"
         assertNotNull(engine.makeCall("acc-1", "sip:carol@example.com"))
         assertTrue(listener.logs.none { it.contains("off-thread") })

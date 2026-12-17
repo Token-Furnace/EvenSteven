@@ -2,6 +2,7 @@ package org.evensteven.phone.sip.baresip
 
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.VoipMessageStatus
 
 /** Recording baresip port used by the JVM tests. */
@@ -29,7 +30,7 @@ class FakeBaresipPort(
     val declined = mutableListOf<Pair<String, Boolean>>()
     val hungUp = mutableListOf<String>()
     val dialogStates = mutableMapOf<String, BaresipNativePort.DialogState>()
-    val dialogStateQueries = mutableListOf<String>()
+    val dialogStateQueries = mutableListOf<Pair<String, Long>>()
     val held = mutableListOf<Pair<String, Boolean>>()
     val muted = mutableListOf<Boolean>()
     var dtmfResult: () -> BaresipNativePort.Result = { BaresipNativePort.Result.Ok() }
@@ -44,6 +45,13 @@ class FakeBaresipPort(
     var shutdownCount = 0
     var nextCallId = "call-1"
     var makeCallResult: BaresipNativePort.Result? = null
+    /** Epoch minted per native dialog incarnation; never reset. */
+    val callEpochs = mutableMapOf<String, Long>()
+    /** Threads that delivered events / entered port calls, for harness assertions. */
+    val emitThreads = mutableListOf<Thread>()
+    val portCallThreads = mutableListOf<Thread>()
+    /** FIFO delivery helpers: queue now, flush on the current thread later. */
+    val queuedEvents = mutableListOf<BaresipNativePort.Event>()
     var messageResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok("msg-1")
     var initResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
     var answerResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
@@ -99,9 +107,12 @@ class FakeBaresipPort(
     var makeCallHook: (() -> Unit)? = null
 
     override fun makeCall(accountId: String, target: String, video: Boolean): BaresipNativePort.Result {
+        portCallThreads += Thread.currentThread()
         callsMade += Triple(accountId, target, video)
+        // Mint at dialog creation, before any callback can be queued for it.
+        val epoch = mintCallEpoch(nextCallId)
         makeCallHook?.invoke()
-        return makeCallResult ?: BaresipNativePort.Result.Ok(nextCallId)
+        return makeCallResult ?: BaresipNativePort.Result.Ok(nextCallId, epoch)
     }
 
     override fun answer(callId: String, video: Boolean): BaresipNativePort.Result {
@@ -113,8 +124,9 @@ class FakeBaresipPort(
     var declineResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
 
     override fun decline(callId: String, busy: Boolean): BaresipNativePort.Result {
+        portCallThreads += Thread.currentThread()
         declined += callId to busy
-        if (declineReentersEnd) emit(BaresipNativePort.Event.CallEnded(callId, "normal"))
+        if (declineReentersEnd) emitCallEnded(callId, epochOf(callId), "normal")
         return declineResult
     }
 
@@ -127,20 +139,22 @@ class FakeBaresipPort(
     private var reenteredConnected = false
 
     override fun hangup(callId: String): BaresipNativePort.Result {
+        portCallThreads += Thread.currentThread()
         hungUp += callId
         if (hangupReentersConnected && !reenteredConnected) {
             reenteredConnected = true
-            listener?.invoke(BaresipNativePort.Event.CallConnected(callId, "opus"))
+            emitCallConnected(callId, epochOf(callId), "opus")
         }
         if (hangupReentersEnd && !reentered) {
             reentered = true
-            listener?.invoke(BaresipNativePort.Event.CallEnded(callId, "normal"))
+            emitCallEnded(callId, epochOf(callId), "normal")
         }
         return hangupResult
     }
 
-    override fun dialogState(callId: String): BaresipNativePort.DialogState {
-        dialogStateQueries += callId
+    override fun dialogState(callId: String, epoch: Long): BaresipNativePort.DialogState {
+        portCallThreads += Thread.currentThread()
+        dialogStateQueries += callId to epoch
         return dialogStates[callId] ?: BaresipNativePort.DialogState.Unknown
     }
 
@@ -148,6 +162,7 @@ class FakeBaresipPort(
     var onHoldHook: ((String, Boolean) -> Unit)? = null
 
     override fun hold(callId: String, hold: Boolean): BaresipNativePort.Result {
+        portCallThreads += Thread.currentThread()
         held += callId to hold
         onHoldHook?.invoke(callId, hold)
         return holdResult
@@ -215,12 +230,79 @@ class FakeBaresipPort(
     }
 
     fun emit(event: BaresipNativePort.Event) {
+        emitThreads += Thread.currentThread()
         listener?.invoke(event)
     }
 
     fun emitMessageState(messageId: String, status: VoipMessageStatus) {
         emit(BaresipNativePort.Event.MessageState(messageId, status))
     }
+
+    // ---- #45 F3 epoch / queue harness ----
+
+    /** Mint (and record) the next dialog epoch for [callId]. Never resets. */
+    fun mintCallEpoch(callId: String): Long =
+        BaresipNativePort.mintCallEpoch().also { callEpochs[callId] = it }
+
+    /** Current epoch for [callId], minting one on first use. */
+    fun epochOf(callId: String): Long = callEpochs[callId] ?: mintCallEpoch(callId)
+
+    /** Simulate libbaresip recycling [callId] for a new incarnation. */
+    fun recycleCallId(callId: String): Long = mintCallEpoch(callId)
+
+    fun queue(event: BaresipNativePort.Event) {
+        queuedEvents += event
+    }
+
+    /** Deliver queued events in FIFO order on the calling thread. */
+    fun flushQueued() {
+        while (queuedEvents.isNotEmpty()) {
+            emit(queuedEvents.removeAt(0))
+        }
+    }
+
+    fun emitIncomingCall(
+        callId: String,
+        epoch: Long,
+        accountId: String = "acc-1",
+        number: String = "101",
+        name: String = "Bob",
+        hasVideoOffer: Boolean = false,
+    ) = emit(BaresipNativePort.Event.IncomingCall(callId, epoch, accountId, number, name, hasVideoOffer))
+
+    fun emitCallRinging(callId: String, epoch: Long, earlyMedia: Boolean = false) =
+        emit(BaresipNativePort.Event.CallRinging(callId, epoch, earlyMedia))
+
+    fun emitCallConnected(callId: String, epoch: Long, codecName: String = "opus") =
+        emit(BaresipNativePort.Event.CallConnected(callId, epoch, codecName))
+
+    fun emitCallEnded(callId: String, epoch: Long, reason: String = "normal") =
+        emit(BaresipNativePort.Event.CallEnded(callId, epoch, reason))
+
+    fun emitRemoteHold(callId: String, epoch: Long, onHold: Boolean) =
+        emit(BaresipNativePort.Event.RemoteHold(callId, epoch, onHold))
+
+    fun emitEncryption(
+        callId: String,
+        epoch: Long,
+        encryption: SipMediaEncryption,
+        verified: Boolean = false,
+        sasToken: String = "",
+    ) = emit(BaresipNativePort.Event.Encryption(callId, epoch, encryption, verified, sasToken))
+
+    fun emitVideoState(
+        callId: String,
+        epoch: Long,
+        localVideoEnabled: Boolean,
+        remoteVideoEnabled: Boolean,
+        incomingVideoOffer: Boolean,
+        canSwitchCamera: Boolean,
+    ) = emit(
+        BaresipNativePort.Event.VideoState(
+            callId, epoch, localVideoEnabled, remoteVideoEnabled,
+            incomingVideoOffer, canSwitchCamera,
+        ),
+    )
 
     companion object {
         fun defaultStats() = BaresipNativePort.CallStats(
