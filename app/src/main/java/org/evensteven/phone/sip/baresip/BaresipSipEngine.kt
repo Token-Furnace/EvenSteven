@@ -10,6 +10,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.sip.SipAudioDevicePolicy
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.sendDtmfOnce
@@ -482,7 +483,15 @@ class BaresipSipEngine(
     override fun setAudioRoute(key: String?, route: AudioRoute) {
         val target = key?.let { calls[it] ?: return }
         if (route !in availableRoutes()) {
-            listener.onSipLog("evensteven: audio route $route is not available; keeping current route")
+            listener.onSipLog(
+                "evensteven: " + SipAudioDevicePolicy.describe(
+                    route = route,
+                    outputType = null,
+                    inputType = null,
+                    inputMatchesRoute = false,
+                    outputPresent = false
+                )
+            )
             return
         }
         // Native route discovery can end a call and reuse its key before returning.

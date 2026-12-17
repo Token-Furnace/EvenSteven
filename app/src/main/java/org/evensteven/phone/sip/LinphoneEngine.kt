@@ -1086,7 +1086,7 @@ class LinphoneEngine(
                 pendingBluetoothRetry = key to task
                 mainHandler.postDelayed(task, (1500L - elapsed).coerceAtLeast(0L))
             }
-            log("Audio route ${route.name}: no playback device available, route unchanged")
+            log(SipAudioDevicePolicy.describe(route = route, outputType = selection.output?.type, inputType = selection.input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
             return
         }
         if (call != null) {
@@ -1102,13 +1102,7 @@ class LinphoneEngine(
                 core.inputAudioDevice = input
             }
         }
-        if (!selection.inputMatchesRoute) {
-            if (input != null) {
-                log("Audio route ${route.name}: no matching microphone, using the built-in microphone")
-            } else {
-                log("Audio route ${route.name}: no capture device found, input unchanged")
-            }
-        }
+        log(SipAudioDevicePolicy.describe(route = route, outputType = output.type, inputType = input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
     }
 
     private fun selectAudioDevices(route: AudioRoute, currentOutputId: String?) = SipAudioDevicePolicy.select(
