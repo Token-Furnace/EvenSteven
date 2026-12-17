@@ -123,6 +123,12 @@ class EvenStevenApp : Application() {
             callLogRepository = callLogRepository,
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,
+            /**
+             * SIP provider seam: this build wires Linphone. A build/flavor
+             * without the Linphone feature passes null here; SIP then stays
+             * unavailable rather than falling back to another engine or
+             * rerouting to a cellular line.
+             */
             createSipEngine = { listener ->
                 LinphoneEngine(
                     context = this,
