@@ -3,6 +3,7 @@ package org.evensteven.phone.model
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import org.evensteven.phone.R
+import org.evensteven.phone.sip.SignalingProxyType
 import java.util.UUID
 
 enum class SipTransport(val label: String, val defaultPort: Int) {
@@ -186,6 +187,16 @@ data class SipAccount(
     val domain: String,
     val port: Int = 5060,
     val outboundProxy: String = "",
+    // Required network SOCKS5 signaling proxy (issue #52), separate from the
+    // SIP outboundProxy above. Defaults preserve existing behavior. The
+    // password rides the same encrypted accounts blob as the SIP password
+    // (SipAccountRepository); it never enters the signaling descriptor.
+    val signalingProxyType: SignalingProxyType = SignalingProxyType.NONE,
+    val signalingProxyHost: String = "",
+    val signalingProxyPort: Int? = null,
+    val signalingProxyUsername: String = "",
+    val signalingProxyPassword: String = "",
+    val signalingProxyAuthRequired: Boolean = false,
     val transport: SipTransport = SipTransport.UDP,
     val preset: ProviderPreset = ProviderPreset.CUSTOM,
     val enabled: Boolean = true,

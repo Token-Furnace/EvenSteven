@@ -6,6 +6,7 @@ import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.sip.SignalingProxyType
 
 /** Keep untouched JSON rows intact, including fields newer clients may have written. */
 internal class SipAccountRecords private constructor(private val rows: List<JSONObject>) {
@@ -40,6 +41,17 @@ private fun writeAccount(acc: SipAccount) = JSONObject().apply {
     put("domain", acc.domain)
     put("port", acc.port)
     put("outboundProxy", acc.outboundProxy)
+    put("signalingProxyType", acc.signalingProxyType.name)
+    put("signalingProxyHost", acc.signalingProxyHost)
+    val signalingProxyPort = acc.signalingProxyPort
+    if (signalingProxyPort != null) {
+        put("signalingProxyPort", signalingProxyPort)
+    } else {
+        put("signalingProxyPort", JSONObject.NULL)
+    }
+    put("signalingProxyUsername", acc.signalingProxyUsername)
+    put("signalingProxyPassword", acc.signalingProxyPassword)
+    put("signalingProxyAuthRequired", acc.signalingProxyAuthRequired)
     put("transport", acc.transport.name)
     put("preset", acc.preset.name)
     put("enabled", acc.enabled)
@@ -62,7 +74,18 @@ private fun readAccount(obj: JSONObject): SipAccount {
     val mandatory = if (obj.has("mediaEncryptionMandatory")) {
         obj.opt("mediaEncryptionMandatory") as? Boolean
     } else false
-    val review = transport == null || media == null || mandatory == null ||
+    // A missing signaling-proxy type predates issue #52 (legacy rows read as
+    // NONE). An explicit unknown value takes the same review path as above:
+    // never silently downgrade a required proxy to a direct connection.
+    val signalingProxyType = if (obj.has("signalingProxyType")) {
+        SignalingProxyType.entries.singleOrNull { it.name == obj.opt("signalingProxyType") }
+    } else SignalingProxyType.NONE
+    val signalingProxyPort = if (!obj.has("signalingProxyPort") || obj.isNull("signalingProxyPort")) {
+        null
+    } else {
+        (obj.opt("signalingProxyPort") as? Number)?.toInt()
+    }
+    val review = transport == null || media == null || mandatory == null || signalingProxyType == null ||
         (mandatory && media == SipMediaEncryption.NONE)
     return SipAccount(
         id = obj.getString("id"),
@@ -73,6 +96,12 @@ private fun readAccount(obj: JSONObject): SipAccount {
         domain = obj.getString("domain"),
         port = obj.optInt("port", 5060),
         outboundProxy = obj.optString("outboundProxy", ""),
+        signalingProxyType = signalingProxyType ?: SignalingProxyType.NONE,
+        signalingProxyHost = obj.optString("signalingProxyHost", ""),
+        signalingProxyPort = signalingProxyPort,
+        signalingProxyUsername = obj.optString("signalingProxyUsername", ""),
+        signalingProxyPassword = obj.optString("signalingProxyPassword", ""),
+        signalingProxyAuthRequired = obj.optBoolean("signalingProxyAuthRequired", false),
         transport = transport ?: SipTransport.UDP,
         preset = runCatching {
             ProviderPreset.valueOf(obj.optString("preset", "CUSTOM"))
