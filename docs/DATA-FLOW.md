@@ -76,6 +76,23 @@ Library-merged permissions reported by Play tooling
 manifest above and must be rechecked against a merged manifest — **UNKNOWN**
 U4 in §9.
 
+### Declared components scoped in this inventory
+
+Manifest-declared activities/services/receivers/providers not covered
+elsewhere above, each with its data scope (`scripts/check_data_flow.py`
+requires every manifest component to be mentioned here):
+
+| Kind | Component | Scope | Citation |
+|---|---|---|---|
+| activity | `CallIntentActivity` (`.ui.CallIntentActivity`) | Exported `tel:`/`sip:`/`sips:` CALL-intent entry with strict routing checks; the dialled URI is handled locally and routed per policy, nothing is sent by this activity itself | `app/src/main/AndroidManifest.xml:115` |
+| activity | `InCallActivity` (`.ui.incall.InCallActivity`) | Active-call UI (`showWhenLocked`, `turnScreenOn`); local display only | `app/src/main/AndroidManifest.xml:134` |
+| service | `EvenStevenInCallService` (`.telecom.EvenStevenInCallService`) | Default-phone `InCallService` UI for cellular calls (`BIND_INCALL_SERVICE`); call state/details stay on-device | `app/src/main/AndroidManifest.xml:145` |
+| service | `VoipConnectionService` (`.telecom.VoipConnectionService`) | Self-managed VoIP `ConnectionService` for SIP calls (`BIND_TELECOM_CONNECTION_SERVICE`); signalling/media leave via the §2 SIP rows | `app/src/main/AndroidManifest.xml:159` |
+| service | `ScreeningCallScreeningService` (`.telecom.ScreeningCallScreeningService`) | Call-screening role service (issue #35, `BIND_SCREENING_SERVICE`); caller presentation metadata is evaluated locally | `app/src/main/AndroidManifest.xml:171` |
+| receiver | `CallActionReceiver` (`.service.CallActionReceiver`) | Not exported; receives local notification call actions (answer/decline/hangup) only | `app/src/main/AndroidManifest.xml:199` |
+| service | `FirebaseMessaging` (`org.linphone.core.tools.firebase.FirebaseMessaging`) | **Removal-only** merger instruction (`tools:node="remove"`): Linphone's optional Firebase service is never merged into the build (zero-GMS); no Firebase endpoint is contacted (§2) | `app/src/main/AndroidManifest.xml:227` |
+| provider | `InitializationProvider` (`androidx.startup.InitializationProvider`, shell manifest) | **Removal-only** merger instruction (`tools:node="remove"`): AndroidX Startup initializer excluded from the standalone shell package so no library work starts before feature selection; CI verifies the packaged shell contains no provider | `shell/src/main/AndroidManifest.xml:34` |
+
 ## 2. Network endpoints actually contacted or referenced
 
 | Category | Endpoint / host | What is sent / when | Leaves device? | Citation |
