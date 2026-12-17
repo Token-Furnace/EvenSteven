@@ -10,6 +10,7 @@ import android.app.Person
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
@@ -87,6 +88,27 @@ class CellularCallManager(
     private val callbacks = HashMap<Call, Call.Callback>()
     private val contacts = CallContacts<Call, ResolvedContact>()
 
+    // Issue #30: a contacts change only invalidates the per-call cache and
+    // re-runs refreshState(), i.e. the existing display paths (snapshot and
+    // notification). It adds no new identity exposure; presentation gating
+    // stays with issue #29. No logging on this path.
+    private var contactsObserverRegistered = false
+    private val contactsRefreshTask = Runnable {
+        if (calls.isEmpty()) return@Runnable
+        contacts.invalidateAll()
+        refreshState()
+    }
+    private val contactsObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            if (calls.isEmpty()) return
+            // Coalesce sync bursts. 180 ms mirrors the handler-delay precedent
+            // wired in this file: CellularDtmf's 180 ms stop scheduled via
+            // mainHandler.postDelayed (CellularDtmf.kt:20, scheduled at :76).
+            mainHandler.removeCallbacks(contactsRefreshTask)
+            mainHandler.postDelayed(contactsRefreshTask, CONTACTS_CHANGE_COALESCE_MS)
+        }
+    }
+
     private var currentAudioRoute: AudioRoute = AudioRoute.EARPIECE
     private var availableAudioRoutes: Set<AudioRoute> = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
     private var isMuted: Boolean = false
@@ -115,6 +137,7 @@ class CellularCallManager(
         val callId = "cell_${UUID.randomUUID()}"
         calls.add(call)
         callIds[call] = callId
+        registerContactsObserver()
 
         val callback = object : Call.Callback() {
             private fun refreshIfCurrent() {
@@ -209,14 +232,34 @@ class CellularCallManager(
         availableAudioRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
     }
 
+    private fun registerContactsObserver() {
+        if (contactsObserverRegistered) return
+        val registered = runCatching {
+            context.contentResolver.registerContentObserver(
+                ContactsContract.Contacts.CONTENT_URI,
+                true,
+                contactsObserver
+            )
+        }.isSuccess
+        if (registered) contactsObserverRegistered = true
+    }
+
+    private fun unregisterContactsObserver() {
+        if (!contactsObserverRegistered) return
+        contactsObserverRegistered = false
+        mainHandler.removeCallbacks(contactsRefreshTask)
+        runCatching { context.contentResolver.unregisterContentObserver(contactsObserver) }
+    }
+
     fun onServiceDestroyed() {
         dtmf.finish()
         resetAudioState()
+        unregisterContactsObserver()
+        contacts.clear()
         if (callbacks.isEmpty() && calls.isEmpty()) return
 
         val registered = callbacks.toMap()
         callbacks.clear()
-        contacts.clear()
         registered.forEach { (call, callback) ->
             runCatching { call.unregisterCallback(callback) }
         }
@@ -531,7 +574,10 @@ class CellularCallManager(
         }
         return contacts.resolve(call, number) { complete ->
             lookupScope.launch {
-                val resolved = lookupContact(number) ?: return@launch
+                // Null completes the request as authoritative not-found; the
+                // display merge then falls back to CNAP/number, and the
+                // contacts observer invalidates the cache for recovery.
+                val resolved = lookupContact(number)
                 mainHandler.post {
                     if (canReadContacts() && extractNumber(call) == number && complete(resolved)) {
                         refreshState()
@@ -758,5 +804,6 @@ class CellularCallManager(
         private const val CHANNEL_CELL_INCOMING = "cellular_incoming_call"
         private const val CHANNEL_CELL_ONGOING = "cellular_ongoing_call"
         private const val CELLULAR_NOTIFICATION_ID = 2001
+        private const val CONTACTS_CHANGE_COALESCE_MS = 180L
     }
 }

@@ -78,7 +78,8 @@ class CellularCallLifecycleOrderingTest {
     // forget any cached contact (allowed->restricted transition).
     @Test
     fun presentationGatePrecedesContactLookupInPrimaryInfo() {
-        val body = section("private fun buildUnifiedInfo", "\n    private fun ")
+        val body = section("private fun buildUnifiedInfo", "
+    private fun ")
         val gate = body.indexOf("presentationAllowsIdentity")
         val lookup = body.indexOf("contactFor")
         assertTrue("buildUnifiedInfo must gate on presentation", gate >= 0)
@@ -95,7 +96,8 @@ class CellularCallLifecycleOrderingTest {
 
     @Test
     fun presentationGatePrecedesContactLookupInSecondaryInfo() {
-        val body = section("private fun buildSecondaryInfo", "\n    private fun ")
+        val body = section("private fun buildSecondaryInfo", "
+    private fun ")
         val gate = body.indexOf("presentationAllowsIdentity")
         val lookup = body.indexOf("contactFor")
         assertTrue("buildSecondaryInfo must gate on presentation", gate >= 0)
@@ -107,6 +109,25 @@ class CellularCallLifecycleOrderingTest {
         assertTrue(
             "no-lookup path must forget the cached contact",
             body.contains("contacts.forget(call)"),
+        )
+    }
+
+    @Test
+    fun serviceTeardownClearsContactsAndObserverBeforeEarlyReturn() {
+        val teardown = section("fun onServiceDestroyed()", "
+    private fun clearServiceState")
+        val clearContacts = teardown.indexOf("contacts.clear()")
+        val unregisterObserver = teardown.indexOf("unregisterContactsObserver()")
+        val earlyReturn = teardown.indexOf("return")
+        assertTrue("teardown must clear the contact cache", clearContacts >= 0)
+        assertTrue("teardown must unregister the contacts observer", unregisterObserver >= 0)
+        assertTrue(
+            "contacts.clear() must precede the early return (clear=$clearContacts, return=$earlyReturn)",
+            clearContacts < earlyReturn
+        )
+        assertTrue(
+            "observer unregister must precede the early return (unregister=$unregisterObserver, return=$earlyReturn)",
+            unregisterObserver < earlyReturn
         )
     }
 }

@@ -23,6 +23,18 @@ class SipAudioDevicePolicyTest {
         SipAudioDevicePolicy.select(route, devices, { it.type }, { it.play }, { it.record },
             { it.name }, headsetKey, current?.name)
 
+    /** Mirrors the LinphoneEngine call site: types and presence from the selection only. */
+    private fun describeRoute(
+        route: AudioRoute,
+        selection: SipAudioDevicePolicy.Selection<Dev>
+    ) = SipAudioDevicePolicy.describe(
+        route = route,
+        outputType = selection.output?.type,
+        inputType = selection.input?.type,
+        inputMatchesRoute = selection.inputMatchesRoute,
+        outputPresent = selection.output != null
+    )
+
     private val builtinMic = Dev("builtin-mic", AudioDevice.Type.Microphone, play = false, record = true)
     private val earpiece = Dev("earpiece", AudioDevice.Type.Earpiece, play = true, record = false)
     private val speaker = Dev("speaker", AudioDevice.Type.Speaker, play = true, record = false)
@@ -340,5 +352,124 @@ class SipAudioDevicePolicyTest {
         assertSame(betaPlay, micGone.output)
         assertSame(builtinMic, micGone.input)
         assertFalse(micGone.inputMatchesRoute)
+    }
+
+    @Test
+    fun bluetoothOutputWithBuiltinMicClassifiesAsMixed() {
+        val sel = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btPlay))
+        val reported = SipAudioDevicePolicy.classify(AudioRoute.BLUETOOTH, sel) { it.type }
+        assertEquals(AudioRoute.BLUETOOTH, reported.playback)
+        // Built-in Microphone has no AudioRoute of its own; EARPIECE is the route
+        // inputTypes() pairs it with, so it is the capture classification here.
+        assertEquals(AudioRoute.EARPIECE, reported.capture)
+        assertEquals(SipAudioDevicePolicy.ReportedState.MIXED, reported.state)
+
+        val line = describeRoute(AudioRoute.BLUETOOTH, sel)
+        assertTrue(line.contains("mixed"))
+        assertTrue(line.contains("Bluetooth"))
+        assertTrue(line.contains("Microphone"))
+    }
+
+    @Test
+    fun matchedPairsClassifyAsConfirmed() {
+        val btSel = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord, btPlay))
+        val btReported = SipAudioDevicePolicy.classify(AudioRoute.BLUETOOTH, btSel) { it.type }
+        assertEquals(AudioRoute.BLUETOOTH, btReported.playback)
+        assertEquals(AudioRoute.BLUETOOTH, btReported.capture)
+        assertEquals(SipAudioDevicePolicy.ReportedState.CONFIRMED, btReported.state)
+        val btLine = describeRoute(AudioRoute.BLUETOOTH, btSel)
+        assertTrue(btLine.contains("matched"))
+        assertTrue(btLine.contains("Bluetooth"))
+
+        // For SPEAKER the builtin Microphone IS the route's capture device.
+        val speakerSel = select(AudioRoute.SPEAKER, listOf(builtinMic, earpiece, speaker))
+        val speakerReported = SipAudioDevicePolicy.classify(AudioRoute.SPEAKER, speakerSel) { it.type }
+        assertEquals(AudioRoute.SPEAKER, speakerReported.playback)
+        assertEquals(AudioRoute.SPEAKER, speakerReported.capture)
+        assertEquals(SipAudioDevicePolicy.ReportedState.CONFIRMED, speakerReported.state)
+        val speakerLine = describeRoute(AudioRoute.SPEAKER, speakerSel)
+        assertTrue(speakerLine.contains("matched"))
+        assertTrue(speakerLine.contains("Speaker"))
+        assertTrue(speakerLine.contains("Microphone"))
+    }
+
+    @Test
+    fun noPlaybackDeviceClassifiesAsUnavailable() {
+        val sel = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker))
+        assertNull(sel.output)
+        val reported = SipAudioDevicePolicy.classify(AudioRoute.BLUETOOTH, sel) { it.type }
+        assertNull(reported.playback)
+        assertNull(reported.capture)
+        assertEquals(SipAudioDevicePolicy.ReportedState.UNAVAILABLE, reported.state)
+
+        val line = describeRoute(AudioRoute.BLUETOOTH, sel)
+        assertTrue(line.contains("unavailable"))
+        assertTrue(line.contains("is not available"))
+        assertFalse(line.contains("matched"))
+    }
+
+    @Test
+    fun disconnectAndRepairReclassifiesSelection() {
+        val first = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord, btPlay))
+        assertEquals(
+            SipAudioDevicePolicy.ReportedState.CONFIRMED,
+            SipAudioDevicePolicy.classify(AudioRoute.BLUETOOTH, first) { it.type }.state
+        )
+
+        // Playback removed: the orphan SCO record entry alone is unavailable.
+        val playbackGone =
+            select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord), first.output)
+        val goneReported = SipAudioDevicePolicy.classify(AudioRoute.BLUETOOTH, playbackGone) { it.type }
+        assertNull(goneReported.playback)
+        assertEquals(SipAudioDevicePolicy.ReportedState.UNAVAILABLE, goneReported.state)
+
+        // A new paired headset appears; the stale current id must not resurrect
+        // the removed device, and the pair is confirmed again.
+        val betaPlay = Dev("beta-out", AudioDevice.Type.Bluetooth, play = true, record = false, product = "beta")
+        val betaRecord = Dev("beta-mic", AudioDevice.Type.Bluetooth, play = false, record = true, product = "beta")
+        val replaced =
+            select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord, betaPlay, betaRecord), first.output)
+        val replacedReported = SipAudioDevicePolicy.classify(AudioRoute.BLUETOOTH, replaced) { it.type }
+        assertEquals(AudioRoute.BLUETOOTH, replacedReported.playback)
+        assertEquals(AudioRoute.BLUETOOTH, replacedReported.capture)
+        assertEquals(SipAudioDevicePolicy.ReportedState.CONFIRMED, replacedReported.state)
+
+        // Paired mic removed: output stays, capture falls back to the builtin mic.
+        val micGone =
+            select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord, betaPlay), replaced.output)
+        val micGoneReported = SipAudioDevicePolicy.classify(AudioRoute.BLUETOOTH, micGone) { it.type }
+        assertEquals(AudioRoute.BLUETOOTH, micGoneReported.playback)
+        assertEquals(AudioRoute.EARPIECE, micGoneReported.capture)
+        assertEquals(SipAudioDevicePolicy.ReportedState.MIXED, micGoneReported.state)
+        assertTrue(describeRoute(AudioRoute.BLUETOOTH, micGone).contains("Microphone"))
+    }
+
+    @Test
+    fun outputWithoutAnyCaptureDeviceClassifiesAsMixedWithNullCapture() {
+        val sel = select(AudioRoute.SPEAKER, listOf(earpiece, speaker))
+        assertSame(speaker, sel.output)
+        assertNull(sel.input)
+        val reported = SipAudioDevicePolicy.classify(AudioRoute.SPEAKER, sel) { it.type }
+        assertEquals(AudioRoute.SPEAKER, reported.playback)
+        assertNull(reported.capture)
+        assertEquals(SipAudioDevicePolicy.ReportedState.MIXED, reported.state)
+
+        val line = describeRoute(AudioRoute.SPEAKER, sel)
+        assertTrue(line.contains("mixed"))
+        assertTrue(line.contains("no capture device found"))
+        assertTrue(line.contains("capture=null"))
+    }
+
+    @Test
+    fun describeLineContainsNoDeviceNamesOrProducts() {
+        val secretPlay = btPlay.copy(name = "SECRET-DEVICE-9f27", product = "SECRET-PRODUCT-9f27")
+        val sel = select(AudioRoute.BLUETOOTH, listOf(builtinMic, secretPlay))
+        val line = describeRoute(AudioRoute.BLUETOOTH, sel)
+        assertTrue(line.contains("Microphone"))
+        assertFalse(line.contains(secretPlay.name))
+        assertFalse(line.contains(secretPlay.product))
+        assertFalse(line.contains(btPlay.name))
+        assertFalse(line.contains(builtinMic.name))
+        assertFalse(line.contains(builtinMic.product))
     }
 }

@@ -88,4 +88,108 @@ internal object SipAudioDevicePolicy {
         }
         return Selection(output, fallbackInput, inputMatchesRoute = false)
     }
+
+    /** Whether a selected playback/capture pair was actually applied as requested. */
+    enum class ReportedState { CONFIRMED, MIXED, UNAVAILABLE }
+
+    /**
+     * Reported playback/capture routes for a [Selection]: [playback] is null when no
+     * device for the requested route exists, and [capture] is the route of the actual
+     * capture device when it does not match the requested route.
+     */
+    data class Reported(
+        val playback: AudioRoute?,
+        val capture: AudioRoute?,
+        val state: ReportedState
+    )
+
+    /**
+     * Classifies [selection] for [route]. [typeOf] mirrors the extractor used by
+     * [select] and is only consulted for a non-matching capture device.
+     */
+    fun <D> classify(
+        route: AudioRoute,
+        selection: Selection<D>,
+        typeOf: (D) -> AudioDevice.Type
+    ): Reported {
+        val input = selection.input
+        return when (
+            reportedState(
+                outputPresent = selection.output != null,
+                inputPresent = input != null,
+                inputMatchesRoute = selection.inputMatchesRoute
+            )
+        ) {
+            ReportedState.UNAVAILABLE -> Reported(null, null, ReportedState.UNAVAILABLE)
+            ReportedState.CONFIRMED -> Reported(route, route, ReportedState.CONFIRMED)
+            ReportedState.MIXED ->
+                Reported(route, input?.let { routeForType(typeOf(it)) }, ReportedState.MIXED)
+        }
+    }
+
+    /**
+     * One privacy-safe log line for a route application: the requested route, the
+     * playback/capture device *types* only, and the matched/mixed/unavailable state.
+     * Device/product names, ids and addresses are never accepted here.
+     */
+    fun describe(
+        route: AudioRoute,
+        outputType: AudioDevice.Type?,
+        inputType: AudioDevice.Type?,
+        inputMatchesRoute: Boolean,
+        outputPresent: Boolean
+    ): String {
+        val playback = outputType?.name ?: "null"
+        val capture = inputType?.name ?: "null"
+        return when (
+            reportedState(
+                outputPresent = outputPresent,
+                inputPresent = inputType != null,
+                inputMatchesRoute = inputMatchesRoute
+            )
+        ) {
+            ReportedState.CONFIRMED ->
+                "Audio route ${route.name}: matched; playback=$playback, capture=$capture, " +
+                    "state=${ReportedState.CONFIRMED.name}"
+            ReportedState.MIXED -> when (inputType) {
+                AudioDevice.Type.Microphone ->
+                    "Audio route ${route.name}: mixed (no matching microphone, using the built-in microphone); " +
+                        "playback=$playback, capture=$capture, state=${ReportedState.MIXED.name}"
+                null ->
+                    "Audio route ${route.name}: mixed (no matching microphone; " +
+                        "no capture device found, input unchanged); playback=$playback, capture=$capture, " +
+                        "state=${ReportedState.MIXED.name}"
+                else ->
+                    "Audio route ${route.name}: mixed (no matching microphone); " +
+                        "playback=$playback, capture=$capture, state=${ReportedState.MIXED.name}"
+            }
+            ReportedState.UNAVAILABLE ->
+                "Audio route ${route.name}: unavailable (is not available); " +
+                    "no playback device available, route unchanged; playback=$playback, capture=$capture, " +
+                    "state=${ReportedState.UNAVAILABLE.name}"
+        }
+    }
+
+    private fun reportedState(
+        outputPresent: Boolean,
+        inputPresent: Boolean,
+        inputMatchesRoute: Boolean
+    ): ReportedState = when {
+        !outputPresent -> ReportedState.UNAVAILABLE
+        inputPresent && inputMatchesRoute -> ReportedState.CONFIRMED
+        else -> ReportedState.MIXED
+    }
+
+    /**
+     * Route of a capture device type. There is no microphone [AudioRoute]: the built-in
+     * [AudioDevice.Type.Microphone] is the capture device paired with [AudioRoute.EARPIECE]
+     * in [inputTypes], so it classifies as EARPIECE. Unknown types classify as null.
+     */
+    private fun routeForType(type: AudioDevice.Type): AudioRoute? = when (type) {
+        AudioDevice.Type.Earpiece, AudioDevice.Type.Microphone -> AudioRoute.EARPIECE
+        AudioDevice.Type.Speaker -> AudioRoute.SPEAKER
+        AudioDevice.Type.Bluetooth -> AudioRoute.BLUETOOTH
+        AudioDevice.Type.Headset, AudioDevice.Type.Headphones -> AudioRoute.WIRED_HEADSET
+        else -> null
+    }
 }
