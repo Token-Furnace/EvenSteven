@@ -91,12 +91,27 @@ class BaresipSipEngine(
         val key: String,
         val accountId: String,
         incoming: Boolean,
-        // Account settings can change while media is still flowing.
-        val requiredEncryption: SipMediaEncryption?,
+        // Issue #49 residual: the mandatory-encryption mode is pinned from the
+        // account snapshot at binding time (INVITE for incoming, makeCall for
+        // outgoing). Account edits afterwards must never change it; a new call
+        // binds a new snapshot. Null is a real pin meaning "no mode required".
+        private val pinnedRequiredEncryption: SipMediaEncryption?,
         var held: Boolean = false,
     ) {
         var awaitingAnswer = incoming
         var terminating = false
+
+        /**
+         * The binding-time pin read by every later negotiation check
+         * ([handleEncryption]); answer/connected paths must never re-resolve
+         * it from the live account. Every entry this engine creates is pinned,
+         * so this never consults the live account. If an unpinned entry is
+         * ever introduced, resolve the fallback at that call site - never
+         * here - with `accounts[accountId]?.account?.requiredEncryption`
+         * (commented on purpose: a live fallback here would re-open #49).
+         */
+        val requiredEncryptionAtBinding: SipMediaEncryption?
+            get() = pinnedRequiredEncryption
     }
 
     private val SipAccount.requiredEncryption: SipMediaEncryption?
@@ -509,7 +524,7 @@ class BaresipSipEngine(
                     endedNativeIds.remove(created)
                     calls[created] = CallEntry(
                         created, accountId, incoming = false,
-                        requiredEncryption = account.requiredEncryption,
+                        pinnedRequiredEncryption = account.requiredEncryption,
                     )
                     created
                 }
@@ -768,7 +783,8 @@ class BaresipSipEngine(
                     return
                 }
                 calls[event.callId] = CallEntry(
-                    event.callId, event.accountId, incoming = true, requiredEncryption = account.requiredEncryption,
+                    event.callId, event.accountId, incoming = true,
+                    pinnedRequiredEncryption = account.requiredEncryption,
                 )
                 // Native event carries name and number separately; name == number is the folded username.
                 listener.onIncomingCall(
@@ -860,7 +876,7 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: late encryption for ended call suppressed")
             return
         }
-        val required = entry.requiredEncryption
+        val required = entry.requiredEncryptionAtBinding
         val encName = event.encryption.name
         val reqName = required?.name ?: SipMediaEncryption.NONE.name
         if (EncryptionGuard.decide(required, event.encryption) == EncryptionGuard.Decision.Terminate) {
