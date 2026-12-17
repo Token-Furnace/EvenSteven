@@ -12,7 +12,14 @@ import org.evensteven.phone.model.SipLineDescriptor
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
 
-/** Pure composition of cellular + SIP calls into a unified call state. */
+/**
+ * Pure composition of cellular + SIP calls into a unified call state.
+ *
+ * #59 fix-4: a same-account second SIP leg is surfaced by the coordinator via the existing
+ * [UnifiedCallState.secondaryCall] channel (as [SecondaryCallInfo]) only when no other secondary
+ * is already occupying that slot. No UI/model schema change required. If a future multi-party UI
+ * needs per-leg controls beyond the single secondary slot, that surfacing is deferred.
+ */
 object UnifiedCallComposer {
 
     /** An incoming SIP call outranks a non-incoming cellular primary; otherwise cellular wins. */

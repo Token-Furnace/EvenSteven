@@ -132,6 +132,8 @@ class UnifiedCallCoordinator(
     val accountStatuses: StateFlow<Map<String, AccountStatus>> = _accountStatuses.asStateFlow()
 
     private val _sipActiveCall = MutableStateFlow<UnifiedCallInfo?>(null)
+    // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
+    private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
 
     private val _sipLogs = MutableStateFlow<List<String>>(emptyList())
     val sipLogs: StateFlow<List<String>> = _sipLogs.asStateFlow()
@@ -166,9 +168,16 @@ class UnifiedCallCoordinator(
 
     val callState: StateFlow<UnifiedCallState> = combine(
         cellularCallManager.snapshot,
-        _sipActiveCall
-    ) { cellSnap, sipCall ->
-        UnifiedCallComposer.compose(cellSnap.primary, cellSnap.secondary, sipCall)
+        _sipActiveCall,
+        _sipSecondaryLeg
+    ) { cellSnap, sipCall, sipSecondary ->
+        val composed = UnifiedCallComposer.compose(cellSnap.primary, cellSnap.secondary, sipCall)
+        // #59 fix-4: surface same-account second SIP leg via existing secondary channel when free.
+        if (sipSecondary != null && sipCall != null && composed.secondaryCall == null) {
+            composed.copy(secondaryCall = UnifiedCallComposer.sipAsSecondary(sipSecondary))
+        } else {
+            composed
+        }
     }.stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
@@ -366,10 +375,36 @@ class UnifiedCallCoordinator(
             }
 
             is RouteDecision.PlaceSipCall -> {
-                if (_sipActiveCall.value != null || pendingSipOutgoing.isBusy()) {
+                val activeSip = _sipActiveCall.value
+                val secondarySip = _sipSecondaryLeg.value
+                val stageSecondLeg = if (activeSip != null && secondarySip == null && !pendingSipOutgoing.isBusy()) {
+                    // #59 fix-4: relax ONLY the outgoing-second-leg gate when planMerge allows staging.
+                    val primaryDesc = sipMergeDescriptor(activeSip)
+                    val account = sipAccountRepository.getAccount(decision.accountId)
+                    val candidateDesc = MergeLegDescriptor(
+                        transport = CallTransportType.SIP,
+                        phase = CallPhase.CONNECTING,
+                        accountId = decision.accountId,
+                        requiredEncryption = account?.mediaEncryption,
+                        holdable = false
+                    )
+                    UnifiedCallActionPlanner.planMerge(primaryDesc, candidateDesc) == MergeAction.SIP_STAGE
+                } else {
+                    false
+                }
+                if ((activeSip != null && !stageSecondLeg) || pendingSipOutgoing.isBusy() || secondarySip != null) {
                     val msg = appContext.getString(R.string.route_err_sip_busy)
                     _lastStrictError.value = msg
                     return CallPlacementResult.Blocked(msg)
+                }
+                if (stageSecondLeg) {
+                    // Hold first leg via existing path; refuse staging if hold is not accepted.
+                    val held = setSipHold(activeSip!!.callId, true)
+                    if (!held) {
+                        val msg = appContext.getString(R.string.route_err_sip_busy)
+                        _lastStrictError.value = msg
+                        return CallPlacementResult.Blocked(msg)
+                    }
                 }
 
                 SipForegroundService.start(appContext)
@@ -385,11 +420,18 @@ class UnifiedCallCoordinator(
                         number = decision.target,
                         accountId = decision.accountId,
                         displayName = effectiveDisplayName,
-                        withVideo = withVideo
+                        withVideo = withVideo,
+                        asSecondaryLeg = stageSecondLeg
                     )
                     return if (started) {
                         CallPlacementResult.Placed
                     } else {
+                        if (stageSecondLeg) {
+                            // Staging failed before second leg became active; best-effort resume primary.
+                            onSipLog("sip_merge_stage_failed reason=second_leg_start")
+                            val primaryId = activeSip?.callId
+                            if (primaryId != null) runCatching { setSipHold(primaryId, false) }
+                        }
                         val msg = appContext.getString(R.string.route_err_sip_engine)
                         _lastStrictError.value = msg
                         CallPlacementResult.Blocked(msg)
@@ -397,13 +439,16 @@ class UnifiedCallCoordinator(
                 }
 
                 val requestId = pendingSipOutgoing.register(
-                    SipDialRequest(decision.target, decision.accountId, effectiveDisplayName, withVideo)
+                    SipDialRequest(decision.target, decision.accountId, effectiveDisplayName, withVideo, stageSecondLeg)
                 ) ?: return CallPlacementResult.Blocked(appContext.getString(R.string.route_err_sip_busy))
 
                 if (!sipTelecomHelper.placeOutgoingSipCall(requestId, decision.target)) {
                     val pending = pendingSipOutgoing.take(requestId)
                     val started = pending != null && startPendingSipCall(pending, null)
                     if (!started) {
+                        if (stageSecondLeg) {
+                            onSipLog("sip_merge_stage_failed reason=second_leg_start")
+                        }
                         val msg = appContext.getString(R.string.route_err_sip_engine)
                         _lastStrictError.value = msg
                         return CallPlacementResult.Blocked(msg)
@@ -445,7 +490,7 @@ class UnifiedCallCoordinator(
         when (targetTransport) {
             CallTransportType.CELLULAR -> cellularCallManager.answer(callId)
             CallTransportType.SIP -> {
-                val id = callId ?: _sipActiveCall.value?.callId ?: return
+                val id = callId ?: _sipActiveCall.value?.callId ?: _sipSecondaryLeg.value?.callId ?: return
                 answerSipCall(id, withVideo = withVideo)
             }
         }
@@ -456,7 +501,7 @@ class UnifiedCallCoordinator(
         when (targetTransport) {
             CallTransportType.CELLULAR -> cellularCallManager.decline(callId)
             CallTransportType.SIP -> {
-                val id = callId ?: _sipActiveCall.value?.callId ?: return
+                val id = callId ?: _sipActiveCall.value?.callId ?: _sipSecondaryLeg.value?.callId ?: return
                 declineSipCall(id)
             }
         }
@@ -467,7 +512,7 @@ class UnifiedCallCoordinator(
         when (targetTransport) {
             CallTransportType.CELLULAR -> cellularCallManager.hangup(callId)
             CallTransportType.SIP -> {
-                val id = callId ?: _sipActiveCall.value?.callId ?: return
+                val id = callId ?: _sipActiveCall.value?.callId ?: _sipSecondaryLeg.value?.callId ?: return
                 hangupSipCall(id)
             }
         }
@@ -514,10 +559,47 @@ class UnifiedCallCoordinator(
         }
         if (primary.transportType == CallTransportType.CELLULAR) {
             cellularCallManager.mergeConference()
-        } else {
-            val transportName = primary.transportType.name
-            onSipLog("mergeConference refused: transport=" + transportName)
+            return
         }
+        // #59 fix-4: SIP conference merge attempt (user-triggered). Only when planMerge==SIP_MERGE_READY.
+        if (primary.transportType == CallTransportType.SIP) {
+            val primarySip = _sipActiveCall.value ?: return
+            val secondarySip = _sipSecondaryLeg.value ?: return
+            val action = UnifiedCallActionPlanner.planMerge(
+                sipMergeDescriptor(primarySip),
+                sipMergeDescriptor(secondarySip)
+            )
+            if (action != MergeAction.SIP_MERGE_READY) {
+                onSipLog("mergeConference refused: transport=" + primary.transportType.name)
+                return
+            }
+            val eng = engine ?: run {
+                onSipLog("sip_merge_failed reason=engine_unavailable")
+                return
+            }
+            val ok = runCatching {
+                eng.mergeIntoConference(listOf(primarySip.callId, secondarySip.callId))
+            }.getOrElse {
+                onSipLog("sip_merge_failed reason=exception")
+                false
+            }
+            if (!ok) {
+                // Preserve first leg exactly (no state change except logging). Second leg remains separate.
+                onSipLog("sip_merge_failed reason=engine_rejected")
+                return
+            }
+            // Engine accepted: mark primary as conference as far as current model allows.
+            // Limitation: no dedicated conference-call-id / per-participant model; secondary slot retained.
+            _sipActiveCall.value = primarySip.copy(
+                isConference = true,
+                conferenceCount = 2,
+                canMerge = false
+            )
+            onSipLog("sip_merge_started")
+            return
+        }
+        val transportName = primary.transportType.name
+        onSipLog("mergeConference refused: transport=" + transportName)
     }
 
     fun selectAudioRoute(route: AudioRoute) {
@@ -545,6 +627,7 @@ class UnifiedCallCoordinator(
         return UnifiedCallActionPlanner.resolveTransport(
             callId = callId,
             sipCallId = _sipActiveCall.value?.callId,
+            sipSecondaryCallId = _sipSecondaryLeg.value?.callId,
             cellularPrimaryId = cellular.primary?.callId,
             cellularSecondaryId = cellular.secondary?.callId,
             primaryTransport = callState.value.primaryCall?.transportType,
@@ -761,8 +844,20 @@ class UnifiedCallCoordinator(
     }
 
     private fun startPendingSipCall(request: SipDialRequest, conn: VoipConnection?): Boolean {
-        val started = initiateSipOutgoing(conn, request.number, request.accountId, request.displayName, request.withVideo)
+        val started = initiateSipOutgoing(
+            conn,
+            request.number,
+            request.accountId,
+            request.displayName,
+            request.withVideo,
+            request.asSecondaryLeg
+        )
         if (!started) {
+            if (request.asSecondaryLeg) {
+                // Staging failed; preserve first leg (best-effort resume) and keep it separate.
+                onSipLog("sip_merge_stage_failed reason=second_leg_start")
+                _sipActiveCall.value?.let { runCatching { setSipHold(it.callId, false) } }
+            }
             _lastStrictError.value = appContext.getString(R.string.route_err_sip_engine)
         }
         return started
@@ -773,9 +868,25 @@ class UnifiedCallCoordinator(
         number: String,
         accountId: String,
         displayName: String,
-        withVideo: Boolean = false
+        withVideo: Boolean = false,
+        asSecondaryLeg: Boolean = false
     ): Boolean {
-        if (SipCallGuards.isBusyForIncoming(sipActiveExists = _sipActiveCall.value != null)) {
+        val activeSip = _sipActiveCall.value
+        val busy = SipCallGuards.isBusyForIncoming(sipActiveExists = activeSip != null)
+        val allowSecondLeg = asSecondaryLeg && busy && _sipSecondaryLeg.value == null && activeSip != null &&
+            run {
+                val primaryDesc = sipMergeDescriptor(activeSip)
+                val account = sipAccountRepository.getAccount(accountId)
+                val candidateDesc = MergeLegDescriptor(
+                    transport = CallTransportType.SIP,
+                    phase = CallPhase.CONNECTING,
+                    accountId = accountId,
+                    requiredEncryption = account?.mediaEncryption,
+                    holdable = false
+                )
+                UnifiedCallActionPlanner.planMerge(primaryDesc, candidateDesc) == MergeAction.SIP_STAGE
+            }
+        if (busy && !allowSecondLeg) {
             conn?.markDisconnected(DisconnectCause.BUSY)
             return false
         }
@@ -795,7 +906,7 @@ class UnifiedCallCoordinator(
                 sipConnections[id] = conn
             }
 
-            _sipActiveCall.value = UnifiedCallInfo(
+            val outgoingInfo = UnifiedCallInfo(
                 callId = id,
                 transportType = CallTransportType.SIP,
                 lineId = CallLineId.Sip(account.id),
@@ -813,7 +924,13 @@ class UnifiedCallCoordinator(
                 localVideoEnabled = canVideo,
                 canSwitchCamera = eng.canSwitchCamera()
             )
-            CustomRingbackManager.startIfEnabled(appContext, settingsRepository)
+            if (asSecondaryLeg && _sipActiveCall.value != null && _sipSecondaryLeg.value == null) {
+                _sipSecondaryLeg.value = outgoingInfo
+                onSipLog("sip_merge_stage_started")
+            } else {
+                _sipActiveCall.value = outgoingInfo
+                CustomRingbackManager.startIfEnabled(appContext, settingsRepository)
+            }
             launchInCallActivity()
         }
         if (key == null) {
@@ -850,7 +967,8 @@ class UnifiedCallCoordinator(
     }
 
     internal fun ownsSipConnection(conn: VoipConnection): Boolean =
-        sipConnections.ownsSipConnection(_sipActiveCall.value?.callId, conn.sipCallId, conn)
+        sipConnections.ownsSipConnection(_sipActiveCall.value?.callId, conn.sipCallId, conn) ||
+            sipConnections.ownsSipConnection(_sipSecondaryLeg.value?.callId, conn.sipCallId, conn)
 
     fun showSipIncomingCallUi(callId: String) {
         val info = _sipActiveCall.value
@@ -863,13 +981,18 @@ class UnifiedCallCoordinator(
     // ---------------------------------------------------------------- SIP Call Control
 
     fun answerSipCall(callId: String, withVideo: Boolean = false) {
-        val info = _sipActiveCall.value ?: return
+        val isSecondary = _sipSecondaryLeg.value?.callId == callId
+        val info = (if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value) ?: return
         val canVideo = withVideo &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
         glyphManager.stop()
-        _sipActiveCall.value = updated
-        SipForegroundService.showOngoingCallNotification(appContext, updated)
+        if (isSecondary) {
+            _sipSecondaryLeg.value = updated
+        } else {
+            _sipActiveCall.value = updated
+            SipForegroundService.showOngoingCallNotification(appContext, updated)
+        }
         sipConnections[callId]?.setActive()
         engine?.answer(callId, withVideo = canVideo)
         launchInCallActivity()
@@ -940,7 +1063,9 @@ class UnifiedCallCoordinator(
         sipEnds.request(
             callId, cause,
             ownsCall = {
-                engine === owner && _sipActiveCall.value?.callId == callId &&
+                val activeId = _sipActiveCall.value?.callId
+                val secondaryId = _sipSecondaryLeg.value?.callId
+                engine === owner && (activeId == callId || secondaryId == callId) &&
                     sipConnections[callId] === connection
             },
             hasCall = { owner.hasCall(callId) },
@@ -949,8 +1074,11 @@ class UnifiedCallCoordinator(
                 if (cause == DisconnectCause.REJECTED) owner.decline(callId) else owner.hangup(callId)
             },
             finish = {
-                glyphManager.stop()
-                stopCustomRingbackIfCellularIdle()
+                val endingSecondary = _sipSecondaryLeg.value?.callId == callId
+                if (!endingSecondary) {
+                    glyphManager.stop()
+                    stopCustomRingbackIfCellularIdle()
+                }
                 sipConnections.remove(callId)?.markDisconnected(cause)
                 clearSipActiveCall(callId)
             },
@@ -976,7 +1104,9 @@ class UnifiedCallCoordinator(
             onSipLog("SIP $operation failed: stale connection")
             return false
         }
-        val updated = acceptedSipHold(callId, hold, { _sipActiveCall.value }) {
+        val isSecondary = _sipSecondaryLeg.value?.callId == callId
+        val current = if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value
+        val updated = acceptedSipHold(callId, hold, { current }) {
             liveEngine.setHold(callId, hold)
         }
         if (updated == null) {
@@ -987,7 +1117,7 @@ class UnifiedCallCoordinator(
             onSipLog("SIP $operation failed: call changed")
             return false
         }
-        _sipActiveCall.value = updated
+        if (isSecondary) _sipSecondaryLeg.value = updated else _sipActiveCall.value = updated
         if (hold) connection?.setOnHold() else connection?.setActive()
         return true
     }
@@ -1043,7 +1173,8 @@ class UnifiedCallCoordinator(
             engine?.decline(callKey)
             return
         }
-        if (SipCallGuards.isBusyForIncoming(sipActiveExists = _sipActiveCall.value != null)) {
+        // #59 fix-4: incoming second call stays busy-declined (byte-identical behavior).
+        if (SipCallGuards.isBusyForIncoming(sipActiveExists = _sipActiveCall.value != null || _sipSecondaryLeg.value != null)) {
             engine?.decline(callKey, busy = true)
             return
         }
@@ -1084,16 +1215,23 @@ class UnifiedCallCoordinator(
     }
 
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
-        val result = SipCallTransitions.ringing(_sipActiveCall.value, callKey, earlyMedia)
+        val secondary = _sipSecondaryLeg.value
+        val current = if (secondary?.callId == callKey) secondary else _sipActiveCall.value
+        val result = SipCallTransitions.ringing(current, callKey, earlyMedia)
         if (result.stopRingback) {
             // Remote PBX is playing early media audio; stop local custom ringback to prevent clash
             CustomRingbackManager.stop()
         }
-        result.info?.let { _sipActiveCall.value = it }
+        result.info?.let { updated ->
+            if (secondary?.callId == callKey) _sipSecondaryLeg.value = updated else _sipActiveCall.value = updated
+        }
     }
 
     override fun onCallConnected(callKey: String, codecName: String) {
-        val info = _sipActiveCall.value ?: return
+        val secondary = _sipSecondaryLeg.value
+        val isSecondary = secondary?.callId == callKey
+        val info = if (isSecondary) secondary else _sipActiveCall.value
+        info ?: return
         val updated = SipCallTransitions.connected(
             current = info,
             callKey = callKey,
@@ -1107,13 +1245,36 @@ class UnifiedCallCoordinator(
             glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
             sipConnections[callKey]?.setActive()
         }
-        _sipActiveCall.value = updated
-        SipForegroundService.showOngoingCallNotification(appContext, updated)
+        if (isSecondary) {
+            _sipSecondaryLeg.value = updated
+            // Keep primary notification/state authoritative; secondary is surfaced via composer only.
+        } else {
+            _sipActiveCall.value = updated
+            SipForegroundService.showOngoingCallNotification(appContext, updated)
+        }
     }
 
     override fun onCallEnded(callKey: String, reason: String) {
         val cause = sipEnds.ended(callKey) ?: DisconnectCause.REMOTE
         sipConnections.remove(callKey)?.markDisconnected(cause)
+        val secondaryInfo = _sipSecondaryLeg.value
+        if (secondaryInfo?.callId == callKey) {
+            // #59 fix-4: secondary leg ended; clear only leg2, never touch primary.
+            val nowMs = System.currentTimeMillis()
+            val ended = SipCallTransitions.classifyEnded(secondaryInfo, nowMs)
+            val accountId = (secondaryInfo.lineId as? CallLineId.Sip)?.accountId.orEmpty()
+            callLogRepository.addSipCallRecord(
+                remoteNumber = secondaryInfo.remoteNumber,
+                remoteName = secondaryInfo.remoteName,
+                accountId = accountId,
+                accountLabel = secondaryInfo.lineLabel,
+                direction = ended.direction,
+                timestampMs = nowMs,
+                durationSec = ended.durationSec
+            )
+            clearSipActiveCall(callKey)
+            return
+        }
         val info = _sipActiveCall.value
         if (info == null || info.callId != callKey) return
         stopCustomRingbackIfCellularIdle()
@@ -1144,8 +1305,7 @@ class UnifiedCallCoordinator(
     }
 
     override fun onRemoteHoldChanged(callKey: String, onHold: Boolean) {
-        val updated = SipCallTransitions.remoteHold(_sipActiveCall.value, callKey, onHold) ?: return
-        _sipActiveCall.value = updated
+        updateSipCallById(callKey) { current -> SipCallTransitions.remoteHold(current, callKey, onHold) }
     }
 
     override fun onCallEncryptionChanged(
@@ -1154,8 +1314,9 @@ class UnifiedCallCoordinator(
         verified: Boolean,
         sasToken: String
     ) {
-        val updated = SipCallTransitions.encryption(_sipActiveCall.value, callKey, encryption, verified, sasToken) ?: return
-        _sipActiveCall.value = updated
+        updateSipCallById(callKey) { current ->
+            SipCallTransitions.encryption(current, callKey, encryption, verified, sasToken)
+        }
     }
 
     override fun onCallVideoStateChanged(
@@ -1165,7 +1326,9 @@ class UnifiedCallCoordinator(
         incomingVideoOffer: Boolean,
         canSwitchCamera: Boolean
     ) {
-        val info = _sipActiveCall.value ?: return
+        val secondary = _sipSecondaryLeg.value
+        val isSecondary = secondary?.callId == callKey
+        val info = if (isSecondary) secondary else _sipActiveCall.value ?: return
         val result = SipCallTransitions.videoState(
             current = info,
             callKey = callKey,
@@ -1176,12 +1339,16 @@ class UnifiedCallCoordinator(
         )
         val updated = result.info ?: return
         if (updated.callId != callKey) return
-        _sipActiveCall.value = updated
-        if (result.shouldUpgradeToSpeaker) {
-            selectSipAudioRoute(AudioRoute.SPEAKER)
-        }
-        if (result.shouldNotify) {
-            SipForegroundService.showOngoingCallNotification(appContext, updated)
+        if (isSecondary) {
+            _sipSecondaryLeg.value = updated
+        } else {
+            _sipActiveCall.value = updated
+            if (result.shouldUpgradeToSpeaker) {
+                selectSipAudioRoute(AudioRoute.SPEAKER)
+            }
+            if (result.shouldNotify) {
+                SipForegroundService.showOngoingCallNotification(appContext, updated)
+            }
         }
     }
 
@@ -1244,7 +1411,44 @@ class UnifiedCallCoordinator(
         voipMessageRepository?.updateStatus(messageId, status, errorDetail)
     }
 
+    private fun sipMergeDescriptor(info: UnifiedCallInfo): MergeLegDescriptor = MergeLegDescriptor(
+        transport = CallTransportType.SIP,
+        phase = info.phase,
+        accountId = (info.lineId as? CallLineId.Sip)?.accountId,
+        requiredEncryption = info.mediaEncryption,
+        holdable = info.canHold
+    )
+
+    private fun isSecondarySipCall(callKey: String): Boolean = _sipSecondaryLeg.value?.callId == callKey
+
+    private fun updateSipCallById(callKey: String, transform: (UnifiedCallInfo) -> UnifiedCallInfo?): Boolean {
+        val secondary = _sipSecondaryLeg.value
+        if (secondary?.callId == callKey) {
+            val updated = transform(secondary) ?: return false
+            if (updated.callId == callKey) _sipSecondaryLeg.value = updated
+            return true
+        }
+        val primary = _sipActiveCall.value
+        if (primary?.callId == callKey) {
+            val updated = transform(primary) ?: return false
+            if (updated.callId == callKey) _sipActiveCall.value = updated
+            return true
+        }
+        return false
+    }
+
     private fun clearSipActiveCall(callKey: String) {
+        // #59 fix-4: secondary leg end/hangup clears ONLY leg2; primary untouched.
+        val secondary = _sipSecondaryLeg.value
+        if (secondary?.callId == callKey) {
+            _sipSecondaryLeg.value = null
+            onSipLog("sip_merge_secondary_cleared")
+            // Do not touch primary call state or shared primary notification.
+            if (_sipActiveCall.value == null) {
+                SipForegroundService.clearCallNotification(appContext)
+            }
+            return
+        }
         if (SipCallTransitions.shouldResetIncomingUiShown(incomingSipUiShownForCallId, callKey)) {
             incomingSipUiShownForCallId = null
         }
@@ -1256,6 +1460,14 @@ class UnifiedCallCoordinator(
         }
         if (info != null) {
             _sipActiveCall.value = null
+            // Promote surviving secondary SIP leg to primary so it remains controllable.
+            val promoted = _sipSecondaryLeg.value
+            if (promoted != null) {
+                _sipSecondaryLeg.value = null
+                _sipActiveCall.value = promoted
+                SipForegroundService.showOngoingCallNotification(appContext, promoted)
+                return
+            }
         }
         SipForegroundService.clearCallNotification(appContext)
     }
