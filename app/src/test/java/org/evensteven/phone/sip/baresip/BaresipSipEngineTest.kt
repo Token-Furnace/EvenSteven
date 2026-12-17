@@ -557,6 +557,22 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun conferenceStagingFailsExplicitlyWhenConfUnsupported() {
+        port.caps = port.caps.copy(conf = false)
+        val key = startCall()
+        listener.logs.clear()
+        assertFalse(engine.mergeIntoConference(listOf(key)))
+        assertFalse(engine.removeParticipant(key))
+        assertEquals(2, listener.logs.count { it.contains("unsupported") && it.contains("CONFERENCE") })
+        // Port untouched and the live call survives the refused staging calls.
+        assertTrue(port.answered.isEmpty())
+        assertTrue(port.held.isEmpty())
+        assertTrue(port.hungUp.isEmpty())
+        assertTrue(port.dtmf.isEmpty())
+        assertTrue(engine.hasCall(key))
+    }
+
+    @Test
     fun videoOperationsDelegateWhenSupported() {
         val key = startCall()
         engine.setVideoEnabled(key, true)

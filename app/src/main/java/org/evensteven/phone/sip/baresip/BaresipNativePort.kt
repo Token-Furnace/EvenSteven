@@ -36,6 +36,7 @@ interface BaresipNativePort {
         val hold: Boolean = false,
         val dtmf: Boolean = false,
         val audioRoute: Boolean = false,
+        val conf: Boolean = false,
     )
 
     data class Config(
@@ -120,6 +121,7 @@ interface BaresipNativePort {
         HOLD,
         DTMF,
         AUDIO_ROUTE,
+        CONFERENCE,
     }
 
     /** Explicit native outcome. */
