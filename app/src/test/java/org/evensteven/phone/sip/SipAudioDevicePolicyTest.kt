@@ -461,6 +461,34 @@ class SipAudioDevicePolicyTest {
     }
 
     @Test
+    fun nullOutputSelectionFallsBackToTheDefaultPlaybackAndKeepsCapture() {
+        val unavailable = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker))
+        assertNull(unavailable.output)
+
+        val fallback = SipAudioDevicePolicy.withFallbackOutput(unavailable, earpiece)
+        assertSame(earpiece, fallback.output)
+        assertSame(unavailable.input, fallback.input)
+        assertEquals(unavailable.inputMatchesRoute, fallback.inputMatchesRoute)
+
+        // No default playback available: the unavailable selection is returned unchanged.
+        assertSame(unavailable, SipAudioDevicePolicy.withFallbackOutput(unavailable, null))
+
+        // A capture decision is never changed by the playback fallback.
+        val orphanCapture = SipAudioDevicePolicy.Selection<String>(null, "mic", inputMatchesRoute = false)
+        val kept = SipAudioDevicePolicy.withFallbackOutput(orphanCapture, "speaker")
+        assertSame("speaker", kept.output)
+        assertSame("mic", kept.input)
+        assertFalse(kept.inputMatchesRoute)
+    }
+
+    @Test
+    fun existingOutputSelectionIsNotReplacedByTheDefaultPlayback() {
+        val speakerSelection = select(AudioRoute.SPEAKER, listOf(builtinMic, speaker))
+        assertSame(speaker, speakerSelection.output)
+        assertSame(speakerSelection, SipAudioDevicePolicy.withFallbackOutput(speakerSelection, earpiece))
+    }
+
+    @Test
     fun describeLineContainsNoDeviceNamesOrProducts() {
         val secretPlay = btPlay.copy(name = "SECRET-DEVICE-9f27", product = "SECRET-PRODUCT-9f27")
         val sel = select(AudioRoute.BLUETOOTH, listOf(builtinMic, secretPlay))
