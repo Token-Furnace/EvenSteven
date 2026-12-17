@@ -132,29 +132,18 @@ class VoipMessageRepository(context: Context) {
             "timestamp_ms DESC",
             limit.toString()
         ).use { c ->
+            val names = c.columnNames
             while (c.moveToNext()) {
-                out.add(
-                    VoipMessage(
-                        id = c.getString(c.getColumnIndexOrThrow("id")),
-                        threadKey = c.getString(c.getColumnIndexOrThrow("thread_key")),
-                        accountId = c.getString(c.getColumnIndexOrThrow("account_id")),
-                        remoteAddress = c.getString(c.getColumnIndexOrThrow("remote_address")),
-                        remoteDisplayName = c.getString(c.getColumnIndexOrThrow("remote_display_name")),
-                        body = c.getString(c.getColumnIndexOrThrow("body")),
-                        direction = runCatching {
-                            VoipMessageDirection.valueOf(c.getString(c.getColumnIndexOrThrow("direction")))
-                        }.getOrDefault(VoipMessageDirection.INCOMING),
-                        status = runCatching {
-                            VoipMessageStatus.valueOf(c.getString(c.getColumnIndexOrThrow("status")))
-                        }.getOrDefault(VoipMessageStatus.RECEIVED),
-                        transport = runCatching {
-                            VoipMessageTransport.valueOf(c.getString(c.getColumnIndexOrThrow("transport")))
-                        }.getOrDefault(VoipMessageTransport.SIP_SIMPLE),
-                        timestampMs = c.getLong(c.getColumnIndexOrThrow("timestamp_ms")),
-                        isRead = c.getInt(c.getColumnIndexOrThrow("is_read")) != 0,
-                        errorDetail = c.getString(c.getColumnIndexOrThrow("error_detail")).orEmpty()
-                    )
-                )
+                val row = HashMap<String, Any?>(names.size)
+                for (name in names) {
+                    val idx = c.getColumnIndexOrThrow(name)
+                    row[name] = when (name) {
+                        VoipMessageRecordMapper.COL_TIMESTAMP_MS -> c.getLong(idx)
+                        VoipMessageRecordMapper.COL_IS_READ -> c.getInt(idx)
+                        else -> if (c.isNull(idx)) null else c.getString(idx)
+                    }
+                }
+                VoipMessageRecordMapper.fromRecord(row)?.let { out.add(it) }
             }
         }
         return out.asReversed()
@@ -261,26 +250,32 @@ class VoipMessageRepository(context: Context) {
     }
 
     private fun insertOrReplace(msg: VoipMessage) {
-        val values = ContentValues().apply {
-            put("id", msg.id)
-            put("thread_key", msg.threadKey)
-            put("account_id", msg.accountId)
-            put("remote_address", msg.remoteAddress)
-            put("remote_display_name", msg.remoteDisplayName)
-            put("body", msg.body)
-            put("direction", msg.direction.name)
-            put("status", msg.status.name)
-            put("transport", msg.transport.name)
-            put("timestamp_ms", msg.timestampMs)
-            put("is_read", if (msg.isRead) 1 else 0)
-            put("error_detail", msg.errorDetail)
-        }
+        val values = toContentValues(VoipMessageRecordMapper.toRecord(msg))
         dbHelper.writableDatabase.insertWithOnConflict(
             TABLE_MESSAGES,
             null,
             values,
             SQLiteDatabase.CONFLICT_REPLACE
         )
+    }
+
+    private fun toContentValues(record: Map<String, Any?>): ContentValues {
+        val values = ContentValues()
+        for ((key, value) in record) {
+            when (value) {
+                null -> values.putNull(key)
+                is String -> values.put(key, value)
+                is Int -> values.put(key, value)
+                is Long -> values.put(key, value)
+                is Boolean -> values.put(key, if (value) 1 else 0)
+                is Float -> values.put(key, value)
+                is Double -> values.put(key, value)
+                is Short -> values.put(key, value)
+                is Byte -> values.put(key, value)
+                else -> values.put(key, value.toString())
+            }
+        }
+        return values
     }
 
     private class MessageDbHelper(context: Context) :
