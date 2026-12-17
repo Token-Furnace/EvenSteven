@@ -311,4 +311,15 @@
     <string name="history_elsewhere">Atsiliepta kitur</string>
     <string name="history_voicemail">Balso paštas</string>
     <string name="history_unknown">Nežinoma</string>
+    <string name="recording_start">Įrašyti skambutį</string>
+    <string name="recording_stop">Stabdyti įrašymą</string>
+    <string name="recording_active">Įrašoma</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">SMS vaidmens įrodymas</string>
+    <string name="feature_install">Įdiegti</string>
+    <string name="feature_start">Paleisti</string>
+    <string name="feature_stop">Sustabdyti</string>
+    <string name="feature_enable">Įjungti</string>
+    <string name="feature_disable">Išjungti</string>
+    <string name="feature_uninstall">Pašalinti</string>
 </resources>

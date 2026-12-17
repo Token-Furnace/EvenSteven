@@ -29,6 +29,10 @@ import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
+import org.evensteven.phone.data.RECORDINGS_DIR_NAME
+import org.evensteven.phone.data.recordingConsentGiven
+import org.evensteven.phone.data.recordingDeleteTarget
+import org.evensteven.phone.data.recordingFileName
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
@@ -69,6 +73,8 @@ import org.evensteven.phone.telecom.CellularCallManager
 import org.evensteven.phone.telecom.SipTelecomHelper
 import org.evensteven.phone.telecom.VoipConnection
 import org.evensteven.phone.ui.incall.InCallActivity
+import org.evensteven.phone.ui.incall.recordingTileEnabled
+import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -592,6 +598,108 @@ class UnifiedCallCoordinator(
         hangupSipCall(legCallId)
     }
 
+    // Issue #60: consent-based local recording wiring. Recording starts only
+    // through toggleSipRecording (persisted opt-in + explicit tap + engine
+    // support + RECORD_AUDIO), writes only inside the private recordings
+    // directory, and stops on call end (clearSipActiveCall hook below).
+    // State follows the engine-confirmed start/stop results, never the tap.
+    private val _sipRecordingActive = MutableStateFlow(false)
+    val sipRecordingActive: StateFlow<Boolean> = _sipRecordingActive.asStateFlow()
+
+    private var recordingCallId: String? = null
+    private var currentRecordingName: String? = null
+
+    private fun recordingsDirectory(): File =
+        File(appContext.filesDir, RECORDINGS_DIR_NAME).apply { mkdirs() }
+
+    /** File name of the current/last recording in private storage, if any. */
+    fun currentRecordingFileName(): String? = currentRecordingName
+
+    /**
+     * Whether the record tile is usable right now (issue #60): active SIP
+     * call, persisted opt-in, engine-confirmed support, permission granted.
+     * The explicit per-call consent is the tap itself, applied in
+     * [toggleSipRecording]; this only pre-gates the tile.
+     */
+    fun recordingTileNow(recordAudioGranted: Boolean): Boolean {
+        val info = _sipActiveCall.value ?: return false
+        return recordingTileEnabled(
+            call = info,
+            consentGiven = settingsRepository.isRecordingConsentEnabled(),
+            engineSupports = engine?.canRecordCall() ?: false,
+            recordAudioGranted = recordAudioGranted
+        )
+    }
+
+    /**
+     * Starts recording when inactive, stops it when active (issue #60).
+     * Returns true only on an engine-confirmed start/stop. Fail-closed:
+     * any missing gate leaves recording off and logs a category token only
+     * (never a call id, path, or number).
+     */
+    fun toggleSipRecording(explicitTapConsent: Boolean, recordAudioGranted: Boolean): Boolean {
+        if (_sipRecordingActive.value) return stopSipRecording()
+        val info = _sipActiveCall.value ?: return false
+        val eng = engine ?: return false
+        val consent = recordingConsentGiven(
+            settingsRepository.isRecordingConsentEnabled(), explicitTapConsent
+        )
+        if (!recordingTileEnabled(info, consent, eng.canRecordCall(), recordAudioGranted)) {
+            onSipLog("sip_recording_start_refused")
+            return false
+        }
+        val name = recordingFileName(info.callId, System.currentTimeMillis())
+        val target = File(recordingsDirectory(), name)
+        val started = runCatching { eng.startRecording(info.callId, target.absolutePath) }
+            .getOrDefault(false)
+        if (!started) {
+            onSipLog("sip_recording_start_failed")
+            return false
+        }
+        recordingCallId = info.callId
+        currentRecordingName = name
+        _sipRecordingActive.value = true
+        onSipLog("sip_recording_started")
+        return true
+    }
+
+    /** User stop (issue #60). Clears state only on engine-confirmed stop. */
+    fun stopSipRecording(): Boolean {
+        val callId = recordingCallId ?: return false
+        val stopped = runCatching { engine?.stopRecording(callId) == true }.getOrDefault(false)
+        if (!stopped && engine != null) return false
+        recordingCallId = null
+        currentRecordingName = null
+        _sipRecordingActive.value = false
+        onSipLog("sip_recording_stopped")
+        return true
+    }
+
+    /**
+     * Call-end stop (issue #60): the call is ending, so recording state is
+     * cleared even if the engine stop reports failure — the engine is
+     * tearing the call down anyway. Scoped to the recording call only.
+     */
+    private fun stopSipRecordingForCallEnd(callId: String) {
+        if (recordingCallId != callId) return
+        runCatching { engine?.stopRecording(callId) }
+        recordingCallId = null
+        currentRecordingName = null
+        _sipRecordingActive.value = false
+        onSipLog("sip_recording_stopped_call_ended")
+    }
+
+    /**
+     * Explicit deletion path (issue #60): deletes one finished recording
+     * strictly inside the private recordings directory. Refuses while the
+     * named file is the active recording (stop first).
+     */
+    fun deleteSipRecording(fileName: String): Boolean {
+        if (_sipRecordingActive.value && currentRecordingName == fileName) return false
+        val target = recordingDeleteTarget(recordingsDirectory(), fileName) ?: return false
+        return runCatching { !target.exists() || target.delete() }.getOrDefault(false)
+    }
+
     fun mergeConference() {
         val primary = callState.value.primaryCall
         if (primary == null) {
@@ -682,6 +790,13 @@ class UnifiedCallCoordinator(
 
     // ---------------------------------------------------------------- SIP Engine Management
 
+    // Issue #261: synchronized on the same monitor as disposeEngine (the
+    // only decided-switch disposal boundary, called below) so the
+    // observe-decide-dispose-install sequence is atomic against a concurrent
+    // disposeEngine: a refused dispose keeps the old instance, a successful
+    // one installs its replacement exactly once. Reentrant: the dispose call
+    // below re-enters this same monitor on the same thread.
+    @Synchronized
     private fun ensureEngine(): SipEngine? {
         val existing = engine
         if (existing != null) {
@@ -1831,6 +1946,8 @@ class UnifiedCallCoordinator(
     }
 
     private fun clearSipActiveCall(callKey: String) {
+        // Issue #60: ending the recorded call stops its recording first.
+        stopSipRecordingForCallEnd(callKey)
         // Call end/replacement drops pending without rollback: nothing left to restore.
         pendingHolds.drop(callKey)
         // #59 fix-4: secondary leg end/hangup clears ONLY leg2; primary untouched.

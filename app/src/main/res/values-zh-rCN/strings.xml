@@ -311,4 +311,15 @@
     <string name="history_elsewhere">已在其他设备接听</string>
     <string name="history_voicemail">语音信箱</string>
     <string name="history_unknown">未知</string>
+    <string name="recording_start">录制通话</string>
+    <string name="recording_stop">停止录音</string>
+    <string name="recording_active">录音中</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">SMS 角色证明</string>
+    <string name="feature_install">安装</string>
+    <string name="feature_start">启动</string>
+    <string name="feature_stop">停止</string>
+    <string name="feature_enable">启用</string>
+    <string name="feature_disable">停用</string>
+    <string name="feature_uninstall">卸载</string>
 </resources>

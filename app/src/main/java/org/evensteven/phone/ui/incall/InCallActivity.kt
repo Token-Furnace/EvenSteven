@@ -54,6 +54,12 @@ class InCallActivity : ComponentActivity() {
             val app = EvenStevenApp.instance
             val settings by app.settingsRepository.settings.collectAsState()
             val callState by app.callCoordinator.callState.collectAsState()
+            val sipRecordingActive by app.callCoordinator.sipRecordingActive.collectAsState()
+            val hostContext = androidx.compose.ui.platform.LocalContext.current
+            val recordAudioGrantedNow =
+                ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+            val recordingEnabled = app.callCoordinator.recordingTileNow(recordAudioGrantedNow)
             var showKeypad by rememberSaveable { mutableStateOf(false) }
 
             val primary = callState.primaryCall
@@ -222,6 +228,19 @@ class InCallActivity : ComponentActivity() {
                         onSwap = { if (currentPrimary != null) app.callCoordinator.swapCalls() },
                         onMerge = { if (currentPrimary != null) app.callCoordinator.mergeConference() },
                         onEndParticipant = { legId -> app.callCoordinator.endConferenceParticipant(legId) },
+                        recordingEnabled = recordingEnabled,
+                        recordingActive = sipRecordingActive,
+                        onToggleRecording = {
+                            // The tap is the explicit per-call consent (issue #60);
+                            // permission is rechecked at tap time, never cached.
+                            val grantedNow = ContextCompat.checkSelfPermission(
+                                hostContext, Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            app.callCoordinator.toggleSipRecording(
+                                explicitTapConsent = true,
+                                recordAudioGranted = grantedNow
+                            )
+                        },
                         onSelectAudioRoute = { route ->
                             if (currentPrimary != null) app.callCoordinator.selectAudioRoute(route)
                         },
