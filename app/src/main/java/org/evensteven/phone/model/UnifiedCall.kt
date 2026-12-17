@@ -120,6 +120,15 @@ data class UnifiedCallInfo(
                 localHold == LocalHoldState.IDLE &&
                 !remoteHold
         }
+
+    /**
+     * The single in-call hold/resume tile: enabled to put an active call on
+     * hold ([canHold]) and again to resume a confirmed held call
+     * ([canResume], #57). Pending requests leave both false, so rapid taps
+     * cannot fire a second request while confirmation is outstanding.
+     */
+    val canToggleHold: Boolean
+        get() = canHold || canResume
 }
 
 /**
