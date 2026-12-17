@@ -16,6 +16,12 @@ enum class CallPhase(@StringRes val labelRes: Int) {
     ENDED(R.string.phase_ended)
 }
 
+/** Engine-confirmed recording state for a call (issue #60 staging; default OFF, unconsumed). */
+enum class RecordState {
+    OFF,
+    RECORDING,
+    FAILED
+}
 enum class AudioRoute(@StringRes val labelRes: Int) {
     EARPIECE(R.string.audio_earpiece),
     SPEAKER(R.string.audio_speaker),
@@ -68,7 +74,9 @@ data class UnifiedCallInfo(
      * Capture/microphone route the engine classified as actually applied.
      * Null means unknown. Category only - never a device name or address.
      */
-    val confirmedCaptureAudioRoute: AudioRoute? = null
+    val confirmedCaptureAudioRoute: AudioRoute? = null,
+    val recordState: RecordState = RecordState.OFF,
+    val canRecord: Boolean = false
 )
 
 @Immutable

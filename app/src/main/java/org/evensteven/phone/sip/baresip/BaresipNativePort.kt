@@ -38,6 +38,7 @@ interface BaresipNativePort {
         val hold: Boolean = false,
         val dtmf: Boolean = false,
         val audioRoute: Boolean = false,
+        val recording: Boolean = false,
         val conf: Boolean = false,
         // True only when this build can restrict media to a TURN relay
         // (issue #53). Default false: RELAY_ONLY accounts are refused.
@@ -149,6 +150,7 @@ interface BaresipNativePort {
         HOLD,
         DTMF,
         AUDIO_ROUTE,
+        RECORDING,
         CONFERENCE,
         TURN_RELAY,
     }

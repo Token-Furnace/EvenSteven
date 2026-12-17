@@ -1216,6 +1216,50 @@ class LinphoneEngine(
     }
 
     /**
+     * Issue #60 S2 staging: the pinned SDK exposes recording (javap-verified
+     * signatures), so this engine reports support, but on-device recording
+     * is UNVERIFIED and no caller consumes these ops yet. True from
+     * [startRecording] means the engine confirmed [Call.isRecording] after
+     * the start call; a future indicator must key off that, never a tap.
+     */
+    override fun canRecordCall(): Boolean = true
+
+    override fun startRecording(key: String, path: String): Boolean {
+        val call = calls[key] ?: return false
+        val result = runCatching {
+            val params = core.createCallParams(call)
+            if (params == null) {
+                false
+            } else {
+                params.recordFile = path
+                call.params = params
+                call.startRecording()
+                call.isRecording && calls[key] === call
+            }
+        }
+        val accepted = result.getOrDefault(false)
+        if (!accepted) {
+            val err = result.exceptionOrNull()
+            log(if (err != null) "Recording start failed: ${err.javaClass.simpleName}" else "Recording start failed")
+        }
+        return accepted
+    }
+
+    override fun stopRecording(key: String): Boolean {
+        val call = calls[key] ?: return false
+        val result = runCatching {
+            if (call.isRecording) call.stopRecording()
+            !call.isRecording
+        }
+        val stopped = result.getOrDefault(false)
+        if (!stopped) {
+            val err = result.exceptionOrNull()
+            log(if (err != null) "Recording stop failed: ${err.javaClass.simpleName}" else "Recording stop failed")
+        }
+        return stopped
+    }
+
+    /**
      * Issue #59 staging, unverified on device: delegate to the SDK
      * conference surface (`Core.addToConference(Call): Int`, verified
      * by javap against linphone-sdk-android 5.4.129; that SDK has no
@@ -1542,6 +1586,13 @@ class LinphoneEngine(
         connectedKeys.remove(key)
         remoteHeldKeys.remove(key)
         incomingPins.remove(key)
+        // Best-effort: never let a live recording outlive its call (issue #60 S2 staging).
+        val endingCall = calls[key]
+        if (endingCall != null && runCatching { endingCall.isRecording }.getOrDefault(false)) {
+            runCatching { endingCall.stopRecording() }
+                .exceptionOrNull()
+                ?.let { log("Recording stop failed: ${it.javaClass.simpleName}") }
+        }
         log("SIP ended")
         listener.onCallEnded(key, reason)
     }

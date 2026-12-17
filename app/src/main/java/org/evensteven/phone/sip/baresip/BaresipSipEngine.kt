@@ -760,6 +760,38 @@ class BaresipSipEngine(
         }
     }
 
+    // Issue #60 S2 staging: no recording port operation exists yet, so every
+    // recording op fails closed pre-port, whether or not caps.recording is
+    // set. The adapter never touches the port for recording.
+    override fun canRecordCall(): Boolean {
+        if (!port.capabilities().recording) {
+            listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
+            return false
+        }
+        listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
+        return false
+    }
+
+    override fun startRecording(key: String, path: String): Boolean {
+        if (!knownCall(key)) return false
+        if (!port.capabilities().recording) {
+            listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
+            return false
+        }
+        listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
+        return false
+    }
+
+    override fun stopRecording(key: String): Boolean {
+        if (!knownCall(key)) return false
+        if (!port.capabilities().recording) {
+            listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
+            return false
+        }
+        listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
+        return false
+    }
+
     // Issue #59 staging: gate on caps.conf like the video operations.
     // The port exposes no conference operation yet (#44), so even a
     // conf-capable build cannot delegate today; fail explicitly and

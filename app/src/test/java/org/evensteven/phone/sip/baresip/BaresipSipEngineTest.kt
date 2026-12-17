@@ -1400,6 +1400,55 @@ class BaresipSipEngineTest {
         assertEquals(listOf("m-ok:DELIVERED:", "msg-1:SENT:"), listener.messageStates)
     }
 
+    // ------------------------------------------- issue #60 S2 recording staging
+
+    @Test
+    fun recordingCapabilityFalseAllOpsFailClosedWithoutPortRecording() {
+        val key = startCall()
+        port.caps = port.caps.copy(recording = false)
+
+        assertFalse(engine.canRecordCall())
+        assertFalse(engine.startRecording(key, "/data/user/0/example/call_recordings/SECRET_SENTINEL.partial.wav"))
+        assertFalse(engine.stopRecording(key))
+
+        assertEquals(3, listener.logs.count { it.contains("recording unsupported") && it.contains("RECORDING") })
+        assertFalse(listener.logs.any { it.contains("SECRET_SENTINEL") })
+        // Adapter gates pre-port: no port operation exists for recording, so
+        // no port-side recording call can happen; call state is unchanged.
+        assertTrue(port.held.isEmpty())
+        assertTrue(port.hungUp.isEmpty())
+        assertTrue(engine.hasCall(key))
+    }
+
+    @Test
+    fun recordingCapabilityTrueStillFailClosedWithoutPortOperation() {
+        val key = startCall()
+        port.caps = port.caps.copy(recording = true)
+
+        assertFalse(engine.canRecordCall())
+        assertFalse(engine.startRecording(key, "/data/user/0/example/call_recordings/SECRET_SENTINEL.partial.wav"))
+        assertFalse(engine.stopRecording(key))
+
+        assertEquals(3, listener.logs.count { it.contains("recording unsupported") && it.contains("RECORDING") })
+        assertFalse(listener.logs.any { it.contains("SECRET_SENTINEL") })
+        assertTrue(port.held.isEmpty())
+        assertTrue(port.hungUp.isEmpty())
+        assertTrue(engine.hasCall(key))
+    }
+
+    @Test
+    fun recordingUnknownCallFailsWithoutPortCallOrSentinelLeak() {
+        startCall()
+
+        assertFalse(engine.startRecording("nope", "/data/user/0/example/call_recordings/SECRET_SENTINEL.partial.wav"))
+        assertFalse(engine.stopRecording("nope"))
+
+        assertTrue(listener.logs.any { it.contains("unknown call") })
+        assertFalse(listener.logs.any { it.contains("SECRET_SENTINEL") })
+        assertTrue(port.held.isEmpty())
+        assertTrue(port.hungUp.isEmpty())
+    }
+
     // ------------------------------------------- issue #45 F1/F2/F3a
 
     @Test

@@ -5,6 +5,7 @@ import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.service.MergeAction
@@ -43,10 +44,12 @@ class SipCallTransitionsTest {
         isVideoCall: Boolean = false,
         localVideoEnabled: Boolean = false,
         remoteVideoEnabled: Boolean = false,
-        incomingVideoOffer: Boolean = false
+        incomingVideoOffer: Boolean = false,
+        transportType: CallTransportType = CallTransportType.SIP,
+        isConference: Boolean = false
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = id,
-        transportType = CallTransportType.SIP,
+        transportType = transportType,
         lineId = CallLineId.Sip("acc-1"),
         lineLabel = "Office SIP",
         remoteNumber = "+1555000101",
@@ -61,7 +64,8 @@ class SipCallTransitionsTest {
         isVideoCall = isVideoCall,
         localVideoEnabled = localVideoEnabled,
         remoteVideoEnabled = remoteVideoEnabled,
-        incomingVideoOffer = incomingVideoOffer
+        incomingVideoOffer = incomingVideoOffer,
+        isConference = isConference
     )
 
     // =========================================================================
@@ -1152,5 +1156,121 @@ class SipCallTransitionsTest {
             assertEquals(call, SipCallTransitions.remoteHold(call, callId, true))
             assertEquals(call, SipCallTransitions.remoteHold(call, callId, false))
         }
+    }
+
+    // =========================================================================
+    // Issue #60 S1: canRecord + recordingStarted/Stopped/Failed (staged,
+    // default-off, unconsumed). canRecord(current, callId, consentGiven,
+    // engineSupports, recordAudioGranted); transitions mirror hold/toggleMute.
+    // =========================================================================
+
+    @Test
+    fun canRecord_activeSipWithConsentEngineAndPermission_true() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertTrue(
+            SipCallTransitions.canRecord(current, callId, consentGiven = true, engineSupports = true, recordAudioGranted = true)
+        )
+    }
+
+    @Test
+    fun canRecord_everyPhaseExceptActive_false() {
+        for (phase in CallPhase.entries - CallPhase.ACTIVE) {
+            val current = sipCall(phase = phase)
+            assertFalse(
+                phase.name,
+                SipCallTransitions.canRecord(current, callId, true, true, true)
+            )
+        }
+    }
+
+    @Test
+    fun canRecord_withoutPerCallConsent_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertFalse(SipCallTransitions.canRecord(current, callId, consentGiven = false, engineSupports = true, recordAudioGranted = true))
+    }
+
+    @Test
+    fun canRecord_engineWithoutRecordingSupport_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertFalse(SipCallTransitions.canRecord(current, callId, consentGiven = true, engineSupports = false, recordAudioGranted = true))
+    }
+
+    @Test
+    fun canRecord_recordAudioRevoked_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertFalse(SipCallTransitions.canRecord(current, callId, consentGiven = true, engineSupports = true, recordAudioGranted = false))
+    }
+
+    @Test
+    fun canRecord_cellularTransport_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE, transportType = CallTransportType.CELLULAR)
+        assertFalse(SipCallTransitions.canRecord(current, callId, true, true, true))
+    }
+
+    @Test
+    fun canRecord_conferenceCall_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE, isConference = true)
+        assertFalse(SipCallTransitions.canRecord(current, callId, true, true, true))
+    }
+
+    @Test
+    fun canRecord_mismatchedOrNullCallId_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertFalse(SipCallTransitions.canRecord(current, "stale-call", true, true, true))
+        assertFalse(SipCallTransitions.canRecord(current, null, true, true, true))
+    }
+
+    @Test
+    fun canRecord_nullCurrent_false() {
+        assertFalse(SipCallTransitions.canRecord(null, callId, true, true, true))
+    }
+
+    @Test
+    fun recordingDefaults_offAndCannotRecord() {
+        val current = sipCall()
+        assertEquals(RecordState.OFF, current.recordState)
+        assertFalse(current.canRecord)
+    }
+
+    @Test
+    fun recordingStarted_match_setsRecordingAndPreservesCall() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        val updated = SipCallTransitions.recordingStarted(current, callId)
+        assertEquals(current.copy(recordState = RecordState.RECORDING), updated)
+    }
+
+    @Test
+    fun recordingStarted_mismatchedOrNull_returnsNull() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertNull(SipCallTransitions.recordingStarted(current, "stale-call"))
+        assertNull(SipCallTransitions.recordingStarted(null, callId))
+    }
+
+    @Test
+    fun recordingStopped_match_setsOffAndPreservesCall() {
+        val current = sipCall(phase = CallPhase.ACTIVE).copy(recordState = RecordState.RECORDING)
+        val updated = SipCallTransitions.recordingStopped(current, callId)
+        assertEquals(current.copy(recordState = RecordState.OFF), updated)
+    }
+
+    @Test
+    fun recordingStopped_mismatchedOrNull_returnsNull() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertNull(SipCallTransitions.recordingStopped(current, "stale-call"))
+        assertNull(SipCallTransitions.recordingStopped(null, callId))
+    }
+
+    @Test
+    fun recordingFailed_match_setsFailedAndPreservesCall() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        val updated = SipCallTransitions.recordingFailed(current, callId)
+        assertEquals(current.copy(recordState = RecordState.FAILED), updated)
+    }
+
+    @Test
+    fun recordingFailed_mismatchedOrNull_returnsNull() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertNull(SipCallTransitions.recordingFailed(current, "stale-call"))
+        assertNull(SipCallTransitions.recordingFailed(null, callId))
     }
 }
