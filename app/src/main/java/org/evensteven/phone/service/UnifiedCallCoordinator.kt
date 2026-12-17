@@ -40,6 +40,7 @@ import org.evensteven.phone.model.VoipMessageTransport
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
@@ -54,7 +55,10 @@ import org.evensteven.phone.routing.RouteDecision
 import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
+import org.evensteven.phone.sip.EngineSelection
+import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEngine
+import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.telecom.CellularCallManager
 import org.evensteven.phone.telecom.SipTelecomHelper
@@ -101,6 +105,11 @@ class UnifiedCallCoordinator(
 
     private var engine: SipEngine? = null
     private var engineInitError: String? = null
+
+    // Last unavailable selection key (rawPresent + raw + available) already
+    // latched/logged in ensureEngine; internal only — the raw stored value
+    // is never logged. Reset whenever a call resolves Selected.
+    private var lastUnavailableSelectionKey: Triple<Boolean, String?, Set<SipEngineKind>>? = null
 
     /** Thread key currently open in the foreground UI (suppresses redundant notifications for that thread). */
     @Volatile
@@ -507,10 +516,38 @@ class UnifiedCallCoordinator(
 
     private fun ensureEngine(): SipEngine? {
         engine?.let { return it }
+        // Resolve before invoking the factory: an unavailable selection
+        // constructs nothing and never falls back to another engine.
+        // Available is the single-entry set of today; BARESIP joins only
+        // with a real port and factory.
+        val availableEngines = setOf(EngineSelection.currentKind)
+        val rawChoice = settingsRepository.current.sipEngineChoiceRaw
+        val selectedKind = when (val selection = EngineSelection.resolve(
+            rawPresent = rawChoice != null,
+            raw = rawChoice,
+            available = availableEngines,
+            absentDefault = EngineSelection.currentKind,
+        )) {
+            is Selection.Selected -> {
+                lastUnavailableSelectionKey = null
+                selection.kind
+            }
+            is Selection.Unavailable -> {
+                val key = Triple(rawChoice != null, rawChoice, availableEngines)
+                if (key != lastUnavailableSelectionKey) {
+                    lastUnavailableSelectionKey = key
+                    val unavailableCategory = selection.reason.name
+                    onSipLog("Engine unavailable: $unavailableCategory")
+                }
+                engineInitError = appContext.getString(R.string.route_err_sip_engine)
+                return null
+            }
+        }
         return try {
             createSipEngine(this).also {
                 engine = it
                 engineInitError = null
+                onSipLog("engine=${EngineSelection.logToken(selectedKind)}")
                 val savedCodecs = settingsRepository.current.audioCodecPreferences
                 if (savedCodecs.isNotEmpty()) {
                     it.applyAudioCodecPreferences(savedCodecs)
@@ -725,6 +762,7 @@ class UnifiedCallCoordinator(
                 lineLabel = account.effectiveLabel,
                 remoteNumber = number,
                 remoteName = displayName,
+                nameSource = CallerNameSource.UNKNOWN,
                 isIncoming = false,
                 phase = CallPhase.DIALING,
                 audioRoute = eng.currentRoute(id) ?: AudioRoute.EARPIECE,
@@ -958,7 +996,8 @@ class UnifiedCallCoordinator(
         accountId: String,
         number: String,
         name: String,
-        hasVideoOffer: Boolean
+        hasVideoOffer: Boolean,
+        hasDisplayName: Boolean
     ) {
         if (callKey.isBlank()) {
             engine?.decline(callKey)
@@ -969,6 +1008,11 @@ class UnifiedCallCoordinator(
             return
         }
         val account = sipAccountRepository.getAccount(accountId)
+        if (!SipCallGuards.canAcceptIncoming(accountId, account?.enabled ?: false)) {
+            engine?.decline(callKey)
+            onSipLog("Incoming SIP rejected: account not usable")
+            return
+        }
         val callInfo = UnifiedCallInfo(
             callId = callKey,
             transportType = CallTransportType.SIP,
@@ -976,6 +1020,11 @@ class UnifiedCallCoordinator(
             lineLabel = account?.effectiveLabel ?: "SIP",
             remoteNumber = number,
             remoteName = name.ifBlank { number },
+            nameSource = when {
+                hasDisplayName && name.isNotBlank() -> CallerNameSource.SIP_FROM
+                name.isNotBlank() || number.isNotBlank() -> CallerNameSource.NUMBER
+                else -> CallerNameSource.UNKNOWN
+            },
             isIncoming = true,
             phase = CallPhase.INCOMING,
             availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),

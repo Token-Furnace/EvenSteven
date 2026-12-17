@@ -61,6 +61,7 @@ class LinphoneEngine(
 
     private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
+    private val incomingPins = HashMap<String, Pair<String, SipMediaEncryption>>()
     private val connectedKeys = HashSet<String>()
     private val remoteHeldKeys = HashSet<String>()
     private val endedKeys = HashSet<String>()
@@ -777,18 +778,27 @@ class LinphoneEngine(
             log("Answer skipped: call state is ${st.name}")
             return
         }
+        val (pinnedAccountId, pinnedEncryption) = incomingPins[key] ?: run {
+            log("Answer failed: incoming identity not pinned")
+            return
+        }
         runCatching {
-            val accId = accountIdForIncoming(call)
-            accountMeta[accId]?.let { applyCoreEncryption(it) }
+            // Encryption from the INVITE-time pin, not current account meta.
+            // The pin carries no mandatory flag; that bit alone is still read
+            // for the pinned id's current meta, as before.
+            runCatching {
+                core.mediaEncryption = toLinphoneEncryption(pinnedEncryption)
+                core.isMediaEncryptionMandatory =
+                    pinnedEncryption != SipMediaEncryption.NONE &&
+                        accountMeta[pinnedAccountId]?.mediaEncryptionMandatory == true
+            }
             val params = core.createCallParams(call)
             if (params != null) {
                 params.isAudioEnabled = true
                 params.isVideoEnabled = withVideo
                 params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
-                accountMeta[accId]?.let { meta ->
-                    if (meta.mediaEncryption != SipMediaEncryption.NONE) {
-                        params.mediaEncryption = toLinphoneEncryption(meta.mediaEncryption)
-                    }
+                if (pinnedEncryption != SipMediaEncryption.NONE) {
+                    params.mediaEncryption = toLinphoneEncryption(pinnedEncryption)
                 }
                 log("Accepting SIP call (state=${st.name}, video=$withVideo)")
                 call.acceptWithParams(params)
@@ -1144,11 +1154,45 @@ class LinphoneEngine(
                 calls[key] = call
                 val remote = call.remoteAddress
                 val number = remote?.username.orEmpty()
-                val name = remote?.displayName.orEmpty().ifBlank { number }
-                val accountId = accountIdForIncoming(call)
+                val displayName = remote?.displayName.orEmpty()
+                val name = displayName.ifBlank { number }
+                val exactAccount = runCatching { call.params?.account }.getOrNull()
+                val exactId = exactAccount?.let { accountIdOf(it) }
+                val to = call.toAddress
+                val entries = accountMeta.entries.map { (id, meta) ->
+                    IncomingAccountBinder.Entry(
+                        accountId = id,
+                        username = meta.cleanUser,
+                        domain = meta.domain.trim()
+                    )
+                }
+                val resolved = IncomingAccountBinder.resolve(
+                    exactId = exactId,
+                    toUser = to?.username,
+                    toDomain = to?.domain,
+                    accounts = entries
+                )
+                if (resolved !is IncomingAccountBinder.Result.Exact) {
+                    val tier = if (resolved is IncomingAccountBinder.Result.Ambiguous) {
+                        "ambiguous"
+                    } else {
+                        "unresolved"
+                    }
+                    log("Incoming SIP rejected: $tier local account (candidates=${entries.size})")
+                    runCatching { call.decline(Reason.Declined) }
+                    return
+                }
+                val accountId = resolved.accountId
+                val pinnedEncryption =
+                    accountMeta[accountId]?.mediaEncryption ?: SipMediaEncryption.NONE
+                incomingPins[key] = accountId to pinnedEncryption
                 val hasVideo = call.remoteParams?.isVideoEnabled == true
                 log("<- ${if (hasVideo) "VIDEO " else ""}INVITE received")
-                listener.onIncomingCall(key, accountId, number, name, hasVideoOffer = hasVideo)
+                listener.onIncomingCall(
+                    key, accountId, number, name,
+                    hasVideoOffer = hasVideo,
+                    hasDisplayName = displayName.isNotBlank()
+                )
             }
 
             Call.State.OutgoingRinging -> {
@@ -1227,6 +1271,7 @@ class LinphoneEngine(
         if (!endedKeys.add(key)) return
         connectedKeys.remove(key)
         remoteHeldKeys.remove(key)
+        incomingPins.remove(key)
         log("SIP ended")
         listener.onCallEnded(key, reason)
     }
@@ -1249,18 +1294,6 @@ class LinphoneEngine(
         // Strict reference equality so removed/stale Account objects finishing unregister
         // never overwrite registration state or trigger recovery loops on the active Account.
         return accounts.entries.firstOrNull { it.value === account }?.key
-    }
-
-    private fun accountIdForIncoming(call: Call): String {
-        val to = call.toAddress
-        val user = to?.username
-        val domain = to?.domain
-        return accountMeta.entries.firstOrNull {
-            it.value.cleanUser == user && it.value.domain.trim().equals(domain, ignoreCase = true)
-        }?.key
-            ?: accountMeta.entries.firstOrNull { it.value.cleanUser == user }?.key
-            ?: accountMeta.keys.firstOrNull()
-            ?: ""
     }
 
     private fun typesOf(route: AudioRoute): Set<AudioDevice.Type> = SipAudioDevicePolicy.outputTypes(route)

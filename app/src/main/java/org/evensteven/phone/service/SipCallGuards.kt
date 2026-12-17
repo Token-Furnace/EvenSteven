@@ -13,6 +13,9 @@ object SipCallGuards {
 
     fun accountUsableForOutgoing(accountEnabled: Boolean?): Boolean = accountEnabled == true
 
+    fun canAcceptIncoming(accountId: String?, enabled: Boolean): Boolean =
+        !accountId.isNullOrBlank() && enabled
+
     sealed interface MessageAccountGate {
         data object Ok : MessageAccountGate
         data object Missing : MessageAccountGate

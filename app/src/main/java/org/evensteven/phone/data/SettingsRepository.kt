@@ -45,7 +45,10 @@ data class AppSettings(
     val pushNtfyServerUrl: String = "https://ntfy.sh",
     val pushNtfyTopic: String = "",
     val pushRfc8599Enabled: Boolean = false,
-    val pushWebPushEncrypted: Boolean = false
+    val pushWebPushEncrypted: Boolean = false,
+    // Raw stored SIP engine choice; null = absent. Preserved verbatim
+    // (unknown values included) — never mapped to an enum/default here.
+    val sipEngineChoiceRaw: String? = null
 ) {
     val routingPolicy: RoutingPolicy
         get() = RoutingPolicy(
@@ -108,7 +111,8 @@ class SettingsRepository(context: Context) {
         pushNtfyServerUrl = prefs.getString(KEY_PUSH_NTFY_SERVER_URL, "https://ntfy.sh").orEmpty().ifBlank { "https://ntfy.sh" },
         pushNtfyTopic = prefs.getString(KEY_PUSH_NTFY_TOPIC, "").orEmpty(),
         pushRfc8599Enabled = prefs.getBoolean(KEY_PUSH_RFC8599, false),
-        pushWebPushEncrypted = prefs.getBoolean(KEY_PUSH_WEBPUSH, false)
+        pushWebPushEncrypted = prefs.getBoolean(KEY_PUSH_WEBPUSH, false),
+        sipEngineChoiceRaw = prefs.getString(KEY_SIP_ENGINE_CHOICE, null)
     )
 
     fun setThemeMode(mode: ThemeMode) {
@@ -265,6 +269,12 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(pushWebPushEncrypted = enabled)
     }
 
+    /** Stores the raw value verbatim; unknown strings are preserved, never mapped to a default. Null removes the key (absent). */
+    fun setSipEngineChoiceRaw(raw: String?) {
+        prefs.edit().putString(KEY_SIP_ENGINE_CHOICE, raw).apply()
+        _settings.value = _settings.value.copy(sipEngineChoiceRaw = raw)
+    }
+
     fun getOrCreatePushToken(): String {
         val existing = prefs.getString(KEY_PUSH_UP_TOKEN, null)
         if (!existing.isNullOrBlank()) return existing
@@ -300,6 +310,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_PUSH_NTFY_TOPIC = "push_ntfy_topic"
         private const val KEY_PUSH_RFC8599 = "push_rfc8599_enabled"
         private const val KEY_PUSH_WEBPUSH = "push_webpush_encrypted"
+        private const val KEY_SIP_ENGINE_CHOICE = "sip_engine_choice"
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
     }
 }
