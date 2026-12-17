@@ -72,6 +72,12 @@ def validate(root):
         (cur_name, cur_code) == (gradle_name, gradle_code),
         f"{cur_name}/{cur_code}",
     )
+    commit_val = build_field(recipe, "commit")
+    ok(
+        "recipe_commit_immutable_sha",
+        commit_val is not None and re.fullmatch(r"[0-9a-f]{40}", commit_val) is not None,
+        str(commit_val),
+    )
     ok(
         "autoupdate_version_tags",
         top_scalar(recipe, "AutoUpdateMode") == "Version"
