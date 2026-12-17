@@ -33,6 +33,7 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
+import org.evensteven.phone.model.labelRes
 
 /**
  * Wiring layer for the Messages tab.

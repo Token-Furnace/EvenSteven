@@ -119,9 +119,12 @@ class CoreModelBoundary(unittest.TestCase):
         self.assert_problem("moved file still in app")
 
     def test_callline_redeclaration_fails(self):
-        self.append(
-            "app/src/main/java/org/evensteven/phone/model/CallLine.kt",
-            "\nsealed class CallLineId\n",
+        # App CallLine.kt was fully moved to :core-model (#14 extraction);
+        # resurrecting it with a CallLineId declaration must fail.
+        p = self.root / "app/src/main/java/org/evensteven/phone/model/CallLine.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.model\n\nsealed class CallLineId\n"
         )
         self.assert_problem("still declares CallLineId")
 

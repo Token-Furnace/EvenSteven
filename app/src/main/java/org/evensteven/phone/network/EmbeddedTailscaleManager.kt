@@ -58,7 +58,10 @@ class EmbeddedTailscaleManager(
     private val logSink: (String) -> Unit,
     private val onRunningChanged: (Boolean) -> Unit,
     private val onNetworkRecovered: () -> Unit = {},
-    bridgeFactory: () -> TailnetBridge = { BundledTailnetBridge() }
+    // Null factory or bridgePresent == false means the feature split was not
+    // delivered; only TailscaleDeliveryGate.Decision.START may invoke it.
+    bridgeFactory: (() -> TailnetBridge)? = { BundledTailnetBridge() },
+    bridgePresent: Boolean = bridgeFactory != null
 ) {
     private val appContext = context.applicationContext
     // Single-threaded dispatcher serializes start/stop/logout/restart calls cleanly with zero races
@@ -66,7 +69,14 @@ class EmbeddedTailscaleManager(
         Thread(r, "EvenSteven-tsnet").apply { isDaemon = true }
     }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + lifecycleDispatcher)
-    private val nativeBridge: TailnetBridge by lazy(bridgeFactory)
+    private val bridgeFactory: (() -> TailnetBridge)? = bridgeFactory
+    private val bridgeDelivered: Boolean = bridgePresent && bridgeFactory != null
+    private val nativeBridge: TailnetBridge by lazy {
+        // Defense in depth: the gate guarantees START before this lazy runs.
+        val factory = bridgeFactory
+        check(bridgeDelivered && factory != null) { UNAVAILABLE_DETAIL }
+        factory!!()
+    }
     private val bridge = EmbeddedBridgeLifecycle { settingsRepository.current.embeddedTailscaleEnabled }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val stateDir: File = File(appContext.filesDir, "tsnet-state")
@@ -241,6 +251,10 @@ class EmbeddedTailscaleManager(
                 netCallbackRegistered = false
             }
         }
+        // Absent bridge: nothing was ever started, so there is nothing to
+        // shut down — return gracefully instead of touching the lazy bridge
+        // (whose check() would throw and surface as a spurious shutdown failure).
+        if (!bridgeDelivered) return
         runCatching {
             bridge.shutdown {
                 if (logout) nativeBridge.logout() else nativeBridge.stop()
@@ -294,12 +308,32 @@ class EmbeddedTailscaleManager(
     }
 
     fun startIfEnabled() {
-        if (settingsRepository.current.embeddedTailscaleEnabled) {
-            start()
+        when (TailscaleDeliveryGate.decide(
+            bridgePresent = bridgeDelivered,
+            enabled = settingsRepository.current.embeddedTailscaleEnabled,
+            alreadyRunning = bridge.isActive
+        )) {
+            TailscaleDeliveryGate.Decision.START -> start()
+            TailscaleDeliveryGate.Decision.SKIP_DISABLED -> Unit
+            TailscaleDeliveryGate.Decision.SKIP_RUNNING -> Unit
+            TailscaleDeliveryGate.Decision.UNAVAILABLE -> reportBridgeUnavailable()
         }
     }
 
     fun start() {
+        when (TailscaleDeliveryGate.decide(
+            bridgePresent = bridgeDelivered,
+            enabled = settingsRepository.current.embeddedTailscaleEnabled,
+            alreadyRunning = bridge.isActive
+        )) {
+            TailscaleDeliveryGate.Decision.START -> Unit
+            TailscaleDeliveryGate.Decision.SKIP_DISABLED,
+            TailscaleDeliveryGate.Decision.SKIP_RUNNING -> return
+            TailscaleDeliveryGate.Decision.UNAVAILABLE -> {
+                reportBridgeUnavailable()
+                return
+            }
+        }
         val cfg = settingsRepository.current
         val authKey = sipAccountRepository.getTailscaleAuthKey()
         val hostname = cfg.embeddedTailscaleHostname.trim().ifBlank { "evensteven" }
@@ -310,7 +344,27 @@ class EmbeddedTailscaleManager(
         }
     }
 
+    private fun reportBridgeUnavailable() {
+        _status.value = _status.value.copy(detail = UNAVAILABLE_DETAIL)
+        mainHandler.post { logSink("[tsnet] $UNAVAILABLE_DETAIL") }
+    }
+
     private fun startBlocking(hostname: String, authKey: String, controlUrl: String) {
+        // startBlocking is only entered by start/restart/reconnect after election
+        // to start; revalidate delivery and enablement before touching the bridge.
+        when (TailscaleDeliveryGate.decide(
+            bridgePresent = bridgeDelivered,
+            enabled = settingsRepository.current.embeddedTailscaleEnabled,
+            alreadyRunning = false
+        )) {
+            TailscaleDeliveryGate.Decision.START -> Unit
+            TailscaleDeliveryGate.Decision.UNAVAILABLE -> {
+                reportBridgeUnavailable()
+                return
+            }
+            TailscaleDeliveryGate.Decision.SKIP_DISABLED,
+            TailscaleDeliveryGate.Decision.SKIP_RUNNING -> return
+        }
         runCatching {
             bridge.start {
                 if (!stateDir.exists()) stateDir.mkdirs()
@@ -430,6 +484,8 @@ class EmbeddedTailscaleManager(
 
     companion object {
         private const val TRANSIENT_GRACE_MS = 8_000L
+        /** Static, category-only detail; never includes exception or user data. */
+        internal const val UNAVAILABLE_DETAIL = "embedded-tailscale-unavailable"
         private val RECONNECT_BACKOFF_MS = longArrayOf(3_000L, 6_000L, 12_000L, 24_000L, 45_000L, 60_000L)
     }
 }

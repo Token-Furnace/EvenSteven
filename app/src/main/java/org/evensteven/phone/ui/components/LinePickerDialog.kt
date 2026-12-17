@@ -40,6 +40,7 @@ import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.labelRes
 
 @Composable
 fun LinePickerDialog(

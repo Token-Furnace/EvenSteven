@@ -184,12 +184,14 @@ enum class ProviderPreset(
     )
 }
 
-enum class RegistrationState(@StringRes val labelRes: Int) {
-    UNREGISTERED(R.string.reg_unregistered),
-    REGISTERING(R.string.reg_registering),
-    REGISTERED(R.string.reg_registered),
-    ERROR(R.string.reg_error)
-}
+/** App-side label for the core-model [RegistrationState] enum (#14 extraction). */
+val RegistrationState.labelRes: Int
+    @StringRes get() = when (this) {
+        RegistrationState.UNREGISTERED -> R.string.reg_unregistered
+        RegistrationState.REGISTERING -> R.string.reg_registering
+        RegistrationState.REGISTERED -> R.string.reg_registered
+        RegistrationState.ERROR -> R.string.reg_error
+    }
 
 @Immutable
 data class SipAccount(

@@ -44,6 +44,7 @@ import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.network.TailscaleMonitor
 
 // ---------- SIM lines section (narrow inputs; parent owns LazyColumn keys/contentTypes) ----------
