@@ -4,6 +4,9 @@ import org.evensteven.phone.R
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.CallerPresentation
+import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
@@ -25,6 +28,7 @@ import org.junit.Test
  *    and snapshot/restore across activity recreation.
  *  - Proximity-sensor lock predicate matrix.
  *  - Avatar initial edge cases (blank / sip: / sips: / '@' / digits / names).
+ *  - Caller-source-label visibility matrix (issue #37 A3 staging).
  *  - Two-route audio toggle cycle and when the route dialog replaces it.
  *  - Duration formatting, elapsed seconds, timer-tick gating/clamping.
  *  - Stale-call guard negatives: mismatched id, mismatched transport, blank.
@@ -481,6 +485,112 @@ class InCallRegressionTest {
         assertNull(avatarInitialForCall(null))
         assertNull(avatarInitialForCall(unifiedCall(remoteName = "sip:alice@example.com")))
         assertNull(avatarInitialForCall(unifiedCall(remoteName = "", remoteNumber = "Bob")))
+    }
+
+    // ------------------------------------------------- caller source label (issue #37 A3)
+
+    @Test
+    fun callerSourceLabelVisibleForContactNetworkAndSipFromWhenNameAllowed() {
+        for (source in listOf(
+            CallerNameSource.CONTACT,
+            CallerNameSource.NETWORK,
+            CallerNameSource.SIP_FROM
+        )) {
+            assertTrue(
+                "$source must show a source label when the name may show",
+                callerSourceLabelVisible(source, presentationAllowsName = true)
+            )
+        }
+    }
+
+    @Test
+    fun callerSourceLabelVisibleHidesNumberCachedConferenceAndUnknownEvenWhenNameAllowed() {
+        for (source in listOf(
+            CallerNameSource.NUMBER,
+            CallerNameSource.SYSTEM_CACHED,
+            CallerNameSource.CONFERENCE,
+            CallerNameSource.UNKNOWN
+        )) {
+            assertFalse(
+                "$source must never show a source label",
+                callerSourceLabelVisible(source, presentationAllowsName = true)
+            )
+        }
+    }
+
+    @Test
+    fun callerSourceLabelVisibleHidesEverySourceWhenNamePresentationDisallows() {
+        // Taxonomy pinned at the A1 (#37) merge: a new CallerNameSource value
+        // must be deliberately classified in callerSourceLabelVisible and here.
+        assertEquals(7, CallerNameSource.entries.size)
+        for (source in CallerNameSource.entries) {
+            assertFalse(
+                "$source must be hidden when the name may not show",
+                callerSourceLabelVisible(source, presentationAllowsName = false)
+            )
+        }
+    }
+
+    @Test
+    fun callerSourceLabelVisibleFollowsShowNameFromPresentationDecision() {
+        // Reuse #29 policy verbatim: the predicate input is showName, not
+        // showNumber/allowLookup, and never derived from the resolved text.
+        val allowedName = presentationAllowsIdentity(CallerPresentation.ALLOWED, CallerPresentation.ALLOWED)
+        assertTrue(allowedName.showName)
+        assertTrue(callerSourceLabelVisible(CallerNameSource.CONTACT, presentationAllowsName = allowedName.showName))
+
+        // Number visible + lookup allowed, but name presentation restricted /
+        // payphone: the label describing that name stays hidden.
+        for (namePres in listOf(CallerPresentation.RESTRICTED, CallerPresentation.PAYPHONE)) {
+            val decision = presentationAllowsIdentity(CallerPresentation.ALLOWED, namePres)
+            assertTrue(decision.showNumber)
+            assertFalse(decision.showName)
+            assertFalse(
+                "namePres=$namePres must hide the label",
+                callerSourceLabelVisible(CallerNameSource.NETWORK, presentationAllowsName = decision.showName)
+            )
+        }
+
+        // Number restricted (hidden, no lookup) but name presentation allowed:
+        // showName alone governs, so a populated source stays label-visible.
+        val restrictedNumber = presentationAllowsIdentity(CallerPresentation.RESTRICTED, CallerPresentation.ALLOWED)
+        assertFalse(restrictedNumber.showNumber)
+        assertFalse(restrictedNumber.allowLookup)
+        assertTrue(restrictedNumber.showName)
+        assertTrue(
+            callerSourceLabelVisible(
+                CallerNameSource.SIP_FROM,
+                presentationAllowsName = restrictedNumber.showName
+            )
+        )
+
+        val bothRestricted = presentationAllowsIdentity(CallerPresentation.RESTRICTED, CallerPresentation.RESTRICTED)
+        assertFalse(bothRestricted.showName)
+        assertFalse(
+            callerSourceLabelVisible(
+                CallerNameSource.CONTACT,
+                presentationAllowsName = bothRestricted.showName
+            )
+        )
+    }
+
+    @Test
+    fun callerSourceLabelVisibleCallOverloadDelegatesAndNullCallNeverShows() {
+        fun visible(source: CallerNameSource, allowsName: Boolean): Boolean =
+            callerSourceLabelVisible(
+                unifiedCall().copy(nameSource = source),
+                presentationAllowsName = allowsName
+            )
+
+        assertTrue(visible(CallerNameSource.CONTACT, allowsName = true))
+        assertTrue(visible(CallerNameSource.NETWORK, allowsName = true))
+        assertTrue(visible(CallerNameSource.SIP_FROM, allowsName = true))
+        assertFalse(visible(CallerNameSource.CONTACT, allowsName = false))
+        assertFalse(visible(CallerNameSource.NUMBER, allowsName = true))
+        assertFalse(visible(CallerNameSource.SYSTEM_CACHED, allowsName = true))
+        assertFalse(visible(CallerNameSource.UNKNOWN, allowsName = true))
+        assertFalse(callerSourceLabelVisible(null as UnifiedCallInfo?, presentationAllowsName = true))
+        assertFalse(callerSourceLabelVisible(null as UnifiedCallInfo?, presentationAllowsName = false))
     }
 
     // ---------------------------------------------------------------- audio route cycle
