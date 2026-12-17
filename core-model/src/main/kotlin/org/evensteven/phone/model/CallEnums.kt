@@ -25,3 +25,39 @@ enum class CallerNameSource {
     CONFERENCE,
     UNKNOWN
 }
+
+/** Engine-confirmed recording state for a call (issue #60 staging; default OFF, unconsumed). */
+enum class RecordState {
+    OFF,
+    RECORDING,
+    FAILED
+}
+
+/**
+ * Local hold source of truth. [PENDING_HOLD]/[PENDING_RESUME] are requests
+ * awaiting SIP confirmation; only confirmation writes [HELD]/[IDLE].
+ * [UNCERTAIN] means an engine accepted a request but never confirmed it: it is
+ * not a request and offers no hold/resume control.
+ */
+enum class LocalHoldState {
+    IDLE,
+    HELD,
+    PENDING_HOLD,
+    PENDING_RESUME,
+    UNCERTAIN
+}
+
+/**
+ * Post-call disposition preserved alongside [CallDirection].
+ *
+ * This is a provider/history fact only: it is never a screening decision and
+ * carries no screening reason. [ANSWERED] means the record was handled (the
+ * provider type says so), never that a call was connected for any duration.
+ */
+enum class CallOutcome {
+    BLOCKED,
+    REJECTED,
+    MISSED,
+    ANSWERED,
+    UNKNOWN
+}
