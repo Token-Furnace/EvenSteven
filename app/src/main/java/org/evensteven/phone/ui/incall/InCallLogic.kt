@@ -375,6 +375,24 @@ fun recordingTileEnabled(
         )
 
 // ---------------------------------------------------------------------------
+// Conference participant summary (issue #59)
+// ---------------------------------------------------------------------------
+
+/** Live-leg summary for the in-call conference badge. */
+data class ConferenceParticipantSummary(val liveCount: Int)
+
+/**
+ * Pure conference badge decision: null unless the call is a conference with at
+ * least one leg snapshot; otherwise counts legs that have not ended. An
+ * all-ended leg list still yields a summary (with liveCount 0), while an empty
+ * leg list yields null so non-conference calls and leg-less calls render nothing.
+ */
+fun conferenceParticipantSummary(call: UnifiedCallInfo?): ConferenceParticipantSummary? {
+    if (call == null || !call.isConference || call.conferenceLegs.isEmpty()) return null
+    return ConferenceParticipantSummary(liveCount = call.conferenceLegs.count { !it.ended })
+}
+
+// ---------------------------------------------------------------------------
 // Stale-call guard
 // ---------------------------------------------------------------------------
 
