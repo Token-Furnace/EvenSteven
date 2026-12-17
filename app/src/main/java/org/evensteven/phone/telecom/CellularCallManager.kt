@@ -110,6 +110,9 @@ class CellularCallManager(
     private val callIds = HashMap<Call, String>()
     private val callbacks = HashMap<Call, Call.Callback>()
     private val contacts = CallContacts<Call, ResolvedContact>()
+    // Generation guard for async contact lookups: confined to the same
+    // Telecom-callback/main-handler thread as the rest of this manager state.
+    private val lookupGuard = CallerIdentityLookupGuard()
 
     // Issue #30: a contacts change only invalidates the per-call cache and
     // re-runs refreshState(), i.e. the existing display paths (snapshot and
@@ -200,7 +203,13 @@ class CellularCallManager(
             }
 
             override fun onDetailsChanged(c: Call, details: Call.Details) {
-                refreshIfCurrent()
+                // Issue #30: a late-arriving or changed number arrives here.
+                // Refresh the snapshot and start a lookup only when the
+                // presentation gate allows identity (no new provider access).
+                if (binding.owns(service) && callbacks[call] === this) {
+                    refreshState()
+                    maybeStartIdentityLookup(call)
+                }
             }
 
             override fun onChildrenChanged(c: Call, children: MutableList<Call>) {
@@ -225,6 +234,9 @@ class CellularCallManager(
         }
 
         refreshState()
+        // Issue #30: start the initial lookup (onCallAdded was the only
+        // trigger before; onDetailsChanged now covers late numbers too).
+        maybeStartIdentityLookup(call)
         launchInCallScreenIfNeeded(isIncoming)
     }
 
@@ -240,12 +252,15 @@ class CellularCallManager(
      */
     private fun releaseCall(call: Call): Boolean {
         val callback = callbacks.remove(call) ?: return false
+        val callKey = callIds[call]
         dtmf.disconnected(call)
         runCatching { call.unregisterCallback(callback) }
         calls.remove(call)
         callIds.remove(call)
         audioAssertedCalls.remove(call)
         userMuteToggledCalls.remove(call)
+        // Issue #30: invalidate so any in-flight lookup for this call is stale.
+        if (callKey != null) lookupGuard.invalidate(callKey)
         return true
     }
 
@@ -318,6 +333,8 @@ class CellularCallManager(
         lastLoggedAudioState = null
         droppedBindingCallbacks = 0
         unregisterContactsObserver()
+        // Issue #30: invalidate in-flight lookups on teardown.
+        lookupGuard.invalidateAll()
         contacts.clear()
         if (callbacks.isEmpty() && calls.isEmpty()) return
 
@@ -663,19 +680,61 @@ class CellularCallManager(
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
             PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Starts a lookup through the existing CallContacts/lookupContact path when
+     * the presentation gate allows identity and a number is present. Reuses the
+     * existing provider lookup entry point only; no new provider access.
+     */
+    private fun maybeStartIdentityLookup(call: Call) {
+        val callKey = callIds[call] ?: return
+        val presentation = presentationAllowsIdentity(
+            mapPresentation(call.details.handlePresentation),
+            mapPresentation(call.details.callerDisplayNamePresentation),
+        )
+        if (!presentation.allowLookup) {
+            // Permission/presentation loss or restriction: forget cached
+            // identity and invalidate any in-flight lookup for this call.
+            lookupGuard.invalidate(callKey)
+            contacts.forget(call)
+            return
+        }
+        val number = extractNumber(call)
+        if (number.isBlank()) {
+            lookupGuard.invalidate(callKey)
+            contacts.forget(call)
+            return
+        }
+        contactFor(call, number)
+    }
+
     private fun contactFor(call: Call, number: String): ResolvedContact? {
+        val callKey = callIds[call]
         if (!canReadContacts()) {
+            // Permission loss: discard in-flight results and cached numbers.
+            lookupGuard.invalidateAll()
             contacts.clear()
             return null
         }
         return contacts.resolve(call, number) { complete ->
+            // Capture the generation token at lookup start (main/callback thread).
+            val token = if (callKey != null) lookupGuard.begin(callKey, number) else -1L
             lookupScope.launch {
                 // Null completes the request as authoritative not-found; the
                 // display merge then falls back to CNAP/number, and the
                 // contacts observer invalidates the cache for recovery.
                 val resolved = lookupContact(number)
                 mainHandler.post {
-                    if (canReadContacts() && extractNumber(call) == number && complete(resolved)) {
+                    // Single grep-auditable apply gate: only apply when the
+                    // token is still current, permission still granted, and the
+                    // call still carries the same number. This discards stale
+                    // results after number replacement, disconnect/end,
+                    // permission loss, or service teardown.
+                    if (callKey != null &&
+                        lookupGuard.isCurrent(callKey, number, token) &&
+                        canReadContacts() &&
+                        extractNumber(call) == number &&
+                        complete(resolved)
+                    ) {
                         refreshState()
                     }
                 }
