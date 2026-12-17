@@ -21,6 +21,10 @@ import org.evensteven.phone.push.PushNotificationManager
 import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.evensteven.feature.FeatureManager
+import org.evensteven.feature.FeatureReadModel
+import org.evensteven.phone.feature.createAppFeatureManager
 
 class EvenStevenApp : Application() {
 
@@ -46,6 +50,11 @@ class EvenStevenApp : Application() {
         private set
     lateinit var screeningCoordinator: ScreeningCoordinator
         private set
+    lateinit var featureManager: FeatureManager
+        private set
+
+    /** Latest committed feature read model (issue #13 activation wiring). */
+    val featureReadModel = MutableStateFlow(FeatureReadModel(emptyList()))
 
     val cellularCallManager: CellularCallManager
         get() = callCoordinator.cellularCallManager
@@ -172,6 +181,15 @@ class EvenStevenApp : Application() {
                 }
             }
         }
+        // Issue #13: construct the feature manager (restart reconciliation
+        // runs on its serial executor) and publish its read model to settings.
+        featureManager = createAppFeatureManager(
+            context = this,
+            fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
+            smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
+            listener = { model -> featureReadModel.value = model },
+        )
+        featureReadModel.value = featureManager.snapshot()
         callCoordinator.sipTelecomHelper.registerPhoneAccount()
     }
 

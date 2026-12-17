@@ -311,4 +311,12 @@
     <string name="history_elsewhere">پاسخ در دستگاه دیگر</string>
     <string name="history_voicemail">پست صوتی</string>
     <string name="history_unknown">نامشخص</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">اثبات نقش SMS</string>
+    <string name="feature_install">نصب</string>
+    <string name="feature_start">شروع</string>
+    <string name="feature_stop">توقف</string>
+    <string name="feature_enable">فعال</string>
+    <string name="feature_disable">غیرفعال</string>
+    <string name="feature_uninstall">حذف نصب</string>
 </resources>

@@ -311,4 +311,12 @@
     <string name="history_elsewhere">נענתה במכשיר אחר</string>
     <string name="history_voicemail">תא קולי</string>
     <string name="history_unknown">לא ידוע</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">הוכחת תפקיד SMS</string>
+    <string name="feature_install">התקן</string>
+    <string name="feature_start">התחל</string>
+    <string name="feature_stop">עצור</string>
+    <string name="feature_enable">הפעל</string>
+    <string name="feature_disable">השבת</string>
+    <string name="feature_uninstall">הסר התקנה</string>
 </resources>

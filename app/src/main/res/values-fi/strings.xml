@@ -311,4 +311,12 @@
     <string name="history_elsewhere">Vastattu muualla</string>
     <string name="history_voicemail">Vastaaja</string>
     <string name="history_unknown">Tuntematon</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">SMS-roolin todistus</string>
+    <string name="feature_install">Asenna</string>
+    <string name="feature_start">Käynnistä</string>
+    <string name="feature_stop">Pysäytä</string>
+    <string name="feature_enable">Ota käyttöön</string>
+    <string name="feature_disable">Poista käytöstä</string>
+    <string name="feature_uninstall">Poista asennus</string>
 </resources>

@@ -324,4 +324,12 @@
     <string name="history_elsewhere">Answered elsewhere</string>
     <string name="history_voicemail">Voicemail</string>
     <string name="history_unknown">Unknown</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">SMS role proof</string>
+    <string name="feature_install">Install</string>
+    <string name="feature_start">Start</string>
+    <string name="feature_stop">Stop</string>
+    <string name="feature_enable">Enable</string>
+    <string name="feature_disable">Disable</string>
+    <string name="feature_uninstall">Remove</string>
 </resources>

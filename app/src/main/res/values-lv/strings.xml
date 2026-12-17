@@ -311,4 +311,12 @@
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
     <string name="history_unknown">Nezināms</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">SMS lomas pierādījums</string>
+    <string name="feature_install">Instalēt</string>
+    <string name="feature_start">Sākt</string>
+    <string name="feature_stop">Apturēt</string>
+    <string name="feature_enable">Iespējot</string>
+    <string name="feature_disable">Atspējot</string>
+    <string name="feature_uninstall">Atinstalēt</string>
 </resources>

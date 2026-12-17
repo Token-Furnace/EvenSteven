@@ -311,4 +311,12 @@
     <string name="history_elsewhere">Atendida en otro dispositivo</string>
     <string name="history_voicemail">Buzón de voz</string>
     <string name="history_unknown">Desconocida</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">Prueba de rol SMS</string>
+    <string name="feature_install">Instalar</string>
+    <string name="feature_start">Iniciar</string>
+    <string name="feature_stop">Detener</string>
+    <string name="feature_enable">Activar</string>
+    <string name="feature_disable">Desactivar</string>
+    <string name="feature_uninstall">Desinstalar</string>
 </resources>

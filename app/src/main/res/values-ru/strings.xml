@@ -324,4 +324,12 @@
     <string name="history_elsewhere">Ответ на другом устройстве</string>
     <string name="history_voicemail">Голосовая почта</string>
     <string name="history_unknown">Неизвестно</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">Доказательство роли SMS</string>
+    <string name="feature_install">Установить</string>
+    <string name="feature_start">Запустить</string>
+    <string name="feature_stop">Остановить</string>
+    <string name="feature_enable">Включить</string>
+    <string name="feature_disable">Отключить</string>
+    <string name="feature_uninstall">Удалить</string>
 </resources>

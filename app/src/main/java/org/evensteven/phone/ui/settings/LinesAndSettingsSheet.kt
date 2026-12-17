@@ -46,6 +46,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.StateFlow
+import org.evensteven.feature.FeatureAction
+import org.evensteven.feature.FeatureReadModel
+import org.evensteven.feature.OptionalFeature
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.AppSettings
@@ -124,6 +127,8 @@ fun LinesAndSettingsSheet(
     onResetCustomRingback: () -> Unit,
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
+    featureReadModelFlow: StateFlow<FeatureReadModel>,
+    onFeatureAction: (OptionalFeature, FeatureAction) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -140,6 +145,7 @@ fun LinesAndSettingsSheet(
     var showPushConfig by remember { mutableStateOf(false) }
     val app = remember { EvenStevenApp.instance }
     val pushRuntimeState by app.pushNotificationManager.state.collectAsState()
+    val featureModel by featureReadModelFlow.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     var isIgnoringBatteryOpt by remember {
         mutableStateOf(
@@ -390,6 +396,10 @@ fun LinesAndSettingsSheet(
                     showSipLogs = showSipLogs,
                     onToggleSipLogs = { showSipLogs = !showSipLogs }
                 )
+            }
+
+            item(key = "features", contentType = "settings_block") {
+                FeatureSettingsSection(model = featureModel, onAction = onFeatureAction)
             }
 
             if (showSipLogs) {

@@ -311,4 +311,12 @@
     <string name="history_elsewhere">已在其他裝置接聽</string>
     <string name="history_voicemail">語音信箱</string>
     <string name="history_unknown">未知</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">SMS 角色證明</string>
+    <string name="feature_install">安裝</string>
+    <string name="feature_start">啟動</string>
+    <string name="feature_stop">停止</string>
+    <string name="feature_enable">啟用</string>
+    <string name="feature_disable">停用</string>
+    <string name="feature_uninstall">卸載</string>
 </resources>
