@@ -1306,6 +1306,23 @@ class LinphoneEngine(
                 mainHandler.postDelayed(task, (1500L - elapsed).coerceAtLeast(0L))
             }
             log(SipAudioDevicePolicy.describe(route = route, outputType = selection.output?.type, inputType = selection.input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
+            // No playback device for the requested route: fall back to the core default
+            // output instead of leaving the previous (possibly stale) route selected.
+            // Capture is deliberately left unchanged. The pinned 5.4.129 SDK is not in
+            // this seat's Gradle caches, so defaultOutputAudioDevice is not javap-verified
+            // here (VM132); core.outputAudioDevice is the in-tree precedent for Core
+            // playback access (currentOutput above and the apply branch below).
+            val fallback = SipAudioDevicePolicy.withFallbackOutput(
+                selection,
+                core.defaultOutputAudioDevice ?: core.outputAudioDevice
+            ).output
+            if (fallback != null) {
+                if (call != null) {
+                    call.outputAudioDevice = fallback
+                } else {
+                    core.outputAudioDevice = fallback
+                }
+            }
             return
         }
         if (call != null) {
