@@ -2,6 +2,7 @@ package org.evensteven.phone.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
@@ -58,6 +59,7 @@ private fun writeAccount(acc: SipAccount) = JSONObject().apply {
     put("useEmbeddedTailscale", acc.useEmbeddedTailscale)
     put("mediaEncryption", acc.mediaEncryption.name)
     put("mediaEncryptionMandatory", acc.mediaEncryptionMandatory)
+    put("mediaRelayPolicy", acc.mediaRelayPolicy.name)
     put("registerExpirySec", acc.registerExpirySec)
     put("keepAliveIntervalSec", acc.keepAliveIntervalSec)
 }
@@ -74,6 +76,12 @@ private fun readAccount(obj: JSONObject): SipAccount {
     val mandatory = if (obj.has("mediaEncryptionMandatory")) {
         obj.opt("mediaEncryptionMandatory") as? Boolean
     } else false
+    // A missing media-relay policy predates issue #53 (legacy rows read as
+    // OFF). An explicit unknown value takes the same review path as above:
+    // never silently downgrade a required relay to direct media.
+    val mediaRelayPolicy = if (obj.has("mediaRelayPolicy")) {
+        MediaRelayPolicy.entries.singleOrNull { it.name == obj.opt("mediaRelayPolicy") }
+    } else MediaRelayPolicy.OFF
     // A missing signaling-proxy type predates issue #52 (legacy rows read as
     // NONE). An explicit unknown value takes the same review path as above:
     // never silently downgrade a required proxy to a direct connection.
@@ -86,7 +94,7 @@ private fun readAccount(obj: JSONObject): SipAccount {
         (obj.opt("signalingProxyPort") as? Number)?.toInt()
     }
     val review = transport == null || media == null || mandatory == null || signalingProxyType == null ||
-        (mandatory && media == SipMediaEncryption.NONE)
+        mediaRelayPolicy == null || (mandatory && media == SipMediaEncryption.NONE)
     return SipAccount(
         id = obj.getString("id"),
         displayName = obj.optString("displayName", ""),
@@ -111,6 +119,7 @@ private fun readAccount(obj: JSONObject): SipAccount {
         useEmbeddedTailscale = obj.optBoolean("useEmbeddedTailscale", false),
         mediaEncryption = media ?: SipMediaEncryption.NONE,
         mediaEncryptionMandatory = mandatory ?: true,
+        mediaRelayPolicy = mediaRelayPolicy ?: MediaRelayPolicy.OFF,
         registerExpirySec = obj.optInt("registerExpirySec", 180),
         keepAliveIntervalSec = obj.optInt("keepAliveIntervalSec", 25)
     )

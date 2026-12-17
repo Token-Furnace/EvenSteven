@@ -52,7 +52,23 @@ data class UnifiedCallInfo(
     val localVideoEnabled: Boolean = false,
     val remoteVideoEnabled: Boolean = false,
     val incomingVideoOffer: Boolean = false,
-    val canSwitchCamera: Boolean = false
+    val canSwitchCamera: Boolean = false,
+    /**
+     * Route the app last asked the engine to apply, or null before any
+     * request. Reuses [AudioRoute]; there is no parallel route enum.
+     */
+    val requestedAudioRoute: AudioRoute? = null,
+    /**
+     * Playback route the engine classified as actually applied. Null means
+     * unknown: no engine event has confirmed a route (never inferred from
+     * the request).
+     */
+    val confirmedAudioRoute: AudioRoute? = null,
+    /**
+     * Capture/microphone route the engine classified as actually applied.
+     * Null means unknown. Category only - never a device name or address.
+     */
+    val confirmedCaptureAudioRoute: AudioRoute? = null
 )
 
 @Immutable

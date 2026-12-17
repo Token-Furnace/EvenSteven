@@ -457,6 +457,24 @@ class LinphoneEngine(
                 log("account signaling proxy refused: fields=signalingProxyType")
                 return@forEach
             }
+            // Required media relay with no TURN configured (issue #53):
+            // refuse, never direct. Mirrors the signaling-proxy gate above
+            // (removeAccount + status + return@forEach), placed before the
+            // relay provider so the provider is never called for this
+            // account and no NatPolicy/core account is ever created. No
+            // TURN endpoint/credential field exists today, so RELAY_ONLY
+            // can never be satisfied here yet; OFF and RELAY_PREFERRED
+            // (advisory only today) are unaffected. Field/enum names only
+            // in the log; no stored values.
+            if (MediaRelayGuard.requiredRelay(acc.mediaRelayPolicy)) {
+                removeAccount(acc.id)
+                listener.onRegistrationChanged(
+                    AccountStatus(acc.id, RegistrationState.ERROR, "relay-only media unavailable")
+                )
+                val modeName = acc.mediaRelayPolicy.name
+                log("account media relay refused: fields=mediaRelayPolicy mode=" + modeName)
+                return@forEach
+            }
             val relayPort = if (acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(acc.domain)) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
@@ -1176,7 +1194,8 @@ class LinphoneEngine(
                 lossRateTxPercent = (audio?.senderLossRate ?: 0f).coerceAtLeast(0f),
                 discardedPackets = (audio?.rtpDiscarded ?: 0).coerceAtLeast(0),
                 jitterMs = jitterMs.coerceAtLeast(0f),
-                roundTripMs = rttMs
+                roundTripMs = rttMs,
+                iceState = audio?.iceState?.name ?: "unknown"
             )
         }.getOrNull()
     }
@@ -1323,6 +1342,7 @@ class LinphoneEngine(
                     core.outputAudioDevice = fallback
                 }
             }
+            publishAudioRouteReport(key ?: call?.let(::keyOf), route, selection)
             return
         }
         if (call != null) {
@@ -1339,6 +1359,24 @@ class LinphoneEngine(
             }
         }
         log(SipAudioDevicePolicy.describe(route = route, outputType = output.type, inputType = input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
+        publishAudioRouteReport(key ?: call?.let(::keyOf), route, selection)
+    }
+
+    /**
+     * Additive #56 publishing: the same [SipAudioDevicePolicy.classify] result
+     * that [SipAudioDevicePolicy.describe] already reasons about is mirrored
+     * into call state. Only route classes cross the listener boundary - no
+     * device names, products or ids. A null [callKey] (global route with no
+     * current call) publishes nothing.
+     */
+    private fun publishAudioRouteReport(
+        callKey: String?,
+        route: AudioRoute,
+        selection: SipAudioDevicePolicy.Selection<AudioDevice>
+    ) {
+        if (callKey == null) return
+        val classes = SipAudioDevicePolicy.routeClasses(route, selection) { it.type }
+        listener.onAudioRouteReported(callKey, classes.requested, classes.playback, classes.capture)
     }
 
     private fun selectAudioDevices(route: AudioRoute, currentOutputId: String?) = SipAudioDevicePolicy.select(
@@ -1588,6 +1626,6 @@ internal fun SipAccount.linphoneRegistrationFields(
     outboundProxy.trim(), signalingProxyType, signalingProxyHost.trim(),
     signalingProxyPort ?: 0, signalingProxyUsername.trim(), signalingProxyPassword,
     signalingProxyAuthRequired, transport, displayName, registerExpirySec,
-    useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory,
+    useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
     embeddedRelayPort ?: 0, contactUriParams
 )

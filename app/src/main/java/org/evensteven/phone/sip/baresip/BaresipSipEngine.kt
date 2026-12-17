@@ -12,6 +12,7 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.sip.EncryptionGuard
+import org.evensteven.phone.sip.MediaRelayGuard
 import org.evensteven.phone.sip.SignalingProxyType
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.SipAudioDevicePolicy
@@ -69,6 +70,11 @@ import org.evensteven.phone.sip.sendDtmfOnce
  * - an account that requires a network signaling proxy (issue #52) is
  *   rejected unconditionally today: no SOCKS capability is claimed and no
  *   port carries a proxy password yet (never registered direct);
+ * - an account whose media must use a relay (issue #53, RELAY_ONLY) is
+ *   rejected while the build cannot restrict media to relay
+ *   (`Capabilities.turnRelay` false, today always) (never registered
+ *   direct); RELAY_PREFERRED is advisory only until a TURN surface
+ *   exists and behaves exactly as OFF;
  * - mandatory encryption additionally requires TLS signalling and a non-NONE
  *   media encryption;
  * - an audio route that is not available is not applied;
@@ -257,6 +263,11 @@ class BaresipSipEngine(
      * required signaling proxy (issue #52) no dialer implements, is refused
      * here (field names and the proxy type token only, no stored host,
      * username or password values) instead of being registered direct.
+     * Likewise a RELAY_ONLY media policy (issue #53) is refused while the
+     * build cannot restrict media to a relay (`turnRelay` false): field
+     * name only, never a direct fallback. OFF and RELAY_PREFERRED pass
+     * this check unchanged today (PREFERRED is advisory only until TURN
+     * exists).
      */
     private fun validateAccount(account: SipAccount, routeResult: SignalingRoute.Result): String? {
         when (routeResult) {
@@ -280,6 +291,9 @@ class BaresipSipEngine(
             }
         }
         val caps = port.capabilities()
+        if (MediaRelayGuard.requiredRelay(account.mediaRelayPolicy) && !caps.turnRelay) {
+            return "baresip build cannot restrict media to relay; refusing direct fallback: mediaRelayPolicy"
+        }
         if (account.mediaEncryptionMandatory) {
             if (account.mediaEncryption == SipMediaEncryption.NONE) {
                 return "mandatory encryption requested but media encryption is NONE"
@@ -794,10 +808,23 @@ class BaresipSipEngine(
                     outputPresent = false
                 )
             )
+            // #56: the same unavailable classification is published for the
+            // live call. The port reports no confirmed device route here, so
+            // both confirmed sides stay unknown (null) instead of echoing the
+            // request. No capture route is exposed by this port at all.
+            if (key != null) {
+                val classes = SipAudioDevicePolicy.unavailableRouteClasses(route)
+                listener.onAudioRouteReported(key, classes.requested, classes.playback, classes.capture)
+            }
             return
         }
         // Native route discovery can end a call and reuse its key before returning.
         if (key != null && calls[key] !== target) return
+        // #56 parity deferred on this path: BaresipNativePort.Result.Ok carries
+        // no route class, and Event.AudioDevicesChanged has no route payload.
+        // currentRoute() would be a second query, not the applied-route event,
+        // so nothing is published here rather than fabricating a confirmation.
+        // A native per-call playback/capture route event is needed to close it.
         reportPortResult(port.setAudioRoute(route), "setAudioRoute")
     }
 
@@ -1029,6 +1056,10 @@ class BaresipSipEngine(
         signalingProxyPort = spec.proxy?.port,
         signalingProxyUsername = spec.proxy?.username ?: "",
         signalingProxyAuthRequired = spec.proxy?.authRequired ?: false,
+        // Staged/unconsumed beyond validation (issue #53): RELAY_ONLY is
+        // refused in validateAccount while turnRelay is false, so this
+        // carries OFF/RELAY_PREFERRED at the port boundary today.
+        mediaRelayPolicy = mediaRelayPolicy,
     )
 
     private fun BaresipNativePort.CallStats.toSnapshot() = SipCallStatsSnapshot(
@@ -1049,5 +1080,6 @@ class BaresipSipEngine(
         discardedPackets = discardedPackets,
         jitterMs = jitterMs,
         roundTripMs = roundTripMs,
+        iceState = iceState,
     )
 }

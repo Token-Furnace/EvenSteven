@@ -595,6 +595,122 @@ class SipCallTransitionsTest {
     }
 
     // =========================================================================
+    // audioRouteRequested / audioRouteReported (#56)
+    // Requested is what we asked for; confirmed stays null (unknown) until an
+    // engine event reports it. Reports for another call are dropped.
+    // =========================================================================
+
+    @Test
+    fun audioRouteFields_initialCallIsUnknown() {
+        val current = sipCall()
+
+        assertNull(current.requestedAudioRoute)
+        assertNull(current.confirmedAudioRoute)
+        assertNull(current.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteRequested_recordsRequestAndClearsStaleConfirmation() {
+        val confirmed = sipCall().copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.BLUETOOTH
+        )
+
+        val updated = SipCallTransitions.audioRouteRequested(confirmed, AudioRoute.SPEAKER)
+
+        assertEquals(AudioRoute.SPEAKER, updated?.audioRoute)
+        assertEquals(AudioRoute.SPEAKER, updated?.requestedAudioRoute)
+        assertNull(updated?.confirmedAudioRoute)
+        assertNull(updated?.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteReported_confirmsBluetoothPlaybackAndCapture() {
+        val requested = sipCall().copy(requestedAudioRoute = AudioRoute.BLUETOOTH)
+
+        val updated = SipCallTransitions.audioRouteReported(
+            requested, callId, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.requestedAudioRoute)
+        assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedAudioRoute)
+        assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteReported_mismatchKeepsRequestedButPublishesActualClasses() {
+        val requested = sipCall().copy(requestedAudioRoute = AudioRoute.BLUETOOTH)
+
+        // Fallback: Bluetooth was requested, but the device layer confirmed Speaker.
+        val updated = SipCallTransitions.audioRouteReported(
+            requested, callId, AudioRoute.BLUETOOTH, AudioRoute.SPEAKER, AudioRoute.EARPIECE
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.requestedAudioRoute)
+        assertEquals(AudioRoute.SPEAKER, updated?.confirmedAudioRoute)
+        assertEquals(AudioRoute.EARPIECE, updated?.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteReported_unavailableClearsConfirmationToUnknown() {
+        val confirmed = sipCall().copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.BLUETOOTH
+        )
+
+        val updated = SipCallTransitions.audioRouteReported(
+            confirmed, callId, AudioRoute.BLUETOOTH, playback = null, capture = null
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.requestedAudioRoute)
+        assertNull(updated?.confirmedAudioRoute)
+        assertNull(updated?.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteSequence_requestConfirmFallbackReconfirm() {
+        var call: UnifiedCallInfo? = sipCall()
+        call = SipCallTransitions.audioRouteRequested(call, AudioRoute.BLUETOOTH)
+        call = SipCallTransitions.audioRouteReported(
+            call, callId, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, AudioRoute.EARPIECE
+        )
+        assertEquals(AudioRoute.BLUETOOTH, call?.confirmedAudioRoute)
+        assertEquals(AudioRoute.EARPIECE, call?.confirmedCaptureAudioRoute)
+
+        // A fallback request makes the old confirmation stale before the next report.
+        call = SipCallTransitions.audioRouteRequested(call, AudioRoute.SPEAKER)
+        assertNull(call?.confirmedAudioRoute)
+        call = SipCallTransitions.audioRouteReported(
+            call, callId, AudioRoute.SPEAKER, AudioRoute.SPEAKER, AudioRoute.SPEAKER
+        )
+        assertEquals(AudioRoute.SPEAKER, call?.requestedAudioRoute)
+        assertEquals(AudioRoute.SPEAKER, call?.confirmedAudioRoute)
+        assertEquals(AudioRoute.SPEAKER, call?.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteReported_staleCallIsDropped() {
+        val current = sipCall()
+
+        assertNull(
+            SipCallTransitions.audioRouteReported(
+                current, "stale-call", AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH
+            )
+        )
+    }
+
+    @Test
+    fun audioRouteReported_nullCurrentIsDropped() {
+        assertNull(
+            SipCallTransitions.audioRouteReported(
+                null, callId, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH
+            )
+        )
+    }
+
+    // =========================================================================
     // videoState(current, callKey, local, remote, incomingOffer, canSwitch)
     // -> VideoStateResult(info, wasVideo, nowVideo, shouldUpgradeToSpeaker, shouldNotify)
     // Null/mismatch: info is the current value, all flags false.

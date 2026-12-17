@@ -1133,7 +1133,7 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value ?: return
         sipConnections[info.callId]?.switchAudioRoute(route)
         engine?.setAudioRoute(info.callId, route)
-        _sipActiveCall.value = info.copy(audioRoute = route)
+        SipCallTransitions.audioRouteRequested(info, route)?.let { _sipActiveCall.value = it }
     }
 
     fun sendSipDtmf(callId: String, digit: Char) {
@@ -1358,6 +1358,20 @@ class UnifiedCallCoordinator(
             current = info,
             audioRoute = engine?.currentRoute(info.callId) ?: info.audioRoute,
             availableRoutes = engine?.availableRoutes() ?: info.availableRoutes
+        ) ?: return
+        _sipActiveCall.value = updated
+    }
+
+    override fun onAudioRouteReported(
+        callKey: String,
+        requested: AudioRoute,
+        playback: AudioRoute?,
+        capture: AudioRoute?
+    ) {
+        // Per-call by identity: a report for an ended/replaced call is dropped
+        // by the same callId check used by the other listener transitions.
+        val updated = SipCallTransitions.audioRouteReported(
+            _sipActiveCall.value, callKey, requested, playback, capture
         ) ?: return
         _sipActiveCall.value = updated
     }

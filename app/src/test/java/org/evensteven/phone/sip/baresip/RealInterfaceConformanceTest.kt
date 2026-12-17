@@ -24,7 +24,7 @@ class RealInterfaceConformanceTest {
     private val callbacks = setOf(
         "onRegistrationChanged", "onIncomingCall", "onCallRinging", "onCallConnected",
         "onCallEnded", "onRemoteHoldChanged", "onCallEncryptionChanged",
-        "onCallVideoStateChanged", "onAudioDevicesChanged", "onSipLog",
+        "onCallVideoStateChanged", "onAudioDevicesChanged", "onAudioRouteReported", "onSipLog",
         "onSipMessageReceived", "onSipMessageStateChanged",
     )
 
@@ -57,8 +57,8 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realListenerSurfaceIsExactlyThe12Callbacks() {
-        assertEquals(12, callbacks.size)
+    fun realListenerSurfaceIsExactlyThe13Callbacks() {
+        assertEquals(13, callbacks.size)
         assertEquals(callbacks, names(VoipEngineListener::class.java))
     }
 }
