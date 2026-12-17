@@ -320,7 +320,11 @@ class BaresipSipEngineTest {
     fun replacementWithSameKeyCannotInheritRouteChange() {
         duringRouteLookup {
             port.emit(BaresipNativePort.Event.CallEnded("call-1", "normal"))
-            port.emit(BaresipNativePort.Event.IncomingCall("call-1", "acc-1", "bob", "Bob", false))
+            // #45 F3a: replacement is now expressed by a makeCall rebind
+            // (which clears the tombstone); an incoming resurrection for
+            // the ended id would be suppressed.
+            port.nextCallId = "call-1"
+            engine.makeCall("acc-1", "sip:bob@example.com")
         }
         val first = startCall()
 
@@ -1212,5 +1216,99 @@ class BaresipSipEngineTest {
         port.emitMessageState("msg-1", VoipMessageStatus.SENT)
         assertEquals(listOf("acc-1:sip:bob@example.com:Bob:hello:m-ok"), listener.messages)
         assertEquals(listOf("m-ok:DELIVERED:", "msg-1:SENT:"), listener.messageStates)
+    }
+
+    // ------------------------------------------- issue #45 F1/F2/F3a
+
+    @Test
+    fun queuedEventDuringMakeCallIsDeliveredAfterEntryInsert() {
+        val p = FakeBaresipPort()
+        val l = RecordingVoipListener()
+        val queued = mutableListOf<Runnable>()
+        val e = BaresipSipEngine(p, l, eventPoster = { queued += it })
+        e.syncAccounts(listOf(account()))
+        p.makeCallHook = {
+            p.emit(BaresipNativePort.Event.CallConnected("call-1", "opus"))
+        }
+        val key = e.makeCall("acc-1", "sip:bob@example.com")
+        assertEquals("call-1", key)
+        assertTrue(e.hasCall("call-1"))
+        assertTrue(l.connected.isEmpty())
+        assertEquals(1, queued.size)
+        while (queued.isNotEmpty()) {
+            val delivery = queued[0]
+            queued.removeAt(0)
+            delivery.run()
+        }
+        assertEquals(listOf("call-1:opus"), l.connected)
+        assertTrue(e.hasCall("call-1"))
+    }
+
+    @Test
+    fun closeInvalidatesQueuedEvent() {
+        val p = FakeBaresipPort()
+        val l = RecordingVoipListener()
+        val queued = mutableListOf<Runnable>()
+        val e = BaresipSipEngine(p, l, eventPoster = { queued += it })
+        e.syncAccounts(listOf(account()))
+        val key = e.makeCall("acc-1", "sip:bob@example.com")!!
+        p.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
+        assertEquals(1, queued.size)
+        assertTrue(l.connected.isEmpty())
+        e.close()
+        while (queued.isNotEmpty()) {
+            val delivery = queued[0]
+            queued.removeAt(0)
+            delivery.run()
+        }
+        assertTrue(l.connected.isEmpty())
+        assertFalse(e.hasCall(key))
+        assertEquals(1, p.shutdownCount)
+    }
+
+    @Test
+    fun offThreadEventLogsMismatchAndStillDelivers() {
+        val key = startCall()
+        listener.logs.clear()
+        val emitter = Thread {
+            port.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
+        }
+        emitter.start()
+        emitter.join()
+        assertEquals(listOf("$key:opus"), listener.connected)
+        val mismatch = listener.logs.single { it.contains("off-thread") }
+        assertTrue(mismatch.contains("CallConnected"))
+        assertTrue(mismatch.contains("present"))
+        assertFalse(mismatch.contains(key))
+    }
+
+    @Test
+    fun recycledIncomingAfterEndIsSuppressedUntilMakeCallRebind() {
+        engine.syncAccounts(listOf(account()))
+        port.emit(BaresipNativePort.Event.IncomingCall("call-x", "acc-1", "101", "Bob"))
+        assertTrue(engine.hasCall("call-x"))
+        port.emit(BaresipNativePort.Event.CallEnded("call-x", "normal"))
+        assertFalse(engine.hasCall("call-x"))
+        listener.logs.clear()
+        port.emit(BaresipNativePort.Event.IncomingCall("call-x", "acc-1", "101", "Bob"))
+        assertFalse(engine.hasCall("call-x"))
+        assertEquals(1, listener.incoming.size)
+        assertTrue(listener.logs.any { it.contains("incoming for ended call suppressed") })
+        port.nextCallId = "call-x"
+        assertEquals("call-x", engine.makeCall("acc-1", "sip:bob@example.com"))
+        assertTrue(engine.hasCall("call-x"))
+    }
+
+    @Test
+    fun sameThreadEventsProduceNoOffThreadLog() {
+        val key = startCall()
+        listener.logs.clear()
+        port.emit(BaresipNativePort.Event.CallRinging(key, false))
+        port.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
+        port.emit(BaresipNativePort.Event.RemoteHold(key, true))
+        port.nextCallId = "call-2"
+        assertNotNull(engine.makeCall("acc-1", "sip:carol@example.com"))
+        assertTrue(listener.logs.none { it.contains("off-thread") })
+        assertEquals(listOf("$key:opus"), listener.connected)
     }
 }
