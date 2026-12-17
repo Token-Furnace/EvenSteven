@@ -442,6 +442,9 @@ class BaresipSipEngineTest {
         assertEquals(listOf("call-9" to false), port.answered)
 
         port.emit(BaresipNativePort.Event.CallRinging("call-9", false))
+        // The account is mandatory: negotiate the pinned mode before the
+        // connect is forwarded (the connected gate).
+        port.emit(BaresipNativePort.Event.Encryption("call-9", SipMediaEncryption.SRTP))
         port.emit(BaresipNativePort.Event.CallConnected("call-9", "opus"))
         port.emit(BaresipNativePort.Event.RemoteHold("call-9", true))
         assertEquals(listOf("call-9:false"), listener.ringing)

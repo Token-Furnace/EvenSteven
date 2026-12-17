@@ -63,6 +63,10 @@ class BaresipSipEngine(
     ) {
         var awaitingAnswer = incoming
         var terminating = false
+        // A mandatory call only connects once its pinned mode was negotiated.
+        var encryptionConfirmed = false
+        var pendingConnected = false
+        var pendingConnectedCodec = ""
     }
 
     private val SipAccount.requiredEncryption: SipMediaEncryption?
@@ -667,7 +671,14 @@ class BaresipSipEngine(
                 val call = calls[event.callId]
                 if (call != null && !call.terminating) {
                     call.awaitingAnswer = false
-                    listener.onCallConnected(event.callId, event.codecName)
+                    // Hold the connect until a mandatory call has negotiated its
+                    // pinned mode; a matching Encryption event then connects it.
+                    if (call.requiredEncryption != null && !call.encryptionConfirmed) {
+                        call.pendingConnected = true
+                        call.pendingConnectedCodec = event.codecName
+                    } else {
+                        listener.onCallConnected(event.callId, event.codecName)
+                    }
                 } else {
                     listener.onSipLog("evensteven: late connect for ended call suppressed")
                 }
@@ -753,7 +764,8 @@ class BaresipSipEngine(
             // synchronously with CallEnded, which must then be recognised as
             // the duplicate it is (exactly one onCallEnded overall). The
             // synthetic end below is emitted only if the call is still ours
-            // to end — i.e. remove() returned the entry.
+            // to end — i.e. remove() returned the entry. Removal also discards
+            // any deferred connect: the listener never sees this call connected.
             val removed = calls.remove(event.callId)
             port.hangup(event.callId)
             if (removed != null) {
@@ -761,7 +773,16 @@ class BaresipSipEngine(
             }
             return
         }
+        entry.encryptionConfirmed = true
         listener.onSipLog("evensteven: encryption enc=" + encName + " required=" + reqName)
+        if (entry.pendingConnected) {
+            entry.pendingConnected = false
+            // The log above may re-enter and end the call; only connect the
+            // entry still current for this key.
+            if (calls[event.callId] === entry) {
+                listener.onCallConnected(event.callId, entry.pendingConnectedCodec)
+            }
+        }
         listener.onCallEncryptionChanged(
             event.callId, event.encryption, event.verified, event.sasToken,
         )
