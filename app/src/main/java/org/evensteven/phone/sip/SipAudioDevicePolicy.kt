@@ -176,8 +176,8 @@ internal object SipAudioDevicePolicy {
         inputMatchesRoute: Boolean,
         outputPresent: Boolean
     ): String {
-        val playback = outputType?.name ?: "null"
-        val capture = inputType?.name ?: "null"
+        val playback = outputType?.let(::kindDisplayName) ?: "null"
+        val capture = inputType?.let(::kindDisplayName) ?: "null"
         return when (
             reportedState(
                 outputPresent = outputPresent,
@@ -211,6 +211,23 @@ internal object SipAudioDevicePolicy {
                         "playback=$playback, capture=$capture, state=${ReportedState.UNAVAILABLE.name}"
             }
         }
+    }
+
+    /**
+     * Log rendering for a device kind, preserving the pre-decoupling
+     * SDK type names in describe() output (pinned by policy tests).
+     */
+    private fun kindDisplayName(kind: AudioDeviceKind): String = when (kind) {
+        AudioDeviceKind.EARPIECE -> "Earpiece"
+        AudioDeviceKind.SPEAKER -> "Speaker"
+        AudioDeviceKind.BLUETOOTH -> "Bluetooth"
+        AudioDeviceKind.BLUETOOTH_A2DP -> "BluetoothA2dp"
+        AudioDeviceKind.BLUETOOTH_SCO -> "BluetoothSco"
+        AudioDeviceKind.WIRED_HEADSET -> "Headset"
+        AudioDeviceKind.WIRED_HEADPHONES -> "Headphones"
+        AudioDeviceKind.MICROPHONE -> "Microphone"
+        AudioDeviceKind.USB -> "Usb"
+        AudioDeviceKind.UNKNOWN -> "Unknown"
     }
 
     private fun reportedState(
