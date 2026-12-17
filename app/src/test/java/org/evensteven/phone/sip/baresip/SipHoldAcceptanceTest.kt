@@ -98,7 +98,10 @@ class SipHoldAcceptanceTest {
         val key = startCall()
         port.onHoldHook = { id, _ ->
             port.emit(BaresipNativePort.Event.CallEnded(id, "normal"))
-            port.emit(BaresipNativePort.Event.IncomingCall(id, "acc-1", "+1555", "Bob", false))
+            // #45 F3a: replacement via makeCall rebind (clears the
+            // tombstone); an incoming resurrection would be suppressed.
+            port.nextCallId = id
+            engine.makeCall("acc-1", "sip:bob@example.com")
         }
         // The replacement is a different live entry under the same key: the
         // in-flight hold was issued against the ended call, not this one.
