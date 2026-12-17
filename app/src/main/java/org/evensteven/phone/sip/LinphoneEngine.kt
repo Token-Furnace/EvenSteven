@@ -444,6 +444,19 @@ class LinphoneEngine(
                     route
                 }
             }
+            // Required signaling proxy with no dialer (issue #52): refuse,
+            // never direct. Mirrors the tsnet gate below (removeAccount +
+            // UNREGISTERED + return@forEach), but placed before the relay
+            // provider so the provider is never called for this account.
+            // Field names only in the log; no stored proxy values.
+            if (routeSpec.proxy != null) {
+                removeAccount(acc.id)
+                listener.onRegistrationChanged(
+                    AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Signaling proxy unavailable")
+                )
+                log("account signaling proxy refused: fields=signalingProxyType")
+                return@forEach
+            }
             val relayPort = if (acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(acc.domain)) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
@@ -705,10 +718,16 @@ class LinphoneEngine(
             applyCoreEncryption(acc)
         }
 
+        // Staging attribution only (issue #52): syncAccounts refuses proxy
+        // accounts before addAccount today, so this suffix is inert until a
+        // dialer exists. Type + host class only, never the host value.
+        val proxyAttribution = routeSpec.proxy?.let {
+            " proxy=" + it.type.name + "/" + SignalingRoute.hostClass(it.hostBare)
+        } ?: ""
         if (embeddedRelayPort != null && embeddedRelayPort > 0) {
-            log("REGISTER via tsnet (relay)")
+            log("REGISTER via tsnet (relay)" + proxyAttribution)
         } else {
-            log("REGISTER queued")
+            log("REGISTER queued" + proxyAttribution)
         }
         listener.onRegistrationChanged(AccountStatus(acc.id, RegistrationState.REGISTERING))
     }
@@ -1545,7 +1564,9 @@ internal fun SipAccount.linphoneRegistrationFields(
     contactUriParams: String
 ): List<Any> = listOf(
     cleanUser, authUsername.trim(), password, domain.trim(), port,
-    outboundProxy.trim(), transport, displayName, registerExpirySec,
+    outboundProxy.trim(), signalingProxyType, signalingProxyHost.trim(),
+    signalingProxyPort ?: 0, signalingProxyUsername.trim(), signalingProxyPassword,
+    signalingProxyAuthRequired, transport, displayName, registerExpirySec,
     useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory,
     embeddedRelayPort ?: 0, contactUriParams
 )

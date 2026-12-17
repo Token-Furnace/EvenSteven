@@ -9,6 +9,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.sip.SignalingProxyType
 import org.evensteven.phone.sip.SipEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -264,6 +265,67 @@ class BaresipSipEngineTest {
                 it.contains("attribution-sentinel") || it.contains("SECRET_PW_ATTR")
             }
         )
+    }
+
+    @Test
+    fun socks5RequiredAccountIsRefusedBeforePortWithoutLeakingProxyValues() {
+        engine.syncAccounts(
+            listOf(
+                account().copy(
+                    signalingProxyType = SignalingProxyType.SOCKS5,
+                    signalingProxyHost = "socks-sentinel.example",
+                    signalingProxyPort = 1080,
+                    signalingProxyUsername = "SOCKS_USER_SENTINEL",
+                    signalingProxyPassword = "SOCKS_PASS_SENTINEL",
+                    signalingProxyAuthRequired = true,
+                )
+            ),
+        )
+        // Required proxy with no dialer refuses: never direct, port never called.
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.updated.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("SOCKS5"))
+        assertTrue(status.detail.contains("signalingProxyType"))
+        assertTrue(listener.logs.any { it.contains("SOCKS5") && it.contains("signalingProxyType") })
+        // DiagnosticPrivacy-style sentinel check: no proxy host/user/pass in
+        // any log line or in the registration detail.
+        assertTrue(
+            listener.logs.none {
+                it.contains("socks-sentinel") ||
+                    it.contains("SOCKS_USER_SENTINEL") ||
+                    it.contains("SOCKS_PASS_SENTINEL")
+            }
+        )
+        assertFalse(
+            status.detail.contains("socks-sentinel") ||
+                status.detail.contains("SOCKS_USER_SENTINEL") ||
+                status.detail.contains("SOCKS_PASS_SENTINEL")
+        )
+    }
+
+    @Test
+    fun socks5RequirementAppearingOnUpdateRemovesExistingAccount() {
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.added.size)
+        engine.syncAccounts(
+            listOf(
+                account().copy(
+                    signalingProxyType = SignalingProxyType.SOCKS5,
+                    signalingProxyHost = "socks.example",
+                    signalingProxyUsername = "socks-user",
+                    signalingProxyPassword = "SOCKS_PASS_SENTINEL",
+                    signalingProxyAuthRequired = true,
+                )
+            ),
+        )
+        assertEquals(listOf("acc-1"), port.removed)
+        assertEquals(1, port.added.size)
+        assertEquals(1, port.registered.size)
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+        assertTrue(listener.logs.none { it.contains("SOCKS_PASS_SENTINEL") })
     }
 
     @Test

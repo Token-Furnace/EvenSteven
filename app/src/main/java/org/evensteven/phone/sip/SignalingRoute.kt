@@ -4,6 +4,41 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipTransport
 
 /**
+ * Required network (SOCKS5) signaling-proxy type for an account (issue #52).
+ *
+ * Pure descriptor vocabulary only: naming a type here does not dial anything.
+ * [NONE] means no network proxy is required and any proxy fields are ignored.
+ * [SOCKS5] means signaling must go through an authenticated SOCKS5 hop;
+ * engines without a dialer must refuse the account, never dial direct.
+ * UDP-associate is out of scope (signaling here is TCP/TLS).
+ */
+enum class SignalingProxyType {
+    NONE,
+    SOCKS5,
+}
+
+/**
+ * Resolved required signaling-proxy endpoint (issue #52, staging only).
+ *
+ * [SignalingProxySpec] carries no password: credentials beyond the username
+ * are a dialer-layer concern, resolved at the engine edge from the stored
+ * account when (and if) a dialer exists. [port] is always resolved: the
+ * explicit field port, else an embedded host-string port, else the SOCKS5
+ * default port 1080.
+ *
+ * NOT YET DIALED: no engine consumes this spec to open a connection today.
+ * Naming it must never be mistaken for enforcement; engines refuse
+ * proxy-required accounts until a dialer is implemented.
+ */
+data class SignalingProxySpec(
+    val type: SignalingProxyType,
+    val hostBare: String,
+    val port: Int,
+    val username: String,
+    val authRequired: Boolean,
+)
+
+/**
  * Account fields that describe a signaling route, as plain inputs.
  *
  * Mirrors the [SipAccount] fields of the same names. [port] is nullable here
@@ -11,11 +46,20 @@ import org.evensteven.phone.model.SipTransport
  * can express "no field port set"; the [SipAccount] adapter below always
  * passes the stored value. The remaining fields exist only for
  * dropped/clamped attribution (see [SignalingRoute.droppedOrClampedFields]).
+ *
+ * The `signalingProxy*` fields describe the required network SOCKS5 hop
+ * (issue #52), separate from the SIP [outboundProxy]. There is deliberately
+ * no proxy password input: passwords stay out of the pure descriptor.
  */
 data class SignalingRouteInput(
     val domain: String,
     val port: Int? = null,
     val outboundProxy: String = "",
+    val signalingProxyType: SignalingProxyType = SignalingProxyType.NONE,
+    val signalingProxyHost: String = "",
+    val signalingProxyPort: Int? = null,
+    val signalingProxyUsername: String = "",
+    val signalingProxyAuthRequired: Boolean = false,
     val transport: SipTransport = SipTransport.UDP,
     val useEmbeddedTailscale: Boolean = false,
     val registerExpirySec: Int = 180,
@@ -48,7 +92,22 @@ data class SignalingRouteInput(
  *   `;transport=...` parameter in either string is rejected, not parsed
  *   (this kills the old duplicate-transport-parameter rendering).
  * - [Spec.tlsServerName] is [Spec.routeHostBare]: carried so the SOCKS/TLS
- *   work (#52) can bind verification to it. No SOCKS semantics are encoded.
+ *   work (#52) can bind verification to it. It is never derived from the
+ *   required network-proxy host (see the `signalingProxy*` bullet below).
+ * - A required signaling proxy (`signalingProxyType == SOCKS5`, issue #52)
+ *   resolves into [Spec.proxy] and nothing else: it never overrides the SIP
+ *   route host/port, [Spec.identityHost] or [Spec.tlsServerName], and the
+ *   TLS server name stays the route host. `NONE` yields a null proxy and
+ *   ignores every other proxy field. Parsing mirrors the route parser: an
+ *   embedded port in the proxy host string and the `signalingProxyPort`
+ *   field both set and different refuses the account, naming both fields;
+ *   the resolved port is the field port, else the embedded port, else 1080.
+ *   Bad proxy host/port refuse naming `signalingProxyHost` /
+ *   `signalingProxyPort`; `signalingProxyAuthRequired` with a blank username
+ *   refuses naming `signalingProxyUsername` (no silent no-auth fallback for
+ *   the future dialer). The proxy password is not carried here. The spec is
+ *   NOT YET DIALED staging: engines must refuse proxy-required accounts
+ *   until a dialer exists, never fall back to a direct connection.
  * - Bracketed IPv6 parses into bare + bracketed spec forms. Whether an
  *   engine can use an IPv6 literal is an engine-site decision (Linphone
  *   disables IPv6 core-wide and refuses there; Baresip carries it).
@@ -65,12 +124,17 @@ object SignalingRoute {
         val transport: SipTransport,
         val tlsServerName: String,
         val requiresRelay: Boolean,
+        val proxy: SignalingProxySpec? = null,
     ) : Result {
         /** True when the route host is an IPv6 literal (bare form holds ':'). */
         val routeIsIpv6Literal: Boolean get() = routeHostBare.contains(':')
     }
 
-    /** [fields] are SipAccount field names only (`domain`, `outboundProxy`, `port`). */
+    /**
+     * [fields] are SipAccount field names only (`domain`, `outboundProxy`,
+     * `port`, `signalingProxyHost`, `signalingProxyPort`,
+     * `signalingProxyUsername`).
+     */
     data class Refused(val fields: Set<String>) : Result
 
     sealed interface Result
@@ -93,6 +157,34 @@ object SignalingRoute {
             return Refused(setOf("port", routeField))
         }
         val routeHostBare = routeParsed.hostBare
+        val proxy: SignalingProxySpec? = when (input.signalingProxyType) {
+            SignalingProxyType.NONE -> null
+            SignalingProxyType.SOCKS5 -> {
+                val proxyFieldPort = input.signalingProxyPort
+                if (proxyFieldPort != null && proxyFieldPort !in 1..65535) {
+                    return Refused(setOf("signalingProxyPort"))
+                }
+                val proxyParsed = parseHostPort(input.signalingProxyHost)
+                    ?: return Refused(setOf("signalingProxyHost"))
+                if (
+                    proxyParsed.embeddedPort != null && proxyFieldPort != null &&
+                    proxyParsed.embeddedPort != proxyFieldPort
+                ) {
+                    return Refused(setOf("signalingProxyPort", "signalingProxyHost"))
+                }
+                if (input.signalingProxyAuthRequired && input.signalingProxyUsername.isBlank()) {
+                    return Refused(setOf("signalingProxyUsername"))
+                }
+                SignalingProxySpec(
+                    type = SignalingProxyType.SOCKS5,
+                    hostBare = proxyParsed.hostBare,
+                    // Resolved: explicit field port, else embedded, else 1080.
+                    port = proxyFieldPort ?: proxyParsed.embeddedPort ?: 1080,
+                    username = input.signalingProxyUsername,
+                    authRequired = input.signalingProxyAuthRequired,
+                )
+            }
+        }
         return Spec(
             identityHost = domainParsed.hostBare,
             routeHostBare = routeHostBare,
@@ -105,6 +197,7 @@ object SignalingRoute {
             transport = input.transport,
             tlsServerName = routeHostBare,
             requiresRelay = input.useEmbeddedTailscale,
+            proxy = proxy,
         )
     }
 
@@ -135,6 +228,32 @@ object SignalingRoute {
 
     fun droppedOrClampedFields(account: SipAccount, engineKind: SipEngineKind): Set<String> =
         droppedOrClampedFields(account.toSignalingRouteInput(), engineKind)
+
+    /**
+     * Logging-only host classification (issue #52, fix F3): returns one of
+     * `loopback`, `ipv4`, `ipv6`, `fqdn` or `unknown` for a bare host, and
+     * never returns the host itself, so callers may log the class without
+     * leaking the stored host value. Bracketed IPv6 input is unbracketed
+     * for classification; anything malformed is `unknown`.
+     */
+    fun hostClass(host: String): String {
+        val bare = host.trim().removeSurrounding("[", "]")
+        if (bare.isEmpty()) return "unknown"
+        if (bare.equals("localhost", ignoreCase = true) || bare == "::1") return "loopback"
+        if (':' in bare) {
+            return if (bare.all { it.isDigit() || it in "abcdefABCDEF:." }) "ipv6" else "unknown"
+        }
+        val parts = bare.split(".")
+        if (parts.size == 4 && parts.all { part -> part.isNotEmpty() && part.all { it.isDigit() } }) {
+            val octets = parts.mapNotNull { it.toIntOrNull() }
+            if (octets.size == 4 && octets.all { it in 0..255 }) {
+                return if (octets[0] == 127) "loopback" else "ipv4"
+            }
+            return "unknown"
+        }
+        val validHostname = bare.all { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }
+        return if (validHostname && bare.any { it.isLetter() }) "fqdn" else "unknown"
+    }
 
     private data class ParsedHost(
         val hostBare: String,
@@ -198,11 +317,20 @@ object SignalingRoute {
     }
 }
 
-/** Stored-account adapter: always carries the stored `port` field value. */
+/**
+ * Stored-account adapter: always carries the stored `port` field value.
+ * The stored signaling-proxy password is deliberately not passed: passwords
+ * stay out of the pure descriptor (issue #52).
+ */
 internal fun SipAccount.toSignalingRouteInput() = SignalingRouteInput(
     domain = domain,
     port = port,
     outboundProxy = outboundProxy,
+    signalingProxyType = signalingProxyType,
+    signalingProxyHost = signalingProxyHost,
+    signalingProxyPort = signalingProxyPort,
+    signalingProxyUsername = signalingProxyUsername,
+    signalingProxyAuthRequired = signalingProxyAuthRequired,
     transport = transport,
     useEmbeddedTailscale = useEmbeddedTailscale,
     registerExpirySec = registerExpirySec,
