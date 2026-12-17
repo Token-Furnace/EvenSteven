@@ -56,21 +56,27 @@ class SipForegroundService : Service() {
         createNotificationChannels()
         val statusNotif = buildStatusNotification(this)
         val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            runCatching {
+            val phoneCallAttempt = runCatching {
                 ServiceCompat.startForeground(
                     this,
                     STATUS_NOTIFICATION_ID,
                     statusNotif,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
                 )
-            }.isSuccess || runCatching {
-                ServiceCompat.startForeground(
-                    this,
-                    STATUS_NOTIFICATION_ID,
-                    statusNotif,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
-            }.isSuccess
+            }
+            if (phoneCallAttempt.isSuccess) {
+                true
+            } else {
+                Log.w(TAG, "onCreate: phoneCall startForeground failed, retrying with dataSync", phoneCallAttempt.exceptionOrNull())
+                runCatching {
+                    ServiceCompat.startForeground(
+                        this,
+                        STATUS_NOTIFICATION_ID,
+                        statusNotif,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                    )
+                }.isSuccess
+            }
         } else {
             runCatching {
                 ServiceCompat.startForeground(this, STATUS_NOTIFICATION_ID, statusNotif, 0)
@@ -78,6 +84,7 @@ class SipForegroundService : Service() {
         }
         if (!started) {
             // Avoid Android 14+ ForegroundServiceDidNotStartInTimeException crash
+            Log.e(TAG, "onCreate: startForeground failed, stopping self")
             stopSelf()
             return
         }
@@ -274,7 +281,10 @@ class SipForegroundService : Service() {
 
         fun start(context: Context) {
             val intent = Intent(context, SipForegroundService::class.java)
-            runCatching { context.startForegroundService(intent) }
+            val result = runCatching { context.startForegroundService(intent) }
+            if (result.isFailure) {
+                Log.w(TAG, "start: startForegroundService failed", result.exceptionOrNull())
+            }
         }
 
         fun updateStatusNotification(context: Context) {
@@ -404,6 +414,7 @@ class SipForegroundService : Service() {
                     ServiceCompat.startForeground(service, ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
                 }
                 if (attempt.isFailure && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    Log.w(TAG, "showOngoingCallNotification: startForeground failed, retrying phoneCall-only", attempt.exceptionOrNull())
                     attempt = runCatching {
                         ServiceCompat.startForeground(
                             service,
@@ -418,6 +429,8 @@ class SipForegroundService : Service() {
                 // reason visible instead of swallowing it, so a stale notification can be
                 // attributed to the right id.
                 Log.w(TAG, "showOngoingCallNotification: startForeground failed, using fallback", attempt.exceptionOrNull())
+            } else if (service == null) {
+                Log.w(TAG, "showOngoingCallNotification: activeInstance is null, using plain notification fallback")
             }
 
             val fallback = NotificationCompat.Builder(context, CHANNEL_ONGOING_CALL)
