@@ -13,8 +13,16 @@ python3 - "$apk" "$variant" <<'PY'
 from sys import argv
 from zipfile import ZipFile
 
+def _is_dex(name):
+    base = name.rsplit("/", 1)[-1]
+    return base == "classes.dex" or (
+        base.startswith("classes") and base.endswith(".dex") and base[7:-4].isdigit()
+    )
+
+
 with ZipFile(argv[1]) as apk:
     names = apk.namelist()
+    dex = b"".join(apk.read(name) for name in names if _is_dex(name))
 for abi in ("arm64-v8a", "armeabi-v7a"):
     for lib in ("libgojni.so", "liblinphone.so"):
         if names.count(f"lib/{abi}/{lib}") != 1:
@@ -23,6 +31,16 @@ for abi in ("arm64-v8a", "armeabi-v7a"):
         raise SystemExit(f"Missing or duplicate AMR for {abi}")
 if argv[2] == "fdroid" and any(n.split("/")[-1] == "libmsamr.so" for n in names):
     raise SystemExit("Unexpected AMR in F-Droid variant")
+# Both variants ship the embedded Tailscale bridge; fail closed if no dex
+# is collected (an empty dex cannot contain the tsbridge prefix).
+# Intentionally no GMS/Firebase substring floor here: the prebuilt
+# Linphone AAR dex legitimately contains Lcom/google/android/gms/ and
+# Lcom/google/firebase/ refs, so a dex-substring rejection would fail
+# the F-Droid smoke that reuses that prebuilt-AAR dex. Mitigation is the
+# recipe source-strip (pinned by fdroid_checks recipe_firebase_stripped)
+# plus Gradle excludes, not dex scanning.
+if b"Lorg/evensteven/tsbridge/" not in dex:
+    raise SystemExit("Missing embedded Tailscale bridge (org.evensteven.tsbridge) classes")
 PY
 export ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -name zipalign -type f | sort -V | tail -1)"
 test -x "$ZIPALIGN"
