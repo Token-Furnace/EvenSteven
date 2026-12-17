@@ -112,7 +112,7 @@ jobs:
           # Pinned bundletool: never float this. The SHA-256 below is
           # checked with sha256sum before the jar is executed.
           BUNDLETOOL_VERSION=1.18.3
-          BUNDLETOOL_SHA256=ccad18514fd97db010856b2bbed40f481f8ba9349368c97ae54d72e3567d0171
+          BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
           BUNDLETOOL_URL="https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
           curl -fL --retry 3 -o "$RUNNER_TEMP/bundletool.jar" "$BUNDLETOOL_URL"
           echo "$BUNDLETOOL_SHA256  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
