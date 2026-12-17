@@ -14,8 +14,8 @@ import org.evensteven.phone.model.SipLineDescriptor
 
 class CallRouterTest {
 
-    private val sim1Id = CallLineId.Sim("com.android.phone.TelephonyConnectionService", "sim_sub_1")
-    private val sim2Id = CallLineId.Sim("com.android.phone.TelephonyConnectionService", "sim_sub_2")
+    private val sim1Id = CallLineId.Sim("com.android.phone", "com.android.phone.TelephonyConnectionService", "sim_sub_1", 0)
+    private val sim2Id = CallLineId.Sim("com.android.phone", "com.android.phone.TelephonyConnectionService", "sim_sub_2", 0)
     private val sip1Id = CallLineId.Sip("sip_pbx_1")
     private val sip2Id = CallLineId.Sip("sip_zadarma_2")
 
@@ -558,7 +558,7 @@ class CallRouterTest {
         assertEquals(sim1Id, CallLineId.fromStorageKey(sim1Id.storageKey))
         assertEquals(sip1Id, CallLineId.fromStorageKey(sip1Id.storageKey))
 
-        val simWithPipeInId = CallLineId.Sim("com.test.Svc", "id|with|pipe")
+        val simWithPipeInId = CallLineId.Sim("com.test", "com.test.Svc", "id|with|pipe", 0)
         assertEquals(simWithPipeInId, CallLineId.fromStorageKey(simWithPipeInId.storageKey))
 
         assertNull(CallLineId.fromStorageKey(null))

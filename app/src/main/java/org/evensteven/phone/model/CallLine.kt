@@ -10,7 +10,40 @@ import androidx.compose.runtime.Immutable
 sealed class CallLineId {
     abstract val storageKey: String
 
+    /**
+     * Full Telecom account identity for a cellular SIM: package + class (the
+     * [android.telecom.PhoneAccountHandle] component), handle id, and user id.
+     * Canonical identity is this full quadruple; subscriptionId, slot, and all
+     * labels are secondary/display-only and are never part of [Sim].
+     * [storageKey] is the versioned `sim2:` length-prefixed encoding, so
+     * adversarial field values (`|`, `:`, `/`, newlines, a leading `sim2:`,
+     * unicode) round-trip exactly.
+     */
     data class Sim(
+        val packageName: String,
+        val componentClassName: String,
+        val handleId: String,
+        val userId: Int
+    ) : CallLineId() {
+        override val storageKey: String
+            get() = buildString {
+                append(SIM2_PREFIX)
+                for (field in listOf(packageName, componentClassName, handleId, userId.toString())) {
+                    append(field.length)
+                    append(':')
+                    append(field)
+                }
+            }
+    }
+
+    /**
+     * Pre-v2 persisted SIM identity (`sim:<class>|<id>`), kept distinct from
+     * [Sim]: it has no package or user and must never be silently upgraded or
+     * matched against inventory by equality. Resolve it only via the
+     * unique-only [resolveLegacy] rule; its [storageKey] re-emits the legacy
+     * form unchanged.
+     */
+    data class LegacySim(
         val componentClassName: String,
         val handleId: String
     ) : CallLineId() {
@@ -27,19 +60,21 @@ sealed class CallLineId {
 
     companion object {
         private const val SIM_PREFIX = "sim:"
+        private const val SIM2_PREFIX = "sim2:"
         private const val SIP_PREFIX = "sip:"
         private const val SEP = "|"
 
         fun fromStorageKey(raw: String?): CallLineId? {
             if (raw.isNullOrBlank()) return null
             return when {
+                raw.startsWith(SIM2_PREFIX) -> parseSim2(raw)
                 raw.startsWith(SIM_PREFIX) -> {
                     val body = raw.removePrefix(SIM_PREFIX)
                     val idx = body.indexOf(SEP)
                     if (idx <= 0 || idx >= body.length - 1) return null
                     val comp = body.substring(0, idx)
                     val id = body.substring(idx + 1)
-                    Sim(componentClassName = comp, handleId = id)
+                    LegacySim(componentClassName = comp, handleId = id)
                 }
                 raw.startsWith(SIP_PREFIX) -> {
                     val id = raw.removePrefix(SIP_PREFIX)
@@ -48,8 +83,69 @@ sealed class CallLineId {
                 else -> null
             }
         }
+
+        /** Strict v2 parse: exactly four `<len>:<field>` components, canonical
+         *  lengths (digit-only, no leading zeros, no overflow/truncation/
+         *  trailing data) and a canonical non-negative decimal userId. */
+        private fun parseSim2(raw: String): Sim? {
+            var pos = SIM2_PREFIX.length
+            val fields = ArrayList<String>(4)
+            repeat(4) {
+                val colon = raw.indexOf(':', pos)
+                if (colon < 0) return null
+                val lenToken = raw.substring(pos, colon)
+                if (lenToken.isEmpty() || !lenToken.all { it in '0'..'9' }) return null
+                if (lenToken.length > 1 && lenToken[0] == '0') return null
+                val len = lenToken.toIntOrNull() ?: return null
+                val start = colon + 1
+                if (start + len > raw.length) return null
+                fields += raw.substring(start, start + len)
+                pos = start + len
+            }
+            if (pos != raw.length) return null
+            val userToken = fields[3]
+            if (userToken.isEmpty() || !userToken.all { it in '0'..'9' }) return null
+            if (userToken.length > 1 && userToken[0] == '0') return null
+            val userId = userToken.toIntOrNull() ?: return null
+            return Sim(
+                packageName = fields[0],
+                componentClassName = fields[1],
+                handleId = fields[2],
+                userId = userId
+            )
+        }
     }
 }
+
+/**
+ * Unique-only resolution of a pre-v2 (`sim:<class>|<id>`) identity against the
+ * current full-identity candidates: returns the sole candidate sharing
+ * class+id, or null when there are zero or at least two such candidates.
+ * Never takes a first match, so [CallLineId.LegacySim] values are migrated
+ * only when unambiguous and are otherwise left unavailable (their stored
+ * form is untouched by this pure resolver).
+ */
+fun resolveLegacy(
+    className: String,
+    handleId: String,
+    candidates: List<CallLineId.Sim>
+): CallLineId.Sim? =
+    candidates.singleOrNull { it.componentClassName == className && it.handleId == handleId }
+
+fun resolveLegacy(
+    legacy: CallLineId.LegacySim,
+    candidates: List<CallLineId.Sim>
+): CallLineId.Sim? = resolveLegacy(legacy.componentClassName, legacy.handleId, candidates)
+
+/**
+ * Extracts the numeric user id from the [android.os.UserHandle.toString]
+ * form ("UserHandle{0}"). UserHandle exposes no public identifier getter
+ * in the SDK (the field is hidden), so Android adapters pass
+ * `userHandle.toString()` here. Unparseable input yields -1, distinct
+ * from the primary user (0), so mismatches fail closed.
+ */
+fun userIdFromHandleString(handle: String): Int =
+    handle.trim().removePrefix("UserHandle{").removeSuffix("}").toIntOrNull() ?: -1
 
 enum class ListTapBehavior {
     SMART_REMEMBER,
@@ -138,6 +234,9 @@ data class AvailableLinesSnapshot(
 
     fun labelFor(id: CallLineId?): String? = when (id) {
         is CallLineId.Sim -> findSim(id)?.effectiveLabel
+        // Display-only: a legacy pin labels via the same unique-only rule;
+        // the stored legacy key itself is not rewritten here.
+        is CallLineId.LegacySim -> resolveLegacy(id, sims.map { it.id })?.let { findSim(it)?.effectiveLabel }
         is CallLineId.Sip -> findSip(id)?.effectiveLabel
         null -> null
     }

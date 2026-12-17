@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SimRevalidationTest {
-    private val line = SimLineDescriptor(CallLineId.Sim("Cellular", "42"), 0, "Personal")
+    private val line = SimLineDescriptor(CallLineId.Sim("com.example", "Cellular", "42", 0), 0, "Personal")
     private val selected = BoundSimLine(line, "carrier/Cellular:42", 17)
 
     @Test fun removedOrAmbiguousAccountCannotDial() {
