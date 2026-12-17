@@ -1,5 +1,6 @@
 package org.evensteven.phone.telecom
 
+import android.os.Build
 import android.telecom.Call
 import android.telecom.CallScreeningService
 import android.telecom.TelecomManager
@@ -36,31 +37,37 @@ class ScreeningCallScreeningService : CallScreeningService() {
     }
 
     private fun decide(callDetails: Call.Details): ScreeningCallResponse =
-        if (callDetails.callDirection == Call.Details.DIRECTION_INCOMING) {
-            ScreeningCallResponseMapper.map(
-                EvenStevenApp.instance.screeningCoordinator.onIncomingCall(callDetails.toIncomingCall())
-            )
-        } else {
-            // Policy only applies to incoming calls; outgoing calls always proceed.
-            ScreeningCallResponse.ALLOW
-        }
+        // Call.Details.getCallDirection (API 29) is deliberately not consulted:
+        // onScreenCall is only invoked for incoming calls by platform contract,
+        // so filtering on direction here would be redundant.
+        ScreeningCallResponseMapper.map(
+            EvenStevenApp.instance.screeningCoordinator.onIncomingCall(callDetails.toIncomingCall())
+        )
 }
 
 /**
  * Boundary mapping from a Telecom call to the pure screening input.
  *
- * [Call.Details.getContactDisplayName] is already resolved by Telecom, so
- * reading it performs no lookup of our own. A contacts query with
+ * [Call.Details.getContactDisplayName] (API 30) is already resolved by
+ * Telecom, so reading it performs no lookup of our own. A contacts query with
  * ContentResolver would be blocking IO inside onScreenCall and is therefore
- * not done here; a missing name stays [CallerIdentity.Unsaved].
+ * not done here; below API 30, or when the name is missing, it stays
+ * [CallerIdentity.Unsaved].
  */
-internal fun Call.Details.toIncomingCall(): IncomingCall = IncomingCall(
-    number = handle?.schemeSpecificPart,
-    presentation = handlePresentation.toScreeningPresentation(),
-    identity = contactDisplayName?.takeIf { it.isNotBlank() }
-        ?.let { CallerIdentity.Saved(it) }
-        ?: CallerIdentity.Unsaved,
-)
+internal fun Call.Details.toIncomingCall(): IncomingCall {
+    val displayName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        contactDisplayName
+    } else {
+        null
+    }
+    return IncomingCall(
+        number = handle?.schemeSpecificPart,
+        presentation = handlePresentation.toScreeningPresentation(),
+        identity = displayName?.takeIf { it.isNotBlank() }
+            ?.let { CallerIdentity.Saved(it) }
+            ?: CallerIdentity.Unsaved,
+    )
+}
 
 /**
  * Telecom presentation -> pure screening presentation.
@@ -79,14 +86,19 @@ internal fun Int.toScreeningPresentation(): CallerPresentation = when (this) {
     else -> CallerPresentation.UNKNOWN
 }
 
-private fun ScreeningCallResponse.toPlatformCallResponse(): CallScreeningService.CallResponse =
-    CallScreeningService.CallResponse.Builder()
+private fun ScreeningCallResponse.toPlatformCallResponse(): CallScreeningService.CallResponse {
+    val builder = CallScreeningService.CallResponse.Builder()
         .setDisallowCall(disallowCall)
         .setRejectCall(rejectCall)
-        .setSilenceCall(silenceCall)
         .setSkipCallLog(skipCallLog)
         .setSkipNotification(skipNotification)
-        .build()
+    // setSilenceCall is API 29+: below it a silent reject still disallows and
+    // rejects the call, it just cannot suppress the ringtone via this flag.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        builder.setSilenceCall(silenceCall)
+    }
+    return builder.build()
+}
 
 private fun allowCallResponse(): CallScreeningService.CallResponse =
     ScreeningCallResponse.ALLOW.toPlatformCallResponse()

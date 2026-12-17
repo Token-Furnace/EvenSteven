@@ -18,16 +18,23 @@ internal class ScreeningRoleSnapshotSource(private val context: Context) : RoleS
 
     override fun snapshot(nowMs: Long): RoleSnapshot {
         val sdk = Build.VERSION.SDK_INT
-        val roleManager = if (sdk >= Build.VERSION_CODES.Q) {
-            context.getSystemService(RoleManager::class.java)
+        val roleAvailable: Boolean
+        val roleHeld: Boolean
+        // Every RoleManager reference stays inside this API 29+ branch (the
+        // same shape as DefaultDialerHelper); below it nothing is held.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            roleAvailable = roleManager?.isRoleAvailable(ScreeningRoleOptIn.ROLE_CALL_SCREENING) == true
+            roleHeld = roleManager?.isRoleHeld(ScreeningRoleOptIn.ROLE_CALL_SCREENING) == true
         } else {
-            null
+            roleAvailable = false
+            roleHeld = false
         }
         return screeningRoleSnapshot(
             nowMs = nowMs,
             sdkInt = sdk,
-            roleAvailable = roleManager?.isRoleAvailable(ScreeningRoleOptIn.ROLE_CALL_SCREENING) == true,
-            roleHeld = roleManager?.isRoleHeld(ScreeningRoleOptIn.ROLE_CALL_SCREENING) == true,
+            roleAvailable = roleAvailable,
+            roleHeld = roleHeld,
         )
     }
 }
