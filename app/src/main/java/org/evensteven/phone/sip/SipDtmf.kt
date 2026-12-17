@@ -21,10 +21,44 @@ package org.evensteven.phone.sip
 internal fun normalizeSipDtmf(digit: Char): Char? = DtmfPolicy.normalize(digit)
 
 /**
+ * Pure held-call DTMF guard (issue #58 step 3).
+ *
+ * Android-free so the semantics are unit-testable without a running engine,
+ * in the style of [EncryptionGuard]/[RelayTerminationPolicy]. Callers own
+ * the per-call held flag and all logging/send plumbing; this object only
+ * decides. While a call is held, Linphone reports success from `sendDtmf`
+ * yet transmits nothing, so the refusal must happen before any SDK/port
+ * call — never rely on the send result to surface a held press.
+ */
+internal object DtmfHoldGuard {
+
+    enum class Decision {
+        Send,
+        RefuseHeld,
+    }
+
+    fun decide(held: Boolean): Decision =
+        if (held) Decision.RefuseHeld else Decision.Send
+}
+
+/**
  * Never retry a tone or include keypad input or native error text in logs.
  * Returns true only when the normalized digit was accepted by the send.
+ *
+ * A held target call ([held], supplied from the engine's own hold tracking)
+ * is refused before [send] runs: exactly one digit-free refusal line per
+ * press and a false (not-sent) result, even if the underlying SDK would
+ * report acceptance while paused.
  */
-internal fun VoipEngineListener.sendDtmfOnce(digit: Char, send: (Char) -> Boolean): Boolean {
+internal fun VoipEngineListener.sendDtmfOnce(
+    digit: Char,
+    held: Boolean = false,
+    send: (Char) -> Boolean,
+): Boolean {
+    if (DtmfHoldGuard.decide(held) == DtmfHoldGuard.Decision.RefuseHeld) {
+        onSipLog("DTMF refused: call on hold")
+        return false
+    }
     val tone = DtmfPolicy.normalize(digit)
     if (tone == null) {
         onSipLog("SIP: invalid DTMF digit")

@@ -71,6 +71,54 @@ class SipDtmfTest {
     }
 
     @Test
+    fun holdGuardDecidesSendOnlyWhenNotHeld() {
+        assertEquals(DtmfHoldGuard.Decision.RefuseHeld, DtmfHoldGuard.decide(held = true))
+        assertEquals(DtmfHoldGuard.Decision.Send, DtmfHoldGuard.decide(held = false))
+    }
+
+    @Test
+    fun sendDtmfOnceHeldRefusesBeforeSendingExactlyOnceWithoutDigit() {
+        val listener = RecordingVoipListener()
+        var attempts = 0
+        assertFalse(listener.sendDtmfOnce('7', held = true) { attempts++; true })
+        assertEquals(0, attempts)
+        assertEquals(listOf("DTMF refused: call on hold"), listener.logs)
+        assertFalse("refusal line must never contain the pressed digit", listener.logs.any { '7' in it })
+    }
+
+    @Test
+    fun sendDtmfOnceHeldRefusalIsExactlyOncePerPress() {
+        val listener = RecordingVoipListener()
+        var attempts = 0
+        repeat(2) {
+            assertFalse(listener.sendDtmfOnce('7', held = true) { attempts++; true })
+        }
+        assertEquals(0, attempts)
+        assertEquals(
+            listOf("DTMF refused: call on hold", "DTMF refused: call on hold"),
+            listener.logs,
+        )
+    }
+
+    @Test
+    fun sendDtmfOnceHeldWithInvalidDigitStillOnlyLogsHoldRefusalAndNeverSends() {
+        val listener = RecordingVoipListener()
+        var attempts = 0
+        assertFalse(listener.sendDtmfOnce('x', held = true) { attempts++; true })
+        assertEquals(0, attempts)
+        assertEquals(listOf("DTMF refused: call on hold"), listener.logs)
+    }
+
+    @Test
+    fun sendDtmfOnceActiveCallSendsAsBefore() {
+        val listener = RecordingVoipListener()
+        val sent = mutableListOf<Char>()
+        assertTrue(listener.sendDtmfOnce('7', held = false) { tone -> sent += tone; true })
+        assertEquals(listOf('7'), sent)
+        assertTrue(listener.logs.isEmpty())
+    }
+
+    @Test
     fun sendDtmfOnceThrowingSendLogsGenericFailureOnceWithoutLeak() {
         val listener = RecordingVoipListener()
         var attempts = 0

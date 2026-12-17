@@ -150,8 +150,9 @@ interface SipEngine {
     fun removeParticipant(key: String): Boolean = false
     /**
      * Sends one SIP DTMF digit. Returns true only when the normalized digit was
-     * accepted by the engine/SDK; false when refused (unknown call, unsupported,
-     * invalid digit, or send failure). Callers must not log the digit.
+     * accepted by the engine/SDK; false when refused (unknown call, call on
+     * hold, unsupported, invalid digit, or send failure). Callers must not log
+     * the digit.
      */
     fun sendDtmf(key: String, digit: Char): Boolean
     fun setAudioRoute(key: String?, route: AudioRoute)

@@ -1332,7 +1332,10 @@ class LinphoneEngine(
         }
         // Normalize/validate via shared policy before any SDK call. Do not discard
         // send failures: a non-zero/exceptional SDK result is reported as false.
-        return listener.sendDtmfOnce(digit) { call.sendDtmf(it) == 0 }
+        // Issue #58 step 3: while Paused, the SDK returns 0 yet transmits
+        // nothing, so a locally held call is refused (one digit-free log
+        // line, not sent) before the SDK call via sendDtmfOnce's guard.
+        return listener.sendDtmfOnce(digit, held = key in locallyPausedKeys) { call.sendDtmf(it) == 0 }
     }
 
     /**
