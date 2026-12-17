@@ -4,22 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import org.evensteven.phone.R
 
-enum class CallTransportType {
-    CELLULAR,
-    SIP
-}
-
-enum class CallDirection {
-    INCOMING,
-    OUTGOING,
-    MISSED,
-    REJECTED,
-    BLOCKED,
-    ANSWERED_ELSEWHERE,
-    VOICEMAIL,
-    UNKNOWN
-}
-
 enum class CallPhase(@StringRes val labelRes: Int) {
     IDLE(R.string.phase_ended),
     DIALING(R.string.phase_dialing),
@@ -30,16 +14,6 @@ enum class CallPhase(@StringRes val labelRes: Int) {
     ON_HOLD(R.string.phase_on_hold),
     DISCONNECTING(R.string.phase_disconnecting),
     ENDED(R.string.phase_ended)
-}
-
-enum class CallerNameSource {
-    CONTACT,
-    NETWORK,
-    SIP_FROM,
-    SYSTEM_CACHED,
-    NUMBER,
-    CONFERENCE,
-    UNKNOWN
 }
 
 enum class AudioRoute(@StringRes val labelRes: Int) {

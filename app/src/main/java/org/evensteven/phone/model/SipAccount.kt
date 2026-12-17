@@ -6,12 +6,6 @@ import org.evensteven.phone.R
 import org.evensteven.phone.sip.SignalingProxyType
 import java.util.UUID
 
-enum class SipTransport(val label: String, val defaultPort: Int) {
-    UDP("UDP", 5060),
-    TCP("TCP", 5060),
-    TLS("TLS", 5061)
-}
-
 enum class SipMediaEncryption(@StringRes val labelRes: Int, val shortLabel: String) {
     NONE(R.string.enc_none, ""),
     SRTP(R.string.enc_srtp, "SRTP"),

@@ -84,7 +84,7 @@ class DepGuardTests(unittest.TestCase):
         # :app's legitimate Linphone dep is reported, not hidden, and does
         # not fail the :shell base guard (see module docstring).
         out = self.run_guard(ROOT).stdout
-        self.assertIn("app/build.gradle.kts:183", out)
+        self.assertIn("app/build.gradle.kts:184", out)
         self.assertIn(":app (outside base closure)", out)
 
     def test_engine_in_test_configuration_only_passes_with_note(self):

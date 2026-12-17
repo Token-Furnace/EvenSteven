@@ -1,11 +1,8 @@
 package org.evensteven.phone.model
 
-import androidx.compose.runtime.Immutable
-
 /**
  * Live SIP/RTP diagnostic statistics for an active call (zero telemetry, read locally from liblinphone).
  */
-@Immutable
 data class SipCallStatsSnapshot(
     val remotePeer: String,
     val sipCallId: String,
