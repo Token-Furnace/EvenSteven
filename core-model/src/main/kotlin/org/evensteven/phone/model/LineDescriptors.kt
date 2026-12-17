@@ -1,11 +1,10 @@
 package org.evensteven.phone.model
 
-import androidx.compose.runtime.Immutable
-
 /**
  * Pure JVM-safe descriptor of a SIP line (used by strict CallRouter and UI).
+ * Moved from app CallLine.kt for :core-routing (no Compose runtime here, so
+ * no @Immutable; equality/hash semantics unchanged).
  */
-@Immutable
 data class SipLineDescriptor(
     val accountId: String,
     val displayName: String,
@@ -23,7 +22,6 @@ data class SipLineDescriptor(
         }
 }
 
-@Immutable
 data class AvailableLinesSnapshot(
     val sims: List<SimLineDescriptor>,
     val sips: List<SipLineDescriptor>
