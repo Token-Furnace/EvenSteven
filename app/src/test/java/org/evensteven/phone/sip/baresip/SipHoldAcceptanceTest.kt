@@ -112,6 +112,24 @@ class SipHoldAcceptanceTest {
     }
 
     @Test
+    fun nativeAcceptanceIsOnlyAcceptanceNotConfirmation() {
+        val key = startCall()
+        assertTrue(engine.setHold(key, true))
+        // No local-hold event exists in the engine contract in this slice: an
+        // accepted native command must not be forwarded as a remote-hold state.
+        assertTrue(listener.remoteHold.isEmpty())
+        assertTrue(engine.hasCall(key))
+    }
+
+    @Test
+    fun synchronousRemoteHoldDuringAcceptedHoldIsForwarded() {
+        val key = startCall()
+        port.onHoldHook = { id, _ -> port.emit(BaresipNativePort.Event.RemoteHold(id, true)) }
+        assertTrue(engine.setHold(key, true))
+        assertEquals(listOf(key to true), listener.remoteHold)
+    }
+
+    @Test
     fun synchronousRemoteHoldDuringHoldIsForwarded() {
         val key = startCall()
         port.onHoldHook = { id, _ -> port.emit(BaresipNativePort.Event.RemoteHold(id, true)) }
