@@ -24,6 +24,42 @@ class PlayPolicy(unittest.TestCase):
                           '.PROCESS_OUTGOING_CALLS', '.QUERY_ALL_PACKAGES',
                           '.MANAGE_EXTERNAL_STORAGE', '.REQUEST_INSTALL_PACKAGES'))})
 
+    def test_sms_role_proof_is_opt_in_only(self):
+        # Issue #38: carrier SMS exists only behind the opt-in smsRoleProof
+        # Gradle property. Release builds must not compile the proof flavor,
+        # link the carrier stack, prompt for the SMS role, or access the
+        # carrier provider.
+        gradle = (APP / "build.gradle.kts").read_text()
+        self.assertRegex(
+            gradle,
+            r'val smsRoleProof = providers\.gradleProperty\("smsRoleProof"\)\.orNull == "true"')
+        self.assertIn(
+            'buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())', gradle)
+        # Flavor dimension and carrier deps exist only inside the opt-in gate.
+        self.assertRegex(
+            gradle,
+            r'if \(smsRoleProof\) \{\s*flavorDimensions \+= "smsRoleScope"')
+        for module in (":sms-inbound", ":sms-persistence", ":sms-provider"):
+            dep = f'add("smsRoleProofImplementation", project("{module}"))'
+            self.assertIn(dep, gradle)
+            self.assertIn("if (smsRoleProof)", gradle[:gradle.index(dep)])
+        # Proof variants are debug-only: enabling the property still cannot
+        # produce a release (or any non-debug) proof build.
+        self.assertRegex(
+            gradle,
+            r'if \(smsRoleProof && variant\.buildType != "debug"\) \{\s*variant\.enable = false')
+        # Main source set: no SMS role request and no carrier provider access.
+        main_java = APP / "src/main/java"
+        for forbidden in ("ROLE_SMS", "Telephony.Sms", "SmsManager"):
+            hits = [str(p.relative_to(ROOT)) for p in main_java.rglob("*.kt")
+                    if forbidden in p.read_text(errors="ignore")]
+            self.assertEqual([], hits, f"{forbidden} leaked into release sources: {hits}")
+        # Release manifest declares no carrier SMS/MMS delivery components.
+        manifest_text = (APP / "src/main/AndroidManifest.xml").read_text()
+        self.assertNotIn("SMS_DELIVER", manifest_text)
+        self.assertNotIn("WAP_PUSH_DELIVER", manifest_text)
+        self.assertNotIn("RESPOND_VIA_MESSAGE", manifest_text)
+
     def test_role_checks(self):
         main = (SRC / "ui/MainActivity.kt").read_text()
         start = main.index('val defaultDialerLauncher =')
