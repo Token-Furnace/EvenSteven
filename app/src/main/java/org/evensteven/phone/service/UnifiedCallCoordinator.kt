@@ -57,6 +57,7 @@ import org.evensteven.phone.routing.RouteDecision
 import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
+import org.evensteven.phone.sip.DtmfPolicy
 import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.Selection
@@ -1388,13 +1389,31 @@ class UnifiedCallCoordinator(
         }
     }
 
-    fun sendSipDtmf(callId: String, digit: Char) {
+    /**
+     * Sends a SIP DTMF digit. Returns true only when the digit was normalized to
+     * the supported keypad alphabet and accepted by the active SIP engine for the
+     * intended call. Returns false on rejection (invalid/unsupported digit, no
+     * engine, unknown/inactive call, or engine/send failure). Never logs the digit.
+     */
+    fun sendSipDtmf(callId: String, digit: Char): Boolean {
         val eng = engine
         if (eng == null) {
             onSipLog("DTMF refused: no SIP engine")
-            return
+            return false
         }
-        eng.sendDtmf(callId, digit)
+        // Restrict transmission to the intended active SIP call (primary or secondary leg).
+        val isKnownActiveCall = (_sipActiveCall.value?.callId == callId) ||
+            (_sipSecondaryLeg.value?.callId == callId)
+        if (!isKnownActiveCall) {
+            onSipLog("DTMF refused: unknown call")
+            return false
+        }
+        // Normalize once via common policy before reaching the engine/native code.
+        val normalized = DtmfPolicy.normalize(digit) ?: run {
+            onSipLog("SIP: invalid DTMF digit")
+            return false
+        }
+        return eng.sendDtmf(callId, normalized)
     }
 
     fun onSipAudioRouteUpdated(current: AudioRoute, available: Set<AudioRoute>) {

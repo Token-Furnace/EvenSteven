@@ -1065,17 +1065,21 @@ class BaresipSipEngine(
         return false
     }
 
-    override fun sendDtmf(key: String, digit: Char) {
+    override fun sendDtmf(key: String, digit: Char): Boolean {
         if (closed) {
             listener.onSipLog("evensteven: sendDtmf refused: engine closed")
-            return
+            return false
         }
-        val entry = calls[key] ?: return listener.onSipLog("DTMF refused: unknown call")
+        val entry = calls[key] ?: run {
+            listener.onSipLog("DTMF refused: unknown call")
+            return false
+        }
         if (!port.capabilities().dtmf) {
             listener.onSipLog("evensteven: DTMF unsupported by this baresip build: DTMF")
-            return
+            return false
         }
-        listener.sendDtmfOnce(digit) { port.sendDtmf(entry.nativeId, it) is BaresipNativePort.Result.Ok }
+        // Normalize/validate via shared policy before any native/port call.
+        return listener.sendDtmfOnce(digit) { port.sendDtmf(entry.nativeId, it) is BaresipNativePort.Result.Ok }
     }
 
     // The port controls a global route. Only an explicit null key or a live call may use it.
