@@ -29,6 +29,12 @@ class FakeBaresipPort(
     val answered = mutableListOf<Pair<String, Boolean>>()
     val declined = mutableListOf<Pair<String, Boolean>>()
     val hungUp = mutableListOf<String>()
+    /** Epoch-mismatched teardown requests: no-op on the port, recorded for assertions. */
+    val staleHangups = mutableListOf<Pair<String, Long>>()
+    val staleDeclines = mutableListOf<Triple<String, Long, Boolean>>()
+    /** Every epoch-carrying teardown request in order, matched or not. */
+    val hangupRequests = mutableListOf<Pair<String, Long>>()
+    val declineRequests = mutableListOf<Triple<String, Long, Boolean>>()
     val dialogStates = mutableMapOf<String, BaresipNativePort.DialogState>()
     val dialogStateQueries = mutableListOf<Pair<String, Long>>()
     val held = mutableListOf<Pair<String, Boolean>>()
@@ -130,11 +136,19 @@ class FakeBaresipPort(
     /** invoked synchronously inside decline before it returns. */
     var declineHook: (() -> Unit)? = null
 
-    override fun decline(callId: String, busy: Boolean): BaresipNativePort.Result {
+    override fun decline(callId: String, epoch: Long, busy: Boolean): BaresipNativePort.Result {
         portCallThreads += Thread.currentThread()
+        declineRequests += Triple(callId, epoch, busy)
+        // Epoch-aware like the real port: a recycled native id is a no-op,
+        // never a decline of the new incarnation.
+        if (callEpochs[callId] != epoch) {
+            staleDeclines += Triple(callId, epoch, busy)
+            return BaresipNativePort.Result.Ok()
+        }
         declined += callId to busy
         declineHook?.invoke()
-        if (declineReentersEnd) emitCallEnded(callId, epochOf(callId), "normal")
+        // Target the epoch this request entered with, never a recycled one.
+        if (declineReentersEnd) emitCallEnded(callId, epoch, "normal")
         return declineResult
     }
 
@@ -148,17 +162,25 @@ class FakeBaresipPort(
     private var reentered = false
     private var reenteredConnected = false
 
-    override fun hangup(callId: String): BaresipNativePort.Result {
+    override fun hangup(callId: String, epoch: Long): BaresipNativePort.Result {
         portCallThreads += Thread.currentThread()
+        hangupRequests += callId to epoch
+        // Epoch-aware like the real port: a recycled native id is a no-op,
+        // never a hangup of the new incarnation.
+        if (callEpochs[callId] != epoch) {
+            staleHangups += callId to epoch
+            return BaresipNativePort.Result.Ok()
+        }
         hungUp += callId
         hangupHook?.invoke()
+        // Target the epoch this request entered with, never a recycled one.
         if (hangupReentersConnected && !reenteredConnected) {
             reenteredConnected = true
-            emitCallConnected(callId, epochOf(callId), "opus")
+            emitCallConnected(callId, epoch, "opus")
         }
         if (hangupReentersEnd && !reentered) {
             reentered = true
-            emitCallEnded(callId, epochOf(callId), "normal")
+            emitCallEnded(callId, epoch, "normal")
         }
         return hangupResult
     }

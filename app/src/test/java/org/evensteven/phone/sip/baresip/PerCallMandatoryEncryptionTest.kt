@@ -259,6 +259,31 @@ class PerCallMandatoryEncryptionTest {
         assertTerminatedOnce(key)
     }
 
+    // The mandatory-terminate hangup owns the native id too: a recycled
+    // incoming during the port call is deferred and delivered afterwards,
+    // while the security-relevant reason still ends the old call once.
+    @Test fun recycledIncomingDuringMandatoryTerminationDeliveredAfter() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        val firstEpoch = port.callEpochs.getValue("call-1")
+        var freshEpoch = 0L
+        port.hangupHook = {
+            freshEpoch = port.recycleCallId("call-1")
+            port.emitIncomingCall("call-1", freshEpoch, "acc-1", "101", "Bob", false)
+        }
+        emitNone(key)
+        assertTerminatedOnce(key)
+        val fresh = "call-1#$freshEpoch"
+        // The terminate request named E1, never the recycled E2.
+        assertEquals(listOf("call-1" to firstEpoch), port.hangupRequests)
+        assertEquals(listOf("$fresh:acc-1:101:Bob:false"), listener.incoming)
+        assertTrue(engine.hasCall(fresh))
+        // A late hangup naming E1 is a targeted no-op and cannot kill E2.
+        assertTrue(port.hangup("call-1", firstEpoch) is BaresipNativePort.Result.Ok)
+        assertEquals(listOf("call-1" to firstEpoch), port.staleHangups)
+        assertTrue(engine.hasCall(fresh))
+    }
+
     // ---- connected gate: mandatory calls connect only after encryption ----
 
     private fun connected(key: String, codec: String = "opus") =

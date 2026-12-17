@@ -271,6 +271,87 @@ class EpochRecycleTest {
         assertFalse(engine.hasCall("in-d"))
     }
 
+    // The teardown window owns the native id: an incoming that recycles it
+    // underneath the port call is deferred, never bound while the old
+    // incarnation is still being torn down. A confirmed teardown delivers
+    // it as a fresh incarnation; the old call still ends exactly once.
+    @Test
+    fun incomingRecycledDuringHangupIsDeferredThenDelivered() {
+        val key = startCall("call-d")
+        val firstEpoch = port.callEpochs.getValue("call-d")
+        var recycledEpoch = 0L
+        port.hangupHook = {
+            recycledEpoch = port.recycleCallId("call-d")
+            port.emitIncomingCall("call-d", recycledEpoch)
+        }
+
+        assertTrue(engine.hangup(key))
+
+        val fresh = "call-d#$recycledEpoch"
+        // The in-flight request named E1, never the recycled E2.
+        assertEquals(listOf("call-d" to firstEpoch), port.hangupRequests)
+        // E1 ended exactly once; the E2 incarnation was never ended.
+        assertEquals(listOf("$key:local hangup"), listener.ended)
+        // E2 bound only after the teardown completed and surfaced once.
+        assertEquals(listOf("$fresh:acc-1:101:Bob:false"), listener.incoming)
+        assertTrue(engine.hasCall(fresh))
+        assertFalse(engine.hasCall(key))
+        assertEquals(listOf("call-d"), port.hungUp)
+
+        // A late hangup that still names E1 is a targeted no-op: the fake
+        // epoch log proves it never touched E2.
+        assertTrue(port.hangup("call-d", firstEpoch) is BaresipNativePort.Result.Ok)
+        assertEquals(listOf("call-d" to firstEpoch), port.staleHangups)
+        assertTrue(engine.hasCall(fresh))
+        assertEquals(listOf("$key:local hangup"), listener.ended)
+    }
+
+    // Same remove-first window for decline: E2 is deferred, the E1 decline
+    // happens once, and a late decline naming E1 never touches E2.
+    @Test
+    fun incomingRecycledDuringDeclineIsDeferredThenDelivered() {
+        engine.syncAccounts(listOf(account()))
+        val firstEpoch = port.epochOf("in-dd")
+        port.emitIncomingCall("in-dd", firstEpoch)
+        var recycledEpoch = 0L
+        port.declineHook = {
+            recycledEpoch = port.recycleCallId("in-dd")
+            port.emitIncomingCall("in-dd", recycledEpoch)
+        }
+
+        assertTrue(engine.decline("in-dd", false))
+
+        val fresh = "in-dd#$recycledEpoch"
+        assertEquals(listOf(Triple("in-dd", firstEpoch, false)), port.declineRequests)
+        assertEquals(listOf("in-dd" to false), port.declined)
+        assertTrue(listener.ended.isEmpty())
+        assertEquals(1, listener.incoming.count { it == "$fresh:acc-1:101:Bob:false" })
+        assertTrue(engine.hasCall(fresh))
+        assertFalse(engine.hasCall("in-dd"))
+
+        assertTrue(port.decline("in-dd", firstEpoch, true) is BaresipNativePort.Result.Ok)
+        assertEquals(listOf(Triple("in-dd", firstEpoch, true)), port.staleDeclines)
+        assertTrue(engine.hasCall(fresh))
+    }
+
+    // A refused teardown restores the old entry, so the deferred incoming is
+    // contradictory and must be dropped fail-closed, never bound over it.
+    @Test
+    fun incomingRecycledDuringRefusedHangupIsDroppedAndOldCallRestored() {
+        val key = startCall("call-e")
+        port.hangupResult = BaresipNativePort.Result.Error(1, "failed")
+        port.hangupHook = {
+            port.emitIncomingCall("call-e", port.recycleCallId("call-e"))
+        }
+
+        assertFalse(engine.hangup(key))
+
+        assertTrue(listener.incoming.isEmpty())
+        assertTrue(engine.hasCall(key))
+        assertTrue(listener.ended.isEmpty())
+        assertTrue(listener.logs.any { it.contains("deferred incoming dropped") })
+    }
+
     @Test
     fun queuedEpochEventsFlushInFifoOrderOnEmitterThread() {
         // Optional account as above: FIFO/thread delivery, not the S4 gate.

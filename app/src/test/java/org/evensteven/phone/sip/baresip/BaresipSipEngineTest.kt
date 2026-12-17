@@ -883,9 +883,9 @@ class BaresipSipEngineTest {
     @Test
     fun closeContinuesAfterNativeReleaseFailures() {
         val native = object : BaresipNativePort by port {
-            override fun hangup(callId: String): BaresipNativePort.Result {
+            override fun hangup(callId: String, epoch: Long): BaresipNativePort.Result {
                 if (callId == "call-1") error("private native detail")
-                return port.hangup(callId)
+                return port.hangup(callId, epoch)
             }
 
             override fun removeAccount(accountId: String): BaresipNativePort.Result {
@@ -913,9 +913,9 @@ class BaresipSipEngineTest {
     @Test
     fun removeAllDeliversSynchronousCallEndExactlyOnce() {
         val native = object : BaresipNativePort by port {
-            override fun hangup(callId: String): BaresipNativePort.Result {
+            override fun hangup(callId: String, epoch: Long): BaresipNativePort.Result {
                 port.emitCallEnded(callId, port.epochOf(callId), "normal")
-                return port.hangup(callId)
+                return port.hangup(callId, epoch)
             }
         }
         engine = BaresipSipEngine(native, listener)
@@ -929,7 +929,7 @@ class BaresipSipEngineTest {
     @Test
     fun rejectedHangupIsReportedWithoutLeakingTheNativeMessage() {
         val native = object : BaresipNativePort by port {
-            override fun hangup(callId: String) =
+            override fun hangup(callId: String, epoch: Long) =
                 BaresipNativePort.Result.Error(500, "private native detail")
         }
         engine = BaresipSipEngine(native, listener)

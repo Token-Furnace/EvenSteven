@@ -155,6 +155,12 @@ class BaresipSipEngine(
     // reason; the event itself still translates to no live entry.
     private val teardownInProgress = mutableSetOf<Pair<String, Long>>()
     private val teardownEndReasons = mutableMapOf<Pair<String, Long>, String>()
+    // A recycled incoming that arrived while a local teardown owned its
+    // native id. finishTeardown delivers it as a fresh incarnation after the
+    // port confirms, or drops it fail-closed when the teardown was refused
+    // and the old entry restored. Keyed by native id; only the first
+    // deferred incarnation is kept.
+    private val deferredIncoming = mutableMapOf<String, BaresipNativePort.Event.IncomingCall>()
 
     // MessageState carries no accountId; only ids accepted from a known
     // account (received) or sent via a known account may forward state.
@@ -219,13 +225,18 @@ class BaresipSipEngine(
         val restored: Boolean,
     )
 
+    /** True while a local teardown owns [nativeId], whatever its epoch. */
+    private fun teardownOwns(nativeId: String): Boolean =
+        teardownInProgress.any { it.first == nativeId }
+
     /**
      * Remove-first local teardown shared by [hangup] and [decline]: the
      * entry, its binding and a tombstone are removed BEFORE the port call,
      * mirroring the mandatory-encryption terminate path, so every
      * synchronous re-entrant event during the port call translates to no
-     * live entry (stale translations are dropped, never forwarded) and a
-     * recycled native id can rebind immediately. A synchronous CallEnded
+     * live entry (stale translations are dropped, never forwarded), and a
+     * recycled native id's incoming is deferred until the teardown finishes
+     * instead of binding underneath the port call. A synchronous CallEnded
      * during the port call is stashed by the event handler and surfaced
      * here as [TeardownOutcome.syncEndReason] so the single end the caller
      * emits keeps the native reason. When the port refuses and no
@@ -258,9 +269,33 @@ class BaresipSipEngine(
             bind(entry.nativeId, entry.key, entry.epoch)
             calls[entry.key] = entry
             entry.terminating = false
+            // The old incarnation is still alive: a recycled incoming seen
+            // during the port call is contradictory, so it is dropped
+            // rather than bound over the restored call.
+            dropDeferredIncoming(entry.nativeId)
             return TeardownOutcome(portOk = false, syncEndReason = null, restored = true)
         }
+        // The old incarnation is gone (port accepted, or ended synchronously
+        // despite a refusal): deliver the deferred incoming as a fresh one.
+        deliverDeferredIncoming(entry.nativeId)
         return TeardownOutcome(portOk = portOk, syncEndReason = syncEndReason, restored = false)
+    }
+
+    /** Bind a deferred incoming, or drop it fail-closed. Never called mid-teardown. */
+    private fun deliverDeferredIncoming(nativeId: String) {
+        val deferred = deferredIncoming.remove(nativeId) ?: return
+        if (closed) {
+            listener.onSipLog("evensteven: deferred incoming dropped after engine close")
+            return
+        }
+        acceptIncoming(deferred)
+    }
+
+    /** Drop a deferred incoming because its teardown was refused and the old entry restored. */
+    private fun dropDeferredIncoming(nativeId: String) {
+        if (deferredIncoming.remove(nativeId) != null) {
+            listener.onSipLog("evensteven: deferred incoming dropped after teardown refusal")
+        }
     }
 
     // #45 F1: category-only attribution. Never ids, names or numbers.
@@ -484,7 +519,7 @@ class BaresipSipEngine(
         calls.keys.toList().forEach { key ->
             val entry = calls[key] ?: return@forEach
             // A synchronous CallEnded still needs the entry to notify the listener.
-            release("hangup") { port.hangup(entry.nativeId) is BaresipNativePort.Result.Ok }
+            release("hangup") { port.hangup(entry.nativeId, entry.epoch) is BaresipNativePort.Result.Ok }
             if (calls.remove(key) != null) {
                 removeBinding(entry)
                 markEnded(entry.nativeId, entry.epoch)
@@ -809,7 +844,7 @@ class BaresipSipEngine(
         // Decline emits no synthetic end of its own; a synchronous native
         // end stashed during the port call is forwarded exactly once.
         val pair = beginTeardown(entry)
-        val outcome = finishTeardown(entry, pair, port.decline(entry.nativeId, busy))
+        val outcome = finishTeardown(entry, pair, port.decline(entry.nativeId, entry.epoch, busy))
         if (outcome.restored) return false
         outcome.syncEndReason?.let { listener.onCallEnded(key, it) }
         return outcome.portOk
@@ -827,7 +862,7 @@ class BaresipSipEngine(
         // the port ended the call synchronously, else "local hangup". A
         // refused port hangup with no synchronous end restores the call.
         val pair = beginTeardown(entry)
-        val outcome = finishTeardown(entry, pair, port.hangup(entry.nativeId))
+        val outcome = finishTeardown(entry, pair, port.hangup(entry.nativeId, entry.epoch))
         if (outcome.restored) return false
         listener.onCallEnded(key, outcome.syncEndReason ?: "local hangup")
         return outcome.portOk
@@ -1007,6 +1042,32 @@ class BaresipSipEngine(
 
     // ------------------------------------------------------ native mapping
 
+    /**
+     * Bind and announce one incoming call: the single normal path shared by
+     * the [BaresipNativePort.Event.IncomingCall] event and the deferred
+     * delivery after a teardown (see [deferredIncoming]). The account is
+     * re-checked here, so a deferred incoming whose account vanished is hung
+     * up on the port exactly like a live one.
+     */
+    private fun acceptIncoming(event: BaresipNativePort.Event.IncomingCall) {
+        val account = accounts[event.accountId]?.account
+        if (account == null) {
+            port.hangup(event.callId, event.epoch)
+            return
+        }
+        val logicalKey = logicalKeyFor(event.callId, event.epoch)
+        bind(event.callId, logicalKey, event.epoch)
+        calls[logicalKey] = CallEntry(
+            logicalKey, event.callId, event.epoch, event.accountId,
+            incoming = true, pinnedRequiredEncryption = account.requiredEncryption,
+        )
+        // Native event carries name and number separately; name == number is the folded username.
+        listener.onIncomingCall(
+            logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,
+            hasDisplayName = event.name.isNotBlank() && event.name != event.number,
+        )
+    }
+
     private fun onNativeEvent(event: BaresipNativePort.Event) {
         logOffThreadEvent(event)
         if (closed) return
@@ -1042,22 +1103,20 @@ class BaresipSipEngine(
                     listener.onSipLog("evensteven: incoming for ended call suppressed")
                     return
                 }
-                val account = accounts[event.accountId]?.account
-                if (account == null) {
-                    port.hangup(event.callId)
+                if (teardownOwns(event.callId)) {
+                    // A local teardown owns this native id until its port call
+                    // returns: never bind a new incarnation underneath it.
+                    // finishTeardown delivers it after the port confirms, or
+                    // drops it fail-closed when the old entry is restored.
+                    if (deferredIncoming.containsKey(event.callId)) {
+                        listener.onSipLog("evensteven: extra incoming during teardown suppressed")
+                    } else {
+                        deferredIncoming[event.callId] = event
+                        listener.onSipLog("evensteven: incoming during teardown deferred")
+                    }
                     return
                 }
-                val logicalKey = logicalKeyFor(event.callId, event.epoch)
-                bind(event.callId, logicalKey, event.epoch)
-                calls[logicalKey] = CallEntry(
-                    logicalKey, event.callId, event.epoch, event.accountId,
-                    incoming = true, pinnedRequiredEncryption = account.requiredEncryption,
-                )
-                // Native event carries name and number separately; name == number is the folded username.
-                listener.onIncomingCall(
-                    logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,
-                    hasDisplayName = event.name.isNotBlank() && event.name != event.number,
-                )
+                acceptIncoming(event)
             }
             is BaresipNativePort.Event.CallRinging -> {
                 val entry = translatedLiveEntry(event.callId, event.epoch)
@@ -1093,6 +1152,15 @@ class BaresipSipEngine(
                     markEnded(entry.nativeId, entry.epoch)
                     listener.onCallEnded(entry.key, event.reason)
                 } else {
+                    // An incarnation deferred during teardown that already
+                    // ended natively must never be delivered afterwards.
+                    val deferred = deferredIncoming[event.callId]
+                    if (deferred != null && deferred.epoch == event.epoch) {
+                        deferredIncoming.remove(event.callId)
+                        markEnded(event.callId, event.epoch)
+                        listener.onSipLog("evensteven: deferred incoming ended before delivery suppressed")
+                        return
+                    }
                     // A synchronous end raised inside a hangup/decline port
                     // call for this incarnation: the translation is dropped
                     // (no live entry), but the reason is stashed so the
@@ -1186,7 +1254,17 @@ class BaresipSipEngine(
                 removeBinding(removed)
                 markEnded(removed.nativeId, removed.epoch)
             }
-            port.hangup(entry.nativeId)
+            // Same teardown window as hangup/decline: a recycled incoming for
+            // this native id is deferred, never bound underneath the port
+            // call. The synthetic reason below is the security-relevant one;
+            // a synchronous native end is stashed and discarded exactly once
+            // so it can never leak into a later teardown.
+            val pair = entry.nativeId to entry.epoch
+            teardownInProgress += pair
+            port.hangup(entry.nativeId, entry.epoch)
+            teardownInProgress -= pair
+            teardownEndReasons.remove(pair)
+            deliverDeferredIncoming(entry.nativeId)
             if (removed != null) {
                 listener.onCallEnded(entry.key, reason)
             }

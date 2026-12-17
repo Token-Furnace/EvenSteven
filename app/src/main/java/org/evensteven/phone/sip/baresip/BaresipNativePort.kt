@@ -264,8 +264,17 @@ interface BaresipNativePort {
      */
     fun makeCall(accountId: String, target: String, video: Boolean): Result
     fun answer(callId: String, video: Boolean): Result
-    fun decline(callId: String, busy: Boolean): Result
-    fun hangup(callId: String): Result
+    /**
+     * Decline the incoming call identified by [callId] and [epoch].
+     *
+     * [epoch] is the dialog incarnation the caller owns (see the call-epoch
+     * contract above). An implementation must never act on a recycled native
+     * id: when the native dialog is not positively [epoch], it must no-op and
+     * may report [Result.Ok] (the caller already dropped the call locally).
+     */
+    fun decline(callId: String, epoch: Long, busy: Boolean): Result
+    /** Hang up [callId] only while it is still the [epoch] incarnation; otherwise no-op. */
+    fun hangup(callId: String, epoch: Long): Result
 
     /** Native dialog state reported by [dialogState]. */
     enum class DialogState { Alive, Ended, Unknown }
