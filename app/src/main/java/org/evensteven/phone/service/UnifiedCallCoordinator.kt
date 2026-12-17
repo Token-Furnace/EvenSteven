@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.telecom.DisconnectCause
 import android.telecom.TelecomManager
+import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1144,11 +1145,18 @@ class UnifiedCallCoordinator(
     }
 
     private fun launchInCallActivity() {
-        runCatching {
+        val result = runCatching {
             val intent = Intent(appContext, InCallActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             appContext.startActivity(intent)
         }
+        if (result.isFailure) {
+            Log.w(TAG, "launchInCallActivity: startActivity failed", result.exceptionOrNull())
+        }
+    }
+
+    private companion object {
+        const val TAG = "UnifiedCallCoordinator"
     }
 }
