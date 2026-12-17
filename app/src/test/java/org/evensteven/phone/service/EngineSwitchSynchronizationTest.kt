@@ -1,0 +1,90 @@
+package org.evensteven.phone.service
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Issue #261 source-ordering regression: `ensureEngine` must hold the same
+ * monitor as `disposeEngine` across its observe-decide-dispose-install
+ * sequence, so a concurrent dispose cannot race the engine-switch boundary
+ * once a second engine kind exists (refused dispose keeps the old instance;
+ * successful dispose installs the replacement exactly once).
+ *
+ * A JVM source regression is used because `UnifiedCallCoordinator` needs an
+ * Android runtime and this module only ships JUnit for host tests
+ * (precedent: CellularCallLifecycleOrderingTest).
+ */
+class EngineSwitchSynchronizationTest {
+
+    private val source: String = listOf(
+        File("src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
+        File("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
+    ).first { it.exists() }.readText()
+
+    private fun declarationIndex(signature: String): Int {
+        val index = source.indexOf(signature)
+        assertTrue("missing declaration: $signature", index >= 0)
+        return index
+    }
+
+    /** True when the annotation token appears just above the declaration. */
+    private fun isSynchronizedAbove(index: Int): Boolean {
+        val from = maxOf(0, index - 300)
+        return source.substring(from, index).contains("@Synchronized")
+    }
+
+    private fun ensureWindow(): String {
+        val start = declarationIndex("private fun ensureEngine()")
+        val end = minOf(source.length, start + 12000)
+        return source.substring(start, end)
+    }
+
+    @Test
+    fun ensureEngineAndDisposeEngineShareTheSameMonitor() {
+        assertTrue(
+            "ensureEngine must be @Synchronized (same monitor as disposeEngine)",
+            isSynchronizedAbove(declarationIndex("private fun ensureEngine()"))
+        )
+        assertTrue(
+            "disposeEngine must remain @Synchronized",
+            isSynchronizedAbove(declarationIndex("fun disposeEngine(category: String): Boolean"))
+        )
+    }
+
+    @Test
+    fun refusedDisposeKeepsTheOldInstance() {
+        val window = ensureWindow()
+        val disposeCall = window.indexOf("disposeEngine(\"engineSwitch\")")
+        assertTrue("ensureEngine must dispose via the engineSwitch boundary", disposeCall >= 0)
+        val keptReturn = window.indexOf("return existing", disposeCall)
+        assertTrue(
+            "a refused/unsafe switch must return the existing engine unchanged",
+            keptReturn >= 0
+        )
+        // The keep-old return is gated on the dispose result itself.
+        val gate = window.substring(
+            maxOf(0, disposeCall - 80),
+            minOf(window.length, disposeCall + 20)
+        )
+        assertTrue("keep-old gate must consult disposeEngine result", gate.contains("!disposeEngine"))
+    }
+
+    @Test
+    fun replacementInstallsOnlyAfterSuccessfulDisposeAndNeverWhileBusy() {
+        val window = ensureWindow()
+        val disposeCall = window.indexOf("disposeEngine(\"engineSwitch\")")
+        val busyGate = window.indexOf("!hasActiveOrPendingCall")
+        val install = window.indexOf("engine = instance")
+        assertTrue("busy gate missing", busyGate >= 0)
+        assertTrue(
+            "never dispose while a call is active or pending",
+            busyGate < disposeCall
+        )
+        assertTrue("replacement install missing", install >= 0)
+        assertTrue(
+            "replacement installs only after the dispose boundary",
+            disposeCall < install
+        )
+    }
+}

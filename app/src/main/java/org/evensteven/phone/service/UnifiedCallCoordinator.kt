@@ -790,6 +790,13 @@ class UnifiedCallCoordinator(
 
     // ---------------------------------------------------------------- SIP Engine Management
 
+    // Issue #261: synchronized on the same monitor as disposeEngine (the
+    // only decided-switch disposal boundary, called below) so the
+    // observe-decide-dispose-install sequence is atomic against a concurrent
+    // disposeEngine: a refused dispose keeps the old instance, a successful
+    // one installs its replacement exactly once. Reentrant: the dispose call
+    // below re-enters this same monitor on the same thread.
+    @Synchronized
     private fun ensureEngine(): SipEngine? {
         val existing = engine
         if (existing != null) {
