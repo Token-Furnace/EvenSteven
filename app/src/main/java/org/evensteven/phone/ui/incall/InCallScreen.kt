@@ -123,6 +123,7 @@ internal fun PixelInCallScreen(
     onLoadSipCallStats: (String) -> SipCallStatsSnapshot?,
     onSwap: () -> Unit,
     onMerge: () -> Unit,
+    onEndParticipant: (String) -> Unit = {},
     onSelectAudioRoute: (AudioRoute) -> Unit,
     dtmfTyped: String,
     onDtmfDigit: (Char) -> Unit,
@@ -526,6 +527,27 @@ internal fun PixelInCallScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+            }
+
+            conferenceParticipantControls(call, secondary).forEach { control ->
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = control.label ?: stringResource(R.string.history_unknown),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        onClick = { onEndParticipant(control.callId) },
+                        enabled = control.canEnd
+                    ) {
+                        Text(stringResource(R.string.hangup))
                     }
                 }
             }

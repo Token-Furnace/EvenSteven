@@ -221,6 +221,7 @@ class InCallActivity : ComponentActivity() {
                         },
                         onSwap = { if (currentPrimary != null) app.callCoordinator.swapCalls() },
                         onMerge = { if (currentPrimary != null) app.callCoordinator.mergeConference() },
+                        onEndParticipant = { legId -> app.callCoordinator.endConferenceParticipant(legId) },
                         onSelectAudioRoute = { route ->
                             if (currentPrimary != null) app.callCoordinator.selectAudioRoute(route)
                         },
