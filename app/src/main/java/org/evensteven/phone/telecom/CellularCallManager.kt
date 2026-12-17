@@ -73,7 +73,12 @@ class CellularCallManager(
     private val settingsRepository: SettingsRepository,
     private val glyphManager: NothingGlyphManager,
     private val onCallLogDirty: () -> Unit,
-    private val onCellularIncomingWhileSipActive: () -> Unit
+    private val onCellularIncomingWhileSipActive: () -> Unit,
+    // Issue #59 fix 2: a refused cellular merge (no conferenceable leg,
+    // no merge capability, or a Telecom call throwing) is silent today;
+    // this callback lets the coordinator log that refusal category-only.
+    // Defaulted so existing constructions keep compiling unchanged.
+    private val onMergeRefused: () -> Unit = {}
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dtmf = CellularDtmf<Call>(
@@ -324,14 +329,18 @@ class CellularCallManager(
 
     fun mergeConference() {
         val primary = primaryCallObject() ?: return
-        runCatching {
+        var attempted = false
+        val result = runCatching {
             val conf = primary.conferenceableCalls
             if (conf.isNotEmpty()) {
+                attempted = true
                 primary.conference(conf.first())
             } else if (primary.details.can(Call.Details.CAPABILITY_MERGE_CONFERENCE)) {
+                attempted = true
                 primary.mergeConference()
             }
         }
+        if (result.isFailure || !attempted) onMergeRefused()
     }
 
     @Suppress("DEPRECATION")
