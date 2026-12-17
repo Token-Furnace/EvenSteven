@@ -59,7 +59,7 @@ internal object SystemCallLogMapper {
         const val VOICEMAIL = 4
         const val REJECTED = 5
         const val BLOCKED = 6
-        const val ANSWERED_EXTERNALLY = 10
+        const val ANSWERED_EXTERNALLY = 7
     }
 
     fun directionFor(providerType: Int): CallDirection = when (providerType) {
