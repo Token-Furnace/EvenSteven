@@ -82,6 +82,11 @@ interface BaresipNativePort {
      * [requiresRelay] is false at this boundary until a relay-aware port
      * implementation exists. [outboundProxy] keeps its raw stored form.
      *
+     * [useEmbeddedTailscale] mirrors the account's own embedded-relay
+     * requirement flag for observability/future relay-capable ports. The
+     * engine still refuses relay-required accounts before registration
+     * (see validateAccount) until a relay-aware port exists.
+     *
      * The `signalingProxy*` fields carry the descriptor's required network
      * proxy spec (issue #52) when a future port can dial it; today the
      * engine refuses proxy-required accounts before the port, so they are
@@ -111,6 +116,7 @@ interface BaresipNativePort {
         val routePort: Int?,
         val tlsServerName: String,
         val requiresRelay: Boolean,
+        val useEmbeddedTailscale: Boolean = false,
         val signalingProxyType: SignalingProxyType = SignalingProxyType.NONE,
         val signalingProxyHost: String = "",
         val signalingProxyPort: Int? = null,
