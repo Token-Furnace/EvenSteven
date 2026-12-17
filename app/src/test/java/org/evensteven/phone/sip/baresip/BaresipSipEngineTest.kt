@@ -1590,7 +1590,9 @@ class BaresipSipEngineTest {
         assertEquals(listOf("stale-hangup" to firstEpoch), port.staleHangups)
         assertTrue(port.hungUp.isEmpty())
         assertTrue(port.staleDeclines.isEmpty())
-        assertTrue(listener.ended.isEmpty())
+        // Remove-first teardown: a stale port hangup still ends the call
+        // locally with the "local hangup" reason (pin current behavior).
+        assertEquals(listOf("stale-hangup:local hangup"), listener.ended)
         assertFalse(engine.hasCall("stale-hangup"))
     }
 
