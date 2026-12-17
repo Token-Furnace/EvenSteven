@@ -10,6 +10,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.sip.EncryptionGuard
 import org.evensteven.phone.sip.SipAudioDevicePolicy
 import org.evensteven.phone.sip.SipEngine
@@ -64,6 +65,10 @@ class BaresipSipEngine(
 
     private val accounts = LinkedHashMap<String, AccountEntry>()
     private val calls = LinkedHashMap<String, CallEntry>()
+
+    // MessageState carries no accountId; only ids accepted from a known
+    // account (received) or sent via a known account may forward state.
+    private val messageAccounts = LinkedHashMap<String, String>()
     private var closed = false
     private var initialized = false
     private var initFailure: String? = null
@@ -208,6 +213,8 @@ class BaresipSipEngine(
 
     private fun removeAccount(id: String) {
         accounts.remove(id)
+        messageAccounts.filterValues { it == id }.keys.toList()
+            .forEach { messageAccounts.remove(it) }
         // Revoke all pending answers before native calls can re-enter the listener.
         // Established calls retain their original media policy.
         val pending = calls.values.filter { it.accountId == id && it.awaitingAnswer }
@@ -230,6 +237,7 @@ class BaresipSipEngine(
             accounts.remove(id)
             release("removeAccount") { port.removeAccount(id) is BaresipNativePort.Result.Ok }
         }
+        messageAccounts.clear()
         muted = false
     }
 
@@ -283,10 +291,20 @@ class BaresipSipEngine(
     private fun availableAccount(id: String): SipAccount? =
         accounts[id]?.takeIf { it.attemptId != null }?.account
 
+    private fun targetUriOf(target: String, domain: String): String? =
+        when (val resolved = SipTarget.resolve(target, domain)) {
+            is SipTarget.Result.Resolved -> resolved.uri
+            is SipTarget.Result.Invalid -> {
+                listener.onSipLog("evensteven: invalid target")
+                null
+            }
+        }
+
     // ----------------------------------------------------------- messaging
 
     override fun sendSipMessage(accountId: String, target: String, body: String): String? {
-        if (availableAccount(accountId) == null) {
+        val account = availableAccount(accountId)
+        if (account == null) {
             listener.onSipLog("evensteven: sendSipMessage unavailable account")
             return null
         }
@@ -298,8 +316,13 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: sendSipMessage needs a target and a body")
             return null
         }
-        return when (val result = port.sendMessage(accountId, target, body)) {
-            is BaresipNativePort.Result.Ok -> result.value
+        val resolvedTarget = targetUriOf(target, account.domain) ?: return null
+        return when (val result = port.sendMessage(accountId, resolvedTarget, body)) {
+            is BaresipNativePort.Result.Ok -> {
+                val messageId = result.value
+                if (messageId != null) messageAccounts[messageId] = accountId
+                messageId
+            }
             is BaresipNativePort.Result.Unsupported -> {
                 listener.onSipLog("evensteven: SIP messaging unsupported: ${result.feature}")
                 null
@@ -313,6 +336,12 @@ class BaresipSipEngine(
 
     // --------------------------------------------------------------- calls
 
+    /**
+     * The adapter owns target resolution: [target] is resolved with
+     * [SipTarget.resolve] against the selected account's domain before the
+     * port is called, mirroring LinphoneEngine. Invalid targets never
+     * reach the port.
+     */
     override fun makeCall(
         accountId: String,
         target: String,
@@ -328,15 +357,28 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: makeCall needs a target")
             return null
         }
+        if (!port.capabilities().audio) {
+            listener.onSipLog("evensteven: audio call unsupported by this baresip build: AUDIO_CALL")
+            return null
+        }
         if (withVideo && !port.capabilities().video) {
             listener.onSipLog("evensteven: video call unsupported by this baresip build")
             return null
         }
-        val key = when (val result = port.makeCall(accountId, target, withVideo)) {
-            is BaresipNativePort.Result.Ok -> result.value?.also {
-                calls[it] = CallEntry(
-                    it, accountId, incoming = false, requiredEncryption = account.requiredEncryption,
-                )
+        val resolvedTarget = targetUriOf(target, account.domain) ?: return null
+        val key = when (val result = port.makeCall(accountId, resolvedTarget, withVideo)) {
+            is BaresipNativePort.Result.Ok -> {
+                val created = result.value
+                if (created == null) {
+                    listener.onSipLog("evensteven: call failed: missing call id")
+                    null
+                } else {
+                    calls[created] = CallEntry(
+                        created, accountId, incoming = false,
+                        requiredEncryption = account.requiredEncryption,
+                    )
+                    created
+                }
             }
             is BaresipNativePort.Result.Unsupported -> {
                 listener.onSipLog("evensteven: call unsupported: ${result.feature}")
@@ -353,6 +395,10 @@ class BaresipSipEngine(
     override fun answer(key: String, withVideo: Boolean) {
         val call = calls[key] ?: return
         if (!call.awaitingAnswer) return
+        if (!port.capabilities().audio) {
+            listener.onSipLog("evensteven: audio answer unsupported by this baresip build: AUDIO_CALL")
+            return
+        }
         if (withVideo && !port.capabilities().video) {
             listener.onSipLog("evensteven: video answer unsupported by this baresip build")
             return
@@ -449,6 +495,24 @@ class BaresipSipEngine(
 
     override fun hasCall(key: String): Boolean = calls.containsKey(key)
 
+    override fun reconcileEnd(key: String): Boolean {
+        val entry = calls[key] ?: return false
+        return when (port.dialogState(key)) {
+            BaresipNativePort.DialogState.Ended -> {
+                // The port query may re-enter; only end the entry queried.
+                if (calls[key] !== entry) {
+                    false
+                } else {
+                    calls.remove(key)
+                    listener.onCallEnded(key, "Call ended")
+                    false
+                }
+            }
+            BaresipNativePort.DialogState.Alive -> calls[key] === entry
+            BaresipNativePort.DialogState.Unknown -> false
+        }
+    }
+
     override fun getCallStats(key: String): SipCallStatsSnapshot? {
         if (key !in calls) return null
         if (!port.capabilities().callStats) {
@@ -459,12 +523,18 @@ class BaresipSipEngine(
     }
 
     override fun setMute(muted: Boolean) {
-        if (port.setMute(muted) is BaresipNativePort.Result.Ok) this.muted = muted
+        val result = port.setMute(muted)
+        reportPortResult(result, "setMute")
+        if (result is BaresipNativePort.Result.Ok) this.muted = muted
     }
 
     override fun setHold(key: String, hold: Boolean): Boolean {
         if (!knownCall(key)) return false
         val entry = calls[key] ?: return false
+        if (!port.capabilities().hold) {
+            listener.onSipLog("evensteven: hold unsupported by this baresip build: HOLD")
+            return false
+        }
         val result = port.hold(key, hold)
         reportPortResult(result, "setHold")
         return if (result is BaresipNativePort.Result.Ok && calls[key] === entry) {
@@ -477,12 +547,20 @@ class BaresipSipEngine(
 
     override fun sendDtmf(key: String, digit: Char) {
         if (key !in calls) return listener.onSipLog("DTMF refused: unknown call")
+        if (!port.capabilities().dtmf) {
+            listener.onSipLog("evensteven: DTMF unsupported by this baresip build: DTMF")
+            return
+        }
         listener.sendDtmfOnce(digit) { port.sendDtmf(key, it) is BaresipNativePort.Result.Ok }
     }
 
     // The port controls a global route. Only an explicit null key or a live call may use it.
     override fun setAudioRoute(key: String?, route: AudioRoute) {
         val target = key?.let { calls[it] ?: return }
+        if (!port.capabilities().audioRoute) {
+            listener.onSipLog("evensteven: audio route unsupported by this baresip build: AUDIO_ROUTE")
+            return
+        }
         if (route !in availableRoutes()) {
             listener.onSipLog(
                 "evensteven: " + SipAudioDevicePolicy.describe(
@@ -581,12 +659,27 @@ class BaresipSipEngine(
             BaresipNativePort.Event.AudioDevicesChanged -> listener.onAudioDevicesChanged()
             is BaresipNativePort.Event.SipLog ->
                 listener.onSipLog("evensteven: native diagnostic suppressed")
-            is BaresipNativePort.Event.MessageReceived -> listener.onSipMessageReceived(
-                event.accountId, event.fromAddress, event.fromName, event.body, event.messageId,
-            )
-            is BaresipNativePort.Event.MessageState -> listener.onSipMessageStateChanged(
-                event.messageId, event.status, event.errorDetail,
-            )
+            is BaresipNativePort.Event.MessageReceived -> {
+                if (event.accountId !in accounts) {
+                    listener.onSipLog("evensteven: message for unknown account suppressed")
+                } else {
+                    if (event.messageId.isNotBlank()) {
+                        messageAccounts[event.messageId] = event.accountId
+                    }
+                    listener.onSipMessageReceived(
+                        event.accountId, event.fromAddress, event.fromName, event.body, event.messageId,
+                    )
+                }
+            }
+            is BaresipNativePort.Event.MessageState -> {
+                if (event.messageId !in messageAccounts) {
+                    listener.onSipLog("evensteven: message state for unknown message suppressed")
+                } else {
+                    listener.onSipMessageStateChanged(
+                        event.messageId, event.status, event.errorDetail,
+                    )
+                }
+            }
         }
     }
 
