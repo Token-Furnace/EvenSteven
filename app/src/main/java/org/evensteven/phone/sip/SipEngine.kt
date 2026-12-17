@@ -101,6 +101,20 @@ interface SipEngine {
 
     /** Staged default-off; see [canRecordCall]. */
     fun stopRecording(key: String): Boolean = false
+    /**
+     * Issue #59 staging, unconsumed: merge the given live calls into a
+     * conference. True only when the engine accepted the request.
+     * Default off — an engine without a verified conference
+     * implementation returns false. The Linphone implementation is
+     * unverified on device.
+     */
+    fun mergeIntoConference(keys: List<String>): Boolean = false
+    /**
+     * Issue #59 staging, unconsumed: remove one live call from a
+     * conference. True only when the engine accepted the request.
+     * Default off; the Linphone implementation is unverified on device.
+     */
+    fun removeParticipant(key: String): Boolean = false
     fun sendDtmf(key: String, digit: Char)
     fun setAudioRoute(key: String?, route: AudioRoute)
     fun availableRoutes(): Set<AudioRoute>

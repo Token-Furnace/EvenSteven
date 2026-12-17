@@ -101,7 +101,11 @@ class UnifiedCallCoordinator(
         settingsRepository = settingsRepository,
         glyphManager = glyphManager,
         onCallLogDirty = { callLogRepository.refreshAll() },
-        onCellularIncomingWhileSipActive = { pauseActiveSipCallIfAny() }
+        onCellularIncomingWhileSipActive = { pauseActiveSipCallIfAny() },
+        onMergeRefused = {
+            val transportName = CallTransportType.CELLULAR.name
+            onSipLog("mergeConference refused: transport=" + transportName)
+        }
     )
 
     private var engine: SipEngine? = null
@@ -503,9 +507,16 @@ class UnifiedCallCoordinator(
     }
 
     fun mergeConference() {
-        val primary = callState.value.primaryCall ?: return
+        val primary = callState.value.primaryCall
+        if (primary == null) {
+            onSipLog("mergeConference refused: no primary call")
+            return
+        }
         if (primary.transportType == CallTransportType.CELLULAR) {
             cellularCallManager.mergeConference()
+        } else {
+            val transportName = primary.transportType.name
+            onSipLog("mergeConference refused: transport=" + transportName)
         }
     }
 

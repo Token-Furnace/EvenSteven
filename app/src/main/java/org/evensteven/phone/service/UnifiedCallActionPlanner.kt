@@ -2,6 +2,7 @@ package org.evensteven.phone.service
 
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.SipMediaEncryption
 
 /** Pure transport resolution and swap planning for unified call actions. */
 object UnifiedCallActionPlanner {
@@ -12,6 +13,34 @@ object UnifiedCallActionPlanner {
         SIP_HOLD_CELLULAR_TOGGLE,
         NONE
     }
+
+    /** Result of [planMerge] (issue #59 staging; not consumed by the coordinator yet). */
+    enum class MergeAction {
+        NONE,
+        SIP_STAGE,
+        SIP_MERGE_READY
+    }
+
+    /**
+     * Minimal pure leg snapshot consumed by [planMerge].
+     *
+     * The planner's existing entry points consume only scalar
+     * transport/phase values, and neither `UnifiedCallInfo` nor
+     * `SecondaryCallInfo` carries transport + phase + account +
+     * required encryption + holdability together (`SecondaryCallInfo`
+     * has no account or encryption field), so merge staging takes
+     * this descriptor instead of a call-info type.
+     *
+     * [requiredEncryption] is the leg's required mode, or null when no
+     * mode is required/stated; null only matches null (see [planMerge]).
+     */
+    data class MergeLegDescriptor(
+        val transport: CallTransportType,
+        val phase: CallPhase,
+        val accountId: String?,
+        val requiredEncryption: SipMediaEncryption?,
+        val holdable: Boolean
+    )
 
     /**
      * Only an untargeted action may use the primary transport. An explicit
@@ -56,6 +85,61 @@ object UnifiedCallActionPlanner {
         else -> SwapAction.NONE
     }
 
+    /**
+     * Pure SIP conference staging predicate (issue #59 fix 1; no caller
+     * consumes it yet — coordinator second-leg staging is a later fix).
+     *
+     * Acceptance flow encoded: hold the 1st SIP call, place one
+     * additional call on the selected account, merge only after the
+     * 2nd leg connects and the user confirms.
+     *
+     * Truth table, evaluated top to bottom. Common gate — any failure
+     * returns [MergeAction.NONE]:
+     * - both legs are SIP transport;
+     * - both `accountId` values are non-blank and exactly equal;
+     * - `requiredEncryption` values are exactly equal (both null, or
+     *   the same enum value; null vs NONE does not match);
+     * - the primary leg is holdable;
+     * - the primary phase is ACTIVE or ON_HOLD.
+     *
+     * Then, by secondary phase:
+     * - ACTIVE -> [MergeAction.SIP_MERGE_READY]: the secondary leg is
+     *   connected, so merge may be offered for explicit confirmation
+     *   (primary ACTIVE, or ON_HOLD after being held to stage the
+     *   second leg);
+     * - CONNECTING -> [MergeAction.SIP_STAGE]: ready for dial/hold
+     *   staging — the primary can be held (or already is) while the
+     *   second leg connects, but it is not mergeable yet;
+     * - any other secondary phase (RINGING, INCOMING, DIALING, IDLE,
+     *   ON_HOLD, DISCONNECTING, ENDED) -> [MergeAction.NONE].
+     *
+     * Only the primary's holdability is consulted; the secondary is
+     * never the leg that gets held to stage a merge.
+     */
+    fun planMerge(primary: MergeLegDescriptor, secondary: MergeLegDescriptor): MergeAction {
+        if (primary.transport != CallTransportType.SIP ||
+            secondary.transport != CallTransportType.SIP
+        ) {
+            return MergeAction.NONE
+        }
+        val primaryAccount = primary.accountId
+        if (primaryAccount.isNullOrBlank() || primaryAccount != secondary.accountId) {
+            return MergeAction.NONE
+        }
+        if (primary.requiredEncryption != secondary.requiredEncryption) {
+            return MergeAction.NONE
+        }
+        if (!primary.holdable) return MergeAction.NONE
+        if (primary.phase != CallPhase.ACTIVE && primary.phase != CallPhase.ON_HOLD) {
+            return MergeAction.NONE
+        }
+        return when (secondary.phase) {
+            CallPhase.ACTIVE -> MergeAction.SIP_MERGE_READY
+            CallPhase.CONNECTING -> MergeAction.SIP_STAGE
+            else -> MergeAction.NONE
+        }
+    }
+
     fun shouldPauseSipOnCellularIncoming(sipPhase: CallPhase?, sipIsOnHold: Boolean): Boolean =
         sipPhase == CallPhase.ACTIVE && !sipIsOnHold
 
@@ -65,3 +149,7 @@ object UnifiedCallActionPlanner {
 
 // Top-level alias for the nested enum (same underlying type).
 typealias SwapAction = UnifiedCallActionPlanner.SwapAction
+
+// Top-level aliases for the nested merge types (same underlying types).
+typealias MergeAction = UnifiedCallActionPlanner.MergeAction
+typealias MergeLegDescriptor = UnifiedCallActionPlanner.MergeLegDescriptor
