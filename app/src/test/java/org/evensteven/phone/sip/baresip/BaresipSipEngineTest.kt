@@ -805,4 +805,208 @@ class BaresipSipEngineTest {
         assertEquals(listOf("m-2:DELIVERED:"), listener.messageStates)
         assertEquals(listOf("$liveKey:true:false:true:true"), listener.videoStates)
     }
+
+    // ------------------------------------------ issue #44 S1 reconcileEnd
+
+    @Test
+    fun reconcileEndEndedDialogDeliversMissedEndExactlyOnce() {
+        val key = startCall()
+        port.dialogStates[key] = BaresipNativePort.DialogState.Ended
+        assertFalse(engine.reconcileEnd(key))
+        assertEquals(listOf("$key:Call ended"), listener.ended)
+        assertFalse(engine.hasCall(key))
+        assertFalse(engine.reconcileEnd(key))
+        assertEquals(1, listener.ended.size)
+        assertEquals(listOf(key), port.dialogStateQueries)
+    }
+
+    @Test
+    fun reconcileEndAliveDialogStaysLiveWithoutEnd() {
+        val key = startCall()
+        port.dialogStates[key] = BaresipNativePort.DialogState.Alive
+        assertTrue(engine.reconcileEnd(key))
+        assertTrue(listener.ended.isEmpty())
+        assertTrue(engine.hasCall(key))
+        assertEquals(listOf(key), port.dialogStateQueries)
+    }
+
+    @Test
+    fun reconcileEndUnknownDialogStateKeepsCallWithoutEnd() {
+        val key = startCall()
+        assertFalse(engine.reconcileEnd(key))
+        assertTrue(engine.hasCall(key))
+        assertTrue(listener.ended.isEmpty())
+        assertEquals(listOf(key), port.dialogStateQueries)
+    }
+
+    @Test
+    fun reconcileEndUnknownKeyReturnsFalseWithoutQueryingPort() {
+        startCall()
+        assertFalse(engine.reconcileEnd("nope"))
+        assertTrue(port.dialogStateQueries.isEmpty())
+        assertTrue(listener.ended.isEmpty())
+    }
+
+    // ------------------------------------------- issue #44 S2 target resolve
+
+    @Test
+    fun bareTargetIsResolvedAgainstAccountDomainForPortCall() {
+        engine.syncAccounts(listOf(account()))
+        val key = engine.makeCall("acc-1", "bob")
+        assertNotNull(key)
+        assertEquals(
+            listOf(Triple("acc-1", "sip:bob@example.com", false)),
+            port.callsMade,
+        )
+    }
+
+    @Test
+    fun fullSipUriTargetIsPassedUnchangedToPort() {
+        engine.syncAccounts(listOf(account()))
+        val key = engine.makeCall("acc-1", "sip:carol@other.example.com")
+        assertNotNull(key)
+        assertEquals(
+            listOf(Triple("acc-1", "sip:carol@other.example.com", false)),
+            port.callsMade,
+        )
+    }
+
+    @Test
+    fun invalidMakeCallTargetReturnsNullWithoutCallingPort() {
+        engine.syncAccounts(listOf(account()))
+        assertNull(engine.makeCall("acc-1", "sip:SECRET_TARGET_44@"))
+        assertTrue(port.callsMade.isEmpty())
+        assertTrue(listener.logs.any { it.contains("invalid target") })
+        assertFalse(listener.logs.any { it.contains("SECRET") })
+    }
+
+    @Test
+    fun sendSipMessageResolvesTargetAndRejectsInvalidWithoutPortCall() {
+        engine.syncAccounts(listOf(account()))
+        assertEquals("msg-1", engine.sendSipMessage("acc-1", "bob", "hi"))
+        assertEquals(
+            listOf(Triple("acc-1", "sip:bob@example.com", "hi")),
+            port.messages,
+        )
+        assertNull(engine.sendSipMessage("acc-1", "sip:SECRET_MSG_44@", "hi"))
+        assertEquals(1, port.messages.size)
+        assertFalse(listener.logs.any { it.contains("SECRET") })
+    }
+
+    // ------------------------------------------- issue #44 S3 audio capability
+
+    @Test
+    fun audioCapabilityFalseBlocksMakeCallWithoutPortCall() {
+        port.caps = port.caps.copy(audio = false)
+        engine.syncAccounts(listOf(account()))
+        assertNull(engine.makeCall("acc-1", "sip:bob@example.com"))
+        assertTrue(port.callsMade.isEmpty())
+        assertTrue(listener.logs.any { it.contains("unsupported") && it.contains("AUDIO_CALL") })
+    }
+
+    @Test
+    fun audioCapabilityFalseBlocksAnswerWithoutPortCall() {
+        engine.syncAccounts(listOf(account()))
+        port.emit(BaresipNativePort.Event.IncomingCall("audio-answer", "acc-1", "101", "Bob"))
+        port.caps = port.caps.copy(audio = false)
+        engine.answer("audio-answer")
+        assertTrue(port.answered.isEmpty())
+        assertTrue(listener.logs.any { it.contains("unsupported") && it.contains("AUDIO_CALL") })
+    }
+
+    @Test
+    fun audioCapableBuildStillMakesCalls() {
+        port.caps = port.caps.copy(audio = true)
+        engine.syncAccounts(listOf(account()))
+        assertNotNull(engine.makeCall("acc-1", "sip:bob@example.com"))
+        assertEquals(1, port.callsMade.size)
+    }
+
+    @Test
+    fun holdCapabilityFalseBlocksSetHoldWithoutPortCall() {
+        val key = startCall()
+        port.caps = port.caps.copy(hold = false)
+        assertFalse(engine.setHold(key, true))
+        assertTrue(port.held.isEmpty())
+        assertTrue(listener.logs.any { it.contains("unsupported") && it.contains("HOLD") })
+    }
+
+    @Test
+    fun dtmfCapabilityFalseBlocksSendDtmfWithoutPortCall() {
+        val key = startCall()
+        port.caps = port.caps.copy(dtmf = false)
+        engine.sendDtmf(key, '5')
+        assertTrue(port.dtmf.isEmpty())
+        assertTrue(listener.logs.any { it.contains("unsupported") && it.contains("DTMF") })
+    }
+
+    @Test
+    fun audioRouteCapabilityFalseBlocksSetAudioRouteWithoutPortCall() {
+        val key = startCall()
+        port.caps = port.caps.copy(audioRoute = false)
+        engine.setAudioRoute(key, AudioRoute.SPEAKER)
+        assertTrue(port.routesSet.isEmpty())
+        assertTrue(listener.logs.any { it.contains("unsupported") && it.contains("AUDIO_ROUTE") })
+    }
+
+    // ------------------------------------------- issue #44 S5 adapter bundle
+
+    @Test
+    fun makeCallOkWithoutCallIdLogsAndReturnsNull() {
+        engine.syncAccounts(listOf(account()))
+        port.makeCallResult = BaresipNativePort.Result.Ok(null)
+        var created = 0
+        assertNull(engine.makeCall("acc-1", "sip:bob@example.com", onCreated = { created++ }))
+        assertEquals(0, created)
+        assertEquals(1, port.callsMade.size)
+        assertTrue(listener.logs.any { it.contains("missing call id") })
+        assertTrue(listener.ended.isEmpty())
+    }
+
+    @Test
+    fun successfulDeclineRemovesCallWithoutSyntheticEndAndSuppressesLateEnd() {
+        engine.syncAccounts(listOf(account()))
+        port.emit(BaresipNativePort.Event.IncomingCall("decline-pin", "acc-1", "+1555", "Bob"))
+        assertTrue(engine.decline("decline-pin", busy = true))
+        assertEquals(listOf("decline-pin" to true), port.declined)
+        assertFalse(engine.hasCall("decline-pin"))
+        assertTrue(listener.ended.isEmpty())
+        port.emit(BaresipNativePort.Event.CallEnded("decline-pin", "normal"))
+        assertTrue(listener.ended.isEmpty())
+    }
+
+    @Test
+    fun setMuteFailureIsLoggedWithCodeOnly() {
+        port.muteResult = BaresipNativePort.Result.Error(488, "secret mute detail")
+        engine.setMute(true)
+        assertEquals(listOf(true), port.muted)
+        assertTrue(listener.logs.any { it.contains("setMute failed") && it.contains("488") })
+        assertFalse(listener.logs.any { it.contains("secret") })
+    }
+
+    @Test
+    fun unknownAccountMessageAndStateAreDropped() {
+        engine.syncAccounts(listOf(account()))
+        port.emit(
+            BaresipNativePort.Event.MessageReceived(
+                "unknown-acc", "sip:eve@example.com", "Eve", "hi", "m-ghost",
+            ),
+        )
+        port.emitMessageState("m-ghost", VoipMessageStatus.DELIVERED)
+        assertTrue(listener.messages.isEmpty())
+        assertTrue(listener.messageStates.isEmpty())
+        assertTrue(listener.logs.any { it.contains("unknown account suppressed") })
+        assertTrue(listener.logs.any { it.contains("unknown message suppressed") })
+        // Known-account received and sent states still forward.
+        port.emit(
+            BaresipNativePort.Event.MessageReceived(
+                "acc-1", "sip:bob@example.com", "Bob", "hello", "m-ok",
+            ),
+        )
+        port.emitMessageState("m-ok", VoipMessageStatus.DELIVERED)
+        assertEquals("msg-1", engine.sendSipMessage("acc-1", "sip:bob@example.com", "hi"))
+        port.emitMessageState("msg-1", VoipMessageStatus.SENT)
+        assertEquals(listOf("acc-1:sip:bob@example.com:Bob:hello:m-ok"), listener.messages)
+        assertEquals(listOf("m-ok:DELIVERED:", "msg-1:SENT:"), listener.messageStates)
+    }
 }
