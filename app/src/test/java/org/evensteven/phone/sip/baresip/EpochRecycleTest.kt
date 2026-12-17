@@ -207,6 +207,66 @@ class EpochRecycleTest {
         assertEquals(listOf("$key:Call ended"), listener.ended)
     }
 
+    // Regression (#164 review): hangup must remove the entry+binding BEFORE
+    // the port call, like the mandatory-encryption terminate path. A
+    // synchronous Ended (and any other synchronous call-scoped event) during
+    // the port hangup must not translate to the removed incarnation: stale
+    // translations are dropped, exactly one end is recorded (keeping the
+    // native reason), and nothing resurrects or repeats.
+    @Test
+    fun synchronousEndedDuringHangupEndsExactlyOnceWithStaleTranslationsDropped() {
+        val key = startCall("call-h")
+        val epoch = port.callEpochs.getValue("call-h")
+        var hasCallDuringPortHangup: Boolean? = null
+        port.hangupHook = {
+            hasCallDuringPortHangup = engine.hasCall(key)
+            port.emitCallConnected("call-h", epoch, "opus")
+            port.emitCallRinging("call-h", epoch, false)
+            port.emitRemoteHold("call-h", epoch, true)
+            port.emitVideoState("call-h", epoch, true, true, false, false)
+            port.emitCallEnded("call-h", epoch, "normal")
+        }
+
+        assertTrue(engine.hangup(key))
+
+        assertEquals(false, hasCallDuringPortHangup)
+        assertEquals(listOf("call-h"), port.hungUp)
+        assertEquals(listOf("$key:normal"), listener.ended)
+        assertFalse(engine.hasCall(key))
+        assertTrue(listener.connected.isEmpty())
+        assertTrue(listener.ringing.isEmpty())
+        assertTrue(listener.remoteHold.isEmpty())
+        assertTrue(listener.videoStates.isEmpty())
+
+        port.emitCallEnded("call-h", epoch, "duplicate")
+        assertEquals(listOf("$key:normal"), listener.ended)
+        assertFalse(engine.hasCall(key))
+    }
+
+    // Same remove-first reasoning applies to decline: it previously kept the
+    // entry+binding during the port call (with not even a terminating guard),
+    // so a synchronous connected could be forwarded for a declining call.
+    @Test
+    fun synchronousEventsDuringDeclineAreDroppedAndEndOnce() {
+        engine.syncAccounts(listOf(account()))
+        val epoch = port.epochOf("in-d")
+        port.emitIncomingCall("in-d", epoch)
+        var hasCallDuringPortDecline: Boolean? = null
+        port.declineHook = {
+            hasCallDuringPortDecline = engine.hasCall("in-d")
+            port.emitCallConnected("in-d", epoch, "opus")
+            port.emitCallEnded("in-d", epoch, "normal")
+        }
+
+        assertTrue(engine.decline("in-d", false))
+
+        assertEquals(false, hasCallDuringPortDecline)
+        assertEquals(listOf("in-d" to false), port.declined)
+        assertEquals(listOf("in-d:normal"), listener.ended)
+        assertTrue(listener.connected.isEmpty())
+        assertFalse(engine.hasCall("in-d"))
+    }
+
     @Test
     fun queuedEpochEventsFlushInFifoOrderOnEmitterThread() {
         engine.syncAccounts(listOf(account()))

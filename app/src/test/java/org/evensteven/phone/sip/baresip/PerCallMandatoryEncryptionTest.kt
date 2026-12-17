@@ -3,6 +3,7 @@ package org.evensteven.phone.sip.baresip
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.sip.VoipEngineListener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -256,6 +257,134 @@ class PerCallMandatoryEncryptionTest {
         port.hangupReentersEnd = true
         emitNone(key)
         assertTerminatedOnce(key)
+    }
+
+    // ---- connected gate: mandatory calls connect only after encryption ----
+
+    private fun connected(key: String, codec: String = "opus") =
+        port.emitCallConnected(key, port.epochOf(key), codec)
+
+    @Test fun mandatoryConnectedFirstHeldUntilMatchingEncryption() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        connected(key)
+        assertTrue(listener.connected.isEmpty())
+
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.SRTP)
+        assertEquals(listOf("$key:opus"), listener.connected)
+        assertEquals(listOf(Triple(key, SipMediaEncryption.SRTP, false)), listener.encryptions)
+        assertTrue(engine.hasCall(key))
+    }
+
+    @Test fun mandatoryConnectedFirstConnectsBeforeForwardingEncryption() {
+        val order = mutableListOf<String>()
+        engine = BaresipSipEngine(port, object : VoipEngineListener by listener {
+            override fun onCallConnected(callKey: String, codecName: String) {
+                order += "connected"
+                listener.onCallConnected(callKey, codecName)
+            }
+
+            override fun onCallEncryptionChanged(
+                callKey: String,
+                encryption: SipMediaEncryption,
+                verified: Boolean,
+                sasToken: String,
+            ) {
+                order += "encryption"
+                listener.onCallEncryptionChanged(callKey, encryption, verified, sasToken)
+            }
+        })
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        connected(key)
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.SRTP)
+
+        assertEquals(listOf("connected", "encryption"), order)
+        assertEquals(listOf("$key:opus"), listener.connected)
+    }
+
+    @Test fun mandatoryConnectedFirstNoneEncryptionTerminatesWithoutConnect() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        connected(key)
+        emitNone(key)
+        assertTerminatedOnce(key)
+        assertTrue(listener.connected.isEmpty())
+    }
+
+    @Test fun mandatoryConnectedFirstWrongEncryptionTerminatesWithoutConnect() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        connected(key)
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.DTLS)
+        assertFalse(engine.hasCall(key))
+        assertEquals(listOf(key), port.hungUp)
+        assertEquals(listOf("$key:unexpected media encryption"), listener.ended)
+        assertTrue(listener.connected.isEmpty())
+
+        // The entry is gone: a later matching mode cannot connect it anymore.
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.SRTP)
+        assertEquals(listOf(key), port.hungUp)
+        assertTrue(listener.connected.isEmpty())
+    }
+
+    @Test fun mandatoryIncomingConnectedFirstHeldUntilMatchingEncryption() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        incoming("in-1")
+        connected("in-1")
+        assertTrue(listener.connected.isEmpty())
+
+        port.emitEncryption("in-1", port.epochOf("in-1"), SipMediaEncryption.SRTP)
+        assertEquals(listOf("in-1:opus"), listener.connected)
+    }
+
+    @Test fun optionalConnectedFirstForwardedImmediately() {
+        engine.syncAccounts(listOf(optionalAccount()))
+        val key = makeCall("call-1")
+        connected(key)
+        assertEquals(listOf("$key:opus"), listener.connected)
+        emitNone(key)
+        assertForwardedNone(key)
+    }
+
+    @Test fun confirmedBeforeConnectedForwardedImmediately() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.SRTP)
+        connected(key)
+        assertEquals(listOf("$key:opus"), listener.connected)
+        assertEquals(listOf(Triple(key, SipMediaEncryption.SRTP, false)), listener.encryptions)
+    }
+
+    @Test fun endedBeforeEncryptionNeverEmitsDeferredConnected() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        connected(key)
+        port.emitCallEnded(key, port.epochOf(key), "normal")
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.SRTP)
+        assertTrue(listener.connected.isEmpty())
+        assertTrue(listener.encryptions.isEmpty())
+        assertEquals(listOf("$key:normal"), listener.ended)
+    }
+
+    @Test fun removeAllDropsPendingConnected() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        connected(key)
+        engine.removeAll()
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.SRTP)
+        assertTrue(listener.connected.isEmpty())
+        assertTrue(listener.encryptions.isEmpty())
+    }
+
+    @Test fun localHangupDropsPendingConnected() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val key = makeCall("call-1")
+        connected(key)
+        assertTrue(engine.hangup(key))
+        port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.SRTP)
+        assertTrue(listener.connected.isEmpty())
+        assertTrue(listener.encryptions.isEmpty())
     }
 
     // ---- #49 residual: INVITE-time pin survives edits while ringing ----

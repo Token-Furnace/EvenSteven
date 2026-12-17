@@ -371,6 +371,26 @@ class SipAudioDevicePolicyTest {
     }
 
     @Test
+    fun routeClassesMapsClassificationForPublishingAndStaysCategoryOnly() {
+        // Linphone publish site: Bluetooth playback with builtin-mic fallback.
+        val mixed = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btPlay))
+        val classes = SipAudioDevicePolicy.routeClasses(AudioRoute.BLUETOOTH, mixed) { it.type }
+        assertEquals(AudioRoute.BLUETOOTH, classes.requested)
+        assertEquals(AudioRoute.BLUETOOTH, classes.playback)
+        assertEquals(AudioRoute.EARPIECE, classes.capture)
+
+        // Baresip unavailable site: requested only, nothing confirmed.
+        val unavailable = SipAudioDevicePolicy.unavailableRouteClasses(AudioRoute.BLUETOOTH)
+        assertEquals(AudioRoute.BLUETOOTH, unavailable.requested)
+        assertNull(unavailable.playback)
+        assertNull(unavailable.capture)
+
+        // Published values are route classes, never device names/products.
+        assertFalse(classes.toString().contains(btPlay.name))
+        assertFalse(classes.toString().contains(builtinMic.name))
+    }
+
+    @Test
     fun matchedPairsClassifyAsConfirmed() {
         val btSel = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker, btRecord, btPlay))
         val btReported = SipAudioDevicePolicy.classify(AudioRoute.BLUETOOTH, btSel) { it.type }
@@ -458,6 +478,34 @@ class SipAudioDevicePolicyTest {
         assertTrue(line.contains("mixed"))
         assertTrue(line.contains("no capture device found"))
         assertTrue(line.contains("capture=null"))
+    }
+
+    @Test
+    fun nullOutputSelectionFallsBackToTheDefaultPlaybackAndKeepsCapture() {
+        val unavailable = select(AudioRoute.BLUETOOTH, listOf(builtinMic, earpiece, speaker))
+        assertNull(unavailable.output)
+
+        val fallback = SipAudioDevicePolicy.withFallbackOutput(unavailable, earpiece)
+        assertSame(earpiece, fallback.output)
+        assertSame(unavailable.input, fallback.input)
+        assertEquals(unavailable.inputMatchesRoute, fallback.inputMatchesRoute)
+
+        // No default playback available: the unavailable selection is returned unchanged.
+        assertSame(unavailable, SipAudioDevicePolicy.withFallbackOutput(unavailable, null))
+
+        // A capture decision is never changed by the playback fallback.
+        val orphanCapture = SipAudioDevicePolicy.Selection<String>(null, "mic", inputMatchesRoute = false)
+        val kept = SipAudioDevicePolicy.withFallbackOutput(orphanCapture, "speaker")
+        assertSame("speaker", kept.output)
+        assertSame("mic", kept.input)
+        assertFalse(kept.inputMatchesRoute)
+    }
+
+    @Test
+    fun existingOutputSelectionIsNotReplacedByTheDefaultPlayback() {
+        val speakerSelection = select(AudioRoute.SPEAKER, listOf(builtinMic, speaker))
+        assertSame(speaker, speakerSelection.output)
+        assertSame(speakerSelection, SipAudioDevicePolicy.withFallbackOutput(speakerSelection, earpiece))
     }
 
     @Test

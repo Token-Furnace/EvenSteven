@@ -89,6 +89,19 @@ internal object SipAudioDevicePolicy {
         return Selection(output, fallbackInput, inputMatchesRoute = false)
     }
 
+    /**
+     * Applies [defaultOutput] as playback when [selection] matched no output for the
+     * requested route. Capture is preserved exactly: a null-output selection carries no
+     * capture decision, so [Selection.input] and [Selection.inputMatchesRoute] stay as-is
+     * for the caller to leave unchanged.
+     */
+    fun <D> withFallbackOutput(selection: Selection<D>, defaultOutput: D?): Selection<D> =
+        if (selection.output != null || defaultOutput == null) {
+            selection
+        } else {
+            selection.copy(output = defaultOutput)
+        }
+
     /** Whether a selected playback/capture pair was actually applied as requested. */
     enum class ReportedState { CONFIRMED, MIXED, UNAVAILABLE }
 
@@ -102,6 +115,31 @@ internal object SipAudioDevicePolicy {
         val capture: AudioRoute?,
         val state: ReportedState
     )
+
+    /**
+     * Model-facing route classes published to call state for a route:
+     * [playback]/[capture] are null when that side could not be confirmed.
+     * Category only - never device names, products or ids.
+     */
+    data class RouteClasses(
+        val requested: AudioRoute,
+        val playback: AudioRoute?,
+        val capture: AudioRoute?
+    )
+
+    /** Maps a [classify] result onto the model-facing [RouteClasses] shape. */
+    fun <D> routeClasses(
+        route: AudioRoute,
+        selection: Selection<D>,
+        typeOf: (D) -> AudioDevice.Type
+    ): RouteClasses {
+        val reported = classify(route, selection, typeOf)
+        return RouteClasses(route, reported.playback, reported.capture)
+    }
+
+    /** The honest shape when a route is unavailable: requested, nothing confirmed. */
+    fun unavailableRouteClasses(route: AudioRoute): RouteClasses =
+        RouteClasses(route, playback = null, capture = null)
 
     /**
      * Classifies [selection] for [route]. [typeOf] mirrors the extractor used by

@@ -3,6 +3,7 @@ package org.evensteven.phone.sip.baresip
 import java.util.concurrent.atomic.AtomicLong
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
@@ -55,7 +56,11 @@ interface BaresipNativePort {
         val hold: Boolean = false,
         val dtmf: Boolean = false,
         val audioRoute: Boolean = false,
+        val recording: Boolean = false,
         val conf: Boolean = false,
+        // True only when this build can restrict media to a TURN relay
+        // (issue #53). Default false: RELAY_ONLY accounts are refused.
+        val turnRelay: Boolean = false,
     )
 
     data class Config(
@@ -83,6 +88,12 @@ interface BaresipNativePort {
      * NONE/empty at this boundary, mirroring [requiresRelay]. The proxy
      * password is deliberately not carried into this contract in this PR.
      * [tlsServerName] comes from the route spec and is never the proxy host.
+     *
+     * The `mediaRelayPolicy` field (issue #53) is staged/unconsumed beyond
+     * validation: the engine refuses RELAY_ONLY accounts before the port
+     * while [Capabilities.turnRelay] is false, so a RELAY_ONLY value never
+     * actually reaches a port today. It is carried explicitly so the
+     * requirement cannot be silently dropped at this seam again.
      */
     data class Account(
         val id: String,
@@ -105,6 +116,7 @@ interface BaresipNativePort {
         val signalingProxyPort: Int? = null,
         val signalingProxyUsername: String = "",
         val signalingProxyAuthRequired: Boolean = false,
+        val mediaRelayPolicy: MediaRelayPolicy = MediaRelayPolicy.OFF,
     ) {
         override fun toString() = "Account(redacted)"
     }
@@ -136,6 +148,10 @@ interface BaresipNativePort {
         val discardedPackets: Int,
         val jitterMs: Float,
         val roundTripMs: Float,
+        // Negotiated ICE state enum name only (issue #53 attribution),
+        // "unknown" when the build cannot report it. Default preserves
+        // existing constructions.
+        val iceState: String = "unknown",
     )
 
     /** Features a particular baresip build may not provide. */
@@ -152,7 +168,9 @@ interface BaresipNativePort {
         HOLD,
         DTMF,
         AUDIO_ROUTE,
+        RECORDING,
         CONFERENCE,
+        TURN_RELAY,
     }
 
     /** Explicit native outcome. Call creation carries the minted dialog epoch. */

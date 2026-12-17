@@ -164,6 +164,7 @@ if (enableAbiSplits) {
 }
 
 dependencies {
+    implementation(project(":core-model"))
     implementation(project(":feature-api"))
     implementation(project(":shell-ui"))
     if (smsRoleProof) {

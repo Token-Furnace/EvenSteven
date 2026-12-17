@@ -1,7 +1,5 @@
 package org.evensteven.phone.model
 
-import androidx.compose.runtime.Immutable
-
 /**
  * Transport mechanism for a VoIP text message.
  * - [SIP_SIMPLE]: Standard RFC 3428 SIP MESSAGE (works with Asterisk res_pjsip_messaging, FreeSWITCH, Kamailio, SIP-SMS gateways).
@@ -26,7 +24,6 @@ enum class VoipMessageStatus {
     RECEIVED
 }
 
-@Immutable
 data class VoipMessage(
     val id: String,
     val threadKey: String,
@@ -42,7 +39,6 @@ data class VoipMessage(
     val errorDetail: String = ""
 )
 
-@Immutable
 data class VoipConversation(
     val threadKey: String,
     val accountId: String,

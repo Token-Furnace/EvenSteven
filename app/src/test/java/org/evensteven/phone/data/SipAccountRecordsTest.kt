@@ -1,5 +1,6 @@
 package org.evensteven.phone.data
 
+import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.sip.SignalingProxyType
@@ -19,6 +20,7 @@ class SipAccountRecordsTest {
         assertFalse(account.requiresPolicyReview)
         assertEquals(SipTransport.UDP, account.transport)
         assertEquals(SipMediaEncryption.NONE, account.mediaEncryption)
+        assertEquals(MediaRelayPolicy.OFF, account.mediaRelayPolicy)
         assertEquals(SignalingProxyType.NONE, account.signalingProxyType)
         assertEquals("", account.signalingProxyHost)
         assertNull(account.signalingProxyPort)
@@ -110,5 +112,37 @@ class SipAccountRecordsTest {
         val nullPortEncoded = records.save(withoutPort).encode()
         assertTrue(JSONArray(nullPortEncoded).getJSONObject(0).isNull("signalingProxyPort"))
         assertNull(SipAccountRecords.decode(nullPortEncoded).accounts.single().signalingProxyPort)
+    }
+
+    @Test fun mediaRelayPolicyFieldsRoundTrip() {
+        val records = SipAccountRecords.decode(JSONArray().put(line("a")).toString())
+        for (policy in MediaRelayPolicy.entries) {
+            val withPolicy = records.accounts.single().copy(mediaRelayPolicy = policy)
+            val encoded = records.save(withPolicy).encode()
+            assertEquals(policy.name, JSONArray(encoded).getJSONObject(0).getString("mediaRelayPolicy"))
+            val restored = SipAccountRecords.decode(encoded).accounts.single()
+            assertEquals(withPolicy, restored)
+            assertTrue(restored.enabled)
+            assertFalse(restored.requiresPolicyReview)
+        }
+    }
+
+    @Test fun unknownMediaRelayPolicyStaysDisabledAcrossSave() {
+        for (value in listOf<Any>("future-relay", 3, JSONObject.NULL)) {
+            val raw = JSONArray().put(line("a").put("mediaRelayPolicy", value)).put(line("b"))
+            val records = SipAccountRecords.decode(raw.toString())
+            val bad = records.accounts.first()
+            assertTrue(bad.requiresPolicyReview)
+            assertFalse(bad.enabled)
+            assertEquals(MediaRelayPolicy.OFF, bad.mediaRelayPolicy)
+            assertSame(records, records.save(bad.copy(enabled = true)))
+            val saved = records.save(records.accounts.last().copy(displayName = "Office"))
+            val encoded = saved.encode()
+            assertEquals(value, JSONArray(encoded).getJSONObject(0).get("mediaRelayPolicy"))
+            val restored = SipAccountRecords.decode(encoded)
+            assertEquals(listOf("b"), restored.accounts.filter { it.enabled }.map { it.id })
+            assertEquals("Office", restored.accounts.last().displayName)
+            assertEquals("b", restored.delete("a").accounts.single().id)
+        }
     }
 }

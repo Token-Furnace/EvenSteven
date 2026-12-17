@@ -4,6 +4,8 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 
@@ -109,6 +111,42 @@ object SipCallTransitions {
         )
     }
 
+    /**
+     * Issue #60 S1 eligibility gate, staged default-off: true only for the
+     * identified ACTIVE, non-conference SIP call when per-call consent was
+     * given, the engine reports recording support, and RECORD_AUDIO is
+     * granted. No caller consumes this yet; it captures nothing. Stopping an
+     * active recording on hold/end is the future caller's job.
+     */
+    fun canRecord(
+        current: UnifiedCallInfo?,
+        callId: String?,
+        consentGiven: Boolean,
+        engineSupports: Boolean,
+        recordAudioGranted: Boolean
+    ): Boolean {
+        if (current == null || current.callId != callId) return false
+        if (current.transportType != CallTransportType.SIP) return false
+        if (current.phase != CallPhase.ACTIVE) return false
+        if (current.isConference) return false
+        return consentGiven && engineSupports && recordAudioGranted
+    }
+
+    fun recordingStarted(current: UnifiedCallInfo?, callId: String?): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        return current.copy(recordState = RecordState.RECORDING)
+    }
+
+    fun recordingStopped(current: UnifiedCallInfo?, callId: String?): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        return current.copy(recordState = RecordState.OFF)
+    }
+
+    fun recordingFailed(current: UnifiedCallInfo?, callId: String?): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        return current.copy(recordState = RecordState.FAILED)
+    }
+
     fun audioDevicesUpdated(
         current: UnifiedCallInfo?,
         audioRoute: AudioRoute,
@@ -120,6 +158,41 @@ object SipCallTransitions {
         currentRoute: AudioRoute,
         availableRoutes: Set<AudioRoute>
     ): UnifiedCallInfo? = current?.copy(audioRoute = currentRoute, availableRoutes = availableRoutes)
+
+    /**
+     * Records a route request: the same optimistic [UnifiedCallInfo.audioRoute]
+     * assignment as before, plus the requested/confirmed split. A new request
+     * makes the old confirmation stale, so both confirmed sides return to
+     * unknown until an engine event reports the new route.
+     */
+    fun audioRouteRequested(current: UnifiedCallInfo?, route: AudioRoute): UnifiedCallInfo? =
+        current?.copy(
+            audioRoute = route,
+            requestedAudioRoute = route,
+            confirmedAudioRoute = null,
+            confirmedCaptureAudioRoute = null
+        )
+
+    /**
+     * Applies an engine route report only to the call it identifies. Any other
+     * key returns null so the coordinator drops the stale event, mirroring
+     * [connected]/[hold]. Null playback/capture mean the engine could not
+     * confirm that side; they never inherit an older value.
+     */
+    fun audioRouteReported(
+        current: UnifiedCallInfo?,
+        callKey: String?,
+        requested: AudioRoute,
+        playback: AudioRoute?,
+        capture: AudioRoute?
+    ): UnifiedCallInfo? {
+        if (current == null || callKey == null || current.callId != callKey) return null
+        return current.copy(
+            requestedAudioRoute = requested,
+            confirmedAudioRoute = playback,
+            confirmedCaptureAudioRoute = capture
+        )
+    }
 
     data class VideoStateResult(
         val info: UnifiedCallInfo?,

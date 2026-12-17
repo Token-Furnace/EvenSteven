@@ -70,6 +70,21 @@ class LinphoneEngine(
     private var lastBluetoothDeviceRefresh: Long? = null
     private var pendingBluetoothRetry: Pair<String, Runnable>? = null
 
+    // Issue #46 terminal-close state. Set LAST in shutdown() (after the
+    // listener is removed and the core stopped) so call-end callbacks
+    // emitted synchronously by terminateAllCalls still flow through
+    // finishCall/endedKeys exactly once. See shutdown().
+    @Volatile
+    private var closedFlag = false
+
+    // Outcome of the (single) shutdown sequence's core.stop() step;
+    // false until a sequence completes, and false if stop() threw.
+    private var shutdownStopSucceeded = false
+
+    // Re-entrancy guard: a listener callback fired synchronously by
+    // terminateAllCalls during shutdown must not start a second sequence.
+    private var shutdownInProgress = false
+
     private val coreListener = object : CoreListenerStub() {
         override fun onAccountRegistrationStateChanged(
             core: Core,
@@ -77,6 +92,7 @@ class LinphoneEngine(
             state: LinRegState,
             message: String
         ) {
+            if (closedFlag) return
             handleRegistration(account, state, message)
         }
 
@@ -86,6 +102,7 @@ class LinphoneEngine(
             state: Call.State,
             message: String
         ) {
+            if (closedFlag) return
             if (state == Call.State.IncomingReceived || state == Call.State.IncomingEarlyMedia) {
                 handleCallState(call, state, message)
             } else {
@@ -101,6 +118,7 @@ class LinphoneEngine(
             mediaEncryptionEnabled: Boolean,
             authenticationToken: String?
         ) {
+            if (closedFlag) return
             val key = keyOf(call)
             if (key != null) {
                 emitEncryptionState(key, call, authenticationToken)
@@ -110,14 +128,17 @@ class LinphoneEngine(
         }
 
         override fun onAudioDevicesListUpdated(core: Core) {
+            if (closedFlag) return
             listener.onAudioDevicesChanged()
         }
 
         override fun onAudioDeviceChanged(core: Core, audioDevice: AudioDevice) {
+            if (closedFlag) return
             listener.onAudioDevicesChanged()
         }
 
         override fun onMessageReceived(core: Core, chatRoom: ChatRoom, message: ChatMessage) {
+            if (closedFlag) return
             handleIncomingSipMessage(chatRoom, message)
         }
     }
@@ -436,6 +457,24 @@ class LinphoneEngine(
                 log("account signaling proxy refused: fields=signalingProxyType")
                 return@forEach
             }
+            // Required media relay with no TURN configured (issue #53):
+            // refuse, never direct. Mirrors the signaling-proxy gate above
+            // (removeAccount + status + return@forEach), placed before the
+            // relay provider so the provider is never called for this
+            // account and no NatPolicy/core account is ever created. No
+            // TURN endpoint/credential field exists today, so RELAY_ONLY
+            // can never be satisfied here yet; OFF and RELAY_PREFERRED
+            // (advisory only today) are unaffected. Field/enum names only
+            // in the log; no stored values.
+            if (MediaRelayGuard.requiredRelay(acc.mediaRelayPolicy)) {
+                removeAccount(acc.id)
+                listener.onRegistrationChanged(
+                    AccountStatus(acc.id, RegistrationState.ERROR, "relay-only media unavailable")
+                )
+                val modeName = acc.mediaRelayPolicy.name
+                log("account media relay refused: fields=mediaRelayPolicy mode=" + modeName)
+                return@forEach
+            }
             val relayPort = if (acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(acc.domain)) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
@@ -557,6 +596,67 @@ class LinphoneEngine(
 
     override fun removeAll() {
         accounts.keys.toList().forEach { removeAccount(it) }
+    }
+
+    /**
+     * Issue #46 terminal close. UNVERIFIED-ON-DEVICE: the SDK methods
+     * used here (`Core.terminateAllCalls`, `Core.removeListener`,
+     * `Core.stop`) are javap-verified against the cached
+     * linphone-sdk-android 5.4.129 AAR, but stop sequencing, thread
+     * exit and quiescence are not proven on a handset. Do not treat
+     * this as device-verified shutdown.
+     *
+     * Chosen order (each step isolated, mirroring the Baresip
+     * release() precedent, so one failure cannot skip the rest):
+     * cancel recovery runnables + pending Bluetooth retry ->
+     * terminateAllCalls() -> removeAll() -> removeListener() ->
+     * stop() -> closedFlag = true LAST.
+     *
+     * The flag is last on purpose: terminateAllCalls may synchronously
+     * fire End callbacks, and those must reach finishCall (whose
+     * endedKeys tombstone gives exactly-once onCallEnded) before the
+     * listener guard starts dropping coreListener callbacks. Callbacks
+     * after the flag is set are dropped at the coreListener entry.
+     *
+     * Return value: true only when closedFlag is set AND stop() did
+     * not throw (a repeat call returns that same recorded outcome
+     * without re-running the sequence). If stop() threw, the instance
+     * is still marked closed (listener detached, accounts removed)
+     * but this returns false so the coordinator aborts disposal
+     * instead of replacing a possibly still-running core. If a
+     * shutdown is already in progress (re-entrant call from a
+     * callback during termination), returns false.
+     *
+     * One-shot: same-instance restart after stop() (calling
+     * core.start() again) is unverified and not promised; a fresh
+     * start means a new LinphoneEngine instance.
+     */
+    override fun shutdown(): Boolean {
+        if (closedFlag) return shutdownStopSucceeded
+        if (shutdownInProgress) return false
+        shutdownInProgress = true
+        try {
+            runCatching {
+                recoveryRunnables.keys.toList().forEach { cancelRecovery(it) }
+            }
+            runCatching { cancelBluetoothRetry() }
+            runCatching { core.terminateAllCalls() }
+            runCatching { removeAll() }
+            runCatching { core.removeListener(coreListener) }
+            val stopSucceeded = runCatching { core.stop() }.isSuccess
+            shutdownStopSucceeded = stopSucceeded
+            // Set LAST: drops every coreListener callback after this point.
+            closedFlag = true
+            if (stopSucceeded) {
+                // Single category-only success line (issue #46 fix E,
+                // folded into B): engine token + category only, no
+                // account/call identifiers.
+                log("engine shutdown engine=linphone category=terminal")
+            }
+            return stopSucceeded
+        } finally {
+            shutdownInProgress = false
+        }
     }
 
     private fun addAccount(
@@ -1094,7 +1194,8 @@ class LinphoneEngine(
                 lossRateTxPercent = (audio?.senderLossRate ?: 0f).coerceAtLeast(0f),
                 discardedPackets = (audio?.rtpDiscarded ?: 0).coerceAtLeast(0),
                 jitterMs = jitterMs.coerceAtLeast(0f),
-                roundTripMs = rttMs
+                roundTripMs = rttMs,
+                iceState = audio?.iceState?.name ?: "unknown"
             )
         }.getOrNull()
     }
@@ -1112,6 +1213,50 @@ class LinphoneEngine(
             log(if (err != null) "Hold failed: ${err.javaClass.simpleName}" else "Hold failed")
         }
         return accepted && calls[key] === call
+    }
+
+    /**
+     * Issue #60 S2 staging: the pinned SDK exposes recording (javap-verified
+     * signatures), so this engine reports support, but on-device recording
+     * is UNVERIFIED and no caller consumes these ops yet. True from
+     * [startRecording] means the engine confirmed [Call.isRecording] after
+     * the start call; a future indicator must key off that, never a tap.
+     */
+    override fun canRecordCall(): Boolean = true
+
+    override fun startRecording(key: String, path: String): Boolean {
+        val call = calls[key] ?: return false
+        val result = runCatching {
+            val params = core.createCallParams(call)
+            if (params == null) {
+                false
+            } else {
+                params.recordFile = path
+                call.params = params
+                call.startRecording()
+                call.isRecording && calls[key] === call
+            }
+        }
+        val accepted = result.getOrDefault(false)
+        if (!accepted) {
+            val err = result.exceptionOrNull()
+            log(if (err != null) "Recording start failed: ${err.javaClass.simpleName}" else "Recording start failed")
+        }
+        return accepted
+    }
+
+    override fun stopRecording(key: String): Boolean {
+        val call = calls[key] ?: return false
+        val result = runCatching {
+            if (call.isRecording) call.stopRecording()
+            !call.isRecording
+        }
+        val stopped = result.getOrDefault(false)
+        if (!stopped) {
+            val err = result.exceptionOrNull()
+            log(if (err != null) "Recording stop failed: ${err.javaClass.simpleName}" else "Recording stop failed")
+        }
+        return stopped
     }
 
     /**
@@ -1224,6 +1369,24 @@ class LinphoneEngine(
                 mainHandler.postDelayed(task, (1500L - elapsed).coerceAtLeast(0L))
             }
             log(SipAudioDevicePolicy.describe(route = route, outputType = selection.output?.type, inputType = selection.input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
+            // No playback device for the requested route: fall back to the core default
+            // output instead of leaving the previous (possibly stale) route selected.
+            // Capture is deliberately left unchanged. The pinned 5.4.129 SDK is not in
+            // this seat's Gradle caches, so defaultOutputAudioDevice is not javap-verified
+            // here (VM132); core.outputAudioDevice is the in-tree precedent for Core
+            // playback access (currentOutput above and the apply branch below).
+            val fallback = SipAudioDevicePolicy.withFallbackOutput(
+                selection,
+                core.defaultOutputAudioDevice ?: core.outputAudioDevice
+            ).output
+            if (fallback != null) {
+                if (call != null) {
+                    call.outputAudioDevice = fallback
+                } else {
+                    core.outputAudioDevice = fallback
+                }
+            }
+            publishAudioRouteReport(key ?: call?.let(::keyOf), route, selection)
             return
         }
         if (call != null) {
@@ -1240,6 +1403,24 @@ class LinphoneEngine(
             }
         }
         log(SipAudioDevicePolicy.describe(route = route, outputType = output.type, inputType = input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
+        publishAudioRouteReport(key ?: call?.let(::keyOf), route, selection)
+    }
+
+    /**
+     * Additive #56 publishing: the same [SipAudioDevicePolicy.classify] result
+     * that [SipAudioDevicePolicy.describe] already reasons about is mirrored
+     * into call state. Only route classes cross the listener boundary - no
+     * device names, products or ids. A null [callKey] (global route with no
+     * current call) publishes nothing.
+     */
+    private fun publishAudioRouteReport(
+        callKey: String?,
+        route: AudioRoute,
+        selection: SipAudioDevicePolicy.Selection<AudioDevice>
+    ) {
+        if (callKey == null) return
+        val classes = SipAudioDevicePolicy.routeClasses(route, selection) { it.type }
+        listener.onAudioRouteReported(callKey, classes.requested, classes.playback, classes.capture)
     }
 
     private fun selectAudioDevices(route: AudioRoute, currentOutputId: String?) = SipAudioDevicePolicy.select(
@@ -1405,6 +1586,13 @@ class LinphoneEngine(
         connectedKeys.remove(key)
         remoteHeldKeys.remove(key)
         incomingPins.remove(key)
+        // Best-effort: never let a live recording outlive its call (issue #60 S2 staging).
+        val endingCall = calls[key]
+        if (endingCall != null && runCatching { endingCall.isRecording }.getOrDefault(false)) {
+            runCatching { endingCall.stopRecording() }
+                .exceptionOrNull()
+                ?.let { log("Recording stop failed: ${it.javaClass.simpleName}") }
+        }
         log("SIP ended")
         listener.onCallEnded(key, reason)
     }
@@ -1489,6 +1677,6 @@ internal fun SipAccount.linphoneRegistrationFields(
     outboundProxy.trim(), signalingProxyType, signalingProxyHost.trim(),
     signalingProxyPort ?: 0, signalingProxyUsername.trim(), signalingProxyPassword,
     signalingProxyAuthRequired, transport, displayName, registerExpirySec,
-    useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory,
+    useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
     embeddedRelayPort ?: 0, contactUriParams
 )

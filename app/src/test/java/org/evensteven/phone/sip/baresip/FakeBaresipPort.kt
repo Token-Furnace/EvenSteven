@@ -41,6 +41,11 @@ class FakeBaresipPort(
     val videoUpgrades = mutableListOf<Pair<String, Boolean>>()
     val zrtp = mutableListOf<Pair<String, Boolean>>()
     var preferences: List<AudioCodecPreference>? = null
+    var applyCodecPreferencesCount = 0
+    var audioCodecsCount = 0
+    var videoWindowsCount = 0
+    var switchCameraCount = 0
+    var availableRoutesCount = 0
     var initCount = 0
     var shutdownCount = 0
     var nextCallId = "call-1"
@@ -122,10 +127,13 @@ class FakeBaresipPort(
 
     var declineReentersEnd = false
     var declineResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    /** invoked synchronously inside decline before it returns. */
+    var declineHook: (() -> Unit)? = null
 
     override fun decline(callId: String, busy: Boolean): BaresipNativePort.Result {
         portCallThreads += Thread.currentThread()
         declined += callId to busy
+        declineHook?.invoke()
         if (declineReentersEnd) emitCallEnded(callId, epochOf(callId), "normal")
         return declineResult
     }
@@ -135,12 +143,15 @@ class FakeBaresipPort(
     /** when true, hangup synchronously re-enters with CallConnected (peer answers as local hangup runs). */
     var hangupReentersConnected = false
     var hangupResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+    /** invoked synchronously inside hangup before it returns. */
+    var hangupHook: (() -> Unit)? = null
     private var reentered = false
     private var reenteredConnected = false
 
     override fun hangup(callId: String): BaresipNativePort.Result {
         portCallThreads += Thread.currentThread()
         hungUp += callId
+        hangupHook?.invoke()
         if (hangupReentersConnected && !reenteredConnected) {
             reenteredConnected = true
             emitCallConnected(callId, epochOf(callId), "opus")
@@ -186,7 +197,10 @@ class FakeBaresipPort(
         return audioRouteResult
     }
 
-    override fun availableRoutes(): Set<AudioRoute> = routes
+    override fun availableRoutes(): Set<AudioRoute> {
+        availableRoutesCount++
+        return routes
+    }
 
     override fun currentRoute(callId: String?): AudioRoute? = route
 
@@ -197,15 +211,20 @@ class FakeBaresipPort(
         return videoEnabledResult
     }
 
-    override fun setVideoWindows(remoteView: Any?, previewView: Any?): BaresipNativePort.Result =
-        videoWindowsResult
+    override fun setVideoWindows(remoteView: Any?, previewView: Any?): BaresipNativePort.Result {
+        videoWindowsCount++
+        return videoWindowsResult
+    }
 
     override fun respondToVideoUpgrade(callId: String, accept: Boolean): BaresipNativePort.Result {
         videoUpgrades += callId to accept
         return videoUpgradeResult
     }
 
-    override fun switchCamera(): BaresipNativePort.Result = switchCameraResult
+    override fun switchCamera(): BaresipNativePort.Result {
+        switchCameraCount++
+        return switchCameraResult
+    }
 
     override fun canSwitchCamera(): Boolean = canSwitch
 
@@ -219,9 +238,13 @@ class FakeBaresipPort(
         return messageResult
     }
 
-    override fun audioCodecs(): List<BaresipNativePort.Codec> = codecs
+    override fun audioCodecs(): List<BaresipNativePort.Codec> {
+        audioCodecsCount++
+        return codecs
+    }
 
     override fun applyCodecPreferences(preferences: List<AudioCodecPreference>) {
+        applyCodecPreferencesCount++
         this.preferences = preferences
     }
 

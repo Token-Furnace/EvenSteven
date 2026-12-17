@@ -12,6 +12,7 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.sip.EncryptionGuard
+import org.evensteven.phone.sip.MediaRelayGuard
 import org.evensteven.phone.sip.SignalingProxyType
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.SipAudioDevicePolicy
@@ -72,6 +73,11 @@ import org.evensteven.phone.sip.sendDtmfOnce
  * - an account that requires a network signaling proxy (issue #52) is
  *   rejected unconditionally today: no SOCKS capability is claimed and no
  *   port carries a proxy password yet (never registered direct);
+ * - an account whose media must use a relay (issue #53, RELAY_ONLY) is
+ *   rejected while the build cannot restrict media to relay
+ *   (`Capabilities.turnRelay` false, today always) (never registered
+ *   direct); RELAY_PREFERRED is advisory only until a TURN surface
+ *   exists and behaves exactly as OFF;
  * - mandatory encryption additionally requires TLS signalling and a non-NONE
  *   media encryption;
  * - an audio route that is not available is not applied;
@@ -107,6 +113,10 @@ class BaresipSipEngine(
     ) {
         var awaitingAnswer = incoming
         var terminating = false
+        // A mandatory call only connects once its pinned mode was negotiated.
+        var encryptionConfirmed = false
+        var pendingConnected = false
+        var pendingConnectedCodec = ""
 
         /**
          * The binding-time pin read by every later negotiation check
@@ -138,6 +148,13 @@ class BaresipSipEngine(
     private val accounts = LinkedHashMap<String, AccountEntry>()
     private val calls = LinkedHashMap<String, CallEntry>()
     private val nativeBindings = LinkedHashMap<String, CallBinding>()
+    // Remove-first local teardown in flight (hangup/decline): incarnations
+    // whose entry+binding were removed before the port call. A synchronous
+    // CallEnded for one of these during the port call stashes its reason
+    // here so the single end emitted after the port call keeps the native
+    // reason; the event itself still translates to no live entry.
+    private val teardownInProgress = mutableSetOf<Pair<String, Long>>()
+    private val teardownEndReasons = mutableMapOf<Pair<String, Long>, String>()
 
     // MessageState carries no accountId; only ids accepted from a known
     // account (received) or sent via a known account may forward state.
@@ -194,6 +211,56 @@ class BaresipSipEngine(
         val binding = nativeBindings[nativeId] ?: return null
         if (binding.epoch != epoch) return null
         return calls[binding.logicalKey]
+    }
+
+    private class TeardownOutcome(
+        val portOk: Boolean,
+        val syncEndReason: String?,
+        val restored: Boolean,
+    )
+
+    /**
+     * Remove-first local teardown shared by [hangup] and [decline]: the
+     * entry, its binding and a tombstone are removed BEFORE the port call,
+     * mirroring the mandatory-encryption terminate path, so every
+     * synchronous re-entrant event during the port call translates to no
+     * live entry (stale translations are dropped, never forwarded) and a
+     * recycled native id can rebind immediately. A synchronous CallEnded
+     * during the port call is stashed by the event handler and surfaced
+     * here as [TeardownOutcome.syncEndReason] so the single end the caller
+     * emits keeps the native reason. When the port refuses and no
+     * synchronous end (or rebind) intervened, the entry is restored
+     * untouched: a failed hangup/decline keeps the call available for a
+     * later native end, as before.
+     */
+    private fun beginTeardown(entry: CallEntry): Pair<String, Long> {
+        val pair = entry.nativeId to entry.epoch
+        entry.terminating = true
+        calls.remove(entry.key)
+        removeBinding(entry)
+        markEnded(entry.nativeId, entry.epoch)
+        teardownInProgress += pair
+        return pair
+    }
+
+    private fun finishTeardown(
+        entry: CallEntry,
+        pair: Pair<String, Long>,
+        result: BaresipNativePort.Result,
+    ): TeardownOutcome {
+        teardownInProgress -= pair
+        val syncEndReason = teardownEndReasons.remove(pair)
+        val portOk = result is BaresipNativePort.Result.Ok
+        if (!portOk && syncEndReason == null &&
+            entry.key !in calls && entry.nativeId !in nativeBindings
+        ) {
+            endedNativeIds -= pair
+            bind(entry.nativeId, entry.key, entry.epoch)
+            calls[entry.key] = entry
+            entry.terminating = false
+            return TeardownOutcome(portOk = false, syncEndReason = null, restored = true)
+        }
+        return TeardownOutcome(portOk = portOk, syncEndReason = syncEndReason, restored = false)
     }
 
     // #45 F1: category-only attribution. Never ids, names or numbers.
@@ -299,6 +366,11 @@ class BaresipSipEngine(
      * required signaling proxy (issue #52) no dialer implements, is refused
      * here (field names and the proxy type token only, no stored host,
      * username or password values) instead of being registered direct.
+     * Likewise a RELAY_ONLY media policy (issue #53) is refused while the
+     * build cannot restrict media to a relay (`turnRelay` false): field
+     * name only, never a direct fallback. OFF and RELAY_PREFERRED pass
+     * this check unchanged today (PREFERRED is advisory only until TURN
+     * exists).
      */
     private fun validateAccount(account: SipAccount, routeResult: SignalingRoute.Result): String? {
         when (routeResult) {
@@ -322,6 +394,9 @@ class BaresipSipEngine(
             }
         }
         val caps = port.capabilities()
+        if (MediaRelayGuard.requiredRelay(account.mediaRelayPolicy) && !caps.turnRelay) {
+            return "baresip build cannot restrict media to relay; refusing direct fallback: mediaRelayPolicy"
+        }
         if (account.mediaEncryptionMandatory) {
             if (account.mediaEncryption == SipMediaEncryption.NONE) {
                 return "mandatory encryption requested but media encryption is NONE"
@@ -423,7 +498,15 @@ class BaresipSipEngine(
         muted = false
     }
 
-    /** Full teardown of the injected native port (not part of the upstream interface). */
+    /**
+     * Full teardown of the injected native port. Kept working as
+     * before for existing callers/tests; the interface terminal op
+     * is [shutdown], which delegates here. Note the pre-existing
+     * close() semantics are unchanged (issue #46): `closed` is set
+     * before [removeAll], so synchronous CallEnded events raised by
+     * the close-hangups are suppressed by the detach/`closed` guard
+     * rather than forwarded as per-call ends.
+     */
     fun close() {
         if (closed) return
         // Invalidate queued-but-undelivered events first (#45 F2).
@@ -443,6 +526,22 @@ class BaresipSipEngine(
         }
     }
 
+    /**
+     * Issue #46: interface terminal close. Delegates to [close] and
+     * returns true when this instance is closed afterwards (a repeat
+     * call is also true and does not re-run teardown). The success
+     * log is category-only (engine token + category, no ids), and is
+     * emitted only by the call that actually closes the instance.
+     */
+    override fun shutdown(): Boolean {
+        val wasClosed = closed
+        close()
+        if (!wasClosed && closed) {
+            listener.onSipLog("evensteven: engine shutdown engine=baresip category=terminal")
+        }
+        return closed
+    }
+
     // A failed native release must not prevent the remaining releases.
     private inline fun release(operation: String, action: () -> Boolean) {
         val success = try {
@@ -455,12 +554,21 @@ class BaresipSipEngine(
 
     // -------------------------------------------------------------- codecs
 
-    override fun getAudioCodecs(): List<AudioCodecInfo> =
-        port.audioCodecs().map {
+    override fun getAudioCodecs(): List<AudioCodecInfo> {
+        if (closed) {
+            listener.onSipLog("evensteven: getAudioCodecs refused: engine closed")
+            return emptyList()
+        }
+        return port.audioCodecs().map {
             AudioCodecInfo(it.key, it.mimeType, it.clockRate, it.channels, it.enabled, it.description)
         }
+    }
 
     override fun applyAudioCodecPreferences(preferences: List<AudioCodecPreference>) {
+        if (closed) {
+            listener.onSipLog("evensteven: applyAudioCodecPreferences refused: engine closed")
+            return
+        }
         val effective = preferences.map { preference ->
             val mime = preference.key.substringBefore('/').trim()
             if (!preference.enabled && AudioCodecInfo.isMandatoryFallback(mime)) {
@@ -626,6 +734,10 @@ class BaresipSipEngine(
     }
 
     override fun setVideoWindows(remoteView: Any?, previewView: Any?) {
+        if (closed) {
+            listener.onSipLog("evensteven: setVideoWindows refused: engine closed")
+            return
+        }
         if (!port.capabilities().video) {
             listener.onSipLog("evensteven: video windows unsupported by this baresip build")
             return
@@ -654,6 +766,10 @@ class BaresipSipEngine(
     }
 
     override fun switchCamera(): Boolean {
+        if (closed) {
+            listener.onSipLog("evensteven: switchCamera refused: engine closed")
+            return false
+        }
         if (!port.capabilities().video) {
             listener.onSipLog("evensteven: camera switch unsupported by this baresip build")
             return false
@@ -687,35 +803,34 @@ class BaresipSipEngine(
     override fun decline(key: String, busy: Boolean): Boolean {
         if (!knownCall(key)) return false
         val entry = calls[key] ?: return false
-        if (port.decline(entry.nativeId, busy) !is BaresipNativePort.Result.Ok) return false
-        if (calls.remove(key) != null) {
-            removeBinding(entry)
-            markEnded(entry.nativeId, entry.epoch)
-        }
-        return true
+        // Remove-first, like hangup below and the mandatory-encryption
+        // terminate path: a synchronous event during the port decline must
+        // not translate to this incarnation (or block a recycled rebind).
+        // Decline emits no synthetic end of its own; a synchronous native
+        // end stashed during the port call is forwarded exactly once.
+        val pair = beginTeardown(entry)
+        val outcome = finishTeardown(entry, pair, port.decline(entry.nativeId, busy))
+        if (outcome.restored) return false
+        outcome.syncEndReason?.let { listener.onCallEnded(key, it) }
+        return outcome.portOk
     }
 
     override fun hangup(key: String): Boolean {
         if (!knownCall(key)) return false
         val entry = calls[key] ?: return false
-        // The peer may answer while the native hangup runs; mark first so a
-        // re-entrant CallConnected is suppressed like a late one. The call
-        // is removed below on the existing success/reentry paths only.
-        entry.terminating = true
-        return if (port.hangup(entry.nativeId) is BaresipNativePort.Result.Ok) {
-            // A synchronous native end may already have consumed this call.
-            if (calls.remove(key) != null) {
-                removeBinding(entry)
-                markEnded(entry.nativeId, entry.epoch)
-                listener.onCallEnded(key, "local hangup")
-            }
-            true
-        } else {
-            // Failed hangup: keep the call available unless a synchronous
-            // native end already consumed it (then it stays ended).
-            if (calls[key] === entry) entry.terminating = false
-            false
-        }
+        // Remove-first: capture nativeId/epoch from the entry, remove the
+        // entry+binding and tombstone BEFORE the port hangup (mirroring the
+        // mandatory-encryption terminate path), so a synchronous
+        // CallConnected/CallEnded/ringing/hold/video event during the port
+        // call is dropped as stale instead of translating to this call.
+        // Exactly one end is emitted below: the stashed native reason when
+        // the port ended the call synchronously, else "local hangup". A
+        // refused port hangup with no synchronous end restores the call.
+        val pair = beginTeardown(entry)
+        val outcome = finishTeardown(entry, pair, port.hangup(entry.nativeId))
+        if (outcome.restored) return false
+        listener.onCallEnded(key, outcome.syncEndReason ?: "local hangup")
+        return outcome.portOk
     }
 
     override fun hasCall(key: String): Boolean = calls.containsKey(key)
@@ -752,6 +867,10 @@ class BaresipSipEngine(
     }
 
     override fun setMute(muted: Boolean) {
+        if (closed) {
+            listener.onSipLog("evensteven: setMute refused: engine closed")
+            return
+        }
         val result = port.setMute(muted)
         reportPortResult(result, "setMute")
         if (result is BaresipNativePort.Result.Ok) this.muted = muted
@@ -772,6 +891,38 @@ class BaresipSipEngine(
         } else {
             false
         }
+    }
+
+    // Issue #60 S2 staging: no recording port operation exists yet, so every
+    // recording op fails closed pre-port, whether or not caps.recording is
+    // set. The adapter never touches the port for recording.
+    override fun canRecordCall(): Boolean {
+        if (!port.capabilities().recording) {
+            listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
+            return false
+        }
+        listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
+        return false
+    }
+
+    override fun startRecording(key: String, path: String): Boolean {
+        if (!knownCall(key)) return false
+        if (!port.capabilities().recording) {
+            listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
+            return false
+        }
+        listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
+        return false
+    }
+
+    override fun stopRecording(key: String): Boolean {
+        if (!knownCall(key)) return false
+        if (!port.capabilities().recording) {
+            listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
+            return false
+        }
+        listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
+        return false
     }
 
     // Issue #59 staging: gate on caps.conf like the video operations.
@@ -822,14 +973,33 @@ class BaresipSipEngine(
                     outputPresent = false
                 )
             )
+            // #56: the same unavailable classification is published for the
+            // live call. The port reports no confirmed device route here, so
+            // both confirmed sides stay unknown (null) instead of echoing the
+            // request. No capture route is exposed by this port at all.
+            if (key != null) {
+                val classes = SipAudioDevicePolicy.unavailableRouteClasses(route)
+                listener.onAudioRouteReported(key, classes.requested, classes.playback, classes.capture)
+            }
             return
         }
         // Native route discovery can end a call and reuse its key before returning.
         if (key != null && calls[key] !== target) return
+        // #56 parity deferred on this path: BaresipNativePort.Result.Ok carries
+        // no route class, and Event.AudioDevicesChanged has no route payload.
+        // currentRoute() would be a second query, not the applied-route event,
+        // so nothing is published here rather than fabricating a confirmation.
+        // A native per-call playback/capture route event is needed to close it.
         reportPortResult(port.setAudioRoute(route), "setAudioRoute")
     }
 
-    override fun availableRoutes(): Set<AudioRoute> = port.availableRoutes()
+    override fun availableRoutes(): Set<AudioRoute> {
+        if (closed) {
+            listener.onSipLog("evensteven: availableRoutes refused: engine closed")
+            return emptySet()
+        }
+        return port.availableRoutes()
+    }
 
     override fun currentRoute(key: String?): AudioRoute? =
         if (key == null) port.currentRoute(null)
@@ -901,7 +1071,14 @@ class BaresipSipEngine(
                 val call = translatedLiveEntry(event.callId, event.epoch)
                 if (call != null && !call.terminating) {
                     call.awaitingAnswer = false
-                    listener.onCallConnected(call.key, event.codecName)
+                    // Hold the connect until a mandatory call has negotiated its
+                    // pinned mode; a matching Encryption event then connects it.
+                    if (call.requiredEncryptionAtBinding != null && !call.encryptionConfirmed) {
+                        call.pendingConnected = true
+                        call.pendingConnectedCodec = event.codecName
+                    } else {
+                        listener.onCallConnected(call.key, event.codecName)
+                    }
                 } else {
                     listener.onSipLog("evensteven: late connect for ended call suppressed")
                 }
@@ -916,6 +1093,14 @@ class BaresipSipEngine(
                     markEnded(entry.nativeId, entry.epoch)
                     listener.onCallEnded(entry.key, event.reason)
                 } else {
+                    // A synchronous end raised inside a hangup/decline port
+                    // call for this incarnation: the translation is dropped
+                    // (no live entry), but the reason is stashed so the
+                    // single end emitted by that teardown keeps it.
+                    val pair = event.callId to event.epoch
+                    if (pair in teardownInProgress && pair !in teardownEndReasons) {
+                        teardownEndReasons[pair] = event.reason
+                    }
                     listener.onSipLog("evensteven: duplicate/late end for call suppressed")
                 }
             }
@@ -994,7 +1179,8 @@ class BaresipSipEngine(
             // synchronously with CallEnded, which must then be recognised as
             // the duplicate it is (exactly one onCallEnded overall). The
             // synthetic end below is emitted only if the call is still ours
-            // to end — i.e. remove() returned the entry.
+            // to end — i.e. remove() returned the entry. Removal also discards
+            // any deferred connect: the listener never sees this call connected.
             val removed = calls.remove(entry.key)
             if (removed != null) {
                 removeBinding(removed)
@@ -1006,7 +1192,16 @@ class BaresipSipEngine(
             }
             return
         }
+        entry.encryptionConfirmed = true
         listener.onSipLog("evensteven: encryption enc=" + encName + " required=" + reqName)
+        if (entry.pendingConnected) {
+            entry.pendingConnected = false
+            // The log above may re-enter and end the call; only connect the
+            // entry still current for this logical key.
+            if (calls[entry.key] === entry) {
+                listener.onCallConnected(entry.key, entry.pendingConnectedCodec)
+            }
+        }
         listener.onCallEncryptionChanged(
             entry.key, event.encryption, event.verified, event.sasToken,
         )
@@ -1064,6 +1259,10 @@ class BaresipSipEngine(
         signalingProxyPort = spec.proxy?.port,
         signalingProxyUsername = spec.proxy?.username ?: "",
         signalingProxyAuthRequired = spec.proxy?.authRequired ?: false,
+        // Staged/unconsumed beyond validation (issue #53): RELAY_ONLY is
+        // refused in validateAccount while turnRelay is false, so this
+        // carries OFF/RELAY_PREFERRED at the port boundary today.
+        mediaRelayPolicy = mediaRelayPolicy,
     )
 
     private fun BaresipNativePort.CallStats.toSnapshot() = SipCallStatsSnapshot(
@@ -1084,5 +1283,6 @@ class BaresipSipEngine(
         discardedPackets = discardedPackets,
         jitterMs = jitterMs,
         roundTripMs = roundTripMs,
+        iceState = iceState,
     )
 }
