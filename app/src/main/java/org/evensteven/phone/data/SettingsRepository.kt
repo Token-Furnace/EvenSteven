@@ -12,7 +12,6 @@ import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
-import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.routing.RoutingPolicy
 import org.evensteven.shell.settings.ShellPreferences
@@ -79,37 +78,37 @@ class SettingsRepository(context: Context) {
     }
 
     fun setDynamicColor(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, enabled).apply()
+        prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(dynamicColor = enabled)
     }
 
     fun setForceEmergencyViaSim(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_FORCE_EMERGENCY_SIM, enabled).apply()
+        prefs.edit().putBoolean(KEY_FORCE_EMERGENCY_SIM, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(forceEmergencyViaSim = enabled)
     }
 
     fun setListTapBehavior(behavior: ListTapBehavior) {
-        prefs.edit().putString(KEY_LIST_TAP_BEHAVIOR, behavior.name).apply()
+        prefs.edit().putString(KEY_LIST_TAP_BEHAVIOR, SettingsValueEncoder.encodeListTapBehavior(behavior)).apply()
         _settings.value = _settings.value.copy(listTapBehavior = behavior)
     }
 
     fun setDialpadCallButtonMode(mode: DialpadCallButtonMode) {
-        prefs.edit().putString(KEY_DIALPAD_BUTTON_MODE, mode.name).apply()
+        prefs.edit().putString(KEY_DIALPAD_BUTTON_MODE, SettingsValueEncoder.encodeDialpadCallButtonMode(mode)).apply()
         _settings.value = _settings.value.copy(dialpadCallButtonMode = mode)
     }
 
     fun setDialpadSkin(skin: DialpadSkin) {
-        prefs.edit().putString(KEY_DIALPAD_SKIN, skin.name).apply()
+        prefs.edit().putString(KEY_DIALPAD_SKIN, SettingsValueEncoder.encodeDialpadSkin(skin)).apply()
         _settings.value = _settings.value.copy(dialpadSkin = skin)
     }
 
     fun setOpenDialpadOnStart(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_OPEN_DIALPAD_ON_START, enabled).apply()
+        prefs.edit().putBoolean(KEY_OPEN_DIALPAD_ON_START, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(openDialpadOnStart = enabled)
     }
 
     fun setAudioCodecPreferences(preferences: List<AudioCodecPreference>) {
-        val serialized = AudioCodecInfo.serializePreferences(preferences)
+        val serialized = SettingsValueEncoder.encodeAudioCodecPreferences(preferences)
         prefs.edit().putString(KEY_AUDIO_CODECS, serialized).apply()
         _settings.value = _settings.value.copy(audioCodecPreferences = preferences)
     }
@@ -117,8 +116,8 @@ class SettingsRepository(context: Context) {
     fun setSelectedLine(lineId: CallLineId?, markAsUserChosen: Boolean = true) {
         val nextHasEver = if (markAsUserChosen && lineId != null) true else _settings.value.hasEverSelectedLine
         prefs.edit()
-            .putString(KEY_SELECTED_LINE, lineId?.storageKey)
-            .putBoolean(KEY_HAS_EVER_SELECTED, nextHasEver)
+            .putString(KEY_SELECTED_LINE, SettingsValueEncoder.encodeSelectedLineKey(lineId))
+            .putBoolean(KEY_HAS_EVER_SELECTED, SettingsValueEncoder.encodeBoolean(nextHasEver))
             .apply()
         _settings.value = _settings.value.copy(
             selectedLineId = lineId,
@@ -127,29 +126,29 @@ class SettingsRepository(context: Context) {
     }
 
     fun setAutoStartSipOnBoot(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_AUTO_START_BOOT, enabled).apply()
+        prefs.edit().putBoolean(KEY_AUTO_START_BOOT, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(autoStartSipOnBoot = enabled)
     }
 
     fun isAutoStartSipOnBoot(): Boolean = _settings.value.autoStartSipOnBoot
 
     fun setNothingGlyphEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_GLYPH_ENABLED, enabled).apply()
+        prefs.edit().putBoolean(KEY_GLYPH_ENABLED, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(nothingGlyphEnabled = enabled)
     }
 
     fun isNothingGlyphEnabled(): Boolean = _settings.value.nothingGlyphEnabled
 
     fun setCustomRingbackEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_RINGBACK_ENABLED, enabled).apply()
+        prefs.edit().putBoolean(KEY_RINGBACK_ENABLED, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(customRingbackEnabled = enabled)
     }
 
     fun setCustomRingbackFile(path: String?, name: String?, enabled: Boolean) {
         prefs.edit()
-            .putString(KEY_RINGBACK_PATH, path)
-            .putString(KEY_RINGBACK_NAME, name)
-            .putBoolean(KEY_RINGBACK_ENABLED, enabled)
+            .putString(KEY_RINGBACK_PATH, SettingsValueEncoder.encodeString(path))
+            .putString(KEY_RINGBACK_NAME, SettingsValueEncoder.encodeString(name))
+            .putBoolean(KEY_RINGBACK_ENABLED, SettingsValueEncoder.encodeBoolean(enabled))
             .apply()
         _settings.value = _settings.value.copy(
             customRingbackPath = path,
@@ -159,13 +158,13 @@ class SettingsRepository(context: Context) {
     }
 
     fun setEmbeddedTailscaleEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_EMBEDDED_TS_ENABLED, enabled).apply()
+        prefs.edit().putBoolean(KEY_EMBEDDED_TS_ENABLED, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(embeddedTailscaleEnabled = enabled)
     }
 
     fun setEmbeddedTailscaleConfig(hostname: String, controlUrl: String) {
-        val cleanHost = hostname.trim().ifBlank { "evensteven" }
-        val cleanControl = controlUrl.trim()
+        val cleanHost = SettingsValueEncoder.encodeEmbeddedTailscaleHostname(hostname)
+        val cleanControl = SettingsValueEncoder.encodeEmbeddedTailscaleControlUrl(controlUrl)
         prefs.edit()
             .putString(KEY_EMBEDDED_TS_HOSTNAME, cleanHost)
             .putString(KEY_EMBEDDED_TS_CONTROL_URL, cleanControl)
@@ -177,30 +176,30 @@ class SettingsRepository(context: Context) {
     }
 
     fun setPushEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_PUSH_ENABLED, enabled).apply()
+        prefs.edit().putBoolean(KEY_PUSH_ENABLED, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(pushEnabled = enabled)
     }
 
     fun setPushMode(mode: PushMode) {
-        prefs.edit().putString(KEY_PUSH_MODE, mode.name).apply()
+        prefs.edit().putString(KEY_PUSH_MODE, SettingsValueEncoder.encodePushMode(mode)).apply()
         _settings.value = _settings.value.copy(pushMode = mode)
     }
 
     fun setPushDistributorPackage(pkg: String) {
-        val clean = pkg.trim()
+        val clean = SettingsValueEncoder.encodePushDistributorPackage(pkg)
         prefs.edit().putString(KEY_PUSH_DISTRIBUTOR, clean).apply()
         _settings.value = _settings.value.copy(pushDistributorPackage = clean)
     }
 
     fun setPushUnifiedEndpoint(endpoint: String) {
-        val clean = endpoint.trim()
+        val clean = SettingsValueEncoder.encodePushUnifiedEndpoint(endpoint)
         prefs.edit().putString(KEY_PUSH_UNIFIED_ENDPOINT, clean).apply()
         _settings.value = _settings.value.copy(pushUnifiedEndpoint = clean)
     }
 
     fun setPushNtfyConfig(serverUrl: String, topic: String) {
-        val cleanServer = PushConfigHelper.normalizeNtfyServerUrl(serverUrl).ifBlank { serverUrl.trim() }
-        val cleanTopic = PushConfigHelper.sanitizeNtfyTopic(topic)
+        val cleanServer = SettingsValueEncoder.encodePushNtfyServerUrl(serverUrl)
+        val cleanTopic = SettingsValueEncoder.encodePushNtfyTopic(topic)
         prefs.edit()
             .putString(KEY_PUSH_NTFY_SERVER_URL, cleanServer)
             .putString(KEY_PUSH_NTFY_TOPIC, cleanTopic)
@@ -212,24 +211,24 @@ class SettingsRepository(context: Context) {
     }
 
     fun setPushNtfyTopic(topic: String) {
-        val cleanTopic = PushConfigHelper.sanitizeNtfyTopic(topic)
+        val cleanTopic = SettingsValueEncoder.encodePushNtfyTopic(topic)
         prefs.edit().putString(KEY_PUSH_NTFY_TOPIC, cleanTopic).apply()
         _settings.value = _settings.value.copy(pushNtfyTopic = cleanTopic)
     }
 
     fun setPushRfc8599Enabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_PUSH_RFC8599, enabled).apply()
+        prefs.edit().putBoolean(KEY_PUSH_RFC8599, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(pushRfc8599Enabled = enabled)
     }
 
     fun setPushWebPushEncrypted(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_PUSH_WEBPUSH, enabled).apply()
+        prefs.edit().putBoolean(KEY_PUSH_WEBPUSH, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(pushWebPushEncrypted = enabled)
     }
 
     /** Stores the raw value verbatim; unknown strings are preserved, never mapped to a default. Null removes the key (absent). */
     fun setSipEngineChoiceRaw(raw: String?) {
-        prefs.edit().putString(KEY_SIP_ENGINE_CHOICE, raw).apply()
+        prefs.edit().putString(KEY_SIP_ENGINE_CHOICE, SettingsValueEncoder.encodeSipEngineChoiceRaw(raw)).apply()
         _settings.value = _settings.value.copy(sipEngineChoiceRaw = raw)
     }
 
