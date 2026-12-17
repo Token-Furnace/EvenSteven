@@ -73,16 +73,18 @@ class PushWakeDecisionTest {
     }
 
     @Test
-    fun unknownOrBlankFields_areIgnoredOrDefaultedConservatively() {
+    fun unknownOrBlankKinds_defaultToWakeMessageConservatively() {
+        // Unknown kind hints on a MESSAGE action wake as WAKE_MESSAGE
+        // (never drop a wake on an unrecognized hint).
         assertEquals(
-            PushWakeDecision.IGNORE,
+            PushWakeDecision.WAKE_MESSAGE,
             PushWakeDecision.decide(
                 action = UnifiedPushProtocol.ACTION_MESSAGE,
                 messageClass = "unknown-kind"
             )
         )
         assertEquals(
-            PushWakeDecision.IGNORE,
+            PushWakeDecision.WAKE_MESSAGE,
             PushWakeDecision.decide(
                 action = UnifiedPushProtocol.ACTION_MESSAGE,
                 event = "unknown-event"
