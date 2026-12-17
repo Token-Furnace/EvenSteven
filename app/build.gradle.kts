@@ -182,6 +182,7 @@ dependencies {
     implementation(files("libs/tailscale-bridge.aar"))
 
     testImplementation(libs.junit)
+    testImplementation(libs.sqlite.jdbc)
     testImplementation("org.json:json:20240303")
     debugImplementation(libs.androidx.ui.tooling)
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
