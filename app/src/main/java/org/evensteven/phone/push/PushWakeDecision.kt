@@ -21,7 +21,9 @@ enum class PushWakeDecision {
          *
          * Current UnifiedPush extras expose only the broadcast action, so [event] and
          * [messageClass] default to null and every MESSAGE broadcast becomes [WAKE_MESSAGE].
-         * Unknown or missing action/kind values are ignored.
+         * Unknown or missing actions are ignored; an unknown kind on a MESSAGE
+         * action defaults conservatively to [WAKE_MESSAGE] rather than dropping
+         * the wake on an unrecognized hint.
          */
         fun decide(
             action: String?,
@@ -33,7 +35,9 @@ enum class PushWakeDecision {
             return when (kind) {
                 null, "", KIND_MESSAGE -> WAKE_MESSAGE
                 KIND_CALL -> WAKE_CALL
-                else -> IGNORE
+                // Unknown hint on a MESSAGE action: wake conservatively as a
+                // message instead of dropping the notification.
+                else -> WAKE_MESSAGE
             }
         }
 
