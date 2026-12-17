@@ -6,6 +6,7 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallerPresentation
+import org.evensteven.phone.model.ConferenceLeg
 import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -1346,5 +1347,52 @@ class InCallRegressionTest {
         assertFalse(recordingTileEnabled(unifiedCall(), consentGiven = false, engineSupports = true, recordAudioGranted = true))
         assertFalse(recordingTileEnabled(unifiedCall(), consentGiven = true, engineSupports = false, recordAudioGranted = true))
         assertFalse(recordingTileEnabled(unifiedCall(), consentGiven = true, engineSupports = true, recordAudioGranted = false))
+    }
+
+    // ------------------------------------------------- issue #59 conference summary
+
+    @Test
+    fun conferenceParticipantSummary_countsOnlyLiveLegs() {
+        val call = unifiedCall(isConference = true).copy(
+            conferenceLegs = listOf(
+                ConferenceLeg(callId = "leg-1", ended = false),
+                ConferenceLeg(callId = "leg-2", ended = true),
+                ConferenceLeg(callId = "leg-3", ended = false)
+            )
+        )
+        assertEquals(ConferenceParticipantSummary(liveCount = 2), conferenceParticipantSummary(call))
+        assertEquals(2, conferenceParticipantSummary(call)?.liveCount)
+    }
+
+    @Test
+    fun conferenceParticipantSummary_allLegsEnded_stillReturnsZeroLiveCount() {
+        val call = unifiedCall(isConference = true).copy(
+            conferenceLegs = listOf(
+                ConferenceLeg(callId = "leg-1", ended = true),
+                ConferenceLeg(callId = "leg-2", ended = true)
+            )
+        )
+        val summary = conferenceParticipantSummary(call)
+        assertEquals(ConferenceParticipantSummary(liveCount = 0), summary)
+        assertEquals(0, summary?.liveCount)
+    }
+
+    @Test
+    fun conferenceParticipantSummary_conferenceWithEmptyLegs_isNull() {
+        val call = unifiedCall(isConference = true).copy(conferenceLegs = emptyList())
+        assertNull(conferenceParticipantSummary(call))
+    }
+
+    @Test
+    fun conferenceParticipantSummary_nonConferenceWithLegs_isNull() {
+        val call = unifiedCall(isConference = false).copy(
+            conferenceLegs = listOf(ConferenceLeg(callId = "leg-1", ended = false))
+        )
+        assertNull(conferenceParticipantSummary(call))
+    }
+
+    @Test
+    fun conferenceParticipantSummary_nullCall_isNull() {
+        assertNull(conferenceParticipantSummary(null))
     }
 }
