@@ -336,8 +336,14 @@ object OutgoingSmsDispatch {
 class OutgoingSmsDispatcher(
     private val resolver: SmsSubscriptionResolver,
     private val eligibility: SmsEligibilityProvider,
+    initialState: OutgoingSmsState = OutgoingSmsDispatch.initial(),
 ) {
-    private var state = OutgoingSmsDispatch.initial()
+    // Restart seam (issue #41): a caller that persists snapshot() across
+    // process death re-seeds the dispatcher with it here. Restored SENT,
+    // FAILED, SUBSCRIPTION_LOST and (uncertain) SENDING parts are never
+    // resent — the duplicate-dispatch guard refuses every non-QUEUED part;
+    // restored QUEUED parts dispatch normally on their original binding.
+    private var state = initialState
 
     /** Part ids whose sender call is in progress; guards reentrant dispatch. */
     private val inFlight = mutableSetOf<OutgoingSmsPartId>()
