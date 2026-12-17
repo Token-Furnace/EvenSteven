@@ -80,10 +80,6 @@ class LinphoneEngine(
     @Volatile
     private var closedFlag = false
 
-    // Outcome of the (single) shutdown sequence's core.stop() step;
-    // false until a sequence completes, and false if stop() threw.
-    private var shutdownStopSucceeded = false
-
     // Re-entrancy guard: a listener callback fired synchronously by
     // terminateAllCalls during shutdown must not start a second sequence.
     private var shutdownInProgress = false
@@ -621,12 +617,13 @@ class LinphoneEngine(
      * listener guard starts dropping coreListener callbacks. Callbacks
      * after the flag is set are dropped at the coreListener entry.
      *
-     * Return value: true only when closedFlag is set AND stop() did
-     * not throw (a repeat call returns that same recorded outcome
-     * without re-running the sequence). If stop() threw, the instance
-     * is still marked closed (listener detached, accounts removed)
-     * but this returns false so the coordinator aborts disposal
-     * instead of replacing a possibly still-running core. If a
+     * Return value: true only when this instance is now terminally
+     * closed. The completing call returns false when stop() failed
+     * (coordinator aborts disposal, unchanged); any repeat call once
+     * closedFlag is set returns true (idempotent). If stop() threw,
+     * the instance is still marked closed (listener detached, accounts
+     * removed) so it remains terminal, but the completing call returns
+     * false instead of replacing a possibly still-running core. If a
      * shutdown is already in progress (re-entrant call from a
      * callback during termination), returns false.
      *
@@ -635,7 +632,7 @@ class LinphoneEngine(
      * start means a new LinphoneEngine instance.
      */
     override fun shutdown(): Boolean {
-        if (closedFlag) return shutdownStopSucceeded
+        if (closedFlag) return true
         if (shutdownInProgress) return false
         shutdownInProgress = true
         try {
@@ -647,7 +644,6 @@ class LinphoneEngine(
             runCatching { removeAll() }
             runCatching { core.removeListener(coreListener) }
             val stopSucceeded = runCatching { core.stop() }.isSuccess
-            shutdownStopSucceeded = stopSucceeded
             // Set LAST: drops every coreListener callback after this point.
             closedFlag = true
             if (stopSucceeded) {

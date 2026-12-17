@@ -1002,6 +1002,29 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun shutdownReturnsFalseWhenPortShutdownThrowsAndTrueOnRepeat() {
+        startCall()
+        port.shutdownException = RuntimeException("boom")
+        val sipEngine: SipEngine = engine
+
+        val first = sipEngine.shutdown()
+
+        assertFalse("completing shutdown must report failure when port.shutdown() throws", first)
+        // Closed state is private; proven observably by the repeat call below
+        // returning true without re-running teardown (shutdownCount stays 1).
+        assertEquals(1, port.shutdownCount)
+
+        val second = sipEngine.shutdown()
+        assertTrue("repeat shutdown after failed port shutdown must be idempotent true", second)
+        assertEquals("repeat shutdown must not re-run teardown", 1, port.shutdownCount)
+        // No success log on the failed completing call; none on the repeat either.
+        assertEquals(
+            0,
+            listener.logs.count { it == "evensteven: engine shutdown engine=baresip category=terminal" },
+        )
+    }
+
+    @Test
     fun postClosePortDirectOpsRefusedAndPortUntouched() {
         startCall()
         engine.close()
@@ -1011,7 +1034,9 @@ class BaresipSipEngineTest {
         val preferencesBefore = port.preferences
         val videoWindowsBefore = port.videoWindowsCount
         val switchCameraBefore = port.switchCameraCount
+        val canSwitchCameraBefore = port.canSwitchCameraCount
         val availableRoutesBefore = port.availableRoutesCount
+        val currentRouteBefore = port.currentRouteCount
         val mutedBefore = port.muted.toList()
 
         assertTrue(engine.getAudioCodecs().isEmpty())
@@ -1020,6 +1045,8 @@ class BaresipSipEngineTest {
         )
         engine.setVideoWindows(null, null)
         assertFalse(engine.switchCamera())
+        assertFalse("post-close canSwitchCamera must refuse without touching port", engine.canSwitchCamera())
+        assertNull("post-close currentRoute(null) must refuse without touching port", engine.currentRoute(null))
         // SipEngine.setMute returns Unit: refusal is a no-op (port untouched).
         engine.setMute(true)
         assertTrue(engine.availableRoutes().isEmpty())
@@ -1029,13 +1056,17 @@ class BaresipSipEngineTest {
         assertEquals(preferencesBefore, port.preferences)
         assertEquals(videoWindowsBefore, port.videoWindowsCount)
         assertEquals(switchCameraBefore, port.switchCameraCount)
+        assertEquals(canSwitchCameraBefore, port.canSwitchCameraCount)
         assertEquals(availableRoutesBefore, port.availableRoutesCount)
+        assertEquals(currentRouteBefore, port.currentRouteCount)
         assertEquals(mutedBefore, port.muted.toList())
         // Type-matched refusals include one category-only log each.
         assertEquals(1, listener.logs.count { "getAudioCodecs refused: engine closed" in it })
         assertEquals(1, listener.logs.count { "applyAudioCodecPreferences refused: engine closed" in it })
         assertEquals(1, listener.logs.count { "setVideoWindows refused: engine closed" in it })
         assertEquals(1, listener.logs.count { "switchCamera refused: engine closed" in it })
+        assertEquals(1, listener.logs.count { "canSwitchCamera refused: engine closed" in it })
+        assertEquals(1, listener.logs.count { "currentRoute refused: engine closed" in it })
         assertEquals(1, listener.logs.count { "setMute refused: engine closed" in it })
         assertEquals(1, listener.logs.count { "availableRoutes refused: engine closed" in it })
     }

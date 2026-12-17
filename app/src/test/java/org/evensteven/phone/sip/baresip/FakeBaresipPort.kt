@@ -51,9 +51,12 @@ class FakeBaresipPort(
     var audioCodecsCount = 0
     var videoWindowsCount = 0
     var switchCameraCount = 0
+    var canSwitchCameraCount = 0
+    var currentRouteCount = 0
     var availableRoutesCount = 0
     var initCount = 0
     var shutdownCount = 0
+    var shutdownException: RuntimeException? = null
     var nextCallId = "call-1"
     var makeCallResult: BaresipNativePort.Result? = null
     /** Epoch minted per native dialog incarnation; never reset. */
@@ -90,6 +93,7 @@ class FakeBaresipPort(
 
     override fun shutdown() {
         shutdownCount++
+        shutdownException?.let { throw it }
     }
 
     override fun addAccount(account: BaresipNativePort.Account): BaresipNativePort.Result {
@@ -224,7 +228,10 @@ class FakeBaresipPort(
         return routes
     }
 
-    override fun currentRoute(callId: String?): AudioRoute? = route
+    override fun currentRoute(callId: String?): AudioRoute? {
+        currentRouteCount++
+        return route
+    }
 
     override fun callStats(callId: String): BaresipNativePort.CallStats? = stats
 
@@ -248,7 +255,10 @@ class FakeBaresipPort(
         return switchCameraResult
     }
 
-    override fun canSwitchCamera(): Boolean = canSwitch
+    override fun canSwitchCamera(): Boolean {
+        canSwitchCameraCount++
+        return canSwitch
+    }
 
     override fun verifyZrtpSas(callId: String, verified: Boolean): BaresipNativePort.Result {
         zrtp += callId to verified
