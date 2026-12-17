@@ -1,4 +1,6 @@
-package org.evensteven.phone.data
+// Package org.evensteven.phone.model: the :core-model boundary checker
+// forbids app-layer packages (incl. phone.data) inside core-model (CI #223).
+package org.evensteven.phone.model
 
 // Public (not internal): :core-model is a separate Gradle module, so
 // `internal` here would be invisible to the :app callers in SimDiscovery.

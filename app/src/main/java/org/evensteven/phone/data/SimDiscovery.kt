@@ -14,6 +14,8 @@ import android.util.Log
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.SimLineDescriptor
+import org.evensteven.phone.model.VoiceSubscription
+import org.evensteven.phone.model.matchSubscriptions
 
 private const val SIM_DISCOVERY_TAG = "SimDiscovery"
 

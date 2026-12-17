@@ -1,5 +1,7 @@
 package org.evensteven.phone.data
 
+import org.evensteven.phone.model.VoiceSubscription
+import org.evensteven.phone.model.matchSubscriptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
