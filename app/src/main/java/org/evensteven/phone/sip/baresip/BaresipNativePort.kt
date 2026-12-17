@@ -43,7 +43,20 @@ interface BaresipNativePort {
         val dataDir: String? = null,
     )
 
-    /** baresip account fields derived from a real [org.evensteven.phone.model.SipAccount]. */
+    /**
+     * baresip account fields derived from a real [org.evensteven.phone.model.SipAccount].
+     *
+     * The route fields after [port] come from the shared signaling-route
+     * descriptor (`SignalingRoute`): [routeHostBare] is the unbracketed
+     * route host (outbound proxy when set, else the account domain),
+     * [routePort] the effective port, [tlsServerName] the name a TLS
+     * implementation must verify, and [requiresRelay] the embedded-relay
+     * requirement. Carrying the requirement explicitly prevents it from
+     * being silently dropped at this seam again; the engine currently
+     * refuses relay-required accounts before anything reaches the port, so
+     * [requiresRelay] is false at this boundary until a relay-aware port
+     * implementation exists. [outboundProxy] keeps its raw stored form.
+     */
     data class Account(
         val id: String,
         val uri: String,
@@ -56,6 +69,10 @@ interface BaresipNativePort {
         val registerExpirySec: Int,
         val keepAliveIntervalSec: Int,
         val port: Int,
+        val routeHostBare: String,
+        val routePort: Int?,
+        val tlsServerName: String,
+        val requiresRelay: Boolean,
     ) {
         override fun toString() = "Account(redacted)"
     }
