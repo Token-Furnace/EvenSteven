@@ -10,6 +10,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.sip.EncryptionGuard
 import org.evensteven.phone.sip.SipAudioDevicePolicy
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.VoipEngineListener
@@ -59,7 +60,7 @@ class BaresipSipEngine(
     }
 
     private val SipAccount.requiredEncryption: SipMediaEncryption?
-        get() = mediaEncryption.takeIf { mediaEncryptionMandatory }
+        get() = EncryptionGuard.requiredEncryption(mediaEncryption, mediaEncryptionMandatory)
 
     private val accounts = LinkedHashMap<String, AccountEntry>()
     private val calls = LinkedHashMap<String, CallEntry>()
@@ -597,13 +598,16 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: late encryption for ended call suppressed")
             return
         }
-        if (entry.requiredEncryption != null && event.encryption != entry.requiredEncryption) {
+        val required = entry.requiredEncryption
+        val encName = event.encryption.name
+        val reqName = required?.name ?: SipMediaEncryption.NONE.name
+        if (EncryptionGuard.decide(required, event.encryption) == EncryptionGuard.Decision.Terminate) {
             val reason = if (event.encryption == SipMediaEncryption.NONE) {
                 "unencrypted media rejected"
             } else {
                 "unexpected media encryption"
             }
-            listener.onSipLog("evensteven: call $reason; terminating (no fallback)")
+            listener.onSipLog("evensteven: call " + reason + "; terminating (no fallback) enc=" + encName + " required=" + reqName)
             // Remove BEFORE the port hangup: the native side may re-enter
             // synchronously with CallEnded, which must then be recognised as
             // the duplicate it is (exactly one onCallEnded overall). The
@@ -616,6 +620,7 @@ class BaresipSipEngine(
             }
             return
         }
+        listener.onSipLog("evensteven: encryption enc=" + encName + " required=" + reqName)
         listener.onCallEncryptionChanged(
             event.callId, event.encryption, event.verified, event.sasToken,
         )

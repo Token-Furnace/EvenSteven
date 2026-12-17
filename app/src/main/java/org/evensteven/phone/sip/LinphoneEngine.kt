@@ -61,6 +61,7 @@ class LinphoneEngine(
 
     private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
+    private val requiredByKey = HashMap<String, SipMediaEncryption>()
     private val connectedKeys = HashSet<String>()
     private val remoteHeldKeys = HashSet<String>()
     private val endedKeys = HashSet<String>()
@@ -747,13 +748,19 @@ class LinphoneEngine(
         val key = UUID.randomUUID().toString()
         val call = invite.start(
             create = { core.inviteAddressWithParams(address, params) },
-            bind = { calls[key] = it },
+            bind = {
+                calls[key] = it
+                EncryptionGuard.requiredEncryption(
+                    meta.mediaEncryption, meta.mediaEncryptionMandatory,
+                )?.let { required -> requiredByKey[key] = required }
+            },
             matches = { keyOf(it) == key },
             terminal = { it.state.isTerminal() },
             publish = { onCreated(key) }
         )
         if (call == null) {
             calls.remove(key)
+            requiredByKey.remove(key)
             log("Call failed: INVITE did not create a live call")
             return null
         }
@@ -906,15 +913,27 @@ class LinphoneEngine(
     }
 
     private fun emitEncryptionState(key: String, call: Call, tokenOverride: String? = null) {
+        if (key in endedKeys) return
         val enc = fromLinphoneEncryption(call.currentParams?.mediaEncryption)
+        val required = requiredByKey[key]
+        val encName = enc.name
+        val reqName = required?.name ?: SipMediaEncryption.NONE.name
+        log("Media encryption enc=" + encName + " required=" + reqName)
+        if (EncryptionGuard.decide(required, enc) == EncryptionGuard.Decision.Terminate) {
+            val endText = if (enc == SipMediaEncryption.NONE) {
+                "unencrypted media rejected"
+            } else {
+                "unexpected media encryption"
+            }
+            finishCall(key, endText)
+            hangup(key)
+            return
+        }
         val sas = (tokenOverride ?: call.authenticationToken).orEmpty()
         val verified = when (enc) {
             SipMediaEncryption.ZRTP -> runCatching { call.authenticationTokenVerified }.getOrDefault(false)
             SipMediaEncryption.SRTP, SipMediaEncryption.DTLS -> true
             SipMediaEncryption.NONE -> false
-        }
-        if (enc != SipMediaEncryption.NONE) {
-            log("Media encryption active: ${enc.shortLabel}")
         }
         listener.onCallEncryptionChanged(key, enc, verified, sas)
     }
@@ -1146,6 +1165,11 @@ class LinphoneEngine(
                 val number = remote?.username.orEmpty()
                 val name = remote?.displayName.orEmpty().ifBlank { number }
                 val accountId = accountIdForIncoming(call)
+                accountMeta[accountId]?.let { meta ->
+                    EncryptionGuard.requiredEncryption(
+                        meta.mediaEncryption, meta.mediaEncryptionMandatory,
+                    )?.let { required -> requiredByKey[key] = required }
+                }
                 val hasVideo = call.remoteParams?.isVideoEnabled == true
                 log("<- ${if (hasVideo) "VIDEO " else ""}INVITE received")
                 listener.onIncomingCall(key, accountId, number, name, hasVideoOffer = hasVideo)
@@ -1225,6 +1249,7 @@ class LinphoneEngine(
     private fun finishCall(key: String, reason: String) {
         cancelBluetoothRetry(key)
         if (!endedKeys.add(key)) return
+        requiredByKey.remove(key)
         connectedKeys.remove(key)
         remoteHeldKeys.remove(key)
         log("SIP ended")
