@@ -142,14 +142,10 @@ class TailscaleMonitor(
          * or a Tailscale MagicDNS hostname (*.ts.net).
          */
         fun isTailscaleAddress(host: String): Boolean {
-            val clean = host.trim()
-                .lowercase()
-                .removePrefix("sip:")
-                .removePrefix("sips:")
-                .substringAfter('@')
-                .substringBefore(':')
-                .substringBefore(';')
-                .trimEnd('.')
+            val clean = SignalingEndpointHost.extractHost(host)
+                ?.lowercase()
+                ?.trimEnd('.')
+                ?: return false
             if (clean.isEmpty()) return false
             if (clean.endsWith(".ts.net") && clean.length > ".ts.net".length) return true
             return isTailscaleIpv4(clean)
