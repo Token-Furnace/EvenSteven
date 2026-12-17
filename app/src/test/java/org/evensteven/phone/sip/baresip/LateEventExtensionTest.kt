@@ -57,6 +57,24 @@ class LateEventExtensionTest {
         assertEquals(listOf("$key:local hangup"), listener.ended)
     }
 
+    @Test fun lateConnectedAfterLocalHangupDoesNotResurrectOrRepeatTeardown() {
+        val key = startCall()
+        port.emit(BaresipNativePort.Event.CallRinging(key, false))
+
+        assertTrue(engine.hangup(key))
+        assertFalse(engine.hasCall(key))
+        assertEquals(listOf("$key:local hangup"), listener.ended)
+        assertEquals(listOf(key), port.hungUp)
+
+        port.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
+        port.emit(BaresipNativePort.Event.CallEnded(key, "normal"))
+
+        assertTrue("late connected must not resurrect the call", listener.connected.isEmpty())
+        assertFalse(engine.hasCall(key))
+        assertEquals(listOf("$key:local hangup"), listener.ended)
+        assertEquals(listOf(key), port.hungUp)
+    }
+
     @Test fun reentrantHangupKeepsTheNativeEndReason() {
         val key = startCall()
         port.hangupReentersEnd = true
