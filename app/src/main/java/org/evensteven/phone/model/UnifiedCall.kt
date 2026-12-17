@@ -32,6 +32,13 @@ enum class CallPhase(@StringRes val labelRes: Int) {
     ENDED(R.string.phase_ended)
 }
 
+/** Engine-confirmed recording state for a call (issue #60 staging; default OFF, unconsumed). */
+enum class RecordState {
+    OFF,
+    RECORDING,
+    FAILED
+}
+
 enum class CallerNameSource {
     CONTACT,
     NETWORK,
@@ -78,7 +85,9 @@ data class UnifiedCallInfo(
     val localVideoEnabled: Boolean = false,
     val remoteVideoEnabled: Boolean = false,
     val incomingVideoOffer: Boolean = false,
-    val canSwitchCamera: Boolean = false
+    val canSwitchCamera: Boolean = false,
+    val recordState: RecordState = RecordState.OFF,
+    val canRecord: Boolean = false
 )
 
 @Immutable

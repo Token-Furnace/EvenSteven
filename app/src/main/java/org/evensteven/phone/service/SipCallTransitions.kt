@@ -4,6 +4,8 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 
@@ -107,6 +109,42 @@ object SipCallTransitions {
             isOnHold = hold,
             phase = if (hold) CallPhase.ON_HOLD else CallPhase.ACTIVE
         )
+    }
+
+    /**
+     * Issue #60 S1 eligibility gate, staged default-off: true only for the
+     * identified ACTIVE, non-conference SIP call when per-call consent was
+     * given, the engine reports recording support, and RECORD_AUDIO is
+     * granted. No caller consumes this yet; it captures nothing. Stopping an
+     * active recording on hold/end is the future caller's job.
+     */
+    fun canRecord(
+        current: UnifiedCallInfo?,
+        callId: String?,
+        consentGiven: Boolean,
+        engineSupports: Boolean,
+        recordAudioGranted: Boolean
+    ): Boolean {
+        if (current == null || current.callId != callId) return false
+        if (current.transportType != CallTransportType.SIP) return false
+        if (current.phase != CallPhase.ACTIVE) return false
+        if (current.isConference) return false
+        return consentGiven && engineSupports && recordAudioGranted
+    }
+
+    fun recordingStarted(current: UnifiedCallInfo?, callId: String?): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        return current.copy(recordState = RecordState.RECORDING)
+    }
+
+    fun recordingStopped(current: UnifiedCallInfo?, callId: String?): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        return current.copy(recordState = RecordState.OFF)
+    }
+
+    fun recordingFailed(current: UnifiedCallInfo?, callId: String?): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        return current.copy(recordState = RecordState.FAILED)
     }
 
     fun audioDevicesUpdated(

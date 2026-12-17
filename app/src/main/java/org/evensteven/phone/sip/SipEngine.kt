@@ -86,6 +86,21 @@ interface SipEngine {
     fun setMute(muted: Boolean)
     /** Returns true only when the native hold command was accepted for the live call. */
     fun setHold(key: String, hold: Boolean): Boolean
+
+    /**
+     * Issue #60 S2 recording staging, default-off and unconsumed by the UI
+     * or coordinator in this change: the defaults fail closed. Implementations
+     * must return true only for engine-confirmed recording state (never on a
+     * merely requested start), and any future persistent indicator must
+     * follow that confirmed state. On-device behaviour is unverified.
+     */
+    fun canRecordCall(): Boolean = false
+
+    /** Staged default-off; see [canRecordCall]. [path] is the store-chosen file. */
+    fun startRecording(key: String, path: String): Boolean = false
+
+    /** Staged default-off; see [canRecordCall]. */
+    fun stopRecording(key: String): Boolean = false
     fun sendDtmf(key: String, digit: Char)
     fun setAudioRoute(key: String?, route: AudioRoute)
     fun availableRoutes(): Set<AudioRoute>

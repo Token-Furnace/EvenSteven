@@ -255,6 +255,44 @@ fun shouldShowIncomingVideoUpgradeBanner(call: UnifiedCallInfo?): Boolean =
             call.incomingVideoOffer
         )
 
+/**
+ * Issue #60 S1 recording-tile eligibility, staged default-off and unconsumed
+ * by any UI in this change: SIP, ACTIVE, non-conference, per-call consent
+ * given, engine supports recording, and RECORD_AUDIO granted. Mirrors the
+ * SipCallTransitions predicate inputs without any UI state.
+ */
+fun recordingTileEnabled(
+    transportType: CallTransportType?,
+    phase: CallPhase?,
+    isConference: Boolean,
+    consentGiven: Boolean,
+    engineSupports: Boolean,
+    recordAudioGranted: Boolean
+): Boolean =
+    transportType == CallTransportType.SIP &&
+        phase == CallPhase.ACTIVE &&
+        !isConference &&
+        consentGiven &&
+        engineSupports &&
+        recordAudioGranted
+
+/** Null call never enables the tile; otherwise delegates to the primitive predicate. */
+fun recordingTileEnabled(
+    call: UnifiedCallInfo?,
+    consentGiven: Boolean,
+    engineSupports: Boolean,
+    recordAudioGranted: Boolean
+): Boolean =
+    call != null &&
+        recordingTileEnabled(
+            call.transportType,
+            call.phase,
+            call.isConference,
+            consentGiven,
+            engineSupports,
+            recordAudioGranted
+        )
+
 // ---------------------------------------------------------------------------
 // Stale-call guard
 // ---------------------------------------------------------------------------
