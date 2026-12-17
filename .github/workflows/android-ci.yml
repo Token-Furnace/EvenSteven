@@ -159,6 +159,9 @@ jobs:
             --manifest shell/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml \
             --apk shell/build/outputs/apk/release/shell-release-unsigned.apk \
             --aab shell/build/outputs/bundle/release/shell-release.aab
+          python3 scripts/check_packaged_classes.py \
+            shell/build/outputs/apk/release/shell-release-unsigned.apk \
+            shell/build/outputs/bundle/release/shell-release.aab
 
       - name: Check merged Play release permissions
         run: python3 scripts/check_play_manifest.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
