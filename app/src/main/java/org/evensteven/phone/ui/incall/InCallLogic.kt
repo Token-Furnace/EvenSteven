@@ -3,6 +3,7 @@ package org.evensteven.phone.ui.incall
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
 import java.util.Locale
@@ -141,6 +142,51 @@ fun avatarInitial(remoteName: String?): String? =
 /** Avatar initial for a call (its remoteName); null call yields null. */
 fun avatarInitialForCall(call: UnifiedCallInfo?): String? =
     call?.let { avatarInitial(it.remoteName) }
+
+// ---------------------------------------------------------------------------
+// Caller source label (issue #37 A3, staged)
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether a caller-name source label may be shown for a call (issue #37 A3).
+ *
+ * STAGED ONLY: no UI calls this yet, and it changes no behaviour. A later
+ * wiring change consumes it (in-call first; see the A3 audit) by passing
+ * [presentationAllowsName] as `showName` from
+ * `presentationAllowsIdentity(...)` in model/CallerPresentation.kt (issue
+ * #29) — the single policy place. Do not re-derive it from the resolved
+ * name/number text and do not substitute `showNumber` or `allowLookup`: a
+ * RESTRICTED/PAYPHONE *name* presentation hides the label even when the
+ * number may show (and vice versa), so only `showName` matches the name
+ * whose provenance the label describes.
+ *
+ * Visible only for sources with a meaningful, human-checkable provenance:
+ * [CallerNameSource.CONTACT] (saved contact), [CallerNameSource.NETWORK]
+ * (caller-supplied CNAP, explicitly not verified) and
+ * [CallerNameSource.SIP_FROM] (SIP From display name). Every other source
+ * is hidden even when the name may show:
+ * [CallerNameSource.SYSTEM_CACHED] (recents cache; Android does not expose
+ * its provenance), [CallerNameSource.NUMBER] (the label would merely repeat
+ * the number), [CallerNameSource.CONFERENCE] (synthetic conference label)
+ * and [CallerNameSource.UNKNOWN] (including the both-fields-gated collapse).
+ * When [presentationAllowsName] is false the result is false for every
+ * source — fail closed even if an upstream path populated a source without
+ * gating it. Future [CallerNameSource] values are likewise hidden until
+ * deliberately added here.
+ *
+ * Personal labels from A2 are not a [CallerNameSource] and are deliberately
+ * not handled here; whether a personal label replaces or annotates the
+ * source label is a maintainer decision for that work, not for this staging.
+ */
+fun callerSourceLabelVisible(source: CallerNameSource, presentationAllowsName: Boolean): Boolean =
+    presentationAllowsName &&
+        (source == CallerNameSource.CONTACT ||
+            source == CallerNameSource.NETWORK ||
+            source == CallerNameSource.SIP_FROM)
+
+/** Null call never shows a source label; otherwise delegates to the primitive predicate. */
+fun callerSourceLabelVisible(call: UnifiedCallInfo?, presentationAllowsName: Boolean): Boolean =
+    call != null && callerSourceLabelVisible(call.nameSource, presentationAllowsName)
 
 // ---------------------------------------------------------------------------
 // Audio route
