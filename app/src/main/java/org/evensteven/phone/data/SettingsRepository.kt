@@ -68,51 +68,9 @@ class SettingsRepository(context: Context) {
 
     val current: AppSettings get() = _settings.value
 
-    private fun load(): AppSettings = AppSettings(
-        themeMode = shellPreferences.themeMode,
-        dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, true),
-        forceEmergencyViaSim = prefs.getBoolean(KEY_FORCE_EMERGENCY_SIM, true),
-        listTapBehavior = runCatching {
-            ListTapBehavior.valueOf(
-                prefs.getString(KEY_LIST_TAP_BEHAVIOR, ListTapBehavior.SMART_REMEMBER.name)
-                    ?: ListTapBehavior.SMART_REMEMBER.name
-            )
-        }.getOrDefault(ListTapBehavior.SMART_REMEMBER),
-        dialpadCallButtonMode = runCatching {
-            DialpadCallButtonMode.valueOf(
-                prefs.getString(KEY_DIALPAD_BUTTON_MODE, DialpadCallButtonMode.SELECTED_LINE.name)
-                    ?: DialpadCallButtonMode.SELECTED_LINE.name
-            )
-        }.getOrDefault(DialpadCallButtonMode.SELECTED_LINE),
-        dialpadSkin = runCatching {
-            DialpadSkin.valueOf(
-                prefs.getString(KEY_DIALPAD_SKIN, DialpadSkin.MATERIAL_PILLS.name)
-                    ?: DialpadSkin.MATERIAL_PILLS.name
-            )
-        }.getOrDefault(DialpadSkin.MATERIAL_PILLS),
-        openDialpadOnStart = prefs.getBoolean(KEY_OPEN_DIALPAD_ON_START, false),
-        audioCodecPreferences = AudioCodecInfo.parsePreferences(prefs.getString(KEY_AUDIO_CODECS, null)),
-        selectedLineId = CallLineId.fromStorageKey(prefs.getString(KEY_SELECTED_LINE, null)),
-        hasEverSelectedLine = prefs.getBoolean(KEY_HAS_EVER_SELECTED, false),
-        autoStartSipOnBoot = prefs.getBoolean(KEY_AUTO_START_BOOT, true),
-        nothingGlyphEnabled = prefs.getBoolean(KEY_GLYPH_ENABLED, true),
-        customRingbackEnabled = prefs.getBoolean(KEY_RINGBACK_ENABLED, false),
-        customRingbackPath = prefs.getString(KEY_RINGBACK_PATH, null),
-        customRingbackName = prefs.getString(KEY_RINGBACK_NAME, null),
-        embeddedTailscaleEnabled = prefs.getBoolean(KEY_EMBEDDED_TS_ENABLED, false),
-        embeddedTailscaleHostname = prefs.getString(KEY_EMBEDDED_TS_HOSTNAME, "evensteven").orEmpty().ifBlank { "evensteven" },
-        embeddedTailscaleControlUrl = prefs.getString(KEY_EMBEDDED_TS_CONTROL_URL, "").orEmpty(),
-        pushEnabled = prefs.getBoolean(KEY_PUSH_ENABLED, false),
-        pushMode = runCatching {
-            PushMode.valueOf(prefs.getString(KEY_PUSH_MODE, PushMode.UNIFIED_PUSH.name) ?: PushMode.UNIFIED_PUSH.name)
-        }.getOrDefault(PushMode.UNIFIED_PUSH),
-        pushDistributorPackage = prefs.getString(KEY_PUSH_DISTRIBUTOR, "").orEmpty(),
-        pushUnifiedEndpoint = prefs.getString(KEY_PUSH_UNIFIED_ENDPOINT, "").orEmpty(),
-        pushNtfyServerUrl = prefs.getString(KEY_PUSH_NTFY_SERVER_URL, "https://ntfy.sh").orEmpty().ifBlank { "https://ntfy.sh" },
-        pushNtfyTopic = prefs.getString(KEY_PUSH_NTFY_TOPIC, "").orEmpty(),
-        pushRfc8599Enabled = prefs.getBoolean(KEY_PUSH_RFC8599, false),
-        pushWebPushEncrypted = prefs.getBoolean(KEY_PUSH_WEBPUSH, false),
-        sipEngineChoiceRaw = prefs.getString(KEY_SIP_ENGINE_CHOICE, null)
+    private fun load(): AppSettings = SettingsSnapshotMapper.map(
+        values = prefs.all,
+        themeMode = shellPreferences.themeMode
     )
 
     fun setThemeMode(mode: ThemeMode) {
@@ -285,32 +243,32 @@ class SettingsRepository(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "evensteven_settings"
-        private const val KEY_DYNAMIC_COLOR = "dynamic_color"
-        private const val KEY_FORCE_EMERGENCY_SIM = "force_emergency_via_sim"
-        private const val KEY_LIST_TAP_BEHAVIOR = "list_tap_behavior"
-        private const val KEY_DIALPAD_BUTTON_MODE = "dialpad_call_button_mode"
-        private const val KEY_DIALPAD_SKIN = "dialpad_skin"
-        private const val KEY_OPEN_DIALPAD_ON_START = "open_dialpad_on_start"
-        private const val KEY_AUDIO_CODECS = "sip_audio_codecs"
-        private const val KEY_SELECTED_LINE = "selected_line_key"
-        private const val KEY_HAS_EVER_SELECTED = "has_ever_selected_line"
-        private const val KEY_AUTO_START_BOOT = "auto_start_sip_boot"
-        private const val KEY_GLYPH_ENABLED = "nothing_glyph_enabled"
-        private const val KEY_RINGBACK_ENABLED = "custom_ringback_enabled"
-        private const val KEY_RINGBACK_PATH = "custom_ringback_path"
-        private const val KEY_RINGBACK_NAME = "custom_ringback_name"
-        private const val KEY_EMBEDDED_TS_ENABLED = "embedded_ts_enabled"
-        private const val KEY_EMBEDDED_TS_HOSTNAME = "embedded_ts_hostname"
-        private const val KEY_EMBEDDED_TS_CONTROL_URL = "embedded_ts_control_url"
-        private const val KEY_PUSH_ENABLED = "push_enabled"
-        private const val KEY_PUSH_MODE = "push_mode"
-        private const val KEY_PUSH_DISTRIBUTOR = "push_distributor_pkg"
-        private const val KEY_PUSH_UNIFIED_ENDPOINT = "push_unified_endpoint"
-        private const val KEY_PUSH_NTFY_SERVER_URL = "push_ntfy_server_url"
-        private const val KEY_PUSH_NTFY_TOPIC = "push_ntfy_topic"
-        private const val KEY_PUSH_RFC8599 = "push_rfc8599_enabled"
-        private const val KEY_PUSH_WEBPUSH = "push_webpush_encrypted"
-        private const val KEY_SIP_ENGINE_CHOICE = "sip_engine_choice"
+        private const val KEY_DYNAMIC_COLOR = SettingsSnapshotMapper.KEY_DYNAMIC_COLOR
+        private const val KEY_FORCE_EMERGENCY_SIM = SettingsSnapshotMapper.KEY_FORCE_EMERGENCY_SIM
+        private const val KEY_LIST_TAP_BEHAVIOR = SettingsSnapshotMapper.KEY_LIST_TAP_BEHAVIOR
+        private const val KEY_DIALPAD_BUTTON_MODE = SettingsSnapshotMapper.KEY_DIALPAD_BUTTON_MODE
+        private const val KEY_DIALPAD_SKIN = SettingsSnapshotMapper.KEY_DIALPAD_SKIN
+        private const val KEY_OPEN_DIALPAD_ON_START = SettingsSnapshotMapper.KEY_OPEN_DIALPAD_ON_START
+        private const val KEY_AUDIO_CODECS = SettingsSnapshotMapper.KEY_AUDIO_CODECS
+        private const val KEY_SELECTED_LINE = SettingsSnapshotMapper.KEY_SELECTED_LINE
+        private const val KEY_HAS_EVER_SELECTED = SettingsSnapshotMapper.KEY_HAS_EVER_SELECTED
+        private const val KEY_AUTO_START_BOOT = SettingsSnapshotMapper.KEY_AUTO_START_BOOT
+        private const val KEY_GLYPH_ENABLED = SettingsSnapshotMapper.KEY_GLYPH_ENABLED
+        private const val KEY_RINGBACK_ENABLED = SettingsSnapshotMapper.KEY_RINGBACK_ENABLED
+        private const val KEY_RINGBACK_PATH = SettingsSnapshotMapper.KEY_RINGBACK_PATH
+        private const val KEY_RINGBACK_NAME = SettingsSnapshotMapper.KEY_RINGBACK_NAME
+        private const val KEY_EMBEDDED_TS_ENABLED = SettingsSnapshotMapper.KEY_EMBEDDED_TS_ENABLED
+        private const val KEY_EMBEDDED_TS_HOSTNAME = SettingsSnapshotMapper.KEY_EMBEDDED_TS_HOSTNAME
+        private const val KEY_EMBEDDED_TS_CONTROL_URL = SettingsSnapshotMapper.KEY_EMBEDDED_TS_CONTROL_URL
+        private const val KEY_PUSH_ENABLED = SettingsSnapshotMapper.KEY_PUSH_ENABLED
+        private const val KEY_PUSH_MODE = SettingsSnapshotMapper.KEY_PUSH_MODE
+        private const val KEY_PUSH_DISTRIBUTOR = SettingsSnapshotMapper.KEY_PUSH_DISTRIBUTOR
+        private const val KEY_PUSH_UNIFIED_ENDPOINT = SettingsSnapshotMapper.KEY_PUSH_UNIFIED_ENDPOINT
+        private const val KEY_PUSH_NTFY_SERVER_URL = SettingsSnapshotMapper.KEY_PUSH_NTFY_SERVER_URL
+        private const val KEY_PUSH_NTFY_TOPIC = SettingsSnapshotMapper.KEY_PUSH_NTFY_TOPIC
+        private const val KEY_PUSH_RFC8599 = SettingsSnapshotMapper.KEY_PUSH_RFC8599
+        private const val KEY_PUSH_WEBPUSH = SettingsSnapshotMapper.KEY_PUSH_WEBPUSH
+        private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
     }
 }
