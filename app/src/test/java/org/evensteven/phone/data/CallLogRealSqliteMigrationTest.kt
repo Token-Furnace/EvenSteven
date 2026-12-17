@@ -6,6 +6,7 @@ import java.sql.Connection
 import java.sql.DriverManager
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -150,6 +151,39 @@ class CallLogRealSqliteMigrationTest {
         assertEquals(1, userVersion(conn))
     }
 
+    private fun count(conn: Connection, table: String): Int =
+        queryAll(conn, "SELECT COUNT(*) FROM $table", 1).single().single().toInt()
+
+    private fun storedLabel(conn: Connection, key: String): String? =
+        conn.prepareStatement(
+            "SELECT label FROM caller_labels WHERE number_key = ?"
+        ).use { statement ->
+            statement.setString(1, key)
+            statement.executeQuery().use { cursor ->
+                if (cursor.next()) cursor.getString(1) else null
+            }
+        }
+
+    private fun putLabel(conn: Connection, key: String, label: String) {
+        conn.prepareStatement(
+            "INSERT OR REPLACE INTO caller_labels (number_key, label, updated_ms) VALUES (?, ?, ?)"
+        ).use { statement ->
+            statement.setString(1, key)
+            statement.setString(2, label)
+            statement.setLong(3, 1L)
+            statement.executeUpdate()
+        }
+    }
+
+    private fun deleteLabel(conn: Connection, key: String) {
+        conn.prepareStatement(
+            "DELETE FROM caller_labels WHERE number_key = ?"
+        ).use { statement ->
+            statement.setString(1, key)
+            statement.executeUpdate()
+        }
+    }
+
     @Test
     fun supportedMigrationPreservesIdsValuesAndPinnedLines() {
         val conn = db()
@@ -220,5 +254,71 @@ class CallLogRealSqliteMigrationTest {
             1,
         )
         assertTrue(indexes.isEmpty())
+    }
+
+    @Test
+    fun versionOneDatabaseMigratesToVersionTwoAndPreservesRows() {
+        val conn = db()
+        upgrade(conn, from = 1, to = 2, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+
+        assertEquals(2, userVersion(conn))
+        assertEquals(expectedSipLogs, sipLogs(conn))
+        assertEquals(expectedFavorites, favorites(conn))
+        assertEquals(0, count(conn, "caller_labels"))
+
+        // Reopen: the migrated version and the version 1 rows are persisted.
+        val reopened = DriverManager.getConnection("jdbc:sqlite:$path")
+        try {
+            assertEquals(2, userVersion(reopened))
+            assertEquals(expectedSipLogs, sipLogs(reopened))
+            assertEquals(expectedFavorites, favorites(reopened))
+            assertEquals(0, count(reopened, "caller_labels"))
+        } finally {
+            reopened.close()
+        }
+    }
+
+    @Test
+    fun callerLabelRoundTripsAndIsRemovedAfterReopen() {
+        upgrade(db(), from = 1, to = 2, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+
+        val key = UnifiedCallLogRepository.callerLabelKey("+1 (555) 010-2000")
+        assertEquals("15550102000", key)
+        assertEquals(
+            "alice@example.com",
+            UnifiedCallLogRepository.callerLabelKey("sip:Alice@Example.com")
+        )
+
+        putLabel(db(), key, "Alice")
+        assertEquals("Alice", storedLabel(db(), key))
+
+        // Reopen: the label must survive a normal process restart.
+        runCatching { connection?.close() }
+        connection = DriverManager.getConnection("jdbc:sqlite:$path")
+        assertEquals("Alice", storedLabel(db(), key))
+
+        deleteLabel(db(), key)
+        runCatching { connection?.close() }
+        connection = DriverManager.getConnection("jdbc:sqlite:$path")
+        assertNull(storedLabel(db(), key))
+        assertEquals(0, count(db(), "caller_labels"))
+    }
+
+    @Test
+    fun unknownNewerVersionIsRejectedBeforeAnyStatementRuns() {
+        val conn = db()
+        val seen = mutableListOf<String>()
+
+        // A version 2 database opened by this build has no step 2: fail before writing.
+        assertThrows(IllegalStateException::class.java) {
+            migrateCallLog(2, 3, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
+        }
+        // A future database is never downgraded in place.
+        assertThrows(IllegalArgumentException::class.java) {
+            migrateCallLog(3, 2, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
+        }
+
+        assertEquals(emptyList<String>(), seen)
+        assertV1DataIntact(conn)
     }
 }
