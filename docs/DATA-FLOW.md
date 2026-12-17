@@ -10,8 +10,8 @@ with what would resolve them (see §9). Nothing here invents an endpoint.
 
 - Permissions: every `android.permission.*` string in
   `app/src/main/AndroidManifest.xml`. **24** `<uses-permission>` entries
-  (lines 6–35), plus **2** service-binding `android:permission=` strings
-  (lines 148, 161) = **26** distinct verbatim strings, all listed in §1.
+  (lines 6–35), plus **3** service-binding `android:permission=` strings
+  (lines 148, 161, 174) = **27** distinct verbatim strings, all listed in §1.
 - HTTP(S) hosts: case-insensitive regex
   `https?://([A-Za-z0-9.\-]+)(?::\d+)?` over text files in `app/src/main`
   plus `scripts/*.sh` (the method encoded in
@@ -56,13 +56,14 @@ call, see §2–§5).
 | Notifications, wake and boot | `android.permission.WAKE_LOCK` | Keep device awake for calls/notifications | No | `app/src/main/AndroidManifest.xml:13` |
 | Notifications, wake and boot | `android.permission.VIBRATE` | Vibration patterns for alerts | No | `app/src/main/AndroidManifest.xml:14`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:232` |
 | Notifications, wake and boot | `android.permission.RECEIVE_BOOT_COMPLETED` | Restart SIP foreground service after boot / package replaced, if configured | No | `app/src/main/AndroidManifest.xml:17`; `app/src/main/java/org/evensteven/phone/service/BootReceiver.kt:17-21` |
-| Foreground services | `android.permission.FOREGROUND_SERVICE` | Base permission for the SIP foreground service | No | `app/src/main/AndroidManifest.xml:31`; `app/src/main/AndroidManifest.xml:167-171` |
+| Foreground services | `android.permission.FOREGROUND_SERVICE` | Base permission for the SIP foreground service | No | `app/src/main/AndroidManifest.xml:31`; `app/src/main/AndroidManifest.xml:180-184` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE_PHONE_CALL` | Foreground service during phone calls | No | `app/src/main/AndroidManifest.xml:32`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:64` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE_MICROPHONE` | Foreground service while the microphone is in use | No | `app/src/main/AndroidManifest.xml:33` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE_CAMERA` | Foreground service during video calls | No | `app/src/main/AndroidManifest.xml:34`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:407-408` |
-| Foreground services | `android.permission.FOREGROUND_SERVICE_DATA_SYNC` | Fallback/status foreground-service type inherited in the service declaration | No | `app/src/main/AndroidManifest.xml:35`; `app/src/main/AndroidManifest.xml:171`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:76` |
+| Foreground services | `android.permission.FOREGROUND_SERVICE_DATA_SYNC` | Fallback/status foreground-service type inherited in the service declaration | No | `app/src/main/AndroidManifest.xml:35`; `app/src/main/AndroidManifest.xml:184`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:76` |
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_INCALL_SERVICE` | Restricts the default-phone `InCallService` to the system | No | `app/src/main/AndroidManifest.xml:148`; `app/src/main/AndroidManifest.xml:144-155` |
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_TELECOM_CONNECTION_SERVICE` | Restricts the self-managed VoIP `ConnectionService` to the system | No | `app/src/main/AndroidManifest.xml:161`; `app/src/main/AndroidManifest.xml:158-165` |
+| Service binding (not `<uses-permission>`) | `android.permission.BIND_SCREENING_SERVICE` | Restricts the `CallScreeningService` to the system Telecom binder | No | `app/src/main/AndroidManifest.xml:174`; `app/src/main/AndroidManifest.xml:170-178` |
 
 Notes on permissions **not** in the main manifest (verified absent there):
 no location permission, and no carrier-SMS permission in `app/src/main`
@@ -90,7 +91,7 @@ U4 in §9.
 | VoIP-message transport | Sends via the configured SIP account's engine (SIP MESSAGE / chat room) | Message body/recipient to the SIP server/peer; stored locally (§3) | Yes — to the configured SIP service | `app/src/main/java/org/evensteven/phone/messaging/VoipMessageGateway.kt:14-18`; `app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:298-304` |
 | Privacy-policy link in app settings | `www.aitokenfurnace.com` (`/projects/evensteven/privacy/`) | Opened with an external-browser `ACTION_VIEW` intent on tap; no in-app fetch was found in the searched source | Yes — browser request to that host when tapped | `app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:72-73`; `app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:399` |
 | Embedded-Tailscale login link | Runtime-supplied `loginUrl` from the tsnet bridge (no fixed host in source) | Opened in an external browser on tap | Yes — browser-side, when tapped | `app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:419-430` |
-| Firebase / Google push | **None found as a contacting endpoint.** Linphone's Firebase service is explicitly removed from the merged manifest; Firebase/GMS groups are excluded in Gradle | — | No | `app/src/main/AndroidManifest.xml:212-215`; `app/build.gradle.kts:178-181`; `app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:17` |
+| Firebase / Google push | **None found as a contacting endpoint.** Linphone's Firebase service is explicitly removed from the merged manifest; Firebase/GMS groups are excluded in Gradle | — | No | `app/src/main/AndroidManifest.xml:225-228`; `app/build.gradle.kts:178-181`; `app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:17` |
 | VoIP.ms / Linphone provisioning API | **None found in source text.** `sip.linphone.org` and `atlanta1.voip.ms` appear only as preset SIP domains (§2 preset row); no provisioning HTTP host appears in the §Method host list | — | **UNKNOWN** whether the native Linphone SDK contacts a provisioning/account-assistant service at runtime (U2) | `app/src/main/java/org/evensteven/phone/model/SipAccount.kt:58-73`; `app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:127` |
 | Update checks | **None found** in `app/src/main` (grep for update-check/package-install/download-APK patterns returned no app-code matches) | — | **UNKNOWN** store-side update channel (U3) | Method grep over `app/src/main/java` (see §9 U3) |
 | HTTP host found by grep but **not** an endpoint | `schemas.android.com` | XML namespace URI in manifest/resources; never fetched | No | `app/src/main/AndroidManifest.xml:2-3` |
@@ -166,7 +167,7 @@ variant (folded into U6).
 |---|---|---|
 | Dependency catalogue | Libraries are AndroidX/Compose, coroutines, JUnit, sqlite-jdbc (test), and `linphone-sdk-android` only — no analytics/crash SDK listed | `gradle/libs.versions.toml:13-27` |
 | Firebase/GMS exclusion | `com.google.firebase` and `com.google.android.gms` groups are excluded from the Linphone dependency | `app/build.gradle.kts:178-181` |
-| Manifest merger removal | Linphone's optional Firebase messaging service is removed via `tools:node="remove"` ("Zero GMS") | `app/src/main/AndroidManifest.xml:212-215` |
+| Manifest merger removal | Linphone's optional Firebase messaging service is removed via `tools:node="remove"` ("Zero GMS") | `app/src/main/AndroidManifest.xml:225-228` |
 | Push code comments | Push stack described as zero Google Play Services/Firebase in the UnifiedPush/direct-ntfy code | `app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:17`; `app/src/main/java/org/evensteven/phone/push/UnifiedPushReceiver.kt:11` |
 | Telemetry claims in UI/comments | Settings screen text claims "100% Telemetry Free • Zero GMS"; engine comment claims zero push telemetry | `app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:367`; `app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:39` |
 | SDK-level behaviour | **UNKNOWN** — the tree cannot prove what the prebuilt `linphone-sdk-android` (`gradle/libs.versions.toml:27`) or `tailscale-bridge.aar` (`app/build.gradle.kts:182`) do at runtime; resolve with an SDK inventory + merged-manifest + traffic capture (U1/U2) | `gradle/libs.versions.toml:27`; `app/build.gradle.kts:182` |

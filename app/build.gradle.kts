@@ -165,6 +165,7 @@ if (enableAbiSplits) {
 
 dependencies {
     implementation(project(":feature-api"))
+    implementation(project(":screening-core"))
     implementation(project(":shell-ui"))
     if (smsRoleProof) {
         add("smsRoleProofImplementation", project(":sms-inbound"))

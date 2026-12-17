@@ -204,7 +204,7 @@ class ScreeningCoordinatorTest {
     }
 
     @Test
-    fun production_manifest_does_not_register_screening() {
+    fun production_manifest_registers_one_screening_service() {
         val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
@@ -213,15 +213,34 @@ class ScreeningCoordinatorTest {
         val document = factory.newDocumentBuilder().parse(manifest)
         val android = "http://schemas.android.com/apk/res/android"
         val services = document.getElementsByTagName("service")
+        val screening = mutableListOf<org.w3c.dom.Element>()
+        var boundByTelecom = 0
         for (index in 0 until services.length) {
             val service = services.item(index) as org.w3c.dom.Element
-            assertFalse(service.getAttributeNS(android, "permission") == "android.permission.BIND_SCREENING_SERVICE")
+            if (service.getAttributeNS(android, "permission") == "android.permission.BIND_SCREENING_SERVICE") {
+                boundByTelecom++
+            }
             val actions = service.getElementsByTagName("action")
             for (i in 0 until actions.length) {
                 val action = actions.item(i) as org.w3c.dom.Element
-                assertFalse(action.getAttributeNS(android, "name") == "android.telecom.CallScreeningService")
+                if (action.getAttributeNS(android, "name") == "android.telecom.CallScreeningService") {
+                    screening += service
+                }
             }
         }
+        assertEquals("exactly one screening service", 1, screening.size)
+        assertEquals("only Telecom may bind the screening service", 1, boundByTelecom)
+        val service = screening.single()
+        assertEquals(
+            ".telecom.ScreeningCallScreeningService",
+            service.getAttributeNS(android, "name"),
+        )
+        assertEquals(
+            "android.permission.BIND_SCREENING_SERVICE",
+            service.getAttributeNS(android, "permission"),
+        )
+        assertEquals("platform binds an exported service", "true", service.getAttributeNS(android, "exported"))
+        assertEquals("screening reuses the app label", "@string/app_name", service.getAttributeNS(android, "label"))
     }
 
     private class FakeRoleGateway(
