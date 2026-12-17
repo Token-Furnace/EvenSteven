@@ -88,22 +88,31 @@ class UnifiedCallLogRepository(
             )
             """.trimIndent()
         )
+        db.execSQL(CALLER_LABELS_SCHEMA)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // SQLiteOpenHelper owns the transaction and updates user_version on success.
-        migrateCallLog(oldVersion, newVersion) { db.execSQL(it) }
+        migrateCallLog(oldVersion, newVersion, CALL_LOG_MIGRATIONS) { db.execSQL(it) }
     }
 
     fun refreshAll() {
         val gen = refreshGeneration.incrementAndGet()
         ioScope.launch {
             val contactLookup = buildContactNameLookup()
+            val callerLabels = readCallerLabels()
             val sipLogs = readLocalSipLogs().sortedByDescending { it.timestampMs }.take(300)
             val merged = (sipLogs + readSystemCellularLogs(gen))
                 .sortedByDescending { it.timestampMs }
                 .take(300)
-            val history = HistorySnapshot(sipLogs, merged) { applyContactName(it, contactLookup) }
+            // Personal labels are local data, so they are applied to both the
+            // resolved and the raw publication paths: contacts permission gates
+            // contact names, never a label the user set on this device.
+            val labeledSip = sipLogs.map { applyPersonalLabel(it, callerLabels) }
+            val labeledMerged = merged.map { applyPersonalLabel(it, callerLabels) }
+            val history = HistorySnapshot(labeledSip, labeledMerged) {
+                applyContactName(it, contactLookup)
+            }
             withContext(Dispatchers.Main.immediate) {
                 if (gen != refreshGeneration.get()) return@withContext
                 _callLogs.value = history.visible(
@@ -250,6 +259,59 @@ class UnifiedCallLogRepository(
         }
     }
 
+    /**
+     * Stores a personal caller label for [number], or deletes it when [label]
+     * is blank. Writes happen on [ioScope]; the label is joined into call
+     * records by the next [refreshAll].
+     */
+    fun setLabel(number: String, label: String) {
+        val key = callerLabelKey(number)
+        if (key.isEmpty()) return
+        val cleanLabel = label.trim()
+        ioScope.launch {
+            if (cleanLabel.isEmpty()) {
+                writableDatabase.delete("caller_labels", "number_key = ?", arrayOf(key))
+            } else {
+                val values = ContentValues().apply {
+                    put("number_key", key)
+                    put("label", cleanLabel)
+                    put("updated_ms", System.currentTimeMillis())
+                }
+                writableDatabase.insertWithOnConflict(
+                    "caller_labels",
+                    null,
+                    values,
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+            }
+        }
+    }
+
+    fun clearLabel(number: String) {
+        val key = callerLabelKey(number)
+        if (key.isEmpty()) return
+        ioScope.launch {
+            writableDatabase.delete("caller_labels", "number_key = ?", arrayOf(key))
+        }
+    }
+
+    /**
+     * Returns the personal label stored for [number], or null. This is a
+     * synchronous SQLite read, so callers must stay off the main thread.
+     */
+    fun labelFor(number: String): String? {
+        val key = callerLabelKey(number)
+        if (key.isEmpty()) return null
+        return runCatching {
+            readableDatabase.rawQuery(
+                "SELECT label FROM caller_labels WHERE number_key = ? LIMIT 1",
+                arrayOf(key)
+            ).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
     private fun buildContactNameLookup(): Map<String, String> {
         if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CONTACTS)
             != PackageManager.PERMISSION_GRANTED
@@ -300,6 +362,24 @@ class UnifiedCallLogRepository(
         } else {
             record
         }
+    }
+
+    /**
+     * Attaches the user's own label without touching [UnifiedCallRecord.remoteName].
+     *
+     * Eligibility is a non-blank remote number: the live-call presentation gate
+     * (CellularCallManager / CallerPresentation `showNumber`) does not apply
+     * here. History rows are post-call records (local SIP rows and the system
+     * CallLog projection, which carries no presentation), and this join has no
+     * presentation input, so a blank remote number is the only no-lookup signal.
+     */
+    private fun applyPersonalLabel(
+        record: UnifiedCallRecord,
+        callerLabels: Map<String, String>
+    ): UnifiedCallRecord {
+        if (callerLabels.isEmpty() || record.remoteNumber.isBlank()) return record
+        val label = callerLabels[callerLabelKey(record.remoteNumber)]
+        return if (!label.isNullOrBlank()) record.copy(personalLabel = label) else record
     }
 
     private fun readLocalSipLogs(): List<UnifiedCallRecord> {
@@ -435,9 +515,42 @@ class UnifiedCallLogRepository(
         return list
     }
 
+    private fun readCallerLabels(): Map<String, String> {
+        val labels = HashMap<String, String>()
+        runCatching {
+            readableDatabase.rawQuery(
+                "SELECT number_key, label FROM caller_labels",
+                null
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val key = cursor.getString(0).orEmpty()
+                    val label = cursor.getString(1).orEmpty()
+                    if (key.isNotBlank() && label.isNotBlank()) labels[key] = label
+                }
+            }
+        }
+        return labels
+    }
+
     companion object {
         private const val DB_NAME = "evensteven.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
+
+        private val CALLER_LABELS_SCHEMA = """
+            CREATE TABLE caller_labels (
+                number_key TEXT PRIMARY KEY NOT NULL,
+                label TEXT NOT NULL,
+                updated_ms INTEGER NOT NULL
+            )
+        """.trimIndent()
+
+        /**
+         * Each key upgrades that version to the next. Version 1 is the original
+         * schema, so the caller-label table is keyed at 1 (v1 -> v2), never 2.
+         */
+        internal val CALL_LOG_MIGRATIONS: Map<Int, List<String>> = mapOf(
+            1 to listOf(CALLER_LABELS_SCHEMA)
+        )
 
         /**
          * Normalizes a phone number or SIP URI for favorite deduplication and contact name lookup.
@@ -452,6 +565,24 @@ class UnifiedCallLogRepository(
             val digits = trimmed.filter { it in '0'..'9' }
             return if (digits.isNotEmpty()) digits else lower
         }
+
+        /**
+         * Key used to store and join personal caller labels.
+         *
+         * Decision: this deliberately reuses [canonicalFavoriteNumber] instead
+         * of adding a transport prefix. Favorites already key phone numbers by
+         * bare digits and SIP addresses by the bare lowercased address (the
+         * '@' stays), and no existing favorite key carries a transport prefix.
+         * One key space means a label set from a favorite or contact surface
+         * matches the same call rows.
+         *
+         * Known trade-off: CallIdentityMatcher distinguishes a SIP identity
+         * from a cellular number, while this key can collide for a bare SIP
+         * extension ("200") and the cellular number "200". That collision
+         * already exists in favorites deduplication; labels are presentation
+         * only and must never drive identity or authorization decisions.
+         */
+        internal fun callerLabelKey(raw: String): String = canonicalFavoriteNumber(raw)
     }
 }
 
