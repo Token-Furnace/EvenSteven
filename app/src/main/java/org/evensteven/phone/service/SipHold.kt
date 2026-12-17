@@ -11,7 +11,10 @@ internal inline fun acceptedSipHold(
     request: () -> Boolean,
 ): UnifiedCallInfo? {
     val before = current() ?: return null
-    if (before.callId != callId || !request() || current() !== before) return null
+    // SipCallTransitions.hold authorizes only ACTIVE/ON_HOLD; never reach the engine otherwise.
+    if (before.callId != callId || SipCallTransitions.hold(before, callId, hold) == null ||
+        !request() || current() !== before
+    ) return null
     return before.copy(
         isOnHold = hold,
         phase = if (hold) CallPhase.ON_HOLD else CallPhase.ACTIVE,
