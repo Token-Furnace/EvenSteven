@@ -56,6 +56,7 @@ import org.evensteven.phone.routing.RouteDecision
 import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
+import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEngine
@@ -110,6 +111,9 @@ class UnifiedCallCoordinator(
 
     private var engine: SipEngine? = null
     private var engineInitError: String? = null
+    // Log token for the current engine instance (e.g. "linphone"); set on
+    // successful construction, cleared on disposal. Used for category-only logs.
+    private var engineLogToken: String? = null
 
     // Last unavailable selection key (rawPresent + raw + available) already
     // latched/logged in ensureEngine; internal only — the raw stored value
@@ -667,15 +671,25 @@ class UnifiedCallCoordinator(
             }
         }
         return try {
-            createSipEngine(this).also {
-                engine = it
-                engineInitError = null
-                onSipLog("engine=${EngineSelection.logToken(selectedKind)}")
-                val savedCodecs = settingsRepository.current.audioCodecPreferences
-                if (savedCodecs.isNotEmpty()) {
-                    it.applyAudioCodecPreferences(savedCodecs)
-                }
+            // Issue #46 fix D wiring: bind listener to this specific engine instance.
+            // The captured var is assigned only after construction returns, so any
+            // callback arriving before assignment sees null and is dropped safely.
+            // Identity precedent: requestSipEnd (engine === owner).
+            // Both fields are set on the main thread immediately after construction,
+            // before any subsequent main-thread callback dispatch.
+            var createdInstance: SipEngine? = null
+            val binding = EngineBinding(this) { val c = createdInstance; c != null && engine === c }
+            val instance = createSipEngine(binding)
+            createdInstance = instance
+            engine = instance
+            engineInitError = null
+            engineLogToken = EngineSelection.logToken(selectedKind)
+            onSipLog("engine=${engineLogToken}")
+            val savedCodecs = settingsRepository.current.audioCodecPreferences
+            if (savedCodecs.isNotEmpty()) {
+                instance.applyAudioCodecPreferences(savedCodecs)
             }
+            instance
         } catch (t: Throwable) {
             val err = "${t.javaClass.simpleName}: ${t.message}"
             engineInitError = err
@@ -823,6 +837,72 @@ class UnifiedCallCoordinator(
     fun stopAllSip() {
         engine?.removeAll()
         _accountStatuses.value = emptyMap()
+    }
+
+    /**
+     * Issue #46 fix D: coordinator-owned engine disposal boundary.
+     *
+     * Sequence (must hold as written):
+     * 1) Take/clear pending outgoing FIRST so a late Telecom/outgoing
+     *    callback cannot resurrect engine work mid-disposal.
+     * 2) Call [SipEngine.shutdown] on the current engine instance.
+     * 3) ONLY if shutdown() returns true (instance terminally closed):
+     *    detach engine reference, clear SIP active-call/connections/
+     *    account-status state (mirror the existing clear sites; the
+     *    call-notification reset goes through [clearSipActiveCall]),
+     *    and treat the engine as gone. The [EngineBinding] wrapper is
+     *    invalidated implicitly because it compares against the
+     *    coordinator-held engine reference (identity precedent:
+     *    [requestSipEnd]); clearing the reference makes it drop
+     *    callbacks. Binding must not be invalidated before shutdown
+     *    returns true (see [EngineBinding] KDoc).
+     * 4) If shutdown() returns false: abort disposal, keep engine and
+     *    state intact, log a category-only refusal.
+     *
+     * Returns true only when the old engine was terminally closed and
+     * coordinator state was cleared. No-op (returns false) when there
+     * is no engine.
+     *
+     * NO CALL SITES WIRED BY THIS CHANGE. Future triggers (deferred):
+     * - engine-kind change (recreate on settings change)
+     * - [SipForegroundService.onDestroy] replacement of [stopAllSip]
+     * Explicitly excluded (per issue): background/onTaskRemoved.
+     */
+    @Synchronized
+    fun disposeEngine(category: String): Boolean {
+        val old = engine ?: return false
+        val token = engineLogToken ?: "unknown"
+        // 1) Clear pending outgoing before shutdown so late callbacks cannot take it.
+        pendingSipOutgoing.clear()
+
+        // 2) Attempt terminal shutdown of the current instance.
+        val closed = old.shutdown()
+        if (!closed) {
+            // Refusal: keep engine + state intact (coordinator must not replace a live engine).
+            onSipLog("engine shutdown refused engine=$token category=$category")
+            return false
+        }
+
+        // 3) Shutdown succeeded: detach and clear coordinator SIP state.
+        //    Binding invalidation is implicit: EngineBinding compares against the
+        //    coordinator-held engine reference; nulling it drops late callbacks.
+        //    This happens only AFTER shutdown() returned true so final onCallEnded
+        //    callbacks during shutdown were still forwarded.
+        val activeCallId = _sipActiveCall.value?.callId
+        engine = null
+        engineLogToken = null
+        if (activeCallId != null) {
+            clearSipActiveCall(activeCallId)
+        } else {
+            // No active call: still reset the incoming-UI marker defensively.
+            incomingSipUiShownForCallId = null
+        }
+        // Ensure active call is cleared even if ownership guard prevented clear.
+        _sipActiveCall.value = null
+        sipConnections.clear()
+        _accountStatuses.value = emptyMap()
+        onSipLog("engine shutdown ok engine=$token category=$category")
+        return true
     }
 
     // ---------------------------------------------------------------- SIP ConnectionService Callbacks
