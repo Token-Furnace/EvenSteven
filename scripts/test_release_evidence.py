@@ -336,6 +336,18 @@ class ReleaseEvidenceTest(unittest.TestCase):
             by_name["app-release-unsigned.apk"]["signer"]["kind"], "distribution"
         )
 
+    def test_tamper_detection_test_count_mismatch(self):
+        self.snapshot()
+        self.generate()
+        manifest = json.loads(self.manifest_file.read_text(encoding="utf-8"))
+        manifest["tests"]["runs"][0]["total"] += 1
+        self.manifest_file.write_text(
+            json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        result = self.verify()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("tests.runs[gradle-jvm].total", result.stdout)
+
     def test_tamper_detection_flipped_byte(self):
         self.snapshot()
         self.generate()
