@@ -44,6 +44,12 @@ enum class LocalHoldState {
 }
 
 @Immutable
+data class ConferenceLeg(
+    val callId: String,
+    val ended: Boolean = false
+)
+
+@Immutable
 data class UnifiedCallInfo(
     val callId: String,
     val transportType: CallTransportType,
@@ -67,6 +73,7 @@ data class UnifiedCallInfo(
     val canMerge: Boolean = false,
     val isConference: Boolean = false,
     val conferenceCount: Int = 0,
+    val conferenceLegs: List<ConferenceLeg> = emptyList(),
     val audioRoute: AudioRoute = AudioRoute.EARPIECE,
     val availableRoutes: Set<AudioRoute> = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
     val detailBadge: String = "",
