@@ -580,6 +580,32 @@ internal fun PixelInCallScreen(
                 }
             }
 
+            // Issue #60 recording tile: visible only while recording is
+            // active or currently startable; the tap is the explicit consent.
+            if (recordingActive || recordingEnabled) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (recordingActive) {
+                        Text(
+                            text = stringResource(R.string.recording_active),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    TextButton(
+                        onClick = onToggleRecording,
+                        enabled = recordingActive || recordingEnabled
+                    ) {
+                        Text(
+                            stringResource(
+                                if (recordingActive) R.string.recording_stop
+                                else R.string.recording_start
+                            )
+                        )
+                    }
+                }
+            }
+
             if (!showKeypad && call.remoteNumber.isNotBlank() && call.remoteNumber != call.remoteName) {
                 Spacer(Modifier.height(4.dp))
                 Text(
