@@ -50,6 +50,50 @@ object DefaultDialerHelper {
         }.getOrNull()
     }
 
+    /**
+     * Current CALL_SCREENING role state, re-read after the role activity
+     * returns and on every resume (there is no public role-holder broadcast).
+     *
+     * This is separate from the dialer role: reading it never changes the
+     * Phone, SMS or default-dialer defaults. Below API 29 nothing is supported.
+     */
+    fun callScreeningRoleState(context: Context): ScreeningRoleState {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return ScreeningRoleState(supported = false, roleAvailable = false, roleHeld = false)
+        }
+        return runCatching {
+            val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            ScreeningRoleState(
+                supported = true,
+                roleAvailable = roleManager?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true,
+                roleHeld = roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true,
+            )
+        }.getOrDefault(ScreeningRoleState(supported = true, roleAvailable = false, roleHeld = false))
+    }
+
+    /**
+     * Explicit, opt-in request for the CALL_SCREENING role only; null when
+     * unsupported, unavailable or already held. Mirrors
+     * [createRequestDefaultDialerIntent] but never touches the dialer role.
+     */
+    fun createRequestCallScreeningRoleIntent(context: Context): Intent? {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+                if (roleManager != null &&
+                    roleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) &&
+                    !roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+                ) {
+                    roleManager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
     // The broadcast triggers a fresh role check. Never trust intent extras.
     fun registerDefaultDialerChangedReceiver(
         context: Context,
