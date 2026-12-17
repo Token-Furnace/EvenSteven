@@ -1,0 +1,585 @@
+#!/usr/bin/env python3
+"""Static Gradle dependency guard for the cellular (Play-independent) base.
+
+Issue #12: the base app must not transitively pull optional SIP-engine
+artifacts (Linphone SDK, baresip native port) into the APK that ships for a
+user who only wants SIM/cellular calling (README.md "Install only what you
+use"; AGENTS.md "Modularity is required").
+
+Designated base module (default ``--base :shell``), determined from the tree:
+  * settings.gradle.kts:30 includes :shell/:shell-ui/:shell-settings
+    unconditionally; :app and the feature modules are only included when
+    -PshellOnly is absent (settings.gradle.kts:31-34).
+  * shell/build.gradle.kts is an android.application module with the same
+    applicationId as the full app (org.evensteven.phone), i.e. it is the
+    standalone/base variant of the shipped app.
+  * CI already treats it that way: "Verify the standalone shell" runs
+    ``gradle -PshellOnly :shell:dependencies ... releaseRuntimeClasspath``
+    and scripts/check_shell.py rejects linphone coordinates, :app/:feature*
+    projects and .aar carriers in that resolved tree.
+:shell's project closure today is :shell -> :shell-ui -> :shell-settings.
+
+:app is deliberately NOT the default base: it is the full engine app and
+legitimately declares libs.linphone.sdk today (app/build.gradle.kts:178;
+README.md:22 "Linphone and the Tailscale bridge still ship in the APK").
+Guarding :app by default would flag that legitimate full build. Its engine
+deps are therefore reported as NOTE (informational), not VIOLATION. Use
+``--base :app`` to designate a different base module once engines have been
+extracted from it; the same rules then apply to :app's closure.
+
+Rules (static, lexical; no Gradle invocation, read-only):
+  FAIL (exit 1) if a module in the base closure, in a configuration that
+  ships in the base APK (implementation/api/runtimeOnly and flavour/release
+  equivalents; unknown configurations are fail-closed as "assumed shipping";
+  test*, *compileOnly* and debug*-only configurations do not ship in the
+  release base and are NOTE-only):
+    * declares an engine artifact: a version-catalog alias or string
+      coordinate whose group/name/alias contains "linphone" or "baresip"
+      (covers org.linphone:linphone-sdk-android and the
+      com.example.linphone:linphone-sdk spelling), or an engine-token file;
+    * declares project(":engine-...") / any engine-named module
+      (last/any path segment is "engine", "engine-*" or "*engine", or
+      contains linphone/baresip);
+    * declares a shipping local .aar file (opaque carrier; mirrors
+      check_shell.py's resolved-deps rule);
+    * declares a shipping project() that is not in settings.gradle.kts
+      (fail closed: a base dependency the checker cannot inspect).
+  The project graph is followed transitively from the base module(s)
+  through shipping project() deps, so an engine dep in a library the base
+  depends on is caught at the declaring file:line with its chain.
+  A catalog entry or maven repository alone is not a violation: only a
+  base-closure declaration that resolves through it is (that is what pulls
+  the artifact into the base APK).
+
+Limitations: lexical parse of settings.gradle.kts, every included module's
+build.gradle.kts/build.gradle and gradle/libs.versions.toml. No Gradle
+variant/configuration resolution, platform()/BOM expansion, dependency
+substitution, init scripts, dynamic/version-catalog accessor generation
+beyond alias->coordinate lookup, or conditional (e.g. -PshellOnly,
+smsRoleProof) evaluation. Transitive pull-in through a non-project external
+artifact's own POM/Gradle metadata is not visible statically; pair this
+with check_shell.py/check_base_modules.py on resolved deps/artifacts (CI).
+
+Exit codes mirror scripts/check_shell.py: 0 = PASS, 1 = VIOLATION(s),
+2 = input missing/unreadable (never a fake pass).
+
+Usage:
+  python3 scripts/check_dep_guard.py [ROOT] [--base :shell]...
+"""
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+try:  # Python 3.11+
+    import tomllib
+except ImportError:  # pragma: no cover - regex fallback below
+    tomllib = None
+
+DEFAULT_BASES = (":shell",)
+STRONG_ENGINE_WORDS = ("linphone", "baresip")
+KNOWN_DECL = {
+    "implementation", "api", "runtimeonly", "runtime", "compileonly",
+    "compileonlyapi", "kapt", "annotationprocessor",
+}
+KEYWORDS = {"if", "else", "for", "while", "when", "return", "exclude",
+            "include", "content", "module", "project"}
+
+
+# --------------------------------------------------------------------------
+# small text helpers
+# --------------------------------------------------------------------------
+
+def strip_comments(text):
+    """Blank // and /* */ comments outside strings, preserving line count."""
+    out = []
+    i, n = 0, len(text)
+    quote = None
+    while i < n:
+        c = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if quote:
+            out.append(c)
+            if c == "\\" and nxt:
+                out.append(nxt)
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        if c in ("'", '"'):
+            quote = c
+            out.append(c)
+            i += 1
+        elif c == "/" and nxt == "/":
+            while i < n and text[i] != "\n":
+                out.append(" ")
+                i += 1
+        elif c == "/" and nxt == "*":
+            out.append("  ")
+            i += 2
+            while i + 1 < n and text[i:i + 2] != "*/":
+                out.append("\n" if text[i] == "\n" else " ")
+                i += 1
+            if i + 1 < n:
+                out.append("  ")
+                i += 2
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def paren_depth_delta(seg):
+    depth, quote = 0, None
+    i = 0
+    while i < len(seg):
+        c = seg[i]
+        if quote:
+            if c == "\\":
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in ("'", '"'):
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        i += 1
+    return depth
+
+
+def has_engine_token(text):
+    low = text.lower()
+    if any(w in low for w in STRONG_ENGINE_WORDS):
+        return True
+    return bool(re.search(r"(^|[^a-z0-9])engine[-_.]", low)) or \
+        bool(re.search(r"[-_.]engine([^a-z0-9]|$)", low)) or low == "engine"
+
+
+def is_engine_module(path):
+    parts = [p for p in path.split(":") if p]
+    for part in parts:
+        low = part.lower()
+        if any(w in low for w in STRONG_ENGINE_WORDS):
+            return True
+        if low == "engine" or low.startswith("engine-") or \
+                low.endswith("-engine"):
+            return True
+    return False
+
+
+def classify_config(config):
+    """Return (ships_in_release_base, label). Fail closed on unknowns."""
+    low = config.lower()
+    if "test" in low:
+        return False, "non-shipping(test)"
+    if low.startswith("compileonly"):
+        return False, "non-shipping(compileOnly; not in APK)"
+    if low.startswith("debug"):
+        return False, "non-shipping(debug-only)"
+    if low in ("implementation", "api", "runtimeonly", "runtime"):
+        return True, "shipping"
+    if low.endswith("implementation") or low.endswith("runtimeonly") or \
+            low.endswith("api"):
+        return True, "shipping(flavour/release)"
+    if low in ("kapt", "annotationprocessor"):
+        return False, "non-shipping(codegen/processor)"
+    return True, "shipping(assumed-unknown-config)"
+
+
+def is_decl_config(config):
+    low = config.lower()
+    if low in KEYWORDS:
+        return False
+    return low in KNOWN_DECL or low.endswith(
+        ("implementation", "runtimeonly")) or low.endswith("api") or \
+        "test" in low
+
+
+# --------------------------------------------------------------------------
+# parsing: settings, catalog, build files
+# --------------------------------------------------------------------------
+
+def parse_settings(text):
+    modules = []
+    for m in re.finditer(r"\binclude\s*\((.*?)\)", text, re.S):
+        for q in re.findall(r"""["'](:[^"']*)["']""", m.group(1)):
+            q = q.rstrip(":") if q != ":" else q
+            if q not in modules:
+                modules.append(q)
+    name_m = re.search(r'rootProject\.name\s*=\s*"([^"]+)"', text)
+    return modules, (name_m.group(1) if name_m else None)
+
+
+def _norm_key(key):
+    return key.lower().replace("_", "-")
+
+
+def parse_catalog(path):
+    """alias -> (group, name, first_line). Regex path used if tomllib absent
+    or unparsable, so a bad catalog never silently passes."""
+    raw = path.read_text(errors="replace")
+    lines_of = {}
+    for no, line in enumerate(raw.splitlines(), 1):
+        m = re.match(r"\s*([A-Za-z0-9_.\-]+)\s*=", line)
+        if m:
+            lines_of.setdefault(_norm_key(m.group(1)), no)
+    result = {}
+    if tomllib is not None:
+        try:
+            data = tomllib.loads(raw)
+            for alias, spec in (data.get("libraries") or {}).items():
+                if not isinstance(spec, dict):
+                    continue
+                group, name = spec.get("group", ""), spec.get("name", "")
+                if not group and ":" in str(spec.get("module", "")):
+                    group, name = str(spec["module"]).split(":", 1)
+                result[_norm_key(alias)] = (str(group), str(name),
+                                            lines_of.get(_norm_key(alias)))
+            return result
+        except Exception:
+            pass  # fall through to regex; broken TOML still scanned lexically
+    section = None
+    for line in raw.splitlines():
+        s = line.strip()
+        if s.startswith("["):
+            section = s.strip("[]")
+            continue
+        if section != "libraries":
+            continue
+        m = re.match(r"([A-Za-z0-9_.\-]+)\s*=\s*\{(.*)\}", s)
+        if not m:
+            continue
+        body = m.group(2)
+        g = re.search(r'group\s*=\s*"([^"]*)"', body)
+        nm = re.search(r'name\s*=\s*"([^"]*)"', body)
+        mod = re.search(r'module\s*=\s*"([^"]*):([^"]*)"', body)
+        if mod and not g:
+            g, nm = mod, mod
+            group, name = mod.group(1), mod.group(2)
+        else:
+            group = g.group(1) if g else ""
+            name = nm.group(1) if nm else ""
+        result[_norm_key(m.group(1))] = (group, name,
+                                         lines_of.get(_norm_key(m.group(1))))
+    return result
+
+
+class Decl:
+    __slots__ = ("config", "line", "text", "projects", "aliases", "files",
+                 "strings", "engine_reasons", "triple")
+
+    def __init__(self, config, line, text):
+        self.config, self.line, self.text = config, line, text
+        self.projects = re.findall(
+            r'project\s*\(\s*(?:path\s*=\s*)?["\']([^"\']+)["\']', text)
+        self.aliases = []
+        for a in re.findall(r"\blibs\.([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)",
+                            text):
+            if a.split(".")[0].lower() in ("plugins", "versions"):
+                continue
+            self.aliases.append(a)
+        self.files = []
+        for fm in re.finditer(r"\bfiles?\s*\(([^)]*)\)", text):
+            self.files += re.findall(r"""["']([^"']+)["']""", fm.group(1))
+        self.strings = re.findall(r"""["']([^"']+)["']""", text)
+        self.engine_reasons = []
+        self.triple = ""  # resolved coordinates, filled by caller
+
+
+def dependencies_blocks(clean_text):
+    """Yield list[(lineno, line)] for each dependencies { ... } block."""
+    blocks = []
+    for m in re.finditer(r"\bdependencies\s*\{", clean_text):
+        i = m.end()  # just past '{'
+        depth, quote, start = 1, None, m.end()
+        while i < len(clean_text) and depth:
+            c = clean_text[i]
+            if quote:
+                if c == "\\":
+                    i += 1
+                elif c == quote:
+                    quote = None
+            elif c in ("'", '"'):
+                quote = c
+            elif c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        body = clean_text[start:i]
+        first_line = clean_text.count("\n", 0, start) + 1
+        blocks.append([(first_line + n, ln)
+                       for n, ln in enumerate(body.splitlines())])
+    return blocks
+
+
+def parse_build_file(path, catalog):
+    text = strip_comments(path.read_text(errors="replace"))
+    decls = []
+    for block in dependencies_blocks(text):
+        idx = 0
+        while idx < len(block):
+            lineno, line = block[idx]
+            s = line.strip()
+            config = rest = None
+            m = re.match(r'add\s*\(\s*["\']([^"\']+)["\']\s*,\s*(.*)$', s)
+            if m:
+                config, rest = m.group(1), m.group(2)
+            else:
+                m = re.match(r"([A-Za-z_]\w*)\s*\((.*)$", s) or \
+                    re.match(r'([A-Za-z_]\w*)\s+(["\'(].*)$', s)
+                if m and is_decl_config(m.group(1)):
+                    config, rest = m.group(1), m.group(2)
+            if config is None:
+                idx += 1
+                continue
+            seg = s
+            while paren_depth_delta(seg) > 0 and idx + 1 < len(block):
+                idx += 1
+                seg += " " + block[idx][1].strip()
+            decl = Decl(config, lineno, " ".join(seg.split()))
+            # engine reasons: projects, resolved aliases, file/string coords
+            coords = []
+            for a in decl.aliases:
+                key = _norm_key(a.replace(".", "-"))
+                hit = catalog.get(key) or catalog.get(_norm_key(a))
+                if hit:
+                    coords.append((a, hit[0], hit[1], hit[2]))
+                    if has_engine_token(f"{hit[0]}:{hit[1]}") or \
+                            has_engine_token(a.replace(".", "-")):
+                        decl.engine_reasons.append(
+                            f"engine artifact libs.{a} -> "
+                            f"{hit[0]}:{hit[1]}")
+                elif has_engine_token(a.replace(".", "-")):
+                    decl.engine_reasons.append(
+                        f"engine artifact alias libs.{a} (unresolved)")
+            decl.triple = "; ".join(
+                f"libs.{a} -> {g}:{n}" for a, g, n, _ln in coords)
+            for p in decl.projects:
+                if is_engine_module(p):
+                    decl.engine_reasons.append(f"engine project {p}")
+            for f in decl.files:
+                if has_engine_token(f):
+                    decl.engine_reasons.append(f"engine file {f!r}")
+            for st in decl.strings:
+                if ":" in st and has_engine_token(st) and \
+                        st not in decl.projects:
+                    decl.engine_reasons.append(
+                        f"engine coordinate {st!r}")
+            decls.append(decl)
+            idx += 1
+    return decls
+
+
+# --------------------------------------------------------------------------
+# engine
+# --------------------------------------------------------------------------
+
+def module_dir(root, module):
+    if module in (":", ""):
+        return root
+    return root.joinpath(*[p for p in module.split(":") if p])
+
+
+def find_build(root, module):
+    d = module_dir(root, module)
+    for name in ("build.gradle.kts", "build.gradle"):
+        p = d / name
+        if p.is_file():
+            return p
+    return None
+
+
+def check_tree(root, bases):
+    root = Path(root)
+    result = {"violations": [], "notes": [], "errors": [],
+              "modules": [], "records": {}, "closure": [],
+              "root_name": None}
+    if not root.is_dir():
+        result["errors"].append(f"root not a directory: {root}")
+        return result
+    settings_p = root / "settings.gradle.kts"
+    catalog_p = root / "gradle" / "libs.versions.toml"
+    if not settings_p.is_file():
+        result["errors"].append(f"missing {settings_p}")
+        return result
+    if not catalog_p.is_file():
+        result["errors"].append(f"missing {catalog_p}")
+        return result
+    settings_text = strip_comments(settings_p.read_text(errors="replace"))
+    modules, root_name = parse_settings(settings_text)
+    result["root_name"] = root_name
+    catalog = parse_catalog(catalog_p)
+
+    all_modules = []
+    if find_build(root, ":"):
+        all_modules.append(":")
+    for mod in modules:
+        if mod not in all_modules:
+            all_modules.append(mod)
+    result["modules"] = all_modules
+    module_set = set(modules) | {":"}
+
+    for mod in all_modules:
+        bf = find_build(root, mod)
+        if bf is None:
+            result["records"][mod] = (None, [])
+            continue
+        rel = bf.relative_to(root).as_posix()
+        result["records"][mod] = (rel, parse_build_file(bf, catalog))
+
+    for base in bases:
+        if base not in module_set:
+            result["errors"].append(
+                f"base module {base} not included in settings.gradle.kts")
+        elif result["records"].get(base, (None,))[0] is None:
+            result["errors"].append(
+                f"base module {base} has no build.gradle.kts")
+
+    # informational notes: linphone repo / shellOnly conditional / catalog
+    for no, line in enumerate(settings_text.splitlines(), 1):
+        if "linphone" in line.lower():
+            result["notes"].append(
+                f"settings.gradle.kts:{no}: linphone repository declared "
+                f"(repository alone pulls nothing; a base-closure "
+                f"declaration resolving through it would violate)")
+            break
+    for no, line in enumerate(settings_text.splitlines(), 1):
+        if "shellonly" in line.lower():
+            result["notes"].append(
+                f"settings.gradle.kts:{no}: module inclusion is conditional "
+                f"on shellOnly (checker lists all included modules; it does "
+                f"not evaluate Gradle properties)")
+            break
+    for key, (g, n, ln) in sorted(catalog.items()):
+        if has_engine_token(f"{g}:{n}") or has_engine_token(key):
+            result["notes"].append(
+                f"gradle/libs.versions.toml:{ln}: engine catalog entry "
+                f"{key} = {g}:{n} (not a violation unless a base-closure "
+                f"module declares it)")
+
+    # BFS the base closure through shipping project() deps.
+    closure, parent, queue = [], {}, [b for b in bases if b in module_set]
+    seen = set(queue)
+    chains = {b: b for b in queue}
+    while queue:
+        mod = queue.pop(0)
+        closure.append(mod)
+        rel, decls = result["records"].get(mod, (None, []))
+        for d in decls:
+            ships, label = classify_config(d.config)
+            reasons = list(d.engine_reasons)
+            if ships:
+                for f in d.files:
+                    if f.lower().endswith(".aar"):
+                        reasons.append(f"opaque .aar carrier {f!r}")
+                for p in d.projects:
+                    if is_engine_module(p):
+                        continue  # already an engine reason
+                    if p not in module_set:
+                        reasons.append(
+                            f"unknown project {p} (not in "
+                            f"settings.gradle.kts; cannot verify clean)")
+            where = f"{rel}:{d.line}" if rel else f"{mod} (no build file)"
+            if reasons:
+                entry = (f"VIOLATION {mod} {d.config}: {d.text} "
+                         f"[{where}; {label}; base chain: "
+                         f"{chains.get(mod, mod)}] -- "
+                         + "; ".join(sorted(set(reasons))))
+                if ships:
+                    result["violations"].append(entry)
+                else:
+                    result["notes"].append(
+                        f"{mod} {d.config} [{where}; {label}]: engine ref "
+                        f"not in a shipping configuration: {d.text}")
+            if ships:
+                for p in d.projects:
+                    if is_engine_module(p) or p not in module_set:
+                        continue
+                    if result["records"].get(p, (None,))[0] is None:
+                        result["errors"].append(
+                            f"project {p} in base closure has no build file")
+                        continue
+                    if p not in seen:
+                        seen.add(p)
+                        parent[p] = (mod, d)
+                        chains[p] = f"{chains.get(mod, mod)} -> {p}"
+                        queue.append(p)
+    result["closure"] = closure
+
+    closure_set = set(closure)
+    for mod in all_modules:
+        if mod in closure_set:
+            continue
+        rel, decls = result["records"].get(mod, (None, []))
+        for d in decls:
+            if d.engine_reasons:
+                ships, label = classify_config(d.config)
+                result["notes"].append(
+                    f"{mod} (outside base closure) {d.config} "
+                    f"[{rel}:{d.line}; {label}]: engine dep in "
+                    f"non-base module (informational): {d.text} "
+                    f"({'; '.join(sorted(set(d.engine_reasons)))})")
+    return result
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("root", nargs="?", default=".",
+                    help="checkout root (default '.')")
+    ap.add_argument("--base", action="append", default=None,
+                    help="base module, repeatable (default :shell)")
+    a = ap.parse_args(argv)
+    bases = a.base or list(DEFAULT_BASES)
+    bases = [b if b.startswith(":") else ":" + b for b in bases]
+    res = check_tree(Path(a.root), bases)
+
+    print(f"dep-guard: root={a.root}")
+    print(f"dep-guard: base module(s): {', '.join(bases)}"
+          + ("" if a.base else " (default; see docstring designation)"))
+    if res["root_name"]:
+        print(f"dep-guard: rootProject.name={res['root_name']}")
+    print(f"dep-guard: modules (settings.gradle.kts): "
+          f"{', '.join(res['modules']) or '(none)'}")
+    print("dep-guard: declared dependencies by module:")
+    for mod in res["modules"]:
+        rel, decls = res["records"].get(mod, (None, []))
+        label = mod if mod != ":" else ": (root)"
+        print(f"  {label} ({rel or 'no build file'})"
+              f"{' [base closure]' if mod in res['closure'] else ''}")
+        if not decls:
+            print("    (no dependency declarations)")
+        for d in decls:
+            ships, clabel = classify_config(d.config)
+            extra = f" -> {d.triple}" if d.triple else ""
+            eng = " [engine]" if d.engine_reasons else ""
+            print(f"    {d.config}: {d.text}{extra} "
+                  f"[{rel}:{d.line}] ({clabel}){eng}")
+    for note in res["notes"]:
+        print(f"NOTE {note}")
+    for v in res["violations"]:
+        print(v)
+    for e in res["errors"]:
+        print(f"dep-guard: ERROR {e}", file=sys.stderr)
+    if res["violations"]:
+        print(f"dep-guard: FAIL {len(res['violations'])} violation(s) "
+              f"(base closure: {', '.join(res['closure'])})")
+        return 1
+    if res["errors"]:
+        print(f"dep-guard: ERROR {len(res['errors'])} input problem(s)")
+        return 2
+    print(f"dep-guard: PASS 0 violations "
+          f"(base closure: {', '.join(res['closure'])}; "
+          f"modules checked: {len(res['modules'])})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
