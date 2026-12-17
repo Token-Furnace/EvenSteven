@@ -684,11 +684,31 @@ class UnifiedCallCoordinator(
                     lastEngineSwitchDecisionKey = key
                     onSipLog("engine switch ${decision.name.lowercase(Locale.ROOT)} engine=${EngineSelection.logToken(currentKind)}")
                 }
-                // Keep the live engine instance; never construct or fall back.
+                // Issue #46: this decided switch is the ONLY replacement
+                // disposal boundary. Never dispose while a call is live or
+                // pending, and only when the switch resolves to an available
+                // kind that actually differs from the running instance.
+                // disposeEngine silences the old instance for the replacement
+                // (identity binding + terminal shutdown) and keeps it when
+                // shutdown is refused, so never construct or fall back then.
+                val replacement = EngineSelection.resolve(
+                    rawPresent = rawChoice != null,
+                    raw = rawChoice,
+                    available = availableEngines,
+                    absentDefault = EngineSelection.currentKind,
+                )
+                val canReplace = !hasActiveOrPendingCall &&
+                    replacement is Selection.Selected &&
+                    replacement.kind != currentKind
+                if (!canReplace || !disposeEngine("engineSwitch")) {
+                    return existing
+                }
+                // Old instance is terminally closed and its listener binding
+                // invalidated: fall through and install the replacement below.
+            } else {
+                lastEngineSwitchDecisionKey = null
                 return existing
             }
-            lastEngineSwitchDecisionKey = null
-            return existing
         }
         // Resolve before invoking the factory: an unavailable selection
         // constructs nothing and never falls back to another engine.
@@ -910,12 +930,16 @@ class UnifiedCallCoordinator(
      *
      * Returns true only when the old engine was terminally closed and
      * coordinator state was cleared. No-op (returns false) when there
-     * is no engine.
+     * is no engine, so a second disposal/replacement can never
+     * double-close harmfully; [SipEngine.shutdown] is itself idempotent.
      *
-     * NO CALL SITES WIRED BY THIS CHANGE. Future triggers (deferred):
-     * - engine-kind change (recreate on settings change)
+     * Single call site (grep-auditable): [ensureEngine], when an
+     * engine-kind switch is actually decided and can be performed.
+     * Future trigger (deferred):
      * - [SipForegroundService.onDestroy] replacement of [stopAllSip]
-     * Explicitly excluded (per issue): background/onTaskRemoved.
+     * Explicitly excluded (per issue): background/onTaskRemoved,
+     * account sync ([syncSipAccounts], [reconnectAllSip], [stopAllSip]),
+     * and mere engine-selection reads ([ensureEngine] keeping current).
      */
     @Synchronized
     fun disposeEngine(category: String): Boolean {
