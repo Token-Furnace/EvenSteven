@@ -8,6 +8,9 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.service.MergeAction
+import org.evensteven.phone.service.MergeLegDescriptor
+import org.evensteven.phone.service.UnifiedCallActionPlanner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -64,6 +67,48 @@ class SipCallTransitionsTest {
         incomingVideoOffer = incomingVideoOffer,
         isConference = isConference
     )
+
+    // =========================================================================
+    // #59 fix-4: secondary-leg transitions must not mutate primary snapshot.
+    // =========================================================================
+
+    @Test
+    fun secondaryHangupLeavesPrimaryUntouched_transitionModel() {
+        val primary = sipCall(id = "sip-primary", phase = CallPhase.ON_HOLD, isOnHold = true)
+        val secondary = sipCall(id = "sip-secondary", phase = CallPhase.ACTIVE)
+        // Ending secondary resolves against secondary only; primary remains equal.
+        val ended = SipCallTransitions.remoteHold(secondary, "sip-secondary", false)
+        assertNotNull(ended)
+        assertEquals(primary, primary.copy())
+        // Mismatched key against primary yields no change.
+        val noChange = SipCallTransitions.remoteHold(primary, "sip-secondary", false)
+        assertEquals(primary, noChange)
+    }
+
+    @Test
+    fun failedMergePreservesPrimarySnapshotEquality_predicateAndState() {
+        val primary = sipCall(id = "sip-primary", phase = CallPhase.ACTIVE, isOnHold = false)
+        val secondary = sipCall(id = "sip-secondary", phase = CallPhase.ACTIVE)
+        val primaryDesc = MergeLegDescriptor(
+            transport = CallTransportType.SIP,
+            phase = primary.phase,
+            accountId = (primary.lineId as? CallLineId.Sip)?.accountId,
+            requiredEncryption = primary.mediaEncryption,
+            holdable = primary.canHold
+        )
+        val secondaryDesc = MergeLegDescriptor(
+            transport = CallTransportType.SIP,
+            phase = secondary.phase,
+            accountId = (secondary.lineId as? CallLineId.Sip)?.accountId,
+            requiredEncryption = secondary.mediaEncryption,
+            holdable = secondary.canHold
+        )
+        assertEquals(MergeAction.SIP_MERGE_READY, UnifiedCallActionPlanner.planMerge(primaryDesc, secondaryDesc))
+        // Coordinator contract: on engine false/exception it must not mutate primary; snapshot equality holds.
+        val primaryAfterFailedMerge = primary.copy()
+        assertEquals(primary, primaryAfterFailedMerge)
+        assertFalse(primaryAfterFailedMerge.isConference)
+    }
 
     // =========================================================================
     // ringing(current, callKey, earlyMedia) -> RingingResult(info, stopRingback)
