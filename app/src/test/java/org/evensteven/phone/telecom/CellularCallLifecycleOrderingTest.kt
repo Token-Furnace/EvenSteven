@@ -78,8 +78,7 @@ class CellularCallLifecycleOrderingTest {
     // forget any cached contact (allowed->restricted transition).
     @Test
     fun presentationGatePrecedesContactLookupInPrimaryInfo() {
-        val body = section("private fun buildUnifiedInfo", "
-    private fun ")
+        val body = section("private fun buildUnifiedInfo", "\n    private fun ")
         val gate = body.indexOf("presentationAllowsIdentity")
         val lookup = body.indexOf("contactFor")
         assertTrue("buildUnifiedInfo must gate on presentation", gate >= 0)
@@ -96,8 +95,7 @@ class CellularCallLifecycleOrderingTest {
 
     @Test
     fun presentationGatePrecedesContactLookupInSecondaryInfo() {
-        val body = section("private fun buildSecondaryInfo", "
-    private fun ")
+        val body = section("private fun buildSecondaryInfo", "\n    private fun ")
         val gate = body.indexOf("presentationAllowsIdentity")
         val lookup = body.indexOf("contactFor")
         assertTrue("buildSecondaryInfo must gate on presentation", gate >= 0)
@@ -114,8 +112,7 @@ class CellularCallLifecycleOrderingTest {
 
     @Test
     fun serviceTeardownClearsContactsAndObserverBeforeEarlyReturn() {
-        val teardown = section("fun onServiceDestroyed()", "
-    private fun clearServiceState")
+        val teardown = section("fun onServiceDestroyed()", "\n    private fun clearServiceState")
         val clearContacts = teardown.indexOf("contacts.clear()")
         val unregisterObserver = teardown.indexOf("unregisterContactsObserver()")
         val earlyReturn = teardown.indexOf("return")
