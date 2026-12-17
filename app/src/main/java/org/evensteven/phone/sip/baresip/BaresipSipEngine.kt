@@ -545,6 +545,28 @@ class BaresipSipEngine(
         }
     }
 
+    // Issue #59 staging: gate on caps.conf like the video operations.
+    // The port exposes no conference operation yet (#44), so even a
+    // conf-capable build cannot delegate today; fail explicitly and
+    // leave the port untouched either way.
+    override fun mergeIntoConference(keys: List<String>): Boolean {
+        if (!port.capabilities().conf) {
+            listener.onSipLog("evensteven: mergeIntoConference unsupported: " + BaresipNativePort.Feature.CONFERENCE.name)
+            return false
+        }
+        listener.onSipLog("evensteven: mergeIntoConference unsupported: " + BaresipNativePort.Feature.CONFERENCE.name)
+        return false
+    }
+
+    override fun removeParticipant(key: String): Boolean {
+        if (!port.capabilities().conf) {
+            listener.onSipLog("evensteven: removeParticipant unsupported: " + BaresipNativePort.Feature.CONFERENCE.name)
+            return false
+        }
+        listener.onSipLog("evensteven: removeParticipant unsupported: " + BaresipNativePort.Feature.CONFERENCE.name)
+        return false
+    }
+
     override fun sendDtmf(key: String, digit: Char) {
         if (key !in calls) return listener.onSipLog("DTMF refused: unknown call")
         if (!port.capabilities().dtmf) {
