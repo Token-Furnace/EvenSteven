@@ -522,10 +522,10 @@ class BaresipSipEngineTest {
         var replacement: String? = null
         port.availableRoutesHook = {
             port.availableRoutesHook = null
-            port.emit(BaresipNativePort.Event.CallEnded("call-1", "normal"))
-            // Replacement gets a distinct native id on this pre-F3 fake; the
-            // identity recheck in the engine must still refuse the stale report.
-            port.nextCallId = "call-2"
+            port.emitCallEnded("call-1", port.epochOf("call-1"), "normal")
+            // #45 F3: a recycled native id binds a new logical key, so the old
+            // app handle can never inherit the replacement's state.
+            port.nextCallId = "call-1"
             replacement = engine.makeCall("acc-1", "sip:bob@example.com")
         }
         val first = startCall()
