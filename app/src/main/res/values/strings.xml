@@ -324,4 +324,7 @@
     <string name="history_elsewhere">Answered elsewhere</string>
     <string name="history_voicemail">Voicemail</string>
     <string name="history_unknown">Unknown</string>
+    <string name="recording_start">Record call</string>
+    <string name="recording_stop">Stop recording</string>
+    <string name="recording_active">Recording</string>
 </resources>

@@ -311,4 +311,7 @@
     <string name="history_elsewhere">پاسخ در دستگاه دیگر</string>
     <string name="history_voicemail">پست صوتی</string>
     <string name="history_unknown">نامشخص</string>
+    <string name="recording_start">ضبط تماس</string>
+    <string name="recording_stop">توقف ضبط</string>
+    <string name="recording_active">در حال ضبط</string>
 </resources>

@@ -311,4 +311,7 @@
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
     <string name="history_unknown">Nezināms</string>
+    <string name="recording_start">Ierakstīt zvanu</string>
+    <string name="recording_stop">Apturēt ierakstu</string>
+    <string name="recording_active">Ierakstīšana</string>
 </resources>

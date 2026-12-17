@@ -311,4 +311,7 @@
     <string name="history_elsewhere">נענתה במכשיר אחר</string>
     <string name="history_voicemail">תא קולי</string>
     <string name="history_unknown">לא ידוע</string>
+    <string name="recording_start">הקלט שיחה</string>
+    <string name="recording_stop">עצור הקלטה</string>
+    <string name="recording_active">מקליט</string>
 </resources>

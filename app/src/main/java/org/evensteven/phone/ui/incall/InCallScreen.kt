@@ -123,6 +123,9 @@ internal fun PixelInCallScreen(
     onLoadSipCallStats: (String) -> SipCallStatsSnapshot?,
     onSwap: () -> Unit,
     onMerge: () -> Unit,
+    recordingEnabled: Boolean = false,
+    recordingActive: Boolean = false,
+    onToggleRecording: () -> Unit = {},
     onSelectAudioRoute: (AudioRoute) -> Unit,
     dtmfTyped: String,
     onDtmfDigit: (Char) -> Unit,
@@ -525,6 +528,32 @@ internal fun PixelInCallScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Issue #60 recording tile: visible only while recording is
+            // active or currently startable; the tap is the explicit consent.
+            if (recordingActive || recordingEnabled) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (recordingActive) {
+                        Text(
+                            text = stringResource(R.string.recording_active),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    TextButton(
+                        onClick = onToggleRecording,
+                        enabled = recordingActive || recordingEnabled
+                    ) {
+                        Text(
+                            stringResource(
+                                if (recordingActive) R.string.recording_stop
+                                else R.string.recording_start
+                            )
                         )
                     }
                 }

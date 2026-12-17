@@ -311,4 +311,7 @@
     <string name="history_elsewhere">Адказ на іншай прыладзе</string>
     <string name="history_voicemail">Галасавая пошта</string>
     <string name="history_unknown">Невядома</string>
+    <string name="recording_start">Запісаць званок</string>
+    <string name="recording_stop">Спыніць запіс</string>
+    <string name="recording_active">Ідзе запіс</string>
 </resources>
