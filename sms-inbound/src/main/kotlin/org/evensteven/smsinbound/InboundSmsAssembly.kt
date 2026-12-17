@@ -138,7 +138,8 @@ object InboundAssembly {
         state: InboundState,
         part: IncomingPart,
         contactLookup: (String) -> String? = { null },
-    ): AssemblyResult = onPart(state, part, part.receivedAt, contactLookup)
+        log: (String) -> Unit = {},
+    ): AssemblyResult = onPart(state, part, part.receivedAt, contactLookup, log)
 
     fun onPart(
         state: InboundState,
@@ -148,7 +149,8 @@ object InboundAssembly {
         log: (String) -> Unit = {},
     ): AssemblyResult {
         if (!state.roleHeld) {
-            log("ROLE_LOST category=inbound_assembly")
+            // Attribution only: a throwing logger must not change the abort.
+            runCatching { log("ROLE_LOST category=inbound_assembly") }
             return AssemblyResult(state, PartOutcome.ABORTED)
         }
         if (part.sender.isBlank() || part.totalParts < 1 ||

@@ -100,9 +100,32 @@ class DurableSmsDeliveryRoleLossAttributionTest {
         assertTrue(logs.isEmpty())
     }
 
+    @Test
+    fun throwingLoggerDoesNotEscapeAndReturnsSameStatusAsNonThrowingLogger() {
+        val expected = delivery(roleHeld = { false }).deliver(complete).status
+        val result = delivery(
+            roleHeld = { false },
+            log = { throw IllegalStateException("logger failed") },
+        ).deliver(complete)
+
+        assertEquals(expected, result.status)
+        assertEquals(DeliveryStatus.ROLE_LOST, result.status)
+    }
+
+    @Test
+    fun throwingLoggerDuringGateExceptionDoesNotEscape() {
+        val result = delivery(
+            roleHeld = { throw SecurityException("secret-5551234") },
+            log = { throw IllegalStateException("logger failed") },
+        ).deliver(complete)
+
+        assertEquals(DeliveryStatus.ROLE_LOST, result.status)
+    }
+
     private fun delivery(
         roleHeld: () -> Boolean,
         gateway: FakeGateway = FakeGateway(),
+        log: (String) -> Unit = { logs += it },
     ): DurableSmsDelivery {
         val db = FakeSqlDatabase()
         val store = object : SmsStore {
@@ -123,7 +146,7 @@ class DurableSmsDeliveryRoleLossAttributionTest {
         }
         val journal = SqliteDeliveryJournal(db)
         val role = SmsRoleGate { roleHeld() }
-        return DurableSmsDelivery(store, journal, gateway, role, log = { logs += it }) { false }
+        return DurableSmsDelivery(store, journal, gateway, role, log = log) { false }
     }
 
     private fun assertNoSensitiveContent(lines: List<String>) {
