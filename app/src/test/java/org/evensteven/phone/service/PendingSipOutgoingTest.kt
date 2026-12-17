@@ -52,4 +52,29 @@ class PendingSipOutgoingTest {
             pool.shutdownNow()
         }
     }
+
+    // Issue #46 fix D: disposal must clear pending so a late Telecom/outgoing
+    // callback cannot resurrect engine work mid-disposal.
+    @Test fun clearRemovesPendingSoLateCallbackCannotTake() {
+        val id = requireNotNull(pending.register(chosen))
+        assertTrue(pending.isBusy())
+        pending.clear()
+        assertFalse(pending.isBusy())
+        assertNull(pending.take(id))
+    }
+
+    @Test fun clearIsNoOpWhenNothingPending() {
+        pending.clear()
+        assertFalse(pending.isBusy())
+        val id = requireNotNull(pending.register(chosen))
+        assertSame(chosen, pending.take(id))
+    }
+
+    @Test fun clearAllowsNewRegisterAfterDisposal() {
+        requireNotNull(pending.register(chosen))
+        pending.clear()
+        val next = chosen.copy(accountId = "other")
+        val id = requireNotNull(pending.register(next))
+        assertSame(next, pending.take(id))
+    }
 }

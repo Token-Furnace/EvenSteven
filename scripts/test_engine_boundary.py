@@ -17,7 +17,11 @@ class EngineBoundary(unittest.TestCase):
         constructors = [p.relative_to(SRC).as_posix() for p in SRC.rglob("*.kt")
                         if "LinphoneEngine(" in p.read_text()]
         self.assertEqual(sorted(constructors), ["EvenStevenApp.kt", "sip/LinphoneEngine.kt"])
-        self.assertIn("createSipEngine(this)", (SRC / "service/UnifiedCallCoordinator.kt").read_text())
+        coordinator = (SRC / "service/UnifiedCallCoordinator.kt").read_text()
+        # #46D: the factory receives a binding-wrapped listener, not `this` bare.
+        self.assertIn("EngineBinding(this)", coordinator)
+        self.assertIn("createSipEngine(binding)", coordinator)
+        self.assertNotIn("createSipEngine(this)", coordinator)
 
     def test_engine_attribution_from_single_constant(self):
         selection = (SRC / "sip/EngineSelection.kt").read_text()
@@ -26,7 +30,11 @@ class EngineBoundary(unittest.TestCase):
         self.assertEqual(
             selection.count("val currentKind: SipEngineKind = SipEngineKind.LINPHONE"), 1)
         self.assertIn("fun logToken(kind: SipEngineKind): String = kind.name.lowercase", selection)
-        self.assertIn("engine=${EngineSelection.logToken(selectedKind)}", coordinator)
+        # #46D caches the derived token on the coordinator for disposal logs;
+        # it must still be derived exactly once, from selectedKind.
+        self.assertEqual(coordinator.count("EngineSelection.logToken(selectedKind)"), 1)
+        self.assertIn("engineLogToken = EngineSelection.logToken(selectedKind)", coordinator)
+        self.assertIn('onSipLog("engine=${engineLogToken}")', coordinator)
         # Unavailable logs carry only the sanitized reason category, never raw.
         self.assertIn("val unavailableCategory = selection.reason.name", coordinator)
         self.assertIn('onSipLog("Engine unavailable: $unavailableCategory")', coordinator)
