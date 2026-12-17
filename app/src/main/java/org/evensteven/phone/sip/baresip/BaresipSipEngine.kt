@@ -563,14 +563,22 @@ class BaresipSipEngine(
 
     /**
      * Issue #46: interface terminal close. Delegates to [close] and
-     * returns true when this instance is closed afterwards (a repeat
-     * call is also true and does not re-run teardown). The success
-     * log is category-only (engine token + category, no ids), and is
-     * emitted only by the call that actually closes the instance.
+     * returns true when this instance is now terminally closed. The
+     * completing call returns false when teardown (for example
+     * port.shutdown()) could not complete; any repeat call after the
+     * instance is closed returns true (idempotent) and does not
+     * re-run teardown. The success log is category-only (engine token
+     * + category, no ids), and is emitted only by the call that
+     * actually closes the instance.
      */
     override fun shutdown(): Boolean {
+        if (closed) return true
         val wasClosed = closed
-        close()
+        try {
+            close()
+        } catch (_: Throwable) {
+            return false
+        }
         if (!wasClosed && closed) {
             listener.onSipLog("evensteven: engine shutdown engine=baresip category=terminal")
         }
@@ -630,6 +638,10 @@ class BaresipSipEngine(
     // ----------------------------------------------------------- messaging
 
     override fun sendSipMessage(accountId: String, target: String, body: String): String? {
+        if (closed) {
+            listener.onSipLog("evensteven: sendSipMessage refused: engine closed")
+            return null
+        }
         val account = availableAccount(accountId)
         if (account == null) {
             listener.onSipLog("evensteven: sendSipMessage unavailable account")
@@ -682,6 +694,10 @@ class BaresipSipEngine(
         withVideo: Boolean,
         onCreated: (String) -> Unit
     ): String? {
+        if (closed) {
+            listener.onSipLog("evensteven: makeCall refused: engine closed")
+            return null
+        }
         val account = availableAccount(accountId)
         if (account == null) {
             listener.onSipLog("evensteven: makeCall unavailable account")
@@ -749,6 +765,10 @@ class BaresipSipEngine(
     }
 
     override fun answer(key: String, withVideo: Boolean) {
+        if (closed) {
+            listener.onSipLog("evensteven: answer refused: engine closed")
+            return
+        }
         val call = calls[key] ?: return
         if (!call.awaitingAnswer) return
         if (!port.capabilities().audio) {
@@ -781,6 +801,10 @@ class BaresipSipEngine(
     }
 
     override fun setVideoEnabled(key: String, enabled: Boolean) {
+        if (closed) {
+            listener.onSipLog("evensteven: setVideoEnabled refused: engine closed")
+            return
+        }
         if (!knownCall(key)) return
         val nativeId = calls[key]?.nativeId ?: return
         if (!port.capabilities().video) {
@@ -791,6 +815,10 @@ class BaresipSipEngine(
     }
 
     override fun respondToRemoteVideoUpgrade(key: String, accept: Boolean) {
+        if (closed) {
+            listener.onSipLog("evensteven: respondToRemoteVideoUpgrade refused: engine closed")
+            return
+        }
         if (!knownCall(key)) return
         val nativeId = calls[key]?.nativeId ?: return
         if (!port.capabilities().video) {
@@ -822,10 +850,19 @@ class BaresipSipEngine(
         }
     }
 
-    override fun canSwitchCamera(): Boolean =
-        port.capabilities().video && port.canSwitchCamera()
+    override fun canSwitchCamera(): Boolean {
+        if (closed) {
+            listener.onSipLog("evensteven: canSwitchCamera refused: engine closed")
+            return false
+        }
+        return port.capabilities().video && port.canSwitchCamera()
+    }
 
     override fun verifyZrtpSas(key: String, verified: Boolean) {
+        if (closed) {
+            listener.onSipLog("evensteven: verifyZrtpSas refused: engine closed")
+            return
+        }
         if (!knownCall(key)) return
         val nativeId = calls[key]?.nativeId ?: return
         if (!port.capabilities().zrtpSas) {
@@ -836,6 +873,10 @@ class BaresipSipEngine(
     }
 
     override fun decline(key: String, busy: Boolean): Boolean {
+        if (closed) {
+            listener.onSipLog("evensteven: decline refused: engine closed")
+            return false
+        }
         if (!knownCall(key)) return false
         val entry = calls[key] ?: return false
         // Remove-first, like hangup below and the mandatory-encryption
@@ -851,6 +892,10 @@ class BaresipSipEngine(
     }
 
     override fun hangup(key: String): Boolean {
+        if (closed) {
+            listener.onSipLog("evensteven: hangup refused: engine closed")
+            return false
+        }
         if (!knownCall(key)) return false
         val entry = calls[key] ?: return false
         // Remove-first: capture nativeId/epoch from the entry, remove the
@@ -871,6 +916,10 @@ class BaresipSipEngine(
     override fun hasCall(key: String): Boolean = calls.containsKey(key)
 
     override fun reconcileEnd(key: String): Boolean {
+        if (closed) {
+            listener.onSipLog("evensteven: reconcileEnd refused: engine closed")
+            return false
+        }
         val entry = calls[key] ?: return false
         return when (port.dialogState(entry.nativeId, entry.epoch)) {
             BaresipNativePort.DialogState.Ended -> {
@@ -893,6 +942,10 @@ class BaresipSipEngine(
     }
 
     override fun getCallStats(key: String): SipCallStatsSnapshot? {
+        if (closed) {
+            listener.onSipLog("evensteven: getCallStats refused: engine closed")
+            return null
+        }
         val entry = calls[key] ?: return null
         if (!port.capabilities().callStats) {
             listener.onSipLog("evensteven: call stats unsupported by this baresip build")
@@ -912,6 +965,10 @@ class BaresipSipEngine(
     }
 
     override fun setHold(key: String, hold: Boolean): Boolean {
+        if (closed) {
+            listener.onSipLog("evensteven: setHold refused: engine closed")
+            return false
+        }
         if (!knownCall(key)) return false
         val entry = calls[key] ?: return false
         if (!port.capabilities().hold) {
@@ -938,6 +995,10 @@ class BaresipSipEngine(
     // recording op fails closed pre-port, whether or not caps.recording is
     // set. The adapter never touches the port for recording.
     override fun canRecordCall(): Boolean {
+        if (closed) {
+            listener.onSipLog("evensteven: canRecordCall refused: engine closed")
+            return false
+        }
         if (!port.capabilities().recording) {
             listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
             return false
@@ -947,6 +1008,10 @@ class BaresipSipEngine(
     }
 
     override fun startRecording(key: String, path: String): Boolean {
+        if (closed) {
+            listener.onSipLog("evensteven: startRecording refused: engine closed")
+            return false
+        }
         if (!knownCall(key)) return false
         if (!port.capabilities().recording) {
             listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
@@ -957,6 +1022,10 @@ class BaresipSipEngine(
     }
 
     override fun stopRecording(key: String): Boolean {
+        if (closed) {
+            listener.onSipLog("evensteven: stopRecording refused: engine closed")
+            return false
+        }
         if (!knownCall(key)) return false
         if (!port.capabilities().recording) {
             listener.onSipLog("evensteven: recording unsupported by this baresip build: RECORDING")
@@ -971,6 +1040,10 @@ class BaresipSipEngine(
     // conf-capable build cannot delegate today; fail explicitly and
     // leave the port untouched either way.
     override fun mergeIntoConference(keys: List<String>): Boolean {
+        if (closed) {
+            listener.onSipLog("evensteven: mergeIntoConference refused: engine closed")
+            return false
+        }
         if (!port.capabilities().conf) {
             listener.onSipLog("evensteven: mergeIntoConference unsupported: " + BaresipNativePort.Feature.CONFERENCE.name)
             return false
@@ -980,6 +1053,10 @@ class BaresipSipEngine(
     }
 
     override fun removeParticipant(key: String): Boolean {
+        if (closed) {
+            listener.onSipLog("evensteven: removeParticipant refused: engine closed")
+            return false
+        }
         if (!port.capabilities().conf) {
             listener.onSipLog("evensteven: removeParticipant unsupported: " + BaresipNativePort.Feature.CONFERENCE.name)
             return false
@@ -989,6 +1066,10 @@ class BaresipSipEngine(
     }
 
     override fun sendDtmf(key: String, digit: Char) {
+        if (closed) {
+            listener.onSipLog("evensteven: sendDtmf refused: engine closed")
+            return
+        }
         val entry = calls[key] ?: return listener.onSipLog("DTMF refused: unknown call")
         if (!port.capabilities().dtmf) {
             listener.onSipLog("evensteven: DTMF unsupported by this baresip build: DTMF")
@@ -999,6 +1080,10 @@ class BaresipSipEngine(
 
     // The port controls a global route. Only an explicit null key or a live call may use it.
     override fun setAudioRoute(key: String?, route: AudioRoute) {
+        if (closed) {
+            listener.onSipLog("evensteven: setAudioRoute refused: engine closed")
+            return
+        }
         val target = key?.let { calls[it] ?: return }
         if (!port.capabilities().audioRoute) {
             listener.onSipLog("evensteven: audio route unsupported by this baresip build: AUDIO_ROUTE")
@@ -1018,7 +1103,9 @@ class BaresipSipEngine(
             // live call. The port reports no confirmed device route here, so
             // both confirmed sides stay unknown (null) instead of echoing the
             // request. No capture route is exposed by this port at all.
+            // Native route discovery can end a call and reuse its key before returning.
             if (key != null) {
+                if (calls[key] !== target) return
                 val classes = SipAudioDevicePolicy.unavailableRouteClasses(route)
                 listener.onAudioRouteReported(key, classes.requested, classes.playback, classes.capture)
             }
@@ -1042,9 +1129,14 @@ class BaresipSipEngine(
         return port.availableRoutes()
     }
 
-    override fun currentRoute(key: String?): AudioRoute? =
-        if (key == null) port.currentRoute(null)
+    override fun currentRoute(key: String?): AudioRoute? {
+        if (closed) {
+            listener.onSipLog("evensteven: currentRoute refused: engine closed")
+            return null
+        }
+        return if (key == null) port.currentRoute(null)
         else calls[key]?.let { port.currentRoute(it.nativeId) }
+    }
 
     // ------------------------------------------------------ native mapping
 
