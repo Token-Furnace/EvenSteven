@@ -1290,9 +1290,14 @@ class LinphoneEngine(
         return accepted && calls[key] === call
     }
 
-    override fun sendDtmf(key: String, digit: Char) {
-        val call = calls[key] ?: return listener.onSipLog("DTMF refused: unknown call")
-        listener.sendDtmfOnce(digit) { call.sendDtmf(it) == 0 }
+    override fun sendDtmf(key: String, digit: Char): Boolean {
+        val call = calls[key] ?: run {
+            listener.onSipLog("DTMF refused: unknown call")
+            return false
+        }
+        // Normalize/validate via shared policy before any SDK call. Do not discard
+        // send failures: a non-zero/exceptional SDK result is reported as false.
+        return listener.sendDtmfOnce(digit) { call.sendDtmf(it) == 0 }
     }
 
     /**

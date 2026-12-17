@@ -148,7 +148,12 @@ interface SipEngine {
      * Default off; the Linphone implementation is unverified on device.
      */
     fun removeParticipant(key: String): Boolean = false
-    fun sendDtmf(key: String, digit: Char)
+    /**
+     * Sends one SIP DTMF digit. Returns true only when the normalized digit was
+     * accepted by the engine/SDK; false when refused (unknown call, unsupported,
+     * invalid digit, or send failure). Callers must not log the digit.
+     */
+    fun sendDtmf(key: String, digit: Char): Boolean
     fun setAudioRoute(key: String?, route: AudioRoute)
     fun availableRoutes(): Set<AudioRoute>
     fun currentRoute(key: String?): AudioRoute?
