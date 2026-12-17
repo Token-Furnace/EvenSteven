@@ -700,8 +700,7 @@ class UnifiedCallCoordinator(
         // Fail-closed provider seam: without an injected factory no engine is
         // constructed and the existing nullable-engine paths keep refusing SIP.
         // Never substitute another engine kind or reroute to a cellular line.
-        val provider = createSipEngine
-        if (provider == null) {
+        if (createSipEngine == null) {
             engineInitError = appContext.getString(R.string.route_err_sip_engine)
             onSipLog("Engine unavailable: provider_missing")
             return null
@@ -742,7 +741,7 @@ class UnifiedCallCoordinator(
             // before any subsequent main-thread callback dispatch.
             var createdInstance: SipEngine? = null
             val binding = EngineBinding(this) { val c = createdInstance; c != null && engine === c }
-            val instance = provider(binding)
+            val instance = createSipEngine(binding)
             createdInstance = instance
             engine = instance
             engineKind = selectedKind
