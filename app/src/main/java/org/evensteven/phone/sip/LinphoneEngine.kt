@@ -1110,6 +1110,57 @@ class LinphoneEngine(
         return accepted && calls[key] === call
     }
 
+    /**
+     * Issue #59 staging, unverified on device: delegate to the SDK
+     * conference surface (`Core.addToConference(Call): Int`, verified
+     * by javap against linphone-sdk-android 5.4.129; that SDK has no
+     * `Call.mergeIntoConference`). No caller consumes this yet. SDK
+     * conference semantics may require conference-server/chatroom
+     * setup; a device spike gates enablement. All keys are resolved
+     * before any SDK call, so an unknown key fails closed with
+     * nothing merged by this request.
+     */
+    override fun mergeIntoConference(keys: List<String>): Boolean {
+        if (keys.isEmpty()) {
+            log("mergeIntoConference refused: no calls")
+            return false
+        }
+        val resolved = ArrayList<Call>(keys.size)
+        for (key in keys) {
+            val call = calls[key]
+            if (call == null) {
+                log("mergeIntoConference refused: unknown call")
+                return false
+            }
+            resolved += call
+        }
+        for (call in resolved) {
+            val result = runCatching { core.addToConference(call) == 0 }
+            if (!result.getOrDefault(false)) {
+                val err = result.exceptionOrNull()
+                log(if (err != null) "mergeIntoConference failed: ${err.javaClass.simpleName}" else "mergeIntoConference failed")
+                return false
+            }
+        }
+        return true
+    }
+
+    /** Issue #59 staging, unverified on device — see [mergeIntoConference]. */
+    override fun removeParticipant(key: String): Boolean {
+        val call = calls[key]
+        if (call == null) {
+            log("removeParticipant refused: unknown call")
+            return false
+        }
+        val result = runCatching { core.removeFromConference(call) == 0 }
+        val accepted = result.getOrDefault(false)
+        if (!accepted) {
+            val err = result.exceptionOrNull()
+            log(if (err != null) "removeParticipant failed: ${err.javaClass.simpleName}" else "removeParticipant failed")
+        }
+        return accepted && calls[key] === call
+    }
+
     override fun sendDtmf(key: String, digit: Char) {
         val call = calls[key] ?: return listener.onSipLog("DTMF refused: unknown call")
         listener.sendDtmfOnce(digit) { call.sendDtmf(it) == 0 }

@@ -8,6 +8,7 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -618,6 +619,185 @@ class UnifiedCallComposerTest {
             SwapAction.NONE,
             UnifiedCallActionPlanner.planSwap(null, null)
         )
+    }
+
+    // =========================================================================
+    // UnifiedCallActionPlanner.planMerge(primary, secondary) — issue #59 fix 1
+    // =========================================================================
+
+    private fun mergeLeg(
+        transport: CallTransportType = CallTransportType.SIP,
+        phase: CallPhase = CallPhase.ACTIVE,
+        accountId: String? = "acc-1",
+        requiredEncryption: SipMediaEncryption? = SipMediaEncryption.SRTP,
+        holdable: Boolean = true
+    ): MergeLegDescriptor = UnifiedCallActionPlanner.MergeLegDescriptor(
+        transport = transport,
+        phase = phase,
+        accountId = accountId,
+        requiredEncryption = requiredEncryption,
+        holdable = holdable
+    )
+
+    @Test
+    fun planMerge_sipSipStage_secondaryConnectingSameAccountEncryptionHoldable_stage() {
+        assertEquals(
+            MergeAction.SIP_STAGE,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(phase = CallPhase.ACTIVE),
+                mergeLeg(phase = CallPhase.CONNECTING)
+            )
+        )
+    }
+
+    @Test
+    fun planMerge_bothActive_mergeReady() {
+        assertEquals(
+            MergeAction.SIP_MERGE_READY,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(phase = CallPhase.ACTIVE),
+                mergeLeg(phase = CallPhase.ACTIVE)
+            )
+        )
+    }
+
+    @Test
+    fun planMerge_primaryOnHoldSecondaryActive_mergeReady() {
+        assertEquals(
+            MergeAction.SIP_MERGE_READY,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(phase = CallPhase.ON_HOLD),
+                mergeLeg(phase = CallPhase.ACTIVE)
+            )
+        )
+    }
+
+    @Test
+    fun planMerge_mismatchedEncryption_none() {
+        assertEquals(
+            MergeAction.NONE,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(requiredEncryption = SipMediaEncryption.SRTP),
+                mergeLeg(
+                    phase = CallPhase.ACTIVE,
+                    requiredEncryption = SipMediaEncryption.DTLS
+                )
+            )
+        )
+        assertEquals(
+            MergeAction.NONE,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(requiredEncryption = null),
+                mergeLeg(phase = CallPhase.ACTIVE, requiredEncryption = SipMediaEncryption.SRTP)
+            )
+        )
+    }
+
+    @Test
+    fun planMerge_bothNullEncryption_stageAllowed() {
+        assertEquals(
+            MergeAction.SIP_STAGE,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(requiredEncryption = null),
+                mergeLeg(phase = CallPhase.CONNECTING, requiredEncryption = null)
+            )
+        )
+    }
+
+    @Test
+    fun planMerge_ringingSecondary_none() {
+        for (phase in listOf(CallPhase.RINGING, CallPhase.INCOMING, CallPhase.DIALING)) {
+            assertEquals(
+                "secondary phase=$phase",
+                MergeAction.NONE,
+                UnifiedCallActionPlanner.planMerge(
+                    mergeLeg(phase = CallPhase.ACTIVE),
+                    mergeLeg(phase = phase)
+                )
+            )
+        }
+    }
+
+    @Test
+    fun planMerge_cellularLeg_none() {
+        assertEquals(
+            MergeAction.NONE,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(transport = CallTransportType.CELLULAR),
+                mergeLeg(phase = CallPhase.ACTIVE)
+            )
+        )
+        assertEquals(
+            MergeAction.NONE,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(phase = CallPhase.ACTIVE),
+                mergeLeg(transport = CallTransportType.CELLULAR, phase = CallPhase.ACTIVE)
+            )
+        )
+    }
+
+    @Test
+    fun planMerge_blankOrMismatchedAccount_none() {
+        assertEquals(
+            MergeAction.NONE,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(accountId = ""),
+                mergeLeg(phase = CallPhase.ACTIVE, accountId = "")
+            )
+        )
+        assertEquals(
+            MergeAction.NONE,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(accountId = "acc-1"),
+                mergeLeg(phase = CallPhase.ACTIVE, accountId = " ")
+            )
+        )
+        assertEquals(
+            MergeAction.NONE,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(accountId = null),
+                mergeLeg(phase = CallPhase.ACTIVE, accountId = null)
+            )
+        )
+        assertEquals(
+            MergeAction.NONE,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(accountId = "acc-1"),
+                mergeLeg(phase = CallPhase.ACTIVE, accountId = "acc-2")
+            )
+        )
+    }
+
+    @Test
+    fun planMerge_primaryNotHoldable_none() {
+        assertEquals(
+            MergeAction.NONE,
+            UnifiedCallActionPlanner.planMerge(
+                mergeLeg(holdable = false),
+                mergeLeg(phase = CallPhase.ACTIVE)
+            )
+        )
+    }
+
+    @Test
+    fun planMerge_primaryWrongPhase_none() {
+        for (phase in listOf(
+            CallPhase.CONNECTING,
+            CallPhase.DIALING,
+            CallPhase.RINGING,
+            CallPhase.INCOMING,
+            CallPhase.IDLE,
+            CallPhase.ENDED
+        )) {
+            assertEquals(
+                "primary phase=$phase",
+                MergeAction.NONE,
+                UnifiedCallActionPlanner.planMerge(
+                    mergeLeg(phase = phase),
+                    mergeLeg(phase = CallPhase.ACTIVE)
+                )
+            )
+        }
     }
 
     // =========================================================================
