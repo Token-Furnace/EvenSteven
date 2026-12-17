@@ -10,22 +10,33 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Build
+import android.util.Log
 import org.evensteven.phone.R
 import org.evensteven.phone.sms.AndroidSmsProviderGateway
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.SqliteSmsStore
 
+private const val SMS_ROLE_LOG_TAG = "SmsRoleProof"
+
+/**
+ * Production attribution logger for the SMS role proof paths. Lines stay
+ * category-only, and a logging failure must never escape an instrumented path.
+ */
+internal val smsRoleLogger: (String) -> Unit = { line ->
+    runCatching { Log.w(SMS_ROLE_LOG_TAG, line) }
+}
+
 internal fun deliverOnAndroid(
     context: Context,
     complete: IntakeOutcome.Complete,
-    log: (String) -> Unit = {},
+    log: (String) -> Unit = smsRoleLogger,
 ) {
     val role = AndroidSmsRoleGate(context)
     when (role.checkHeld("delivery_runtime", log)) {
         GateCheck.HELD -> Unit
         GateCheck.ROLE_LOST -> {
-            log("ROLE_LOST category=delivery_runtime")
+            log.logSafely("ROLE_LOST category=delivery_runtime")
             return
         }
         GateCheck.EXCEPTION -> return // gate_exception already logged
@@ -39,7 +50,7 @@ internal fun deliverOnAndroid(
             when (role.checkHeld("delivery_runtime", log)) {
                 GateCheck.HELD -> postPrivateSmsAlert(context, tag)
                 GateCheck.ROLE_LOST -> {
-                    log("ROLE_LOST category=delivery_runtime")
+                    log.logSafely("ROLE_LOST category=delivery_runtime")
                     false
                 }
                 GateCheck.EXCEPTION -> false // gate_exception already logged
