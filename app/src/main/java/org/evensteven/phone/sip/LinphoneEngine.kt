@@ -838,19 +838,23 @@ class LinphoneEngine(
             log("Answer skipped: call state is ${st.name}")
             return
         }
-        val (pinnedAccountId, pinnedEncryption) = incomingPins[key] ?: run {
+        val (_, pinnedEncryption) = incomingPins[key] ?: run {
             log("Answer failed: incoming identity not pinned")
             return
         }
         runCatching {
-            // Encryption from the INVITE-time pin, not current account meta.
-            // The pin carries no mandatory flag; that bit alone is still read
-            // for the pinned id's current meta, as before.
+            // Issue #49 residual: mode and mandatory bit both come from the
+            // INVITE-time pin, never from current account meta. requiredByKey
+            // holds exactly the modes pinned as mandatory when this call was
+            // bound, so edits while ringing cannot change this call.
             runCatching {
                 core.mediaEncryption = toLinphoneEncryption(pinnedEncryption)
-                core.isMediaEncryptionMandatory =
-                    pinnedEncryption != SipMediaEncryption.NONE &&
-                        accountMeta[pinnedAccountId]?.mediaEncryptionMandatory == true
+                core.isMediaEncryptionMandatory = requiredByKey[key] != null
+                // Only an unpinned entry could fall back to current meta, and
+                // none exists: every incoming call pins at INVITE. If one is
+                // ever introduced, use there (and only there):
+                //   pinnedEncryption != SipMediaEncryption.NONE &&
+                //       accountMeta[incomingPins[key]?.first]?.mediaEncryptionMandatory == true
             }
             val params = core.createCallParams(call)
             if (params != null) {
