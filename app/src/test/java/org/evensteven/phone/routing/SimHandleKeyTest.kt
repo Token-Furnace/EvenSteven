@@ -264,7 +264,14 @@ class SimHandleKeyTest {
         )
         assertNull(ambiguous.findSim(legacyKey))
 
-        val absent = RoutingSnapshot(sims = listOf(routingLine(other)), sips = emptyList())
+        // Absent means no candidate shares the legacy class+handleId. A line
+        // differing only by package DOES resolve (legacy keys carry no package,
+        // so class+id uniqueness is the whole rule) — pinned above by `unique`
+        // vs `ambiguous`; here the handle differs, so nothing matches.
+        val absent = RoutingSnapshot(
+            sims = listOf(routingLine(sim(handleId = "sim_sub_9"))),
+            sips = emptyList()
+        )
         assertNull(absent.findSim(legacyKey))
     }
 
