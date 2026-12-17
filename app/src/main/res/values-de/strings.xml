@@ -314,4 +314,12 @@
     <string name="recording_start">Anruf aufnehmen</string>
     <string name="recording_stop">Aufnahme stoppen</string>
     <string name="recording_active">Aufnahme läuft</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">SMS-Rollen-Nachweis</string>
+    <string name="feature_install">Installieren</string>
+    <string name="feature_start">Starten</string>
+    <string name="feature_stop">Stoppen</string>
+    <string name="feature_enable">Aktivieren</string>
+    <string name="feature_disable">Deaktivieren</string>
+    <string name="feature_uninstall">Deinstallieren</string>
 </resources>

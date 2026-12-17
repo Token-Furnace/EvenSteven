@@ -314,4 +314,12 @@
     <string name="recording_start">Salvesta kõne</string>
     <string name="recording_stop">Peata salvestamine</string>
     <string name="recording_active">Salvestamine</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">SMS-i rolli tõend</string>
+    <string name="feature_install">Installi</string>
+    <string name="feature_start">Käivita</string>
+    <string name="feature_stop">Peata</string>
+    <string name="feature_enable">Luba</string>
+    <string name="feature_disable">Keela</string>
+    <string name="feature_uninstall">Desinstalli</string>
 </resources>

@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import org.evensteven.feature.FeatureAction
 import android.provider.ContactsContract
 import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
@@ -1046,6 +1047,21 @@ private fun EvenStevenMainScreen(
             onResetCustomRingback = { CustomRingbackManager.clearRingback(app.settingsRepository) },
             onSetAutoStartSip = { app.settingsRepository.setAutoStartSipOnBoot(it) },
             onSetGlyphEnabled = { app.settingsRepository.setNothingGlyphEnabled(it) },
+            featureReadModelFlow = app.featureReadModel,
+            onFeatureAction = { feature, action ->
+                // Issue #13: manager ops return via its serial executor; the
+                // bundled adapters complete synchronously, results publish
+                // back through featureReadModel.
+                when (action) {
+                    FeatureAction.INSTALL -> app.featureManager.install(feature)
+                    FeatureAction.CANCEL -> app.featureManager.cancel(feature)
+                    FeatureAction.START -> app.featureManager.start(feature)
+                    FeatureAction.STOP -> app.featureManager.stop(feature)
+                    FeatureAction.ENABLE -> app.featureManager.enable(feature)
+                    FeatureAction.DISABLE -> app.featureManager.disable(feature)
+                    FeatureAction.UNINSTALL -> app.featureManager.uninstall(feature)
+                }
+            },
             onDismiss = { showSettingsSheet = false }
         )
     }

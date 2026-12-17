@@ -314,4 +314,12 @@
     <string name="recording_start">通話を録音</string>
     <string name="recording_stop">録音を停止</string>
     <string name="recording_active">録音中</string>
+    <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_sms_role_proof">SMS ロールの証明</string>
+    <string name="feature_install">インストール</string>
+    <string name="feature_start">開始</string>
+    <string name="feature_stop">停止</string>
+    <string name="feature_enable">有効化</string>
+    <string name="feature_disable">無効化</string>
+    <string name="feature_uninstall">アンインストール</string>
 </resources>
