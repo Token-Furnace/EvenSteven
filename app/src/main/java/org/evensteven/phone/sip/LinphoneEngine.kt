@@ -1506,7 +1506,12 @@ class LinphoneEngine(
                     } else {
                         "unresolved"
                     }
-                    log("Incoming SIP rejected: $tier local account (candidates=${entries.size})")
+                    val candidates = if (resolved is IncomingAccountBinder.Result.Ambiguous) {
+                        resolved.candidates
+                    } else {
+                        0
+                    }
+                    log("Incoming SIP rejected: $tier local account (candidates=$candidates)")
                     runCatching { call.decline(Reason.Declined) }
                     return
                 }
