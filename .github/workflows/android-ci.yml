@@ -302,6 +302,7 @@ jobs:
             --workflow-run "$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT" \
             --gate "build-and-test=pass" \
             --gate "verify-release-16k=pass" \
+            --variant release \
             --out dist/release-evidence.json
           python3 scripts/release-evidence.py verify \
             dist/release-evidence.json --dist dist --test-results test-results
