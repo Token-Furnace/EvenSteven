@@ -32,6 +32,10 @@ interface BaresipNativePort {
         val messaging: Boolean = false,
         val callStats: Boolean = false,
         val zrtpSas: Boolean = false,
+        val audio: Boolean = false,
+        val hold: Boolean = false,
+        val dtmf: Boolean = false,
+        val audioRoute: Boolean = false,
     )
 
     data class Config(
@@ -95,6 +99,10 @@ interface BaresipNativePort {
         ZRTP_SAS,
         SIP_MESSAGE,
         CALL_STATS,
+        AUDIO_CALL,
+        HOLD,
+        DTMF,
+        AUDIO_ROUTE,
     }
 
     /** Explicit native outcome. */
@@ -178,6 +186,25 @@ interface BaresipNativePort {
     fun answer(callId: String, video: Boolean): Result
     fun decline(callId: String, busy: Boolean): Result
     fun hangup(callId: String): Result
+
+    /** Native dialog state reported by [dialogState]. */
+    enum class DialogState { Alive, Ended, Unknown }
+
+    /**
+     * Query the native dialog behind [callId] for reconcile/end checks.
+     *
+     * Implementations must query the native dialog itself, never an
+     * adapter-side call map, and must return [DialogState.Unknown] when the
+     * dialog cannot be positively identified. This is safe against recycled
+     * native pointers only because implementations must mint a unique call
+     * ID for every call even when libbaresip recycles a pointer, capturing
+     * that ID when queuing each callback (see the interface KDoc above:
+     * lines 13-14). The conservative default keeps
+     * [org.evensteven.phone.sip.SipEngine.reconcileEnd] fail-closed for
+     * ports that do not implement the query.
+     */
+    fun dialogState(callId: String): DialogState = DialogState.Unknown
+
     fun hold(callId: String, hold: Boolean): Result
     fun setMute(muted: Boolean): Result
     fun sendDtmf(callId: String, digit: Char): Result
