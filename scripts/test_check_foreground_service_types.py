@@ -125,6 +125,20 @@ class SipForegroundService : Service() {
             ServiceCompat.startForeground(this, STATUS_NOTIFICATION_ID, statusNotif, 0)
         }.isSuccess
     }
+
+    fun ongoing() {
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+        } else 0
+        ServiceCompat.startForeground(service, ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
+    }
+
+    fun restored() {
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+        } else 0
+        ServiceCompat.startForeground(service, STATUS_NOTIFICATION_ID, statusNotif, fgsType)
+    }
 }
 """
 
@@ -235,7 +249,7 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
             }
         )
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("0 violation(s): 0 error, 0 warning, 1 allowlisted", out)
+        self.assertIn("0 violation(s): 0 error, 0 warning, 3 allowlisted", out)
 
     def test_allowlist_entry_not_stale_when_file_absent(self):
         # The in-code allowlist targets SipForegroundService.kt; a tree
@@ -441,32 +455,24 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
 
     # --- real packet tree ---------------------------------------------
 
-    def test_real_tree_conditional_zero_sites_flagged(self):
-        # Fix 1 intentionally changes the two ``fgsType`` conditionals in
-        # SipForegroundService.kt that mix constants with an ``else 0``
-        # branch: they are now fgs-type-zero errors instead of clean literal
-        # type sets. The literal 0 fallback remains allowlisted.
+    def test_real_tree_conditional_zero_sites_allowlisted(self):
+        # Decision (coordinator, #2 prep): the two ``fgsType`` conditionals
+        # in SipForegroundService.kt pass literal 0 only in the pre-API-34
+        # else branch (foreground service types do not exist below Android
+        # 14), so all three zero sites are allowlisted with reasons and the
+        # real tree is clean. The API 34+ branches pass explicit types and
+        # remain audited by fgs-type-undeclared.
         r = subprocess.run(
             [sys.executable, str(CHK), "--root", str(REPO_ROOT)],
             capture_output=True,
             text=True,
         )
         out = r.stdout + r.stderr
-        self.assertEqual(r.returncode, 1, out)
-        self.assertIn("fgs-type-zero", out)
+        self.assertEqual(r.returncode, 0, out)
         self.assertIn(
-            "app/src/main/java/org/evensteven/phone/service/"
-            "SipForegroundService.kt:438:",
-            out,
+            "0 violation(s): 0 error, 0 warning, 3 allowlisted", out
         )
-        self.assertIn(
-            "app/src/main/java/org/evensteven/phone/service/"
-            "SipForegroundService.kt:541:",
-            out,
-        )
-        self.assertIn(
-            "2 violation(s): 2 error, 0 warning, 1 allowlisted", out
-        )
+        self.assertNotIn("fgs-type-zero", out)
         self.assertNotIn("fgs-type-undeclared", out)
 
 

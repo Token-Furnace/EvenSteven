@@ -85,8 +85,8 @@ class ZeroAllowEntry:
 
 
 # A zero type is only legal where the platform has no FGS types: below
-# Android 14. The one current site is SipForegroundService's status
-# notification fallback, which runs exclusively in the else branch of
+# Android 14. The current sites are SipForegroundService's guarded
+# fallbacks, which pass 0 exclusively in the else branch of
 # ``Build.VERSION.SDK_INT >= UPSIDE_DOWN_CAKE``; the API 34+ branches pass
 # an explicit type (and are audited by fgs-type-undeclared).
 ZERO_TYPE_ALLOWLIST = (
@@ -104,6 +104,36 @@ ZERO_TYPE_ALLOWLIST = (
             "by Build.VERSION.SDK_INT >= UPSIDE_DOWN_CAKE being false, and "
             "foreground service types do not exist below Android 14, so 0 is "
             "the only valid type. The API 34+ branches pass explicit types."
+        ),
+    ),
+    ZeroAllowEntry(
+        path=(
+            "app/src/main/java/org/evensteven/phone/service/"
+            "SipForegroundService.kt"
+        ),
+        match=(
+            "ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType"
+        ),
+        reason=(
+            "pre-API-34 conditional zero: fgsType is 0 only in the else "
+            "branch of the UPSIDE_DOWN_CAKE guard (types do not exist below "
+            "Android 14); the API 34+ branches pass explicit PHONE_CALL / "
+            "CAMERA types audited by fgs-type-undeclared."
+        ),
+    ),
+    ZeroAllowEntry(
+        path=(
+            "app/src/main/java/org/evensteven/phone/service/"
+            "SipForegroundService.kt"
+        ),
+        match=(
+            "STATUS_NOTIFICATION_ID, statusNotif, fgsType"
+        ),
+        reason=(
+            "pre-API-34 conditional zero on the clearCallNotification "
+            "restore path: fgsType is 0 only below UPSIDE_DOWN_CAKE; the "
+            "API 34+ branch passes PHONE_CALL audited by "
+            "fgs-type-undeclared."
         ),
     ),
 )
