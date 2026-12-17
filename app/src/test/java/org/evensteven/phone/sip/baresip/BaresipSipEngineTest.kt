@@ -4,6 +4,7 @@ import org.evensteven.phone.data.SipAccountRecords
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
@@ -325,6 +326,82 @@ class BaresipSipEngineTest {
         assertEquals(1, port.registered.size)
         assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
         assertTrue(listener.logs.none { it.contains("SOCKS_PASS_SENTINEL") })
+    }
+
+    // -------------------------------------------- media relay (issue #53)
+
+    @Test
+    fun relayOnlyAccountIsRefusedBeforePortWithoutLeakingValues() {
+        assertFalse(port.caps.turnRelay)
+        engine.syncAccounts(
+            listOf(
+                account().copy(
+                    mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY,
+                    domain = "relay-only-sentinel.example",
+                    password = "SECRET_PW_RELAY_ONLY",
+                )
+            ),
+        )
+        // No TURN surface exists: refuse, never direct, port never called
+        // with the account (no add/update/register).
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.updated.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("cannot restrict media to relay"))
+        assertTrue(status.detail.contains("refusing direct fallback"))
+        assertTrue(status.detail.contains("mediaRelayPolicy"))
+        assertTrue(listener.logs.any { it.contains("mediaRelayPolicy") })
+        assertTrue(
+            listener.logs.none {
+                it.contains("relay-only-sentinel") || it.contains("SECRET_PW_RELAY_ONLY")
+            }
+        )
+        assertFalse(
+            status.detail.contains("relay-only-sentinel") ||
+                status.detail.contains("SECRET_PW_RELAY_ONLY")
+        )
+    }
+
+    @Test
+    fun relayOnlyRequirementAppearingOnUpdateRemovesExistingAccount() {
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.added.size)
+        engine.syncAccounts(
+            listOf(account().copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY)),
+        )
+        assertEquals(listOf("acc-1"), port.removed)
+        assertEquals(1, port.added.size)
+        assertEquals(1, port.registered.size)
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+    }
+
+    @Test
+    fun offAndRelayPreferredPassValidationAndReachPortStaged() {
+        engine.syncAccounts(
+            listOf(
+                account(id = "acc-1"),
+                account(id = "acc-2").copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_PREFERRED),
+            )
+        )
+        assertEquals(2, port.added.size)
+        assertEquals(MediaRelayPolicy.OFF, port.added[0].mediaRelayPolicy)
+        assertEquals(MediaRelayPolicy.RELAY_PREFERRED, port.added[1].mediaRelayPolicy)
+        assertEquals(2, port.registered.size)
+        assertTrue(listener.registrations.none { it.state == RegistrationState.ERROR })
+    }
+
+    @Test
+    fun relayOnlyPassesValidationWhenBuildClaimsTurnRelay() {
+        // Staged boundary only: a build claiming turnRelay lets the account
+        // reach the port carrying the policy; no native TURN exists yet.
+        port.caps = port.caps.copy(turnRelay = true)
+        engine.syncAccounts(
+            listOf(account().copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY)),
+        )
+        assertEquals(1, port.added.size)
+        assertEquals(MediaRelayPolicy.RELAY_ONLY, port.added.single().mediaRelayPolicy)
     }
 
     @Test
@@ -706,6 +783,9 @@ class BaresipSipEngineTest {
         assertNotNull(stats)
         assertEquals("opus", stats!!.audioCodec)
         assertEquals(48000, stats.audioSampleRateHz)
+        assertEquals("unknown", stats.iceState)
+        port.stats = port.stats!!.copy(iceState = "RelayConnection")
+        assertEquals("RelayConnection", engine.getCallStats(key)!!.iceState)
         assertNull(engine.getCallStats("nope"))
         port.stats = null
         assertNull(engine.getCallStats(key))

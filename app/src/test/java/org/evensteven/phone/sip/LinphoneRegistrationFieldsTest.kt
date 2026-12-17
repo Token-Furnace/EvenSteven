@@ -1,5 +1,6 @@
 package org.evensteven.phone.sip
 
+import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipAccount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -33,6 +34,21 @@ class LinphoneRegistrationFieldsTest {
         assertNotEquals(account.fields(), account.linphoneRegistrationFields(5061, ""))
         assertNotEquals(account.fields(), account.linphoneRegistrationFields(null, "pn-param=test"))
         assertNotEquals(account.fields(), account.copy(mediaEncryptionMandatory = true).fields())
+    }
+
+    @Test fun mediaRelayPolicyChangesRequireRegistration() {
+        assertNotEquals(
+            account.fields(),
+            account.copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_PREFERRED).fields(),
+        )
+        assertNotEquals(
+            account.fields(),
+            account.copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY).fields(),
+        )
+        assertNotEquals(
+            account.copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_PREFERRED).fields(),
+            account.copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY).fields(),
+        )
     }
 
     @Test fun signalingProxyChangesRequireRegistration() {

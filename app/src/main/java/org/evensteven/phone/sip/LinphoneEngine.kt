@@ -436,6 +436,24 @@ class LinphoneEngine(
                 log("account signaling proxy refused: fields=signalingProxyType")
                 return@forEach
             }
+            // Required media relay with no TURN configured (issue #53):
+            // refuse, never direct. Mirrors the signaling-proxy gate above
+            // (removeAccount + status + return@forEach), placed before the
+            // relay provider so the provider is never called for this
+            // account and no NatPolicy/core account is ever created. No
+            // TURN endpoint/credential field exists today, so RELAY_ONLY
+            // can never be satisfied here yet; OFF and RELAY_PREFERRED
+            // (advisory only today) are unaffected. Field/enum names only
+            // in the log; no stored values.
+            if (MediaRelayGuard.requiredRelay(acc.mediaRelayPolicy)) {
+                removeAccount(acc.id)
+                listener.onRegistrationChanged(
+                    AccountStatus(acc.id, RegistrationState.ERROR, "relay-only media unavailable")
+                )
+                val modeName = acc.mediaRelayPolicy.name
+                log("account media relay refused: fields=mediaRelayPolicy mode=" + modeName)
+                return@forEach
+            }
             val relayPort = if (acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(acc.domain)) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
@@ -1090,7 +1108,8 @@ class LinphoneEngine(
                 lossRateTxPercent = (audio?.senderLossRate ?: 0f).coerceAtLeast(0f),
                 discardedPackets = (audio?.rtpDiscarded ?: 0).coerceAtLeast(0),
                 jitterMs = jitterMs.coerceAtLeast(0f),
-                roundTripMs = rttMs
+                roundTripMs = rttMs,
+                iceState = audio?.iceState?.name ?: "unknown"
             )
         }.getOrNull()
     }
@@ -1504,6 +1523,6 @@ internal fun SipAccount.linphoneRegistrationFields(
     outboundProxy.trim(), signalingProxyType, signalingProxyHost.trim(),
     signalingProxyPort ?: 0, signalingProxyUsername.trim(), signalingProxyPassword,
     signalingProxyAuthRequired, transport, displayName, registerExpirySec,
-    useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory,
+    useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
     embeddedRelayPort ?: 0, contactUriParams
 )
