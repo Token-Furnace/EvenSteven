@@ -104,4 +104,25 @@ class CallContactsTest {
         assertFalse(pending[1]("Detached"))
         assertNull(read("1"))
     }
+
+    @Test fun forgetUnknownCallIsNoOp() {
+        val unknown = Any()
+        assertNull(read("1"))
+        contacts.forget(unknown)
+        assertTrue(pending.single()("Alice"))
+        contacts.forget(unknown)
+        assertEquals("Alice", read("1"))
+        assertEquals(1, pending.size)
+    }
+
+    @Test fun resolveAfterClearRelaunchesFreshEvenForCompletedContact() {
+        assertNull(read("1"))
+        assertTrue(pending[0]("Alice"))
+        assertEquals("Alice", read("1"))
+        contacts.clear()
+        assertNull(read("1"))
+        assertEquals(2, pending.size)
+        assertTrue(pending[1]("Alicia"))
+        assertEquals("Alicia", read("1"))
+    }
 }
