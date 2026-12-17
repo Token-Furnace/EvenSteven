@@ -78,7 +78,10 @@ object SipCallTransitions {
                 // A pending local request keeps its confirmed phase until it resolves.
                 phase = when {
                     current.holdPending -> current.phase
-                    current.localHold == LocalHoldState.HELD || onHold -> CallPhase.ON_HOLD
+                    // UNCERTAIN may hide an accepted pause: never show it ACTIVE.
+                    current.localHold == LocalHoldState.HELD ||
+                        current.localHold == LocalHoldState.UNCERTAIN ||
+                        onHold -> CallPhase.ON_HOLD
                     else -> CallPhase.ACTIVE
                 }
             )
@@ -163,6 +166,26 @@ object SipCallTransitions {
             } else {
                 CallPhase.ACTIVE
             }
+        )
+    }
+
+    /**
+     * An engine accepted a local hold/resume but never confirmed it before the
+     * pending request expired. The engine may already be in the accepted
+     * direction, so the pre-request baseline is no longer safe to claim: an
+     * accepted pause stays displayed as held and an accepted resume keeps the
+     * last confirmed display. Remote hold is preserved untouched. A later
+     * matching signal resolves it through [confirmedLocalHold].
+     */
+    fun holdUncertain(
+        current: UnifiedCallInfo?,
+        callId: String?,
+        lastIssued: Boolean
+    ): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        return current.copy(
+            localHold = LocalHoldState.UNCERTAIN,
+            phase = if (lastIssued) CallPhase.ON_HOLD else current.phase
         )
     }
 
@@ -400,7 +423,11 @@ sealed interface HoldOutcome {
     data object Dropped : HoldOutcome
 }
 
-/** A pending request dropped without a confirmation; [baseline] is restored. */
+/**
+ * A pending request resolved without a confirmation. A null [lastIssued]
+ * restores [baseline]; otherwise the last issued direction is kept as
+ * UNCERTAIN for a possible late confirmation.
+ */
 data class HoldExpiry(
     val callId: String,
     val token: Long,

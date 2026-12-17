@@ -32,6 +32,8 @@ enum class AudioRoute(@StringRes val labelRes: Int) {
 /**
  * Local hold source of truth. [PENDING_HOLD]/[PENDING_RESUME] are requests
  * awaiting SIP confirmation; only confirmation writes [HELD]/[IDLE].
+ * [UNCERTAIN] means an engine accepted a request but never confirmed it: it is
+ * not a request and offers no hold/resume control.
  */
 enum class LocalHoldState {
     IDLE,
@@ -104,6 +106,9 @@ data class UnifiedCallInfo(
     val isOnHold: Boolean
         get() = localHold == LocalHoldState.HELD ||
             localHold == LocalHoldState.PENDING_RESUME ||
+            // An uncertain call shown ON_HOLD may be paused: keep the display
+            // consistent with the phase. canHold/canResume stay false.
+            (localHold == LocalHoldState.UNCERTAIN && phase == CallPhase.ON_HOLD) ||
             remoteHold
 
     /** A local hold/resume request is awaiting SIP confirmation. */

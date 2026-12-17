@@ -1154,7 +1154,7 @@ class UnifiedCallCoordinator(
             // A replaced call that still exists must not stay stuck in PENDING; an
             // ended call has nothing left to restore.
             if (pending != null && sipCallById(issue.callId) != null) {
-                rollbackPendingHold(
+                resolveHoldExpiry(
                     HoldExpiry(issue.callId, issue.token, pending.baseline, pending.lastIssued)
                 )
             }
@@ -1163,7 +1163,7 @@ class UnifiedCallCoordinator(
         return when (outcome) {
             HoldOutcome.Accepted -> true
             is HoldOutcome.Expired -> {
-                rollbackPendingHold(outcome.expiry)
+                resolveHoldExpiry(outcome.expiry)
                 onSipLog("SIP ${if (issue.hold) "hold" else "resume"} failed: not accepted")
                 false
             }
@@ -1188,26 +1188,40 @@ class UnifiedCallCoordinator(
                 token,
                 SystemClock.elapsedRealtime()
             ) ?: return@launch
-            rollbackPendingHold(expiry)
-            onSipLog("SIP hold/resume unconfirmed: rolled back")
+            resolveHoldExpiry(expiry)
         }
-    }
-
-    private fun rollbackPendingHold(expiry: HoldExpiry) {
-        updateSipCallById(expiry.callId) { current ->
-            SipCallTransitions.restoreHoldBaseline(current, expiry.baseline)
-        }
-        // Re-sync Telecom with the restored local state (VoipConnection onHold/onUnhold direction).
-        val connection = sipConnections[expiry.callId]
-        if (expiry.baseline.localHold) connection?.setOnHold() else connection?.setActive()
     }
 
     /**
-     * Local-hold state event from an engine adapter. No adapter emits it in this
-     * slice (SipEngine has no local-hold signal yet); the path is ready for the
-     * future onLocalHoldChanged contract and is covered by pending-token tests.
+     * Resolves an expired pending hold request. A null [HoldExpiry.lastIssued]
+     * means the engine refused every operation and never moved, so the
+     * pre-request baseline is still the truth. Otherwise an operation was
+     * accepted but never confirmed: the call becomes UNCERTAIN and Telecom
+     * follows the last accepted direction, never the baseline.
      */
-    internal fun onSipLocalHoldChanged(callKey: String, onHold: Boolean) {
+    private fun resolveHoldExpiry(expiry: HoldExpiry) {
+        val lastIssued = expiry.lastIssued
+        if (lastIssued == null) {
+            updateSipCallById(expiry.callId) { current ->
+                SipCallTransitions.restoreHoldBaseline(current, expiry.baseline)
+            }
+            // Re-sync Telecom with the restored local state (VoipConnection onHold/onUnhold direction).
+            val connection = sipConnections[expiry.callId]
+            if (expiry.baseline.localHold) connection?.setOnHold() else connection?.setActive()
+            onSipLog("SIP hold/resume unconfirmed: rolled back")
+            return
+        }
+        updateSipCallById(expiry.callId) { current ->
+            SipCallTransitions.holdUncertain(current, expiry.callId, lastIssued)
+        }
+        // Telecom follows the last accepted engine direction; the coordinator UI
+        // stays UNCERTAIN until a late confirmation arrives.
+        val connection = sipConnections[expiry.callId]
+        if (lastIssued) connection?.setOnHold() else connection?.setActive()
+        onSipLog("SIP hold/resume unconfirmed: uncertain")
+    }
+
+    override fun onSipLocalHoldChanged(callKey: String, onHold: Boolean) {
         when (val signal = pendingHolds.onLocalSignal(callKey, onHold)) {
             is HoldSignalResult.Confirmed -> {
                 updateSipCallById(callKey) { current ->

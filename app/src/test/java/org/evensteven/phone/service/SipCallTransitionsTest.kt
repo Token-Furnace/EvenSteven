@@ -723,6 +723,122 @@ class SipCallTransitionsTest {
         assertEquals(CallPhase.ON_HOLD, restored?.phase)
     }
 
+    // =========================================================================
+    // holdUncertain(current, callId, lastIssued): accepted but unconfirmed
+    // =========================================================================
+
+    @Test
+    fun holdUncertainAcceptedPauseNeverShowsActive() {
+        val pending = sipCall(
+            phase = CallPhase.ACTIVE,
+            localHold = LocalHoldState.PENDING_HOLD,
+            remoteHold = true
+        )
+
+        val uncertain = SipCallTransitions.holdUncertain(pending, callId, lastIssued = true)
+
+        assertEquals(LocalHoldState.UNCERTAIN, uncertain?.localHold)
+        // The engine may be paused: ON_HOLD, never the baseline ACTIVE.
+        assertEquals(CallPhase.ON_HOLD, uncertain?.phase)
+        assertEquals(true, uncertain?.isOnHold)
+        assertEquals(false, uncertain?.canHold)
+        assertEquals(false, uncertain?.canResume)
+        assertEquals(false, uncertain?.holdPending)
+        // Remote hold is preserved: only the local source became uncertain.
+        assertEquals(true, uncertain?.remoteHold)
+    }
+
+    @Test
+    fun holdUncertainAcceptedResumeKeepsTheHeldDisplay() {
+        val held = sipCall(phase = CallPhase.ON_HOLD, localHold = LocalHoldState.HELD)
+        val pending = SipCallTransitions.hold(held, callId, false)
+        assertEquals(LocalHoldState.PENDING_RESUME, pending?.localHold)
+
+        val uncertain = SipCallTransitions.holdUncertain(pending, callId, lastIssued = false)
+
+        assertEquals(LocalHoldState.UNCERTAIN, uncertain?.localHold)
+        // No early publish: the last confirmed display stays ON_HOLD.
+        assertEquals(CallPhase.ON_HOLD, uncertain?.phase)
+        assertEquals(true, uncertain?.isOnHold)
+        assertEquals(false, uncertain?.canHold)
+        assertEquals(false, uncertain?.canResume)
+    }
+
+    @Test
+    fun holdUncertain_mismatchedCallId_returnsNull() {
+        assertNull(
+            SipCallTransitions.holdUncertain(sipCall(), "stale-call", lastIssued = true)
+        )
+    }
+
+    @Test
+    fun holdUncertain_nullCurrent_returnsNull() {
+        assertNull(SipCallTransitions.holdUncertain(null, callId, lastIssued = false))
+    }
+
+    @Test
+    fun latePauseConfirmationResolvesUncertainToHeld() {
+        val uncertain = sipCall(
+            phase = CallPhase.ON_HOLD,
+            localHold = LocalHoldState.UNCERTAIN,
+            remoteHold = true
+        )
+
+        val confirmed = SipCallTransitions.confirmedLocalHold(uncertain, callId, hold = true)
+
+        assertEquals(LocalHoldState.HELD, confirmed?.localHold)
+        assertEquals(CallPhase.ON_HOLD, confirmed?.phase)
+        assertEquals(true, confirmed?.remoteHold)
+        assertEquals(true, confirmed?.isOnHold)
+    }
+
+    @Test
+    fun lateResumeConfirmationResolvesUncertainToIdleUnlessRemoteHeld() {
+        val uncertain = sipCall(phase = CallPhase.ON_HOLD, localHold = LocalHoldState.UNCERTAIN)
+
+        val resumed = SipCallTransitions.confirmedLocalHold(uncertain, callId, hold = false)
+
+        assertEquals(LocalHoldState.IDLE, resumed?.localHold)
+        assertEquals(CallPhase.ACTIVE, resumed?.phase)
+        assertEquals(false, resumed?.isOnHold)
+
+        val stillRemoteHeld =
+            SipCallTransitions.confirmedLocalHold(uncertain.copy(remoteHold = true), callId, false)
+
+        assertEquals(LocalHoldState.IDLE, stillRemoteHeld?.localHold)
+        assertEquals(CallPhase.ON_HOLD, stillRemoteHeld?.phase)
+        assertEquals(true, stillRemoteHeld?.remoteHold)
+        assertEquals(true, stillRemoteHeld?.isOnHold)
+    }
+
+    @Test
+    fun remoteUnholdOnUncertainNeverClearsLocalHoldOrShowsActive() {
+        val uncertain = sipCall(
+            phase = CallPhase.ON_HOLD,
+            localHold = LocalHoldState.UNCERTAIN,
+            remoteHold = true
+        )
+
+        val updated = SipCallTransitions.remoteHold(uncertain, callId, false)
+
+        assertEquals(LocalHoldState.UNCERTAIN, updated?.localHold)
+        assertEquals(false, updated?.remoteHold)
+        // The local side may still be paused: never fall back to ACTIVE.
+        assertEquals(CallPhase.ON_HOLD, updated?.phase)
+        assertEquals(true, updated?.isOnHold)
+    }
+
+    @Test
+    fun remoteHoldOnUncertainKeepsUncertain() {
+        val uncertain = sipCall(phase = CallPhase.ON_HOLD, localHold = LocalHoldState.UNCERTAIN)
+
+        val updated = SipCallTransitions.remoteHold(uncertain, callId, true)
+
+        assertEquals(LocalHoldState.UNCERTAIN, updated?.localHold)
+        assertEquals(true, updated?.remoteHold)
+        assertEquals(CallPhase.ON_HOLD, updated?.phase)
+    }
+
     @Test
     fun holdControlDerivationMatrix() {
         val active = sipCall(phase = CallPhase.ACTIVE)
@@ -753,6 +869,13 @@ class SipCallTransitionsTest {
         assertFalse(uncertain.canHold)
         assertFalse(uncertain.canResume)
         assertFalse(uncertain.holdPending)
+        assertFalse(uncertain.isOnHold)
+
+        val uncertainOnHold = uncertain.copy(phase = CallPhase.ON_HOLD)
+        assertTrue(uncertainOnHold.isOnHold)
+        assertFalse(uncertainOnHold.canHold)
+        assertFalse(uncertainOnHold.canResume)
+        assertFalse(uncertainOnHold.holdPending)
 
         for (phase in CallPhase.entries - setOf(CallPhase.ACTIVE, CallPhase.ON_HOLD)) {
             assertFalse(phase.name, sipCall(phase = phase).canHold)

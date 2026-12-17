@@ -209,6 +209,8 @@ class PendingHoldRequestsTest {
         val expiry = (requests.onEngineResult(followUp, false) as HoldOutcome.Expired).expiry
 
         assertEquals(heldBaseline, expiry.baseline)
+        // The refused follow-up still carries the prior accepted direction.
+        assertEquals(false, expiry.lastIssued)
         assertNull(requests.pendingFor("call-1"))
     }
 
