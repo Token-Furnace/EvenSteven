@@ -1150,11 +1150,16 @@ class LinphoneEngine(
                 calls[key] = call
                 val remote = call.remoteAddress
                 val number = remote?.username.orEmpty()
-                val name = remote?.displayName.orEmpty().ifBlank { number }
+                val displayName = remote?.displayName.orEmpty()
+                val name = displayName.ifBlank { number }
                 val accountId = accountIdForIncoming(call)
                 val hasVideo = call.remoteParams?.isVideoEnabled == true
                 log("<- ${if (hasVideo) "VIDEO " else ""}INVITE received")
-                listener.onIncomingCall(key, accountId, number, name, hasVideoOffer = hasVideo)
+                listener.onIncomingCall(
+                    key, accountId, number, name,
+                    hasVideoOffer = hasVideo,
+                    hasDisplayName = displayName.isNotBlank()
+                )
             }
 
             Call.State.OutgoingRinging -> {

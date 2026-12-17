@@ -516,8 +516,10 @@ class BaresipSipEngine(
                 calls[event.callId] = CallEntry(
                     event.callId, event.accountId, incoming = true, requiredEncryption = account.requiredEncryption,
                 )
+                // Native event carries name and number separately; name == number is the folded username.
                 listener.onIncomingCall(
                     event.callId, event.accountId, event.number, event.name, event.hasVideoOffer,
+                    hasDisplayName = event.name.isNotBlank() && event.name != event.number,
                 )
             }
             is BaresipNativePort.Event.CallRinging -> {
