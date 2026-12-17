@@ -1395,4 +1395,71 @@ class InCallRegressionTest {
     fun conferenceParticipantSummary_nullCall_isNull() {
         assertNull(conferenceParticipantSummary(null))
     }
+
+    // ------------------------------------------------- issue #59 participant controls
+
+    private fun secondaryInfo(callId: String, remoteName: String, remoteNumber: String) =
+        SecondaryCallInfo(
+            callId = callId,
+            transportType = CallTransportType.SIP,
+            remoteName = remoteName,
+            remoteNumber = remoteNumber,
+            phase = CallPhase.ACTIVE,
+            lineLabel = "Office SIP",
+        )
+
+    @Test
+    fun conferenceParticipantControls_resolveLabelsAndEndEligibility() {
+        val primary = unifiedCall(remoteName = "Alice", remoteNumber = "+1555000101")
+        val call = primary.copy(
+            isConference = true,
+            conferenceLegs = listOf(
+                ConferenceLeg(callId = primary.callId, ended = false),
+                ConferenceLeg(callId = "leg-2", ended = true),
+            ),
+        )
+        val secondary = secondaryInfo("leg-2", "Bob", "+1555000102")
+
+        val controls = conferenceParticipantControls(call, secondary)
+
+        assertEquals(2, controls.size)
+        assertEquals(
+            ConferenceParticipantControl(primary.callId, "Alice", canEnd = true),
+            controls[0],
+        )
+        assertEquals(
+            ConferenceParticipantControl("leg-2", "Bob", canEnd = false),
+            controls[1],
+        )
+    }
+
+    @Test
+    fun conferenceParticipantControls_fallBackToNumberThenNullLabel() {
+        val primary = unifiedCall(remoteName = "", remoteNumber = "+1555000101")
+        val call = primary.copy(
+            isConference = true,
+            conferenceLegs = listOf(
+                ConferenceLeg(callId = primary.callId, ended = false),
+                ConferenceLeg(callId = "leg-2", ended = false),
+                ConferenceLeg(callId = "leg-3", ended = false),
+            ),
+        )
+        val secondary = secondaryInfo("leg-2", "", "+1555000102")
+
+        val controls = conferenceParticipantControls(call, secondary)
+
+        assertEquals("+1555000101", controls[0].label)
+        assertEquals("+1555000102", controls[1].label)
+        // No snapshot knows leg-3: label stays null (UI shows localized Unknown).
+        assertNull(controls[2].label)
+        assertTrue(controls.all { it.canEnd })
+    }
+
+    @Test
+    fun conferenceParticipantControls_emptyForNonConferenceAndMissingLegs() {
+        assertTrue(conferenceParticipantControls(null, null).isEmpty())
+        assertTrue(conferenceParticipantControls(unifiedCall(), null).isEmpty())
+        val legLess = unifiedCall().copy(isConference = true, conferenceLegs = emptyList())
+        assertTrue(conferenceParticipantControls(legLess, null).isEmpty())
+    }
 }

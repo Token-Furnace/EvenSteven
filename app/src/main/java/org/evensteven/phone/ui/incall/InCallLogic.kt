@@ -438,6 +438,32 @@ fun conferenceParticipantSummary(call: UnifiedCallInfo?): ConferenceParticipantS
     return ConferenceParticipantSummary(liveCount = call.conferenceLegs.count { !it.ended })
 }
 
+/** One conference participant row: stable leg id, resolved label (null = unknown), end eligibility. */
+data class ConferenceParticipantControl(val callId: String, val label: String?, val canEnd: Boolean)
+
+/**
+ * Pure participant-control rows for a conference snapshot (issue #59):
+ * one per leg, in snapshot order. Labels prefer the leg's resolved display
+ * name (primary snapshot for the primary leg, secondary snapshot for the
+ * secondary leg), then its remote number, else null (UI shows the localized
+ * unknown label). Ended legs render disabled so their end state stays visible.
+ */
+fun conferenceParticipantControls(
+    call: UnifiedCallInfo?,
+    secondary: SecondaryCallInfo?
+): List<ConferenceParticipantControl> {
+    if (call == null || !call.isConference || call.conferenceLegs.isEmpty()) return emptyList()
+    return call.conferenceLegs.map { leg ->
+        val label = when {
+            leg.callId == call.callId -> call.remoteName.ifBlank { call.remoteNumber }
+            secondary != null && leg.callId == secondary.callId ->
+                secondary.remoteName.ifBlank { secondary.remoteNumber }
+            else -> ""
+        }.ifBlank { null }
+        ConferenceParticipantControl(callId = leg.callId, label = label, canEnd = !leg.ended)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Stale-call guard
 // ---------------------------------------------------------------------------

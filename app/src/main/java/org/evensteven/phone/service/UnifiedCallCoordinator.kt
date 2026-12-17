@@ -578,6 +578,20 @@ class UnifiedCallCoordinator(
         }
     }
 
+    /**
+     * Issue #59 participant control: ends one live conference leg through the
+     * existing hangup path (secondary-leg clear / conferenceLegEnded keeps
+     * the primary snapshot alive while legs remain). No-op for non-conference
+     * calls, unknown legs, and already-ended legs.
+     */
+    fun endConferenceParticipant(legCallId: String) {
+        val primary = _sipActiveCall.value ?: return
+        if (!primary.isConference) return
+        val leg = primary.conferenceLegs.firstOrNull { it.callId == legCallId } ?: return
+        if (leg.ended) return
+        hangupSipCall(legCallId)
+    }
+
     fun mergeConference() {
         val primary = callState.value.primaryCall
         if (primary == null) {
