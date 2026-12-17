@@ -6,7 +6,9 @@ internal data class SipDialRequest(
     val number: String,
     val accountId: String,
     val displayName: String,
-    val withVideo: Boolean
+    val withVideo: Boolean,
+    // #59 fix-4: when true, this outgoing leg is staged as the second SIP leg (same account).
+    val asSecondaryLeg: Boolean = false
 )
 
 /** Telecom can report creation or failure after the caller has already fallen back. */
