@@ -30,7 +30,7 @@ class EpochRecycleTest {
         engine = BaresipSipEngine(port, listener)
     }
 
-    private fun account() = SipAccount(
+    private fun account(mandatory: Boolean = true) = SipAccount(
         id = "acc-1",
         displayName = "Alice",
         username = "alice",
@@ -39,12 +39,12 @@ class EpochRecycleTest {
         port = 5061,
         transport = SipTransport.TLS,
         mediaEncryption = SipMediaEncryption.SRTP,
-        mediaEncryptionMandatory = true,
+        mediaEncryptionMandatory = mandatory,
         enabled = true,
     )
 
-    private fun startCall(callId: String = "call-1"): String {
-        engine.syncAccounts(listOf(account()))
+    private fun startCall(callId: String = "call-1", mandatory: Boolean = true): String {
+        engine.syncAccounts(listOf(account(mandatory)))
         port.nextCallId = callId
         val key = engine.makeCall("acc-1", "sip:bob@example.com")
         assertNotNull("call was not started", key)
@@ -53,7 +53,9 @@ class EpochRecycleTest {
 
     @Test
     fun recycledIdReuseBindsNewIncarnationAndLeavesOldKeyAlone() {
-        val first = startCall("call-1")
+        // Optional account: this epoch test covers incarnation identity, not
+        // the S4 mandatory-encryption connected gate, which would defer it.
+        val first = startCall("call-1", mandatory = false)
         val firstEpoch = port.callEpochs.getValue("call-1")
         port.emitCallConnected("call-1", firstEpoch)
         assertEquals(listOf("call-1:opus"), listener.connected)
@@ -160,7 +162,9 @@ class EpochRecycleTest {
 
     @Test
     fun staleEpochConnectedAndEncryptionAreDroppedWithoutListenerCall() {
-        val first = startCall("call-s")
+        // Optional account as above, so only epoch staleness (not the S4
+        // connected gate) can keep the stale events from the listener.
+        val first = startCall("call-s", mandatory = false)
         val firstEpoch = port.callEpochs.getValue("call-s")
         port.emitCallEnded("call-s", firstEpoch)
         port.nextCallId = "call-s"
@@ -269,7 +273,8 @@ class EpochRecycleTest {
 
     @Test
     fun queuedEpochEventsFlushInFifoOrderOnEmitterThread() {
-        engine.syncAccounts(listOf(account()))
+        // Optional account as above: FIFO/thread delivery, not the S4 gate.
+        engine.syncAccounts(listOf(account(mandatory = false)))
         port.nextCallId = "call-q"
         val key = engine.makeCall("acc-1", "sip:bob@example.com")!!
         val epoch = port.callEpochs.getValue("call-q")
