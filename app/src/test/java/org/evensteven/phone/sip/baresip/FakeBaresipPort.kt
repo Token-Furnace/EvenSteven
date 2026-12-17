@@ -219,8 +219,12 @@ class FakeBaresipPort(
         return audioRouteResult
     }
 
+    /** invoked synchronously inside availableRoutes() before returning. */
+    var availableRoutesHook: (() -> Unit)? = null
+
     override fun availableRoutes(): Set<AudioRoute> {
         availableRoutesCount++
+        availableRoutesHook?.invoke()
         return routes
     }
 

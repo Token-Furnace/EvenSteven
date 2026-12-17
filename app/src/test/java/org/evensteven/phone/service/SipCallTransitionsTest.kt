@@ -953,6 +953,44 @@ class SipCallTransitionsTest {
         assertEquals(routes, updated?.availableRoutes)
     }
 
+    @Test
+    fun audioDevicesUpdated_routeChanged_clearsStaleConfirmation() {
+        val confirmed = sipCall(phase = CallPhase.ACTIVE, audioRoute = AudioRoute.BLUETOOTH).copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.BLUETOOTH
+        )
+
+        val updated = SipCallTransitions.audioDevicesUpdated(
+            confirmed, AudioRoute.EARPIECE, setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+        )
+
+        assertEquals(AudioRoute.EARPIECE, updated?.audioRoute)
+        assertEquals(setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER), updated?.availableRoutes)
+        assertNull(updated?.confirmedAudioRoute)
+        assertNull(updated?.confirmedCaptureAudioRoute)
+        // Request reflects the last explicit request; device-change must not fabricate one.
+        assertEquals(AudioRoute.BLUETOOTH, updated?.requestedAudioRoute)
+    }
+
+    @Test
+    fun audioDevicesUpdated_routeUnchanged_keepsConfirmation() {
+        val confirmed = sipCall(phase = CallPhase.ACTIVE, audioRoute = AudioRoute.BLUETOOTH).copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.BLUETOOTH
+        )
+
+        val updated = SipCallTransitions.audioDevicesUpdated(
+            confirmed, AudioRoute.BLUETOOTH, setOf(AudioRoute.BLUETOOTH, AudioRoute.SPEAKER)
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.audioRoute)
+        assertEquals(setOf(AudioRoute.BLUETOOTH, AudioRoute.SPEAKER), updated?.availableRoutes)
+        assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedAudioRoute)
+        assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedCaptureAudioRoute)
+    }
+
     // =========================================================================
     // audioRouteRequested / audioRouteReported (#56)
     // Requested is what we asked for; confirmed stays null (unknown) until an
