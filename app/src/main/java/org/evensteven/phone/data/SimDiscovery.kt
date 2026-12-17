@@ -11,6 +11,7 @@ import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.SimLineDescriptor
 
 internal data class VoiceSubscription(val id: Int, val slot: Int, val label: String, val color: Int)
@@ -80,4 +81,9 @@ internal class SimDiscovery(private val context: Context) {
     }
 }
 
-internal fun PhoneAccountHandle.lineId() = CallLineId.Sim(componentName.className, id)
+internal fun PhoneAccountHandle.lineId() = CallLineId.Sim(
+    packageName = componentName.packageName,
+    componentClassName = componentName.className,
+    handleId = id,
+    userId = userIdFromHandleString(userHandle.toString())
+)
