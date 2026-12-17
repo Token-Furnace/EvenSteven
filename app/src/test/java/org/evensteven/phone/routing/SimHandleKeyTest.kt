@@ -238,4 +238,51 @@ class SimHandleKeyTest {
         assertEquals(-1, userIdFromHandleString("UserHandle{-1}"))
     }
 
+    // ------------------------------------------------ RoutingSnapshot.findSim legacy resolution (#28)
+
+    private fun routingLine(id: CallLineId.Sim) =
+        SimRoutingLine(storageKey = id.storageKey, handleId = id.handleId)
+
+    @Test
+    fun findSimExactV2KeyStillMatches() {
+        val current = sim()
+        val snapshot = RoutingSnapshot(sims = listOf(routingLine(current)), sips = emptyList())
+        assertEquals(current.storageKey, snapshot.findSim(current.storageKey)?.storageKey)
+    }
+
+    @Test
+    fun findSimLegacyKeyResolvesOnlyWhenUnique() {
+        val current = sim()
+        val other = sim(packageName = "com.example.carrier")
+        val legacyKey = CallLineId.LegacySim(current.componentClassName, current.handleId).storageKey
+        val unique = RoutingSnapshot(sims = listOf(routingLine(current)), sips = emptyList())
+        assertEquals(current.storageKey, unique.findSim(legacyKey)?.storageKey)
+
+        val ambiguous = RoutingSnapshot(
+            sims = listOf(routingLine(current), routingLine(other)),
+            sips = emptyList()
+        )
+        assertNull(ambiguous.findSim(legacyKey))
+
+        // Absent means no candidate shares the legacy class+handleId. A line
+        // differing only by package DOES resolve (legacy keys carry no package,
+        // so class+id uniqueness is the whole rule) — pinned above by `unique`
+        // vs `ambiguous`; here the handle differs, so nothing matches.
+        val absent = RoutingSnapshot(
+            sims = listOf(routingLine(sim(handleId = "sim_sub_9"))),
+            sips = emptyList()
+        )
+        assertNull(absent.findSim(legacyKey))
+    }
+
+    @Test
+    fun findSimDuplicateExactKeysStillResolveToNull() {
+        val current = sim()
+        val snapshot = RoutingSnapshot(
+            sims = listOf(routingLine(current), routingLine(current)),
+            sips = emptyList()
+        )
+        assertNull(snapshot.findSim(current.storageKey))
+    }
+
 }

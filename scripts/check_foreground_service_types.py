@@ -85,8 +85,8 @@ class ZeroAllowEntry:
 
 
 # A zero type is only legal where the platform has no FGS types: below
-# Android 14. The one current site is SipForegroundService's status
-# notification fallback, which runs exclusively in the else branch of
+# Android 14. The current sites are SipForegroundService's guarded
+# fallbacks, which pass 0 exclusively in the else branch of
 # ``Build.VERSION.SDK_INT >= UPSIDE_DOWN_CAKE``; the API 34+ branches pass
 # an explicit type (and are audited by fgs-type-undeclared).
 ZERO_TYPE_ALLOWLIST = (
@@ -104,6 +104,36 @@ ZERO_TYPE_ALLOWLIST = (
             "by Build.VERSION.SDK_INT >= UPSIDE_DOWN_CAKE being false, and "
             "foreground service types do not exist below Android 14, so 0 is "
             "the only valid type. The API 34+ branches pass explicit types."
+        ),
+    ),
+    ZeroAllowEntry(
+        path=(
+            "app/src/main/java/org/evensteven/phone/service/"
+            "SipForegroundService.kt"
+        ),
+        match=(
+            "ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType"
+        ),
+        reason=(
+            "pre-API-34 conditional zero: fgsType is 0 only in the else "
+            "branch of the UPSIDE_DOWN_CAKE guard (types do not exist below "
+            "Android 14); the API 34+ branches pass explicit PHONE_CALL / "
+            "CAMERA types audited by fgs-type-undeclared."
+        ),
+    ),
+    ZeroAllowEntry(
+        path=(
+            "app/src/main/java/org/evensteven/phone/service/"
+            "SipForegroundService.kt"
+        ),
+        match=(
+            "STATUS_NOTIFICATION_ID, statusNotif, fgsType"
+        ),
+        reason=(
+            "pre-API-34 conditional zero on the clearCallNotification "
+            "restore path: fgsType is 0 only below UPSIDE_DOWN_CAKE; the "
+            "API 34+ branch passes PHONE_CALL audited by "
+            "fgs-type-undeclared."
         ),
     ),
 )
@@ -343,7 +373,12 @@ def enclosing_class(pos, spans):
 
 
 def resolve_identifier_service(name, pos, masked, decls):
-    """Follow in-file val/var declarations to a service class name."""
+    """Follow in-file val/var declarations to a service class name.
+
+    A qualified declared type or ``pkg.Type::class`` reference is returned
+    package-qualified; simple names are left for the caller to qualify with
+    the source file's package.
+    """
     seen = set()
     current = name
     for _ in range(6):
@@ -354,16 +389,17 @@ def resolve_identifier_service(name, pos, masked, decls):
         if decl is None:
             return None
         if decl.type_name:
-            simple = decl.type_name.rstrip("?").rsplit(".", 1)[-1]
-            simple = re.sub(r"<.*$", "", simple)
-            if simple:
-                return simple
+            type_name = re.sub(r"<.*$", "", decl.type_name.rstrip("?"))
+            if type_name:
+                return type_name
         init = masked[decl.init_start : decl.init_end].strip()
         m = re.fullmatch(r"([A-Za-z_]\w*)", init)
         if m:
             current = m.group(1)
             continue
-        m = re.search(r"\b([A-Za-z_]\w*)::class\b", init)
+        m = re.search(
+            r"\b((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)::class\b", init
+        )
         if m:
             return m.group(1)
         return None
@@ -379,7 +415,9 @@ def resolve_service_expr(expr, pos, masked, decls):
     m = re.fullmatch(r"([A-Za-z_]\w*)", expr)
     if m:
         return resolve_identifier_service(m.group(1), pos, masked, decls)
-    m = re.search(r"\b([A-Za-z_]\w*)::class\b", expr)
+    m = re.search(
+        r"\b((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)::class\b", expr
+    )
     if m:
         return m.group(1)
     return None
@@ -390,6 +428,64 @@ def resolve_service_expr(expr, pos, masked, decls):
 # ---------------------------------------------------------------------------
 
 TYPE_CONST_RE = re.compile(r"\bFOREGROUND_SERVICE_TYPE_([A-Z0-9_]+)\b")
+
+# Sentinel reason used internally when a compound type expression contains
+# both foreground-service-type constants and a literal 0 branch (e.g.
+# ``if (cond) FOREGROUND_SERVICE_TYPE_PHONE_CALL else 0``). The call site
+# must be reported under fgs-type-zero, never as a clean literal type set.
+ZERO_BRANCH_REASON = (
+    "type expression mixes foreground service type constants with a literal "
+    "0 branch"
+)
+
+
+def _has_literal_zero_branch(expr):
+    """True when a compound expression contains a literal ``0`` value branch.
+
+    Skips zeros that are comparison operands (``x == 0``, ``x >= 0``),
+    ``when`` subject labels (``0 -> ...``), and call arguments (``foo(0)``),
+    while accepting branch values after ``else``, ``->``, ``=``, ``:``,
+    ``{``, ``;`` or an ``if`` condition.
+    """
+    for m in re.finditer(r"(?<![\w.])0(?![\w.])", expr):
+        start, end = m.span()
+        before = expr[:start].rstrip()
+        after = expr[end:].lstrip()
+        if after.startswith("->"):
+            # ``when (x) { 0 -> ... }``: the zero is a subject, not a type.
+            continue
+        if before:
+            if before.endswith("->"):
+                return True
+            if before.endswith(("==", "!=", ">=", "<=", ">", "<")):
+                continue
+            prev_char = before[-1]
+            prev_word_match = re.search(r"([A-Za-z_]\w*)$", before)
+            prev_word = prev_word_match.group(1) if prev_word_match else ""
+            allowed = (
+                prev_char in "{(;?:="
+                or prev_char in ")}"
+                or prev_word in ("else", "return", "then")
+            )
+            if prev_char == "(":
+                prior = before[:-1].rstrip()
+                prior_match = re.search(r"([A-Za-z_]\w*)$", prior)
+                if prior_match and prior_match.group(1) not in (
+                    "if",
+                    "else",
+                    "when",
+                    "while",
+                    "for",
+                    "return",
+                    "in",
+                    "is",
+                ):
+                    # Looks like a function call argument, not a branch.
+                    allowed = False
+            if not allowed:
+                continue
+        return True
+    return False
 
 
 def strip_outer_parens(expr):
@@ -455,14 +551,26 @@ def resolve_type_expr(expr, pos, masked, decls, depth=0):
         types = set()
         uses_manifest = False
         reason = None
+        zero_branch = False
         for part in parts:
             part_types, part_manifest, part_reason = resolve_type_expr(
                 part, pos, masked, decls, depth + 1
             )
+            if (
+                strip_outer_parens(part) == "0"
+                or part_reason == ZERO_BRANCH_REASON
+            ):
+                zero_branch = True
             types |= part_types
             uses_manifest = uses_manifest or part_manifest
-            if part_reason is not None and reason is None:
+            if (
+                part_reason is not None
+                and part_reason != ZERO_BRANCH_REASON
+                and reason is None
+            ):
                 reason = part_reason
+        if zero_branch and types:
+            return set(), False, ZERO_BRANCH_REASON
         return types, uses_manifest, reason
     m = re.fullmatch(
         r"(?:ServiceInfo\.)?(FOREGROUND_SERVICE_TYPE_[A-Z0-9_]+)", expr
@@ -478,6 +586,8 @@ def resolve_type_expr(expr, pos, masked, decls, depth=0):
         return resolve_type_expr(init, decl.pos, masked, decls, depth + 1)
     consts = TYPE_CONST_RE.findall(expr)
     if consts:
+        if _has_literal_zero_branch(expr):
+            return set(), False, ZERO_BRANCH_REASON
         # if/when/other compound expression: every constant mentioned is a
         # possible member of the mask, which is conservative (over-approx).
         return {"FOREGROUND_SERVICE_TYPE_" + c for c in consts}, False, None
@@ -504,16 +614,43 @@ def discover_manifests(root):
     return manifests
 
 
+def manifest_service_fqn(name, package_name):
+    """Resolve an AndroidManifest service name to its package-qualified name.
+
+    Android treats a leading-dot name (or, when no package is declared, a
+    bare name) as relative to the manifest package. If the manifest has no
+    package attribute the relative name is kept as-is; call-site lookup
+    then treats it as unqualified for the unambiguous simple-name fallback.
+    """
+    if name.startswith("."):
+        return package_name + name if package_name else name
+    if "." not in name:
+        return f"{package_name}.{name}" if package_name else name
+    return name
+
+
+def is_qualified_service_name(name):
+    """True when a manifest key is a package-qualified class name."""
+    return "." in name and not name.startswith(".")
+
+
 def parse_manifest(path):
     try:
         tree = ET.parse(path)
     except (OSError, ET.ParseError) as exc:
         raise UsageError(f"unreadable manifest {path}: {exc}")
+    root = tree.getroot()
+    package_name = (root.get("package") or "").strip()
+    # Manifest map is keyed by fully-qualified service name only so two
+    # services sharing a simple class name in different packages cannot
+    # collide. Relative names without a manifest package stay relative
+    # and are exposed only through the unambiguous simple-name fallback.
     services = {}
-    for svc in tree.getroot().iter("service"):
+    for svc in root.iter("service"):
         name = svc.get(ANDROID_NS + "name")
         if not name:
             continue
+        fqn = manifest_service_fqn(name, package_name)
         raw = svc.get(ANDROID_NS + "foregroundServiceType")
         declared = set()
         if raw:
@@ -521,8 +658,7 @@ def parse_manifest(path):
                 token = token.strip()
                 if token:
                     declared.add(manifest_type_constant(token))
-        simple = name.rsplit(".", 1)[-1]
-        services.setdefault(simple, set()).update(declared)
+        services.setdefault(fqn, set()).update(declared)
     return services
 
 
@@ -541,6 +677,18 @@ class FileChecker:
         self.rel_path = rel_path
         self.masked = masked
         self.services = services
+        pkg_match = re.search(
+            r"(?m)^\s*package\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)",
+            masked,
+        )
+        self.package = pkg_match.group(1) if pkg_match else None
+        # Manifest keys are FQNs. This secondary index is only used by the
+        # unambiguous simple-name fallback for call sites/files that cannot
+        # be package-resolved from packet contents.
+        self.simple_services = {}
+        for fqn in services:
+            simple = fqn.rsplit(".", 1)[-1]
+            self.simple_services.setdefault(simple, set()).add(fqn)
         self.match = bracket_matches(masked)
         self.line_starts = [0] + [
             i + 1 for i, ch in enumerate(masked) if ch == "\n"
@@ -550,6 +698,46 @@ class FileChecker:
         self.findings = []
         self.allowlisted = []
         self.used_allow = set()
+
+    def resolve_manifest_service(self, raw):
+        """Return (manifest key or display label, ambiguous candidates).
+
+        Resolution rule:
+        1. A package-qualified call-site class is looked up by exact FQN.
+        2. A simple class name is qualified with the Kotlin file's package
+           declaration and looked up by exact FQN.
+        3. If the call site has no package, or the manifest entry was a
+           relative name without a manifest package attribute, fall back to
+           the simple name ONLY when exactly one manifest service has that
+           simple name. Multiple candidates are reported as unresolved
+           instead of guessing.
+        """
+        raw = raw.strip()
+        if "." in raw and not raw.startswith("."):
+            qualified = raw
+            simple = raw.rsplit(".", 1)[-1]
+        else:
+            simple = raw.rsplit(".", 1)[-1]
+            qualified = f"{self.package}.{simple}" if self.package else None
+        label = qualified or simple
+        if qualified and qualified in self.services:
+            return qualified, None
+        candidates = self.simple_services.get(simple, set())
+        if qualified:
+            if len(candidates) == 1:
+                only = next(iter(candidates))
+                if not is_qualified_service_name(only):
+                    # Relative manifest name we could not expand (no
+                    # manifest package attribute): unambiguous fallback.
+                    return only, None
+            elif len(candidates) > 1:
+                return None, sorted(candidates)
+            return label, None
+        if len(candidates) == 1:
+            return next(iter(candidates)), None
+        if len(candidates) > 1:
+            return None, sorted(candidates)
+        return label, None
 
     def line_of(self, pos):
         return bisect.bisect_right(self.line_starts, pos)
@@ -565,6 +753,20 @@ class FileChecker:
                 self.used_allow.add(index)
                 return entry
         return None
+
+    def report_zero_type(self, pos, service, call_text):
+        finding = Finding(
+            self.rel_path,
+            self.line_of(pos),
+            "fgs-type-zero",
+            f"startForeground passes literal type 0 for {service}",
+            call_text,
+        )
+        entry = self.match_allowlist(call_text)
+        if entry is not None:
+            self.allowlisted.append((finding, entry))
+        else:
+            self.findings.append(finding)
 
     def audit_call(self, m):
         name = m.group("name")
@@ -588,12 +790,12 @@ class FileChecker:
         if type_expr is None:
             # Legacy 2-arg overload: inherits the manifest types.
             return
-        service = resolve_service_expr(
+        service_raw = resolve_service_expr(
             service_expr, pos, self.masked, self.decls
         )
-        if service is None:
-            service = enclosing_class(pos, self.classes)
-        if service is None:
+        if service_raw is None:
+            service_raw = enclosing_class(pos, self.classes)
+        if service_raw is None:
             self.add(
                 "fgs-service-unresolved",
                 pos,
@@ -601,23 +803,26 @@ class FileChecker:
                 call_text,
             )
             return
-        if normalize(type_expr) == "0":
-            finding = Finding(
-                self.rel_path,
-                self.line_of(pos),
-                "fgs-type-zero",
-                f"startForeground passes literal type 0 for {service}",
+        service, ambiguous = self.resolve_manifest_service(service_raw)
+        if ambiguous is not None:
+            self.add(
+                "fgs-service-unresolved",
+                pos,
+                f"cannot match call site to a manifest <service>: "
+                f"`{service_raw}` is ambiguous across "
+                f"{', '.join(ambiguous)}",
                 call_text,
             )
-            entry = self.match_allowlist(call_text)
-            if entry is not None:
-                self.allowlisted.append((finding, entry))
-            else:
-                self.findings.append(finding)
+            return
+        if normalize(type_expr) == "0":
+            self.report_zero_type(pos, service, call_text)
             return
         types, uses_manifest, reason = resolve_type_expr(
             type_expr, pos, self.masked, self.decls
         )
+        if reason == ZERO_BRANCH_REASON:
+            self.report_zero_type(pos, service, call_text)
+            return
         if reason is not None:
             self.add(
                 "fgs-type-unresolved",
@@ -719,6 +924,10 @@ def main(argv=None):
                 file=sys.stderr,
             )
             return 2
+        # Merge rule: every AndroidManifest.xml contributes to the same
+        # per-FQN map by union. A foreground service type declared for a
+        # service in ANY manifest counts as declared (never overwrite a
+        # previous manifest's set).
         for name, declared in parsed.items():
             services.setdefault(name, set()).update(declared)
 
