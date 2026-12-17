@@ -9,6 +9,7 @@ class FakeBaresipPort(
     var caps: BaresipNativePort.Capabilities = BaresipNativePort.Capabilities(
         tls = true, srtp = true, dtls = true, zrtp = true,
         video = true, messaging = true, callStats = true, zrtpSas = true,
+        audio = true, hold = true, dtmf = true, audioRoute = true,
     ),
 ) : BaresipNativePort {
 
@@ -27,6 +28,8 @@ class FakeBaresipPort(
     val answered = mutableListOf<Pair<String, Boolean>>()
     val declined = mutableListOf<Pair<String, Boolean>>()
     val hungUp = mutableListOf<String>()
+    val dialogStates = mutableMapOf<String, BaresipNativePort.DialogState>()
+    val dialogStateQueries = mutableListOf<String>()
     val held = mutableListOf<Pair<String, Boolean>>()
     val muted = mutableListOf<Boolean>()
     var dtmfResult: () -> BaresipNativePort.Result = { BaresipNativePort.Result.Ok() }
@@ -132,6 +135,11 @@ class FakeBaresipPort(
         return hangupResult
     }
 
+    override fun dialogState(callId: String): BaresipNativePort.DialogState {
+        dialogStateQueries += callId
+        return dialogStates[callId] ?: BaresipNativePort.DialogState.Unknown
+    }
+
     var holdResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
     var onHoldHook: ((String, Boolean) -> Unit)? = null
 
@@ -141,9 +149,11 @@ class FakeBaresipPort(
         return holdResult
     }
 
+    var muteResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+
     override fun setMute(muted: Boolean): BaresipNativePort.Result {
         this.muted += muted
-        return BaresipNativePort.Result.Ok()
+        return muteResult
     }
 
     override fun sendDtmf(callId: String, digit: Char): BaresipNativePort.Result {
