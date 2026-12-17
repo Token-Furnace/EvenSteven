@@ -1431,6 +1431,10 @@ class BaresipSipEngine(
         routePort = spec.routePort,
         tlsServerName = spec.tlsServerName,
         requiresRelay = spec.requiresRelay,
+        // Mirror the account's own flag for observability / future relay-capable
+        // ports. validateAccount still refuses relay-required accounts before
+        // registration until a relay-aware port exists (refusal unchanged).
+        useEmbeddedTailscale = useEmbeddedTailscale,
         // Filled from the descriptor spec; unreachable for proxy accounts
         // today because validateAccount refuses them before the port. The
         // proxy password is not carried into the port contract (issue #52).
