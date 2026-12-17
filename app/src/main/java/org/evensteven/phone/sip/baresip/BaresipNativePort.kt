@@ -6,6 +6,7 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.sip.SignalingProxyType
 
 /**
  * Testable seam between [BaresipSipEngine] and a baresip build.
@@ -58,6 +59,13 @@ interface BaresipNativePort {
      * refuses relay-required accounts before anything reaches the port, so
      * [requiresRelay] is false at this boundary until a relay-aware port
      * implementation exists. [outboundProxy] keeps its raw stored form.
+     *
+     * The `signalingProxy*` fields carry the descriptor's required network
+     * proxy spec (issue #52) when a future port can dial it; today the
+     * engine refuses proxy-required accounts before the port, so they are
+     * NONE/empty at this boundary, mirroring [requiresRelay]. The proxy
+     * password is deliberately not carried into this contract in this PR.
+     * [tlsServerName] comes from the route spec and is never the proxy host.
      */
     data class Account(
         val id: String,
@@ -75,6 +83,11 @@ interface BaresipNativePort {
         val routePort: Int?,
         val tlsServerName: String,
         val requiresRelay: Boolean,
+        val signalingProxyType: SignalingProxyType = SignalingProxyType.NONE,
+        val signalingProxyHost: String = "",
+        val signalingProxyPort: Int? = null,
+        val signalingProxyUsername: String = "",
+        val signalingProxyAuthRequired: Boolean = false,
     ) {
         override fun toString() = "Account(redacted)"
     }
