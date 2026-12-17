@@ -1,0 +1,133 @@
+package org.evensteven.phone.data
+
+import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.CallOutcome
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.UnifiedCallRecord
+
+/**
+ * Plain projection of one Android CallLog.Calls row.
+ *
+ * Deliberately free of Cursor/Android types so the provider-type mapping is a
+ * pure JVM test. [providerType] is the raw CallLog.Calls.TYPE integer and
+ * [lineId]/[lineLabel] are already resolved by the caller.
+ */
+internal data class SystemCallLogRow(
+    val systemCallLogId: Long,
+    val number: String,
+    val cachedName: String,
+    val providerType: Int,
+    val timestampMs: Long,
+    val durationSec: Long,
+    val lineId: CallLineId?,
+    val lineLabel: String
+)
+
+/**
+ * Plain projection of one persisted sip_call_logs row.
+ *
+ * The SIP schema stores only [storedDirection]; [CallOutcome] is never
+ * serialized, so legacy SIP history decodes with the outcome defaulted.
+ */
+internal data class SipCallLogRow(
+    val id: Long,
+    val remoteNumber: String,
+    val remoteName: String,
+    val accountId: String,
+    val storedDirection: String,
+    val timestampMs: Long,
+    val durationSec: Long
+)
+
+/**
+ * Pure row -> domain mapping shared by the system CallLog and local SIP reads.
+ *
+ * Provider types mirror android.provider.CallLog.Calls values without
+ * importing Android, so no Android type leaks into the mapping. Direction and
+ * outcome are both derived from the provider type alone: no screening reason
+ * is ever invented here, and duration never reclassifies a provider row.
+ */
+internal object SystemCallLogMapper {
+
+    /** android.provider.CallLog.Calls.TYPE values understood by the mapper. */
+    internal object ProviderType {
+        const val INCOMING = 1
+        const val OUTGOING = 2
+        const val MISSED = 3
+        const val VOICEMAIL = 4
+        const val REJECTED = 5
+        const val BLOCKED = 6
+        const val ANSWERED_EXTERNALLY = 7
+    }
+
+    fun directionFor(providerType: Int): CallDirection = when (providerType) {
+        ProviderType.INCOMING -> CallDirection.INCOMING
+        ProviderType.OUTGOING -> CallDirection.OUTGOING
+        ProviderType.MISSED -> CallDirection.MISSED
+        ProviderType.REJECTED -> CallDirection.REJECTED
+        ProviderType.BLOCKED -> CallDirection.BLOCKED
+        ProviderType.ANSWERED_EXTERNALLY -> CallDirection.ANSWERED_ELSEWHERE
+        ProviderType.VOICEMAIL -> CallDirection.VOICEMAIL
+        else -> CallDirection.UNKNOWN
+    }
+
+    /**
+     * Disposition preserved alongside [CallDirection].
+     *
+     * INCOMING/OUTGOING rows are calls the provider recorded as handled, so
+     * they are [CallOutcome.ANSWERED] even when duration is zero: duration is
+     * never used to invent a missed call. MISSED/REJECTED/BLOCKED carry only
+     * the provider's own type. VOICEMAIL and unsupported types stay
+     * [CallOutcome.UNKNOWN] rather than guessing a disposition.
+     */
+    fun outcomeFor(providerType: Int): CallOutcome = when (providerType) {
+        ProviderType.INCOMING,
+        ProviderType.OUTGOING,
+        ProviderType.ANSWERED_EXTERNALLY -> CallOutcome.ANSWERED
+        ProviderType.MISSED -> CallOutcome.MISSED
+        ProviderType.REJECTED -> CallOutcome.REJECTED
+        ProviderType.BLOCKED -> CallOutcome.BLOCKED
+        else -> CallOutcome.UNKNOWN
+    }
+
+    fun mapSystemRow(row: SystemCallLogRow): UnifiedCallRecord = UnifiedCallRecord(
+        uniqueKey = "cell_${row.systemCallLogId}",
+        systemCallLogId = row.systemCallLogId,
+        transportType = CallTransportType.CELLULAR,
+        lineId = row.lineId,
+        lineLabel = row.lineLabel,
+        remoteNumber = row.number,
+        remoteName = row.cachedName.ifBlank { row.number.ifBlank { "Unknown" } },
+        nameSource = when {
+            row.cachedName.isNotBlank() -> CallerNameSource.SYSTEM_CACHED
+            row.number.isNotBlank() -> CallerNameSource.NUMBER
+            else -> CallerNameSource.UNKNOWN
+        },
+        direction = directionFor(row.providerType),
+        outcome = outcomeFor(row.providerType),
+        timestampMs = row.timestampMs,
+        durationSec = row.durationSec
+    )
+
+    /**
+     * Decodes a persisted SIP row. Only [SipCallLogRow.storedDirection] is
+     * serialized, so an unreadable or legacy direction falls back to
+     * [CallDirection.UNKNOWN] exactly as before, and [UnifiedCallRecord.outcome]
+     * keeps its default.
+     */
+    fun mapSipRow(row: SipCallLogRow, lineLabel: String): UnifiedCallRecord = UnifiedCallRecord(
+        uniqueKey = "sip_${row.id}",
+        localDbId = row.id,
+        transportType = CallTransportType.SIP,
+        lineId = if (row.accountId.isNotBlank()) CallLineId.Sip(row.accountId) else null,
+        lineLabel = lineLabel,
+        remoteNumber = row.remoteNumber,
+        remoteName = row.remoteName.ifBlank { row.remoteNumber },
+        direction = runCatching { CallDirection.valueOf(row.storedDirection) }
+            .getOrDefault(CallDirection.UNKNOWN),
+        timestampMs = row.timestampMs,
+        durationSec = row.durationSec
+    )
+}

@@ -665,6 +665,48 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun answerOnLiveCallRecordsOneRequestWithVideoFlag() {
+        engine.syncAccounts(listOf(account()))
+        val epoch = port.epochOf("live-answer")
+        port.emitIncomingCall("live-answer", epoch, "acc-1", "101", "Bob", hasVideoOffer = true)
+        engine.answer("live-answer", true)
+        assertEquals(listOf("live-answer" to true), port.answered)
+        // A second answer after the port accepted the first must not re-answer.
+        engine.answer("live-answer", false)
+        assertEquals(listOf("live-answer" to true), port.answered)
+        assertTrue(engine.hasCall("live-answer"))
+    }
+
+    @Test
+    fun answerAfterEndRecordsNothingNewAtPort() {
+        engine.syncAccounts(listOf(account()))
+        val epoch = port.epochOf("ended-answer")
+        port.emitIncomingCall("ended-answer", epoch, "acc-1", "101", "Bob")
+        port.emitCallEnded("ended-answer", epoch, "normal")
+        assertFalse(engine.hasCall("ended-answer"))
+        assertTrue(port.answered.isEmpty())
+        engine.answer("ended-answer", false)
+        engine.answer("ended-answer", true)
+        assertTrue(port.answered.isEmpty())
+        assertFalse(engine.hasCall("ended-answer"))
+    }
+
+    @Test
+    fun reentrantEndDuringAnswerEndsCallExactlyOnce() {
+        engine.syncAccounts(listOf(account()))
+        val epoch = port.epochOf("answer-reenter")
+        port.emitIncomingCall("answer-reenter", epoch, "acc-1", "101", "Bob")
+        port.answerReentersEnd = true
+        engine.answer("answer-reenter", false)
+        assertEquals(listOf("answer-reenter" to false), port.answered)
+        assertFalse(engine.hasCall("answer-reenter"))
+        assertEquals(listOf("answer-reenter:normal"), listener.ended)
+        // A duplicate native end after the re-entrant one stays suppressed.
+        port.emitCallEnded("answer-reenter", epoch, "duplicate")
+        assertEquals(listOf("answer-reenter:normal"), listener.ended)
+    }
+
+    @Test
     fun failedEndRequestsKeepTheCallUntilNativeEnd() {
         engine.syncAccounts(listOf(account()))
         val failures = listOf(

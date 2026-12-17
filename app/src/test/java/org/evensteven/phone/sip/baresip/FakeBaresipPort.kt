@@ -172,8 +172,12 @@ class FakeBaresipPort(
         return makeCallResult ?: BaresipNativePort.Result.Ok(nextCallId, epoch)
     }
 
+    /** when true, answer synchronously re-enters with CallEnded for that call. */
+    var answerReentersEnd = false
+
     override fun answer(callId: String, video: Boolean): BaresipNativePort.Result {
         answered += callId to video
+        if (answerReentersEnd) emitCallEnded(callId, epochOf(callId), "normal")
         return answerResult
     }
 
