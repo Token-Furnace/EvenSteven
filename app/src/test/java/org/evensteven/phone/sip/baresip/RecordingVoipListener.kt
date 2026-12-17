@@ -30,6 +30,7 @@ class RecordingVoipListener : VoipEngineListener {
         number: String,
         name: String,
         hasVideoOffer: Boolean,
+        hasDisplayName: Boolean,
     ) {
         incoming += "$callKey:$accountId:$number:$name:$hasVideoOffer"
     }
