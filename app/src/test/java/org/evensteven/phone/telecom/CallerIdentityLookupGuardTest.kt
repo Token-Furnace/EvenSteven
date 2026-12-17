@@ -80,4 +80,21 @@ class CallerIdentityLookupGuardTest {
         assertFalse("late completion A must be discarded", applyA)
         assertTrue("current completion B must apply", applyB)
     }
+
+    @Test
+    fun slowCompletionAfterTeardownStaysDiscardedWhenKeyIsReused() {
+        val guard = CallerIdentityLookupGuard()
+        val number = "+15550001"
+
+        // Slow lookup starts, then the service is torn down mid-flight.
+        val slowToken = guard.begin("call-1", number)
+        guard.invalidateAll()
+        assertFalse(guard.isCurrent("call-1", number, slowToken))
+
+        // A later call reuses the same key/number: the pre-teardown token
+        // must stay discarded; only the fresh generation may apply.
+        val freshToken = guard.begin("call-1", number)
+        assertFalse(guard.isCurrent("call-1", number, slowToken))
+        assertTrue(guard.isCurrent("call-1", number, freshToken))
+    }
 }

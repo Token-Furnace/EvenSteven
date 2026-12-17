@@ -127,4 +127,49 @@ class CellularCallLifecycleOrderingTest {
             unregisterObserver < earlyReturn
         )
     }
+
+    @Test
+    fun contactsChangeInvalidatesGuardBeforeCacheAndRefresh() {
+        val task = section("private val contactsRefreshTask", "\n    private val contactsObserver")
+        val guard = task.indexOf("lookupGuard.invalidateAll()")
+        val cache = task.indexOf("contacts.invalidateAll()")
+        val refresh = task.indexOf("refreshState()")
+        assertTrue("contacts change must invalidate lookup generations", guard >= 0)
+        assertTrue("guard invalidation must precede cache clear", guard < cache)
+        assertTrue("cache clear must precede refresh", cache < refresh)
+    }
+
+    @Test
+    fun contactsObserverCoalescesBurstsAndUnregistersWithCallbacksRemoved() {
+        val observer = section("private val contactsObserver", "\n    // Display snapshot only")
+        assertTrue(observer.contains("mainHandler.removeCallbacks(contactsRefreshTask)"))
+        assertTrue(
+            observer.contains(
+                "mainHandler.postDelayed(contactsRefreshTask, CONTACTS_CHANGE_COALESCE_MS)"
+            )
+        )
+        val unregister = section(
+            "private fun unregisterContactsObserver()",
+            "\n    fun onServiceDestroyed()"
+        )
+        val removeCallbacks = unregister.indexOf("mainHandler.removeCallbacks(contactsRefreshTask)")
+        val unregisterCall = unregister.indexOf("unregisterContentObserver(contactsObserver)")
+        assertTrue(removeCallbacks >= 0 && unregisterCall >= 0)
+        assertTrue(
+            "pending refresh must be dropped before unregister",
+            removeCallbacks < unregisterCall
+        )
+    }
+
+    @Test
+    fun teardownInvalidatesLookupsAfterUnregisteringObserver() {
+        val teardown = section("fun onServiceDestroyed()", "\n    private fun clearServiceState")
+        val unregisterObserver = teardown.indexOf("unregisterContactsObserver()")
+        val guard = teardown.indexOf("lookupGuard.invalidateAll()")
+        assertTrue("teardown must invalidate in-flight lookups", guard >= 0)
+        assertTrue(
+            "observer must be unregistered before lookup invalidation",
+            unregisterObserver >= 0 && unregisterObserver < guard
+        )
+    }
 }
