@@ -62,6 +62,8 @@ class LinphoneEngine(
     private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
     private val requiredByKey = HashMap<String, SipMediaEncryption>()
+    private val relayRequiredByKey = HashSet<String>()
+    private val relayFirstNonRelayAtMsByKey = HashMap<String, Long>()
     private val incomingPins = HashMap<String, Pair<String, SipMediaEncryption>>()
     private val connectedKeys = HashSet<String>()
     private val remoteHeldKeys = HashSet<String>()
@@ -902,6 +904,9 @@ class LinphoneEngine(
                 EncryptionGuard.requiredEncryption(
                     meta.mediaEncryption, meta.mediaEncryptionMandatory,
                 )?.let { required -> requiredByKey[key] = required }
+                if (MediaRelayGuard.requiredRelay(meta.mediaRelayPolicy)) {
+                    relayRequiredByKey.add(key)
+                }
             },
             matches = { keyOf(it) == key },
             terminal = { it.state.isTerminal() },
@@ -910,6 +915,8 @@ class LinphoneEngine(
         if (call == null) {
             calls.remove(key)
             requiredByKey.remove(key)
+            relayRequiredByKey.remove(key)
+            relayFirstNonRelayAtMsByKey.remove(key)
             log("Call failed: INVITE did not create a live call")
             return null
         }
@@ -1075,6 +1082,34 @@ class LinphoneEngine(
             finishCall(key, endText)
             hangup(key)
             return
+        }
+        if (relayRequiredByKey.contains(key)) {
+            val iceStateName = runCatching { call.audioStats?.iceState?.name }.getOrNull()
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            when (
+                RelayTerminationPolicy.decide(
+                    relayRequired = true,
+                    iceStateName = iceStateName,
+                    firstNonRelayAtMs = relayFirstNonRelayAtMsByKey[key],
+                    nowMs = nowMs
+                )
+            ) {
+                RelayTerminationPolicy.Decision.Forward -> {
+                    relayFirstNonRelayAtMsByKey.remove(key)
+                }
+                RelayTerminationPolicy.Decision.StartGrace -> {
+                    if (!relayFirstNonRelayAtMsByKey.containsKey(key)) {
+                        relayFirstNonRelayAtMsByKey[key] = nowMs
+                    }
+                }
+                RelayTerminationPolicy.Decision.Terminate -> {
+                    relayFirstNonRelayAtMsByKey.remove(key)
+                    log("Media relay not established")
+                    finishCall(key, "Media relay not established")
+                    hangup(key)
+                    return
+                }
+            }
         }
         val sas = (tokenOverride ?: call.authenticationToken).orEmpty()
         val verified = when (enc) {
@@ -1483,6 +1518,9 @@ class LinphoneEngine(
                     EncryptionGuard.requiredEncryption(
                         meta.mediaEncryption, meta.mediaEncryptionMandatory,
                     )?.let { required -> requiredByKey[key] = required }
+                    if (MediaRelayGuard.requiredRelay(meta.mediaRelayPolicy)) {
+                        relayRequiredByKey.add(key)
+                    }
                 }
                 val hasVideo = call.remoteParams?.isVideoEnabled == true
                 log("<- ${if (hasVideo) "VIDEO " else ""}INVITE received")
@@ -1577,6 +1615,8 @@ class LinphoneEngine(
         cancelBluetoothRetry(key)
         if (!endedKeys.add(key)) return
         requiredByKey.remove(key)
+        relayRequiredByKey.remove(key)
+        relayFirstNonRelayAtMsByKey.remove(key)
         connectedKeys.remove(key)
         remoteHeldKeys.remove(key)
         locallyPausedKeys.remove(key)
