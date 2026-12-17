@@ -128,6 +128,22 @@ class CoreModelBoundary(unittest.TestCase):
         )
         self.assert_problem("still declares CallLineId")
 
+    def test_resurrected_moved_type_fails(self):
+        # RecordState & friends moved to :core-model (#11 UnifiedCall leaf
+        # slice); redeclaring one in app sources must fail.
+        p = self.root / "app/src/main/java/org/evensteven/phone/model/UnifiedCall.kt"
+        p.write_text(p.read_text() + "\nenum class RecordState { OFF }\n")
+        self.assert_problem("moved type still declared in app")
+
+    def test_missing_moved_type_in_core_model_fails(self):
+        for p in (self.root / "core-model/src/main/kotlin").rglob("*.kt"):
+            text = p.read_text()
+            if "enum class RecordState" in text:
+                p.write_text(text.replace(
+                    "enum class RecordState", "enum class RecordStateRemoved"
+                ))
+        self.assert_problem("core-model no longer declares RecordState")
+
     def test_enum_reorder_fails(self):
         p = self.root / CALL_LINE_ID
         text = p.read_text().replace(

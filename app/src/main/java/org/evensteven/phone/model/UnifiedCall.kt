@@ -16,31 +16,11 @@ enum class CallPhase(@StringRes val labelRes: Int) {
     ENDED(R.string.phase_ended)
 }
 
-/** Engine-confirmed recording state for a call (issue #60 staging; default OFF, unconsumed). */
-enum class RecordState {
-    OFF,
-    RECORDING,
-    FAILED
-}
 enum class AudioRoute(@StringRes val labelRes: Int) {
     EARPIECE(R.string.audio_earpiece),
     SPEAKER(R.string.audio_speaker),
     BLUETOOTH(R.string.audio_bluetooth),
     WIRED_HEADSET(R.string.audio_headset)
-}
-
-/**
- * Local hold source of truth. [PENDING_HOLD]/[PENDING_RESUME] are requests
- * awaiting SIP confirmation; only confirmation writes [HELD]/[IDLE].
- * [UNCERTAIN] means an engine accepted a request but never confirmed it: it is
- * not a request and offers no hold/resume control.
- */
-enum class LocalHoldState {
-    IDLE,
-    HELD,
-    PENDING_HOLD,
-    PENDING_RESUME,
-    UNCERTAIN
 }
 
 @Immutable
@@ -165,21 +145,6 @@ data class UnifiedCallState(
     val hasActiveCall: Boolean get() = primaryCall != null
 }
 
-/**
- * Post-call disposition preserved alongside [CallDirection].
- *
- * This is a provider/history fact only: it is never a screening decision and
- * carries no screening reason. [ANSWERED] means the record was handled (the
- * provider type says so), never that a call was connected for any duration.
- */
-enum class CallOutcome {
-    BLOCKED,
-    REJECTED,
-    MISSED,
-    ANSWERED,
-    UNKNOWN
-}
-
 @Immutable
 data class UnifiedCallRecord(
     val uniqueKey: String,
@@ -226,17 +191,6 @@ fun resolveCallerName(
     if (trimmedNetwork.isNotBlank()) return trimmedNetwork to CallerNameSource.NETWORK
     if (number.isNotBlank()) return number to CallerNameSource.NUMBER
     return fallback to CallerNameSource.UNKNOWN
-}
-
-@Immutable
-data class FavoriteContact(
-    val id: Long = 0,
-    val name: String,
-    val number: String,
-    val pinnedLineKey: String = ""
-) {
-    val pinnedLineId: CallLineId?
-        get() = CallLineId.fromStorageKey(pinnedLineKey)
 }
 
 @Immutable
