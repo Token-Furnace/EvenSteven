@@ -558,6 +558,14 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun holdRejectionIsLoggedWithItsCode() {
+        val key = startCall()
+        port.holdResult = BaresipNativePort.Result.Error(488, "hold rejected")
+        assertFalse(engine.setHold(key, true))
+        assertTrue(listener.logs.any { it.contains("setHold failed") && it.contains("488") })
+    }
+
+    @Test
     fun reRegistrationSignalsDelegate() {
         engine.syncAccounts(listOf(account()))
         port.registered.clear()

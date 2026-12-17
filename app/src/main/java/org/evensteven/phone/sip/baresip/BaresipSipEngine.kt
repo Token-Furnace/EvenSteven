@@ -463,7 +463,9 @@ class BaresipSipEngine(
     override fun setHold(key: String, hold: Boolean): Boolean {
         if (!knownCall(key)) return false
         val entry = calls[key] ?: return false
-        return if (port.hold(key, hold) is BaresipNativePort.Result.Ok && calls[key] === entry) {
+        val result = port.hold(key, hold)
+        reportPortResult(result, "setHold")
+        return if (result is BaresipNativePort.Result.Ok && calls[key] === entry) {
             entry.held = hold
             true
         } else {

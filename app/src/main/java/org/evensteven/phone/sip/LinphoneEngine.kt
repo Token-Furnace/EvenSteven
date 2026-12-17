@@ -1010,8 +1010,13 @@ class LinphoneEngine(
 
     override fun setHold(key: String, hold: Boolean): Boolean {
         val call = calls[key] ?: return false
-        return runCatching { if (hold) call.pause() == 0 else call.resume() == 0 }
-            .getOrDefault(false) && calls[key] === call
+        val result = runCatching { if (hold) call.pause() == 0 else call.resume() == 0 }
+        val accepted = result.getOrDefault(false)
+        if (!accepted) {
+            val err = result.exceptionOrNull()
+            log(if (err != null) "Hold failed: ${err.javaClass.simpleName}" else "Hold failed")
+        }
+        return accepted && calls[key] === call
     }
 
     override fun sendDtmf(key: String, digit: Char) {
