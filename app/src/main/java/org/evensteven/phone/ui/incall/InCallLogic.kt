@@ -242,6 +242,52 @@ fun needsAudioRouteDialog(availableRoutes: Collection<AudioRoute>): Boolean =
 fun needsAudioRouteDialog(availableRouteCount: Int): Boolean =
     availableRouteCount > 2
 
+/**
+ * What the in-call UI may show for the audio route (issue #56 slice B).
+ * [primary] is the playback route to display, [capture] the microphone route
+ * only when it differs from [primary], and [mismatch] when a confirmed value
+ * contradicts the request.
+ */
+data class ReportedRouteDisplay(
+    val primary: AudioRoute,
+    val capture: AudioRoute?,
+    val mismatch: Boolean
+)
+
+/**
+ * Pure display selection over an engine route report (issue #56).
+ *
+ * A confirmed playback route wins over the [requested] one; without one the
+ * requested route is shown and, with neither, [legacyFallback] (the legacy
+ * [UnifiedCallInfo.audioRoute] field). The capture route is surfaced only when
+ * confirmed and different from [primary] (e.g. headset output with the handset
+ * microphone). [mismatch] is true when any confirmed value is present and
+ * differs from [requested] — a null request cannot match a confirmation. With
+ * both confirmed values null nothing is confirmed, so the request/fallback is
+ * shown without a mismatch.
+ */
+fun reportedRouteDisplay(
+    requested: AudioRoute?,
+    confirmedPlayback: AudioRoute?,
+    confirmedCapture: AudioRoute?,
+    legacyFallback: AudioRoute
+): ReportedRouteDisplay {
+    if (confirmedPlayback == null && confirmedCapture == null) {
+        return ReportedRouteDisplay(
+            primary = requested ?: legacyFallback,
+            capture = null,
+            mismatch = false
+        )
+    }
+    val primary = confirmedPlayback ?: requested ?: legacyFallback
+    return ReportedRouteDisplay(
+        primary = primary,
+        capture = confirmedCapture?.takeIf { it != primary },
+        mismatch = (confirmedPlayback != null && confirmedPlayback != requested) ||
+            (confirmedCapture != null && confirmedCapture != requested)
+    )
+}
+
 // ---------------------------------------------------------------------------
 // Call timer
 // ---------------------------------------------------------------------------
@@ -573,6 +619,20 @@ object InCallLogic {
     /** Delegates to the top-level [needsAudioRouteDialog] count form. */
     fun needsAudioRouteDialog(routeCount: Int): Boolean =
         org.evensteven.phone.ui.incall.needsAudioRouteDialog(routeCount)
+
+    /** Delegates to the top-level [reportedRouteDisplay] (issue #56 slice B). */
+    fun reportedRouteDisplay(
+        requested: AudioRoute?,
+        confirmedPlayback: AudioRoute?,
+        confirmedCapture: AudioRoute?,
+        legacyFallback: AudioRoute
+    ): ReportedRouteDisplay =
+        org.evensteven.phone.ui.incall.reportedRouteDisplay(
+            requested = requested,
+            confirmedPlayback = confirmedPlayback,
+            confirmedCapture = confirmedCapture,
+            legacyFallback = legacyFallback
+        )
 
     /** Alias for [needsAudioRouteDialog] (test-peer proposed name): count form. */
     fun shouldShowAudioRouteDialog(availableRouteCount: Int): Boolean =
