@@ -61,10 +61,12 @@ class VoipConnectionService : ConnectionService() {
                 TelecomManager.PRESENTATION_ALLOWED
             )
             setCallerDisplayName(displayName, TelecomManager.PRESENTATION_ALLOWED)
-            setRinging()
         }
 
-        EvenStevenApp.instance.callCoordinator.onSipIncomingConnectionCreated(callId, conn)
+        if (!EvenStevenApp.instance.callCoordinator.acceptIncomingConnection(callId, conn)) {
+            return Connection.createFailedConnection(DisconnectCause(DisconnectCause.ERROR))
+        }
+        conn.setRinging()
         return conn
     }
 
