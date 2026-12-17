@@ -213,6 +213,10 @@ object CallRouter {
     private fun CallLineId?.toRef(): RoutingLineRef = when (this) {
         null -> RoutingLineRef.None
         is CallLineId.Sim -> RoutingLineRef.SimRef(storageKey = storageKey, handleId = handleId)
+        // Parse-only: a legacy key maps to its unchanged legacy storageKey, which
+        // cannot equal any current inventory `sim2:` key, so ordinary routing
+        // fails closed (SimUnavailable) until a unique-only migration substitutes it.
+        is CallLineId.LegacySim -> RoutingLineRef.SimRef(storageKey = storageKey, handleId = handleId)
         is CallLineId.Sip -> RoutingLineRef.SipRef(accountId = accountId)
     }
 

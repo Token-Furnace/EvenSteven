@@ -29,9 +29,9 @@ import org.junit.Test
  */
 class DialpadDecisionRegressionTest {
 
-    private val sim1Id = CallLineId.Sim("com.android.phone.TelephonyConnectionService", "sim_sub_1")
-    private val sim2Id = CallLineId.Sim("com.android.phone.TelephonyConnectionService", "sim_sub_2")
-    private val deletedSimId = CallLineId.Sim("com.android.phone.TelephonyConnectionService", "sim_sub_deleted")
+    private val sim1Id = CallLineId.Sim("com.android.phone", "com.android.phone.TelephonyConnectionService", "sim_sub_1", 0)
+    private val sim2Id = CallLineId.Sim("com.android.phone", "com.android.phone.TelephonyConnectionService", "sim_sub_2", 0)
+    private val deletedSimId = CallLineId.Sim("com.android.phone", "com.android.phone.TelephonyConnectionService", "sim_sub_deleted", 0)
     private val sip1Id = CallLineId.Sip("sip_pbx_1")
     private val sip2Id = CallLineId.Sip("sip_zadarma_2")
     private val deletedSipId = CallLineId.Sip("deleted_sip")

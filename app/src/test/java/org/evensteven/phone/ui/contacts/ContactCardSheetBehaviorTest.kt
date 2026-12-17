@@ -68,7 +68,7 @@ class ContactCardSheetBehaviorTest {
         phoneNumber: String = "",
         slotIndex: Int = 0
     ): SimLineDescriptor = SimLineDescriptor(
-        id = CallLineId.Sim("com.example.TelephonyConnectionService", "sub-$suffix"),
+        id = CallLineId.Sim("com.example", "com.example.TelephonyConnectionService", "sub-$suffix", 0),
         slotIndex = slotIndex,
         systemLabel = systemLabel,
         customName = customName,

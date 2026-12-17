@@ -26,7 +26,7 @@ class CallRouterStressTest {
 
     @Test
     fun unicodeArabicPersianFullWidthAndBidiDigits_handledSafely() {
-        val sim1 = SimLineDescriptor(CallLineId.Sim("svc", "sim1"), 0, "SIM1")
+        val sim1 = SimLineDescriptor(CallLineId.Sim("com.example", "svc", "sim1", 0), 0, "SIM1")
         val sip1 = SipLineDescriptor("sip1", "PBX", "101", "192.168.1.10", true, RegistrationState.REGISTERED)
         val lines = AvailableLinesSnapshot(listOf(sim1), listOf(sip1))
 
@@ -103,7 +103,7 @@ class CallRouterStressTest {
             val simCount = rng.nextInt(0, 4)
             val sims = (0 until simCount).map { idx ->
                 SimLineDescriptor(
-                    id = CallLineId.Sim("com.android.phone.Svc", "sim_$idx"),
+                    id = CallLineId.Sim("com.android.phone", "com.android.phone.Svc", "sim_$idx", 0),
                     slotIndex = idx,
                     systemLabel = "Carrier $idx",
                     customName = if (rng.nextBoolean()) "CustomSIM$idx" else ""
@@ -132,8 +132,8 @@ class CallRouterStressTest {
             // Pick a requested line: null, valid SIM, vanished SIM, valid SIP, vanished SIP
             val requestedLine: CallLineId? = when (rng.nextInt(5)) {
                 0 -> null
-                1 -> sims.randomOrNull(rng)?.id ?: CallLineId.Sim("com.android.phone.Svc", "sim_gone")
-                2 -> CallLineId.Sim("com.android.phone.Svc", "sim_vanished_${rng.nextInt(10)}")
+                1 -> sims.randomOrNull(rng)?.id ?: CallLineId.Sim("com.android.phone", "com.android.phone.Svc", "sim_gone", 0)
+                2 -> CallLineId.Sim("com.android.phone", "com.android.phone.Svc", "sim_vanished_${rng.nextInt(10)}", 0)
                 3 -> sips.randomOrNull(rng)?.id ?: CallLineId.Sip("sip_gone")
                 else -> CallLineId.Sip("sip_vanished_${rng.nextInt(10)}")
             }
@@ -183,7 +183,7 @@ class CallRouterStressTest {
 
     @Test
     fun concurrent16Threads_20000Calls_deterministicAndCrashFree() {
-        val sim1 = SimLineDescriptor(CallLineId.Sim("svc", "sim1"), 0, "SIM1")
+        val sim1 = SimLineDescriptor(CallLineId.Sim("com.example", "svc", "sim1", 0), 0, "SIM1")
         val sip1 = SipLineDescriptor("sip1", "Office", "101", "192.168.1.10", true, RegistrationState.REGISTERED)
         val sipOffline = SipLineDescriptor("sip2", "Off", "102", "pbx.test", true, RegistrationState.UNREGISTERED)
         val lines = AvailableLinesSnapshot(listOf(sim1), listOf(sip1, sipOffline))
