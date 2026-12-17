@@ -45,9 +45,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
-import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.presentationAllowsIdentity
-import org.evensteven.phone.model.resolveCallerName
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.IncomingPresentation
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
@@ -510,9 +508,9 @@ class CellularCallManager(
         // Presentation gate (issue #29 D1): decide before any contact lookup.
         // No lookup runs without allowLookup, and any cached contact is
         // forgotten so an allowed->restricted transition cannot reuse it.
-        // Gated inputs feed resolveCallerName (#37 A1); when both number and
-        // name are gated the display falls back to history_unknown instead
-        // of the resolver's sim_badge fallback.
+        // Gated inputs feed snapshot composition (#37 A1 / #25 A): when both
+        // number and name are gated the display falls back to history_unknown
+        // instead of the resolver's sim_badge fallback.
         val presentation = presentationAllowsIdentity(
             mapPresentation(details.handlePresentation),
             mapPresentation(details.callerDisplayNamePresentation),
@@ -529,24 +527,19 @@ class CellularCallManager(
         } else {
             ""
         }
-        val (resolvedNameRaw, resolvedSource) = resolveCallerName(
-            conference = if (isConf) {
+        val composed = CellularSnapshotComposer.compose(
+            presentation = presentation,
+            gatedNumber = number,
+            contactName = if (presentation.showName) cached?.name else null,
+            callerDisplayName = callerDisplayName,
+            conferenceLabel = if (isConf) {
                 context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
             } else {
                 null
             },
-            contact = if (presentation.showName) cached?.name else null,
-            network = callerDisplayName,
-            number = number,
-            fallback = context.getString(R.string.sim_badge)
+            simBadgeFallback = context.getString(R.string.sim_badge),
+            historyUnknownFallback = context.getString(R.string.history_unknown),
         )
-        val bothGated = !isConf && !presentation.showNumber && !presentation.showName
-        val resolvedName = if (bothGated) {
-            context.getString(R.string.history_unknown)
-        } else {
-            resolvedNameRaw
-        }
-        val nameSource = if (bothGated) CallerNameSource.UNKNOWN else resolvedSource
 
         val handle = details.accountHandle
         val lineId = handle?.let {
@@ -578,9 +571,9 @@ class CellularCallManager(
             transportType = CallTransportType.CELLULAR,
             lineId = lineId,
             lineLabel = simLabel,
-            remoteNumber = number,
-            remoteName = resolvedName,
-            nameSource = nameSource,
+            remoteNumber = composed.remoteNumber,
+            remoteName = composed.displayName,
+            nameSource = composed.nameSource,
             // Photo is gated with the name (audit §8.3 assumption): no photo
             // unless the name may show and a lookup was allowed to run.
             contactPhotoUri = if (presentation.showName && presentation.allowLookup) {
@@ -627,30 +620,25 @@ class CellularCallManager(
         } else {
             ""
         }
-        val (nameRaw, sourceRaw) = resolveCallerName(
-            conference = if (isConf) {
+        val composed = CellularSnapshotComposer.compose(
+            presentation = presentation,
+            gatedNumber = number,
+            contactName = if (presentation.showName) cached?.name else null,
+            callerDisplayName = callerDisplayName,
+            conferenceLabel = if (isConf) {
                 context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
             } else {
                 null
             },
-            contact = if (presentation.showName) cached?.name else null,
-            network = callerDisplayName,
-            number = number,
-            fallback = context.getString(R.string.sim_badge)
+            simBadgeFallback = context.getString(R.string.sim_badge),
+            historyUnknownFallback = context.getString(R.string.history_unknown),
         )
-        val bothGatedSecondary = !isConf && !presentation.showNumber && !presentation.showName
-        val name = if (bothGatedSecondary) {
-            context.getString(R.string.history_unknown)
-        } else {
-            nameRaw
-        }
-        val nameSource = if (bothGatedSecondary) CallerNameSource.UNKNOWN else sourceRaw
         return SecondaryCallInfo(
             callId = id,
             transportType = CallTransportType.CELLULAR,
-            remoteName = name,
-            nameSource = nameSource,
-            remoteNumber = number,
+            remoteName = composed.displayName,
+            nameSource = composed.nameSource,
+            remoteNumber = composed.remoteNumber,
             phase = mapPhase(call.stateCompat()),
             lineLabel = simRepository.resolveLabelForHandle(call.details.accountHandle)
         )
