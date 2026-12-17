@@ -39,7 +39,12 @@ class UnifiedPushReceiver : BroadcastReceiver() {
                     bytes != null && bytes.isNotEmpty() -> bytes
                     else -> intent.getStringExtra(UnifiedPushProtocol.EXTRA_MESSAGE).orEmpty().toByteArray(StandardCharsets.UTF_8)
                 }
-                app.pushNotificationManager.handleUnifiedPushMessage(payload)
+                when (PushWakeDecision.decide(action = action)) {
+                    PushWakeDecision.WAKE_CALL,
+                    PushWakeDecision.WAKE_MESSAGE -> app.pushNotificationManager.handleUnifiedPushMessage(payload)
+
+                    PushWakeDecision.IGNORE -> Unit
+                }
             }
         }
     }
