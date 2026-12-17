@@ -12,14 +12,14 @@ package org.evensteven.phone.model
  * outcomes only (booleans and the correlation id): never addresses, host
  * names, keys, or media content.
  *
- * The JVM fixture drives baresip through its fake port; the native
+ * The JVM fixture drives the Baresip engine through its fake port; the native
  * Linphone SDK cannot run there, so LINPHONE evidence is rejected as
  * [SipDialogProofUnknown.UNSUPPORTED_ENGINE] — a future device fixture
  * for Linphone must revisit that gate explicitly rather than inherit
  * a pass.
  */
 
-/** Engine a fixture run targets. The JVM fixture supports baresip only. */
+/** Engine a fixture run targets. The JVM fixture supports Baresip only. */
 enum class SipDialogProofEngine {
     BARESIP,
     LINPHONE,
