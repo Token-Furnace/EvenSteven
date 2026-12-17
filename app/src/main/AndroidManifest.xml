@@ -164,6 +164,19 @@
             </intent-filter>
         </service>
 
+        <!-- Call screening service (Issue #35): Telecom binds it while holding
+             BIND_SCREENING_SERVICE; on API 29+ the app must also hold the
+             CALL_SCREENING role. Role acquisition UI is a later slice. -->
+        <service
+            android:name=".telecom.ScreeningCallScreeningService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".service.SipForegroundService"
             android:exported="false"

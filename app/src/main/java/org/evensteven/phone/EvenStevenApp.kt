@@ -3,8 +3,12 @@ package org.evensteven.phone
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import org.evensteven.phone.sip.LinphoneEngine
 import org.evensteven.phone.sip.SignalingRoute
+import org.evensteven.phone.screening.ScreeningConfig
+import org.evensteven.phone.screening.ScreeningCoordinator
+import org.evensteven.phone.telecom.ScreeningRoleSnapshotSource
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
@@ -40,6 +44,8 @@ class EvenStevenApp : Application() {
         private set
     lateinit var callCoordinator: UnifiedCallCoordinator
         private set
+    lateinit var screeningCoordinator: ScreeningCoordinator
+        private set
 
     val cellularCallManager: CellularCallManager
         get() = callCoordinator.cellularCallManager
@@ -48,6 +54,13 @@ class EvenStevenApp : Application() {
         super.onCreate()
         instance = this
         settingsRepository = SettingsRepository(this)
+        screeningCoordinator = ScreeningCoordinator(
+            snapshots = ScreeningRoleSnapshotSource(this),
+            // User-facing screening policy settings are a later #35 slice;
+            // the pure rules run with their documented defaults (allow).
+            config = ScreeningConfig(),
+            clockMs = { SystemClock.elapsedRealtime() },
+        )
         simRepository = SimRepository(this)
         sipAccountRepository = SipAccountRepository(this)
         callLogRepository = UnifiedCallLogRepository(this, simRepository, sipAccountRepository)

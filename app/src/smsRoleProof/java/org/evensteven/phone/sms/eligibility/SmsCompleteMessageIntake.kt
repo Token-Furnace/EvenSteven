@@ -55,7 +55,7 @@ internal class SmsCompleteMessageIntake(
         val decoded = try {
             AndroidInboundSmsAdapter(role, wallTime).decode(intent)
         } catch (e: RuntimeException) {
-            log("GATE_EXCEPTION category=intake gate=${e.javaClass.simpleName}")
+            log.logSafely("GATE_EXCEPTION category=intake gate=${e.javaClass.simpleName}")
             return IntakeOutcome.Refused
         }
         if (!roleHeld(role)) return clearPending()
@@ -89,7 +89,7 @@ internal class SmsCompleteMessageIntake(
         var acceptedPart = false
         for (part in parts) {
             if (!roleHeld(role)) return clearPending()
-            val result = InboundAssembly.onPart(state, part)
+            val result = InboundAssembly.onPart(state, part, log = log)
             state = result.state
             when (result.outcome) {
                 PartOutcome.CONFLICT -> {
@@ -98,7 +98,7 @@ internal class SmsCompleteMessageIntake(
                     return IntakeOutcome.Refused
                 }
                 PartOutcome.ABORTED -> {
-                    log("ROLE_LOST category=intake")
+                    log.logSafely("ROLE_LOST category=intake")
                     return IntakeOutcome.Refused
                 }
                 PartOutcome.INVALID -> return IntakeOutcome.Refused
@@ -133,7 +133,7 @@ internal class SmsCompleteMessageIntake(
     private fun roleHeld(role: SmsRoleGate): Boolean = when (role.checkHeld("intake", log)) {
         GateCheck.HELD -> true
         GateCheck.ROLE_LOST -> {
-            log("ROLE_LOST category=intake")
+            log.logSafely("ROLE_LOST category=intake")
             false
         }
         GateCheck.EXCEPTION -> false // gate_exception already logged
@@ -176,7 +176,7 @@ internal class SmsCompleteMessageIntake(
 
 class SmsDeliveryEligibilityReceiver internal constructor(
     private val intake: SmsCompleteMessageIntake,
-    private val log: (String) -> Unit = {},
+    private val log: (String) -> Unit = smsRoleLogger,
     private val delivery: (Context, IntakeOutcome.Complete) -> Unit = ::deliverOnAndroid,
 ) : BroadcastReceiver() {
     constructor() : this(sharedIntake)
@@ -186,7 +186,7 @@ class SmsDeliveryEligibilityReceiver internal constructor(
         when (AndroidSmsRoleGate(context).checkHeld("receiver", log)) {
             GateCheck.HELD -> Unit
             GateCheck.ROLE_LOST -> {
-                log("ROLE_LOST category=receiver")
+                log.logSafely("ROLE_LOST category=receiver")
                 return
             }
             GateCheck.EXCEPTION -> return // gate_exception already logged
@@ -224,7 +224,7 @@ class SmsDeliveryEligibilityReceiver internal constructor(
         checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
-        val sharedIntake = SmsCompleteMessageIntake()
+        val sharedIntake = SmsCompleteMessageIntake(log = smsRoleLogger)
         val contactWorker = Executors.newSingleThreadExecutor()
         val deliveryWorker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(8))
     }

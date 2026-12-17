@@ -43,7 +43,7 @@ tree ships today:
 | Push (UnifiedPush/ntfy) | UnifiedPush distributor + direct ntfy | Same as standard `:app` | None |
 | Firebase/GMS | Excluded (Gradle + manifest) | Excluded; also stripped from source Linphone | Absent |
 | SMS/carrier | Cellular calls via Telecom; carrier-SMS modules only in the debug `smsRoleProof` flavor | Same as standard `:app` | None shipped (designated base module only) |
-| Screening | Not linked (`:screening-core` has no dependent) | Same as standard `:app` | Not included (`-PshellOnly` excludes it) |
+| Screening | Service declared; policy settings and role UI pending | Same as standard `:app` | Not included (`-PshellOnly` excludes it) |
 
 Evidence: Linphone `org.linphone:linphone-sdk-android:5.4.129`
 (`gradle/libs.versions.toml`, `app/build.gradle.kts`, Maven repository in
@@ -66,9 +66,10 @@ services in its manifest (`shell/build.gradle.kts`,
 `-PshellOnly` drops `:app`, `:feature-api`, `:screening-core` and `:sms-*`
 in `settings.gradle.kts`.
 
-Dependency direction: `:app` -> `:feature-api` <- impls (`:screening-core`
-and the `:sms-*` modules declare `api(project(":feature-api"))`); `:shell`
-is independent of `:feature-api`. Bundled-vs-omitted capability reporting
+Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
+`:app` -> `:feature-api` directly); the `:sms-*` modules also declare
+`api(project(":feature-api"))`; `:shell` is independent of `:feature-api`.
+Bundled-vs-omitted capability reporting
 at runtime is not implemented yet — the Gradle flags (`fdroidWithoutAmr`,
 `smsRoleProof`, `shellOnly`) stay at build time — and is blocked on #13
 (FeatureManager).

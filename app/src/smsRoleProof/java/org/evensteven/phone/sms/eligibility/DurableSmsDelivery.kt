@@ -131,10 +131,10 @@ internal class DurableSmsDelivery(
                 else -> (gateway.insert(message) as? ProviderInsert.Inserted)?.providerId
             }
         } catch (e: SecurityException) {
-            log("GATE_EXCEPTION category=delivery gate=${e.javaClass.simpleName}")
+            log.logSafely("GATE_EXCEPTION category=delivery gate=${e.javaClass.simpleName}")
             return roleLost(identity, logRoleLost = false)
         } catch (e: ProviderIdentityException) {
-            log("GATE_EXCEPTION category=delivery gate=${e.javaClass.simpleName}")
+            log.logSafely("GATE_EXCEPTION category=delivery gate=${e.javaClass.simpleName}")
             null
         }
         if (!roleHeld("delivery")) return roleLost(identity)
@@ -155,7 +155,7 @@ internal class DurableSmsDelivery(
     private fun roleHeld(category: String): Boolean = when (role.checkHeld(category, log)) {
         GateCheck.HELD -> true
         GateCheck.ROLE_LOST -> {
-            log("ROLE_LOST category=$category")
+            log.logSafely("ROLE_LOST category=$category")
             false
         }
         GateCheck.EXCEPTION -> false // gate_exception already logged by checkHeld
@@ -163,9 +163,18 @@ internal class DurableSmsDelivery(
 
     private fun roleLost(identity: String?, logRoleLost: Boolean = false): DurableDeliveryResult {
         if (identity != null) journal.suppressAlert(identity)
-        if (logRoleLost) log("ROLE_LOST category=delivery")
+        if (logRoleLost) log.logSafely("ROLE_LOST category=delivery")
         return DurableDeliveryResult(DeliveryStatus.ROLE_LOST)
     }
+}
+
+/**
+ * Attribution logging only: a throwing logger must not change the result of
+ * the instrumented path.
+ */
+internal fun ((String) -> Unit).logSafely(line: String) {
+    val log = this
+    runCatching { log(line) }
 }
 
 internal enum class GateCheck { HELD, ROLE_LOST, EXCEPTION }
@@ -173,7 +182,7 @@ internal enum class GateCheck { HELD, ROLE_LOST, EXCEPTION }
 internal fun SmsRoleGate.checkHeld(category: String, log: (String) -> Unit): GateCheck = try {
     if (isSmsRoleHeld()) GateCheck.HELD else GateCheck.ROLE_LOST
 } catch (e: RuntimeException) {
-    log("GATE_EXCEPTION category=$category gate=${e.javaClass.simpleName}")
+    log.logSafely("GATE_EXCEPTION category=$category gate=${e.javaClass.simpleName}")
     GateCheck.EXCEPTION
 }
 

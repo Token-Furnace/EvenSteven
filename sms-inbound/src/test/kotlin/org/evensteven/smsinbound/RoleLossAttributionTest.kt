@@ -57,6 +57,21 @@ class RoleLossAttributionTest {
         assertNoSensitiveContent(logs)
     }
 
+    @Test
+    fun throwingLoggerDoesNotEscapeAndAbortIsUnchanged() {
+        val state = InboundAssembly.initial().copy(roleHeld = false)
+
+        val result = InboundAssembly.onPart(
+            state = state,
+            part = IncomingPart(1, "+15550001111", 7, 0, 1, "secret-body", 100L),
+            now = 100L,
+            log = { throw IllegalStateException("logger failed") },
+        )
+
+        assertEquals(PartOutcome.ABORTED, result.outcome)
+        assertEquals(state, result.state)
+    }
+
     private fun assertNoSensitiveContent(lines: List<String>) {
         val joined = lines.joinToString("\n")
         listOf("+1555", "5551234", "hello", "secret", "body=").forEach { sentinel ->

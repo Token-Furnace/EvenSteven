@@ -39,11 +39,11 @@ internal enum class SmsRoleEntry(
         val held = try {
             role.isSmsRoleHeld()
         } catch (e: RuntimeException) {
-            log("GATE_EXCEPTION category=role_entry gate=${e.javaClass.simpleName}")
+            log.logSafely("GATE_EXCEPTION category=role_entry gate=${e.javaClass.simpleName}")
             return EntryRefusal.ROLE_REQUIRED
         }
         if (held) return EntryRefusal.UNIMPLEMENTED
-        log("ROLE_LOST category=role_entry")
+        log.logSafely("ROLE_LOST category=role_entry")
         return EntryRefusal.ROLE_REQUIRED
     }
 
@@ -54,7 +54,7 @@ internal enum class SmsRoleEntry(
 
 private fun Context.inspect(entry: SmsRoleEntry, intent: Intent?) {
     // No extras, recipient, provider access or notification work in this proof.
-    entry.inspect(intent, AndroidSmsRoleGate(this))
+    entry.inspect(intent, AndroidSmsRoleGate(this), smsRoleLogger)
 }
 
 class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
