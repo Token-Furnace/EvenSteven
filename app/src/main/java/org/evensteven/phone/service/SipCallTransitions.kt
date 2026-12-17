@@ -151,7 +151,20 @@ object SipCallTransitions {
         current: UnifiedCallInfo?,
         audioRoute: AudioRoute,
         availableRoutes: Set<AudioRoute>
-    ): UnifiedCallInfo? = current?.copy(audioRoute = audioRoute, availableRoutes = availableRoutes)
+    ): UnifiedCallInfo? {
+        if (current == null) return null
+        val routeChanged = current.audioRoute != audioRoute
+        return if (routeChanged) {
+            current.copy(
+                audioRoute = audioRoute,
+                availableRoutes = availableRoutes,
+                confirmedAudioRoute = null,
+                confirmedCaptureAudioRoute = null
+            )
+        } else {
+            current.copy(audioRoute = audioRoute, availableRoutes = availableRoutes)
+        }
+    }
 
     fun audioRouteUpdated(
         current: UnifiedCallInfo?,
