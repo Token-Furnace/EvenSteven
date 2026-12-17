@@ -101,6 +101,46 @@ jobs:
       - name: Build Debug & Release APKs
         run: gradle assembleDebug :app:assembleDebugAndroidTest assembleRelease bundleRelease lintRelease --no-daemon --console=plain
 
+      - name: Verify arm64 bundle splits (16 KiB)
+        # Generate the arm64 device-selected .apks from the bundle built
+        # above with pinned bundletool, then grade the splits that an
+        # arm64 device would receive (scripts/verify-bundle-splits.py;
+        # no-lib config splits are skipped there, not failed). Runs
+        # before the F-Droid smoke test below removes libmsamr.so, so
+        # the standard bundle is checked with both required libraries.
+        run: |
+          # Pinned bundletool: never float this. The SHA-256 below is
+          # checked with sha256sum before the jar is executed.
+          BUNDLETOOL_VERSION=1.18.3
+          BUNDLETOOL_SHA256=ccad18514fd97db010856b2bbed40f481f8ba9349368c97ae54d72e3567d0171
+          BUNDLETOOL_URL="https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/bundletool.jar" "$BUNDLETOOL_URL"
+          echo "$BUNDLETOOL_SHA256  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
+          test -f app/build/outputs/bundle/release/app-release.aab
+          # Throwaway CI-only signing key, generated fresh per run into
+          # RUNNER_TEMP (never committed, never uploaded): the release
+          # build above is unsigned in CI, and bundletool needs a key
+          # to sign the generated .apks splits.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ci-bundle-test.keystore" \
+            -alias ci-test -keyalg RSA -keysize 2048 -validity 30 \
+            -storepass ci-test-only -keypass ci-test-only \
+            -dname "CN=EvenSteven CI bundle-split 16K check (throwaway)"
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks \
+            --bundle=app/build/outputs/bundle/release/app-release.aab \
+            --output="$RUNNER_TEMP/arm64.apks" \
+            --mode=default \
+            --device-spec=scripts/device-spec-arm64.json \
+            --ks="$RUNNER_TEMP/ci-bundle-test.keystore" \
+            --ks-pass=pass:ci-test-only \
+            --key-alias=ci-test \
+            --key-pass=pass:ci-test-only
+          export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
+          test -n "$ZIPALIGN"
+          python3 scripts/verify-bundle-splits.py --require-zipalign \
+            --zipalign "$ZIPALIGN" \
+            --require-lib libmsamr.so --require-lib libgojni.so \
+            "$RUNNER_TEMP/arm64.apks"
+
       - name: Verify the standalone shell
         run: |
           gradle -PshellOnly :shell:dependencies --configuration releaseRuntimeClasspath --console=plain > "$RUNNER_TEMP/shell-deps.txt"
