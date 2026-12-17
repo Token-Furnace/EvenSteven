@@ -1363,7 +1363,7 @@ class LinphoneEngine(
                 selection,
                 core.defaultOutputAudioDevice ?: core.outputAudioDevice
             ).output
-            log(SipAudioDevicePolicy.describe(route = route, outputType = fallback?.type, inputType = selection.input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
+            log(SipAudioDevicePolicy.describe(route = route, outputType = fallback?.type?.let(::toAudioDeviceKind), inputType = selection.input?.type?.let(::toAudioDeviceKind), inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
             if (fallback != null) {
                 if (call != null) {
                     call.outputAudioDevice = fallback
@@ -1387,7 +1387,7 @@ class LinphoneEngine(
                 core.inputAudioDevice = input
             }
         }
-        log(SipAudioDevicePolicy.describe(route = route, outputType = output.type, inputType = input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
+        log(SipAudioDevicePolicy.describe(route = route, outputType = toAudioDeviceKind(output.type), inputType = input?.type?.let(::toAudioDeviceKind), inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
         publishAudioRouteReport(key ?: call?.let(::keyOf), route, selection)
     }
 
@@ -1404,7 +1404,7 @@ class LinphoneEngine(
         selection: SipAudioDevicePolicy.Selection<AudioDevice>
     ) {
         if (callKey == null) return
-        val classes = SipAudioDevicePolicy.routeClasses(route, selection) { it.type }
+        val classes = SipAudioDevicePolicy.routeClasses(route, selection) { toAudioDeviceKind(it.type) }
         listener.onAudioRouteReported(callKey, classes.requested, classes.playback, classes.capture)
     }
 
@@ -1412,7 +1412,7 @@ class LinphoneEngine(
         route = route,
         // The short list can omit the record-only half of a headset.
         devices = core.extendedAudioDevices.toList(),
-        typeOf = { it.type },
+        typeOf = { toAudioDeviceKind(it.type) },
         canPlay = { it.hasCapability(AudioDevice.Capabilities.CapabilityPlay) },
         canRecord = { it.hasCapability(AudioDevice.Capabilities.CapabilityRecord) },
         idOf = { it.id },
@@ -1423,7 +1423,7 @@ class LinphoneEngine(
     override fun availableRoutes(): Set<AudioRoute> {
         val types = core.extendedAudioDevices
             .filter { it.hasCapability(AudioDevice.Capabilities.CapabilityPlay) }
-            .map { it.type }.toSet()
+            .map { toAudioDeviceKind(it.type) }.toSet()
         return AudioRoute.entries.filter { route -> typesOf(route).any { it in types } }
             .toSet()
             .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
@@ -1431,7 +1431,7 @@ class LinphoneEngine(
 
     override fun currentRoute(key: String?): AudioRoute? {
         val call = key?.let { calls[it] } ?: core.currentCall ?: return null
-        val type = call.outputAudioDevice?.type ?: return null
+        val type = toAudioDeviceKind(call.outputAudioDevice?.type ?: return null)
         return AudioRoute.entries.firstOrNull { type in typesOf(it) }
     }
 
@@ -1612,7 +1612,40 @@ class LinphoneEngine(
         return accounts.entries.firstOrNull { it.value === account }?.key
     }
 
-    private fun typesOf(route: AudioRoute): Set<AudioDevice.Type> = SipAudioDevicePolicy.outputTypes(route)
+    private fun typesOf(route: AudioRoute): Set<AudioDeviceKind> = SipAudioDevicePolicy.outputTypes(route)
+
+    /**
+     * Maps Linphone SDK device types to policy kinds. Total over [AudioDevice.Type] via
+     * the final else -> UNKNOWN so unknown/future SDK types are refused (same as today).
+     * Only types referenced by existing policy behavior are mapped explicitly.
+     */
+    private fun toAudioDeviceKind(type: AudioDevice.Type): AudioDeviceKind = when (type) {
+        AudioDevice.Type.Earpiece -> AudioDeviceKind.EARPIECE
+        AudioDevice.Type.Speaker -> AudioDeviceKind.SPEAKER
+        AudioDevice.Type.Bluetooth -> AudioDeviceKind.BLUETOOTH
+        AudioDevice.Type.Headset -> AudioDeviceKind.WIRED_HEADSET
+        AudioDevice.Type.Headphones -> AudioDeviceKind.WIRED_HEADPHONES
+        AudioDevice.Type.Microphone -> AudioDeviceKind.MICROPHONE
+        else -> AudioDeviceKind.UNKNOWN
+    }
+
+    /**
+     * Maps policy kinds to Linphone SDK device types. Total over [AudioDeviceKind];
+     * UNKNOWN (and kinds with no dedicated SDK type in this codebase) return null,
+     * which matches no device and preserves the existing refusal behavior.
+     */
+    private fun toAudioDeviceType(kind: AudioDeviceKind): AudioDevice.Type? = when (kind) {
+        AudioDeviceKind.EARPIECE -> AudioDevice.Type.Earpiece
+        AudioDeviceKind.SPEAKER -> AudioDevice.Type.Speaker
+        AudioDeviceKind.BLUETOOTH -> AudioDevice.Type.Bluetooth
+        AudioDeviceKind.WIRED_HEADSET -> AudioDevice.Type.Headset
+        AudioDeviceKind.WIRED_HEADPHONES -> AudioDevice.Type.Headphones
+        AudioDeviceKind.MICROPHONE -> AudioDevice.Type.Microphone
+        AudioDeviceKind.BLUETOOTH_A2DP -> null
+        AudioDeviceKind.BLUETOOTH_SCO -> null
+        AudioDeviceKind.USB -> null
+        AudioDeviceKind.UNKNOWN -> null
+    }
 
     // Descriptor rendering. Emission rules preserved from the old heuristic:
     // the port is omitted when it equals the transport default, and the

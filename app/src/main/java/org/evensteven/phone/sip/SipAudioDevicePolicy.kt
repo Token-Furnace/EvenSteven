@@ -1,18 +1,17 @@
 package org.evensteven.phone.sip
 
-import org.linphone.core.AudioDevice
 import org.evensteven.phone.model.AudioRoute
 
 /**
- * Pure selection policy that maps a user-facing [AudioRoute] onto a Linphone playback device
- * AND a matching capture device.
+ * Pure selection policy that maps a user-facing [AudioRoute] onto a playback device kind
+ * AND a matching capture device kind.
  *
- * liblinphone exposes Bluetooth / wired headsets as two separate [AudioDevice] entries of the
+ * liblinphone exposes Bluetooth / wired headsets as two separate device entries of the
  * same type (one with CapabilityPlay, one with CapabilityRecord). Selecting only the playback
  * device moves the Android communication output (e.g. bt_sco) but leaves the SIP AudioRecord on
  * the built-in microphone. Both must be selected explicitly, output first.
  *
- * Kept free of Core/Call so it can be unit-tested without a running SDK.
+ * Kept free of Core/Call and SDK types so it can be unit-tested without a running SDK.
  */
 internal object SipAudioDevicePolicy {
 
@@ -25,18 +24,18 @@ internal object SipAudioDevicePolicy {
         val inputMatchesRoute: Boolean
     )
 
-    fun outputTypes(route: AudioRoute): Set<AudioDevice.Type> = when (route) {
-        AudioRoute.EARPIECE -> setOf(AudioDevice.Type.Earpiece)
-        AudioRoute.SPEAKER -> setOf(AudioDevice.Type.Speaker)
-        AudioRoute.BLUETOOTH -> setOf(AudioDevice.Type.Bluetooth)
-        AudioRoute.WIRED_HEADSET -> setOf(AudioDevice.Type.Headset, AudioDevice.Type.Headphones)
+    fun outputTypes(route: AudioRoute): Set<AudioDeviceKind> = when (route) {
+        AudioRoute.EARPIECE -> setOf(AudioDeviceKind.EARPIECE)
+        AudioRoute.SPEAKER -> setOf(AudioDeviceKind.SPEAKER)
+        AudioRoute.BLUETOOTH -> setOf(AudioDeviceKind.BLUETOOTH)
+        AudioRoute.WIRED_HEADSET -> setOf(AudioDeviceKind.WIRED_HEADSET, AudioDeviceKind.WIRED_HEADPHONES)
     }
 
     /** Capture device types that belong to the route (SCO microphone, wired headset microphone). */
-    fun inputTypes(route: AudioRoute): Set<AudioDevice.Type> = when (route) {
-        AudioRoute.EARPIECE, AudioRoute.SPEAKER -> setOf(AudioDevice.Type.Microphone)
-        AudioRoute.BLUETOOTH -> setOf(AudioDevice.Type.Bluetooth)
-        AudioRoute.WIRED_HEADSET -> setOf(AudioDevice.Type.Headset)
+    fun inputTypes(route: AudioRoute): Set<AudioDeviceKind> = when (route) {
+        AudioRoute.EARPIECE, AudioRoute.SPEAKER -> setOf(AudioDeviceKind.MICROPHONE)
+        AudioRoute.BLUETOOTH -> setOf(AudioDeviceKind.BLUETOOTH)
+        AudioRoute.WIRED_HEADSET -> setOf(AudioDeviceKind.WIRED_HEADSET)
     }
 
     /**
@@ -49,7 +48,7 @@ internal object SipAudioDevicePolicy {
     fun <D> select(
         route: AudioRoute,
         devices: List<D>,
-        typeOf: (D) -> AudioDevice.Type,
+        typeOf: (D) -> AudioDeviceKind,
         canPlay: (D) -> Boolean,
         canRecord: (D) -> Boolean,
         idOf: (D) -> String,
@@ -84,7 +83,7 @@ internal object SipAudioDevicePolicy {
             return Selection(output, pairedInput, inputMatchesRoute = true)
         }
         val fallbackInput = devices.firstOrNull {
-            typeOf(it) == AudioDevice.Type.Microphone && canRecord(it)
+            typeOf(it) == AudioDeviceKind.MICROPHONE && canRecord(it)
         }
         return Selection(output, fallbackInput, inputMatchesRoute = false)
     }
@@ -131,7 +130,7 @@ internal object SipAudioDevicePolicy {
     fun <D> routeClasses(
         route: AudioRoute,
         selection: Selection<D>,
-        typeOf: (D) -> AudioDevice.Type
+        typeOf: (D) -> AudioDeviceKind
     ): RouteClasses {
         val reported = classify(route, selection, typeOf)
         return RouteClasses(route, reported.playback, reported.capture)
@@ -148,7 +147,7 @@ internal object SipAudioDevicePolicy {
     fun <D> classify(
         route: AudioRoute,
         selection: Selection<D>,
-        typeOf: (D) -> AudioDevice.Type
+        typeOf: (D) -> AudioDeviceKind
     ): Reported {
         val input = selection.input
         return when (
@@ -172,13 +171,13 @@ internal object SipAudioDevicePolicy {
      */
     fun describe(
         route: AudioRoute,
-        outputType: AudioDevice.Type?,
-        inputType: AudioDevice.Type?,
+        outputType: AudioDeviceKind?,
+        inputType: AudioDeviceKind?,
         inputMatchesRoute: Boolean,
         outputPresent: Boolean
     ): String {
-        val playback = outputType?.name ?: "null"
-        val capture = inputType?.name ?: "null"
+        val playback = outputType?.let(::kindDisplayName) ?: "null"
+        val capture = inputType?.let(::kindDisplayName) ?: "null"
         return when (
             reportedState(
                 outputPresent = outputPresent,
@@ -190,7 +189,7 @@ internal object SipAudioDevicePolicy {
                 "Audio route ${route.name}: matched; playback=$playback, capture=$capture, " +
                     "state=${ReportedState.CONFIRMED.name}"
             ReportedState.MIXED -> when (inputType) {
-                AudioDevice.Type.Microphone ->
+                AudioDeviceKind.MICROPHONE ->
                     "Audio route ${route.name}: mixed (no matching microphone, using the built-in microphone); " +
                         "playback=$playback, capture=$capture, state=${ReportedState.MIXED.name}"
                 null ->
@@ -214,6 +213,23 @@ internal object SipAudioDevicePolicy {
         }
     }
 
+    /**
+     * Log rendering for a device kind, preserving the pre-decoupling
+     * SDK type names in describe() output (pinned by policy tests).
+     */
+    private fun kindDisplayName(kind: AudioDeviceKind): String = when (kind) {
+        AudioDeviceKind.EARPIECE -> "Earpiece"
+        AudioDeviceKind.SPEAKER -> "Speaker"
+        AudioDeviceKind.BLUETOOTH -> "Bluetooth"
+        AudioDeviceKind.BLUETOOTH_A2DP -> "BluetoothA2dp"
+        AudioDeviceKind.BLUETOOTH_SCO -> "BluetoothSco"
+        AudioDeviceKind.WIRED_HEADSET -> "Headset"
+        AudioDeviceKind.WIRED_HEADPHONES -> "Headphones"
+        AudioDeviceKind.MICROPHONE -> "Microphone"
+        AudioDeviceKind.USB -> "Usb"
+        AudioDeviceKind.UNKNOWN -> "Unknown"
+    }
+
     private fun reportedState(
         outputPresent: Boolean,
         inputPresent: Boolean,
@@ -226,14 +242,14 @@ internal object SipAudioDevicePolicy {
 
     /**
      * Route of a capture device type. There is no microphone [AudioRoute]: the built-in
-     * [AudioDevice.Type.Microphone] is the capture device paired with [AudioRoute.EARPIECE]
+     * [AudioDeviceKind.MICROPHONE] is the capture device paired with [AudioRoute.EARPIECE]
      * in [inputTypes], so it classifies as EARPIECE. Unknown types classify as null.
      */
-    private fun routeForType(type: AudioDevice.Type): AudioRoute? = when (type) {
-        AudioDevice.Type.Earpiece, AudioDevice.Type.Microphone -> AudioRoute.EARPIECE
-        AudioDevice.Type.Speaker -> AudioRoute.SPEAKER
-        AudioDevice.Type.Bluetooth -> AudioRoute.BLUETOOTH
-        AudioDevice.Type.Headset, AudioDevice.Type.Headphones -> AudioRoute.WIRED_HEADSET
-        else -> null
+    private fun routeForType(type: AudioDeviceKind): AudioRoute? = when (type) {
+        AudioDeviceKind.EARPIECE, AudioDeviceKind.MICROPHONE -> AudioRoute.EARPIECE
+        AudioDeviceKind.SPEAKER -> AudioRoute.SPEAKER
+        AudioDeviceKind.BLUETOOTH, AudioDeviceKind.BLUETOOTH_A2DP, AudioDeviceKind.BLUETOOTH_SCO -> AudioRoute.BLUETOOTH
+        AudioDeviceKind.WIRED_HEADSET, AudioDeviceKind.WIRED_HEADPHONES -> AudioRoute.WIRED_HEADSET
+        AudioDeviceKind.USB, AudioDeviceKind.UNKNOWN -> null
     }
 }
