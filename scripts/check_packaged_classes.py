@@ -19,6 +19,17 @@ Engine package roots are derived from this tree, not invented:
     module is ``org.evensteven/tsbridge`` (tailscale-bridge/go.mod) bound with
     ``-javapkg=org.evensteven`` (scripts/build-tailscale-bridge.sh:61).
 
+SMS proof package roots are also derived from this tree (same scan, same
+ceiling semantics; forbidden in the engine-free cellular base):
+  * smsinbound: ``org/evensteven/smsinbound/``. Package declarations in
+    sms-inbound/src/main/kotlin/org/evensteven/smsinbound/InboundSmsAssembly.kt:1
+    (and other files under sms-inbound/src/main/kotlin/org/evensteven/smsinbound/).
+  * smsprovider: ``org/evensteven/smsprovider/``. Package declarations in
+    sms-provider/src/main/kotlin/org/evensteven/smsprovider/SmsProviderBoundary.kt:1
+    and API contracts in
+    feature-api/src/main/kotlin/org/evensteven/smsprovider/SmsProviderContracts.kt:1
+    (same package, declared across sms-provider and feature-api).
+
 Artifacts: anything ``zipfile`` can open - .apk/.aab/.zip/.jar/.aar. Inspected
 class entries are ``.class`` entries (including nested ``classes.jar`` or
 other ``.jar`` entries inside an AAR) and ``classes*.dex`` type descriptors
@@ -55,9 +66,9 @@ import sys
 import zipfile
 from pathlib import Path
 
-# Engine families with the REAL package roots of this tree. A root is a path
-# prefix of a packaged class entry (jar/zip/AAR) or of a DEX type descriptor
-# (APK/AAB). Native prefixes match the file basename under lib/<abi>/.
+# Engine/SMS-proof families with the REAL package roots of this tree. A root
+# is a path prefix of a packaged class entry (jar/zip/AAR) or of a DEX type
+# descriptor (APK/AAB). Native prefixes match the file basename under lib/<abi>/.
 ENGINE_FAMILIES = {
     "linphone": {
         "roots": ("org/linphone/",),
@@ -76,6 +87,26 @@ ENGINE_FAMILIES = {
         "native": (),
         "allow": (),
         "reason": "embedded Tailscale bridge is packaged in the cellular base",
+    },
+    # SMS proof packages (issue #12 next slice): forbidden in the engine-free
+    # cellular base. Declared in sms-inbound/src/main/kotlin/org/evensteven/
+    # smsinbound/InboundSmsAssembly.kt:1 (and siblings in that package).
+    "smsinbound": {
+        "roots": ("org/evensteven/smsinbound/",),
+        "native": (),
+        "allow": (),
+        "reason": "SMS inbound proof classes are packaged in the cellular base",
+    },
+    # SMS provider proof/API package (issue #12 next slice): forbidden in the
+    # engine-free cellular base. Declared in sms-provider/src/main/kotlin/
+    # org/evensteven/smsprovider/SmsProviderBoundary.kt:1 and in feature-api/
+    # src/main/kotlin/org/evensteven/smsprovider/SmsProviderContracts.kt:1
+    # (same package, declared across sms-provider and feature-api).
+    "smsprovider": {
+        "roots": ("org/evensteven/smsprovider/",),
+        "native": (),
+        "allow": (),
+        "reason": "SMS provider proof classes are packaged in the cellular base",
     },
 }
 
