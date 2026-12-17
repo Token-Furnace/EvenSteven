@@ -7,6 +7,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallerPresentation
 import org.evensteven.phone.model.ConferenceLeg
+import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -1461,5 +1462,72 @@ class InCallRegressionTest {
         assertTrue(conferenceParticipantControls(unifiedCall(), null).isEmpty())
         val legLess = unifiedCall().copy(isConference = true, conferenceLegs = emptyList())
         assertTrue(conferenceParticipantControls(legLess, null).isEmpty())
+    }
+
+    // ------------------------------------------------- issue #57 hold/resume tile
+
+    @Test
+    fun holdResumeTileEnabledForActiveAndConfirmedHeldSipCalls() {
+        // Issue #57: the tile is one toggle — enabled to hold while ACTIVE,
+        // and enabled again (not dimmed by canHold=false) to resume once HELD.
+        val active = unifiedCall(phase = CallPhase.ACTIVE)
+        assertTrue(active.canHold)
+        assertFalse(active.canResume)
+        assertTrue(active.canToggleHold)
+
+        val held = unifiedCall(phase = CallPhase.ON_HOLD)
+            .copy(localHold = LocalHoldState.HELD)
+        assertTrue(held.isOnHold)
+        assertFalse(held.canHold)
+        assertTrue(held.canResume)
+        assertTrue(held.canToggleHold)
+    }
+
+    @Test
+    fun holdResumeTileDisabledWhileHoldOrResumePending() {
+        // Single-fire: while a request awaits confirmation the tile is
+        // disabled, so rapid taps cannot issue a second peer hold/resume.
+        val pendingHold = unifiedCall(phase = CallPhase.ACTIVE)
+            .copy(localHold = LocalHoldState.PENDING_HOLD)
+        assertTrue(pendingHold.holdPending)
+        assertFalse(pendingHold.canToggleHold)
+
+        val pendingResume = unifiedCall(phase = CallPhase.ON_HOLD)
+            .copy(localHold = LocalHoldState.PENDING_RESUME)
+        assertTrue(pendingResume.holdPending)
+        assertTrue(pendingResume.isOnHold)
+        assertFalse(pendingResume.canToggleHold)
+    }
+
+    @Test
+    fun holdResumeTileDisabledForEndedUncertainAndRemoteHeldSipCalls() {
+        val endedHeld = unifiedCall(phase = CallPhase.ENDED)
+            .copy(localHold = LocalHoldState.HELD)
+        assertFalse(endedHeld.canToggleHold)
+
+        val uncertainOnHold = unifiedCall(phase = CallPhase.ON_HOLD)
+            .copy(localHold = LocalHoldState.UNCERTAIN)
+        assertTrue(uncertainOnHold.isOnHold)
+        assertFalse(uncertainOnHold.canToggleHold)
+
+        // Remote hold is the peer's state, not locally resumable.
+        val remoteHeld = unifiedCall(phase = CallPhase.ON_HOLD)
+            .copy(remoteHold = true)
+        assertTrue(remoteHeld.isOnHold)
+        assertFalse(remoteHeld.canToggleHold)
+    }
+
+    @Test
+    fun holdResumeTileForCellularFollowsCapabilityGate() {
+        // Cellular has no SIP canResume; resume rides the Telecom capability
+        // gate (canHold), which must keep a held cellular tile enabled.
+        val heldCellular = unifiedCall(
+            transportType = CallTransportType.CELLULAR,
+            phase = CallPhase.ON_HOLD
+        ).copy(localHold = LocalHoldState.HELD)
+        assertFalse(heldCellular.canResume)
+        assertTrue(heldCellular.canToggleHold)
+
+        assertFalse(heldCellular.copy(engineCanHold = false).canToggleHold)
     }
 }

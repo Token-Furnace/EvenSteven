@@ -859,7 +859,7 @@ internal fun PixelInCallScreen(
                                     icon = if (call.isOnHold) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                                     label = stringResource(if (call.isOnHold) R.string.resume else R.string.hold),
                                     active = call.isOnHold,
-                                    enabled = call.canHold,
+                                    enabled = call.canToggleHold,
                                     onClick = onToggleHold
                                 )
                             }
