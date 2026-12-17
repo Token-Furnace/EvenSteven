@@ -1086,15 +1086,7 @@ class LinphoneEngine(
                 pendingBluetoothRetry = key to task
                 mainHandler.postDelayed(task, (1500L - elapsed).coerceAtLeast(0L))
             }
-            log(
-                SipAudioDevicePolicy.describe(
-                    route = route,
-                    outputType = selection.output?.type,
-                    inputType = selection.input?.type,
-                    inputMatchesRoute = selection.inputMatchesRoute,
-                    outputPresent = selection.output != null
-                )
-            )
+            log(SipAudioDevicePolicy.describe(route = route, outputType = selection.output?.type, inputType = selection.input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
             return
         }
         if (call != null) {
@@ -1110,15 +1102,7 @@ class LinphoneEngine(
                 core.inputAudioDevice = input
             }
         }
-        log(
-            SipAudioDevicePolicy.describe(
-                route = route,
-                outputType = output.type,
-                inputType = input?.type,
-                inputMatchesRoute = selection.inputMatchesRoute,
-                outputPresent = selection.output != null
-            )
-        )
+        log(SipAudioDevicePolicy.describe(route = route, outputType = output.type, inputType = input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
     }
 
     private fun selectAudioDevices(route: AudioRoute, currentOutputId: String?) = SipAudioDevicePolicy.select(
