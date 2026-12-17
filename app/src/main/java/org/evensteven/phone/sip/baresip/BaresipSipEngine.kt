@@ -10,7 +10,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
-<import org.evensteven.phone.sip.EncryptionGuard
+import org.evensteven.phone.sip.EncryptionGuard
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.SipAudioDevicePolicy
 import org.evensteven.phone.sip.SipEngine
