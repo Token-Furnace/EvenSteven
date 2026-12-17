@@ -740,16 +740,30 @@ class UnifiedCallCoordinator(
         return true
     }
 
-    fun onSipIncomingConnectionCreated(callId: String, conn: VoipConnection) {
+    fun acceptIncomingConnection(callId: String, conn: VoipConnection): Boolean {
         val current = _sipActiveCall.value
-        if (callId.isBlank() || current?.callId != callId || current.phase != CallPhase.INCOMING ||
-            conn.sipCallId != callId || !conn.isIncoming || current.lineId != CallLineId.Sip(conn.accountId)
-        ) {
+        val alreadyBound = sipConnections[callId]?.let { it !== conn } ?: false
+        if (!SipCallTransitions.canAttachIncoming(
+                current = current,
+                callId = callId,
+                connectionCallId = conn.sipCallId,
+                connectionAccountId = conn.accountId,
+                connectionIsIncoming = conn.isIncoming,
+                alreadyBound = alreadyBound
+            )) {
             conn.markDisconnected(DisconnectCause.ERROR)
-            return
+            return false
         }
         val existing = sipConnections.putIfAbsent(callId, conn)
-        if (existing != null && existing !== conn) conn.markDisconnected(DisconnectCause.ERROR)
+        if (existing != null && existing !== conn) {
+            conn.markDisconnected(DisconnectCause.ERROR)
+            return false
+        }
+        return true
+    }
+
+    fun onSipIncomingConnectionCreated(callId: String, conn: VoipConnection) {
+        acceptIncomingConnection(callId, conn)
     }
 
     internal fun ownsSipConnection(conn: VoipConnection): Boolean =
@@ -921,6 +935,10 @@ class UnifiedCallCoordinator(
         name: String,
         hasVideoOffer: Boolean
     ) {
+        if (callKey.isBlank()) {
+            engine?.decline(callKey)
+            return
+        }
         if (SipCallGuards.isBusyForIncoming(sipActiveExists = _sipActiveCall.value != null)) {
             engine?.decline(callKey, busy = true)
             return

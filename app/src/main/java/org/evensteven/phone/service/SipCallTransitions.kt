@@ -2,6 +2,7 @@ package org.evensteven.phone.service
 
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -214,6 +215,21 @@ object SipCallTransitions {
         if (current == null) return false
         if (current.callId != callId) return false
         return current.phase == CallPhase.INCOMING
+    }
+
+    /** Mirrors the coordinator's incoming-attach validation; [alreadyBound] is a live binding to another connection. */
+    fun canAttachIncoming(
+        current: UnifiedCallInfo?,
+        callId: String,
+        connectionCallId: String?,
+        connectionAccountId: String,
+        connectionIsIncoming: Boolean,
+        alreadyBound: Boolean
+    ): Boolean {
+        if (callId.isBlank() || alreadyBound || current == null) return false
+        if (current.callId != callId || current.phase != CallPhase.INCOMING) return false
+        if (connectionCallId != callId || !connectionIsIncoming) return false
+        return current.lineId == CallLineId.Sip(connectionAccountId)
     }
 
     fun shouldResetIncomingUiShown(shownForCallId: String?, endingCallKey: String?): Boolean =
