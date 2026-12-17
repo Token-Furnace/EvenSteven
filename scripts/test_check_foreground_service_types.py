@@ -1,0 +1,286 @@
+"""Tests for check_foreground_service_types.py (hermetic temp trees)."""
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CHK = HERE / "check_foreground_service_types.py"
+REPO_ROOT = HERE.parent
+
+MANIFEST_REL = "app/src/main/AndroidManifest.xml"
+KT_REL = "app/src/main/java/org/evensteven/phone/service/FixtureService.kt"
+REAL_KT_REL = (
+    "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt"
+)
+
+PHONE = "ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL"
+DATA = "ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC"
+CAMERA = "ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA"
+
+MANIFEST = """\
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name=".service.{service}"
+            android:exported="false"{type_attr} />
+    </application>
+</manifest>
+"""
+
+SERVICE = """\
+package org.evensteven.phone.service
+
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import androidx.core.app.ServiceCompat
+
+class {name} : Service() {{
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {{
+{body}
+        return START_STICKY
+    }}
+}}
+"""
+
+DECLARED_SUBSET = f"""
+        ServiceCompat.startForeground(
+            this, 1, notif,
+            {PHONE} or {DATA}
+        )
+"""
+
+UNDECLARED = f"""
+        ServiceCompat.startForeground(this, 1, notif, {PHONE} or {CAMERA})
+"""
+
+ZERO_TYPE = """
+        ServiceCompat.startForeground(this, 1, notif, 0)
+"""
+
+IN_FILE_CONST_OK = f"""
+        val fgsType = {PHONE}
+        ServiceCompat.startForeground(this, 1, notif, fgsType)
+"""
+
+IN_FILE_CONST_BAD = f"""
+        val fgsType = {CAMERA}
+        ServiceCompat.startForeground(this, 1, notif, fgsType)
+"""
+
+VARIABLE_UNION_OK = f"""
+        val fgsType = {PHONE} or {DATA}
+        ServiceCompat.startForeground(this, 1, notif, fgsType)
+"""
+
+UNRESOLVABLE = """
+        fun start(requestedType: Int) {
+            ServiceCompat.startForeground(this, 1, notif, requestedType)
+        }
+"""
+
+START_SERVICE = """
+        startForegroundService(Intent(this, FixtureService::class.java))
+"""
+
+ALLOWLISTED_SOURCE = """\
+package org.evensteven.phone.service
+
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import androidx.core.app.ServiceCompat
+
+class SipForegroundService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    fun restoreStatus() {
+        val statusNotif = buildStatus()
+        runCatching {
+            ServiceCompat.startForeground(this, STATUS_NOTIFICATION_ID, statusNotif, 0)
+        }.isSuccess
+    }
+}
+"""
+
+
+def manifest(types, service="FixtureService"):
+    type_attr = (
+        ""
+        if types is None
+        else f'\n            android:foregroundServiceType="{types}"'
+    )
+    return MANIFEST.format(service=service, type_attr=type_attr)
+
+
+def service_source(body, name="FixtureService"):
+    return SERVICE.format(name=name, body=body)
+
+
+class CheckForegroundServiceTypesTests(unittest.TestCase):
+    def run_checker(self, files, as_json=False):
+        """files: {relative_path: text}. Returns (rc, stdout, stderr)."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for rel, source in files.items():
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(source)
+            cmd = [sys.executable, str(CHK), "--root", str(root)]
+            if as_json:
+                cmd.append("--json")
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            return r.returncode, r.stdout, r.stderr
+
+    def one(self, types, body, as_json=False):
+        return self.run_checker(
+            {
+                MANIFEST_REL: manifest(types),
+                KT_REL: service_source(body),
+            },
+            as_json=as_json,
+        )
+
+    # --- declared subset / undeclared --------------------------------
+
+    def test_declared_subset_passes(self):
+        rc, out, err = self.one("phoneCall|dataSync", DECLARED_SUBSET)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("0 violation(s): 0 error, 0 warning, 0 allowlisted", out)
+
+    def test_undeclared_type_fails(self):
+        rc, out, err = self.one("phoneCall", UNDECLARED)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("fgs-type-undeclared", out)
+        self.assertIn("FOREGROUND_SERVICE_TYPE_CAMERA", out)
+        self.assertIn("1 violation(s): 1 error, 0 warning, 0 allowlisted", out)
+
+    def test_manifest_without_type_fails(self):
+        rc, out, err = self.one(None, f"""
+        ServiceCompat.startForeground(this, 1, notif, {PHONE})
+""")
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("fgs-type-undeclared", out)
+        self.assertIn("declared: none", out)
+
+    # --- zero type ---------------------------------------------------
+
+    def test_zero_type_call_site_fails(self):
+        rc, out, err = self.one("phoneCall", ZERO_TYPE)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("fgs-type-zero", out)
+        self.assertIn("1 violation(s): 1 error, 0 warning, 0 allowlisted", out)
+
+    def test_allowlisted_site_passes(self):
+        rc, out, err = self.run_checker(
+            {
+                MANIFEST_REL: manifest("phoneCall", "SipForegroundService"),
+                REAL_KT_REL: ALLOWLISTED_SOURCE,
+            }
+        )
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("0 violation(s): 0 error, 0 warning, 1 allowlisted", out)
+
+    def test_allowlist_entry_not_stale_when_file_absent(self):
+        # The in-code allowlist targets SipForegroundService.kt; a tree
+        # without that file must not fail just because the entry is unused.
+        rc, out, err = self.one("phoneCall", DECLARED_SUBSET.replace(DATA, PHONE))
+        self.assertEqual(rc, 0, out + err)
+        self.assertNotIn("stale-allowlist", out)
+
+    # --- in-file constant / variable resolution ----------------------
+
+    def test_in_file_constant_passes(self):
+        rc, out, err = self.one("phoneCall", IN_FILE_CONST_OK)
+        self.assertEqual(rc, 0, out + err)
+
+    def test_in_file_constant_undeclared_fails(self):
+        rc, out, err = self.one("phoneCall", IN_FILE_CONST_BAD)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("fgs-type-undeclared", out)
+        self.assertIn("FOREGROUND_SERVICE_TYPE_CAMERA", out)
+
+    def test_single_variable_literal_union_passes(self):
+        rc, out, err = self.one("phoneCall|dataSync", VARIABLE_UNION_OK)
+        self.assertEqual(rc, 0, out + err)
+
+    # --- unresolvable -------------------------------------------------
+
+    def test_unresolvable_expression_warns_not_crash(self):
+        rc, out, err = self.one("phoneCall", UNRESOLVABLE)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("fgs-type-unresolved", out)
+        self.assertIn("1 violation(s): 0 error, 1 warning, 0 allowlisted", out)
+        self.assertNotIn("Traceback", out + err)
+
+    # --- startForegroundService is scanned but type-free -------------
+
+    def test_start_foreground_service_does_not_crash(self):
+        rc, out, err = self.one("phoneCall", START_SERVICE)
+        self.assertEqual(rc, 0, out + err)
+
+    # --- json ---------------------------------------------------------
+
+    def test_json_shape(self):
+        rc, out, err = self.one("phoneCall", UNDECLARED, as_json=True)
+        self.assertEqual(rc, 1, err)
+        payload = json.loads(out)
+        self.assertEqual(len(payload["findings"]), 1)
+        finding = payload["findings"][0]
+        self.assertEqual(finding["rule"], "fgs-type-undeclared")
+        self.assertEqual(finding["severity"], "error")
+        self.assertEqual(finding["path"], KT_REL)
+        self.assertGreater(finding["line"], 0)
+        self.assertEqual(payload["summary"]["errors"], 1)
+        self.assertEqual(payload["summary"]["warnings"], 0)
+        self.assertEqual(payload["summary"]["allowlisted"], 0)
+
+    # --- usage / IO errors --------------------------------------------
+
+    def test_missing_root_exit2(self):
+        r = subprocess.run(
+            [sys.executable, str(CHK), "--root", "/definitely/missing-fgs-root"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+
+    def test_no_manifest_exit2(self):
+        rc, out, err = self.run_checker({KT_REL: service_source("")})
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("no AndroidManifest.xml", err)
+
+    def test_no_kotlin_exit2(self):
+        rc, out, err = self.run_checker({MANIFEST_REL: manifest("phoneCall")})
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("no Kotlin files", err)
+
+    def test_unparsable_source_exit2(self):
+        rc, out, err = self.one("phoneCall", "        if (notif")
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("unparsable", err)
+
+    # --- real packet tree ---------------------------------------------
+
+    def test_real_tree_passes(self):
+        r = subprocess.run(
+            [sys.executable, str(CHK), "--root", str(REPO_ROOT)],
+            capture_output=True,
+            text=True,
+        )
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, out)
+        self.assertIn("0 violation(s): 0 error, 0 warning, 1 allowlisted", out)
+        self.assertNotIn("fgs-type-undeclared", out)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
