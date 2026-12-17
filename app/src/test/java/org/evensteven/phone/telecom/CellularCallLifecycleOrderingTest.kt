@@ -72,4 +72,22 @@ class CellularCallLifecycleOrderingTest {
         val teardown = source.substringAfter("fun onServiceDestroyed()").take(600)
         assertTrue(teardown.contains("unregisterCallback"))
     }
+
+    @Test
+    fun serviceTeardownClearsContactsAndObserverBeforeEarlyReturn() {
+        val teardown = section("fun onServiceDestroyed()", "\n    private fun clearServiceState")
+        val clearContacts = teardown.indexOf("contacts.clear()")
+        val unregisterObserver = teardown.indexOf("unregisterContactsObserver()")
+        val earlyReturn = teardown.indexOf("return")
+        assertTrue("teardown must clear the contact cache", clearContacts >= 0)
+        assertTrue("teardown must unregister the contacts observer", unregisterObserver >= 0)
+        assertTrue(
+            "contacts.clear() must precede the early return (clear=$clearContacts, return=$earlyReturn)",
+            clearContacts < earlyReturn
+        )
+        assertTrue(
+            "observer unregister must precede the early return (unregister=$unregisterObserver, return=$earlyReturn)",
+            unregisterObserver < earlyReturn
+        )
+    }
 }
