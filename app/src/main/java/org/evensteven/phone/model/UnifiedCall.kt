@@ -122,7 +122,8 @@ data class UnifiedCallRecord(
     val nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
     val direction: CallDirection,
     val timestampMs: Long,
-    val durationSec: Long
+    val durationSec: Long,
+    val personalLabel: String? = null
 ) {
     val initialChar: String = remoteName.ifBlank { remoteNumber }
         .firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
