@@ -1,0 +1,605 @@
+#!/usr/bin/env python3
+"""Release-evidence manifest generator/verifier (issue #7, schema v1).
+
+Stdlib only. Indexes existing evidence (artifact hashes, JUnit counts,
+toolchain snapshot); it does not replace the gates that produced them.
+
+Subcommands:
+  snapshot-toolchain --out PATH [--ndk DIR] [--java PATH] [--go PATH]
+  generate --dist DIR --test-results DIR --toolchain FILE
+           --source-commit SHA --source-ref REF --workflow-run RUNID:ATTEMPT
+           --gate K=V ... --out FILE [--generated-at ISO]
+  verify MANIFEST --dist DIR --test-results DIR
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCHEMA = "evensteven.release-evidence/v1"
+
+
+def _warn(message):
+    print(f"warning: {message}", file=sys.stderr)
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _write_canonical_json(path, data):
+    text = json.dumps(data, sort_keys=True, indent=2) + "\n"
+    out = Path(path)
+    if str(out.parent):
+        out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+
+
+# --- toolchain snapshot -------------------------------------------------
+
+
+def _runner_label():
+    for name in (
+        "RUNNER_LABEL",
+        "RUNNER_NAME",
+        "RUNNER_OS",
+        "RUNNER_ENVIRONMENT",
+        "IMAGEOS",
+        "IMAGE_OS",
+    ):
+        value = os.environ.get(name)
+        if value:
+            return value
+    return "unknown"
+
+
+def _resolve_executable(value, default_name):
+    """Resolve an explicit tool path/dir, or fall back to PATH lookup."""
+    if value:
+        candidate = Path(value).expanduser()
+        if candidate.is_dir():
+            nested = candidate / "bin" / default_name
+            return str(nested) if nested.is_file() else None
+        if candidate.is_file():
+            return str(candidate)
+        if "/" not in value and os.sep not in value:
+            return shutil.which(value)
+        return None
+    return shutil.which(default_name)
+
+
+def _run_version_output(executable, args):
+    if not executable:
+        return ""
+    try:
+        proc = subprocess.run(
+            [executable, *args],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return (proc.stdout or "") + "\n" + (proc.stderr or "")
+
+
+def _parse_jdk_version(output):
+    match = re.search(r'version\s+"([^"]+)"', output) or re.search(
+        r"version\s+(\S+)", output
+    )
+    if not match:
+        return "unknown"
+    version = match.group(1).strip().strip('"')
+    parts = version.split(".")
+    head = parts[0]
+    if head == "1" and len(parts) > 1 and parts[1].isdigit():
+        return parts[1]
+    head = re.match(r"\d+", head)
+    return head.group(0) if head else "unknown"
+
+
+def _parse_go_version(output):
+    match = re.search(r"go version\s+go([^\s]+)", output) or re.search(
+        r"go version\s+([^\s]+)", output
+    )
+    if not match:
+        return "unknown"
+    version = match.group(1).strip()
+    if version.startswith("go") and len(version) > 2 and version[2].isdigit():
+        version = version[2:]
+    return version if re.match(r"\d", version) else "unknown"
+
+
+def _ndk_revision(ndk_value):
+    candidate_value = ndk_value or os.environ.get("ANDROID_NDK_HOME")
+    if not candidate_value:
+        return None
+    candidate = Path(candidate_value).expanduser()
+    props = (candidate / "source.properties") if candidate.is_dir() else candidate
+    try:
+        text = props.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        key, sep, value = stripped.partition("=")
+        if sep and key.strip() == "Pkg.Revision":
+            return value.strip().strip('"').strip("'") or None
+    return None
+
+
+def _gradle_wrapper_path():
+    candidates = [
+        Path.cwd() / "gradle" / "wrapper" / "gradle-wrapper.properties",
+        Path(__file__).resolve().parent.parent
+        / "gradle"
+        / "wrapper"
+        / "gradle-wrapper.properties",
+    ]
+    seen = set()
+    for candidate in candidates:
+        key = str(candidate)
+        if key in seen:
+            continue
+        seen.add(key)
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _parse_gradle_version(text):
+    match = re.search(r"gradle-(\d+(?:\.\d+)*)", text)
+    return match.group(1) if match else None
+
+
+def snapshot_toolchain(ndk=None, java=None, go=None):
+    jdk = "unknown"
+    java_exe = _resolve_executable(java, "java")
+    if java_exe:
+        jdk = _parse_jdk_version(_run_version_output(java_exe, ["-version"]))
+
+    go_version = "unknown"
+    go_exe = _resolve_executable(go, "go")
+    if go_exe:
+        go_version = _parse_go_version(_run_version_output(go_exe, ["version"]))
+
+    wrapper_sha256 = None
+    gradle_version = None
+    wrapper = _gradle_wrapper_path()
+    if wrapper is not None:
+        try:
+            wrapper_sha256 = _sha256_file(wrapper)
+        except OSError:
+            wrapper_sha256 = None
+        try:
+            wrapper_text = wrapper.read_text(encoding="utf-8", errors="replace")
+            gradle_version = _parse_gradle_version(wrapper_text)
+        except OSError:
+            gradle_version = None
+
+    return {
+        "runner": _runner_label(),
+        "jdk": jdk,
+        "go": go_version,
+        "ndk": _ndk_revision(ndk),
+        "gradle_wrapper_sha256": wrapper_sha256,
+        "gradle_version": gradle_version,
+    }
+
+
+def cmd_snapshot_toolchain(args):
+    data = snapshot_toolchain(ndk=args.ndk, java=args.java, go=args.go)
+    try:
+        _write_canonical_json(args.out, data)
+    except OSError as exc:
+        print(f"error: cannot write toolchain snapshot: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+# --- shared evidence collection -----------------------------------------
+
+
+def _abis_present(path):
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = archive.namelist()
+    except Exception:  # BadZipFile, OSError, EOFError, etc.: not a zip
+        return []
+    abis = set()
+    for name in names:
+        parts = name.split("/")
+        # APK entries are lib/<abi>/<lib>.so; AAB entries nest them
+        # under base/lib/<abi>/<lib>.so. Scan any depth for the pair.
+        for i in range(len(parts) - 2):
+            if parts[i] == "lib" and parts[i + 1] and parts[i + 2].endswith(".so"):
+                abis.add(parts[i + 1])
+    return sorted(abis)
+
+
+def _unsigned_signer():
+    return {
+        "signed": False,
+        "scheme_versions": [],
+        "cert_sha256": None,
+        "upload_cert_sha256": None,
+        "app_signing_cert_sha256": None,
+    }
+
+
+def _collect_artifacts(dist_dir):
+    dist = Path(dist_dir)
+    if not dist.is_dir():
+        _warn(f"dist directory not found: {dist_dir} (treating as empty)")
+        return []
+    artifacts = []
+    try:
+        entries = list(dist.iterdir())
+    except OSError as exc:
+        _warn(f"cannot list dist directory {dist_dir}: {exc} (treating as empty)")
+        return []
+    files = [
+        entry
+        for entry in entries
+        if entry.is_file() and entry.suffix.lower() in (".apk", ".aab")
+    ]
+    for path in sorted(files, key=lambda entry: entry.name):
+        try:
+            sha256 = _sha256_file(path)
+        except OSError as exc:
+            _warn(f"cannot hash artifact {path}: {exc}")
+            sha256 = None
+        try:
+            size = path.stat().st_size
+        except OSError:
+            size = None
+        artifacts.append(
+            {
+                "name": path.name,
+                "sha256": sha256,
+                "size": size,
+                "signer": _unsigned_signer(),
+                "abis_present": _abis_present(path),
+                "libraries": [],
+                "native_gate": "not_checked",
+            }
+        )
+    return artifacts
+
+
+def _collect_checksum_files(dist_dir):
+    dist = Path(dist_dir)
+    result = {}
+    for name in ("SHA256SUMS", "commit.txt"):
+        candidate = dist / name
+        if candidate.is_file():
+            try:
+                result[name] = _sha256_file(candidate)
+            except OSError:
+                result[name] = None
+        else:
+            result[name] = None
+    return result
+
+
+def _int_attr(element, name):
+    raw = element.get(name)
+    if raw is None:
+        return 0
+    try:
+        return int(raw)
+    except ValueError:
+        try:
+            return int(float(raw))
+        except ValueError:
+            return 0
+
+
+def _junit_sums(test_results_dir):
+    totals = {"total": 0, "failed": 0, "errors": 0, "skipped": 0}
+    root = Path(test_results_dir)
+    if not root.is_dir():
+        _warn(
+            f"test-results directory not found: {test_results_dir} "
+            "(treating as empty)"
+        )
+        return _with_passed(totals)
+    try:
+        xml_files = sorted(
+            entry
+            for entry in root.rglob("*")
+            if entry.is_file() and entry.suffix.lower() == ".xml"
+        )
+    except OSError as exc:
+        _warn(f"cannot list test-results {test_results_dir}: {exc} (treating as empty)")
+        return _with_passed(totals)
+    for xml_path in xml_files:
+        try:
+            tree = ET.parse(xml_path)
+        except (ET.ParseError, OSError) as exc:
+            _warn(f"cannot parse JUnit XML {xml_path}: {exc} (skipping)")
+            continue
+        for element in tree.getroot().iter():
+            tag = element.tag
+            if not isinstance(tag, str):
+                continue
+            if tag.rsplit("}", 1)[-1] != "testsuite":
+                continue
+            totals["total"] += _int_attr(element, "tests")
+            totals["failed"] += _int_attr(element, "failures")
+            totals["errors"] += _int_attr(element, "errors")
+            totals["skipped"] += _int_attr(element, "skipped")
+    return _with_passed(totals)
+
+
+def _with_passed(totals):
+    result = dict(totals)
+    result["passed"] = (
+        result["total"] - result["failed"] - result["errors"] - result["skipped"]
+    )
+    return {
+        "name": "gradle-jvm",
+        "total": result["total"],
+        "passed": result["passed"],
+        "failed": result["failed"],
+        "errors": result["errors"],
+        "skipped": result["skipped"],
+    }
+
+
+# --- generate ------------------------------------------------------------
+
+
+def _gate_pair(value):
+    key, sep, val = value.partition("=")
+    if not sep or not key:
+        raise argparse.ArgumentTypeError(f"gate must be K=V, got: {value!r}")
+    return (key, val)
+
+
+def _parse_workflow_run(value):
+    if not value:
+        return None, None
+    if ":" in value:
+        run_id, attempt = value.rsplit(":", 1)
+    else:
+        run_id, attempt = value, None
+    if attempt is None:
+        return (run_id or None), None
+    try:
+        attempt_value = int(attempt)
+    except ValueError:
+        attempt_value = attempt
+    return (run_id or None), attempt_value
+
+
+def cmd_generate(args):
+    toolchain = {}
+    try:
+        loaded = json.loads(Path(args.toolchain).read_text(encoding="utf-8"))
+        toolchain = loaded
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        _warn(f"cannot read toolchain file {args.toolchain}: {exc} (using {{}})")
+
+    run_id, run_attempt = _parse_workflow_run(args.workflow_run)
+    generated_at = args.generated_at or datetime.now(timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+
+    manifest = {
+        "schema": SCHEMA,
+        "generated_at": generated_at,
+        "workflow": {
+            "run_id": run_id,
+            "run_attempt": run_attempt,
+            "event": os.environ.get("GITHUB_EVENT_NAME") or None,
+            "ref": os.environ.get("GITHUB_REF") or None,
+        },
+        "source": {
+            "commit": args.source_commit,
+            "ref": args.source_ref,
+            "dirty": False,
+        },
+        "toolchain": toolchain,
+        "artifacts": _collect_artifacts(args.dist),
+        "checksum_files": _collect_checksum_files(args.dist),
+        "tests": {
+            "runs": [_junit_sums(args.test_results)],
+            "instrumentation": "not-run",
+        },
+        "gates": dict(args.gate or []),
+    }
+    try:
+        _write_canonical_json(args.out, manifest)
+    except OSError as exc:
+        print(f"error: cannot write manifest: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+# --- verify --------------------------------------------------------------
+
+
+def cmd_verify(args):
+    try:
+        raw = Path(args.manifest).read_text(encoding="utf-8")
+        manifest = json.loads(raw)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        print(
+            f"error: cannot read manifest {args.manifest}: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+    if not isinstance(manifest, dict):
+        print(f"error: manifest is not a JSON object: {args.manifest}", file=sys.stderr)
+        return 2
+
+    mismatches = []
+
+    if "schema" in manifest and manifest["schema"] != SCHEMA:
+        mismatches.append(
+            f"schema: manifest={manifest['schema']!r} expected={SCHEMA!r}"
+        )
+
+    manifest_artifacts = manifest.get("artifacts")
+    if not isinstance(manifest_artifacts, list):
+        mismatches.append("artifacts: missing or not a list in manifest")
+    else:
+        recomputed = {a["name"]: a for a in _collect_artifacts(args.dist)}
+        in_manifest = {}
+        for entry in manifest_artifacts:
+            if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+                mismatches.append(f"artifacts: malformed entry in manifest: {entry!r}")
+                continue
+            if entry["name"] in in_manifest:
+                mismatches.append(f"artifacts[{entry['name']}]: duplicate in manifest")
+            in_manifest[entry["name"]] = entry
+        for name in sorted(in_manifest):
+            if name not in recomputed:
+                mismatches.append(
+                    f"artifacts[{name}]: present in manifest but missing in dist"
+                )
+        for name in sorted(recomputed):
+            if name not in in_manifest:
+                mismatches.append(
+                    f"artifacts[{name}]: present in dist but missing in manifest"
+                )
+        for name in sorted(set(in_manifest) & set(recomputed)):
+            entry = in_manifest[name]
+            fresh = recomputed[name]
+            for field in ("sha256", "size", "abis_present"):
+                if field not in entry:
+                    mismatches.append(f"artifacts[{name}].{field}: missing in manifest")
+                elif entry[field] != fresh[field]:
+                    mismatches.append(
+                        f"artifacts[{name}].{field}: "
+                        f"manifest={entry[field]!r} recomputed={fresh[field]!r}"
+                    )
+
+    if "checksum_files" in manifest:
+        manifest_checksums = manifest["checksum_files"]
+        if not isinstance(manifest_checksums, dict):
+            mismatches.append("checksum_files: not an object in manifest")
+        else:
+            fresh_checksums = _collect_checksum_files(args.dist)
+            for key in ("SHA256SUMS", "commit.txt"):
+                if key not in manifest_checksums:
+                    mismatches.append(f"checksum_files.{key}: missing in manifest")
+                elif manifest_checksums[key] != fresh_checksums[key]:
+                    mismatches.append(
+                        f"checksum_files.{key}: "
+                        f"manifest={manifest_checksums[key]!r} "
+                        f"recomputed={fresh_checksums[key]!r}"
+                    )
+
+    if "tests" in manifest:
+        manifest_tests = manifest["tests"]
+        if not isinstance(manifest_tests, dict):
+            mismatches.append("tests: not an object in manifest")
+        else:
+            runs = manifest_tests.get("runs")
+            run = None
+            if isinstance(runs, list):
+                for entry in runs:
+                    if isinstance(entry, dict) and entry.get("name") == "gradle-jvm":
+                        run = entry
+                        break
+            if run is None:
+                mismatches.append("tests.runs[gradle-jvm]: missing in manifest")
+            else:
+                fresh_run = _junit_sums(args.test_results)
+                for field in ("total", "passed", "failed", "errors", "skipped"):
+                    if field not in run:
+                        mismatches.append(
+                            f"tests.runs[gradle-jvm].{field}: missing in manifest"
+                        )
+                    elif run[field] != fresh_run[field]:
+                        mismatches.append(
+                            f"tests.runs[gradle-jvm].{field}: "
+                            f"manifest={run[field]!r} recomputed={fresh_run[field]!r}"
+                        )
+
+    commit_path = Path(args.dist) / "commit.txt"
+    if commit_path.is_file():
+        try:
+            commit_txt = commit_path.read_text(
+                encoding="utf-8", errors="replace"
+            ).strip()
+        except OSError as exc:
+            mismatches.append(f"source.commit: cannot read commit.txt: {exc}")
+        else:
+            source = manifest.get("source")
+            expected = source.get("commit") if isinstance(source, dict) else None
+            if commit_txt != expected:
+                mismatches.append(
+                    f"source.commit: manifest={expected!r} commit.txt={commit_txt!r}"
+                )
+
+    if mismatches:
+        for mismatch in mismatches:
+            print(f"MISMATCH: {mismatch}")
+        return 1
+    print("OK: manifest matches dist and test-results")
+    return 0
+
+
+# --- CLI -----------------------------------------------------------------
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="release-evidence.py",
+        description="Release-evidence manifest generator/verifier (issue #7).",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    p_snapshot = subparsers.add_parser(
+        "snapshot-toolchain", help="snapshot the build toolchain to JSON"
+    )
+    p_snapshot.add_argument("--out", required=True)
+    p_snapshot.add_argument("--ndk", default=None)
+    p_snapshot.add_argument("--java", default=None)
+    p_snapshot.add_argument("--go", default=None)
+    p_snapshot.set_defaults(func=cmd_snapshot_toolchain)
+
+    p_generate = subparsers.add_parser(
+        "generate", help="generate a release-evidence manifest"
+    )
+    p_generate.add_argument("--dist", required=True)
+    p_generate.add_argument("--test-results", required=True)
+    p_generate.add_argument("--toolchain", required=True)
+    p_generate.add_argument("--source-commit", required=True)
+    p_generate.add_argument("--source-ref", required=True)
+    p_generate.add_argument("--workflow-run", required=True)
+    p_generate.add_argument("--gate", action="append", type=_gate_pair, default=[])
+    p_generate.add_argument("--out", required=True)
+    p_generate.add_argument("--generated-at", default=None)
+    p_generate.set_defaults(func=cmd_generate)
+
+    p_verify = subparsers.add_parser("verify", help="verify a manifest")
+    p_verify.add_argument("manifest")
+    p_verify.add_argument("--dist", required=True)
+    p_verify.add_argument("--test-results", required=True)
+    p_verify.set_defaults(func=cmd_verify)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

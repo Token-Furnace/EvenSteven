@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""Synthetic tests for release-evidence.py. Stdlib only; no real APKs/builds.
+
+Run from repo root:  python3 -m unittest scripts.test_release_evidence -v
+(or)                  python3 scripts/test_release_evidence.py
+"""
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent / "release-evidence.py"
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+GENERATED_AT = "2026-12-17T12:00:00Z"
+
+RUNNER_ENV_VARS = (
+    "RUNNER_LABEL",
+    "RUNNER_NAME",
+    "RUNNER_OS",
+    "RUNNER_ENVIRONMENT",
+    "IMAGEOS",
+    "IMAGE_OS",
+    "GITHUB_EVENT_NAME",
+    "GITHUB_REF",
+    "ANDROID_NDK_HOME",
+)
+
+
+def sha256_of(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+class ReleaseEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmpdir.cleanup)
+        self.root = Path(self._tmpdir.name)
+
+        # Fake dist: zip-based .apk/.aab with lib/<abi>/ entries.
+        self.dist = self.root / "dist"
+        self.dist.mkdir()
+        self.apk = self.dist / "app-release-unsigned.apk"
+        with zipfile.ZipFile(self.apk, "w") as archive:
+            archive.writestr("classes.dex", b"fake dex")
+            archive.writestr("lib/arm64-v8a/libfoo.so", b"fake arm64 lib")
+            archive.writestr("lib/armeabi-v7a/libfoo.so", b"fake arm lib")
+        self.aab = self.dist / "app-release.aab"
+        with zipfile.ZipFile(self.aab, "w") as archive:
+            archive.writestr("base/manifest/AndroidManifest.xml", b"<x/>")
+            archive.writestr("base/lib/arm64-v8a/libbar.so", b"fake aab lib")
+        (self.dist / "commit.txt").write_text(COMMIT + "\n", encoding="utf-8")
+        (self.dist / "SHA256SUMS").write_text(
+            f"{sha256_of(self.apk)}  app-release-unsigned.apk\n", encoding="utf-8"
+        )
+
+        # Synthetic JUnit XML: multiple suites/files, incl. a nested dir and
+        # a <testsuites> wrapper (guards the runs[0]-only peer correction).
+        self.results = self.root / "test-results"
+        (self.results / "nested/deeper").mkdir(parents=True)
+        (self.results / "TEST-a.xml").write_text(
+            '<testsuite name="a" tests="3" failures="1" errors="0" skipped="1"/>',
+            encoding="utf-8",
+        )
+        (self.results / "nested/deeper/TEST-b.xml").write_text(
+            "<testsuites>"
+            '<testsuite name="b1" tests="2" failures="0" errors="1" skipped="0"/>'
+            '<testsuite name="b2" tests="4" failures="0" errors="0" skipped="1"/>'
+            "</testsuites>",
+            encoding="utf-8",
+        )
+        # total 9, failed 1, errors 1, skipped 2 -> passed 5
+
+        # Synthetic gradle wrapper + fake NDK for the toolchain snapshot.
+        wrapper_dir = self.root / "gradle/wrapper"
+        wrapper_dir.mkdir(parents=True)
+        self.wrapper_props = wrapper_dir / "gradle-wrapper.properties"
+        self.wrapper_props.write_text(
+            "distributionUrl=https\\://services.gradle.org/distributions/"
+            "gradle-8.11.1-bin.zip\n",
+            encoding="utf-8",
+        )
+        self.ndk = self.root / "fake-ndk"
+        self.ndk.mkdir()
+        (self.ndk / "source.properties").write_text(
+            "Pkg.Description = Android NDK\nPkg.Revision = 27.2.12479018\n",
+            encoding="utf-8",
+        )
+
+        self.toolchain_file = self.root / "toolchain.json"
+        self.manifest_file = self.root / "release-evidence.json"
+
+    def run_cli(self, *args, cwd=None, env_extra=None):
+        env = dict(os.environ)
+        for name in RUNNER_ENV_VARS:
+            env.pop(name, None)
+        if env_extra:
+            env.update(env_extra)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *[str(a) for a in args]],
+            cwd=str(cwd or self.root),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
+    def snapshot(self, *extra_args):
+        result = self.run_cli(
+            "snapshot-toolchain",
+            "--out",
+            self.toolchain_file,
+            "--ndk",
+            self.ndk,
+            "--java",
+            self.root / "no-such-java",
+            "--go",
+            self.root / "no-such-go",
+            *extra_args,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(self.toolchain_file.read_text(encoding="utf-8"))
+
+    def generate(self, dist=None, results=None, **overrides):
+        args = [
+            "generate",
+            "--dist",
+            dist or self.dist,
+            "--test-results",
+            results or self.results,
+            "--toolchain",
+            self.toolchain_file,
+            "--source-commit",
+            COMMIT,
+            "--source-ref",
+            "refs/tags/v1.1.9",
+            "--workflow-run",
+            "12345:2",
+            "--gate",
+            "build-and-test=pass",
+            "--gate",
+            "verify-release-16k=pass",
+            "--out",
+            self.manifest_file,
+            "--generated-at",
+            GENERATED_AT,
+        ]
+        args.extend(overrides.pop("extra", []))
+        for key, value in overrides.items():
+            args.extend([f"--{key.replace('_', '-')}", value])
+        result = self.run_cli(
+            *args,
+            env_extra={
+                "GITHUB_EVENT_NAME": "push",
+                "GITHUB_REF": "refs/tags/v1.1.9",
+            },
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(self.manifest_file.read_text(encoding="utf-8"))
+
+    def verify(self):
+        return self.run_cli(
+            "verify",
+            self.manifest_file,
+            "--dist",
+            self.dist,
+            "--test-results",
+            self.results,
+        )
+
+    def test_snapshot_parses_pkg_revision_and_gradle_wrapper(self):
+        toolchain = self.snapshot()
+        self.assertEqual(toolchain["ndk"], "27.2.12479018")
+        self.assertEqual(toolchain["gradle_version"], "8.11.1")
+        self.assertEqual(
+            toolchain["gradle_wrapper_sha256"], sha256_of(self.wrapper_props)
+        )
+        self.assertEqual(toolchain["jdk"], "unknown")
+        self.assertEqual(toolchain["go"], "unknown")
+        self.assertEqual(toolchain["runner"], "unknown")
+
+    def test_snapshot_missing_ndk_degrades_to_null(self):
+        result = self.run_cli(
+            "snapshot-toolchain",
+            "--out",
+            self.toolchain_file,
+            "--ndk",
+            self.root / "no-such-ndk",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        toolchain = json.loads(self.toolchain_file.read_text(encoding="utf-8"))
+        self.assertIsNone(toolchain["ndk"])
+
+    def test_generate_verify_roundtrip(self):
+        toolchain = self.snapshot()
+        manifest = self.generate()
+
+        self.assertEqual(manifest["schema"], "evensteven.release-evidence/v1")
+        self.assertEqual(manifest["generated_at"], GENERATED_AT)
+        self.assertEqual(
+            manifest["workflow"],
+            {
+                "run_id": "12345",
+                "run_attempt": 2,
+                "event": "push",
+                "ref": "refs/tags/v1.1.9",
+            },
+        )
+        self.assertEqual(
+            manifest["source"],
+            {"commit": COMMIT, "ref": "refs/tags/v1.1.9", "dirty": False},
+        )
+        self.assertEqual(manifest["toolchain"], toolchain)
+        self.assertEqual(
+            manifest["gates"],
+            {"build-and-test": "pass", "verify-release-16k": "pass"},
+        )
+
+        names = [a["name"] for a in manifest["artifacts"]]
+        self.assertEqual(names, sorted(names))
+        self.assertEqual(set(names), {"app-release-unsigned.apk", "app-release.aab"})
+        by_name = {a["name"]: a for a in manifest["artifacts"]}
+        apk = by_name["app-release-unsigned.apk"]
+        self.assertEqual(apk["sha256"], sha256_of(self.apk))
+        self.assertEqual(apk["size"], self.apk.stat().st_size)
+        self.assertEqual(apk["abis_present"], ["arm64-v8a", "armeabi-v7a"])
+        aab = by_name["app-release.aab"]
+        self.assertEqual(aab["sha256"], sha256_of(self.aab))
+        self.assertEqual(aab["abis_present"], ["arm64-v8a"])
+        for artifact in manifest["artifacts"]:
+            self.assertFalse(artifact["signer"]["signed"])
+            self.assertIsNone(artifact["signer"]["cert_sha256"])
+            self.assertIsNone(artifact["signer"]["upload_cert_sha256"])
+            self.assertIsNone(artifact["signer"]["app_signing_cert_sha256"])
+            self.assertEqual(artifact["libraries"], [])
+            self.assertEqual(artifact["native_gate"], "not_checked")
+
+        self.assertEqual(
+            manifest["checksum_files"]["SHA256SUMS"],
+            sha256_of(self.dist / "SHA256SUMS"),
+        )
+        self.assertEqual(
+            manifest["checksum_files"]["commit.txt"],
+            sha256_of(self.dist / "commit.txt"),
+        )
+        self.assertEqual(
+            manifest["tests"]["runs"],
+            [
+                {
+                    "name": "gradle-jvm",
+                    "total": 9,
+                    "passed": 5,
+                    "failed": 1,
+                    "errors": 1,
+                    "skipped": 2,
+                }
+            ],
+        )
+        self.assertEqual(manifest["tests"]["instrumentation"], "not-run")
+
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("OK", result.stdout)
+
+    def test_tamper_detection_flipped_byte(self):
+        self.snapshot()
+        self.generate()
+        data = bytearray(self.apk.read_bytes())
+        data[len(data) // 2] ^= 0xFF
+        self.apk.write_bytes(bytes(data))
+
+        result = self.verify()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("MISMATCH", result.stdout)
+        self.assertIn("app-release-unsigned.apk", result.stdout)
+        self.assertIn("sha256", result.stdout)
+
+    def test_commit_txt_mismatch_detected(self):
+        self.snapshot()
+        self.generate()
+        (self.dist / "commit.txt").write_text(
+            "f" * 40 + "\n", encoding="utf-8"
+        )
+        result = self.verify()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("source.commit", result.stdout)
+
+    def test_missing_dist_and_test_results_generate_empty(self):
+        self.snapshot()
+        overrides = {
+            "dist": self.root / "no-such-dist",
+            "test_results": self.root / "no-such-results",
+        }
+        manifest = self.generate(**overrides)
+        self.assertEqual(manifest["artifacts"], [])
+        self.assertEqual(
+            manifest["checksum_files"], {"SHA256SUMS": None, "commit.txt": None}
+        )
+        self.assertEqual(
+            manifest["tests"]["runs"],
+            [
+                {
+                    "name": "gradle-jvm",
+                    "total": 0,
+                    "passed": 0,
+                    "failed": 0,
+                    "errors": 0,
+                    "skipped": 0,
+                }
+            ],
+        )
+        # And the empty manifest verifies against the same missing dirs.
+        result = self.run_cli(
+            "verify",
+            self.manifest_file,
+            "--dist",
+            self.root / "no-such-dist",
+            "--test-results",
+            self.root / "no-such-results",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_verify_unreadable_manifest_exits_2(self):
+        result = self.run_cli(
+            "verify",
+            self.root / "missing-manifest.json",
+            "--dist",
+            self.dist,
+            "--test-results",
+            self.results,
+        )
+        self.assertEqual(result.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
