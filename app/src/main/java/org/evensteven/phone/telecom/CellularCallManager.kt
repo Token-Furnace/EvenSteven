@@ -40,6 +40,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.service.CallActionReceiver
+import org.evensteven.phone.service.canUseFullScreenIntentCompat
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.ui.incall.InCallActivity
@@ -511,10 +512,7 @@ class CellularCallManager(
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         val locked = pm?.isInteractive == false || km?.isDeviceLocked == true
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val canFsi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            nm.canUseFullScreenIntent()
-        } else true
+        val canFsi = canUseFullScreenIntentCompat(context)
 
         if (!isIncoming || !locked || !canFsi) {
             runCatching {
@@ -555,6 +553,7 @@ class CellularCallManager(
 
     private fun postCellularNotification(info: UnifiedCallInfo) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val canFsi = canUseFullScreenIntentCompat(context)
 
         val openIntent = PendingIntent.getActivity(
             context,
@@ -611,7 +610,7 @@ class CellularCallManager(
                 builder.setStyle(
                     Notification.CallStyle.forIncomingCall(caller, declineOrHangupIntent, answerIntent)
                 )
-                builder.setFullScreenIntent(openIntent, true)
+                if (canFsi) builder.setFullScreenIntent(openIntent, true)
             } else {
                 builder.setStyle(Notification.CallStyle.forOngoingCall(caller, declineOrHangupIntent))
                 if (info.connectedAtMs > 0L) {
@@ -633,7 +632,7 @@ class CellularCallManager(
             .setOngoing(true)
         if (isIncoming) {
             fallbackBuilder.setPriority(NotificationCompat.PRIORITY_MAX)
-            fallbackBuilder.setFullScreenIntent(openIntent, true)
+            if (canFsi) fallbackBuilder.setFullScreenIntent(openIntent, true)
             fallbackBuilder.addAction(0, context.getString(R.string.notif_answer), answerIntent)
             fallbackBuilder.addAction(0, context.getString(R.string.notif_decline), declineOrHangupIntent)
         } else {

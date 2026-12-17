@@ -1,6 +1,7 @@
 package org.evensteven.phone.service
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -297,6 +298,10 @@ class SipForegroundService : Service() {
 
         fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val canFsi = canUseFullScreenIntentCompat(context)
+            val isKeyguardLocked =
+                (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
+            Log.w(TAG, "showIncomingCallNotification: canUseFullScreenIntent=$canFsi isKeyguardLocked=$isKeyguardLocked")
 
             val fullScreenIntent = PendingIntent.getActivity(
                 context,
@@ -341,7 +346,8 @@ class SipForegroundService : Service() {
                     .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
                     .setContentText("SIP (${call.lineLabel}) • ${call.remoteNumber}")
                     .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
-                    .setFullScreenIntent(fullScreenIntent, true)
+                    .setContentIntent(fullScreenIntent)
+                    .apply { if (canFsi) setFullScreenIntent(fullScreenIntent, true) }
                     .setCategory(Notification.CATEGORY_CALL)
                     .setOngoing(true)
                     .build()
@@ -354,7 +360,8 @@ class SipForegroundService : Service() {
                 .setContentText("SIP • ${call.lineLabel}")
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
-                .setFullScreenIntent(fullScreenIntent, true)
+                .setContentIntent(fullScreenIntent)
+                .apply { if (canFsi) setFullScreenIntent(fullScreenIntent, true) }
                 .addAction(0, context.getString(R.string.notif_answer), answerIntent)
                 .addAction(0, context.getString(R.string.notif_decline), declineIntent)
                 .setOngoing(true)
