@@ -80,11 +80,7 @@ object EngineSelection {
                 Selection.Unavailable(SelectionUnavailableReason.NOT_AVAILABLE)
             }
         }
-        val normalized = raw?.trim()?.uppercase(Locale.ROOT)
-        if (normalized.isNullOrBlank()) {
-            return Selection.Unavailable(SelectionUnavailableReason.UNKNOWN_VALUE)
-        }
-        val kind = SipEngineKind.entries.firstOrNull { it.name == normalized }
+        val kind = EngineChoiceParser.parse(raw)
             ?: return Selection.Unavailable(SelectionUnavailableReason.UNKNOWN_VALUE)
         return if (kind in available) {
             Selection.Selected(kind)
