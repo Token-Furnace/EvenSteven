@@ -61,6 +61,7 @@ object SettingsSnapshotMapper {
         pushNtfyTopic = values.string(KEY_PUSH_NTFY_TOPIC, ""),
         pushRfc8599Enabled = values.boolean(KEY_PUSH_RFC8599, false),
         pushWebPushEncrypted = values.boolean(KEY_PUSH_WEBPUSH, false),
+        recordingConsentEnabled = values.boolean(KEY_RECORDING_CONSENT, false),
         sipEngineChoiceRaw = values.stringOrNull(KEY_SIP_ENGINE_CHOICE)
     )
 
@@ -108,5 +109,6 @@ object SettingsSnapshotMapper {
     internal const val KEY_PUSH_NTFY_TOPIC = "push_ntfy_topic"
     internal const val KEY_PUSH_RFC8599 = "push_rfc8599_enabled"
     internal const val KEY_PUSH_WEBPUSH = "push_webpush_encrypted"
+    internal const val KEY_RECORDING_CONSENT = "recording_consent_enabled"
     internal const val KEY_SIP_ENGINE_CHOICE = "sip_engine_choice"
 }
