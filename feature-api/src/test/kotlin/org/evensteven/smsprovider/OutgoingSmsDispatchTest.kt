@@ -1,0 +1,236 @@
+package org.evensteven.smsprovider
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * State-machine tests for [OutgoingSmsDispatch] (issue #41): per-part
+ * independence, fresh eligibility before every send, explicit-subscription
+ * binding, retained lost parts, separate delivery tracking and the
+ * duplicate-dispatch guard.
+ */
+class OutgoingSmsDispatchTest {
+
+    private val resolver = FakeSubscriptionResolver()
+    private val eligibility = FakeEligibility()
+    private val dispatcher = OutgoingSmsDispatcher(resolver, eligibility)
+
+    private fun sender(subscriptionId: Int = 1): FakeSender =
+        FakeSender(subscriptionId).also { resolver.senders[subscriptionId] = it }
+
+    private fun part(id: OutgoingSmsPartId): OutgoingSmsPart =
+        checkNotNull(dispatcher.part(id))
+
+    @Test
+    fun readyEligibilitySendsTheQueuedPart() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+
+        val step = dispatcher.dispatch(queued.id)
+
+        assertEquals(OutgoingDispatchOutcome.SENT, step.outcome)
+        assertEquals(OutgoingSmsPartState.SENT, part(queued.id).state)
+        assertEquals(listOf(queued.id), sender.sent.map { it.id })
+        assertEquals(1, eligibility.checks)
+    }
+
+    @Test
+    fun eligibilityRevokedBetweenQueueAndDispatchNeverCallsTheSender() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        assertEquals(0, eligibility.checks) // queue never consults eligibility
+        eligibility.value = SmsEligibility.REVOKED
+
+        val step = dispatcher.dispatch(queued.id)
+
+        assertEquals(OutgoingDispatchOutcome.FAILED, step.outcome)
+        assertEquals(OutgoingSmsPartState.FAILED, part(queued.id).state)
+        assertEquals(OutgoingSmsFailure.INELIGIBLE, part(queued.id).failure)
+        assertTrue(sender.sent.isEmpty())
+        assertEquals(1, eligibility.checks)
+    }
+
+    @Test
+    fun threePartMessageKeepsPartsIndependentWhenTheMiddleFails() {
+        val sender = sender()
+        sender.results += SmsSendResult.Sent
+        sender.results += SmsSendResult.Failed
+        sender.results += SmsSendResult.Sent
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a", "b", "c"))
+
+        val steps = dispatcher.dispatchMessage("m1")
+
+        assertEquals(
+            listOf(
+                OutgoingDispatchOutcome.SENT,
+                OutgoingDispatchOutcome.FAILED,
+                OutgoingDispatchOutcome.SENT,
+            ),
+            steps.map { it.outcome },
+        )
+        assertEquals(OutgoingSmsPartState.SENT, part(queued[0].id).state)
+        assertEquals(OutgoingSmsPartState.FAILED, part(queued[1].id).state)
+        assertEquals(OutgoingSmsFailure.SEND_FAILED, part(queued[1].id).failure)
+        assertEquals(OutgoingSmsPartState.SENT, part(queued[2].id).state)
+        assertFalse(dispatcher.messageComplete("m1"))
+        assertEquals(3, sender.sent.size)
+    }
+
+    @Test
+    fun subscriptionLossMidMessageRetainsRemainingPartsOnTheOldSubscription() {
+        val sender = sender()
+        // The subscription disappears after the first part is handed over.
+        sender.onSend = { resolver.senders.remove(1) }
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a", "b", "c"))
+
+        val steps = dispatcher.dispatchMessage("m1")
+
+        assertEquals(
+            listOf(
+                OutgoingDispatchOutcome.SENT,
+                OutgoingDispatchOutcome.SUBSCRIPTION_LOST,
+            ),
+            steps.map { it.outcome },
+        )
+        assertEquals(OutgoingSmsPartState.SENT, part(queued[0].id).state)
+        assertEquals(OutgoingSmsPartState.SUBSCRIPTION_LOST, part(queued[1].id).state)
+        assertEquals(OutgoingSmsPartState.SUBSCRIPTION_LOST, part(queued[2].id).state)
+        assertEquals(OutgoingSmsFailure.SUBSCRIPTION_UNKNOWN,
+            part(queued[1].id).failure)
+        // Retained under the original subscription, never re-targeted.
+        assertEquals(3, dispatcher.partsFor(1).size)
+        assertEquals(listOf(1, 1, 1), dispatcher.partsFor(1).map { it.subscriptionId })
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun deliveryReportTracksSeparatelyFromSent() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a", "b"))
+        dispatcher.dispatchMessage("m1")
+        assertEquals(2, sender.sent.size)
+        assertTrue(dispatcher.messageComplete("m1"))
+        assertTrue(dispatcher.partsOfMessage("m1").all {
+            it.state == OutgoingSmsPartState.SENT
+        })
+
+        val delivered = dispatcher.onDeliveryReport(queued[0].id)
+
+        assertEquals(OutgoingSmsPartState.DELIVERED,
+            checkNotNull(delivered).state)
+        assertEquals(OutgoingSmsPartState.SENT, part(queued[1].id).state)
+        // Delivery is per part and does not change sent-completion.
+        assertTrue(dispatcher.messageComplete("m1"))
+        assertEquals(1, dispatcher.partsOfMessage("m1").count {
+            it.state == OutgoingSmsPartState.DELIVERED
+        })
+    }
+
+    @Test
+    fun deliveryReportCannotSkipTheSentState() {
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a")).single()
+
+        val reported = dispatcher.onDeliveryReport(queued.id)
+
+        assertEquals(OutgoingSmsPartState.QUEUED, checkNotNull(reported).state)
+    }
+
+    @Test
+    fun duplicateDispatchOfTheSamePartIsRefused() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a")).single()
+        assertEquals(OutgoingDispatchOutcome.SENT,
+            dispatcher.dispatch(queued.id).outcome)
+
+        val duplicate = dispatcher.dispatch(queued.id)
+
+        assertEquals(OutgoingDispatchOutcome.ALREADY_DISPATCHED,
+            duplicate.outcome)
+        assertEquals(OutgoingSmsPartState.SENT, part(queued.id).state)
+        assertEquals(1, sender.sent.size)
+        assertEquals(1, eligibility.checks)
+    }
+
+    @Test
+    fun reentrantDispatchWhileSendingIsRefused() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a")).single()
+        var inner: OutgoingDispatchStep? = null
+        // The sender calls back into the dispatcher before its send returns.
+        sender.onSend = { inner = dispatcher.dispatch(queued.id) }
+
+        val outer = dispatcher.dispatch(queued.id)
+
+        assertEquals(OutgoingDispatchOutcome.SENT, outer.outcome)
+        assertEquals(OutgoingDispatchOutcome.ALREADY_DISPATCHED,
+            checkNotNull(inner).outcome)
+        assertEquals(1, sender.sent.size)
+        assertEquals(OutgoingSmsPartState.SENT, part(queued.id).state)
+    }
+
+    @Test
+    fun unknownSubscriptionIsRefusedBeforeTheSender() {
+        val other = sender(subscriptionId = 8)
+        val queued = dispatcher.queueMessage("m1", 7, listOf("a")).single()
+
+        val step = dispatcher.dispatch(queued.id)
+
+        assertEquals(OutgoingDispatchOutcome.SUBSCRIPTION_LOST, step.outcome)
+        assertEquals(OutgoingSmsPartState.SUBSCRIPTION_LOST, part(queued.id).state)
+        assertEquals(OutgoingSmsFailure.SUBSCRIPTION_UNKNOWN,
+            part(queued.id).failure)
+        assertEquals(1, dispatcher.partsFor(7).size) // retained under the bound id
+        assertTrue(dispatcher.partsFor(8).isEmpty())
+        assertTrue(other.sent.isEmpty())
+    }
+
+    @Test
+    fun changedSubscriptionIsNeverUsedForAnOldPart() {
+        val replacement = FakeSender(subscriptionId = 2)
+        // The resolver answers the old id with a sender bound to a new one.
+        resolver.senders[1] = replacement
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a")).single()
+
+        val step = dispatcher.dispatch(queued.id)
+
+        assertEquals(OutgoingDispatchOutcome.SUBSCRIPTION_LOST, step.outcome)
+        assertEquals(OutgoingSmsFailure.SUBSCRIPTION_CHANGED,
+            part(queued.id).failure)
+        assertTrue(replacement.sent.isEmpty())
+    }
+}
+
+/** Recording sender with per-call results and a hook that models mid-send loss. */
+private class FakeSender(
+    override val subscriptionId: Int,
+) : OutgoingSmsSender {
+    val sent = mutableListOf<OutgoingSmsPart>()
+    val results = ArrayDeque<SmsSendResult>()
+    var onSend: (() -> Unit)? = null
+
+    override fun send(part: OutgoingSmsPart): SmsSendResult {
+        sent += part
+        onSend?.invoke()
+        return results.removeFirstOrNull() ?: SmsSendResult.Sent
+    }
+}
+
+private class FakeSubscriptionResolver : SmsSubscriptionResolver {
+    val senders = linkedMapOf<Int, OutgoingSmsSender>()
+
+    override fun resolve(subscriptionId: Int): OutgoingSmsSender? =
+        senders[subscriptionId]
+}
+
+private class FakeEligibility(
+    var value: SmsEligibility = SmsEligibility.READY,
+) : SmsEligibilityProvider {
+    var checks = 0
+
+    override fun current(): SmsEligibility {
+        checks++
+        return value
+    }
+}
