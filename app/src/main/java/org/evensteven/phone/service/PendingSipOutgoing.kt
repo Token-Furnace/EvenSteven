@@ -39,4 +39,17 @@ internal class PendingSipOutgoing(private val elapsedMs: () -> Long) {
         pending = null
         return entry.request
     }
+
+    /**
+     * Removes any pending entry regardless of id/expiry.
+     *
+     * Used by coordinator engine disposal (issue #46 fix D): clearing
+     * before shutdown prevents a late Telecom/outgoing callback from
+     * taking the request and resurrecting engine work mid-disposal.
+     * No-op when nothing is pending.
+     */
+    @Synchronized
+    fun clear() {
+        pending = null
+    }
 }
