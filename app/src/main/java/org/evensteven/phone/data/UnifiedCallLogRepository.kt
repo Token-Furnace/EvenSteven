@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
@@ -295,7 +296,7 @@ class UnifiedCallLogRepository(
         val resolved = contactLookup[exactKey]
             ?: if (digits.length >= 7) contactLookup["s:${digits.takeLast(9)}"] else null
         return if (!resolved.isNullOrBlank() && resolved != record.remoteName) {
-            record.copy(remoteName = resolved)
+            record.copy(remoteName = resolved, nameSource = CallerNameSource.CONTACT)
         } else {
             record
         }
@@ -395,6 +396,11 @@ class UnifiedCallLogRepository(
                             lineLabel = simLabel,
                             remoteNumber = number,
                             remoteName = cachedName.ifBlank { number.ifBlank { "Unknown" } },
+                            nameSource = when {
+                                cachedName.isNotBlank() -> CallerNameSource.SYSTEM_CACHED
+                                number.isNotBlank() -> CallerNameSource.NUMBER
+                                else -> CallerNameSource.UNKNOWN
+                            },
                             direction = direction,
                             timestampMs = dateMs,
                             durationSec = durationSec

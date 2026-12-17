@@ -32,6 +32,16 @@ enum class CallPhase(@StringRes val labelRes: Int) {
     ENDED(R.string.phase_ended)
 }
 
+enum class CallerNameSource {
+    CONTACT,
+    NETWORK,
+    SIP_FROM,
+    SYSTEM_CACHED,
+    NUMBER,
+    CONFERENCE,
+    UNKNOWN
+}
+
 enum class AudioRoute(@StringRes val labelRes: Int) {
     EARPIECE(R.string.audio_earpiece),
     SPEAKER(R.string.audio_speaker),
@@ -48,6 +58,7 @@ data class UnifiedCallInfo(
     val remoteNumber: String,
     val remoteName: String,
     val contactPhotoUri: String? = null,
+    val nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
     val isIncoming: Boolean,
     val phase: CallPhase = CallPhase.IDLE,
     val connectedAtMs: Long = 0L,
@@ -75,6 +86,7 @@ data class SecondaryCallInfo(
     val callId: String,
     val transportType: CallTransportType,
     val remoteName: String,
+    val nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
     val remoteNumber: String,
     val phase: CallPhase,
     val lineLabel: String
@@ -98,12 +110,35 @@ data class UnifiedCallRecord(
     val lineLabel: String,
     val remoteNumber: String,
     val remoteName: String,
+    val nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
     val direction: CallDirection,
     val timestampMs: Long,
     val durationSec: Long
 ) {
     val initialChar: String = remoteName.ifBlank { remoteNumber }
         .firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
+}
+
+/**
+ * Cellular caller-name precedence: conference > contact > CNAP > number > fallback.
+ * CNAP is trimmed (the former primary-call policy); a non-blank contact or number
+ * is returned untrimmed, and a blank contact falls through, matching both former
+ * inline merges. A non-null [conference] label wins; the fallback tier is UNKNOWN.
+ */
+fun resolveCallerName(
+    conference: String?,
+    contact: String?,
+    network: String?,
+    number: String,
+    fallback: String
+): Pair<String, CallerNameSource> {
+    if (conference != null) return conference to CallerNameSource.CONFERENCE
+    val resolvedContact = contact?.takeIf { it.isNotBlank() }
+    if (resolvedContact != null) return resolvedContact to CallerNameSource.CONTACT
+    val trimmedNetwork = network?.trim().orEmpty()
+    if (trimmedNetwork.isNotBlank()) return trimmedNetwork to CallerNameSource.NETWORK
+    if (number.isNotBlank()) return number to CallerNameSource.NUMBER
+    return fallback to CallerNameSource.UNKNOWN
 }
 
 @Immutable
