@@ -95,8 +95,12 @@ class FakeBaresipPort(
         return registerResult
     }
 
+    /** invoked synchronously inside makeCall before it returns. */
+    var makeCallHook: (() -> Unit)? = null
+
     override fun makeCall(accountId: String, target: String, video: Boolean): BaresipNativePort.Result {
         callsMade += Triple(accountId, target, video)
+        makeCallHook?.invoke()
         return makeCallResult ?: BaresipNativePort.Result.Ok(nextCallId)
     }
 
