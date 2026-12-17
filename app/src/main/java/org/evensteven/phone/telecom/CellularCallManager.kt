@@ -36,6 +36,7 @@ import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.SecondaryCallInfo
@@ -431,8 +432,10 @@ class CellularCallManager(
         val handle = details.accountHandle
         val lineId = handle?.let {
             CallLineId.Sim(
+                packageName = it.componentName.packageName,
                 componentClassName = it.componentName.className,
-                handleId = it.id
+                handleId = it.id,
+                userId = userIdFromHandleString(it.userHandle.toString())
             )
         }
         val simLabel = simRepository.resolveLabelForHandle(handle)

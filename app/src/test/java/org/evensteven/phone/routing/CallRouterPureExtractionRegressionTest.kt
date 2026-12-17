@@ -835,7 +835,7 @@ class CallRouterPureExtractionRegressionTest {
     // E. Adapter parity via existing CallRouter API (small spot-check set)
     // =========================================================================
 
-    private val adapterSim1Id = CallLineId.Sim("com.android.phone.TelephonyConnectionService", "sim_sub_1")
+    private val adapterSim1Id = CallLineId.Sim("com.android.phone", "com.android.phone.TelephonyConnectionService", "sim_sub_1", 0)
     private val adapterSim1 = SimLineDescriptor(adapterSim1Id, 0, "Carrier A")
     private val adapterSipOnline = SipLineDescriptor(
         accountId = "sip_pbx_1",
@@ -879,7 +879,7 @@ class CallRouterPureExtractionRegressionTest {
     fun adapter_unknownSim_rejectedSimUnavailable() {
         val result = CallRouter.route(
             rawNumber = "+12025550199",
-            requestedLine = CallLineId.Sim("com.android.phone.TelephonyConnectionService", "sim_gone"),
+            requestedLine = CallLineId.Sim("com.android.phone", "com.android.phone.TelephonyConnectionService", "sim_gone", 0),
             lines = adapterLines,
             policy = RoutingPolicy(),
             emergencyDetector = adapterDetector

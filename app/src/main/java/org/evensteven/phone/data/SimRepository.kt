@@ -4,11 +4,14 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Process
 import android.telecom.PhoneAccountHandle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.SimLineDescriptor
+import org.evensteven.phone.model.resolveLegacy
 
 data class BoundSimLine<T>(val descriptor: SimLineDescriptor, val handle: T, val subscriptionId: Int? = null)
 
@@ -40,8 +43,10 @@ class SimRepository(context: Context) {
     private fun load(): SimInventory {
         if (!canRead()) return SimInventory(SimStatus.RESTRICTED)
         return try {
-            val bindings = discovery.read().map { line ->
-                val name = getCustomName(line.descriptor.id)
+            val discovered = discovery.read()
+            val candidates = discovered.map { it.descriptor.id }
+            val bindings = discovered.map { line ->
+                val name = customNameForLoad(line.descriptor.id, candidates)
                 line.copy(descriptor = line.descriptor.copy(customName = name))
             }
             when {
@@ -63,6 +68,9 @@ class SimRepository(context: Context) {
     fun setCustomName(id: CallLineId.Sim, customName: String) {
         val cleaned = customName.trim()
         prefs.edit().apply {
+            // An explicit rename/clear supersedes any pre-v2 name for this
+            // class+id, so a stale legacy value cannot resurrect later.
+            remove(legacyCustomNameKey(CallLineId.LegacySim(id.componentClassName, id.handleId)))
             if (cleaned.isEmpty()) remove(customNameKey(id))
             else putString(customNameKey(id), cleaned)
         }.apply()
@@ -97,9 +105,52 @@ class SimRepository(context: Context) {
         }
         if (match != null) return match.descriptor.id to match.descriptor.effectiveLabel
         if (className.isNullOrBlank()) return null to "SIM"
-        val id = CallLineId.Sim(className, accountId)
-        return id to getCustomName(id).ifBlank { "SIM" }
+        // No current-account match: never fabricate a reduced lineId for a
+        // possibly-removed SIM (a later same-class+id SIM could inherit it).
+        // lineId is null (display label only): prefer a v2 custom name keyed
+        // by the full parsed component under the current user, then the
+        // pre-v2 custom name for this class+id, else "SIM".
+        val byComponent = component?.let {
+            getCustomName(
+                CallLineId.Sim(
+                    packageName = it.packageName,
+                    componentClassName = it.className,
+                    handleId = accountId,
+                    userId = userIdFromHandleString(Process.myUserHandle().toString())
+                )
+            )
+        }.orEmpty()
+        val label = byComponent.ifBlank {
+            legacyCustomName(CallLineId.LegacySim(className, accountId))
+        }
+        return null to label.ifBlank { "SIM" }
     }
 
     private fun customNameKey(id: CallLineId.Sim) = "sim_name_${id.storageKey}"
+
+    private fun legacyCustomNameKey(legacy: CallLineId.LegacySim) = "sim_name_${legacy.storageKey}"
+
+    private fun legacyCustomName(legacy: CallLineId.LegacySim): String =
+        prefs.getString(legacyCustomNameKey(legacy), "").orEmpty()
+
+    /**
+     * Load-time custom-name lookup with unique-only legacy migration: a v2
+     * name wins; otherwise a pre-v2 name is adopted (and rewritten under the
+     * v2 key, legacy key removed) only when [resolveLegacy] against the
+     * freshly discovered candidates returns exactly this line. Ambiguous or
+     * missing legacy values are left stored intact and yield no name.
+     */
+    private fun customNameForLoad(id: CallLineId.Sim, candidates: List<CallLineId.Sim>): String {
+        val current = getCustomName(id)
+        if (current.isNotBlank()) return current
+        val legacy = CallLineId.LegacySim(id.componentClassName, id.handleId)
+        if (resolveLegacy(legacy, candidates) != id) return ""
+        val legacyName = legacyCustomName(legacy)
+        if (legacyName.isBlank()) return ""
+        prefs.edit()
+            .putString(customNameKey(id), legacyName)
+            .remove(legacyCustomNameKey(legacy))
+            .apply()
+        return legacyName
+    }
 }
