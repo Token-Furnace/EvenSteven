@@ -155,8 +155,9 @@ def validate(root):
     for t in (recipe, ci, bridge):
         pins |= set(re.findall(r"gomobile@v([0-9A-Za-z.\-]+)", t))
     ok("gomobile_pin_consistent", len(pins) == 1, str(sorted(pins)))
-    # CI artifact policy: standard release requires AMR; fdroid-policy step drops it only there
-    ok("ci_release_gate_requires_amr", "--require-lib libmsamr.so" in ci)
+    # CI artifact policy: standard release requires AMR (both the release
+    # APK gate and the bundle-split gate); fdroid-policy step drops it only there
+    ok("ci_release_gate_requires_amr", ci.count("--require-lib libmsamr.so") >= 2)
     ok("ci_fdroid_step_removes_amr", "rm -f app/src/main/jniLibs/*/libmsamr.so" in ci)
     ok(
         "ci_fdroid_step_sets_property",
