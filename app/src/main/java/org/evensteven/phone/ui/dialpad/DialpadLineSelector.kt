@@ -38,6 +38,7 @@ import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.labelRes
 
 /**
  * Unified SIM + SIP line-selector pill.
