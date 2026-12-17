@@ -196,6 +196,7 @@ internal fun AppearanceSettingsSection(
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
     onShowFaq: () -> Unit,
+    onShowPrivacyNotice: () -> Unit,
     showSipLogs: Boolean,
     onToggleSipLogs: () -> Unit
 ) {
@@ -373,7 +374,46 @@ internal fun AppearanceSettingsSection(
     }
 
     Spacer(Modifier.height(8.dp))
+
+    PrivacyNoticeRow(onClick = onShowPrivacyNotice)
+
+    Spacer(Modifier.height(8.dp))
     TextButton(onClick = onToggleSipLogs) {
         Text(if (showSipLogs) "SIP Log ▲" else "SIP Log ▼")
+    }
+}
+
+/**
+ * Settings entry for the in-app privacy notice. Reuses the existing
+ * [R.string.privacy_policy] label (present in every supported locale); the
+ * notice body itself is the English-source raw asset shown by
+ * [PrivacyNoticeDialog].
+ */
+@Composable
+internal fun PrivacyNoticeRow(onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Rounded.Security,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.privacy_policy),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
