@@ -200,6 +200,70 @@ class OutgoingSmsDispatchTest {
             part(queued.id).failure)
         assertTrue(replacement.sent.isEmpty())
     }
+
+    // ---- restart: a restored snapshot must never resend a settled part ----
+
+    @Test
+    fun restartRestoredSentPartIsNeverResent() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        assertEquals(OutgoingDispatchOutcome.SENT, dispatcher.dispatch(queued.id).outcome)
+        assertEquals(1, sender.sent.size)
+
+        // Process restart: new dispatcher seeded from the persisted snapshot.
+        val restarted = OutgoingSmsDispatcher(resolver, eligibility, dispatcher.snapshot())
+        val step = restarted.dispatch(queued.id)
+
+        assertEquals(OutgoingDispatchOutcome.ALREADY_DISPATCHED, step.outcome)
+        assertEquals(1, sender.sent.size) // no second carrier send
+        assertEquals(OutgoingSmsPartState.SENT, restarted.part(queued.id)?.state)
+    }
+
+    @Test
+    fun restartRestoredQueuedPartDispatchesExactlyOnce() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+
+        val restarted = OutgoingSmsDispatcher(resolver, eligibility, dispatcher.snapshot())
+        assertEquals(OutgoingDispatchOutcome.SENT, restarted.dispatch(queued.id).outcome)
+        assertEquals(
+            OutgoingDispatchOutcome.ALREADY_DISPATCHED,
+            restarted.dispatch(queued.id).outcome
+        )
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun restartRestoredFailedPartStaysFailedAndIsNeverResent() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        eligibility.value = SmsEligibility.REVOKED
+        assertEquals(OutgoingDispatchOutcome.FAILED, dispatcher.dispatch(queued.id).outcome)
+        assertTrue(sender.sent.isEmpty())
+
+        eligibility.value = SmsEligibility.READY
+        val restarted = OutgoingSmsDispatcher(resolver, eligibility, dispatcher.snapshot())
+        assertEquals(
+            OutgoingDispatchOutcome.ALREADY_DISPATCHED,
+            restarted.dispatch(queued.id).outcome
+        )
+        assertTrue(sender.sent.isEmpty())
+        assertEquals(OutgoingSmsPartState.FAILED, restarted.part(queued.id)?.state)
+    }
+
+    @Test
+    fun restartRestoredSentPartAcceptsLateDeliveryReport() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        dispatcher.dispatch(queued.id)
+
+        val restarted = OutgoingSmsDispatcher(resolver, eligibility, dispatcher.snapshot())
+        restarted.onDeliveryReport(queued.id)
+
+        assertEquals(OutgoingSmsPartState.DELIVERED, restarted.part(queued.id)?.state)
+        assertTrue(restarted.messageComplete("m1"))
+        assertEquals(1, sender.sent.size)
+    }
 }
 
 /** Recording sender with per-call results and a hook that models mid-send loss. */

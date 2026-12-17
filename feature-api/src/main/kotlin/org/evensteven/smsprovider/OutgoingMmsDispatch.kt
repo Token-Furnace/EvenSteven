@@ -352,8 +352,13 @@ class OutgoingMmsDispatcher(
     private val resolver: MmsSubscriptionResolver,
     private val eligibility: SmsEligibilityProvider,
     private val limits: MmsLimits,
+    initialState: OutgoingMmsState = OutgoingMmsDispatch.initial(),
 ) {
-    private var state = OutgoingMmsDispatch.initial()
+    // Restart seam (issue #41, mirrored from OutgoingSmsDispatcher): a
+    // caller that persists snapshot() across process death re-seeds the
+    // dispatcher with it here. Restored settled messages are never resent —
+    // the duplicate-dispatch guard refuses every non-QUEUED message.
+    private var state = initialState
 
     /** Message ids whose sender call is in progress; guards reentrant dispatch. */
     private val inFlight = mutableSetOf<OutgoingMmsMessageId>()

@@ -64,6 +64,23 @@ class OutgoingMmsDispatchTest {
     }
 
     @Test
+    fun restartRestoredSentMessageIsNeverResent() {
+        val sender = sender()
+        val queued = dispatcher.queue(message())
+        assertEquals(OutgoingMmsDispatchOutcome.SENT, dispatcher.dispatch(queued.id).outcome)
+        assertEquals(1, sender.sent.size)
+
+        // Process restart: new dispatcher seeded from the persisted snapshot.
+        val restarted =
+            OutgoingMmsDispatcher(resolver, eligibility, limits, dispatcher.snapshot())
+        val step = restarted.dispatch(queued.id)
+
+        assertEquals(OutgoingMmsDispatchOutcome.ALREADY_DISPATCHED, step.outcome)
+        assertEquals(1, sender.sent.size) // no second carrier send
+        assertEquals(OutgoingMmsMessageState.SENT, restarted.message(queued.id)?.state)
+    }
+
+    @Test
     fun eligibilityRevokedBetweenQueueAndDispatchNeverCallsTheSender() {
         val sender = sender()
         val queued = dispatcher.queue(message())
