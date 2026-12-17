@@ -265,7 +265,15 @@ class BaresipSipEngine(
         muted = false
     }
 
-    /** Full teardown of the injected native port (not part of the upstream interface). */
+    /**
+     * Full teardown of the injected native port. Kept working as
+     * before for existing callers/tests; the interface terminal op
+     * is [shutdown], which delegates here. Note the pre-existing
+     * close() semantics are unchanged (issue #46): `closed` is set
+     * before [removeAll], so synchronous CallEnded events raised by
+     * the close-hangups are suppressed by the detach/`closed` guard
+     * rather than forwarded as per-call ends.
+     */
     fun close() {
         if (closed) return
         closed = true
@@ -283,6 +291,22 @@ class BaresipSipEngine(
         }
     }
 
+    /**
+     * Issue #46: interface terminal close. Delegates to [close] and
+     * returns true when this instance is closed afterwards (a repeat
+     * call is also true and does not re-run teardown). The success
+     * log is category-only (engine token + category, no ids), and is
+     * emitted only by the call that actually closes the instance.
+     */
+    override fun shutdown(): Boolean {
+        val wasClosed = closed
+        close()
+        if (!wasClosed && closed) {
+            listener.onSipLog("evensteven: engine shutdown engine=baresip category=terminal")
+        }
+        return closed
+    }
+
     // A failed native release must not prevent the remaining releases.
     private inline fun release(operation: String, action: () -> Boolean) {
         val success = try {
@@ -295,12 +319,21 @@ class BaresipSipEngine(
 
     // -------------------------------------------------------------- codecs
 
-    override fun getAudioCodecs(): List<AudioCodecInfo> =
-        port.audioCodecs().map {
+    override fun getAudioCodecs(): List<AudioCodecInfo> {
+        if (closed) {
+            listener.onSipLog("evensteven: getAudioCodecs refused: engine closed")
+            return emptyList()
+        }
+        return port.audioCodecs().map {
             AudioCodecInfo(it.key, it.mimeType, it.clockRate, it.channels, it.enabled, it.description)
         }
+    }
 
     override fun applyAudioCodecPreferences(preferences: List<AudioCodecPreference>) {
+        if (closed) {
+            listener.onSipLog("evensteven: applyAudioCodecPreferences refused: engine closed")
+            return
+        }
         val effective = preferences.map { preference ->
             val mime = preference.key.substringBefore('/').trim()
             if (!preference.enabled && AudioCodecInfo.isMandatoryFallback(mime)) {
@@ -437,6 +470,10 @@ class BaresipSipEngine(
     }
 
     override fun setVideoWindows(remoteView: Any?, previewView: Any?) {
+        if (closed) {
+            listener.onSipLog("evensteven: setVideoWindows refused: engine closed")
+            return
+        }
         if (!port.capabilities().video) {
             listener.onSipLog("evensteven: video windows unsupported by this baresip build")
             return
@@ -463,6 +500,10 @@ class BaresipSipEngine(
     }
 
     override fun switchCamera(): Boolean {
+        if (closed) {
+            listener.onSipLog("evensteven: switchCamera refused: engine closed")
+            return false
+        }
         if (!port.capabilities().video) {
             listener.onSipLog("evensteven: camera switch unsupported by this baresip build")
             return false
@@ -547,6 +588,10 @@ class BaresipSipEngine(
     }
 
     override fun setMute(muted: Boolean) {
+        if (closed) {
+            listener.onSipLog("evensteven: setMute refused: engine closed")
+            return
+        }
         val result = port.setMute(muted)
         reportPortResult(result, "setMute")
         if (result is BaresipNativePort.Result.Ok) this.muted = muted
@@ -624,7 +669,13 @@ class BaresipSipEngine(
         reportPortResult(port.setAudioRoute(route), "setAudioRoute")
     }
 
-    override fun availableRoutes(): Set<AudioRoute> = port.availableRoutes()
+    override fun availableRoutes(): Set<AudioRoute> {
+        if (closed) {
+            listener.onSipLog("evensteven: availableRoutes refused: engine closed")
+            return emptySet()
+        }
+        return port.availableRoutes()
+    }
 
     override fun currentRoute(key: String?): AudioRoute? =
         if (key == null || key in calls) port.currentRoute(key) else null

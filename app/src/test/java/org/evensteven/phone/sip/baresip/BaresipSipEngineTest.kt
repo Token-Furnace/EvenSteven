@@ -9,6 +9,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.sip.SipEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -783,6 +784,90 @@ class BaresipSipEngineTest {
         engine.syncAccounts(listOf(account()))
         engine.close()
         assertEquals(1, port.shutdownCount)
+    }
+
+    // ------------------------------------------ issue #46 shutdown()
+
+    @Test
+    fun shutdownViaInterfaceEqualsCloseSemanticsDoubleShutdown() {
+        val key = startCall()
+        val sipEngine: SipEngine = engine
+        assertTrue(sipEngine.shutdown())
+        assertTrue("repeat shutdown stays true (idempotent)", sipEngine.shutdown())
+        assertEquals(1, port.shutdownCount)
+        assertFalse(engine.hasCall(key))
+        assertEquals(
+            1,
+            listener.logs.count { it == "evensteven: engine shutdown engine=baresip category=terminal" },
+        )
+    }
+
+    @Test
+    fun shutdownViaInterfaceBeforeInitReturnsTrueWithoutPortShutdown() {
+        val sipEngine: SipEngine = engine
+        assertTrue(sipEngine.shutdown())
+        assertTrue(sipEngine.shutdown())
+        // Never initialized: close-before-init skips port.shutdown().
+        assertEquals(0, port.shutdownCount)
+        assertEquals(0, port.initCount)
+    }
+
+    @Test
+    fun postClosePortDirectOpsRefusedAndPortUntouched() {
+        startCall()
+        engine.close()
+
+        val audioCodecsBefore = port.audioCodecsCount
+        val applyPrefsBefore = port.applyCodecPreferencesCount
+        val preferencesBefore = port.preferences
+        val videoWindowsBefore = port.videoWindowsCount
+        val switchCameraBefore = port.switchCameraCount
+        val availableRoutesBefore = port.availableRoutesCount
+        val mutedBefore = port.muted.toList()
+
+        assertTrue(engine.getAudioCodecs().isEmpty())
+        engine.applyAudioCodecPreferences(
+            listOf(AudioCodecPreference(key = "OPUS/48000/2", enabled = false))
+        )
+        engine.setVideoWindows(null, null)
+        assertFalse(engine.switchCamera())
+        // SipEngine.setMute returns Unit: refusal is a no-op (port untouched).
+        engine.setMute(true)
+        assertTrue(engine.availableRoutes().isEmpty())
+
+        assertEquals(audioCodecsBefore, port.audioCodecsCount)
+        assertEquals(applyPrefsBefore, port.applyCodecPreferencesCount)
+        assertEquals(preferencesBefore, port.preferences)
+        assertEquals(videoWindowsBefore, port.videoWindowsCount)
+        assertEquals(switchCameraBefore, port.switchCameraCount)
+        assertEquals(availableRoutesBefore, port.availableRoutesCount)
+        assertEquals(mutedBefore, port.muted.toList())
+        // Type-matched refusals include one category-only log each.
+        assertEquals(1, listener.logs.count { "getAudioCodecs refused: engine closed" in it })
+        assertEquals(1, listener.logs.count { "applyAudioCodecPreferences refused: engine closed" in it })
+        assertEquals(1, listener.logs.count { "setVideoWindows refused: engine closed" in it })
+        assertEquals(1, listener.logs.count { "switchCamera refused: engine closed" in it })
+        assertEquals(1, listener.logs.count { "setMute refused: engine closed" in it })
+        assertEquals(1, listener.logs.count { "availableRoutes refused: engine closed" in it })
+    }
+
+    @Test
+    fun portDirectOpsStillWorkBeforeClose() {
+        startCall()
+        assertEquals(2, engine.getAudioCodecs().size)
+        engine.applyAudioCodecPreferences(
+            listOf(AudioCodecPreference(key = "OPUS/48000/2", enabled = true))
+        )
+        engine.setVideoWindows(null, null)
+        assertTrue(engine.switchCamera())
+        engine.setMute(true)
+        assertEquals(setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER), engine.availableRoutes())
+        assertEquals(1, port.audioCodecsCount)
+        assertEquals(1, port.applyCodecPreferencesCount)
+        assertEquals(1, port.videoWindowsCount)
+        assertEquals(1, port.switchCameraCount)
+        assertEquals(listOf(true), port.muted)
+        assertTrue(port.availableRoutesCount >= 1)
     }
 
     @Test
