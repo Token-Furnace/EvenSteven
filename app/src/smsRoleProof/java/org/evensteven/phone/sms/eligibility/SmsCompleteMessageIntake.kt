@@ -41,6 +41,7 @@ internal sealed interface IntakeOutcome {
 internal class SmsCompleteMessageIntake(
     private val wallTime: () -> Long = System::currentTimeMillis,
     private val elapsedTime: () -> Long = SystemClock::elapsedRealtime,
+    private val log: (String) -> Unit = {},
 ) {
     private val config = InboundConfig(retentionCount = 0, retentionBytes = 0)
     private var multipart = InboundAssembly.initial(config)
@@ -50,13 +51,14 @@ internal class SmsCompleteMessageIntake(
     fun accept(intent: Intent, role: SmsRoleGate, contacts: ContactLookup,
                durable: Boolean = false): IntakeOutcome {
         if (!SmsRoleEntry.SMS.matches(intent)) return IntakeOutcome.Refused
-        if (!role.isHeld()) return clearPending()
+        if (!roleHeld(role)) return clearPending()
         val decoded = try {
             AndroidInboundSmsAdapter(role, wallTime).decode(intent)
-        } catch (_: RuntimeException) {
+        } catch (e: RuntimeException) {
+            log("GATE_EXCEPTION category=intake gate=${e.javaClass.simpleName}")
             return IntakeOutcome.Refused
         }
-        if (!role.isHeld()) return clearPending()
+        if (!roleHeld(role)) return clearPending()
         val parts = (decoded as? AndroidInboundSmsAdapter.DecodeResult.Parts)?.parts
             ?: return IntakeOutcome.Refused
         val first = parts.firstOrNull() ?: return IntakeOutcome.Refused
@@ -86,16 +88,20 @@ internal class SmsCompleteMessageIntake(
         var complete: AssembledMessage? = null
         var acceptedPart = false
         for (part in parts) {
-            if (!role.isHeld()) return clearPending()
+            if (!roleHeld(role)) return clearPending()
             val result = InboundAssembly.onPart(state, part)
             state = result.state
             when (result.outcome) {
                 PartOutcome.CONFLICT -> {
-                    if (!role.isHeld()) return clearPending()
+                    if (!roleHeld(role)) return clearPending()
                     if (!durable && !standalone) multipart = state
                     return IntakeOutcome.Refused
                 }
-                PartOutcome.INVALID, PartOutcome.ABORTED -> return IntakeOutcome.Refused
+                PartOutcome.ABORTED -> {
+                    log("ROLE_LOST category=intake")
+                    return IntakeOutcome.Refused
+                }
+                PartOutcome.INVALID -> return IntakeOutcome.Refused
                 PartOutcome.DUPLICATE -> Unit
                 PartOutcome.ACCEPTED -> {
                     acceptedPart = true
@@ -104,14 +110,14 @@ internal class SmsCompleteMessageIntake(
             }
         }
 
-        if (!role.isHeld()) return clearPending()
+        if (!roleHeld(role)) return clearPending()
         val message = complete
         if (message == null) {
             if (!durable && !standalone) multipart = state
             return if (acceptedPart) IntakeOutcome.Pending else IntakeOutcome.Duplicate
         }
         val contact = contacts.lookup(message.key.sender)
-        if (!role.isHeld()) return clearPending()
+        if (!roleHeld(role)) return clearPending()
 
         if (key != null) {
             standaloneReceipts[key] = now
@@ -122,6 +128,15 @@ internal class SmsCompleteMessageIntake(
             multipart = state
         }
         return IntakeOutcome.Complete(message, contact, wireIdentity)
+    }
+
+    private fun roleHeld(role: SmsRoleGate): Boolean = when (role.checkHeld("intake", log)) {
+        GateCheck.HELD -> true
+        GateCheck.ROLE_LOST -> {
+            log("ROLE_LOST category=intake")
+            false
+        }
+        GateCheck.EXCEPTION -> false // gate_exception already logged
     }
 
     private fun clearPending(): IntakeOutcome {
@@ -161,12 +176,21 @@ internal class SmsCompleteMessageIntake(
 
 class SmsDeliveryEligibilityReceiver internal constructor(
     private val intake: SmsCompleteMessageIntake,
+    private val log: (String) -> Unit = {},
     private val delivery: (Context, IntakeOutcome.Complete) -> Unit = ::deliverOnAndroid,
 ) : BroadcastReceiver() {
     constructor() : this(sharedIntake)
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (!SmsRoleEntry.SMS.matches(intent) || !AndroidSmsRoleGate(context).isHeld()) return
+        if (!SmsRoleEntry.SMS.matches(intent)) return
+        when (AndroidSmsRoleGate(context).checkHeld("receiver", log)) {
+            GateCheck.HELD -> Unit
+            GateCheck.ROLE_LOST -> {
+                log("ROLE_LOST category=receiver")
+                return
+            }
+            GateCheck.EXCEPTION -> return // gate_exception already logged
+        }
         val pending = goAsync()
         try {
             deliveryWorker.execute {
