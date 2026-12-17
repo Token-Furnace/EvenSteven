@@ -56,9 +56,7 @@ class EvenStevenApp : Application() {
         settingsRepository = SettingsRepository(this)
         screeningCoordinator = ScreeningCoordinator(
             snapshots = ScreeningRoleSnapshotSource(this),
-            // User-facing screening policy settings are a later #35 slice;
-            // the pure rules run with their documented defaults (allow).
-            config = ScreeningConfig(),
+            config = settingsRepository.current.screeningConfig,
             clockMs = { SystemClock.elapsedRealtime() },
         )
         simRepository = SimRepository(this)
