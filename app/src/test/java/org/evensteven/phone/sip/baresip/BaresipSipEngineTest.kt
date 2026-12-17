@@ -886,6 +886,23 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun dtmfWhileHeldIsRefusedWithoutPortCallAndLogsOnce() {
+        val key = startCall()
+        assertTrue(engine.setHold(key, true))
+        listener.logs.clear()
+        assertFalse(engine.sendDtmf(key, '7'))
+        assertTrue(port.dtmf.isEmpty())
+        assertEquals(listOf("DTMF refused: call on hold"), listener.logs)
+        assertFalse("refusal line must never contain the pressed digit", listener.logs.any { '7' in it })
+        // Resume: the active-call path sends exactly as before.
+        assertTrue(engine.setHold(key, false))
+        listener.logs.clear()
+        assertTrue(engine.sendDtmf(key, '7'))
+        assertEquals(listOf(key to '7'), port.dtmf)
+        assertTrue(listener.logs.isEmpty())
+    }
+
+    @Test
     fun dtmfFailureDoesNotRetryOrExposeNativeDetails() {
         val key = startCall()
         port.dtmfResult = { BaresipNativePort.Result.Error(500, "secret digit 7") }

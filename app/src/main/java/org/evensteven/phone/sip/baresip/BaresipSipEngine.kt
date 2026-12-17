@@ -1079,7 +1079,12 @@ class BaresipSipEngine(
             return false
         }
         // Normalize/validate via shared policy before any native/port call.
-        return listener.sendDtmfOnce(digit) { port.sendDtmf(entry.nativeId, it) is BaresipNativePort.Result.Ok }
+        // Issue #58 step 3: this path shares sendDtmfOnce, so the same
+        // held-call refusal (one digit-free log line, nothing to the port)
+        // applies here via the adapter-local entry.held flag.
+        return listener.sendDtmfOnce(digit, held = entry.held) {
+            port.sendDtmf(entry.nativeId, it) is BaresipNativePort.Result.Ok
+        }
     }
 
     // The port controls a global route. Only an explicit null key or a live call may use it.
