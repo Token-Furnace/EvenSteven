@@ -1157,7 +1157,11 @@ class UnifiedCallCoordinator(
         val canVideo = withVideo &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
-        glyphManager.stop()
+        if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
+                callId, _sipActiveCall.value, _sipSecondaryLeg.value
+            )) {
+            glyphManager.stop()
+        }
         if (isSecondary) {
             _sipSecondaryLeg.value = updated
         } else {
@@ -1245,10 +1249,13 @@ class UnifiedCallCoordinator(
                 if (cause == DisconnectCause.REJECTED) owner.decline(callId) else owner.hangup(callId)
             },
             finish = {
-                val endingSecondary = _sipSecondaryLeg.value?.callId == callId
-                if (!endingSecondary) {
+                // #55: ringback cleanup is cellular-idle-gated internally and
+                // safe for either leg; glyph stops only when no other leg rings.
+                stopCustomRingbackIfCellularIdle()
+                if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
+                        callId, _sipActiveCall.value, _sipSecondaryLeg.value
+                    )) {
                     glyphManager.stop()
-                    stopCustomRingbackIfCellularIdle()
                 }
                 sipConnections.remove(callId)?.markDisconnected(cause)
                 clearSipActiveCall(callId)
@@ -1603,12 +1610,25 @@ class UnifiedCallCoordinator(
                 durationSec = ended.durationSec
             )
             clearSipActiveCall(callKey)
+            // #55: the ended secondary leg's alerting cleanup is scoped like
+            // the primary path — ringback (cellular-idle gated) always, glyph
+            // only when no other leg is still ringing.
+            stopCustomRingbackIfCellularIdle()
+            if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
+                    callKey, _sipActiveCall.value, _sipSecondaryLeg.value
+                )) {
+                glyphManager.stop()
+            }
             return
         }
         val info = _sipActiveCall.value
         if (info == null || info.callId != callKey) return
         stopCustomRingbackIfCellularIdle()
-        glyphManager.stop()
+        if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
+                callKey, _sipActiveCall.value, _sipSecondaryLeg.value
+            )) {
+            glyphManager.stop()
+        }
 
         val nowMs = System.currentTimeMillis()
         val ended = SipCallTransitions.classifyEnded(info, nowMs)

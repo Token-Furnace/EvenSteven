@@ -1521,6 +1521,58 @@ class SipCallTransitionsTest {
         assertFalse(SipCallTransitions.shouldResetIncomingUiShown(callId, null))
     }
 
+    // Issue #55: glyph alerting stops only when no other leg is still ringing.
+    @Test
+    fun shouldStopGlyph_primaryEndsWhileSecondaryRinging_false() {
+        val secondary = sipCall(id = "sip-2", phase = CallPhase.INCOMING, isIncoming = true)
+        assertFalse(
+            SipCallTransitions.shouldStopGlyphAfterCallEnds(
+                endingCallId = callId,
+                active = sipCall(phase = CallPhase.INCOMING, isIncoming = true),
+                secondary = secondary,
+            )
+        )
+    }
+
+    @Test
+    fun shouldStopGlyph_secondaryEndsWhilePrimaryRinging_false() {
+        assertFalse(
+            SipCallTransitions.shouldStopGlyphAfterCallEnds(
+                endingCallId = "sip-2",
+                active = sipCall(phase = CallPhase.INCOMING, isIncoming = true),
+                secondary = sipCall(id = "sip-2", phase = CallPhase.INCOMING, isIncoming = true),
+            )
+        )
+    }
+
+    @Test
+    fun shouldStopGlyph_noOtherRingingLeg_true() {
+        // Sole ringing call ends.
+        assertTrue(
+            SipCallTransitions.shouldStopGlyphAfterCallEnds(
+                endingCallId = callId,
+                active = sipCall(phase = CallPhase.INCOMING, isIncoming = true),
+                secondary = null,
+            )
+        )
+        // Secondary ends while primary is ACTIVE (not ringing): glyph may stop.
+        assertTrue(
+            SipCallTransitions.shouldStopGlyphAfterCallEnds(
+                endingCallId = "sip-2",
+                active = sipCall(phase = CallPhase.ACTIVE),
+                secondary = sipCall(id = "sip-2", phase = CallPhase.INCOMING, isIncoming = true),
+            )
+        )
+        // Answering the sole ringing call stops the glyph.
+        assertTrue(
+            SipCallTransitions.shouldStopGlyphAfterCallEnds(
+                endingCallId = callId,
+                active = sipCall(phase = CallPhase.INCOMING, isIncoming = true),
+                secondary = sipCall(id = "sip-2", phase = CallPhase.ACTIVE),
+            )
+        )
+    }
+
     @Test
     fun localHoldRequiresAConnectedCallBeforeSignallingTelecom() {
         for (phase in CallPhase.entries - setOf(CallPhase.ACTIVE, CallPhase.ON_HOLD)) {
