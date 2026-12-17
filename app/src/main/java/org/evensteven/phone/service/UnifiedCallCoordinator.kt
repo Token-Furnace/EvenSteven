@@ -868,13 +868,28 @@ class UnifiedCallCoordinator(
     }
 
     fun setSipHold(callId: String, hold: Boolean, source: VoipConnection? = null): Boolean {
-        val liveEngine = engine ?: return false
+        val operation = if (hold) "hold" else "resume"
+        val liveEngine = engine
+        if (liveEngine == null) {
+            onSipLog("SIP $operation failed: engine unavailable")
+            return false
+        }
         val connection = sipConnections[callId]
-        if (source != null && source !== connection) return false
+        if (source != null && source !== connection) {
+            onSipLog("SIP $operation failed: stale connection")
+            return false
+        }
         val updated = acceptedSipHold(callId, hold, { _sipActiveCall.value }) {
             liveEngine.setHold(callId, hold)
-        } ?: return false
-        if (liveEngine !== engine || connection !== sipConnections[callId]) return false
+        }
+        if (updated == null) {
+            onSipLog("SIP $operation failed: not accepted")
+            return false
+        }
+        if (liveEngine !== engine || connection !== sipConnections[callId]) {
+            onSipLog("SIP $operation failed: call changed")
+            return false
+        }
         _sipActiveCall.value = updated
         if (hold) connection?.setOnHold() else connection?.setActive()
         return true
