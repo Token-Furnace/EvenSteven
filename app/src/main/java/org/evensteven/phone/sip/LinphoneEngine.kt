@@ -1368,7 +1368,6 @@ class LinphoneEngine(
                 pendingBluetoothRetry = key to task
                 mainHandler.postDelayed(task, (1500L - elapsed).coerceAtLeast(0L))
             }
-            log(SipAudioDevicePolicy.describe(route = route, outputType = selection.output?.type, inputType = selection.input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
             // No playback device for the requested route: fall back to the core default
             // output instead of leaving the previous (possibly stale) route selected.
             // Capture is deliberately left unchanged. The pinned 5.4.129 SDK is not in
@@ -1379,6 +1378,7 @@ class LinphoneEngine(
                 selection,
                 core.defaultOutputAudioDevice ?: core.outputAudioDevice
             ).output
+            log(SipAudioDevicePolicy.describe(route = route, outputType = fallback?.type, inputType = selection.input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
             if (fallback != null) {
                 if (call != null) {
                     call.outputAudioDevice = fallback
