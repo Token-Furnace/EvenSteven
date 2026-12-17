@@ -519,6 +519,30 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun replacementDuringUnavailableRouteLookupCannotReceiveStaleReport() {
+        port.routes = setOf(AudioRoute.EARPIECE)
+        var replacement: String? = null
+        port.availableRoutesHook = {
+            port.availableRoutesHook = null
+            port.emit(BaresipNativePort.Event.CallEnded("call-1", "normal"))
+            // Replacement gets a distinct native id on this pre-F3 fake; the
+            // identity recheck in the engine must still refuse the stale report.
+            port.nextCallId = "call-2"
+            replacement = engine.makeCall("acc-1", "sip:bob@example.com")
+        }
+        val first = startCall()
+        listener.audioRouteReports.clear()
+
+        engine.setAudioRoute(first, AudioRoute.SPEAKER)
+
+        assertFalse(engine.hasCall(first))
+        assertNotNull(replacement)
+        assertTrue(engine.hasCall(replacement!!))
+        assertTrue("stale unavailable report must not be published for the replaced call", listener.audioRouteReports.isEmpty())
+        assertTrue(port.routesSet.isEmpty())
+    }
+
+    @Test
     fun availableRouteIsApplied() {
         val key = startCall()
         engine.setAudioRoute(key, AudioRoute.SPEAKER)

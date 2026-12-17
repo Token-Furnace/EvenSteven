@@ -1012,7 +1012,9 @@ class BaresipSipEngine(
             // live call. The port reports no confirmed device route here, so
             // both confirmed sides stay unknown (null) instead of echoing the
             // request. No capture route is exposed by this port at all.
+            // Native route discovery can end a call and reuse its key before returning.
             if (key != null) {
+                if (calls[key] !== target) return
                 val classes = SipAudioDevicePolicy.unavailableRouteClasses(route)
                 listener.onAudioRouteReported(key, classes.requested, classes.playback, classes.capture)
             }

@@ -1213,7 +1213,10 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value ?: return
         sipConnections[info.callId]?.switchAudioRoute(route)
         engine?.setAudioRoute(info.callId, route)
-        SipCallTransitions.audioRouteRequested(info, route)?.let { _sipActiveCall.value = it }
+        val fresh = _sipActiveCall.value
+        if (fresh?.callId == info.callId) {
+            SipCallTransitions.audioRouteRequested(fresh, route)?.let { _sipActiveCall.value = it }
+        }
     }
 
     fun sendSipDtmf(callId: String, digit: Char) {
@@ -1229,8 +1232,11 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value ?: return
         engine?.setAudioRoute(info.callId, current)
         val engRoutes = engine?.availableRoutes().orEmpty()
-        SipCallTransitions.audioRouteUpdated(info, current, available + engRoutes)?.let {
-            _sipActiveCall.value = it
+        val fresh = _sipActiveCall.value
+        if (fresh?.callId == info.callId) {
+            SipCallTransitions.audioRouteUpdated(fresh, current, available + engRoutes)?.let {
+                _sipActiveCall.value = it
+            }
         }
     }
 
