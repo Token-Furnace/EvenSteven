@@ -70,6 +70,21 @@ class LinphoneEngine(
     private var lastBluetoothDeviceRefresh: Long? = null
     private var pendingBluetoothRetry: Pair<String, Runnable>? = null
 
+    // Issue #46 terminal-close state. Set LAST in shutdown() (after the
+    // listener is removed and the core stopped) so call-end callbacks
+    // emitted synchronously by terminateAllCalls still flow through
+    // finishCall/endedKeys exactly once. See shutdown().
+    @Volatile
+    private var closedFlag = false
+
+    // Outcome of the (single) shutdown sequence's core.stop() step;
+    // false until a sequence completes, and false if stop() threw.
+    private var shutdownStopSucceeded = false
+
+    // Re-entrancy guard: a listener callback fired synchronously by
+    // terminateAllCalls during shutdown must not start a second sequence.
+    private var shutdownInProgress = false
+
     private val coreListener = object : CoreListenerStub() {
         override fun onAccountRegistrationStateChanged(
             core: Core,
@@ -77,6 +92,7 @@ class LinphoneEngine(
             state: LinRegState,
             message: String
         ) {
+            if (closedFlag) return
             handleRegistration(account, state, message)
         }
 
@@ -86,6 +102,7 @@ class LinphoneEngine(
             state: Call.State,
             message: String
         ) {
+            if (closedFlag) return
             if (state == Call.State.IncomingReceived || state == Call.State.IncomingEarlyMedia) {
                 handleCallState(call, state, message)
             } else {
@@ -101,6 +118,7 @@ class LinphoneEngine(
             mediaEncryptionEnabled: Boolean,
             authenticationToken: String?
         ) {
+            if (closedFlag) return
             val key = keyOf(call)
             if (key != null) {
                 emitEncryptionState(key, call, authenticationToken)
@@ -110,14 +128,17 @@ class LinphoneEngine(
         }
 
         override fun onAudioDevicesListUpdated(core: Core) {
+            if (closedFlag) return
             listener.onAudioDevicesChanged()
         }
 
         override fun onAudioDeviceChanged(core: Core, audioDevice: AudioDevice) {
+            if (closedFlag) return
             listener.onAudioDevicesChanged()
         }
 
         override fun onMessageReceived(core: Core, chatRoom: ChatRoom, message: ChatMessage) {
+            if (closedFlag) return
             handleIncomingSipMessage(chatRoom, message)
         }
     }
@@ -557,6 +578,67 @@ class LinphoneEngine(
 
     override fun removeAll() {
         accounts.keys.toList().forEach { removeAccount(it) }
+    }
+
+    /**
+     * Issue #46 terminal close. UNVERIFIED-ON-DEVICE: the SDK methods
+     * used here (`Core.terminateAllCalls`, `Core.removeListener`,
+     * `Core.stop`) are javap-verified against the cached
+     * linphone-sdk-android 5.4.129 AAR, but stop sequencing, thread
+     * exit and quiescence are not proven on a handset. Do not treat
+     * this as device-verified shutdown.
+     *
+     * Chosen order (each step isolated, mirroring the Baresip
+     * release() precedent, so one failure cannot skip the rest):
+     * cancel recovery runnables + pending Bluetooth retry ->
+     * terminateAllCalls() -> removeAll() -> removeListener() ->
+     * stop() -> closedFlag = true LAST.
+     *
+     * The flag is last on purpose: terminateAllCalls may synchronously
+     * fire End callbacks, and those must reach finishCall (whose
+     * endedKeys tombstone gives exactly-once onCallEnded) before the
+     * listener guard starts dropping coreListener callbacks. Callbacks
+     * after the flag is set are dropped at the coreListener entry.
+     *
+     * Return value: true only when closedFlag is set AND stop() did
+     * not throw (a repeat call returns that same recorded outcome
+     * without re-running the sequence). If stop() threw, the instance
+     * is still marked closed (listener detached, accounts removed)
+     * but this returns false so the coordinator aborts disposal
+     * instead of replacing a possibly still-running core. If a
+     * shutdown is already in progress (re-entrant call from a
+     * callback during termination), returns false.
+     *
+     * One-shot: same-instance restart after stop() (calling
+     * core.start() again) is unverified and not promised; a fresh
+     * start means a new LinphoneEngine instance.
+     */
+    override fun shutdown(): Boolean {
+        if (closedFlag) return shutdownStopSucceeded
+        if (shutdownInProgress) return false
+        shutdownInProgress = true
+        try {
+            runCatching {
+                recoveryRunnables.keys.toList().forEach { cancelRecovery(it) }
+            }
+            runCatching { cancelBluetoothRetry() }
+            runCatching { core.terminateAllCalls() }
+            runCatching { removeAll() }
+            runCatching { core.removeListener(coreListener) }
+            val stopSucceeded = runCatching { core.stop() }.isSuccess
+            shutdownStopSucceeded = stopSucceeded
+            // Set LAST: drops every coreListener callback after this point.
+            closedFlag = true
+            if (stopSucceeded) {
+                // Single category-only success line (issue #46 fix E,
+                // folded into B): engine token + category only, no
+                // account/call identifiers.
+                log("engine shutdown engine=linphone category=terminal")
+            }
+            return stopSucceeded
+        } finally {
+            shutdownInProgress = false
+        }
     }
 
     private fun addAccount(

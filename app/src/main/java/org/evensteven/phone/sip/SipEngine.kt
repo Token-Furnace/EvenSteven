@@ -63,6 +63,22 @@ interface SipEngine {
     fun onNetworkAvailable()
     fun onPushWake()
     fun removeAll()
+    /**
+     * Issue #46: terminally close this engine instance, as distinct
+     * from [removeAll] (the account reset, which stays RUNNING; see
+     * [EngineLifecycle]). One-shot contract: a closed instance is
+     * never restarted — CLOSED is terminal in [EngineLifecycle], and
+     * starting fresh means constructing a new instance.
+     *
+     * Returns true only when this instance is now terminally closed;
+     * a repeat call on an engine that implements this also returns
+     * true (idempotent). Returns false when shutdown is not
+     * implemented or could not complete: the coordinator must then
+     * abort disposal and keep the old engine rather than replacing
+     * a still-live native engine. Default off (issue #46 staging):
+     * engines without a verified implementation return false.
+     */
+    fun shutdown(): Boolean = false
     fun makeCall(
         accountId: String,
         target: String,
