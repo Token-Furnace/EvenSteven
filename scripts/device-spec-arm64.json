@@ -1,0 +1,10 @@
+{
+  "supportedAbis": [
+    "arm64-v8a"
+  ],
+  "supportedLocales": [
+    "en"
+  ],
+  "screenDensity": 420,
+  "sdkVersion": 36
+}
