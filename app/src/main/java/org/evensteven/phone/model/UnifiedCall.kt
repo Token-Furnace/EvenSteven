@@ -165,6 +165,21 @@ data class UnifiedCallState(
     val hasActiveCall: Boolean get() = primaryCall != null
 }
 
+/**
+ * Post-call disposition preserved alongside [CallDirection].
+ *
+ * This is a provider/history fact only: it is never a screening decision and
+ * carries no screening reason. [ANSWERED] means the record was handled (the
+ * provider type says so), never that a call was connected for any duration.
+ */
+enum class CallOutcome {
+    BLOCKED,
+    REJECTED,
+    MISSED,
+    ANSWERED,
+    UNKNOWN
+}
+
 @Immutable
 data class UnifiedCallRecord(
     val uniqueKey: String,
@@ -179,7 +194,13 @@ data class UnifiedCallRecord(
     val direction: CallDirection,
     val timestampMs: Long,
     val durationSec: Long,
-    val personalLabel: String? = null
+    val personalLabel: String? = null,
+    /**
+     * Additive and defaulted, last for positional compatibility: persisted SIP
+     * history stores only direction, so legacy rows decode with
+     * [CallOutcome.UNKNOWN].
+     */
+    val outcome: CallOutcome = CallOutcome.UNKNOWN
 ) {
     val initialChar: String = remoteName.ifBlank { remoteNumber }
         .firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
