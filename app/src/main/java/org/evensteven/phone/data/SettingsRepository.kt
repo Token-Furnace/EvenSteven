@@ -46,6 +46,9 @@ data class AppSettings(
     val pushNtfyTopic: String = "",
     val pushRfc8599Enabled: Boolean = false,
     val pushWebPushEncrypted: Boolean = false,
+    // Persisted opt-in for local call recording. Defaults off; a per-call
+    // explicit tap consent is still required before anything is recorded.
+    val recordingConsentEnabled: Boolean = false,
     // Raw stored SIP engine choice; null = absent. Preserved verbatim
     // (unknown values included) — never mapped to an enum/default here.
     val sipEngineChoiceRaw: String? = null
@@ -227,6 +230,13 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(pushWebPushEncrypted = enabled)
     }
 
+    fun setRecordingConsentEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_RECORDING_CONSENT, enabled).apply()
+        _settings.value = _settings.value.copy(recordingConsentEnabled = enabled)
+    }
+
+    fun isRecordingConsentEnabled(): Boolean = _settings.value.recordingConsentEnabled
+
     /** Stores the raw value verbatim; unknown strings are preserved, never mapped to a default. Null removes the key (absent). */
     fun setSipEngineChoiceRaw(raw: String?) {
         prefs.edit().putString(KEY_SIP_ENGINE_CHOICE, raw).apply()
@@ -268,6 +278,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_PUSH_NTFY_TOPIC = SettingsSnapshotMapper.KEY_PUSH_NTFY_TOPIC
         private const val KEY_PUSH_RFC8599 = SettingsSnapshotMapper.KEY_PUSH_RFC8599
         private const val KEY_PUSH_WEBPUSH = SettingsSnapshotMapper.KEY_PUSH_WEBPUSH
+        private const val KEY_RECORDING_CONSENT = SettingsSnapshotMapper.KEY_RECORDING_CONSENT
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
     }
