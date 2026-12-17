@@ -1,0 +1,47 @@
+# Accessibility checker allowlist (issue #8).
+# Format: rule path[:match-substring] # reason
+# path is root-relative; match-substring is a single token occurring in
+# the finding's block text. Every entry requires a "# reason" (the
+# checker exits 2 on malformed lines) and stale entries fail closed.
+#
+# Unlabeled IconButtons: tracked debt. Each needs a localized
+# contentDescription string, which is parity-gated with the locale
+# string set, so they are allowlisted rather than silently dropped.
+
+iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:onRetry # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
+iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:showPassword # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
+iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:moveAudioCodecUp # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
+iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:moveAudioCodecDown # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
+iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:showKey # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
+iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:generateRandomTopic # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
+iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:showNtfyToken # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
+iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:shareableEndpointProvider # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
+iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:onReconnectAll # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
+iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:onRefreshSystem # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
+
+# Touch targets below 48dp on non-primary controls; expanding them is
+# a redesign, tracked separately from the TalkBack labeling debt above.
+
+touch-target app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:onRetry # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:onDelete # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:moveAudioCodecUp # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:moveAudioCodecDown # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:shareableEndpointProvider # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:onEditClick # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:onDeleteClick # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:onRefreshSystem # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:searchQuery # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:dismissDefaultBanner # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:onEdit(fav) # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:onRemove(fav.id) # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:toggleKeyboardMode # below 48dp non-primary control, redesign pending
+
+# Clickable surfaces with no label visible to the lexical checker.
+
+clickable-unlabeled app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:onSwitchCamera # tracked debt: camera-switch preview needs TalkBack label follow-up
+clickable-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:providerMenuExpanded # invisible overlay over labeled underlying field; TalkBack label follow-up pending
+clickable-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:encryptionMenuExpanded # invisible overlay over labeled underlying field; TalkBack label follow-up pending
+clickable-unlabeled app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:height(54.dp) # label rendered by DialKeyLabel Text (digit/letters) inside helper; checker cannot see through call
+clickable-unlabeled app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:size(64.dp) # label rendered by DialKeyLabel Text (digit/letters) inside helper; checker cannot see through call
+clickable-unlabeled app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:height(58.dp) # label rendered by DialKeyLabel Text (digit/letters) inside helper; checker cannot see through call
+clickable-unlabeled app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:height(60.dp) # label rendered by DialKeyLabel Text (digit/letters) inside helper; checker cannot see through call
