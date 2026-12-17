@@ -732,9 +732,6 @@ class LinphoneEngine(
         accounts[acc.id] = linAccount
         accountMeta[acc.id] = acc
         registrationFields[acc.id] = fields
-        if (accounts.size == 1) {
-            applyCoreEncryption(acc)
-        }
 
         // Staging attribution only (issue #52): syncAccounts refuses proxy
         // accounts before addAccount today, so this suffix is inert until a
@@ -887,7 +884,6 @@ class LinphoneEngine(
             log("Call failed: invalid address")
             return null
         }
-        applyCoreEncryption(meta)
         val params = core.createCallParams(null)
         if (params == null) {
             log("Call failed: cannot create call params")
@@ -947,28 +943,21 @@ class LinphoneEngine(
             // INVITE-time pin, never from current account meta. requiredByKey
             // holds exactly the modes pinned as mandatory when this call was
             // bound, so edits while ringing cannot change this call.
-            runCatching {
-                core.mediaEncryption = toLinphoneEncryption(pinnedEncryption)
-                core.isMediaEncryptionMandatory = requiredByKey[key] != null
-                // Only an unpinned entry could fall back to current meta, and
-                // none exists: every incoming call pins at INVITE. If one is
-                // ever introduced, use there (and only there):
-                //   pinnedEncryption != SipMediaEncryption.NONE &&
-                //       accountMeta[incomingPins[key]?.first]?.mediaEncryptionMandatory == true
-            }
+            // Issue #50: never mutate core-global encryption defaults; policy
+            // is enforced per call and we fail closed if params are unavailable.
             val params = core.createCallParams(call)
-            if (params != null) {
-                params.isAudioEnabled = true
-                params.isVideoEnabled = withVideo
-                params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
-                if (pinnedEncryption != SipMediaEncryption.NONE) {
-                    params.mediaEncryption = toLinphoneEncryption(pinnedEncryption)
-                }
-                log("Accepting SIP call (state=${st.name}, video=$withVideo)")
-                call.acceptWithParams(params)
-            } else {
-                call.accept()
+            if (params == null) {
+                log("Answer failed: cannot create call params")
+                return@runCatching
             }
+            params.isAudioEnabled = true
+            params.isVideoEnabled = withVideo
+            params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
+            if (pinnedEncryption != SipMediaEncryption.NONE) {
+                params.mediaEncryption = toLinphoneEncryption(pinnedEncryption)
+            }
+            log("Accepting SIP call (state=${st.name}, video=$withVideo)")
+            call.acceptWithParams(params)
         }.onFailure { err ->
             log("Answer error: ${err.javaClass.simpleName}")
         }
@@ -1054,14 +1043,6 @@ class LinphoneEngine(
         } ?: cameras.firstOrNull()
         if (front != null) {
             runCatching { core.videoDevice = front }
-        }
-    }
-
-    private fun applyCoreEncryption(acc: SipAccount) {
-        runCatching {
-            core.mediaEncryption = toLinphoneEncryption(acc.mediaEncryption)
-            core.isMediaEncryptionMandatory =
-                acc.mediaEncryption != SipMediaEncryption.NONE && acc.mediaEncryptionMandatory
         }
     }
 
