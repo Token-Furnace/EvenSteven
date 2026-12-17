@@ -150,6 +150,7 @@ class ReleaseEvidenceTest(unittest.TestCase):
             GENERATED_AT,
         ]
         args.extend(overrides.pop("extra", []))
+        extra_env = overrides.pop("env_extra", None) or {}
         for key, value in overrides.items():
             args.extend([f"--{key.replace('_', '-')}", value])
         result = self.run_cli(
@@ -157,6 +158,7 @@ class ReleaseEvidenceTest(unittest.TestCase):
             env_extra={
                 "GITHUB_EVENT_NAME": "push",
                 "GITHUB_REF": "refs/tags/v1.1.9",
+                **extra_env,
             },
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -265,6 +267,74 @@ class ReleaseEvidenceTest(unittest.TestCase):
         result = self.verify()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("OK", result.stdout)
+
+    def test_manifest_identity_and_variant_fields(self):
+        import re
+
+        manifest = self.generate()
+        gradle = (
+            Path(__file__).resolve().parent.parent / "app" / "build.gradle.kts"
+        ).read_text(encoding="utf-8")
+        self.assertEqual(
+            manifest["application"]["id"],
+            re.search(r'applicationId\s*=\s*"([^"]+)"', gradle).group(1),
+        )
+        self.assertEqual(
+            manifest["application"]["versionName"],
+            re.search(r'versionName\s*=\s*"([^"]+)"', gradle).group(1),
+        )
+        self.assertEqual(
+            manifest["application"]["versionCode"],
+            int(re.search(r"versionCode\s*=\s*(\d+)", gradle).group(1)),
+        )
+        self.assertEqual(manifest["variant"], "release")
+
+    def test_explicit_identity_args_override_parsed(self):
+        manifest = self.generate(
+            application_id="example.app",
+            version_name="9.9",
+            version_code=99,
+            variant="debug",
+        )
+        self.assertEqual(
+            manifest["application"],
+            {"id": "example.app", "versionName": "9.9", "versionCode": 99},
+        )
+        self.assertEqual(manifest["variant"], "debug")
+
+    def _fake_apksigner(self):
+        fake = self.root / "fake-apksigner"
+        fake.write_text(
+            "#!/bin/sh\n"
+            "echo 'Signer #1 certificate SHA-256 digest: AA:BB:CC:DD'\n"
+            "echo 'Verified using v2 scheme (APK Signature Scheme v2): true'\n",
+            encoding="utf-8",
+        )
+        fake.chmod(0o755)
+        return fake
+
+    def test_signer_classification_test_signed_and_distribution(self):
+        fake = self._fake_apksigner()
+        manifest = self.generate(env_extra={"APKSIGNER": str(fake)})
+        by_name = {a["name"]: a for a in manifest["artifacts"]}
+        apk_signer = by_name["app-release-unsigned.apk"]["signer"]
+        self.assertEqual(apk_signer["kind"], "test-signed")
+        self.assertTrue(apk_signer["signed"])
+        self.assertEqual(apk_signer["cert_sha256"], "aabbccdd")
+        self.assertEqual(apk_signer["scheme_versions"], [2])
+        # AABs keep the unsigned stub (apksigner does not verdict bundles).
+        self.assertEqual(by_name["app-release.aab"]["signer"]["kind"], "unsigned")
+
+        dist_manifest = self.generate(
+            env_extra={
+                "APKSIGNER": str(fake),
+                "EVIDENCE_DISTRIBUTION_CERT_SHA256": "AA:BB:CC:DD",
+            }
+        )
+        by_name = {a["name"]: a for a in dist_manifest["artifacts"]}
+        self.assertEqual(
+            by_name["app-release-unsigned.apk"]["signer"]["kind"], "distribution"
+        )
 
     def test_tamper_detection_flipped_byte(self):
         self.snapshot()

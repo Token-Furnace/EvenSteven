@@ -234,12 +234,101 @@ def _abis_present(path):
 
 def _unsigned_signer():
     return {
+        "kind": "unsigned",
         "signed": False,
         "scheme_versions": [],
         "cert_sha256": None,
         "upload_cert_sha256": None,
         "app_signing_cert_sha256": None,
     }
+
+
+def _apksigner_path():
+    resolved = _resolve_executable(os.environ.get("APKSIGNER"), "apksigner")
+    if resolved:
+        return resolved
+    for env_name in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        home = os.environ.get(env_name)
+        if not home:
+            continue
+        candidates = sorted(
+            p
+            for p in Path(home).glob("build-tools/*/apksigner")
+            if p.is_file() and not p.name.endswith(".bak")
+        )
+        if candidates:
+            return str(candidates[-1])
+    return None
+
+
+def _signer_for(path):
+    """Classify an APK's signer via apksigner when available.
+
+    CI evidence collects unsigned distribution candidates, so the offline
+    default remains the unsigned stub. When apksigner reports a certificate,
+    the kind distinguishes test-signed packages from distribution-signed
+    ones (matched against EVIDENCE_DISTRIBUTION_CERT_SHA256 when set);
+    AABs have no apksigner verdict here and keep the unsigned stub.
+    """
+    if Path(path).suffix.lower() != ".apk":
+        return _unsigned_signer()
+    exe = _apksigner_path()
+    if not exe:
+        return _unsigned_signer()
+    out = _run_version_output(exe, ["verify", "--print-certs", str(path)])
+    cert = None
+    schemes = []
+    for line in out.splitlines():
+        if "certificate SHA-256 digest:" in line:
+            cert = line.split("certificate SHA-256 digest:", 1)[1].strip()
+        m = re.search(r"Verified using v(\d+) scheme.*:\s*true", line)
+        if m:
+            schemes.append(int(m.group(1)))
+    if not cert:
+        return _unsigned_signer()
+    norm = re.sub(r"[^0-9a-fA-F]", "", cert).lower()
+    dist = re.sub(
+        r"[^0-9a-fA-F]", "", os.environ.get("EVIDENCE_DISTRIBUTION_CERT_SHA256") or ""
+    ).lower()
+    return {
+        "kind": "distribution" if dist and dist == norm else "test-signed",
+        "signed": True,
+        "scheme_versions": sorted(set(schemes)),
+        "cert_sha256": norm,
+        "upload_cert_sha256": None,
+        "app_signing_cert_sha256": None,
+    }
+
+
+def _parse_app_identity():
+    """Application id/version from app/build.gradle.kts (issue #7 fields).
+
+    Explicit generate args win; otherwise the repo build file is parsed so
+    CI manifests always carry application id, version name and code.
+    """
+    identity = {"id": None, "versionName": None, "versionCode": None}
+    candidates = [
+        Path.cwd() / "app" / "build.gradle.kts",
+        Path(__file__).resolve().parent.parent / "app" / "build.gradle.kts",
+    ]
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        try:
+            text = candidate.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        m = re.search(r'\bapplicationId\s*=\s*"([^"]+)"', text)
+        if m:
+            identity["id"] = m.group(1)
+        m = re.search(r'\bversionName\s*=\s*"([^"]+)"', text)
+        if m:
+            identity["versionName"] = m.group(1)
+        m = re.search(r"\bversionCode\s*=\s*(\d+)", text)
+        if m:
+            identity["versionCode"] = int(m.group(1))
+        break
+    return identity
 
 
 def _collect_artifacts(dist_dir):
@@ -273,7 +362,7 @@ def _collect_artifacts(dist_dir):
                 "name": path.name,
                 "sha256": sha256,
                 "size": size,
-                "signer": _unsigned_signer(),
+                "signer": _signer_for(path),
                 "abis_present": _abis_present(path),
                 "libraries": [],
                 "native_gate": "not_checked",
@@ -401,6 +490,21 @@ def cmd_generate(args):
         "%Y-%m-%dT%H:%M:%SZ"
     )
 
+    artifacts = _collect_artifacts(args.dist)
+    parsed_identity = _parse_app_identity()
+    application = {
+        "id": getattr(args, "application_id", None) or parsed_identity["id"],
+        "versionName": getattr(args, "version_name", None)
+        or parsed_identity["versionName"],
+        "versionCode": getattr(args, "version_code", None)
+        if getattr(args, "version_code", None) is not None
+        else parsed_identity["versionCode"],
+    }
+    variant = getattr(args, "variant", None)
+    if not variant:
+        names = " ".join(a["name"] for a in artifacts)
+        variant = "release" if "-release" in names else "debug" if "-debug" in names else None
+
     manifest = {
         "schema": SCHEMA,
         "generated_at": generated_at,
@@ -415,8 +519,10 @@ def cmd_generate(args):
             "ref": args.source_ref,
             "dirty": False,
         },
+        "application": application,
+        "variant": variant,
         "toolchain": toolchain,
-        "artifacts": _collect_artifacts(args.dist),
+        "artifacts": artifacts,
         "checksum_files": _collect_checksum_files(args.dist),
         "tests": {
             "runs": [_junit_sums(args.test_results)],
@@ -587,6 +693,10 @@ def main(argv=None):
     p_generate.add_argument("--source-ref", required=True)
     p_generate.add_argument("--workflow-run", required=True)
     p_generate.add_argument("--gate", action="append", type=_gate_pair, default=[])
+    p_generate.add_argument("--application-id", default=None)
+    p_generate.add_argument("--version-name", default=None)
+    p_generate.add_argument("--version-code", type=int, default=None)
+    p_generate.add_argument("--variant", default=None)
     p_generate.add_argument("--out", required=True)
     p_generate.add_argument("--generated-at", default=None)
     p_generate.set_defaults(func=cmd_generate)
