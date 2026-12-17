@@ -25,6 +25,28 @@ def make_tree(dst):
         (dst / sub).mkdir(parents=True, exist_ok=True)
         shutil.copy(src, dst / sub / src.name)
     shutil.copy(REAL / "LICENSE", dst / "LICENSE")
+    # Synthetic minimal fixtures (real expected lines only) for F1 checks.
+    (dst / "settings.gradle.kts").write_text(
+        "// synthetic fixture: minimal real settings lines for F1 checks\n"
+        "dependencyResolutionManagement {\n"
+        "    repositories {\n"
+        "        maven {\n"
+        '            url = uri("https://download.linphone.org/maven_repository/")\n'
+        "        }\n"
+        "    }\n"
+        "}\n"
+    )
+    (dst / "app/src/main").mkdir(parents=True, exist_ok=True)
+    (dst / "app/src/main/AndroidManifest.xml").write_text(
+        "<!-- synthetic fixture: minimal real manifest lines for F1 checks -->\n"
+        "<manifest>\n"
+        "    <application>\n"
+        "        <service\n"
+        '            android:name="org.linphone.core.tools.firebase.FirebaseMessaging"\n'
+        '            tools:node="remove" />\n'
+        "    </application>\n"
+        "</manifest>\n"
+    )
     return dst
 
 
@@ -174,6 +196,46 @@ class MutationTests(Case):
             "gomobile@v0.0.0-20990101000000000000",
         )
         self.fails("gomobile_pin_consistent")
+
+    def test_recipe_firebase_rm_missing(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "rm -r liblinphone/wrappers/java/classes/org/linphone/core/tools/firebase",
+            "true",
+        )
+        self.fails("recipe_firebase_stripped")
+
+    def test_settings_maven_url_broken(self):
+        self.mutate(
+            "settings.gradle.kts",
+            "https://download.linphone.org/maven_repository/",
+            "https://download.example.org/maven_repository/",
+        )
+        self.fails("recipe_maven_redirect")
+
+    def test_recipe_tailscale_build_missing(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "bash ../scripts/build-tailscale-bridge.sh",
+            "true",
+        )
+        self.fails("recipe_builds_tailscale")
+
+    def test_gradle_gms_exclude_missing(self):
+        self.mutate(
+            "app/build.gradle.kts",
+            'exclude(group = "com.google.android.gms")',
+            "",
+        )
+        self.fails("gradle_excludes_firebase_gms")
+
+    def test_manifest_firebase_remover_missing(self):
+        self.mutate(
+            "app/src/main/AndroidManifest.xml",
+            'tools:node="remove"',
+            "",
+        )
+        self.fails("gradle_excludes_firebase_gms")
 
     def test_missing_file_fails_closed(self):
         (self.root / "LICENSE").unlink()
