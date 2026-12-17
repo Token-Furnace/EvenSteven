@@ -413,11 +413,48 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun unavailableRoutePublishesUnknownConfirmationAndKeepsTheLogByteForByte() {
+        port.routes = setOf(AudioRoute.EARPIECE)
+        val key = startCall()
+
+        engine.setAudioRoute(key, AudioRoute.SPEAKER)
+
+        assertEquals(listOf("$key:SPEAKER:null:null"), listener.audioRouteReports)
+        assertEquals(
+            "evensteven: Audio route SPEAKER: unavailable (is not available); " +
+                "no playback device available, route unchanged; playback=null, capture=null, " +
+                "state=UNAVAILABLE",
+            listener.logs.last()
+        )
+    }
+
+    @Test
+    fun endedCallCannotPublishARouteReport() {
+        val ended = startCall()
+        assertTrue(engine.hangup(ended))
+
+        engine.setAudioRoute(ended, AudioRoute.SPEAKER)
+
+        assertTrue(listener.audioRouteReports.isEmpty())
+    }
+
+    @Test
     fun availableRouteIsApplied() {
         val key = startCall()
         engine.setAudioRoute(key, AudioRoute.SPEAKER)
         assertEquals(listOf(AudioRoute.SPEAKER), port.routesSet)
         assertEquals(AudioRoute.SPEAKER, engine.currentRoute(key))
+    }
+
+    @Test
+    fun successfulRouteApplicationDoesNotFabricateAConfirmation() {
+        val key = startCall()
+
+        engine.setAudioRoute(key, AudioRoute.SPEAKER)
+
+        assertEquals(listOf(AudioRoute.SPEAKER), port.routesSet)
+        // Result.Ok carries no route class; only an actual route event may confirm.
+        assertTrue(listener.audioRouteReports.isEmpty())
     }
 
     // --------------------------------------------------------------- calls

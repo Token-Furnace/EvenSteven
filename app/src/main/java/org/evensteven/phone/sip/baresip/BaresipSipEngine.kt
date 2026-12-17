@@ -730,10 +730,23 @@ class BaresipSipEngine(
                     outputPresent = false
                 )
             )
+            // #56: the same unavailable classification is published for the
+            // live call. The port reports no confirmed device route here, so
+            // both confirmed sides stay unknown (null) instead of echoing the
+            // request. No capture route is exposed by this port at all.
+            if (key != null) {
+                val classes = SipAudioDevicePolicy.unavailableRouteClasses(route)
+                listener.onAudioRouteReported(key, classes.requested, classes.playback, classes.capture)
+            }
             return
         }
         // Native route discovery can end a call and reuse its key before returning.
         if (key != null && calls[key] !== target) return
+        // #56 parity deferred on this path: BaresipNativePort.Result.Ok carries
+        // no route class, and Event.AudioDevicesChanged has no route payload.
+        // currentRoute() would be a second query, not the applied-route event,
+        // so nothing is published here rather than fabricating a confirmation.
+        // A native per-call playback/capture route event is needed to close it.
         reportPortResult(port.setAudioRoute(route), "setAudioRoute")
     }
 

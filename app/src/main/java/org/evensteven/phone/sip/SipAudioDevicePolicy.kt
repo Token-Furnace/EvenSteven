@@ -104,6 +104,31 @@ internal object SipAudioDevicePolicy {
     )
 
     /**
+     * Model-facing route classes published to call state for a route:
+     * [playback]/[capture] are null when that side could not be confirmed.
+     * Category only - never device names, products or ids.
+     */
+    data class RouteClasses(
+        val requested: AudioRoute,
+        val playback: AudioRoute?,
+        val capture: AudioRoute?
+    )
+
+    /** Maps a [classify] result onto the model-facing [RouteClasses] shape. */
+    fun <D> routeClasses(
+        route: AudioRoute,
+        selection: Selection<D>,
+        typeOf: (D) -> AudioDevice.Type
+    ): RouteClasses {
+        val reported = classify(route, selection, typeOf)
+        return RouteClasses(route, reported.playback, reported.capture)
+    }
+
+    /** The honest shape when a route is unavailable: requested, nothing confirmed. */
+    fun unavailableRouteClasses(route: AudioRoute): RouteClasses =
+        RouteClasses(route, playback = null, capture = null)
+
+    /**
      * Classifies [selection] for [route]. [typeOf] mirrors the extractor used by
      * [select] and is only consulted for a non-matching capture device.
      */

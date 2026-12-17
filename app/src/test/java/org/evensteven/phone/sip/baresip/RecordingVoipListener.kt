@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip.baresip
 
 import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.sip.VoipEngineListener
@@ -16,6 +17,7 @@ class RecordingVoipListener : VoipEngineListener {
     val encryptions = mutableListOf<Triple<String, SipMediaEncryption, Boolean>>()
     val videoStates = mutableListOf<String>()
     val audioDevices = mutableListOf<Unit>()
+    val audioRouteReports = mutableListOf<String>()
     val logs = mutableListOf<String>()
     val messages = mutableListOf<String>()
     val messageStates = mutableListOf<String>()
@@ -72,6 +74,15 @@ class RecordingVoipListener : VoipEngineListener {
 
     override fun onAudioDevicesChanged() {
         audioDevices += Unit
+    }
+
+    override fun onAudioRouteReported(
+        callKey: String,
+        requested: AudioRoute,
+        playback: AudioRoute?,
+        capture: AudioRoute?,
+    ) {
+        audioRouteReports += "$callKey:$requested:$playback:$capture"
     }
 
     override fun onSipLog(line: String) {

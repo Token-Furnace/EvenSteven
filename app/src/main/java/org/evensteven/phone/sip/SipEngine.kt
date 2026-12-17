@@ -37,6 +37,18 @@ interface VoipEngineListener {
         canSwitchCamera: Boolean
     ) = Unit
     fun onAudioDevicesChanged()
+    /**
+     * Engine-classified audio route for [callKey] after applying [requested].
+     * [playback] and [capture] are route classes only (never device names or
+     * addresses); null means that side could not be confirmed. Implementations
+     * must ignore reports for a call they no longer own.
+     */
+    fun onAudioRouteReported(
+        callKey: String,
+        requested: AudioRoute,
+        playback: AudioRoute?,
+        capture: AudioRoute?
+    ) = Unit
     fun onSipLog(line: String)
     fun onSipMessageReceived(
         accountId: String,

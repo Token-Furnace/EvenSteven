@@ -121,6 +121,41 @@ object SipCallTransitions {
         availableRoutes: Set<AudioRoute>
     ): UnifiedCallInfo? = current?.copy(audioRoute = currentRoute, availableRoutes = availableRoutes)
 
+    /**
+     * Records a route request: the same optimistic [UnifiedCallInfo.audioRoute]
+     * assignment as before, plus the requested/confirmed split. A new request
+     * makes the old confirmation stale, so both confirmed sides return to
+     * unknown until an engine event reports the new route.
+     */
+    fun audioRouteRequested(current: UnifiedCallInfo?, route: AudioRoute): UnifiedCallInfo? =
+        current?.copy(
+            audioRoute = route,
+            requestedAudioRoute = route,
+            confirmedAudioRoute = null,
+            confirmedCaptureAudioRoute = null
+        )
+
+    /**
+     * Applies an engine route report only to the call it identifies. Any other
+     * key returns null so the coordinator drops the stale event, mirroring
+     * [connected]/[hold]. Null playback/capture mean the engine could not
+     * confirm that side; they never inherit an older value.
+     */
+    fun audioRouteReported(
+        current: UnifiedCallInfo?,
+        callKey: String?,
+        requested: AudioRoute,
+        playback: AudioRoute?,
+        capture: AudioRoute?
+    ): UnifiedCallInfo? {
+        if (current == null || callKey == null || current.callId != callKey) return null
+        return current.copy(
+            requestedAudioRoute = requested,
+            confirmedAudioRoute = playback,
+            confirmedCaptureAudioRoute = capture
+        )
+    }
+
     data class VideoStateResult(
         val info: UnifiedCallInfo?,
         val wasVideo: Boolean,

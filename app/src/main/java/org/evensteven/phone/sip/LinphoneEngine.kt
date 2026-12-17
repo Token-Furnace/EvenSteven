@@ -1220,6 +1220,7 @@ class LinphoneEngine(
                 mainHandler.postDelayed(task, (1500L - elapsed).coerceAtLeast(0L))
             }
             log(SipAudioDevicePolicy.describe(route = route, outputType = selection.output?.type, inputType = selection.input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
+            publishAudioRouteReport(key ?: call?.let(::keyOf), route, selection)
             return
         }
         if (call != null) {
@@ -1236,6 +1237,24 @@ class LinphoneEngine(
             }
         }
         log(SipAudioDevicePolicy.describe(route = route, outputType = output.type, inputType = input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
+        publishAudioRouteReport(key ?: call?.let(::keyOf), route, selection)
+    }
+
+    /**
+     * Additive #56 publishing: the same [SipAudioDevicePolicy.classify] result
+     * that [SipAudioDevicePolicy.describe] already reasons about is mirrored
+     * into call state. Only route classes cross the listener boundary - no
+     * device names, products or ids. A null [callKey] (global route with no
+     * current call) publishes nothing.
+     */
+    private fun publishAudioRouteReport(
+        callKey: String?,
+        route: AudioRoute,
+        selection: SipAudioDevicePolicy.Selection<AudioDevice>
+    ) {
+        if (callKey == null) return
+        val classes = SipAudioDevicePolicy.routeClasses(route, selection) { it.type }
+        listener.onAudioRouteReported(callKey, classes.requested, classes.playback, classes.capture)
     }
 
     private fun selectAudioDevices(route: AudioRoute, currentOutputId: String?) = SipAudioDevicePolicy.select(
