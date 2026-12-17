@@ -30,6 +30,7 @@ class DurableSmsDeliveryRoleLossAttributionTest {
         ),
         contact = ContactResult.Found,
         wireIdentity = identity,
+        alertAllowed = true,
     )
 
     @Test
