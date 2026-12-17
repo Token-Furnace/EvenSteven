@@ -8,6 +8,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.ConferenceLeg
 import org.evensteven.phone.service.MergeAction
 import org.evensteven.phone.service.MergeLegDescriptor
 import org.evensteven.phone.service.UnifiedCallActionPlanner
@@ -1272,5 +1273,121 @@ class SipCallTransitionsTest {
         val current = sipCall(phase = CallPhase.ACTIVE)
         assertNull(SipCallTransitions.recordingFailed(current, "stale-call"))
         assertNull(SipCallTransitions.recordingFailed(null, callId))
+    }
+
+    // =========================================================================
+    // conferenceMerged(current, callId, secondaryCallId)
+    // =========================================================================
+
+    @Test
+    fun conferenceMerged_populatesBothLegsAndMarksConference() {
+        val primary = sipCall(id = "sip-primary", phase = CallPhase.ACTIVE)
+
+        val merged = SipCallTransitions.conferenceMerged(primary, "sip-primary", "sip-secondary")
+
+        assertNotNull(merged)
+        assertTrue(merged!!.isConference)
+        assertEquals(2, merged.conferenceCount)
+        assertFalse(merged.canMerge)
+        assertEquals(
+            listOf(
+                ConferenceLeg(callId = "sip-primary", ended = false),
+                ConferenceLeg(callId = "sip-secondary", ended = false)
+            ),
+            merged.conferenceLegs
+        )
+        // unrelated fields preserved
+        assertEquals(primary.callId, merged.callId)
+        assertEquals(primary.phase, merged.phase)
+        assertEquals(primary.remoteNumber, merged.remoteNumber)
+    }
+
+    @Test
+    fun conferenceMerged_mismatchedCallId_noOp() {
+        val primary = sipCall(id = "sip-primary", phase = CallPhase.ACTIVE)
+
+        val merged = SipCallTransitions.conferenceMerged(primary, "other", "sip-secondary")
+
+        assertNull(merged)
+    }
+
+    @Test
+    fun conferenceMerged_nullCurrent_noOp() {
+        assertNull(SipCallTransitions.conferenceMerged(null, "sip-primary", "sip-secondary"))
+    }
+
+    // =========================================================================
+    // conferenceLegEnded(current, callId, endedCallId)
+    // =========================================================================
+
+    @Test
+    fun conferenceLegEnded_oneLegEnds_otherStaysLiveConferenceRetained() {
+        val merged = sipCall(id = "sip-primary", phase = CallPhase.ACTIVE).let {
+            SipCallTransitions.conferenceMerged(it, "sip-primary", "sip-secondary")!!
+        }
+
+        val updated = SipCallTransitions.conferenceLegEnded(merged, "sip-primary", "sip-secondary")
+
+        assertNotNull(updated)
+        assertTrue(updated!!.isConference)
+        assertEquals(1, updated.conferenceCount)
+        assertEquals(
+            listOf(
+                ConferenceLeg(callId = "sip-primary", ended = false),
+                ConferenceLeg(callId = "sip-secondary", ended = true)
+            ),
+            updated.conferenceLegs
+        )
+    }
+
+    @Test
+    fun conferenceLegEnded_lastLegEnds_conferenceCleared() {
+        val merged = SipCallTransitions.conferenceMerged(
+            sipCall(id = "sip-primary", phase = CallPhase.ACTIVE),
+            "sip-primary",
+            "sip-secondary"
+        )!!
+        val afterSecondary = SipCallTransitions.conferenceLegEnded(merged, "sip-primary", "sip-secondary")!!
+
+        val cleared = SipCallTransitions.conferenceLegEnded(afterSecondary, "sip-primary", "sip-primary")
+
+        assertNotNull(cleared)
+        assertFalse(cleared!!.isConference)
+        assertEquals(0, cleared.conferenceCount)
+        assertEquals(
+            listOf(
+                ConferenceLeg(callId = "sip-primary", ended = true),
+                ConferenceLeg(callId = "sip-secondary", ended = true)
+            ),
+            cleared.conferenceLegs
+        )
+    }
+
+    @Test
+    fun conferenceLegEnded_unknownLeg_noOpReturnsCurrent() {
+        val merged = SipCallTransitions.conferenceMerged(
+            sipCall(id = "sip-primary", phase = CallPhase.ACTIVE),
+            "sip-primary",
+            "sip-secondary"
+        )!!
+
+        val updated = SipCallTransitions.conferenceLegEnded(merged, "sip-primary", "sip-unknown")
+
+        assertEquals(merged, updated)
+        // identity-checked style: no-op returns the same instance
+        assertTrue(updated === merged)
+    }
+
+    @Test
+    fun conferenceLegEnded_mismatchedCallId_noOpReturnsNull() {
+        val merged = SipCallTransitions.conferenceMerged(
+            sipCall(id = "sip-primary", phase = CallPhase.ACTIVE),
+            "sip-primary",
+            "sip-secondary"
+        )!!
+
+        val updated = SipCallTransitions.conferenceLegEnded(merged, "other", "sip-secondary")
+
+        assertNull(updated)
     }
 }

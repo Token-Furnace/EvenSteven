@@ -592,9 +592,13 @@ class UnifiedCallCoordinator(
                 onSipLog("sip_merge_failed reason=engine_rejected")
                 return
             }
-            // Engine accepted: mark primary as conference as far as current model allows.
-            // Limitation: no dedicated conference-call-id / per-participant model; secondary slot retained.
-            _sipActiveCall.value = primarySip.copy(
+            // Engine accepted: record both legs on the primary conference snapshot.
+            // Secondary slot retained (no dedicated conference-call-id / per-participant model).
+            _sipActiveCall.value = SipCallTransitions.conferenceMerged(
+                current = primarySip,
+                callId = primarySip.callId,
+                secondaryCallId = secondarySip.callId
+            ) ?: primarySip.copy(
                 isConference = true,
                 conferenceCount = 2,
                 canMerge = false
@@ -1343,6 +1347,22 @@ class UnifiedCallCoordinator(
             val nowMs = System.currentTimeMillis()
             val ended = SipCallTransitions.classifyEnded(secondaryInfo, nowMs)
             val accountId = (secondaryInfo.lineId as? CallLineId.Sip)?.accountId.orEmpty()
+            val primaryInfo = _sipActiveCall.value
+            if (primaryInfo != null && primaryInfo.isConference &&
+                primaryInfo.conferenceLegs.any { it.callId == callKey }
+            ) {
+                val updatedPrimary = SipCallTransitions.conferenceLegEnded(primaryInfo, primaryInfo.callId, callKey)
+                if (updatedPrimary != null) {
+                    _sipActiveCall.value = updatedPrimary
+                    val hasLiveLegs = updatedPrimary.conferenceLegs.any { !it.ended }
+                    val primaryLegEnded = updatedPrimary.conferenceLegs
+                        .firstOrNull { it.callId == primaryInfo.callId }?.ended == true
+                    if (!hasLiveLegs && primaryLegEnded) {
+                        // Last live leg ended after primary was already ended; clear primary now.
+                        clearSipActiveCall(primaryInfo.callId)
+                    }
+                }
+            }
             callLogRepository.addSipCallRecord(
                 remoteNumber = secondaryInfo.remoteNumber,
                 remoteName = secondaryInfo.remoteName,
@@ -1381,6 +1401,21 @@ class UnifiedCallCoordinator(
             timestampMs = nowMs,
             durationSec = ended.durationSec
         )
+        if (info.isConference && info.conferenceLegs.any { it.callId == callKey }) {
+            val updatedPrimary = SipCallTransitions.conferenceLegEnded(info, callKey, callKey)
+            val hasLiveLegs = updatedPrimary?.conferenceLegs?.any { !it.ended } == true
+            if (updatedPrimary != null && hasLiveLegs) {
+                _sipActiveCall.value = updatedPrimary
+                // Primary leg ended but conference still has live legs; keep primary snapshot alive.
+                if (SipCallTransitions.shouldResetIncomingUiShown(incomingSipUiShownForCallId, callKey)) {
+                    incomingSipUiShownForCallId = null
+                }
+                return
+            }
+            if (updatedPrimary != null) {
+                _sipActiveCall.value = updatedPrimary
+            }
+        }
         clearSipActiveCall(callKey)
     }
 
