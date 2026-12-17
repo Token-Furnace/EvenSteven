@@ -54,7 +54,10 @@ import org.evensteven.phone.routing.RouteDecision
 import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
+import org.evensteven.phone.sip.EngineSelection
+import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEngine
+import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.telecom.CellularCallManager
 import org.evensteven.phone.telecom.SipTelecomHelper
@@ -101,6 +104,11 @@ class UnifiedCallCoordinator(
 
     private var engine: SipEngine? = null
     private var engineInitError: String? = null
+
+    // Last unavailable selection key (rawPresent + raw + available) already
+    // latched/logged in ensureEngine; internal only — the raw stored value
+    // is never logged. Reset whenever a call resolves Selected.
+    private var lastUnavailableSelectionKey: Triple<Boolean, String?, Set<SipEngineKind>>? = null
 
     /** Thread key currently open in the foreground UI (suppresses redundant notifications for that thread). */
     @Volatile
@@ -507,10 +515,37 @@ class UnifiedCallCoordinator(
 
     private fun ensureEngine(): SipEngine? {
         engine?.let { return it }
+        // Resolve before invoking the factory: an unavailable selection
+        // constructs nothing and never falls back to another engine.
+        // Available is the single-entry set of today; BARESIP joins only
+        // with a real port and factory.
+        val availableEngines = setOf(EngineSelection.currentKind)
+        val rawChoice = settingsRepository.current.sipEngineChoiceRaw
+        val selectedKind = when (val selection = EngineSelection.resolve(
+            rawPresent = rawChoice != null,
+            raw = rawChoice,
+            available = availableEngines,
+            absentDefault = EngineSelection.currentKind,
+        )) {
+            is Selection.Selected -> {
+                lastUnavailableSelectionKey = null
+                selection.kind
+            }
+            is Selection.Unavailable -> {
+                val key = Triple(rawChoice != null, rawChoice, availableEngines)
+                if (key != lastUnavailableSelectionKey) {
+                    lastUnavailableSelectionKey = key
+                    onSipLog("Engine unavailable: ${selection.reason.name}")
+                }
+                engineInitError = appContext.getString(R.string.route_err_sip_engine)
+                return null
+            }
+        }
         return try {
             createSipEngine(this).also {
                 engine = it
                 engineInitError = null
+                onSipLog("engine=${EngineSelection.logToken(selectedKind)}")
                 val savedCodecs = settingsRepository.current.audioCodecPreferences
                 if (savedCodecs.isNotEmpty()) {
                     it.applyAudioCodecPreferences(savedCodecs)

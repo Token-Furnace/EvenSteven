@@ -18,3 +18,14 @@ class EngineBoundary(unittest.TestCase):
                         if "LinphoneEngine(" in p.read_text()]
         self.assertEqual(sorted(constructors), ["EvenStevenApp.kt", "sip/LinphoneEngine.kt"])
         self.assertIn("createSipEngine(this)", (SRC / "service/UnifiedCallCoordinator.kt").read_text())
+
+    def test_engine_attribution_from_single_constant(self):
+        selection = (SRC / "sip/EngineSelection.kt").read_text()
+        coordinator = (SRC / "service/UnifiedCallCoordinator.kt").read_text()
+        # Today's kind has one home; the log token is derived from the kind.
+        self.assertEqual(
+            selection.count("val currentKind: SipEngineKind = SipEngineKind.LINPHONE"), 1)
+        self.assertIn("fun logToken(kind: SipEngineKind): String = kind.name.lowercase", selection)
+        self.assertIn("engine=${EngineSelection.logToken(selectedKind)}", coordinator)
+        # Unavailable logs carry only the sanitized reason category, never raw.
+        self.assertIn("Engine unavailable: ${selection.reason.name}", coordinator)
