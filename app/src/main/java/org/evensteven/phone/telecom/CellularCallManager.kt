@@ -21,6 +21,7 @@ import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
+import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -35,11 +36,14 @@ import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.CallerPresentation
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.model.resolveCallerName
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
@@ -418,19 +422,46 @@ class CellularCallManager(
         val details = call.details
         val state = call.stateCompat()
         val isConf = details.hasProperty(Call.Details.PROPERTY_CONFERENCE)
-        val number = extractNumber(call)
-        val cached = contactFor(call, number)
-        val (resolvedName, nameSource) = resolveCallerName(
+        // Presentation gate (issue #29 D1): decide before any contact lookup.
+        // No lookup runs without allowLookup, and any cached contact is
+        // forgotten so an allowed->restricted transition cannot reuse it.
+        // Gated inputs feed resolveCallerName (#37 A1); when both number and
+        // name are gated the display falls back to history_unknown instead
+        // of the resolver's sim_badge fallback.
+        val presentation = presentationAllowsIdentity(
+            mapPresentation(details.handlePresentation),
+            mapPresentation(details.callerDisplayNamePresentation),
+        )
+        val number = if (presentation.showNumber) extractNumber(call) else ""
+        val cached = if (presentation.allowLookup) {
+            contactFor(call, number)
+        } else {
+            contacts.forget(call)
+            null
+        }
+        val callerDisplayName = if (presentation.showName) {
+            details.callerDisplayName?.trim().orEmpty()
+        } else {
+            ""
+        }
+        val (resolvedNameRaw, resolvedSource) = resolveCallerName(
             conference = if (isConf) {
                 context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
             } else {
                 null
             },
-            contact = cached?.name,
-            network = details.callerDisplayName,
+            contact = if (presentation.showName) cached?.name else null,
+            network = callerDisplayName,
             number = number,
             fallback = context.getString(R.string.sim_badge)
         )
+        val bothGated = !isConf && !presentation.showNumber && !presentation.showName
+        val resolvedName = if (bothGated) {
+            context.getString(R.string.history_unknown)
+        } else {
+            resolvedNameRaw
+        }
+        val nameSource = if (bothGated) CallerNameSource.UNKNOWN else resolvedSource
 
         val handle = details.accountHandle
         val lineId = handle?.let {
@@ -463,7 +494,13 @@ class CellularCallManager(
             remoteNumber = number,
             remoteName = resolvedName,
             nameSource = nameSource,
-            contactPhotoUri = cached?.photoUri,
+            // Photo is gated with the name (audit §8.3 assumption): no photo
+            // unless the name may show and a lookup was allowed to run.
+            contactPhotoUri = if (presentation.showName && presentation.allowLookup) {
+                cached?.photoUri
+            } else {
+                null
+            },
             isIncoming = state == Call.STATE_RINGING ||
                 (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                     details.callDirection == Call.Details.DIRECTION_INCOMING),
@@ -483,20 +520,44 @@ class CellularCallManager(
 
     private fun buildSecondaryInfo(call: Call): SecondaryCallInfo {
         val id = callIds[call] ?: "cell_secondary"
-        val number = extractNumber(call)
-        val cached = contactFor(call, number)
+        // Same presentation gate as the primary info (issue #29 D1/D3):
+        // decided before any contact lookup; cached contact forgotten when
+        // lookup is not allowed.
+        val presentation = presentationAllowsIdentity(
+            mapPresentation(call.details.handlePresentation),
+            mapPresentation(call.details.callerDisplayNamePresentation),
+        )
+        val number = if (presentation.showNumber) extractNumber(call) else ""
+        val cached = if (presentation.allowLookup) {
+            contactFor(call, number)
+        } else {
+            contacts.forget(call)
+            null
+        }
         val isConf = call.details.hasProperty(Call.Details.PROPERTY_CONFERENCE)
-        val (name, nameSource) = resolveCallerName(
+        val callerDisplayName = if (presentation.showName) {
+            call.details.callerDisplayName.orEmpty()
+        } else {
+            ""
+        }
+        val (nameRaw, sourceRaw) = resolveCallerName(
             conference = if (isConf) {
                 context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
             } else {
                 null
             },
-            contact = cached?.name,
-            network = call.details.callerDisplayName,
+            contact = if (presentation.showName) cached?.name else null,
+            network = callerDisplayName,
             number = number,
             fallback = context.getString(R.string.sim_badge)
         )
+        val bothGatedSecondary = !isConf && !presentation.showNumber && !presentation.showName
+        val name = if (bothGatedSecondary) {
+            context.getString(R.string.history_unknown)
+        } else {
+            nameRaw
+        }
+        val nameSource = if (bothGatedSecondary) CallerNameSource.UNKNOWN else sourceRaw
         return SecondaryCallInfo(
             callId = id,
             transportType = CallTransportType.CELLULAR,
@@ -512,6 +573,21 @@ class CellularCallManager(
         val uri = call.details?.handle ?: return ""
         return Uri.decode(uri.schemeSpecificPart.orEmpty())
     }
+
+    /**
+     * Boundary mapping from Telecom presentation ints to the pure model.
+     * TelecomManager: ALLOWED=1, RESTRICTED=2, UNKNOWN=3, PAYPHONE=4,
+     * UNAVAILABLE=5. Anything else (including UNAVAILABLE and unknown
+     * future values) maps to UNKNOWN: display follows the populated value,
+     * but no contact lookup is allowed for it.
+     */
+    private fun mapPresentation(telecomPresentation: Int): CallerPresentation =
+        when (telecomPresentation) {
+            TelecomManager.PRESENTATION_ALLOWED -> CallerPresentation.ALLOWED
+            TelecomManager.PRESENTATION_RESTRICTED -> CallerPresentation.RESTRICTED
+            TelecomManager.PRESENTATION_PAYPHONE -> CallerPresentation.PAYPHONE
+            else -> CallerPresentation.UNKNOWN
+        }
 
     private fun canReadContacts() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
@@ -675,6 +751,14 @@ class CellularCallManager(
                     builder.setUsesChronometer(true)
                 }
             }
+            // Lockscreen defense-in-depth (issue #29 D2): the public version
+            // carries no number/name; actions/contentIntent stay on the
+            // main notification only.
+            val publicVersion = Notification.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(context.getString(R.string.history_unknown))
+                .build()
+            builder.setPublicVersion(publicVersion)
             val posted = runCatching { nm.notify(CELLULAR_NOTIFICATION_ID, builder.build()) }.isSuccess
             if (posted) return
         }
@@ -699,6 +783,13 @@ class CellularCallManager(
                 fallbackBuilder.setUsesChronometer(true)
             }
         }
+        // Lockscreen defense-in-depth (issue #29 D2): generic public version,
+        // no number/name and no actions; main builder keeps its actions.
+        val publicFallbackVersion = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(context.getString(R.string.history_unknown))
+            .build()
+        fallbackBuilder.setPublicVersion(publicFallbackVersion)
         runCatching { nm.notify(CELLULAR_NOTIFICATION_ID, fallbackBuilder.build()) }
     }
 
