@@ -535,7 +535,8 @@ class UnifiedCallCoordinator(
                 val key = Triple(rawChoice != null, rawChoice, availableEngines)
                 if (key != lastUnavailableSelectionKey) {
                     lastUnavailableSelectionKey = key
-                    onSipLog("Engine unavailable: ${selection.reason.name}")
+                    val unavailableCategory = selection.reason.name
+                    onSipLog("Engine unavailable: $unavailableCategory")
                 }
                 engineInitError = appContext.getString(R.string.route_err_sip_engine)
                 return null

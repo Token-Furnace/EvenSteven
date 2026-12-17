@@ -28,4 +28,5 @@ class EngineBoundary(unittest.TestCase):
         self.assertIn("fun logToken(kind: SipEngineKind): String = kind.name.lowercase", selection)
         self.assertIn("engine=${EngineSelection.logToken(selectedKind)}", coordinator)
         # Unavailable logs carry only the sanitized reason category, never raw.
-        self.assertIn("Engine unavailable: ${selection.reason.name}", coordinator)
+        self.assertIn("val unavailableCategory = selection.reason.name", coordinator)
+        self.assertIn('onSipLog("Engine unavailable: $unavailableCategory")', coordinator)
