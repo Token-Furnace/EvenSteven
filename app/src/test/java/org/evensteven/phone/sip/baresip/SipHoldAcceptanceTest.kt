@@ -99,17 +99,39 @@ class SipHoldAcceptanceTest {
         var replacement: String? = null
         port.onHoldHook = { id, _ ->
             port.emitCallEnded(id, port.epochOf(id), "normal")
-            // #45 F3: the recycled native id binds a new logical key.
+            // #45 F3a: replacement via makeCall rebind (clears the
+            // tombstone); an incoming resurrection would be suppressed.
             port.nextCallId = id
             replacement = engine.makeCall("acc-1", "sip:bob@example.com")
         }
-        // The replacement is a different live entry: the in-flight hold was
-        // issued against the ended call, not this one.
+        // Post-F3 the replacement binds a NEW logical key (nativeId#epoch):
+        // the in-flight hold was issued against the ended call, not this one.
         assertFalse(engine.setHold(key, true))
+        assertFalse(engine.hasCall(key))
         assertNotNull(replacement)
         assertTrue(engine.hasCall(replacement!!))
         port.onHoldHook = null
         assertTrue(engine.setHold(replacement!!, true))
+    }
+
+    @Test
+    fun nativeAcceptanceIsOnlyAcceptanceNotConfirmation() {
+        val key = startCall()
+        assertTrue(engine.setHold(key, true))
+        // The listener contract has onSipLocalHoldChanged, but this port has no
+        // local-hold signal: acceptance must not be reported as either a local
+        // or a remote hold confirmation.
+        assertTrue(listener.localHold.isEmpty())
+        assertTrue(listener.remoteHold.isEmpty())
+        assertTrue(engine.hasCall(key))
+    }
+
+    @Test
+    fun synchronousRemoteHoldDuringAcceptedHoldIsForwarded() {
+        val key = startCall()
+        port.onHoldHook = { id, _ -> port.emitRemoteHold(id, port.epochOf(id), true) }
+        assertTrue(engine.setHold(key, true))
+        assertEquals(listOf(key to true), listener.remoteHold)
     }
 
     @Test
