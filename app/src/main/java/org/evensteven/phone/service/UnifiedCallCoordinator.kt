@@ -89,7 +89,14 @@ class UnifiedCallCoordinator(
     private val callLogRepository: UnifiedCallLogRepository,
     val glyphManager: NothingGlyphManager,
     private val voipMessageRepository: VoipMessageRepository? = null,
-    private val createSipEngine: (VoipEngineListener) -> SipEngine
+    /**
+     * Injected SIP engine provider seam (issue #22). [EvenStevenApp] passes the
+     * Linphone factory when the Linphone feature is present. A build/flavor
+     * without Linphone passes `null`: no engine is constructed and SIP stays
+     * unavailable rather than falling back to another engine kind or rerouting
+     * SIP actions to a cellular line.
+     */
+    private val createSipEngine: ((VoipEngineListener) -> SipEngine)?
 ) : VoipEngineListener {
 
     private val appContext = context.applicationContext
@@ -690,6 +697,15 @@ class UnifiedCallCoordinator(
             lastEngineSwitchDecisionKey = null
             return existing
         }
+        // Fail-closed provider seam: without an injected factory no engine is
+        // constructed and the existing nullable-engine paths keep refusing SIP.
+        // Never substitute another engine kind or reroute to a cellular line.
+        val provider = createSipEngine
+        if (provider == null) {
+            engineInitError = appContext.getString(R.string.route_err_sip_engine)
+            onSipLog("Engine unavailable: provider_missing")
+            return null
+        }
         // Resolve before invoking the factory: an unavailable selection
         // constructs nothing and never falls back to another engine.
         // Available is the single-entry set of today; BARESIP joins only
@@ -726,7 +742,7 @@ class UnifiedCallCoordinator(
             // before any subsequent main-thread callback dispatch.
             var createdInstance: SipEngine? = null
             val binding = EngineBinding(this) { val c = createdInstance; c != null && engine === c }
-            val instance = createSipEngine(binding)
+            val instance = provider(binding)
             createdInstance = instance
             engine = instance
             engineKind = selectedKind
