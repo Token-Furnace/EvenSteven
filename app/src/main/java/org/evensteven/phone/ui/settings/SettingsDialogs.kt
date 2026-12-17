@@ -482,6 +482,42 @@ internal fun FaqDialog(onDismiss: () -> Unit) {
     )
 }
 
+// ---------- Privacy notice ----------
+
+/**
+ * In-app privacy notice. The body is an English-source raw asset
+ * (`res/raw/privacy_notice.txt`, copied verbatim from
+ * `docs/PRIVACY-NOTICE-DRAFT.md`); localized copies are deferred until the
+ * notice is finalized. The dialog title/row label reuse the existing
+ * [R.string.privacy_policy] translation.
+ */
+@Composable
+internal fun PrivacyNoticeDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val noticeText = remember(context) {
+        context.resources.openRawResource(R.raw.privacy_notice)
+            .bufferedReader()
+            .use { it.readText() }
+            .trimEnd()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.privacy_policy)) },
+        text = {
+            Text(
+                text = noticeText,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
+        }
+    )
+}
+
 // ---------- SIP log panel (subscribes to flows only when composed/expanded) ----------
 
 @Composable

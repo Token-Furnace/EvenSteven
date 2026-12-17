@@ -34,14 +34,17 @@ internal enum class SmsRoleEntry(
         return if (needsMessagingScheme) intent.scheme in MESSAGING_SCHEMES else intent.data == null
     }
 
-    fun inspect(intent: Intent?, role: SmsRoleGate): EntryRefusal {
+    fun inspect(intent: Intent?, role: SmsRoleGate, log: (String) -> Unit = {}): EntryRefusal {
         if (!matches(intent)) return EntryRefusal.WRONG_INTENT
         val held = try {
             role.isSmsRoleHeld()
-        } catch (_: RuntimeException) {
-            false
+        } catch (e: RuntimeException) {
+            log("GATE_EXCEPTION category=role_entry gate=${e.javaClass.simpleName}")
+            return EntryRefusal.ROLE_REQUIRED
         }
-        return if (held) EntryRefusal.UNIMPLEMENTED else EntryRefusal.ROLE_REQUIRED
+        if (held) return EntryRefusal.UNIMPLEMENTED
+        log("ROLE_LOST category=role_entry")
+        return EntryRefusal.ROLE_REQUIRED
     }
 
     private companion object {

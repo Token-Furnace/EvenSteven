@@ -99,10 +99,11 @@ internal class DurableSmsDelivery(
     private val journal: SqliteDeliveryJournal,
     private val gateway: SmsProviderGateway,
     private val role: SmsRoleGate,
+    private val log: (String) -> Unit = {},
     private val postSavedAlert: (String) -> Boolean,
 ) {
     fun deliver(complete: IntakeOutcome.Complete): DurableDeliveryResult {
-        if (!role.isHeld()) return DurableDeliveryResult(DeliveryStatus.ROLE_LOST)
+        if (!roleHeld("delivery")) return roleLost(null)
         val identity = complete.wireIdentity ?: return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         val assembled = complete.message
         val receipt = journal.reserve(identity, assembled.completedAt.coerceAtLeast(1))
@@ -117,31 +118,33 @@ internal class DurableSmsDelivery(
         )
 
         val verifiedId = try {
-            if (!role.isHeld()) return roleLost(identity)
+            if (!roleHeld("delivery")) return roleLost(identity)
             val existing = gateway.findProviderId(message)
             when {
                 // A claimed attempt may have committed before its acknowledgment.
                 receipt.attempted -> existing
                 // On the initial attempt, an existing row is not ours to adopt.
                 existing != null -> null
-                !role.isHeld() -> return roleLost(identity)
+                !roleHeld("delivery") -> return roleLost(identity)
                 !journal.beginAttempt(identity) -> null
-                !role.isHeld() -> return roleLost(identity)
+                !roleHeld("delivery") -> return roleLost(identity)
                 else -> (gateway.insert(message) as? ProviderInsert.Inserted)?.providerId
             }
-        } catch (_: SecurityException) {
-            return roleLost(identity)
-        } catch (_: ProviderIdentityException) {
+        } catch (e: SecurityException) {
+            log("GATE_EXCEPTION category=delivery gate=${e.javaClass.simpleName}")
+            return roleLost(identity, logRoleLost = false)
+        } catch (e: ProviderIdentityException) {
+            log("GATE_EXCEPTION category=delivery gate=${e.javaClass.simpleName}")
             null
         }
-        if (!role.isHeld()) return roleLost(identity)
+        if (!roleHeld("delivery")) return roleLost(identity)
         if (verifiedId == null || verifiedId <= 0) return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         val acknowledgment = journal.acknowledge(identity, verifiedId)
         if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.DUPLICATE)
             return DurableDeliveryResult(DeliveryStatus.DUPLICATE)
 
         val alerted = acknowledgment == SqliteDeliveryJournal.Acknowledgment.EVALUATE_ALERT &&
-            complete.contact == ContactResult.Found && role.isHeld() && try {
+            complete.contact == ContactResult.Found && roleHeld("delivery") && try {
             postSavedAlert(identity)
         } catch (_: RuntimeException) {
             false
@@ -149,10 +152,29 @@ internal class DurableSmsDelivery(
         return DurableDeliveryResult(DeliveryStatus.STORED, alerted)
     }
 
-    private fun roleLost(identity: String): DurableDeliveryResult {
-        journal.suppressAlert(identity)
+    private fun roleHeld(category: String): Boolean = when (role.checkHeld(category, log)) {
+        GateCheck.HELD -> true
+        GateCheck.ROLE_LOST -> {
+            log("ROLE_LOST category=$category")
+            false
+        }
+        GateCheck.EXCEPTION -> false // gate_exception already logged by checkHeld
+    }
+
+    private fun roleLost(identity: String?, logRoleLost: Boolean = false): DurableDeliveryResult {
+        if (identity != null) journal.suppressAlert(identity)
+        if (logRoleLost) log("ROLE_LOST category=delivery")
         return DurableDeliveryResult(DeliveryStatus.ROLE_LOST)
     }
+}
+
+internal enum class GateCheck { HELD, ROLE_LOST, EXCEPTION }
+
+internal fun SmsRoleGate.checkHeld(category: String, log: (String) -> Unit): GateCheck = try {
+    if (isSmsRoleHeld()) GateCheck.HELD else GateCheck.ROLE_LOST
+} catch (e: RuntimeException) {
+    log("GATE_EXCEPTION category=$category gate=${e.javaClass.simpleName}")
+    GateCheck.EXCEPTION
 }
 
 internal fun SmsRoleGate.isHeld(): Boolean = try {

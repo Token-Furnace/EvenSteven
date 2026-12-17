@@ -145,8 +145,12 @@ object InboundAssembly {
         part: IncomingPart,
         now: Long,
         contactLookup: (String) -> String? = { null },
+        log: (String) -> Unit = {},
     ): AssemblyResult {
-        if (!state.roleHeld) return AssemblyResult(state, PartOutcome.ABORTED)
+        if (!state.roleHeld) {
+            log("ROLE_LOST category=inbound_assembly")
+            return AssemblyResult(state, PartOutcome.ABORTED)
+        }
         if (part.sender.isBlank() || part.totalParts < 1 ||
             part.partIndex !in 0 until part.totalParts
         ) {

@@ -16,16 +16,34 @@ import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.SqliteSmsStore
 
-internal fun deliverOnAndroid(context: Context, complete: IntakeOutcome.Complete) {
+internal fun deliverOnAndroid(
+    context: Context,
+    complete: IntakeOutcome.Complete,
+    log: (String) -> Unit = {},
+) {
     val role = AndroidSmsRoleGate(context)
-    if (!role.isHeld()) return
+    when (role.checkHeld("delivery_runtime", log)) {
+        GateCheck.HELD -> Unit
+        GateCheck.ROLE_LOST -> {
+            log("ROLE_LOST category=delivery_runtime")
+            return
+        }
+        GateCheck.EXCEPTION -> return // gate_exception already logged
+    }
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
         val store = SqliteSmsStore(sql)
         val journal = SqliteDeliveryJournal(sql)
         val gateway = AndroidSmsProviderGateway(context.contentResolver, role)
-        DurableSmsDelivery(store, journal, gateway, role) { tag ->
-            if (!role.isHeld()) false else postPrivateSmsAlert(context, tag)
+        DurableSmsDelivery(store, journal, gateway, role, log = log) { tag ->
+            when (role.checkHeld("delivery_runtime", log)) {
+                GateCheck.HELD -> postPrivateSmsAlert(context, tag)
+                GateCheck.ROLE_LOST -> {
+                    log("ROLE_LOST category=delivery_runtime")
+                    false
+                }
+                GateCheck.EXCEPTION -> false // gate_exception already logged
+            }
         }.deliver(complete)
     }
 }
