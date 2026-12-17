@@ -257,4 +257,97 @@ class PerCallMandatoryEncryptionTest {
         emitNone(key)
         assertTerminatedOnce(key)
     }
+
+    // ---- #49 residual: INVITE-time pin survives edits while ringing ----
+
+    @Test fun incomingMandatoryAtInviteStaysMandatoryAfterEditToOptional() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        incoming("in-edit")
+        engine.syncAccounts(listOf(account(mandatory = false)))
+        emitNone("in-edit")
+        assertTerminatedOnce("in-edit")
+    }
+
+    @Test fun incomingOptionalAtInviteStaysOptionalAfterEditToMandatory() {
+        engine.syncAccounts(listOf(account(mandatory = false)))
+        incoming("in-edit")
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        emitNone("in-edit")
+        assertForwardedNone("in-edit")
+    }
+
+    @Test fun answeredIncomingKeepsInvitePinAfterEdit() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        incoming("in-answer")
+        engine.answer("in-answer")
+        engine.syncAccounts(listOf(account(mandatory = false)))
+        port.emitCallConnected("in-answer", port.epochOf("in-answer"), "opus")
+        emitNone("in-answer")
+        assertTerminatedOnce("in-answer")
+    }
+
+    @Test fun answeredIncomingKeepsOptionalInvitePinAfterStrengthen() {
+        engine.syncAccounts(listOf(account(mandatory = false)))
+        incoming("in-answer")
+        engine.answer("in-answer")
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        port.emitCallConnected("in-answer", port.epochOf("in-answer"), "opus")
+        emitNone("in-answer")
+        assertForwardedNone("in-answer")
+    }
+
+    @Test fun nextIncomingAfterEditUsesEditedValues() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        incoming("first")
+        engine.syncAccounts(listOf(account(mandatory = false)))
+        incoming("second")
+        emitNone("second")
+        assertForwardedNone("second")
+        // The earlier ringing call keeps its own INVITE-time snapshot.
+        emitNone("first")
+        assertFalse(engine.hasCall("first"))
+        assertEquals(listOf("first"), port.hungUp)
+        assertEquals(listOf("first:unencrypted media rejected"), listener.ended)
+    }
+
+    @Test fun unchangedIncomingAccountStillEnforcesMandatory() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        incoming("in-stable")
+        emitNone("in-stable")
+        assertTerminatedOnce("in-stable")
+    }
+
+    @Test fun incomingEditDoesNotChangeOutgoingPin() {
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        val outgoing = makeCall("out-edit")
+        incoming("in-edit")
+        engine.syncAccounts(listOf(account(mandatory = false)))
+        emitNone(outgoing)
+        assertTerminatedOnce(outgoing)
+    }
+
+    @Test fun nextIncomingAfterStrengthenUsesMandatory() {
+        engine.syncAccounts(listOf(account(mandatory = false)))
+        incoming("first")
+        engine.syncAccounts(listOf(mandatoryAccount()))
+        incoming("second")
+        emitNone("second")
+        assertTerminatedOnce("second")
+        // The earlier ringing call keeps its optional INVITE-time snapshot.
+        emitNone("first")
+        assertEquals(listOf("second"), port.hungUp)
+        assertEquals(listOf("second:unencrypted media rejected"), listener.ended)
+        assertEquals(listOf(Triple("first", SipMediaEncryption.NONE, false)), listener.encryptions)
+    }
+
+    @Test fun incomingEditDoesNotChangePinnedMode() {
+        engine.syncAccounts(listOf(account(media = SipMediaEncryption.DTLS)))
+        incoming("in-mode")
+        engine.syncAccounts(listOf(account(media = SipMediaEncryption.SRTP, mandatory = false)))
+        port.emitEncryption("in-mode", port.epochOf("in-mode"), SipMediaEncryption.SRTP)
+        assertFalse(engine.hasCall("in-mode"))
+        assertEquals(listOf("in-mode"), port.hungUp)
+        assertEquals(listOf("in-mode:unexpected media encryption"), listener.ended)
+        assertTrue(listener.encryptions.isEmpty())
+    }
 }
