@@ -40,6 +40,7 @@ import org.evensteven.phone.model.VoipMessageTransport
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
@@ -761,6 +762,7 @@ class UnifiedCallCoordinator(
                 lineLabel = account.effectiveLabel,
                 remoteNumber = number,
                 remoteName = displayName,
+                nameSource = CallerNameSource.UNKNOWN,
                 isIncoming = false,
                 phase = CallPhase.DIALING,
                 audioRoute = eng.currentRoute(id) ?: AudioRoute.EARPIECE,
@@ -994,7 +996,8 @@ class UnifiedCallCoordinator(
         accountId: String,
         number: String,
         name: String,
-        hasVideoOffer: Boolean
+        hasVideoOffer: Boolean,
+        hasDisplayName: Boolean
     ) {
         if (callKey.isBlank()) {
             engine?.decline(callKey)
@@ -1017,6 +1020,11 @@ class UnifiedCallCoordinator(
             lineLabel = account?.effectiveLabel ?: "SIP",
             remoteNumber = number,
             remoteName = name.ifBlank { number },
+            nameSource = when {
+                hasDisplayName && name.isNotBlank() -> CallerNameSource.SIP_FROM
+                name.isNotBlank() || number.isNotBlank() -> CallerNameSource.NUMBER
+                else -> CallerNameSource.UNKNOWN
+            },
             isIncoming = true,
             phase = CallPhase.INCOMING,
             availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),

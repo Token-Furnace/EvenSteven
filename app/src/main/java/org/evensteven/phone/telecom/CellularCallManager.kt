@@ -40,6 +40,7 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.resolveCallerName
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
 import org.evensteven.phone.service.CustomRingbackManager
@@ -419,14 +420,17 @@ class CellularCallManager(
         val isConf = details.hasProperty(Call.Details.PROPERTY_CONFERENCE)
         val number = extractNumber(call)
         val cached = contactFor(call, number)
-        val callerDisplayName = details.callerDisplayName?.trim().orEmpty()
-        val resolvedName = when {
-            isConf -> context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
-            cached != null && cached.name.isNotBlank() -> cached.name
-            callerDisplayName.isNotBlank() -> callerDisplayName
-            number.isNotBlank() -> number
-            else -> context.getString(R.string.sim_badge)
-        }
+        val (resolvedName, nameSource) = resolveCallerName(
+            conference = if (isConf) {
+                context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
+            } else {
+                null
+            },
+            contact = cached?.name,
+            network = details.callerDisplayName,
+            number = number,
+            fallback = context.getString(R.string.sim_badge)
+        )
 
         val handle = details.accountHandle
         val lineId = handle?.let {
@@ -458,6 +462,7 @@ class CellularCallManager(
             lineLabel = simLabel,
             remoteNumber = number,
             remoteName = resolvedName,
+            nameSource = nameSource,
             contactPhotoUri = cached?.photoUri,
             isIncoming = state == Call.STATE_RINGING ||
                 (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
@@ -481,16 +486,22 @@ class CellularCallManager(
         val number = extractNumber(call)
         val cached = contactFor(call, number)
         val isConf = call.details.hasProperty(Call.Details.PROPERTY_CONFERENCE)
-        val name = when {
-            isConf -> context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
-            cached != null && cached.name.isNotBlank() -> cached.name
-            call.details.callerDisplayName?.isNotBlank() == true -> call.details.callerDisplayName!!
-            else -> number.ifBlank { context.getString(R.string.sim_badge) }
-        }
+        val (name, nameSource) = resolveCallerName(
+            conference = if (isConf) {
+                context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
+            } else {
+                null
+            },
+            contact = cached?.name,
+            network = call.details.callerDisplayName,
+            number = number,
+            fallback = context.getString(R.string.sim_badge)
+        )
         return SecondaryCallInfo(
             callId = id,
             transportType = CallTransportType.CELLULAR,
             remoteName = name,
+            nameSource = nameSource,
             remoteNumber = number,
             phase = mapPhase(call.stateCompat()),
             lineLabel = simRepository.resolveLabelForHandle(call.details.accountHandle)

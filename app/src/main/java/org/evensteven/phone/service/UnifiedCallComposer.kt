@@ -37,6 +37,7 @@ object UnifiedCallComposer {
         callId = sip.callId,
         transportType = CallTransportType.SIP,
         remoteName = sip.remoteName,
+        nameSource = sip.nameSource,
         remoteNumber = sip.remoteNumber,
         phase = sip.phase,
         lineLabel = sip.lineLabel
@@ -46,6 +47,7 @@ object UnifiedCallComposer {
         callId = cell.callId,
         transportType = CallTransportType.CELLULAR,
         remoteName = cell.remoteName,
+        nameSource = cell.nameSource,
         remoteNumber = cell.remoteNumber,
         phase = cell.phase,
         lineLabel = cell.lineLabel

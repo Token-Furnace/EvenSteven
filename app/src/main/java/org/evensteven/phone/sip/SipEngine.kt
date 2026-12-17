@@ -16,7 +16,8 @@ interface VoipEngineListener {
         accountId: String,
         number: String,
         name: String,
-        hasVideoOffer: Boolean = false
+        hasVideoOffer: Boolean = false,
+        hasDisplayName: Boolean = false
     )
     fun onCallRinging(callKey: String, earlyMedia: Boolean)
     fun onCallConnected(callKey: String, codecName: String)
