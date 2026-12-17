@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import org.evensteven.phone.sip.LinphoneEngine
+import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
@@ -116,11 +117,18 @@ class EvenStevenApp : Application() {
                     context = this,
                     listener = listener,
                     embeddedTailscaleRelayProvider = { account ->
-                        val host = account.outboundProxy.trim().ifBlank { account.domain.trim() }
-                            .removePrefix("sip:")
-                            .removePrefix("sips:")
-                            .substringBefore(':')
-                        embeddedTailscaleManager.ensureSipRelay(host, account.port, account.transport.name)
+                        // Fail-closed: a refused route yields no relay (null),
+                        // never a best-effort host split. Explicit-relay
+                        // accounts then stay unregistered in LinphoneEngine;
+                        // descriptor gate there normally refuses first.
+                        when (val route = SignalingRoute.resolve(account)) {
+                            is SignalingRoute.Spec -> embeddedTailscaleManager.ensureSipRelay(
+                                route.routeHostBare,
+                                route.routePort ?: account.transport.defaultPort,
+                                account.transport.name,
+                            )
+                            is SignalingRoute.Refused -> null
+                        }
                     },
                     onTransportRecovery = { account ->
                         if (account.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(account.domain)) {
