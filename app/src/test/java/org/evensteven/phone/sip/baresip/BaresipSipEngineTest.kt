@@ -1662,4 +1662,138 @@ class BaresipSipEngineTest {
         assertTrue(listener.logs.none { it.contains("off-thread") })
         assertEquals(listOf("$key:opus"), listener.connected)
     }
+
+    // ------------------------------------------- issue #45 regression pins (test-harness slice)
+
+    @Test
+    fun synchronousRingingDuringDialIsDeliveredUnderFreshLogicalKey() {
+        val p = FakeBaresipPort()
+        val l = RecordingVoipListener()
+        val queued = mutableListOf<Runnable>()
+        val e = BaresipSipEngine(p, l, eventPoster = { queued += it })
+        e.syncAccounts(listOf(account()))
+
+        // Drain any queued registration side effects (none expected, but keep the pin focused).
+        queued.clear()
+        l.ringing.clear()
+
+        p.dialEmitsRingingSynchronously = true
+        val key = e.makeCall("acc-1", "sip:bob@example.com")
+
+        // makeCall returned the fresh logical key and the call is live.
+        assertEquals("call-1", key)
+        assertNotNull(key)
+        assertTrue(e.hasCall(key!!))
+        // The synchronous native callback was captured but not delivered inline
+        // (poster defers it until after makeCall returns / entry inserted).
+        assertTrue(l.ringing.isEmpty())
+        assertEquals(1, queued.size)
+
+        while (queued.isNotEmpty()) {
+            val delivery = queued.removeAt(0)
+            delivery.run()
+        }
+
+        // Delivered under the fresh logical key, exactly once, and call remains live.
+        assertEquals(listOf("call-1:false"), l.ringing)
+        assertTrue(e.hasCall("call-1"))
+        assertTrue(l.ended.isEmpty())
+        // Sanity: only the one makeCall happened (no duplicate live entry / no re-dial).
+        assertEquals(1, p.callsMade.size)
+        assertEquals("acc-1", p.callsMade.single().first)
+        assertEquals("sip:bob@example.com", p.callsMade.single().second)
+    }
+
+    @Test
+    fun delayedTerminalEventAfterCloseDoesNotResurrectOrAffectReplacement() {
+        val p = FakeBaresipPort()
+        val l = RecordingVoipListener()
+        val e = BaresipSipEngine(p, l) // direct poster: deliveries happen when emitted
+        e.syncAccounts(listOf(account()))
+
+        val key = e.makeCall("acc-1", "sip:bob@example.com")
+        assertEquals("call-1", key)
+        assertTrue(e.hasCall("call-1"))
+
+        // Delay the terminal event (held by the fake, not delivered).
+        p.queue(BaresipNativePort.Event.CallEnded("call-1", p.epochOf("call-1"), "remote hangup"))
+        assertTrue(p.queuedEvents.size == 1)
+        assertTrue(e.hasCall("call-1"))
+        assertTrue(l.ended.isEmpty())
+
+        // Close the engine (detaches listener, invalidates epoch).
+        e.close()
+        assertFalse(e.hasCall("call-1"))
+        val endedAfterClose = l.ended.toList()
+        val logsAfterClose = l.logs.toList()
+
+        // A replacement engine takes over the port; its state must be independent.
+        val l2 = RecordingVoipListener()
+        val e2 = BaresipSipEngine(p, l2)
+        e2.syncAccounts(listOf(account()))
+        p.nextCallId = "call-2"
+        val replacementKey = e2.makeCall("acc-1", "sip:carol@example.com")
+        assertEquals("call-2", replacementKey)
+        assertTrue(e2.hasCall("call-2"))
+
+        // Flush the delayed terminal event now (after close + replacement active).
+        p.flushQueued()
+
+        // The stale delayed end must not resurrect the closed engine's call, must
+        // not change the closed engine's observed end/log record, and must not
+        // end or alter the replacement engine's unrelated live call.
+        assertFalse(e.hasCall("call-1"))
+        assertEquals(endedAfterClose, l.ended)
+        assertEquals(logsAfterClose, l.logs)
+        assertTrue(e2.hasCall("call-2"))
+        assertTrue(l2.ended.none { it.startsWith("call-2:") })
+        assertTrue(l2.ended.isEmpty())
+    }
+
+    @Test
+    fun delayedTerminalEventForReusedHandlePinsEpochIsolation() {
+        val p = FakeBaresipPort()
+        val l = RecordingVoipListener()
+        val e = BaresipSipEngine(p, l) // direct poster
+        e.syncAccounts(listOf(account()))
+
+        // Call A on native handle "call-1".
+        val a = e.makeCall("acc-1", "sip:bob@example.com")
+        assertEquals("call-1", a)
+        assertTrue(e.hasCall("call-1"))
+        val epochA = p.epochOf("call-1")
+
+        // End A normally; delay a stale terminal event for the same native handle.
+        portHangupEndsNormally(p, "call-1")
+        assertTrue(e.hangup("call-1"))
+        assertFalse(e.hasCall("call-1"))
+        val endedAfterA = l.ended.toList()
+        assertTrue(endedAfterA.any { it.startsWith("call-1:") })
+
+        // Arm a delayed stale end for call A's handle+epoch (late native callback).
+        p.queue(BaresipNativePort.Event.CallEnded("call-1", epochA, "stale-bye"))
+
+        // Call B reuses the same native handle id (a fresh epoch is minted).
+        // The engine disambiguates the reused native id in the logical key
+        // (e.g. "call-1#62"), so assert against the returned key.
+        p.nextCallId = "call-1"
+        val b = e.makeCall("acc-1", "sip:carol@example.com")
+        assertNotNull(b)
+        assertTrue(e.hasCall(b!!))
+
+        // Deliver the stale delayed terminal event for the reused handle.
+        p.flushQueued()
+
+        // Epoch isolation (desired + current engine behavior since #164):
+        // the stale event names A's epoch, so it must not end B even though
+        // the native handle id was reused.
+        assertTrue("stale epoch end must not end the replacement call", e.hasCall(b!!))
+        assertTrue(l.ended.none { it.contains("stale-bye") })
+    }
+
+    private fun portHangupEndsNormally(p: FakeBaresipPort, callId: String) {
+        // Ensure hangup emits no re-entrant end (default); explicit for readability.
+        p.hangupReentersEnd = false
+        p.hangupReentersConnected = false
+    }
 }
