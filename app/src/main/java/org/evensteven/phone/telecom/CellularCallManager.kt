@@ -119,6 +119,10 @@ class CellularCallManager(
     private var contactsObserverRegistered = false
     private val contactsRefreshTask = Runnable {
         if (calls.isEmpty()) return@Runnable
+        // Issue #30: stale in-flight lookups must not repopulate the cache
+        // after a contact edit/delete cleared it (a call not rebuilt by the
+        // refresh below could otherwise land a pre-edit result).
+        lookupGuard.invalidateAll()
         contacts.invalidateAll()
         refreshState()
     }
