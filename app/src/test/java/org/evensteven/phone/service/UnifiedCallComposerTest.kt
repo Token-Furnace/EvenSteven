@@ -848,4 +848,31 @@ class UnifiedCallComposerTest {
     fun accountUsableForOutgoing_enabledAccount_true() {
         assertTrue(SipCallGuards.accountUsableForOutgoing(sipAccount(enabled = true).enabled))
     }
+
+    // =========================================================================
+    // SipCallGuards.canAcceptIncoming(accountId, enabled)
+    // =========================================================================
+
+    @Test
+    fun canAcceptIncoming_nullAccountId_false() {
+        assertFalse(SipCallGuards.canAcceptIncoming(null, true))
+    }
+
+    @Test
+    fun canAcceptIncoming_blankAccountId_false() {
+        assertFalse(SipCallGuards.canAcceptIncoming("", true))
+        assertFalse(SipCallGuards.canAcceptIncoming("   ", true))
+    }
+
+    @Test
+    fun canAcceptIncoming_disabledAccount_false() {
+        assertFalse(SipCallGuards.canAcceptIncoming("acc-1", sipAccount(enabled = false).enabled))
+        // Missing account collapses to enabled=false at the call site.
+        assertFalse(SipCallGuards.canAcceptIncoming("acc-1", false))
+    }
+
+    @Test
+    fun canAcceptIncoming_enabledAccount_true() {
+        assertTrue(SipCallGuards.canAcceptIncoming("acc-1", sipAccount(enabled = true).enabled))
+    }
 }
