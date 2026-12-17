@@ -13,22 +13,22 @@ package org.evensteven.phone.sip
  */
 
 /**
- * Pure SIP alphabet check: `0-9`, `*`, `#`, `A-D` pass through unchanged and
- * `a-d` uppercases to `A-D`. Everything else (including non-ASCII digits such
- * as fullwidth `５`) returns null. Logs nothing; callers own log wording.
+ * Pure SIP alphabet check delegated to [DtmfPolicy] (single source of truth).
+ * `0-9`, `*`, `#`, `A-D` pass through unchanged and `a-d` uppercases to `A-D`.
+ * Everything else (including non-ASCII digits such as fullwidth `５`) returns null.
+ * Logs nothing; callers own log wording.
  */
-internal fun normalizeSipDtmf(digit: Char): Char? = when (digit) {
-    in '0'..'9', '*', '#', in 'A'..'D' -> digit
-    in 'a'..'d' -> digit.uppercaseChar()
-    else -> null
-}
+internal fun normalizeSipDtmf(digit: Char): Char? = DtmfPolicy.normalize(digit)
 
-/** Never retry a tone or include keypad input or native error text in logs. */
-internal fun VoipEngineListener.sendDtmfOnce(digit: Char, send: (Char) -> Boolean) {
-    val tone = normalizeSipDtmf(digit)
+/**
+ * Never retry a tone or include keypad input or native error text in logs.
+ * Returns true only when the normalized digit was accepted by the send.
+ */
+internal fun VoipEngineListener.sendDtmfOnce(digit: Char, send: (Char) -> Boolean): Boolean {
+    val tone = DtmfPolicy.normalize(digit)
     if (tone == null) {
         onSipLog("SIP: invalid DTMF digit")
-        return
+        return false
     }
     val accepted = try {
         send(tone)
@@ -36,4 +36,5 @@ internal fun VoipEngineListener.sendDtmfOnce(digit: Char, send: (Char) -> Boolea
         false
     }
     if (!accepted) onSipLog("DTMF send failed")
+    return accepted
 }

@@ -6,9 +6,9 @@ import org.junit.Test
 
 /**
  * Pins the SIP DTMF alphabet extracted in [normalizeSipDtmf] and the log
- * wording of [sendDtmfOnce]. The existing API returns Unit (log-only
- * outcome), so failure/exception paths are asserted via the generic,
- * digit-free log line — mirroring BaresipSipEngineTest's DTMF tests.
+ * wording of [sendDtmfOnce]. sendDtmfOnce returns Boolean (accepted);
+ * failure/exception paths are also asserted via the generic, digit-free log
+ * line — mirroring BaresipSipEngineTest's DTMF tests.
  */
 class SipDtmfTest {
 
@@ -40,9 +40,9 @@ class SipDtmfTest {
     fun sendDtmfOnceNormalizesBeforeSending() {
         val listener = RecordingVoipListener()
         val sent = mutableListOf<Char>()
-        listener.sendDtmfOnce('a') { tone -> sent += tone; true }
-        listener.sendDtmfOnce('5') { tone -> sent += tone; true }
-        listener.sendDtmfOnce('#') { tone -> sent += tone; true }
+        assertTrue(listener.sendDtmfOnce('a') { tone -> sent += tone; true })
+        assertTrue(listener.sendDtmfOnce('5') { tone -> sent += tone; true })
+        assertTrue(listener.sendDtmfOnce('#') { tone -> sent += tone; true })
         assertEquals(listOf('A', '5', '#'), sent)
         assertTrue(listener.logs.isEmpty())
     }
@@ -52,7 +52,10 @@ class SipDtmfTest {
         for (ch in invalidDigits) {
             val listener = RecordingVoipListener()
             val sent = mutableListOf<Char>()
-            listener.sendDtmfOnce(ch) { tone -> sent += tone; true }
+            assertFalse(
+                "'$ch' must report refusal",
+                listener.sendDtmfOnce(ch) { tone -> sent += tone; true }
+            )
             assertTrue("'$ch' must not be sent", sent.isEmpty())
             assertEquals(listOf("SIP: invalid DTMF digit"), listener.logs)
         }
@@ -62,7 +65,7 @@ class SipDtmfTest {
     fun sendDtmfOnceFalseResultLogsGenericFailureOnce() {
         val listener = RecordingVoipListener()
         var attempts = 0
-        listener.sendDtmfOnce('7') { attempts++; false }
+        assertFalse(listener.sendDtmfOnce('7') { attempts++; false })
         assertEquals(1, attempts)
         assertEquals(listOf("DTMF send failed"), listener.logs)
     }
@@ -71,10 +74,10 @@ class SipDtmfTest {
     fun sendDtmfOnceThrowingSendLogsGenericFailureOnceWithoutLeak() {
         val listener = RecordingVoipListener()
         var attempts = 0
-        listener.sendDtmfOnce('3') {
+        assertFalse(listener.sendDtmfOnce('3') {
             attempts++
             error("secret digit 3")
-        }
+        })
         assertEquals(1, attempts)
         assertEquals(listOf("DTMF send failed"), listener.logs)
         assertFalse(listener.logs.any { "secret" in it })
