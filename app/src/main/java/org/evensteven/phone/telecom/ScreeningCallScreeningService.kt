@@ -25,7 +25,22 @@ class ScreeningCallScreeningService : CallScreeningService() {
     override fun onScreenCall(callDetails: Call.Details) {
         val response = try {
             val action = decide(callDetails)
-            if (action.respond) action.toPlatformCallResponse() else null
+            val decision = decideCallScreening(
+                direction = CallScreeningDirection.INCOMING,
+                callerAvailability = callDetails.callerAvailability(),
+                // Role-held snapshot is owned by the coordinator; the service does
+                // not read RoleManager on this 5s path. The mapped action already
+                // reflects the coordinator's role-gated outcome, so we pass false
+                // as "not asserted by service" while keeping the input explicit.
+                roleHeld = false,
+                screeningResponds = action.respond,
+                screeningDisallows = action.disallowCall,
+            )
+            when (decision) {
+                CallScreeningDecision.RESPOND_ALLOW,
+                CallScreeningDecision.RESPOND_DISALLOW -> action.toPlatformCallResponse()
+                CallScreeningDecision.NO_RESPONSE_DELEGATE_TO_DEFAULT -> null
+            }
         } catch (_: Exception) {
             // Platform guidance: a screening service must always answer the
             // callback. Fail open with the default "allow" response - never
@@ -84,6 +99,21 @@ internal fun Int.toScreeningPresentation(): CallerPresentation = when (this) {
     // Payphone numbers are not the caller's own identity: fail open.
     TelecomManager.PRESENTATION_PAYPHONE -> CallerPresentation.UNKNOWN
     else -> CallerPresentation.UNKNOWN
+}
+
+/**
+ * Caller availability as the service can observe from the Telecom details.
+ * Mirrors the same signals used by [toIncomingCall]: a non-blank scheme-specific
+ * part means AVAILABLE; an explicitly unavailable presentation means UNAVAILABLE;
+ * otherwise UNKNOWN (missing/restricted/unknown/payphone/unmapped).
+ */
+internal fun Call.Details.callerAvailability(): CallerAvailability {
+    val number = handle?.schemeSpecificPart
+    if (!number.isNullOrBlank()) return CallerAvailability.AVAILABLE
+    return when (handlePresentation) {
+        TelecomManager.PRESENTATION_UNAVAILABLE -> CallerAvailability.UNAVAILABLE
+        else -> CallerAvailability.UNKNOWN
+    }
 }
 
 private fun ScreeningCallResponse.toPlatformCallResponse(): CallScreeningService.CallResponse {
