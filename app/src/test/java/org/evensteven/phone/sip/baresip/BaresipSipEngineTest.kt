@@ -52,8 +52,8 @@ class BaresipSipEngineTest {
         enabled = enabled,
     )
 
-    private fun startCall(): String {
-        engine.syncAccounts(listOf(account()))
+    private fun startCall(mandatory: Boolean = true): String {
+        engine.syncAccounts(listOf(account(mandatory = mandatory)))
         val key = engine.makeCall("acc-1", "sip:bob@example.com")
         assertNotNull("call was not started", key)
         return key!!
@@ -509,6 +509,9 @@ class BaresipSipEngineTest {
         assertEquals(listOf("call-9" to false), port.answered)
 
         port.emit(BaresipNativePort.Event.CallRinging("call-9", false))
+        // The account is mandatory: negotiate the pinned mode before the
+        // connect is forwarded (the connected gate).
+        port.emit(BaresipNativePort.Event.Encryption("call-9", SipMediaEncryption.SRTP))
         port.emit(BaresipNativePort.Event.CallConnected("call-9", "opus"))
         port.emit(BaresipNativePort.Event.RemoteHold("call-9", true))
         assertEquals(listOf("call-9:false"), listener.ringing)
@@ -1288,7 +1291,9 @@ class BaresipSipEngineTest {
         val l = RecordingVoipListener()
         val queued = mutableListOf<Runnable>()
         val e = BaresipSipEngine(p, l, eventPoster = { queued += it })
-        e.syncAccounts(listOf(account()))
+        // Optional account: this F2 test covers poster delivery, not the S4
+        // mandatory-encryption gate, which would defer the connect.
+        e.syncAccounts(listOf(account(mandatory = false)))
         p.makeCallHook = {
             p.emit(BaresipNativePort.Event.CallConnected("call-1", "opus"))
         }
@@ -1312,7 +1317,9 @@ class BaresipSipEngineTest {
         val l = RecordingVoipListener()
         val queued = mutableListOf<Runnable>()
         val e = BaresipSipEngine(p, l, eventPoster = { queued += it })
-        e.syncAccounts(listOf(account()))
+        // Optional account as above, so only close/epoch suppression (not
+        // the S4 gate) can keep the queued connect from the listener.
+        e.syncAccounts(listOf(account(mandatory = false)))
         val key = e.makeCall("acc-1", "sip:bob@example.com")!!
         p.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
         assertEquals(1, queued.size)
@@ -1330,7 +1337,8 @@ class BaresipSipEngineTest {
 
     @Test
     fun offThreadEventLogsMismatchAndStillDelivers() {
-        val key = startCall()
+        // Optional account: off-thread delivery, not the S4 connected gate.
+        val key = startCall(mandatory = false)
         listener.logs.clear()
         val emitter = Thread {
             port.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
@@ -1363,7 +1371,8 @@ class BaresipSipEngineTest {
 
     @Test
     fun sameThreadEventsProduceNoOffThreadLog() {
-        val key = startCall()
+        // Optional account: off-thread logging, not the S4 connected gate.
+        val key = startCall(mandatory = false)
         listener.logs.clear()
         port.emit(BaresipNativePort.Event.CallRinging(key, false))
         port.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
