@@ -1,12 +1,9 @@
 package org.evensteven.phone.model
 
-import androidx.compose.runtime.Immutable
-
 /**
  * Persisted user preference for a single SIP audio codec (ordered by priority).
  * [key] has the canonical format `"MIME/CLOCK_RATE/CHANNELS"`, e.g. `"AMR-WB/16000/1"`, `"OPUS/48000/2"`, `"PCMU/8000/1"`.
  */
-@Immutable
 data class AudioCodecPreference(
     val key: String,
     val enabled: Boolean
@@ -15,7 +12,6 @@ data class AudioCodecPreference(
 /**
  * Runtime descriptor of an audio codec exposed by liblinphone.
  */
-@Immutable
 data class AudioCodecInfo(
     val key: String,
     val mimeType: String,

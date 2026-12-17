@@ -4,6 +4,7 @@ import org.evensteven.phone.data.SipAccountRecords
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
@@ -52,8 +53,8 @@ class BaresipSipEngineTest {
         enabled = enabled,
     )
 
-    private fun startCall(): String {
-        engine.syncAccounts(listOf(account()))
+    private fun startCall(mandatory: Boolean = true): String {
+        engine.syncAccounts(listOf(account(mandatory = mandatory)))
         val key = engine.makeCall("acc-1", "sip:bob@example.com")
         assertNotNull("call was not started", key)
         return key!!
@@ -328,6 +329,82 @@ class BaresipSipEngineTest {
         assertTrue(listener.logs.none { it.contains("SOCKS_PASS_SENTINEL") })
     }
 
+    // -------------------------------------------- media relay (issue #53)
+
+    @Test
+    fun relayOnlyAccountIsRefusedBeforePortWithoutLeakingValues() {
+        assertFalse(port.caps.turnRelay)
+        engine.syncAccounts(
+            listOf(
+                account().copy(
+                    mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY,
+                    domain = "relay-only-sentinel.example",
+                    password = "SECRET_PW_RELAY_ONLY",
+                )
+            ),
+        )
+        // No TURN surface exists: refuse, never direct, port never called
+        // with the account (no add/update/register).
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.updated.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("cannot restrict media to relay"))
+        assertTrue(status.detail.contains("refusing direct fallback"))
+        assertTrue(status.detail.contains("mediaRelayPolicy"))
+        assertTrue(listener.logs.any { it.contains("mediaRelayPolicy") })
+        assertTrue(
+            listener.logs.none {
+                it.contains("relay-only-sentinel") || it.contains("SECRET_PW_RELAY_ONLY")
+            }
+        )
+        assertFalse(
+            status.detail.contains("relay-only-sentinel") ||
+                status.detail.contains("SECRET_PW_RELAY_ONLY")
+        )
+    }
+
+    @Test
+    fun relayOnlyRequirementAppearingOnUpdateRemovesExistingAccount() {
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.added.size)
+        engine.syncAccounts(
+            listOf(account().copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY)),
+        )
+        assertEquals(listOf("acc-1"), port.removed)
+        assertEquals(1, port.added.size)
+        assertEquals(1, port.registered.size)
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+    }
+
+    @Test
+    fun offAndRelayPreferredPassValidationAndReachPortStaged() {
+        engine.syncAccounts(
+            listOf(
+                account(id = "acc-1"),
+                account(id = "acc-2").copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_PREFERRED),
+            )
+        )
+        assertEquals(2, port.added.size)
+        assertEquals(MediaRelayPolicy.OFF, port.added[0].mediaRelayPolicy)
+        assertEquals(MediaRelayPolicy.RELAY_PREFERRED, port.added[1].mediaRelayPolicy)
+        assertEquals(2, port.registered.size)
+        assertTrue(listener.registrations.none { it.state == RegistrationState.ERROR })
+    }
+
+    @Test
+    fun relayOnlyPassesValidationWhenBuildClaimsTurnRelay() {
+        // Staged boundary only: a build claiming turnRelay lets the account
+        // reach the port carrying the policy; no native TURN exists yet.
+        port.caps = port.caps.copy(turnRelay = true)
+        engine.syncAccounts(
+            listOf(account().copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY)),
+        )
+        assertEquals(1, port.added.size)
+        assertEquals(MediaRelayPolicy.RELAY_ONLY, port.added.single().mediaRelayPolicy)
+    }
+
     @Test
     fun endedCallCannotRerouteTheNextCall() {
         val ended = startCall()
@@ -414,11 +491,48 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun unavailableRoutePublishesUnknownConfirmationAndKeepsTheLogByteForByte() {
+        port.routes = setOf(AudioRoute.EARPIECE)
+        val key = startCall()
+
+        engine.setAudioRoute(key, AudioRoute.SPEAKER)
+
+        assertEquals(listOf("$key:SPEAKER:null:null"), listener.audioRouteReports)
+        assertEquals(
+            "evensteven: Audio route SPEAKER: unavailable (is not available); " +
+                "no playback device available, route unchanged; playback=null, capture=null, " +
+                "state=UNAVAILABLE",
+            listener.logs.last()
+        )
+    }
+
+    @Test
+    fun endedCallCannotPublishARouteReport() {
+        val ended = startCall()
+        assertTrue(engine.hangup(ended))
+
+        engine.setAudioRoute(ended, AudioRoute.SPEAKER)
+
+        assertTrue(listener.audioRouteReports.isEmpty())
+    }
+
+    @Test
     fun availableRouteIsApplied() {
         val key = startCall()
         engine.setAudioRoute(key, AudioRoute.SPEAKER)
         assertEquals(listOf(AudioRoute.SPEAKER), port.routesSet)
         assertEquals(AudioRoute.SPEAKER, engine.currentRoute(key))
+    }
+
+    @Test
+    fun successfulRouteApplicationDoesNotFabricateAConfirmation() {
+        val key = startCall()
+
+        engine.setAudioRoute(key, AudioRoute.SPEAKER)
+
+        assertEquals(listOf(AudioRoute.SPEAKER), port.routesSet)
+        // Result.Ok carries no route class; only an actual route event may confirm.
+        assertTrue(listener.audioRouteReports.isEmpty())
     }
 
     // --------------------------------------------------------------- calls
@@ -509,6 +623,9 @@ class BaresipSipEngineTest {
         assertEquals(listOf("call-9" to false), port.answered)
 
         port.emit(BaresipNativePort.Event.CallRinging("call-9", false))
+        // The account is mandatory: negotiate the pinned mode before the
+        // connect is forwarded (the connected gate).
+        port.emit(BaresipNativePort.Event.Encryption("call-9", SipMediaEncryption.SRTP))
         port.emit(BaresipNativePort.Event.CallConnected("call-9", "opus"))
         port.emit(BaresipNativePort.Event.RemoteHold("call-9", true))
         assertEquals(listOf("call-9:false"), listener.ringing)
@@ -670,6 +787,9 @@ class BaresipSipEngineTest {
         assertNotNull(stats)
         assertEquals("opus", stats!!.audioCodec)
         assertEquals(48000, stats.audioSampleRateHz)
+        assertEquals("unknown", stats.iceState)
+        port.stats = port.stats!!.copy(iceState = "RelayConnection")
+        assertEquals("RelayConnection", engine.getCallStats(key)!!.iceState)
         assertNull(engine.getCallStats("nope"))
         port.stats = null
         assertNull(engine.getCallStats(key))
@@ -1280,6 +1400,55 @@ class BaresipSipEngineTest {
         assertEquals(listOf("m-ok:DELIVERED:", "msg-1:SENT:"), listener.messageStates)
     }
 
+    // ------------------------------------------- issue #60 S2 recording staging
+
+    @Test
+    fun recordingCapabilityFalseAllOpsFailClosedWithoutPortRecording() {
+        val key = startCall()
+        port.caps = port.caps.copy(recording = false)
+
+        assertFalse(engine.canRecordCall())
+        assertFalse(engine.startRecording(key, "/data/user/0/example/call_recordings/SECRET_SENTINEL.partial.wav"))
+        assertFalse(engine.stopRecording(key))
+
+        assertEquals(3, listener.logs.count { it.contains("recording unsupported") && it.contains("RECORDING") })
+        assertFalse(listener.logs.any { it.contains("SECRET_SENTINEL") })
+        // Adapter gates pre-port: no port operation exists for recording, so
+        // no port-side recording call can happen; call state is unchanged.
+        assertTrue(port.held.isEmpty())
+        assertTrue(port.hungUp.isEmpty())
+        assertTrue(engine.hasCall(key))
+    }
+
+    @Test
+    fun recordingCapabilityTrueStillFailClosedWithoutPortOperation() {
+        val key = startCall()
+        port.caps = port.caps.copy(recording = true)
+
+        assertFalse(engine.canRecordCall())
+        assertFalse(engine.startRecording(key, "/data/user/0/example/call_recordings/SECRET_SENTINEL.partial.wav"))
+        assertFalse(engine.stopRecording(key))
+
+        assertEquals(3, listener.logs.count { it.contains("recording unsupported") && it.contains("RECORDING") })
+        assertFalse(listener.logs.any { it.contains("SECRET_SENTINEL") })
+        assertTrue(port.held.isEmpty())
+        assertTrue(port.hungUp.isEmpty())
+        assertTrue(engine.hasCall(key))
+    }
+
+    @Test
+    fun recordingUnknownCallFailsWithoutPortCallOrSentinelLeak() {
+        startCall()
+
+        assertFalse(engine.startRecording("nope", "/data/user/0/example/call_recordings/SECRET_SENTINEL.partial.wav"))
+        assertFalse(engine.stopRecording("nope"))
+
+        assertTrue(listener.logs.any { it.contains("unknown call") })
+        assertFalse(listener.logs.any { it.contains("SECRET_SENTINEL") })
+        assertTrue(port.held.isEmpty())
+        assertTrue(port.hungUp.isEmpty())
+    }
+
     // ------------------------------------------- issue #45 F1/F2/F3a
 
     @Test
@@ -1288,7 +1457,9 @@ class BaresipSipEngineTest {
         val l = RecordingVoipListener()
         val queued = mutableListOf<Runnable>()
         val e = BaresipSipEngine(p, l, eventPoster = { queued += it })
-        e.syncAccounts(listOf(account()))
+        // Optional account: this F2 test covers poster delivery, not the S4
+        // mandatory-encryption gate, which would defer the connect.
+        e.syncAccounts(listOf(account(mandatory = false)))
         p.makeCallHook = {
             p.emit(BaresipNativePort.Event.CallConnected("call-1", "opus"))
         }
@@ -1312,7 +1483,9 @@ class BaresipSipEngineTest {
         val l = RecordingVoipListener()
         val queued = mutableListOf<Runnable>()
         val e = BaresipSipEngine(p, l, eventPoster = { queued += it })
-        e.syncAccounts(listOf(account()))
+        // Optional account as above, so only close/epoch suppression (not
+        // the S4 gate) can keep the queued connect from the listener.
+        e.syncAccounts(listOf(account(mandatory = false)))
         val key = e.makeCall("acc-1", "sip:bob@example.com")!!
         p.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
         assertEquals(1, queued.size)
@@ -1330,7 +1503,8 @@ class BaresipSipEngineTest {
 
     @Test
     fun offThreadEventLogsMismatchAndStillDelivers() {
-        val key = startCall()
+        // Optional account: off-thread delivery, not the S4 connected gate.
+        val key = startCall(mandatory = false)
         listener.logs.clear()
         val emitter = Thread {
             port.emit(BaresipNativePort.Event.CallConnected(key, "opus"))
@@ -1363,7 +1537,8 @@ class BaresipSipEngineTest {
 
     @Test
     fun sameThreadEventsProduceNoOffThreadLog() {
-        val key = startCall()
+        // Optional account: off-thread logging, not the S4 connected gate.
+        val key = startCall(mandatory = false)
         listener.logs.clear()
         port.emit(BaresipNativePort.Event.CallRinging(key, false))
         port.emit(BaresipNativePort.Event.CallConnected(key, "opus"))

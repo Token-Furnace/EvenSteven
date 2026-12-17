@@ -6,17 +6,30 @@ import org.evensteven.phone.R
 import org.evensteven.phone.sip.SignalingProxyType
 import java.util.UUID
 
-enum class SipTransport(val label: String, val defaultPort: Int) {
-    UDP("UDP", 5060),
-    TCP("TCP", 5060),
-    TLS("TLS", 5061)
-}
-
 enum class SipMediaEncryption(@StringRes val labelRes: Int, val shortLabel: String) {
     NONE(R.string.enc_none, ""),
     SRTP(R.string.enc_srtp, "SRTP"),
     DTLS(R.string.enc_dtls, "DTLS"),
     ZRTP(R.string.enc_zrtp, "ZRTP")
+}
+
+/**
+ * Per-account media-relay policy (issue #53), separate from signaling:
+ * this names whether RTP media itself must traverse a TURN relay, never
+ * whether signaling goes via the embedded tsnet relay
+ * (`SignalingRoute.requiresRelay`) or the #52 SOCKS5 signaling proxy.
+ *
+ * Pure vocabulary only: naming a value enables nothing. [OFF] is the
+ * legacy default (direct media, as today). [RELAY_PREFERRED] is advisory
+ * only until a TURN surface exists. [RELAY_ONLY] means media must use a
+ * relay and direct media must never fall back; with no TURN configured
+ * (today: always, no endpoint field exists) engines refuse the account.
+ * Deliberately no label resources: no UI consumes this yet.
+ */
+enum class MediaRelayPolicy {
+    OFF,
+    RELAY_PREFERRED,
+    RELAY_ONLY
 }
 
 /**
@@ -197,6 +210,10 @@ data class SipAccount(
     val signalingProxyUsername: String = "",
     val signalingProxyPassword: String = "",
     val signalingProxyAuthRequired: Boolean = false,
+    // Required media-relay policy (issue #53), separate from the signaling
+    // proxy fields above. Defaults preserve existing behavior; RELAY_ONLY
+    // is refused by both engines while no TURN relay can be configured.
+    val mediaRelayPolicy: MediaRelayPolicy = MediaRelayPolicy.OFF,
     val transport: SipTransport = SipTransport.UDP,
     val preset: ProviderPreset = ProviderPreset.CUSTOM,
     val enabled: Boolean = true,

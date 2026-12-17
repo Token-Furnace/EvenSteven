@@ -37,6 +37,18 @@ interface VoipEngineListener {
         canSwitchCamera: Boolean
     ) = Unit
     fun onAudioDevicesChanged()
+    /**
+     * Engine-classified audio route for [callKey] after applying [requested].
+     * [playback] and [capture] are route classes only (never device names or
+     * addresses); null means that side could not be confirmed. Implementations
+     * must ignore reports for a call they no longer own.
+     */
+    fun onAudioRouteReported(
+        callKey: String,
+        requested: AudioRoute,
+        playback: AudioRoute?,
+        capture: AudioRoute?
+    ) = Unit
     fun onSipLog(line: String)
     fun onSipMessageReceived(
         accountId: String,
@@ -102,6 +114,21 @@ interface SipEngine {
     fun setMute(muted: Boolean)
     /** Returns true only when the native hold command was accepted for the live call. */
     fun setHold(key: String, hold: Boolean): Boolean
+
+    /**
+     * Issue #60 S2 recording staging, default-off and unconsumed by the UI
+     * or coordinator in this change: the defaults fail closed. Implementations
+     * must return true only for engine-confirmed recording state (never on a
+     * merely requested start), and any future persistent indicator must
+     * follow that confirmed state. On-device behaviour is unverified.
+     */
+    fun canRecordCall(): Boolean = false
+
+    /** Staged default-off; see [canRecordCall]. [path] is the store-chosen file. */
+    fun startRecording(key: String, path: String): Boolean = false
+
+    /** Staged default-off; see [canRecordCall]. */
+    fun stopRecording(key: String): Boolean = false
     /**
      * Issue #59 staging, unconsumed: merge the given live calls into a
      * conference. True only when the engine accepted the request.

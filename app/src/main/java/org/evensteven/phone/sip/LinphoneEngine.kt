@@ -457,6 +457,24 @@ class LinphoneEngine(
                 log("account signaling proxy refused: fields=signalingProxyType")
                 return@forEach
             }
+            // Required media relay with no TURN configured (issue #53):
+            // refuse, never direct. Mirrors the signaling-proxy gate above
+            // (removeAccount + status + return@forEach), placed before the
+            // relay provider so the provider is never called for this
+            // account and no NatPolicy/core account is ever created. No
+            // TURN endpoint/credential field exists today, so RELAY_ONLY
+            // can never be satisfied here yet; OFF and RELAY_PREFERRED
+            // (advisory only today) are unaffected. Field/enum names only
+            // in the log; no stored values.
+            if (MediaRelayGuard.requiredRelay(acc.mediaRelayPolicy)) {
+                removeAccount(acc.id)
+                listener.onRegistrationChanged(
+                    AccountStatus(acc.id, RegistrationState.ERROR, "relay-only media unavailable")
+                )
+                val modeName = acc.mediaRelayPolicy.name
+                log("account media relay refused: fields=mediaRelayPolicy mode=" + modeName)
+                return@forEach
+            }
             val relayPort = if (acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(acc.domain)) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
@@ -1176,7 +1194,8 @@ class LinphoneEngine(
                 lossRateTxPercent = (audio?.senderLossRate ?: 0f).coerceAtLeast(0f),
                 discardedPackets = (audio?.rtpDiscarded ?: 0).coerceAtLeast(0),
                 jitterMs = jitterMs.coerceAtLeast(0f),
-                roundTripMs = rttMs
+                roundTripMs = rttMs,
+                iceState = audio?.iceState?.name ?: "unknown"
             )
         }.getOrNull()
     }
@@ -1194,6 +1213,50 @@ class LinphoneEngine(
             log(if (err != null) "Hold failed: ${err.javaClass.simpleName}" else "Hold failed")
         }
         return accepted && calls[key] === call
+    }
+
+    /**
+     * Issue #60 S2 staging: the pinned SDK exposes recording (javap-verified
+     * signatures), so this engine reports support, but on-device recording
+     * is UNVERIFIED and no caller consumes these ops yet. True from
+     * [startRecording] means the engine confirmed [Call.isRecording] after
+     * the start call; a future indicator must key off that, never a tap.
+     */
+    override fun canRecordCall(): Boolean = true
+
+    override fun startRecording(key: String, path: String): Boolean {
+        val call = calls[key] ?: return false
+        val result = runCatching {
+            val params = core.createCallParams(call)
+            if (params == null) {
+                false
+            } else {
+                params.recordFile = path
+                call.params = params
+                call.startRecording()
+                call.isRecording && calls[key] === call
+            }
+        }
+        val accepted = result.getOrDefault(false)
+        if (!accepted) {
+            val err = result.exceptionOrNull()
+            log(if (err != null) "Recording start failed: ${err.javaClass.simpleName}" else "Recording start failed")
+        }
+        return accepted
+    }
+
+    override fun stopRecording(key: String): Boolean {
+        val call = calls[key] ?: return false
+        val result = runCatching {
+            if (call.isRecording) call.stopRecording()
+            !call.isRecording
+        }
+        val stopped = result.getOrDefault(false)
+        if (!stopped) {
+            val err = result.exceptionOrNull()
+            log(if (err != null) "Recording stop failed: ${err.javaClass.simpleName}" else "Recording stop failed")
+        }
+        return stopped
     }
 
     /**
@@ -1323,6 +1386,7 @@ class LinphoneEngine(
                     core.outputAudioDevice = fallback
                 }
             }
+            publishAudioRouteReport(key ?: call?.let(::keyOf), route, selection)
             return
         }
         if (call != null) {
@@ -1339,6 +1403,24 @@ class LinphoneEngine(
             }
         }
         log(SipAudioDevicePolicy.describe(route = route, outputType = output.type, inputType = input?.type, inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
+        publishAudioRouteReport(key ?: call?.let(::keyOf), route, selection)
+    }
+
+    /**
+     * Additive #56 publishing: the same [SipAudioDevicePolicy.classify] result
+     * that [SipAudioDevicePolicy.describe] already reasons about is mirrored
+     * into call state. Only route classes cross the listener boundary - no
+     * device names, products or ids. A null [callKey] (global route with no
+     * current call) publishes nothing.
+     */
+    private fun publishAudioRouteReport(
+        callKey: String?,
+        route: AudioRoute,
+        selection: SipAudioDevicePolicy.Selection<AudioDevice>
+    ) {
+        if (callKey == null) return
+        val classes = SipAudioDevicePolicy.routeClasses(route, selection) { it.type }
+        listener.onAudioRouteReported(callKey, classes.requested, classes.playback, classes.capture)
     }
 
     private fun selectAudioDevices(route: AudioRoute, currentOutputId: String?) = SipAudioDevicePolicy.select(
@@ -1504,6 +1586,13 @@ class LinphoneEngine(
         connectedKeys.remove(key)
         remoteHeldKeys.remove(key)
         incomingPins.remove(key)
+        // Best-effort: never let a live recording outlive its call (issue #60 S2 staging).
+        val endingCall = calls[key]
+        if (endingCall != null && runCatching { endingCall.isRecording }.getOrDefault(false)) {
+            runCatching { endingCall.stopRecording() }
+                .exceptionOrNull()
+                ?.let { log("Recording stop failed: ${it.javaClass.simpleName}") }
+        }
         log("SIP ended")
         listener.onCallEnded(key, reason)
     }
@@ -1588,6 +1677,6 @@ internal fun SipAccount.linphoneRegistrationFields(
     outboundProxy.trim(), signalingProxyType, signalingProxyHost.trim(),
     signalingProxyPort ?: 0, signalingProxyUsername.trim(), signalingProxyPassword,
     signalingProxyAuthRequired, transport, displayName, registerExpirySec,
-    useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory,
+    useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
     embeddedRelayPort ?: 0, contactUriParams
 )

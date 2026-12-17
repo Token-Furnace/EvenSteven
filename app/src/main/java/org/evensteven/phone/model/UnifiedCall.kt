@@ -4,22 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import org.evensteven.phone.R
 
-enum class CallTransportType {
-    CELLULAR,
-    SIP
-}
-
-enum class CallDirection {
-    INCOMING,
-    OUTGOING,
-    MISSED,
-    REJECTED,
-    BLOCKED,
-    ANSWERED_ELSEWHERE,
-    VOICEMAIL,
-    UNKNOWN
-}
-
 enum class CallPhase(@StringRes val labelRes: Int) {
     IDLE(R.string.phase_ended),
     DIALING(R.string.phase_dialing),
@@ -32,16 +16,12 @@ enum class CallPhase(@StringRes val labelRes: Int) {
     ENDED(R.string.phase_ended)
 }
 
-enum class CallerNameSource {
-    CONTACT,
-    NETWORK,
-    SIP_FROM,
-    SYSTEM_CACHED,
-    NUMBER,
-    CONFERENCE,
-    UNKNOWN
+/** Engine-confirmed recording state for a call (issue #60 staging; default OFF, unconsumed). */
+enum class RecordState {
+    OFF,
+    RECORDING,
+    FAILED
 }
-
 enum class AudioRoute(@StringRes val labelRes: Int) {
     EARPIECE(R.string.audio_earpiece),
     SPEAKER(R.string.audio_speaker),
@@ -78,7 +58,25 @@ data class UnifiedCallInfo(
     val localVideoEnabled: Boolean = false,
     val remoteVideoEnabled: Boolean = false,
     val incomingVideoOffer: Boolean = false,
-    val canSwitchCamera: Boolean = false
+    val canSwitchCamera: Boolean = false,
+    /**
+     * Route the app last asked the engine to apply, or null before any
+     * request. Reuses [AudioRoute]; there is no parallel route enum.
+     */
+    val requestedAudioRoute: AudioRoute? = null,
+    /**
+     * Playback route the engine classified as actually applied. Null means
+     * unknown: no engine event has confirmed a route (never inferred from
+     * the request).
+     */
+    val confirmedAudioRoute: AudioRoute? = null,
+    /**
+     * Capture/microphone route the engine classified as actually applied.
+     * Null means unknown. Category only - never a device name or address.
+     */
+    val confirmedCaptureAudioRoute: AudioRoute? = null,
+    val recordState: RecordState = RecordState.OFF,
+    val canRecord: Boolean = false
 )
 
 @Immutable

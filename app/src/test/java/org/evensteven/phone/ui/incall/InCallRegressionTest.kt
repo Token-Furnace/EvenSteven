@@ -78,7 +78,8 @@ class InCallRegressionTest {
         isVideoCall: Boolean = false,
         localVideoEnabled: Boolean = false,
         remoteVideoEnabled: Boolean = false,
-        incomingVideoOffer: Boolean = false
+        incomingVideoOffer: Boolean = false,
+        isConference: Boolean = false
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = callId,
         transportType = transportType,
@@ -92,7 +93,8 @@ class InCallRegressionTest {
         isVideoCall = isVideoCall,
         localVideoEnabled = localVideoEnabled,
         remoteVideoEnabled = remoteVideoEnabled,
-        incomingVideoOffer = incomingVideoOffer
+        incomingVideoOffer = incomingVideoOffer,
+        isConference = isConference
     )
 
     // ---------------------------------------------------------------- DTMF input
@@ -1165,5 +1167,62 @@ class InCallRegressionTest {
         assertNull(empty.primaryCall)
         assertNull(empty.secondaryCall)
         assertFalse(empty.hasActiveCall)
+    }
+
+    // ------------------------------------------------- issue #60 S1 recording
+
+    @Test
+    fun recordingTileEnabled_activeSipAllGates_true() {
+        assertTrue(
+            recordingTileEnabled(
+                transportType = CallTransportType.SIP,
+                phase = CallPhase.ACTIVE,
+                isConference = false,
+                consentGiven = true,
+                engineSupports = true,
+                recordAudioGranted = true
+            )
+        )
+        assertTrue(recordingTileEnabled(unifiedCall(), consentGiven = true, engineSupports = true, recordAudioGranted = true))
+    }
+
+    @Test
+    fun recordingTileEnabled_eachGateOff_false() {
+        // Primitive form: every single gate off disables the tile.
+        assertFalse(recordingTileEnabled(CallTransportType.CELLULAR, CallPhase.ACTIVE, false, true, true, true))
+        assertFalse(recordingTileEnabled(CallTransportType.SIP, CallPhase.ON_HOLD, false, true, true, true))
+        assertFalse(recordingTileEnabled(CallTransportType.SIP, CallPhase.INCOMING, false, true, true, true))
+        assertFalse(recordingTileEnabled(CallTransportType.SIP, CallPhase.ACTIVE, true, true, true, true))
+        assertFalse(recordingTileEnabled(CallTransportType.SIP, CallPhase.ACTIVE, false, false, true, true))
+        assertFalse(recordingTileEnabled(CallTransportType.SIP, CallPhase.ACTIVE, false, true, false, true))
+        assertFalse(recordingTileEnabled(CallTransportType.SIP, CallPhase.ACTIVE, false, true, true, false))
+        assertFalse(recordingTileEnabled(null, CallPhase.ACTIVE, false, true, true, true))
+        assertFalse(recordingTileEnabled(CallTransportType.SIP, null, false, true, true, true))
+    }
+
+    @Test
+    fun recordingTileEnabled_callOverloadGatesAndNull_false() {
+        assertFalse(recordingTileEnabled(null, consentGiven = true, engineSupports = true, recordAudioGranted = true))
+        assertFalse(
+            recordingTileEnabled(
+                unifiedCall(transportType = CallTransportType.CELLULAR),
+                consentGiven = true, engineSupports = true, recordAudioGranted = true
+            )
+        )
+        assertFalse(
+            recordingTileEnabled(
+                unifiedCall(phase = CallPhase.ON_HOLD),
+                consentGiven = true, engineSupports = true, recordAudioGranted = true
+            )
+        )
+        assertFalse(
+            recordingTileEnabled(
+                unifiedCall(isConference = true),
+                consentGiven = true, engineSupports = true, recordAudioGranted = true
+            )
+        )
+        assertFalse(recordingTileEnabled(unifiedCall(), consentGiven = false, engineSupports = true, recordAudioGranted = true))
+        assertFalse(recordingTileEnabled(unifiedCall(), consentGiven = true, engineSupports = false, recordAudioGranted = true))
+        assertFalse(recordingTileEnabled(unifiedCall(), consentGiven = true, engineSupports = true, recordAudioGranted = false))
     }
 }

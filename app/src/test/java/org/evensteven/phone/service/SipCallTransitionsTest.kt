@@ -5,6 +5,7 @@ import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.service.MergeAction
@@ -43,10 +44,12 @@ class SipCallTransitionsTest {
         isVideoCall: Boolean = false,
         localVideoEnabled: Boolean = false,
         remoteVideoEnabled: Boolean = false,
-        incomingVideoOffer: Boolean = false
+        incomingVideoOffer: Boolean = false,
+        transportType: CallTransportType = CallTransportType.SIP,
+        isConference: Boolean = false
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = id,
-        transportType = CallTransportType.SIP,
+        transportType = transportType,
         lineId = CallLineId.Sip("acc-1"),
         lineLabel = "Office SIP",
         remoteNumber = "+1555000101",
@@ -61,7 +64,8 @@ class SipCallTransitionsTest {
         isVideoCall = isVideoCall,
         localVideoEnabled = localVideoEnabled,
         remoteVideoEnabled = remoteVideoEnabled,
-        incomingVideoOffer = incomingVideoOffer
+        incomingVideoOffer = incomingVideoOffer,
+        isConference = isConference
     )
 
     // =========================================================================
@@ -595,6 +599,122 @@ class SipCallTransitionsTest {
     }
 
     // =========================================================================
+    // audioRouteRequested / audioRouteReported (#56)
+    // Requested is what we asked for; confirmed stays null (unknown) until an
+    // engine event reports it. Reports for another call are dropped.
+    // =========================================================================
+
+    @Test
+    fun audioRouteFields_initialCallIsUnknown() {
+        val current = sipCall()
+
+        assertNull(current.requestedAudioRoute)
+        assertNull(current.confirmedAudioRoute)
+        assertNull(current.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteRequested_recordsRequestAndClearsStaleConfirmation() {
+        val confirmed = sipCall().copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.BLUETOOTH
+        )
+
+        val updated = SipCallTransitions.audioRouteRequested(confirmed, AudioRoute.SPEAKER)
+
+        assertEquals(AudioRoute.SPEAKER, updated?.audioRoute)
+        assertEquals(AudioRoute.SPEAKER, updated?.requestedAudioRoute)
+        assertNull(updated?.confirmedAudioRoute)
+        assertNull(updated?.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteReported_confirmsBluetoothPlaybackAndCapture() {
+        val requested = sipCall().copy(requestedAudioRoute = AudioRoute.BLUETOOTH)
+
+        val updated = SipCallTransitions.audioRouteReported(
+            requested, callId, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.requestedAudioRoute)
+        assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedAudioRoute)
+        assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteReported_mismatchKeepsRequestedButPublishesActualClasses() {
+        val requested = sipCall().copy(requestedAudioRoute = AudioRoute.BLUETOOTH)
+
+        // Fallback: Bluetooth was requested, but the device layer confirmed Speaker.
+        val updated = SipCallTransitions.audioRouteReported(
+            requested, callId, AudioRoute.BLUETOOTH, AudioRoute.SPEAKER, AudioRoute.EARPIECE
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.requestedAudioRoute)
+        assertEquals(AudioRoute.SPEAKER, updated?.confirmedAudioRoute)
+        assertEquals(AudioRoute.EARPIECE, updated?.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteReported_unavailableClearsConfirmationToUnknown() {
+        val confirmed = sipCall().copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.BLUETOOTH
+        )
+
+        val updated = SipCallTransitions.audioRouteReported(
+            confirmed, callId, AudioRoute.BLUETOOTH, playback = null, capture = null
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.requestedAudioRoute)
+        assertNull(updated?.confirmedAudioRoute)
+        assertNull(updated?.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteSequence_requestConfirmFallbackReconfirm() {
+        var call: UnifiedCallInfo? = sipCall()
+        call = SipCallTransitions.audioRouteRequested(call, AudioRoute.BLUETOOTH)
+        call = SipCallTransitions.audioRouteReported(
+            call, callId, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, AudioRoute.EARPIECE
+        )
+        assertEquals(AudioRoute.BLUETOOTH, call?.confirmedAudioRoute)
+        assertEquals(AudioRoute.EARPIECE, call?.confirmedCaptureAudioRoute)
+
+        // A fallback request makes the old confirmation stale before the next report.
+        call = SipCallTransitions.audioRouteRequested(call, AudioRoute.SPEAKER)
+        assertNull(call?.confirmedAudioRoute)
+        call = SipCallTransitions.audioRouteReported(
+            call, callId, AudioRoute.SPEAKER, AudioRoute.SPEAKER, AudioRoute.SPEAKER
+        )
+        assertEquals(AudioRoute.SPEAKER, call?.requestedAudioRoute)
+        assertEquals(AudioRoute.SPEAKER, call?.confirmedAudioRoute)
+        assertEquals(AudioRoute.SPEAKER, call?.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteReported_staleCallIsDropped() {
+        val current = sipCall()
+
+        assertNull(
+            SipCallTransitions.audioRouteReported(
+                current, "stale-call", AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH
+            )
+        )
+    }
+
+    @Test
+    fun audioRouteReported_nullCurrentIsDropped() {
+        assertNull(
+            SipCallTransitions.audioRouteReported(
+                null, callId, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH
+            )
+        )
+    }
+
+    // =========================================================================
     // videoState(current, callKey, local, remote, incomingOffer, canSwitch)
     // -> VideoStateResult(info, wasVideo, nowVideo, shouldUpgradeToSpeaker, shouldNotify)
     // Null/mismatch: info is the current value, all flags false.
@@ -1036,5 +1156,121 @@ class SipCallTransitionsTest {
             assertEquals(call, SipCallTransitions.remoteHold(call, callId, true))
             assertEquals(call, SipCallTransitions.remoteHold(call, callId, false))
         }
+    }
+
+    // =========================================================================
+    // Issue #60 S1: canRecord + recordingStarted/Stopped/Failed (staged,
+    // default-off, unconsumed). canRecord(current, callId, consentGiven,
+    // engineSupports, recordAudioGranted); transitions mirror hold/toggleMute.
+    // =========================================================================
+
+    @Test
+    fun canRecord_activeSipWithConsentEngineAndPermission_true() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertTrue(
+            SipCallTransitions.canRecord(current, callId, consentGiven = true, engineSupports = true, recordAudioGranted = true)
+        )
+    }
+
+    @Test
+    fun canRecord_everyPhaseExceptActive_false() {
+        for (phase in CallPhase.entries - CallPhase.ACTIVE) {
+            val current = sipCall(phase = phase)
+            assertFalse(
+                phase.name,
+                SipCallTransitions.canRecord(current, callId, true, true, true)
+            )
+        }
+    }
+
+    @Test
+    fun canRecord_withoutPerCallConsent_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertFalse(SipCallTransitions.canRecord(current, callId, consentGiven = false, engineSupports = true, recordAudioGranted = true))
+    }
+
+    @Test
+    fun canRecord_engineWithoutRecordingSupport_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertFalse(SipCallTransitions.canRecord(current, callId, consentGiven = true, engineSupports = false, recordAudioGranted = true))
+    }
+
+    @Test
+    fun canRecord_recordAudioRevoked_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertFalse(SipCallTransitions.canRecord(current, callId, consentGiven = true, engineSupports = true, recordAudioGranted = false))
+    }
+
+    @Test
+    fun canRecord_cellularTransport_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE, transportType = CallTransportType.CELLULAR)
+        assertFalse(SipCallTransitions.canRecord(current, callId, true, true, true))
+    }
+
+    @Test
+    fun canRecord_conferenceCall_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE, isConference = true)
+        assertFalse(SipCallTransitions.canRecord(current, callId, true, true, true))
+    }
+
+    @Test
+    fun canRecord_mismatchedOrNullCallId_false() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertFalse(SipCallTransitions.canRecord(current, "stale-call", true, true, true))
+        assertFalse(SipCallTransitions.canRecord(current, null, true, true, true))
+    }
+
+    @Test
+    fun canRecord_nullCurrent_false() {
+        assertFalse(SipCallTransitions.canRecord(null, callId, true, true, true))
+    }
+
+    @Test
+    fun recordingDefaults_offAndCannotRecord() {
+        val current = sipCall()
+        assertEquals(RecordState.OFF, current.recordState)
+        assertFalse(current.canRecord)
+    }
+
+    @Test
+    fun recordingStarted_match_setsRecordingAndPreservesCall() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        val updated = SipCallTransitions.recordingStarted(current, callId)
+        assertEquals(current.copy(recordState = RecordState.RECORDING), updated)
+    }
+
+    @Test
+    fun recordingStarted_mismatchedOrNull_returnsNull() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertNull(SipCallTransitions.recordingStarted(current, "stale-call"))
+        assertNull(SipCallTransitions.recordingStarted(null, callId))
+    }
+
+    @Test
+    fun recordingStopped_match_setsOffAndPreservesCall() {
+        val current = sipCall(phase = CallPhase.ACTIVE).copy(recordState = RecordState.RECORDING)
+        val updated = SipCallTransitions.recordingStopped(current, callId)
+        assertEquals(current.copy(recordState = RecordState.OFF), updated)
+    }
+
+    @Test
+    fun recordingStopped_mismatchedOrNull_returnsNull() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertNull(SipCallTransitions.recordingStopped(current, "stale-call"))
+        assertNull(SipCallTransitions.recordingStopped(null, callId))
+    }
+
+    @Test
+    fun recordingFailed_match_setsFailedAndPreservesCall() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        val updated = SipCallTransitions.recordingFailed(current, callId)
+        assertEquals(current.copy(recordState = RecordState.FAILED), updated)
+    }
+
+    @Test
+    fun recordingFailed_mismatchedOrNull_returnsNull() {
+        val current = sipCall(phase = CallPhase.ACTIVE)
+        assertNull(SipCallTransitions.recordingFailed(current, "stale-call"))
+        assertNull(SipCallTransitions.recordingFailed(null, callId))
     }
 }

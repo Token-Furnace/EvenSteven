@@ -23,6 +23,7 @@ import android.telecom.CallAudioState
 import android.telecom.InCallService
 import android.telecom.TelecomManager
 import android.telecom.VideoProfile
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +62,17 @@ data class CellularCallsSnapshot(
 private data class ResolvedContact(
     val name: String,
     val photoUri: String?
+)
+
+/**
+ * Enum-only audio-state signature for transition logging. Holds route classes,
+ * the mute flag and supported route classes; never raw Telecom ints or call
+ * identities.
+ */
+private data class LoggedAudioState(
+    val route: AudioRoute,
+    val muted: Boolean,
+    val supported: Set<AudioRoute>
 )
 
 /**
@@ -117,9 +129,20 @@ class CellularCallManager(
         }
     }
 
+    // Display snapshot only: these values are seeded locally and are NOT
+    // framework truth until the first onAudioStateChanged callback arrives.
+    // Telecom's CallAudioState stays authoritative; resetAudioState() restores
+    // the same defaults for the next call.
     private var currentAudioRoute: AudioRoute = AudioRoute.EARPIECE
     private var availableAudioRoutes: Set<AudioRoute> = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
     private var isMuted: Boolean = false
+
+    // Per-call assert-repair bookkeeping (mirrors the per-call callIds /
+    // callbacks maps): each call gets at most one framework audio assertion,
+    // reset when the call is added or released.
+    private val audioAssertedCalls = HashSet<Call>()
+    private var lastLoggedAudioState: LoggedAudioState? = null
+    private var droppedBindingCallbacks = 0
 
     private val _snapshot = MutableStateFlow(CellularCallsSnapshot())
     val snapshot: StateFlow<CellularCallsSnapshot> = _snapshot.asStateFlow()
@@ -138,13 +161,23 @@ class CellularCallManager(
     }
 
     fun onCallAdded(service: InCallService, call: Call) {
-        if (!binding.owns(service) || shouldIgnoreCall(call)) return
+        val staleBinding = !binding.owns(service)
+        if (staleBinding || shouldIgnoreCall(call)) {
+            droppedBindingCallbacks++
+            Log.w(
+                TAG,
+                "onCallAdded dropped: ${if (staleBinding) "stale-binding" else "filtered-call"} " +
+                    "(dropped=$droppedBindingCallbacks)"
+            )
+            return
+        }
         ensureNotificationChannels()
 
         if (calls.contains(call)) return
         val callId = "cell_${UUID.randomUUID()}"
         calls.add(call)
         callIds[call] = callId
+        audioAssertedCalls.remove(call)
         registerContactsObserver()
 
         val callback = object : Call.Callback() {
@@ -201,6 +234,7 @@ class CellularCallManager(
         runCatching { call.unregisterCallback(callback) }
         calls.remove(call)
         callIds.remove(call)
+        audioAssertedCalls.remove(call)
         return true
     }
 
@@ -221,19 +255,25 @@ class CellularCallManager(
 
     @Suppress("DEPRECATION")
     fun onAudioStateChanged(service: InCallService, audioState: CallAudioState) {
-        if (!binding.owns(service)) return
+        if (!binding.owns(service)) {
+            droppedBindingCallbacks++
+            Log.w(TAG, "onAudioStateChanged dropped: stale-binding (dropped=$droppedBindingCallbacks)")
+            return
+        }
         isMuted = audioState.isMuted
         currentAudioRoute = mapRoute(audioState.route)
-        availableAudioRoutes = buildSet {
-            val mask = audioState.supportedRouteMask
-            if ((mask and CallAudioState.ROUTE_EARPIECE) != 0) add(AudioRoute.EARPIECE)
-            if ((mask and CallAudioState.ROUTE_SPEAKER) != 0) add(AudioRoute.SPEAKER)
-            if ((mask and CallAudioState.ROUTE_BLUETOOTH) != 0) add(AudioRoute.BLUETOOTH)
-            if ((mask and CallAudioState.ROUTE_WIRED_HEADSET) != 0) add(AudioRoute.WIRED_HEADSET)
-        }.ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
+        availableAudioRoutes = supportedRoutes(audioState.supportedRouteMask)
+            .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
+        logAudioStateTransition(audioState)
+        assertAudioStateForActiveCall(audioState)
         refreshState()
     }
 
+    /**
+     * Restores the local display snapshot only. These defaults are not framework
+     * truth: Telecom's CallAudioState remains authoritative and the next
+     * onAudioStateChanged callback overwrites them.
+     */
     private fun resetAudioState() {
         isMuted = false
         currentAudioRoute = AudioRoute.EARPIECE
@@ -262,6 +302,9 @@ class CellularCallManager(
     fun onServiceDestroyed() {
         dtmf.finish()
         resetAudioState()
+        audioAssertedCalls.clear()
+        lastLoggedAudioState = null
+        droppedBindingCallbacks = 0
         unregisterContactsObserver()
         contacts.clear()
         if (callbacks.isEmpty() && calls.isEmpty()) return
@@ -818,6 +861,66 @@ class CellularCallManager(
         else -> AudioRoute.EARPIECE
     }
 
+    @Suppress("DEPRECATION")
+    private fun supportedRoutes(mask: Int): Set<AudioRoute> = buildSet {
+        if ((mask and CallAudioState.ROUTE_EARPIECE) != 0) add(AudioRoute.EARPIECE)
+        if ((mask and CallAudioState.ROUTE_SPEAKER) != 0) add(AudioRoute.SPEAKER)
+        if ((mask and CallAudioState.ROUTE_BLUETOOTH) != 0) add(AudioRoute.BLUETOOTH)
+        if ((mask and CallAudioState.ROUTE_WIRED_HEADSET) != 0) add(AudioRoute.WIRED_HEADSET)
+    }
+
+    /**
+     * Enum-only transition log, throttled to actual changes: route class, mute
+     * flag and supported route classes. Never raw route/mask ints or call
+     * identities.
+     */
+    @Suppress("DEPRECATION")
+    private fun logAudioStateTransition(audioState: CallAudioState) {
+        val state = LoggedAudioState(
+            route = mapRoute(audioState.route),
+            muted = audioState.isMuted,
+            supported = supportedRoutes(audioState.supportedRouteMask)
+        )
+        if (state == lastLoggedAudioState) return
+        lastLoggedAudioState = state
+        Log.w(
+            TAG,
+            "audioState: route=${state.route} muted=${state.muted} " +
+                "supported=${state.supported.joinToString(",").ifEmpty { "none" }}"
+        )
+    }
+
+    /**
+     * Assert-repair from the S25 default-dialer cellular diagnosis: Telecom
+     * engaged MODE_IN_CALL with earpiece route values and a transient
+     * mute=true at call start, leaving both directions silent. On the first
+     * audio callback of an ACTIVE call, clear a transient framework mute and
+     * force earpiece only when Bluetooth is NOT in the supported mask.
+     * Bluetooth in the mask is left alone: the user may have paired a headset
+     * intentionally. The per-call flag allows at most one assertion, so later
+     * callbacks can never loop the repair.
+     */
+    @Suppress("DEPRECATION")
+    private fun assertAudioStateForActiveCall(audioState: CallAudioState) {
+        val call = primaryCallObject() ?: return
+        if (call.stateCompat() != Call.STATE_ACTIVE) return
+        if (!audioAssertedCalls.add(call)) return
+
+        if (audioState.isMuted) {
+            Log.w(TAG, "audio assert: clearing transient framework mute")
+            runCatching { inCallService?.setMuted(false) }
+        }
+        val bluetoothSupported =
+            (audioState.supportedRouteMask and CallAudioState.ROUTE_BLUETOOTH) != 0
+        if (audioState.route != CallAudioState.ROUTE_EARPIECE && !bluetoothSupported) {
+            Log.w(
+                TAG,
+                "audio assert: route=${mapRoute(audioState.route)} -> EARPIECE (BT not supported)"
+            )
+            runCatching { inCallService?.setAudioRoute(CallAudioState.ROUTE_EARPIECE) }
+        }
+    }
+
     private fun mapPhase(state: Int): CallPhase = when (state) {
         Call.STATE_RINGING -> CallPhase.INCOMING
         Call.STATE_DIALING -> CallPhase.DIALING
@@ -839,6 +942,7 @@ class CellularCallManager(
     }
 
     companion object {
+        private const val TAG = "CellularCallManager"
         private const val CHANNEL_CELL_INCOMING = "cellular_incoming_call"
         private const val CHANNEL_CELL_ONGOING = "cellular_ongoing_call"
         private const val CELLULAR_NOTIFICATION_ID = 2001
