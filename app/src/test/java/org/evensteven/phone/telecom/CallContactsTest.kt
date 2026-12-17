@@ -6,7 +6,7 @@ import org.junit.Test
 class CallContactsTest {
     private val contacts = CallContacts<Any, String>()
     private val call = Any()
-    private val pending = mutableListOf<(String) -> Boolean>()
+    private val pending = mutableListOf<(String?) -> Boolean>()
 
     private fun read(number: String, owner: Any = call) =
         contacts.resolve(owner, number) { pending.add(it) }
@@ -29,9 +29,63 @@ class CallContactsTest {
         assertEquals("New", read("1"))
     }
 
-    @Test fun repeatedRefreshDoesNotRequeryAMissingContact() {
-        repeat(5) { assertNull(read("1")) }
+    @Test fun invalidateRelaunchesAndResolvesTheNewValue() {
+        assertNull(read("1"))
+        assertTrue(pending[0]("Alice"))
+        assertEquals("Alice", read("1"))
+        contacts.invalidate(call)
+        assertNull(read("1"))
+        assertEquals(2, pending.size)
+        assertTrue(pending[1]("Alicia"))
+        assertEquals("Alicia", read("1"))
+    }
+
+    @Test fun deletedContactCompletesNullAndReadsAsNull() {
+        assertNull(read("1"))
+        assertTrue(pending[0]("Alice"))
+        contacts.invalidate(call)
+        assertNull(read("1"))
+        assertTrue(pending[1](null))
+        assertNull(read("1"))
+        assertEquals(2, pending.size)
+    }
+
+    @Test fun staleCompletionStartedBeforeInvalidateIsRejected() {
+        assertNull(read("1"))
+        contacts.invalidate(call)
+        assertNull(read("1"))
+        assertFalse(pending[0]("Stale"))
+        assertNull(read("1"))
+        assertTrue(pending[1]("New"))
+        assertEquals("New", read("1"))
+    }
+
+    @Test fun contactCreatedAfterMissIsRecoveredAfterInvalidate() {
+        assertNull(read("1"))
+        assertTrue(pending[0](null))
+        assertNull(read("1"))
         assertEquals(1, pending.size)
+        contacts.invalidate(call)
+        assertNull(read("1"))
+        assertEquals(2, pending.size)
+        assertTrue(pending[1]("Bob"))
+        assertEquals("Bob", read("1"))
+    }
+
+    @Test fun invalidateAllRelaunchesEveryCall() {
+        val other = Any()
+        assertNull(read("1"))
+        assertNull(read("1", other))
+        assertTrue(pending[0]("Alice"))
+        assertTrue(pending[1]("Carol"))
+        contacts.invalidateAll()
+        assertNull(read("1"))
+        assertNull(read("1", other))
+        assertEquals(4, pending.size)
+        assertTrue(pending[2]("Alicia"))
+        assertTrue(pending[3]("Caroline"))
+        assertEquals("Alicia", read("1"))
+        assertEquals("Caroline", read("1", other))
     }
 
     @Test fun withheldNumberDropsContactAndDoesNotStartLookup() {
