@@ -13,6 +13,7 @@ Direction (consumers → `:core-model`):
 - `:core-routing` → `:core-model`
 - `:core-messaging` → `:core-model`
 - `:data` → `:core-model`
+- `:sip-api` → `:core-model`
 
 Nothing in `:core-model` depends back on those modules. The boundary is
 enforced lexically by `scripts/check_core_model.py` (with mutation-tested
@@ -21,10 +22,18 @@ engine/app-package absence, build shape, anti-resurrection of moved types
 in `app`'s model package, and persistence pins (storage-key prefixes/golden
 keys and persisted-enum entry order).
 
-What intentionally stays in `:app`: presentation-facing `UnifiedCall` and
-`SipAccount` shapes that carry `@StringRes`/`@Immutable`/resource
-references. Their de-resourced enums (`CallPhase`, `AudioRoute`,
-`ProviderPreset`, `MediaRelayPolicy`) live in `:core-model`.
+What intentionally stays in `:app`: only the app-side label extensions
+in the model package (`SipAccount.kt`/`UnifiedCall.kt` remainders:
+`labelRes`/`nameRes` mappings to app `R` strings). The data shapes
+formerly there — `SipAccount`/`AccountStatus` (#375),
+`UnifiedCallInfo`/`SecondaryCallInfo`/`UnifiedCallState` (#369), the
+`CallIdentity` cluster (#382), `resolveCallerName` (#383) and the
+de-resourced enums (`CallPhase`, `AudioRoute`, `ProviderPreset`,
+`MediaRelayPolicy`, `SignalingProxyType`) — all live in `:core-model`
+with `@Immutable`/`@StringRes` dropped at the boundary. `SipAccount`
+carries no `sipUri` member: that derivation needs the signaling-route
+descriptor, so it is an app-side extension (`sip/SignalingRoute.kt`,
+#362).
 
 Data/upgrade path: `CallLineId` storage keys are versioned (`sim2:`)
 with legacy `sim:` keys kept distinct and resolvable only when unique —
@@ -35,4 +44,6 @@ schema, so existing user data and the one-app upgrade path are preserved.
 Prerequisite/related PRs: #163 (extract `:core-model`), #278 (leaf enums +
 `FavoriteContact`), #299 (`UnifiedCallRecord`/`DeviceContact`/
 `ConferenceLeg`), #223 (SIM subscription matcher), #344 (de-resourced
-enums slice 2).
+enums slice 2), #357 (`SignalingProxyType`), #369 (`UnifiedCallInfo`
+cluster), #375 (`SipAccount`/`AccountStatus`), #382 (`CallIdentity`
+cluster), #383 (`resolveCallerName`).
