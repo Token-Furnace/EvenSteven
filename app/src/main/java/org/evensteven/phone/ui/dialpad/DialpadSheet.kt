@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -394,6 +395,9 @@ fun DialpadSheet(
                             .size(44.dp)
                             .clip(CircleShape)
                             .clickable { keyboardMode = DialpadInput.toggleKeyboardMode(keyboardMode) }
+                            // After clickable: merges the Icon's contentDescription
+                            // into this clickable node instead of leaving it unlabeled (#8).
+                            .semantics(mergeDescendants = true) {}
                     ) {
                         Icon(
                             imageVector = if (keyboardMode) Icons.Rounded.Dialpad else Icons.Rounded.Keyboard,
