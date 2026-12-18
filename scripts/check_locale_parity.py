@@ -16,14 +16,23 @@ Rules:
   parity-duplicate   FAIL  duplicate <string> key within one qualifier dir
   parity-missing     FAIL  locale dir missing keys present in base values/
   parity-extra       WARN  locale key not in base (FAIL with --strict)
-  parity-plural-quantity FAIL  base <plurals> quantity missing from a locale's
-                            plurals entry (issue #9). Locale-only quantities
-                            are reported as parity-extra (WARN, FAIL --strict).
+  parity-plural-quantity FAIL  CLDR semantics (issue #9): every locale's
+                            <plurals> entry must contain 'other'. English
+                            quantities are NOT forced onto other locales
+                            (ja/zh have no 'one'; ar/ru legitimately add
+                            few/many/...), and locale-only quantities are
+                            allowed, not parity-extra.
+  parity-cross-module-locale FAIL  shell-ui ships a values-* locale that
+                            app's res/xml/locales_config.xml does not
+                            advertise (shell-ui locales must be a subset
+                            of the advertised app locales).
   parity-format-args FAIL  <string>/<plurals item> present in both base and
                             locale whose format-argument multiset
                             (index + conversion) differs (issue #9). Positional
                             reordering (%2$s %1$s) is accepted; %% escapes
-                            are not arguments.
+                            are not arguments. A locale-only plurals quantity
+                            is compared against the locale's own 'other' item
+                            (falling back to the base 'other').
   parity-empty       FAIL  empty/whitespace-only <string> value
   parity-stale-locale WARN locale dir not listed in res/xml/locales_config.xml
                            (when present; iw<->he and zh-rCN<->zh-CN mapped)
@@ -32,9 +41,18 @@ Rules:
                            (no unescaped $), unless allowlisted. The Text
                            pattern is the substring ``Text("`` as in the
                            issue-9 audit, so it also catches *Text helpers
-                           (e.g. setContentText / newPlainText). Matches in
-                           // comments and on Log./println lines are skipped.
-  hardcoded-interpolated WARN same patterns with an interpolated literal ($)
+                           (e.g. setContentText / newPlainText), including a
+                           positional string literal on the line after
+                           ``Text(`` and named ``text = "..."`` arguments
+                           (same-line or on their own continuation line).
+                           Matches in // comments and on Log./println lines
+                           are skipped.
+  hardcoded-interpolated WARN same patterns with an interpolated literal ($);
+                           also interpolated ``"Label: $value"`` joins in
+                           ui/dialpad + ui/components files and the display
+                           separator joinToString(" • ") anywhere (hardcoded
+                           word order/separator cannot localize or mirror).
+                           Interpolated findings stay warnings, never FAIL.
   rtl-attr           FAIL  paddingLeft/Right, marginLeft/Right,
                            layout_marginLeft/Right, drawableLeft/Right,
                            layout_alignParentLeft/Right, layout_toLeftOf/
@@ -55,6 +73,7 @@ the literal is matched as a substring of the flagged line/literal.
 
 import argparse
 import json
+from bisect import bisect_right
 import os
 import re
 import sys
@@ -69,6 +88,19 @@ class CheckerIOError(Exception):
 PRUNE_DIRS = {".git", ".gradle", "__pycache__", "build"}
 
 TEXT_RE = re.compile(r'Text\s*\(\s*"((?:\\.|[^"\\])*)"')
+# Named-argument forms the positional pattern misses, e.g.
+#   Text(text = "...")          (same line)
+#   Text(                       (continuation line starting with text =)
+#       text = "...",
+TEXT_INLINE_NAMED_RE = re.compile(r'\bText\(\s*text\s*=\s*"((?:\\.|[^"\\])*)"')
+TEXT_ARG_NAMED_RE = re.compile(r'^\s*text\s*=\s*"((?:\\.|[^"\\])*)"')
+# Display bullet separator: joinToString(" • ") hardcodes both the separator
+# and the left-to-right join order of already-localized parts (issue #9).
+BULLET_JOIN_RE = re.compile(r'joinToString\(\s*" • "')
+STRING_LITERAL_RE = re.compile(r'"((?:\\.|[^"\\])*)"')
+# Files where an interpolated "Label: $value" literal is user-visible copy
+# whose word order must come from a string resource, not code.
+COLON_JOIN_SCOPES = ("/ui/dialpad/", "/ui/components/")
 CONTENT_DESC_RE = re.compile(r'contentDescription\s*=\s*"((?:\\.|[^"\\])*)"')
 TOAST_RE = re.compile(r"Toast\.makeText\s*\(")
 LOG_RE = re.compile(r"\bLog\s*\.|\bprintln\s*\(")
@@ -560,10 +592,13 @@ def check_parity(root, res_dirs, strict, findings, stats):
                     f"extra string key '{key}' not in base values (locale {qual})",
                 )
 
-        # ---- plurals quantities parity (issue #9) ----
-        # Per plurals name: base quantities missing in a locale's plurals
-        # entry are FAILs (parity-plural-quantity); locale-only quantities
-        # follow the existing parity-extra severity scheme (WARN, FAIL --strict).
+        # ---- plurals quantities parity (issue #9, CLDR semantics) ----
+        # Only 'other' is mandatory in every locale. English quantities are
+        # NOT forced onto other locales (CLDR: ja/zh have no 'one'; ar/ru/uk
+        # legitimately carry few/many/... that English lacks), and
+        # locale-only quantities are allowed rather than parity-extra.
+        # Format-arg parity for a locale-only quantity is checked below
+        # against the locale's own 'other' item.
         base_plurals_by_name = {}
         for e in base_plurals:
             base_plurals_by_name.setdefault(e["name"], {})[e["quantity"]] = e
@@ -575,24 +610,15 @@ def check_parity(root, res_dirs, strict, findings, stats):
             for pname in sorted(base_plurals_by_name):
                 bq = base_plurals_by_name[pname]
                 lq = loc_plurals_by_name.get(pname, {})
-                for qty in sorted(bq):
-                    if qty not in lq:
-                        e = bq[qty]
-                        add(
-                            findings, e["path"], e["line"], "parity-plural-quantity",
-                            "fail",
-                            f"plurals '{pname}' base quantity '{qty}' missing in "
-                            f"locale {qual}",
-                        )
-                for qty in sorted(lq):
-                    if qty not in bq:
-                        e = lq[qty]
-                        add(
-                            findings, e["path"], e["line"], "parity-extra",
-                            severity_extra,
-                            f"extra plurals quantity '{qty}' in '{pname}' "
-                            f"not in base values (locale {qual})",
-                        )
+                if "other" not in lq:
+                    anchor = bq.get("other") or bq[sorted(bq)[0]]
+                    add(
+                        findings, anchor["path"], anchor["line"],
+                        "parity-plural-quantity", "fail",
+                        f"plurals '{pname}' quantity 'other' missing in "
+                        f"locale {qual} (CLDR: 'other' is mandatory; "
+                        f"English quantities are not forced onto locales)",
+                    )
 
         # ---- format-argument parity (issue #9) ----
         # For every <string> and plurals <item> present in both base and
@@ -617,8 +643,8 @@ def check_parity(root, res_dirs, strict, findings, stats):
             if sorted(base_args) != sorted(loc_args):
                 add(
                     findings, e["path"], e["line"], "parity-format-args", "fail",
-                    f"format args for '{label}' differ from base: "
-                    f"base={base_args} locale={loc_args}",
+                    f"format args for '{label}' differ from reference: "
+                    f"reference={base_args} locale={loc_args}",
                 )
 
         for qual in sorted(locale_names):
@@ -632,13 +658,29 @@ def check_parity(root, res_dirs, strict, findings, stats):
                         f"string '{key}'",
                         e_loc,
                     )
-            for pkey in sorted(base_first_plural):
-                e_loc = qinfo["first_plural"].get(pkey)
-                if e_loc is not None:
+            # Every locale plurals item is checked, including quantities
+            # English does not have (CLDR few/many/...): the reference is
+            # the base item of the same quantity when present, else the
+            # locale's own 'other' item, else the base 'other' item.
+            loc_plural_by_name = {}
+            for (pname, qty), e_loc in sorted(qinfo["first_plural"].items()):
+                loc_plural_by_name.setdefault(pname, {})[qty] = e_loc
+            base_plural_names = {name for name, _qty in base_first_plural}
+            for pkey, e_loc in sorted(qinfo["first_plural"].items()):
+                pname, qty = pkey
+                if pname not in base_plural_names:
+                    ref = loc_plural_by_name.get(pname, {}).get("other")
+                else:
+                    ref = base_first_plural.get(pkey)
+                    if ref is None:
+                        ref = loc_plural_by_name.get(pname, {}).get("other")
+                    if ref is None:
+                        ref = base_first_plural.get((pname, "other"))
+                if ref is not None:
                     _report_fmt(
                         e_loc["value"],
-                        base_first_plural[pkey]["value"],
-                        f"plurals '{pkey[0]}'/{pkey[1]}",
+                        ref["value"],
+                        f"plurals '{pname}'/{qty}",
                         e_loc,
                     )
 
@@ -673,6 +715,38 @@ def check_parity(root, res_dirs, strict, findings, stats):
             }
         )
 
+    # ---- cross-module locales (issue #9) ----
+    # shell-ui is consumed by both the shell and the full app; every locale
+    # it ships must be advertised by app's locales_config. shell-ui having
+    # *fewer* locales than app advertises is fine (subset, not equality).
+    by_module = {
+        rel_posix(root, rd.parent.parent.parent): rd for rd in res_dirs
+    }
+    app_res = by_module.get("app")
+    shell_ui_res = by_module.get("shell-ui")
+    if app_res is not None and shell_ui_res is not None:
+        app_lc = app_res / "xml" / "locales_config.xml"
+        if app_lc.is_file():
+            rel_app_lc = rel_posix(root, app_lc)
+            advertised = {
+                canonical_locale(v)
+                for el in parse_xml(app_lc, rel_app_lc).iter()
+                for k, v in el.attrib.items()
+                if k.rsplit("}", 1)[-1] == "name" and v
+            }
+            for vdir in sorted(shell_ui_res.iterdir()):
+                if not (vdir.is_dir() and vdir.name.startswith("values-")):
+                    continue
+                canon = canonical_locale(vdir.name[len("values-"):], from_dir=True)
+                if canon not in advertised:
+                    add(
+                        findings, rel_posix(root, vdir), 1,
+                        "parity-cross-module-locale", "fail",
+                        f"shell-ui locale dir '{vdir.name}' is not advertised "
+                        f"in {rel_app_lc} (shell-ui locales must be a subset "
+                        f"of app advertised locales)",
+                    )
+
 
 # ------------------------------------------------------------ source scans
 
@@ -680,46 +754,77 @@ def check_hardcoded_and_rtl(root, kt_files, xml_files, entries, findings):
     # Kotlin: hardcoded literals + RTL attrs + LTR pins
     for kf in kt_files:
         rel = rel_posix(root, kf)
-        for ln, raw in enumerate(read_lines(kf, rel), 1):
-            code = strip_line_comment(raw)
+        rows = [(ln, strip_line_comment(raw))
+                for ln, raw in enumerate(read_lines(kf, rel), 1)]
+        # (line, literal) already reported (or allowlisted) for this file, so
+        # the multiline pass below does not double-report the per-line hits.
+        reported = set()
+
+        def log_before(pos, line_text):
+            m = LOG_RE.search(line_text[:pos])
+            return bool(m)
+
+        def handle_literal(literal, kind, line_no, line_text, force_warn=False):
+            if (line_no, literal) in reported:
+                return
+            reported.add((line_no, literal))
+            if allowlist_matches(entries, rel, line_text, literal):
+                return
+            if force_warn or is_interpolated(literal):
+                if kind.startswith("joinToString"):
+                    message = (
+                        f"hardcoded display join {short_literal(literal)} in "
+                        f"{kind}; join localized parts via a string resource "
+                        f"so separator and order can localize/mirror"
+                    )
+                else:
+                    message = (
+                        f"interpolated hardcoded string {short_literal(literal)} "
+                        f"in {kind}; use a string resource with format args"
+                    )
+                add(findings, rel, line_no, "hardcoded-interpolated", "warn", message)
+            else:
+                add(
+                    findings, rel, line_no, "hardcoded-pure", "fail",
+                    f"hardcoded string {short_literal(literal)} in {kind}; "
+                    f"move to strings.xml",
+                )
+
+        for ln, code in rows:
             if not code.strip():
                 continue
 
-            def log_before(pos):
-                m = LOG_RE.search(code[:pos])
-                return bool(m)
-
-            def handle_literal(literal, kind, pos):
-                if allowlist_matches(entries, rel, code, literal):
-                    return
-                if is_interpolated(literal):
-                    add(
-                        findings, rel, ln, "hardcoded-interpolated", "warn",
-                        f"interpolated hardcoded string {short_literal(literal)} "
-                        f"in {kind}; use a string resource with format args",
-                    )
-                else:
-                    add(
-                        findings, rel, ln, "hardcoded-pure", "fail",
-                        f"hardcoded string {short_literal(literal)} in {kind}; "
-                        f"move to strings.xml",
-                    )
-
             for m in TEXT_RE.finditer(code):
-                if not log_before(m.start()):
-                    handle_literal(m.group(1), 'Text("...")', m.start())
+                if not log_before(m.start(), code):
+                    handle_literal(m.group(1), 'Text("...")', ln, code)
+            for pat in (TEXT_INLINE_NAMED_RE, TEXT_ARG_NAMED_RE):
+                for m in pat.finditer(code):
+                    if not log_before(m.start(), code):
+                        handle_literal(
+                            m.group(1), 'Text(text = "...")', ln, code)
             for m in CONTENT_DESC_RE.finditer(code):
-                if not log_before(m.start()):
-                    handle_literal(m.group(1), "contentDescription", m.start())
+                if not log_before(m.start(), code):
+                    handle_literal(m.group(1), "contentDescription", ln, code)
             for m in TOAST_RE.finditer(code):
-                if log_before(m.start()):
+                if log_before(m.start(), code):
                     continue
                 args = split_call_args(code, m.end())
                 if len(args) >= 2:
                     second = args[1].strip()
                     lm = re.match(r'"((?:\\.|[^"\\])*)"', second)
                     if lm:
-                        handle_literal(lm.group(1), "Toast.makeText", m.start())
+                        handle_literal(
+                            lm.group(1), "Toast.makeText", ln, code)
+            for m in BULLET_JOIN_RE.finditer(code):
+                if not log_before(m.start(), code):
+                    handle_literal(
+                        " • ", 'joinToString(" • ")', ln, code, force_warn=True)
+            if any(scope in rel for scope in COLON_JOIN_SCOPES):
+                for m in STRING_LITERAL_RE.finditer(code):
+                    lit = m.group(1)
+                    if is_interpolated(lit) and ": " in lit \
+                            and not log_before(m.start(), code):
+                        handle_literal(lit, '"Label: $value" join', ln, code)
 
             for m in RTL_TOKEN_RE.finditer(code):
                 add(
@@ -746,6 +851,27 @@ def check_hardcoded_and_rtl(root, kt_files, xml_files, entries, findings):
                         f"explicit LTR pin '{m.group(0)}' "
                         f"(allowlist if intentional)",
                     )
+
+        # Multiline positional Text("..."): the string literal may sit on
+        # the line after "Text(" (e.g. DialpadLineSelector's SIP subline),
+        # which the per-line pass cannot see. Comments are already stripped
+        # per row, so a commented-out Text( spanning lines stays excluded.
+        joined = "\n".join(code for _ln, code in rows)
+        line_starts = [0]
+        for row_code in (c for _ln, c in rows):
+            line_starts.append(line_starts[-1] + len(row_code) + 1)
+        for m in TEXT_RE.finditer(joined):
+            lit = m.group(1)
+            idx = bisect_right(line_starts, m.start(1)) - 1
+            if idx < 0 or idx >= len(rows):
+                continue
+            line_no, line_text = rows[idx]
+            if (line_no, lit) in reported:
+                continue
+            col = m.start(1) - line_starts[idx]
+            if log_before(col, line_text):
+                continue
+            handle_literal(lit, 'Text("...")', line_no, line_text)
 
     # XML: RTL attrs only
     for xf in xml_files:
