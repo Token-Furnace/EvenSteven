@@ -76,9 +76,10 @@ The #13 feature-manager slices landed in
 [#352](https://github.com/WikiSteve/EvenSteven/pull/352),
 [#434](https://github.com/WikiSteve/EvenSteven/pull/434) and
 [#451](https://github.com/WikiSteve/EvenSteven/pull/451). Feature records
-stay in app-private storage under the same application ID, so existing
-user data and the one-app upgrade path are preserved across feature
-disable/enable cycles.
+stay with the same application ID — normally in app-private persisted
+storage, with an in-memory fallback only if durable initialization
+fails — so user data and the one-app upgrade path are unchanged by
+feature disable/enable cycles.
 
 ### Call screening (cellular/Telecom incoming only)
 
