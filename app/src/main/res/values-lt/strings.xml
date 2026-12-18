@@ -335,7 +335,6 @@
     <string name="recording_consent_body">Įrašas lieka tik šiame įrenginyje. Abiejų pokalbio pusių bus girdima įraše. Galite sustabdyti bet kada.</string>
     <string name="recording_consent_confirm">Pradėti įrašymą</string>
     <string name="recording_consent_cancel">Ne dabar</string>
-</resources>
     <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
     <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>

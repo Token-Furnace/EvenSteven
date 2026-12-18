@@ -335,7 +335,6 @@
     <string name="recording_consent_body">La grabación permanece solo en este dispositivo. Ambos lados de la conversación se oirán en la grabación. Puedes detenerla en cualquier momento.</string>
     <string name="recording_consent_confirm">Iniciar grabación</string>
     <string name="recording_consent_cancel">Ahora no</string>
-</resources>
     <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
     <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>

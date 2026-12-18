@@ -335,7 +335,6 @@
     <string name="recording_consent_body">ضبط فقط روی این دستگاه می‌ماند. هر دو طرف گفتگو در ضبط شنیده می‌شوند. هر زمان می‌توانید متوقف کنید.</string>
     <string name="recording_consent_confirm">آغاز ضبط</string>
     <string name="recording_consent_cancel">حالا نه</string>
-</resources>
     <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
     <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>

@@ -335,7 +335,6 @@
     <string name="recording_consent_body">Запіс застаецца толькі на гэтай прыладзе. Абодва бакі размовы будуць чутныя ў запісе. Вы можаце спыніць у любы момант.</string>
     <string name="recording_consent_confirm">Пачаць запіс</string>
     <string name="recording_consent_cancel">Не зараз</string>
-</resources>
     <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
     <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>

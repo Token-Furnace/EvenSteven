@@ -335,7 +335,6 @@
     <string name="recording_consent_body">錄音只會保存在本裝置上。通話雙方的聲音都會出現在錄音中。您可以隨時停止。</string>
     <string name="recording_consent_confirm">開始錄音</string>
     <string name="recording_consent_cancel">暫不</string>
-</resources>
     <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
     <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
