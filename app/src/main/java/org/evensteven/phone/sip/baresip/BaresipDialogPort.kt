@@ -115,12 +115,14 @@ internal class JniBaresipDialogBridge : BaresipDialogBridge {
         }
     }
 
-    @Volatile private var loadTried = false
     @Volatile private var loadOk = false
 
     private fun ensureLoaded(): Boolean {
-        if (!loadTried) {
-            loadTried = true
+        // Retry until success (loadTried must not latch a transient
+        // failure forever: a later account-side load may succeed where
+        // an early attach-time attempt raced staging). loadLibrary on
+        // an already-loaded library is a cheap no-op.
+        if (!loadOk) {
             loadOk = try {
                 System.loadLibrary(LIBRARY_NAME)
                 true
