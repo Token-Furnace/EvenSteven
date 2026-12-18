@@ -19,6 +19,11 @@ val fdroidWithoutAmr = providers.gradleProperty("fdroidWithoutAmr").orNull == "t
 
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
+// Reporting-only in this slice: the AAR still ships in every build;
+// AAR exclusion wiring is a #23 follow-up.
+val withoutEmbeddedTailscale =
+    providers.gradleProperty("withoutEmbeddedTailscale").orNull == "true"
+
 // APK splits and the pre-build check must agree on the ABIs we ship.
 val shippedAbis = listOf("arm64-v8a", "armeabi-v7a")
 
@@ -44,6 +49,11 @@ android {
         // builds differ at runtime, not only at build time. Boolean fields.
         buildConfigField("boolean", "FDROID_WITHOUT_AMR", fdroidWithoutAmr.toString())
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
+        buildConfigField(
+            "boolean",
+            "WITHOUT_EMBEDDED_TAILSCALE",
+            withoutEmbeddedTailscale.toString(),
+        )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

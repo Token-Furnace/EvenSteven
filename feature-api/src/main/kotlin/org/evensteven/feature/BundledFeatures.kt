@@ -16,6 +16,13 @@ enum class OptionalFeature {
 
     /** SMS role-proof modules, linked only in the smsRoleProof flavour. */
     SMS_ROLE_PROOF,
+
+    /**
+     * Embedded Tailscale bridge (vendored Go AAR, #23). Reporting entry
+     * only in this slice: the AAR still ships in every current build
+     * (default bundled); Play on-demand delivery comes in follow-ups.
+     */
+    TAILSCALE,
 }
 
 /**
@@ -27,20 +34,38 @@ enum class OptionalFeature {
  *   F-Droid recipe): AMR omitted.
  * - `smsRoleProof=true`: SMS proof modules bundled; otherwise omitted
  *   (standard builds ship only the feature-api contracts).
+ * - `embeddedTailscaleBundled=true` (default, every current build):
+ *   embedded Tailscale bundled; `false` (`-PwithoutEmbeddedTailscale=true`)
+ *   reports it omitted — the AAR-exclusion build wiring is a #23 follow-up.
  */
 object BundledFeatures {
-    fun bundledFeatures(fdroidWithoutAmr: Boolean, smsRoleProof: Boolean): Set<OptionalFeature> =
+    fun bundledFeatures(
+        fdroidWithoutAmr: Boolean,
+        smsRoleProof: Boolean,
+        embeddedTailscaleBundled: Boolean = true,
+    ): Set<OptionalFeature> =
         buildSet {
             if (!fdroidWithoutAmr) add(OptionalFeature.AMR_CODEC)
             if (smsRoleProof) add(OptionalFeature.SMS_ROLE_PROOF)
+            if (embeddedTailscaleBundled) add(OptionalFeature.TAILSCALE)
         }
 
-    fun omittedFeatures(fdroidWithoutAmr: Boolean, smsRoleProof: Boolean): Set<OptionalFeature> =
-        OptionalFeature.entries.toSet() - bundledFeatures(fdroidWithoutAmr, smsRoleProof)
+    fun omittedFeatures(
+        fdroidWithoutAmr: Boolean,
+        smsRoleProof: Boolean,
+        embeddedTailscaleBundled: Boolean = true,
+    ): Set<OptionalFeature> =
+        OptionalFeature.entries.toSet() -
+            bundledFeatures(fdroidWithoutAmr, smsRoleProof, embeddedTailscaleBundled)
 
     fun isBundled(
         feature: OptionalFeature,
         fdroidWithoutAmr: Boolean,
         smsRoleProof: Boolean,
-    ): Boolean = feature in bundledFeatures(fdroidWithoutAmr, smsRoleProof)
+        embeddedTailscaleBundled: Boolean = true,
+    ): Boolean = feature in bundledFeatures(
+        fdroidWithoutAmr,
+        smsRoleProof,
+        embeddedTailscaleBundled,
+    )
 }

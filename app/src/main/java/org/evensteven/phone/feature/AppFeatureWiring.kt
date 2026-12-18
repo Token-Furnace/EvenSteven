@@ -73,6 +73,7 @@ class SharedPreferencesFeatureStateStore(context: Context) : FeatureStateStore {
 class BundledFeatureAvailabilitySource(
     private val fdroidWithoutAmr: Boolean,
     private val smsRoleProof: Boolean,
+    private val embeddedTailscaleBundled: Boolean = true,
 ) : FeatureAvailabilitySource {
 
     override fun snapshot(feature: OptionalFeature): FeatureAvailability {
@@ -80,6 +81,7 @@ class BundledFeatureAvailabilitySource(
             feature,
             fdroidWithoutAmr = fdroidWithoutAmr,
             smsRoleProof = smsRoleProof,
+            embeddedTailscaleBundled = embeddedTailscaleBundled,
         )
         return if (bundled) {
             FeatureAvailability(
@@ -182,6 +184,7 @@ fun createAppFeatureManager(
     context: Context,
     fdroidWithoutAmr: Boolean,
     smsRoleProof: Boolean,
+    embeddedTailscaleBundled: Boolean = true,
     listener: FeatureListener? = null,
     store: FeatureStateStore? = null,
 ): FeatureManager = FeatureManager(
@@ -190,12 +193,14 @@ fun createAppFeatureManager(
     availability = BundledFeatureAvailabilitySource(
         fdroidWithoutAmr = fdroidWithoutAmr,
         smsRoleProof = smsRoleProof,
+        embeddedTailscaleBundled = embeddedTailscaleBundled,
     ),
     installer = BundledFeatureInstaller(),
     starter = BundledFeatureStarter(
         BundledFeatures.bundledFeatures(
             fdroidWithoutAmr = fdroidWithoutAmr,
             smsRoleProof = smsRoleProof,
+            embeddedTailscaleBundled = embeddedTailscaleBundled,
         )
     ),
     executor = SingleThreadSerialExecutor(),
