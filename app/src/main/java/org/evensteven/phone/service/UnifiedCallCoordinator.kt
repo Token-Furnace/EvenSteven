@@ -1049,7 +1049,14 @@ class UnifiedCallCoordinator(
                 null
             }
             is SipEngineFactoryRegistry.CreateResult.Failed -> {
-                engineInitError = created.errorCategory
+                // Issue #47: a failed selection must be VISIBLE, in the
+                // localized unavailable message (parity with the Unavailable
+                // branch), not only a throwable simple-name in logs/account
+                // status. The sanitized category stays in the log line;
+                // no other factory is called and nothing falls back.
+                val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
+                engineInitError = msg
+                _lastStrictError.value = msg
                 onSipLog("Engine init error: ${created.errorCategory}")
                 null
             }
