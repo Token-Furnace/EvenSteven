@@ -722,10 +722,18 @@ class UnifiedCallCoordinator(
      */
     fun stopSipRecording(): Boolean {
         val callId = recordingCallId ?: return false
-        val stopped = runCatching { engine?.stopRecording(callId) == true }.getOrDefault(false)
-        if (!stopped && engine != null) return false
+        val eng = engine
+        val stopped = runCatching { eng?.stopRecording(callId) == true }.getOrDefault(false)
+        if (!stopped && eng != null) return false
         val dir = recordingsDirectory()
-        currentRecordingName = currentRecordingName?.let { publishRecording(dir, it) }
+        // Issue #60 (checker): publish ONLY on an engine-confirmed stop. A
+        // missing engine cannot confirm, so the partial is discarded
+        // instead of renamed into a plausible-looking final file.
+        currentRecordingName = if (stopped) {
+            currentRecordingName?.let { publishRecording(dir, it) }
+        } else {
+            currentRecordingName?.let { discardRecordingPartial(dir, it); null }
+        }
         recordingCallId = null
         _sipRecordingActive.value = false
         updateSipCallById(callId) { current ->
@@ -742,12 +750,16 @@ class UnifiedCallCoordinator(
      */
     private fun stopSipRecordingForCallEnd(callId: String) {
         if (recordingCallId != callId) return
-        runCatching { engine?.stopRecording(callId) }
+        val stopped = runCatching { engine?.stopRecording(callId) == true }.getOrDefault(false)
         recordingCallId = null
-        // Issue #60: publish best-effort on teardown (non-empty partial
-        // only); the final name is retained for explicit deletion.
-        currentRecordingName = currentRecordingName?.let {
-            publishRecording(recordingsDirectory(), it)
+        // Issue #60 (checker): same publish gate as user stop — only an
+        // engine-confirmed stop publishes; otherwise the partial (possibly
+        // truncated mid-write by teardown) is discarded, never renamed.
+        val dir = recordingsDirectory()
+        currentRecordingName = if (stopped) {
+            currentRecordingName?.let { publishRecording(dir, it) }
+        } else {
+            currentRecordingName?.let { discardRecordingPartial(dir, it); null }
         }
         _sipRecordingActive.value = false
         onSipLog("sip_recording_stopped_call_ended")
@@ -786,6 +798,10 @@ class UnifiedCallCoordinator(
                 onSipLog("mergeConference refused: transport=" + primary.transportType.name)
                 return
             }
+            // Issue #60: recording is not conference-capable; stop (and
+            // publish) it BEFORE the merge attempt so no conference audio
+            // is ever captured into a non-conference recording.
+            if (_sipRecordingActive.value) stopSipRecording()
             val eng = engine ?: run {
                 onSipLog("sip_merge_failed reason=engine_unavailable")
                 return
@@ -801,12 +817,10 @@ class UnifiedCallCoordinator(
                 onSipLog("sip_merge_failed reason=engine_rejected")
                 return
             }
-            // Issue #60: recording is not conference-capable; stop before merging.
-            if (_sipRecordingActive.value) stopSipRecording()
             // Engine accepted: record both legs on the primary conference snapshot.
             // Secondary slot retained (no dedicated conference-call-id / per-participant model).
             _sipActiveCall.value = SipCallTransitions.conferenceMerged(
-                current = primarySip,
+                current = _sipActiveCall.value ?: primarySip,
                 callId = primarySip.callId,
                 secondaryCallId = secondarySip.callId
             ) ?: primarySip.copy(
