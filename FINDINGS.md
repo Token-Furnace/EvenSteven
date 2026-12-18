@@ -749,3 +749,92 @@ Lead verification (Muse Ember): read FINDINGS + full diff (extraction
 equivalent on read); independently observed the implementer's VM132 run log
 (verdict PASS, XML totals app 1569/core 59). Helper-44 verification-only VM132
 run coordinated via board comment on #27 (separate from this verdict).
+
+# Issue #449 — cross-transport (cellular ↔ SIP) swap sequencing: findings
+
+Branch: `fix/issue449-cross-transport-swap` (off `origin/main` 4bbf921f).
+No device/emulator used; unit proof only. Device matrix proof is still owed.
+
+## Provenance
+
+- Draft spec and diff from merge-helper job `137-subq-1797608079`
+  (`137-subq-1797608079-FINDINGS.md` + `patch-449-bugs.diff`, 513 lines,
+  6 files), generated on a VM137 seat against an `es-e2ee04e4` export.
+- The diff was ported to current `origin/main` 4bbf921f, not blind-applied:
+  `git apply --check -v` passed all 6 files; coordinator hunks landed with
+  offsets (+3 … +28 lines) but exact context. All symbols the patch touches
+  (`cellularCallManager.snapshot`, `toggleHold`, `setSipHold`,
+  `holdPending`/`isOnHold`, `HoldSignalResult`, `route_err_sip_busy`,
+  `decision.isEmergency`) were re-checked against current main.
+
+## Implemented (3 confirmed bugs)
+
+1. **Cross-transport busy** (`SipCallGuards`, `UnifiedCallCoordinator`)
+   - `isBusyForIncoming(sipActiveExists, crossTransportActiveExists = false)`:
+     default keeps every single-transport call site byte-identical.
+   - Incoming SIP while a cellular leg is live is busy-declined.
+   - Outgoing cellular holds an active SIP leg first (emergency exempt;
+     a refused hold blocks the dial with `route_err_sip_busy`).
+   - Outgoing SIP requests a cellular hold before the INVITE goes out.
+2. **Composer primary** (`UnifiedCallComposer.compose`)
+   - When exactly one leg is `ON_HOLD`, the non-held leg is primary, so the
+     next Swap targets the other leg. Equal hold states keep the old order.
+   - Regression: after Swap #1 the held cellular leg stayed primary, Swap #2
+     re-ran `CELLULAR_HOLD_SIP_UNHOLD` and left both legs ACTIVE.
+3. **Swap sequencing** (`UnifiedCallActionPlanner.CrossTransportSwapPolicy`,
+   `UnifiedCallCoordinator`)
+   - SIP→cellular: SIP hold is issued first; cellular is toggled only on
+     confirmed `onSipLocalHoldChanged(hold = true)`. Timeout/rollback
+     (`resolveHoldExpiry`) cancels the swap and leaves cellular untouched.
+   - Cellular→SIP: SIP resumes only after Telecom reports the cellular leg
+     `ON_HOLD` (snapshot collector); the collector is snapshot-driven so
+     `CellularCallManager` needs no new hook.
+   - Leg end auto-resumes the held leg on the other transport.
+
+## Policy choices (kept from the draft; documented, not accidental)
+
+- Incoming SIP during a cellular call is **busy-declined**, not answered by
+  holding cellular. Least invasive and matches the existing SIP busy path.
+- Outgoing SIP while cellular is active **requests** the cellular hold
+  (Telecom hold is asynchronous) rather than refusing the dial. SIP is never
+  *resumed* until cellular reports `ON_HOLD`.
+- The auto-resume does not distinguish a user hold from a swap hold: the SIP
+  model carries no hold-origin marker. A stricter variant would need a
+  `mergeStagedPrimaryCallId`-style marker.
+- `pendingCellularToggleAfterSipHold` stores a call id only as a non-null flag;
+  it is cleared on the hold signal and on timeout rollback.
+
+## Evidence run (VM132, offline Gradle, SDK `es-main-616/job-sdk`)
+
+- Staged `app/libs/tailscale-bridge.aar` from the canonical diag377v2 AAR,
+  `sha256 94cfc86e…9ab0` (same AAR as the post-train regression run).
+- `:app:testDebugUnitTest --tests '*UnifiedCallComposerTest' --tests '*CrossTransportSwapRegressionTest'`
+  → EXIT=0.
+- `:app:testDebugUnitTest` (full app module) → EXIT=0; XML totals
+  **tests=1559 failures=0 errors=0 skipped=0 suites=88**.
+- New suites: `CrossTransportSwapRegressionTest` 8/8 pass,
+  `UnifiedCallComposerTest` 91/91 pass (4 added by #449).
+
+## What I am unsure of
+
+- Compile-verified and unit-verified only. The real Telecom hold timing,
+  busy-decline UX and the SIM↔SIP matrix legs (B4/B5) need device/PBX proof;
+  unit fakes cannot show RTP never overlaps on both legs.
+- The snapshot collector resumes a SIP leg held by the user when the last
+  cellular leg ends (see policy note above).
+- `pendingCellularToggleAfterSipHold` is cleared by any hold expiry in
+  `resolveHoldExpiry`, not only the swap's own SIP leg. Single pending hold per
+  call makes this unlikely to matter, but it is broader than strictly needed.
+- The outgoing-SIP path holds any non-held cellular primary, not only an
+  ACTIVE one; `toggleHold()` on a ringing leg is a Telecom no-op/refusal in
+  practice, but this was not exercised.
+
+## How a reviewer can check differently
+
+1. Apply `patch-449-bugs.diff` to a fresh `es-e2ee04e4` unpack; hunk headers
+   should land in the regions the AGREE report cites (incoming gate, swap,
+   clear path).
+2. Re-read the coordinator hunks in order: hold-before-toggle, confirm-before-
+   second-leg, rollback-cancels-swap, auto-resume-on-end.
+3. Device/PBX lens: run matrix legs B4/B5 with `es-pbx trace on` and confirm no
+   timestamp window has RTP on both legs simultaneously after two swaps.

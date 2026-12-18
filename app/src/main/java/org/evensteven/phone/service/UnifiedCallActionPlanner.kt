@@ -89,6 +89,49 @@ object UnifiedCallActionPlanner {
     }
 
     /**
+     * #449: pure sequencing decisions for a swap between a SIP leg and a
+     * cellular leg. The coordinator must never act on the second leg before
+     * the first leg's hold is confirmed, and must never leave both legs active.
+     */
+    object CrossTransportSwapPolicy {
+        enum class Step {
+            /** Issue the SIP hold; do not touch cellular yet. */
+            HOLD_SIP_FIRST,
+
+            /** SIP is held (or hold pending): flip the cellular leg. */
+            TOGGLE_CELLULAR,
+
+            /** Cellular is held: resume SIP. */
+            RESUME_SIP,
+
+            /** Cellular hold not confirmed yet: wait, keep SIP held. */
+            WAIT_CELLULAR_HOLD,
+
+            /** The hold did not confirm: leave the other leg untouched. */
+            ABORT
+        }
+
+        /** First step when the SIP leg is primary and the cellular leg is secondary. */
+        fun sipPrimaryStep(sipIsOnHold: Boolean, sipHoldPending: Boolean): Step =
+            if (sipIsOnHold || sipHoldPending) Step.TOGGLE_CELLULAR else Step.HOLD_SIP_FIRST
+
+        /** Continuation after the SIP hold signal: only a confirmed hold flips cellular. */
+        fun afterSipHoldSignal(holdConfirmed: Boolean): Step =
+            if (holdConfirmed) Step.TOGGLE_CELLULAR else Step.ABORT
+
+        /** First step when the cellular leg is primary and the SIP leg is secondary. */
+        fun cellularPrimaryStep(cellularPhase: CallPhase?): Step =
+            if (cellularPhase == CallPhase.ON_HOLD) Step.RESUME_SIP else Step.WAIT_CELLULAR_HOLD
+
+        /** Auto-resume when the active leg on one transport ends. */
+        fun resumeSipAfterCellularEnd(cellularEnded: Boolean, sipIsOnHold: Boolean): Boolean =
+            cellularEnded && sipIsOnHold
+
+        fun resumeCellularAfterSipEnd(sipEnded: Boolean, cellularPhase: CallPhase?): Boolean =
+            sipEnded && cellularPhase == CallPhase.ON_HOLD
+    }
+
+    /**
      * Pure SIP conference staging predicate (issue #59 fix 1; no caller
      * consumes it yet — coordinator second-leg staging is a later fix).
      *

@@ -182,6 +182,11 @@ class UnifiedCallCoordinator(
     private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
     private val pendingHolds = PendingHoldRequests(SystemClock::elapsedRealtime)
 
+    // #449: cross-transport swap continuation. The second leg is never touched
+    // until the first leg's hold is confirmed (or observed ON_HOLD for Telecom).
+    private var pendingCellularToggleAfterSipHold: String? = null
+    private var pendingSipResumeAfterCellularHold: String? = null
+
     private var lastPlacedKey: String? = null
     private var lastPlacedAtMs: Long = 0L
 
@@ -281,6 +286,36 @@ class UnifiedCallCoordinator(
     )
 
     init {
+        // #449: complete cross-transport swaps only after Telecom confirms the
+        // cellular hold, and auto-resume a held leg when the other transport's
+        // leg ends. Snapshot-driven so CellularCallManager needs no new hook.
+        scope.launch {
+            var lastCellularPrimaryId: String? = null
+            cellularCallManager.snapshot.collect { snap ->
+                val cell = snap.primary
+                val previousId = lastCellularPrimaryId
+                lastCellularPrimaryId = cell?.callId
+                val step = UnifiedCallActionPlanner.CrossTransportSwapPolicy.cellularPrimaryStep(cell?.phase)
+                val resumeSipId = pendingSipResumeAfterCellularHold
+                if (resumeSipId != null) {
+                    if (step == UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.RESUME_SIP) {
+                        pendingSipResumeAfterCellularHold = null
+                        setSipHold(resumeSipId, false)
+                    } else if (cell == null) {
+                        // Cellular leg vanished while waiting: keep SIP held.
+                        pendingSipResumeAfterCellularHold = null
+                    }
+                }
+                val sip = _sipActiveCall.value
+                if (sip != null && UnifiedCallActionPlanner.CrossTransportSwapPolicy.resumeSipAfterCellularEnd(
+                        cellularEnded = previousId != null && cell == null,
+                        sipIsOnHold = sip.isOnHold
+                    )
+                ) {
+                    setSipHold(sip.callId, false)
+                }
+            }
+        }
         // Strictly validate persisted line whenever SIMs or SIP accounts change.
         // Never silently jumps to another line if the selected line vanishes.
         scope.launch {
@@ -443,6 +478,17 @@ class UnifiedCallCoordinator(
                     return CallPlacementResult.Blocked(msg)
                 }
 
+                // #449: never dial cellular over an active SIP leg. Emergency
+                // dialing is exempt (never delay an emergency on a hold).
+                val sipToHold = _sipActiveCall.value
+                if (!decision.isEmergency && sipToHold != null && !sipToHold.isOnHold &&
+                    !sipToHold.holdPending && !setSipHold(sipToHold.callId, true)
+                ) {
+                    val msg = appContext.getString(R.string.route_err_sip_busy)
+                    _lastStrictError.value = msg
+                    return CallPlacementResult.Blocked(msg)
+                }
+
                 val placed = runCatching {
                     val uri = Uri.fromParts("tel", decision.number, null)
                     val extras = Bundle().apply {
@@ -517,6 +563,13 @@ class UnifiedCallCoordinator(
                 }
 
                 SipForegroundService.start(appContext)
+                // #449: hold a live cellular leg before the SIP leg goes out.
+                // Telecom hold is async, so this is a request; the snapshot
+                // collector keeps SIP from being resumed until it confirms.
+                val cellToHold = cellularCallManager.snapshot.value.primary
+                if (cellToHold != null && cellToHold.phase != CallPhase.ON_HOLD) {
+                    cellularCallManager.toggleHold()
+                }
                 val effectiveDisplayName = displayName.ifBlank { decision.target }
 
                 // CRITICAL: When dialing an emergency-like PBX number (e.g. 112/911) with
@@ -664,11 +717,36 @@ class UnifiedCallCoordinator(
         when (UnifiedCallActionPlanner.planSwap(primary.transportType, secondary.transportType)) {
             UnifiedCallActionPlanner.SwapAction.CELLULAR_SWAP -> cellularCallManager.swapCalls()
             UnifiedCallActionPlanner.SwapAction.CELLULAR_HOLD_SIP_UNHOLD -> {
-                cellularCallManager.toggleHold()
-                setSipHold(secondary.callId, false)
+                // #449: hold cellular first; resume SIP only once Telecom reports
+                // the cellular leg ON_HOLD (snapshot collector completes it).
+                when (UnifiedCallActionPlanner.CrossTransportSwapPolicy.cellularPrimaryStep(
+                    cellularCallManager.snapshot.value.primary?.phase
+                )) {
+                    UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.RESUME_SIP ->
+                        setSipHold(secondary.callId, false)
+                    UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.WAIT_CELLULAR_HOLD -> {
+                        pendingSipResumeAfterCellularHold = secondary.callId
+                        cellularCallManager.toggleHold()
+                    }
+                    else -> Unit
+                }
             }
             UnifiedCallActionPlanner.SwapAction.SIP_HOLD_CELLULAR_TOGGLE -> {
-                if (setSipHold(primary.callId, true)) cellularCallManager.toggleHold()
+                // #449: do not toggle cellular until the SIP hold is CONFIRMED;
+                // on timeout/rollback the cellular leg stays untouched.
+                when (UnifiedCallActionPlanner.CrossTransportSwapPolicy.sipPrimaryStep(
+                    sipIsOnHold = primary.isOnHold,
+                    sipHoldPending = primary.holdPending
+                )) {
+                    UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.TOGGLE_CELLULAR ->
+                        cellularCallManager.toggleHold()
+                    UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.HOLD_SIP_FIRST -> {
+                        if (setSipHold(primary.callId, true)) {
+                            pendingCellularToggleAfterSipHold = secondary.callId
+                        }
+                    }
+                    else -> Unit
+                }
             }
             UnifiedCallActionPlanner.SwapAction.NONE -> Unit
         }
@@ -1747,6 +1825,9 @@ class UnifiedCallCoordinator(
      * follows the last accepted direction, never the baseline.
      */
     private fun resolveHoldExpiry(expiry: HoldExpiry) {
+        // #449: an unconfirmed SIP hold cancels the cross-transport swap; the
+        // cellular leg must stay exactly as it was.
+        pendingCellularToggleAfterSipHold = null
         val lastIssued = expiry.lastIssued
         if (lastIssued == null) {
             updateSipCallById(expiry.callId) { current ->
@@ -1777,6 +1858,16 @@ class UnifiedCallCoordinator(
                     stopSipRecording()
                 }
                 publishConfirmedLocalHold(callKey, signal.hold, late = signal.late)
+                // #449: a cross-transport swap waits for this confirmation
+                // before touching the cellular leg.
+                if (pendingCellularToggleAfterSipHold != null) {
+                    pendingCellularToggleAfterSipHold = null
+                    if (UnifiedCallActionPlanner.CrossTransportSwapPolicy.afterSipHoldSignal(signal.hold) ==
+                        UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.TOGGLE_CELLULAR
+                    ) {
+                        cellularCallManager.toggleHold()
+                    }
+                }
             }
             HoldSignalResult.Dropped -> Unit
         }
@@ -1925,7 +2016,12 @@ class UnifiedCallCoordinator(
             return
         }
         // #59 fix-4: incoming second call stays busy-declined (byte-identical behavior).
-        if (SipCallGuards.isBusyForIncoming(sipActiveExists = _sipActiveCall.value != null || _sipSecondaryLeg.value != null)) {
+        // #449: a live cellular leg also makes SIP busy (never two active transports).
+        if (SipCallGuards.isBusyForIncoming(
+                sipActiveExists = _sipActiveCall.value != null || _sipSecondaryLeg.value != null,
+                crossTransportActiveExists = cellularCallManager.snapshot.value.primary != null
+            )
+        ) {
             onSipLog("Incoming SIP declined: busy (another call present)")
             engine?.decline(callKey, busy = true)
             return
@@ -2358,6 +2454,15 @@ class UnifiedCallCoordinator(
                 _sipActiveCall.value = promoted
                 SipForegroundService.showOngoingCallNotification(appContext, promoted)
                 return
+            }
+            // #449: no SIP leg survives; resume a cellular leg left held by a swap.
+            val cell = cellularCallManager.snapshot.value.primary
+            if (UnifiedCallActionPlanner.CrossTransportSwapPolicy.resumeCellularAfterSipEnd(
+                    sipEnded = true,
+                    cellularPhase = cell?.phase
+                )
+            ) {
+                cellularCallManager.toggleHold()
             }
         }
         SipForegroundService.clearCallNotification(appContext)
