@@ -249,7 +249,9 @@ private fun EvenStevenMainScreen(
     var recentsFilter by remember { mutableStateOf(RecentsFilter.ALL) }
     var selectedRecentKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
+    // Saveable like showDialpad/dialpadNumber below: a locale/config change
+    // (activity recreation) must not silently drop the typed query (#9).
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var showDialpad by rememberSaveable {
         mutableStateOf(
             MainNavigationDefaults.initialShowDialpad(
