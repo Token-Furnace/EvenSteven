@@ -324,6 +324,8 @@
     <string name="history_elsewhere">Ответ на другом устройстве</string>
     <string name="history_voicemail">Голосовая почта</string>
     <string name="history_unknown">Неизвестно</string>
+    <string name="history_name_source_contact">Контакт</string>
+    <string name="history_name_source_cached">Кэшированное имя</string>
     <string name="recording_start">Записать звонок</string>
     <string name="recording_stop">Остановить запись</string>
     <string name="recording_active">Идёт запись</string>

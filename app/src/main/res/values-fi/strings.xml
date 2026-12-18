@@ -311,6 +311,8 @@
     <string name="history_elsewhere">Vastattu muualla</string>
     <string name="history_voicemail">Vastaaja</string>
     <string name="history_unknown">Tuntematon</string>
+    <string name="history_name_source_contact">Yhteystieto</string>
+    <string name="history_name_source_cached">Tallennettu nimi</string>
     <string name="recording_start">Tallenna puhelu</string>
     <string name="recording_stop">Lopeta tallennus</string>
     <string name="recording_active">Tallennus käynnissä</string>

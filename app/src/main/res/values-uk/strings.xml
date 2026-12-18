@@ -311,6 +311,8 @@
     <string name="history_elsewhere">Відповідь на іншому пристрої</string>
     <string name="history_voicemail">Голосова пошта</string>
     <string name="history_unknown">Невідомо</string>
+    <string name="history_name_source_contact">Контакт</string>
+    <string name="history_name_source_cached">Кешована назва</string>
     <string name="recording_start">Записати дзвінок</string>
     <string name="recording_stop">Зупинити запис</string>
     <string name="recording_active">Триває запис</string>
