@@ -40,7 +40,10 @@ class SystemCallLogMapperTest {
     )
 
     private fun mapped(type: Int, durationSec: Long = 30L) =
-        SystemCallLogMapper.mapSystemRow(systemRow(1L, type, durationSec))
+        SystemCallLogMapper.mapSystemRow(
+            systemRow(1L, type, durationSec),
+            noIdentityLabel = "Unknown"
+        )
 
     @Test
     fun mixedProviderRowsKeepEveryOutcomeDistinct() {
@@ -54,7 +57,9 @@ class SystemCallLogMapperTest {
             systemRow(5L, SystemCallLogMapper.ProviderType.INCOMING, durationSec = 0L)
         )
 
-        val mapped = rows.map { SystemCallLogMapper.mapSystemRow(it) }
+        val mapped = rows.map {
+            SystemCallLogMapper.mapSystemRow(it, noIdentityLabel = "Unknown")
+        }
 
         assertEquals(
             listOf(
@@ -108,7 +113,8 @@ class SystemCallLogMapperTest {
     @Test
     fun systemRowMappingPreservesIdsNamesAndLine() {
         val record = SystemCallLogMapper.mapSystemRow(
-            systemRow(42L, SystemCallLogMapper.ProviderType.BLOCKED, cachedName = "Cached")
+            systemRow(42L, SystemCallLogMapper.ProviderType.BLOCKED, cachedName = "Cached"),
+            noIdentityLabel = "Unknown"
         )
 
         assertEquals("cell_42", record.uniqueKey)
@@ -124,7 +130,8 @@ class SystemCallLogMapperTest {
     @Test
     fun systemRowNameSourceMatrixNumberAndUnknown() {
         val numberOnly = SystemCallLogMapper.mapSystemRow(
-            systemRow(43L, SystemCallLogMapper.ProviderType.INCOMING, cachedName = "")
+            systemRow(43L, SystemCallLogMapper.ProviderType.INCOMING, cachedName = ""),
+            noIdentityLabel = "Unknown"
         )
         assertEquals("+15550100", numberOnly.remoteName)
         assertEquals(CallerNameSource.NUMBER, numberOnly.nameSource)
@@ -139,7 +146,8 @@ class SystemCallLogMapperTest {
                 durationSec = 0L,
                 lineId = null,
                 lineLabel = "SIM 1"
-            )
+            ),
+            noIdentityLabel = "Unknown"
         )
         assertEquals("Unknown", blankBoth.remoteName)
         assertEquals(CallerNameSource.UNKNOWN, blankBoth.nameSource)
@@ -150,7 +158,8 @@ class SystemCallLogMapperTest {
         // Issue #37 step 1: contact name equal to the cached name still
         // upgrades provenance to CONTACT (name string unchanged).
         val cached = SystemCallLogMapper.mapSystemRow(
-            systemRow(45L, SystemCallLogMapper.ProviderType.INCOMING, cachedName = "Alice")
+            systemRow(45L, SystemCallLogMapper.ProviderType.INCOMING, cachedName = "Alice"),
+            noIdentityLabel = "Unknown"
         )
         val key = canonicalFavoriteNumber(cached.remoteNumber)
         val equal = applyContactName(cached, mapOf(key to "Alice"))
@@ -287,7 +296,8 @@ class SystemCallLogMapperTest {
                 10L, SystemCallLogMapper.ProviderType.INCOMING,
                 cachedName = "Hidden Name",
                 numberPresentation = SystemCallLogMapper.Presentation.RESTRICTED
-            )
+            ),
+            noIdentityLabel = "Unknown"
         )
         assertEquals("", restricted.remoteNumber)
         assertEquals("Unknown", restricted.remoteName)
@@ -296,7 +306,8 @@ class SystemCallLogMapperTest {
         // Sentinel withheld numbers are hidden even under ALLOWED presentation.
         for (sentinel in listOf("-1", "-2", "-3", " -1 ")) {
             val mapped = SystemCallLogMapper.mapSystemRow(
-                systemRow(11L, SystemCallLogMapper.ProviderType.MISSED, number = sentinel)
+                systemRow(11L, SystemCallLogMapper.ProviderType.MISSED, number = sentinel),
+                noIdentityLabel = "Unknown"
             )
             assertEquals("", mapped.remoteNumber)
             assertEquals("Unknown", mapped.remoteName)
@@ -307,10 +318,63 @@ class SystemCallLogMapperTest {
             systemRow(
                 12L, SystemCallLogMapper.ProviderType.INCOMING,
                 numberPresentation = SystemCallLogMapper.Presentation.UNKNOWN
-            )
+            ),
+            noIdentityLabel = "Unknown"
         )
         assertEquals("+15550100", unknownPresentation.remoteNumber)
         assertEquals(CallerNameSource.NUMBER, unknownPresentation.nameSource)
+    }
+
+    @Test
+    fun injectedNoIdentityLabelReplacesHardcodedUnknownForEveryHidingPresentation() {
+        // Issue #29 AC2: the mapper injects the localized label resolved by
+        // :app and never hardcodes display wording. A distinctive sentinel
+        // proves the injection reaches every row shape that hides identity.
+        val sentinel = "InjectedLabel"
+        for (pres in listOf(
+            SystemCallLogMapper.Presentation.RESTRICTED,
+            SystemCallLogMapper.Presentation.PAYPHONE,
+            SystemCallLogMapper.Presentation.UNAVAILABLE,
+        )) {
+            val record = SystemCallLogMapper.mapSystemRow(
+                systemRow(
+                    20L + pres, SystemCallLogMapper.ProviderType.INCOMING,
+                    cachedName = "Hidden Name",
+                    numberPresentation = pres
+                ),
+                noIdentityLabel = sentinel
+            )
+            assertEquals("", record.remoteNumber)
+            assertEquals(sentinel, record.remoteName)
+            assertEquals(CallerNameSource.UNKNOWN, record.nameSource)
+        }
+
+        // A genuinely blank row (allowed presentation, no number, no cached
+        // name) uses the same injected label; :app resolves it to the
+        // localized "Unknown" (history_unknown).
+        val blank = SystemCallLogMapper.mapSystemRow(
+            SystemCallLogRow(
+                systemCallLogId = 29L,
+                number = "",
+                cachedName = "",
+                providerType = SystemCallLogMapper.ProviderType.INCOMING,
+                timestampMs = 1_700_000_000_000L,
+                durationSec = 0L,
+                lineId = null,
+                lineLabel = "SIM 1"
+            ),
+            noIdentityLabel = sentinel
+        )
+        assertEquals(sentinel, blank.remoteName)
+        assertEquals(CallerNameSource.UNKNOWN, blank.nameSource)
+
+        // A visible number never falls back to the injected label.
+        val visible = SystemCallLogMapper.mapSystemRow(
+            systemRow(30L, SystemCallLogMapper.ProviderType.INCOMING),
+            noIdentityLabel = sentinel
+        )
+        assertEquals("+15550100", visible.remoteName)
+        assertEquals(CallerNameSource.NUMBER, visible.nameSource)
     }
 
     @Test
@@ -331,10 +395,12 @@ class SystemCallLogMapperTest {
             lineLabel = "PBX"
         )
         val blocked = SystemCallLogMapper.mapSystemRow(
-            systemRow(2L, SystemCallLogMapper.ProviderType.BLOCKED)
+            systemRow(2L, SystemCallLogMapper.ProviderType.BLOCKED),
+            noIdentityLabel = "Unknown"
         )
         val missed = SystemCallLogMapper.mapSystemRow(
-            systemRow(3L, SystemCallLogMapper.ProviderType.MISSED)
+            systemRow(3L, SystemCallLogMapper.ProviderType.MISSED),
+            noIdentityLabel = "Unknown"
         )
         val snapshot = HistorySnapshot(listOf(sip), listOf(missed, blocked, sip)) { it }
 

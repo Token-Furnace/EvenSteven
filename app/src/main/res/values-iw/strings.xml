@@ -362,6 +362,10 @@
     <string name="caller_label_remove">הסרת תווית</string>
     <string name="caller_source_contact">איש קשר שמור</string>
     <string name="caller_source_network">שם שסופק על ידי הרשת</string>
+    <string name="caller_presentation_private">מספר פרטי</string>
+    <string name="caller_presentation_withheld">מספר מוסתר</string>
+    <string name="caller_presentation_unavailable">המספר אינו זמין</string>
+    <string name="caller_presentation_payphone">טלפון ציבורי</string>
     <string name="recording_start">הקלט שיחה</string>
     <string name="recording_stop">עצור הקלטה</string>
     <string name="recording_active">מקליט</string>

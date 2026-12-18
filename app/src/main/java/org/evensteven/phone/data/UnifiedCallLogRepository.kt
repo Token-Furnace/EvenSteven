@@ -24,8 +24,10 @@ import kotlinx.coroutines.withContext
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.callLogPresentationLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.R
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -497,7 +499,17 @@ class UnifiedCallLogRepository(
                                 lineId = simLineId,
                                 lineLabel = simLabel,
                                 numberPresentation = numberPresentation
-                            )
+                            ),
+                            // Issue #29 AC2: a row with no showable identity
+                            // is labelled with the presentation's own
+                            // localized string when the provider int maps to
+                            // one (private/withheld/payphone/unavailable),
+                            // and with the generic unknown label otherwise.
+                            // The :data mapper stays Android-free: the label
+                            // is resolved here and injected.
+                            noIdentityLabel = callLogPresentationLabelRes(numberPresentation)
+                                ?.let { appContext.getString(it) }
+                                ?: appContext.getString(R.string.history_unknown),
                         )
                     )
                     count++

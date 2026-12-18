@@ -133,7 +133,18 @@ object SystemCallLogMapper {
         else -> CallOutcome.UNKNOWN
     }
 
-    fun mapSystemRow(row: SystemCallLogRow): UnifiedCallRecord {
+    /**
+     * [noIdentityLabel] is the localized label for a row with no showable
+     * identity (issue #29 AC2). The :data module is Android-free, so the
+     * :app caller resolves it from resources and injects it: under a hiding
+     * presentation the presentation's own label (e.g. "Private number"),
+     * otherwise the generic unknown label. The mapper never hardcodes
+     * display wording.
+     */
+    fun mapSystemRow(
+        row: SystemCallLogRow,
+        noIdentityLabel: String,
+    ): UnifiedCallRecord {
         // Presentation-aware (issue #37 follow-up): under a hiding
         // presentation the provider number (even if populated) and any
         // cached name are identity the caller withheld — never surface
@@ -149,8 +160,8 @@ object SystemCallLogMapper {
         lineId = row.lineId,
         lineLabel = row.lineLabel,
         remoteNumber = visibleNumber,
-        remoteName = if (presentationHides) "Unknown"
-            else row.cachedName.ifBlank { visibleNumber.ifBlank { "Unknown" } },
+        remoteName = if (presentationHides) noIdentityLabel
+            else row.cachedName.ifBlank { visibleNumber.ifBlank { noIdentityLabel } },
         nameSource = when {
             presentationHides -> CallerNameSource.UNKNOWN
             row.cachedName.isNotBlank() -> CallerNameSource.SYSTEM_CACHED

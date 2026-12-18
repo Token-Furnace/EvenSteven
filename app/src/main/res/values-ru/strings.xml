@@ -375,6 +375,10 @@
     <string name="caller_label_remove">Удалить метку</string>
     <string name="caller_source_contact">Сохранённый контакт</string>
     <string name="caller_source_network">Имя, предоставленное сетью</string>
+    <string name="caller_presentation_private">Частный номер</string>
+    <string name="caller_presentation_withheld">Скрытый номер</string>
+    <string name="caller_presentation_unavailable">Номер недоступен</string>
+    <string name="caller_presentation_payphone">Таксофон</string>
     <string name="recording_start">Записать звонок</string>
     <string name="recording_stop">Остановить запись</string>
     <string name="recording_active">Идёт запись</string>
