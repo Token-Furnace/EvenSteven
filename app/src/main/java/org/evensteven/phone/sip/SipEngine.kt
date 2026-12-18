@@ -132,6 +132,13 @@ interface SipEngine {
     fun setHold(key: String, hold: Boolean): Boolean
 
     /**
+     * Issue #57: whether this engine build can hold/resume at all, so the
+     * coordinator can hide the tile instead of offering an action that can
+     * only fail on tap. Default true preserves existing engine behavior.
+     */
+    fun canHold(): Boolean = true
+
+    /**
      * Issue #60 S2 recording staging, default-off and unconsumed by the UI
      * or coordinator in this change: the defaults fail closed. Implementations
      * must return true only for engine-confirmed recording state (never on a

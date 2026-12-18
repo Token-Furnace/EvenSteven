@@ -335,6 +335,7 @@ class BaresipSipEngine(
             is BaresipNativePort.Event.CallConnected -> event.callId to event.epoch
             is BaresipNativePort.Event.CallEnded -> event.callId to event.epoch
             is BaresipNativePort.Event.RemoteHold -> event.callId to event.epoch
+            is BaresipNativePort.Event.LocalHold -> event.callId to event.epoch
             is BaresipNativePort.Event.Encryption -> event.callId to event.epoch
             is BaresipNativePort.Event.VideoState -> event.callId to event.epoch
             else -> null to null
@@ -1006,6 +1007,8 @@ class BaresipSipEngine(
         if (result is BaresipNativePort.Result.Ok) this.muted = muted
     }
 
+    override fun canHold(): Boolean = !closed && port.capabilities().hold // #57.
+
     override fun setHold(key: String, hold: Boolean): Boolean {
         if (closed) {
             listener.onSipLog("evensteven: setHold refused: engine closed")
@@ -1017,12 +1020,12 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: hold unsupported by this baresip build: HOLD")
             return false
         }
-        // The port exposes no local-hold confirmation signal: Event has no
-        // local-hold event, DialogState only encodes {Alive, Ended, Unknown},
-        // and entry.held is adapter-local. Result.Ok below is acceptance, not
-        // confirmation, so accepted holds stay pending in the coordinator and
-        // expire to LocalHoldState.UNCERTAIN by design. Never emit
-        // onSipLocalHoldChanged from this engine.
+        // Result.Ok below is acceptance, not confirmation: accepted holds
+        // stay pending in the coordinator until the port emits
+        // Event.LocalHold (the only path that emits onSipLocalHoldChanged
+        // from this engine, #57), or expire to LocalHoldState.UNCERTAIN
+        // if the build never reports it. entry.held remains the adapter-
+        // local DTMF gate, set synchronously on acceptance.
         val result = port.hold(entry.nativeId, hold)
         reportPortResult(result, "setHold")
         return if (result is BaresipNativePort.Result.Ok && calls[key] === entry) {
@@ -1336,6 +1339,18 @@ class BaresipSipEngine(
                     listener.onRemoteHoldChanged(entry.key, event.onHold)
                 } else {
                     listener.onSipLog("evensteven: late remote-hold for ended call suppressed")
+                }
+            }
+            is BaresipNativePort.Event.LocalHold -> {
+                // #57: native confirmation of OUR hold/resume. This is the
+                // only path that emits onSipLocalHoldChanged; port.hold Ok
+                // alone is acceptance, never confirmation.
+                val entry = translatedLiveEntry(event.callId, event.epoch)
+                if (entry != null) {
+                    entry.held = event.onHold
+                    listener.onSipLocalHoldChanged(entry.key, event.onHold)
+                } else {
+                    listener.onSipLog("evensteven: late local-hold for ended call suppressed")
                 }
             }
             is BaresipNativePort.Event.Encryption -> {

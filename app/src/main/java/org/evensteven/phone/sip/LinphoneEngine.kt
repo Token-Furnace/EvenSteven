@@ -1334,6 +1334,8 @@ class LinphoneEngine(
         core.setMicEnabled(!muted)
     }
 
+    override fun canHold(): Boolean = !closedFlag // #57 capability pre-gate.
+
     override fun setHold(key: String, hold: Boolean): Boolean {
         val call = calls[key] ?: return false
         val result = runCatching { if (hold) call.pause() == 0 else call.resume() == 0 }

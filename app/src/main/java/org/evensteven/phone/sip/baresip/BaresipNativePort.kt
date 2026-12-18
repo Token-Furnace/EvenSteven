@@ -209,6 +209,15 @@ interface BaresipNativePort {
         data class CallEnded(val callId: String, val epoch: Long, val reason: String) : Event
         data class RemoteHold(val callId: String, val epoch: Long, val onHold: Boolean) : Event
 
+        /**
+         * Issue #57: the native side confirms OUR hold/resume took effect
+         * (local suspension/resumption). Distinct from [RemoteHold]: the
+         * coordinator must never confirm local UI state from acceptance
+         * alone, only from this event. A port that cannot report it simply
+         * never emits it, and holds expire to UNCERTAIN as before.
+         */
+        data class LocalHold(val callId: String, val epoch: Long, val onHold: Boolean) : Event
+
         data class Encryption(
             val callId: String,
             val epoch: Long,
