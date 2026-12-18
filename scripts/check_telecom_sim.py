@@ -32,13 +32,14 @@ CORE = Path("telecom-sim")
 SRC = CORE / "src/main/kotlin"
 BUILD = CORE / "build.gradle.kts"
 APP_TELECOM = Path("app/src/main/java/org/evensteven/phone/telecom")
-MOVED_FILES = ("CallerIdentityLookupGuard.kt", "CallScreeningDecision.kt", "CellularSnapshotComposer.kt")
+MOVED_FILES = ("CallerIdentityLookupGuard.kt", "CallScreeningDecision.kt", "CellularSnapshotComposer.kt", "CellularDtmf.kt")
 MOVED_DECLS = (
     "class CallerIdentityLookupGuard",
     "enum class CallScreeningDecision",
     "fun decideCallScreening",
     "object CellularSnapshotComposer",
     "data class CellularSnapshotComposition",
+    "class CellularDtmf",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",
