@@ -132,12 +132,12 @@ internal fun PixelInCallScreen(
     onDtmfDigit: (Char) -> Unit,
     /**
      * Whether the caller-name presentation policy allows the name to show
-     * (issue #29 `presentationAllowsIdentity(...).showName`). Gates the
-     * caller-source badge exactly like the staged caller-source label. The
-     * default mirrors this screen's existing unconditional name display; a
-     * caller that has the presentation decision should pass it explicitly.
+     * (issue #29 `presentationAllowsIdentity(...).showName`, carried on
+     * `call.callerNameAllowsName`). Gates the caller-source badge exactly
+     * like the staged caller-source label, and the contact-photo decode.
+     * Required (fail-closed): the sole caller passes the carried decision.
      */
-    presentationAllowsName: Boolean = true
+    presentationAllowsName: Boolean
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -178,13 +178,19 @@ internal fun PixelInCallScreen(
         }
     }
 
-    val photoBitmap = remember(call.contactPhotoUri) {
-        call.contactPhotoUri?.let { uriStr ->
-            runCatching {
-                context.contentResolver.openInputStream(Uri.parse(uriStr))?.use { stream ->
-                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                }
-            }.getOrNull()
+    // Issue #29/#30: the photo decode follows the name presentation; a
+    // disallowed name presentation never opens the photo URI.
+    val photoBitmap = remember(call.contactPhotoUri, presentationAllowsName) {
+        if (presentationAllowsName) {
+            call.contactPhotoUri?.let { uriStr ->
+                runCatching {
+                    context.contentResolver.openInputStream(Uri.parse(uriStr))?.use { stream ->
+                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                    }
+                }.getOrNull()
+            }
+        } else {
+            null
         }
     }
 

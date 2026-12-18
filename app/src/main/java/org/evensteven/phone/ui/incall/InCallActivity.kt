@@ -258,7 +258,8 @@ class InCallActivity : ComponentActivity() {
                                     app.callCoordinator.sendDtmf(ch)
                                 }
                             }
-                        }
+                        },
+                        presentationAllowsName = primary.callerNameAllowsName
                     )
                 }
             }
