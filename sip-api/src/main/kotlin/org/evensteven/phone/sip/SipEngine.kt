@@ -52,9 +52,11 @@ data class IncomingAccountSnapshot(
  *   per `callKey` per instance (ended keys are tombstoned in the
  *   adapter, and the owner tombstones delayed duplicates), and no
  *   callback for a key follows its end from the same instance.
- *   Production disposal refuses to shut an engine down under a
- *   live call, so shutdown-time event suppression cannot strand a
- *   published call.
+ *   Production disposal refuses to shut an engine down while the
+ *   coordinator holds a live or pending call, so shutdown-time
+ *   event suppression is unreachable for a published call through
+ *   that path; an adapter-internal call unknown to the coordinator
+ *   remains the documented residual asymmetry.
  * - Ownership and removal: the listener is fixed at construction
  *   (factory-injected, normally an [EngineBinding] wrapping the
  *   real owner); there is no unregister call. The owner
