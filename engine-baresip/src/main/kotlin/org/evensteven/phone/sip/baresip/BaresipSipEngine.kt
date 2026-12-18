@@ -104,6 +104,12 @@ class BaresipSipEngine(
     // NOTE: must not be the last parameter - existing trailing-lambda
     // callsites bind delayedScheduler below.
     private val socksRelayProvider: (SipAccount) -> Int? = { null },
+    // SIP TLS trust: supplies the native config at each init attempt. The app
+    // passes dataDir = filesDir after SipTrustStore has written
+    // <filesDir>/sip-trust/roots.pem, which the shim loads as sip.cafile with
+    // server verification forced on. Default (no dataDir) keeps verification on
+    // and fails TLS closed. Must not be the last parameter (see above).
+    private val nativeConfig: () -> BaresipNativePort.Config = { BaresipNativePort.Config() },
     // Issue #50: delayed-task seam for the pending-connected encryption
     // timeout. Default is a shared daemon scheduler; JVM tests inject a
     // capturing fake. Stale firings are harmless (identity/epoch guards).
@@ -1622,7 +1628,7 @@ class BaresipSipEngine(
         // No failure caching (issue #43): repeated startup after a failed
         // initialization re-attempts port.initialize instead of replaying
         // the first failure forever.
-        return when (val result = port.initialize(BaresipNativePort.Config())) {
+        return when (val result = port.initialize(nativeConfig())) {
             is BaresipNativePort.Result.Ok -> {
                 initialized = true
                 null
