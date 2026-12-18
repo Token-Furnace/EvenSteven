@@ -163,5 +163,16 @@ class DataModuleBoundary(unittest.TestCase):
         self.assert_problem("moved declaration still in app")
 
 
+    def test_resurrected_settings_snapshot_mapper_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/data/SettingsSnapshotMapper.kt"
+        p.write_text("package org.evensteven.phone.data\n")
+        self.assert_problem("moved file still in app")
+
+    def test_redeclared_app_settings_in_app_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt"
+        p.write_text(p.read_text() + "\ndata class AppSettings(val themeMode: Int = 0)\n")
+        self.assert_problem("moved declaration still in app")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
