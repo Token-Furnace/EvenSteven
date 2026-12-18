@@ -187,6 +187,11 @@ class UnifiedCallCoordinator(
     // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
     private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
 
+    // Issue #59: primary callId held specifically to stage a second leg for
+    // merge. Only this primary auto-resumes if the staged leg ends unmerged;
+    // a manually held primary is never touched.
+    private var mergeStagedPrimaryCallId: String? = null
+
     private val _sipLogs = MutableStateFlow<List<String>>(emptyList())
     val sipLogs: StateFlow<List<String>> = _sipLogs.asStateFlow()
 
@@ -225,10 +230,29 @@ class UnifiedCallCoordinator(
     ) { cellSnap, sipCall, sipSecondary ->
         val composed = UnifiedCallComposer.compose(cellSnap.primary, cellSnap.secondary, sipCall)
         // #59 fix-4: surface same-account second SIP leg via existing secondary channel when free.
-        if (sipSecondary != null && sipCall != null && composed.secondaryCall == null) {
-            composed.copy(secondaryCall = UnifiedCallComposer.sipAsSecondary(sipSecondary))
+        val withSecondary =
+            if (sipSecondary != null && sipCall != null && composed.secondaryCall == null) {
+                composed.copy(secondaryCall = UnifiedCallComposer.sipAsSecondary(sipSecondary))
+            } else {
+                composed
+            }
+        // Issue #59 Bug A: nothing ever set canMerge=true for SIP, so the
+        // merge tile was unreachable. Publish it exactly when the planner
+        // says MERGE_READY for the live primary/secondary pair AND the
+        // engine reports a verified conference capability.
+        if (sipCall != null && sipSecondary != null &&
+            withSecondary.primaryCall?.callId == sipCall.callId &&
+            engine?.canConference() == true &&
+            UnifiedCallActionPlanner.planMerge(
+                sipMergeDescriptor(sipCall),
+                sipMergeDescriptor(sipSecondary)
+            ) == MergeAction.SIP_MERGE_READY
+        ) {
+            withSecondary.copy(
+                primaryCall = withSecondary.primaryCall?.copy(canMerge = true)
+            )
         } else {
-            composed
+            withSecondary
         }
     }.stateIn(
         scope = scope,
@@ -452,6 +476,7 @@ class UnifiedCallCoordinator(
                 if (stageSecondLeg) {
                     // Hold first leg via existing path; refuse staging if hold is not accepted.
                     val held = setSipHold(activeSip!!.callId, true)
+                    if (held) mergeStagedPrimaryCallId = activeSip!!.callId // #59 staging marker
                     if (!held) {
                         val msg = appContext.getString(R.string.route_err_sip_busy)
                         _lastStrictError.value = msg
@@ -481,6 +506,7 @@ class UnifiedCallCoordinator(
                         if (stageSecondLeg) {
                             // Staging failed before second leg became active; best-effort resume primary.
                             onSipLog("sip_merge_stage_failed reason=second_leg_start")
+                            mergeStagedPrimaryCallId = null
                             val primaryId = activeSip?.callId
                             if (primaryId != null) runCatching { setSipHold(primaryId, false) }
                         }
@@ -565,7 +591,14 @@ class UnifiedCallCoordinator(
             CallTransportType.CELLULAR -> cellularCallManager.hangup(callId)
             CallTransportType.SIP -> {
                 val id = callId ?: _sipActiveCall.value?.callId ?: _sipSecondaryLeg.value?.callId ?: return
-                hangupSipCall(id)
+                // Issue #59: hanging up a conference primary releases every
+                // live leg, not just the primary's own dialog.
+                val primary = _sipActiveCall.value
+                if (primary != null && primary.isConference && primary.callId == id) {
+                    primary.conferenceLegs.filter { !it.ended }.forEach { hangupSipCall(it.callId) }
+                } else {
+                    hangupSipCall(id)
+                }
             }
         }
     }
@@ -620,7 +653,13 @@ class UnifiedCallCoordinator(
         if (!primary.isConference) return
         val leg = primary.conferenceLegs.firstOrNull { it.callId == legCallId } ?: return
         if (leg.ended) return
-        hangupSipCall(legCallId)
+        // Issue #59: leaving a conference removes the participant from the
+        // mix first; hangup is the fallback only when the engine refuses
+        // removal, so the remaining legs keep their audio either way.
+        val removed = runCatching { engine?.removeParticipant(legCallId) == true }.getOrDefault(false)
+        if (!removed) {
+            hangupSipCall(legCallId)
+        }
     }
 
     // Issue #60: consent-based local recording wiring. Recording starts only
@@ -822,6 +861,12 @@ class UnifiedCallCoordinator(
                 onSipLog("sip_merge_failed reason=engine_unavailable")
                 return
             }
+            // Issue #59: unsupported combinations stay unavailable —
+            // capability is checked before any engine merge attempt.
+            if (!eng.canConference()) {
+                onSipLog("sip_merge_failed reason=unsupported_engine")
+                return
+            }
             val ok = runCatching {
                 eng.mergeIntoConference(listOf(primarySip.callId, secondarySip.callId))
             }.getOrElse {
@@ -844,6 +889,7 @@ class UnifiedCallCoordinator(
                 conferenceCount = 2,
                 canMerge = false
             )
+            mergeStagedPrimaryCallId = null // merged: staging marker consumed
             onSipLog("sip_merge_started")
             return
         }
@@ -1274,6 +1320,7 @@ class UnifiedCallCoordinator(
             if (request.asSecondaryLeg) {
                 // Staging failed; preserve first leg (best-effort resume) and keep it separate.
                 onSipLog("sip_merge_stage_failed reason=second_leg_start")
+                mergeStagedPrimaryCallId = null
                 _sipActiveCall.value?.let { runCatching { setSipHold(it.callId, false) } }
             }
             _lastStrictError.value = appContext.getString(R.string.route_err_sip_engine)
@@ -1977,6 +2024,19 @@ class UnifiedCallCoordinator(
                 nameSource = secondaryInfo.nameSource
             )
             clearSipActiveCall(callKey)
+            // Issue #59: if this leg was staged for a merge that now cannot
+            // happen (rejected/ended before merging), resume the primary
+            // that was held FOR STAGING (mergeStagedPrimaryCallId) —
+            // preserve-and-resume, no redial. A manually held primary is
+            // never auto-resumed. The marker is consumed either way.
+            val survivingPrimary = _sipActiveCall.value
+            val stagedForMerge = mergeStagedPrimaryCallId == survivingPrimary?.callId
+            mergeStagedPrimaryCallId = null
+            if (stagedForMerge && survivingPrimary != null && !survivingPrimary.isConference &&
+                survivingPrimary.localHold == LocalHoldState.HELD
+            ) {
+                setSipHold(survivingPrimary.callId, false)
+            }
             // #55: the ended secondary leg's alerting cleanup is scoped like
             // the primary path — ringback (cellular-idle gated) always, glyph
             // only when no other leg is still ringing.
@@ -2167,7 +2227,15 @@ class UnifiedCallCoordinator(
         phase = info.phase,
         accountId = (info.lineId as? CallLineId.Sip)?.accountId,
         requiredEncryption = info.mediaEncryption,
-        holdable = info.canHold
+        // Issue #59 Bug B: `canHold` requires ACTIVE+IDLE, so a primary held
+        // to stage the second leg read as "not holdable" and planMerge
+        // refused at merge time. The planner's holdable means "engine can
+        // hold this leg and it is not mid-transition": a HELD primary is
+        // exactly the staged state merge expects.
+        holdable = info.engineCanHold &&
+            info.localHold != LocalHoldState.PENDING_HOLD &&
+            info.localHold != LocalHoldState.PENDING_RESUME &&
+            info.localHold != LocalHoldState.UNCERTAIN
     )
 
     private fun isSecondarySipCall(callKey: String): Boolean = _sipSecondaryLeg.value?.callId == callKey
