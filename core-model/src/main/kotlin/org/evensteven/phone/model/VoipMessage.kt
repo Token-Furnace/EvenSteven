@@ -15,13 +15,24 @@ enum class VoipMessageDirection {
     OUTGOING
 }
 
+/**
+ * Delivery state of a VoIP text message.
+ *
+ * [UNKNOWN] is the fail-closed value for a status that cannot be interpreted
+ * (for example a persisted name written by a newer or corrupt build): the
+ * message may or may not have reached the peer, so it must never enable a
+ * verbatim resend. It is appended last; statuses are persisted by name
+ * (`VoipMessageRecordMapper`), so declaration order carries no storage
+ * meaning, but existing entries keep their order.
+ */
 enum class VoipMessageStatus {
     QUEUED,
     SENDING,
     SENT,
     DELIVERED,
     FAILED,
-    RECEIVED
+    RECEIVED,
+    UNKNOWN
 }
 
 data class VoipMessage(
