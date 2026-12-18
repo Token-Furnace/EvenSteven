@@ -66,6 +66,18 @@ class PerCallMandatoryEncryptionTest {
     private fun emitNone(key: String) =
         port.emitEncryption(key, port.epochOf(key), SipMediaEncryption.NONE)
 
+    // #50: engine wired with a capturing delayed scheduler for timeout tests.
+    private class TimeoutHarness {
+        val scheduled = mutableListOf<Pair<Runnable, Long>>()
+        val port = FakeBaresipPort()
+        val listener = RecordingVoipListener()
+        val engine = BaresipSipEngine(port, listener) { runnable, delayMs ->
+            scheduled += runnable to delayMs
+        }
+
+        fun fireAll() = scheduled.forEach { it.first.run() }
+    }
+
     private fun assertTerminatedOnce(key: String) {
         assertFalse(engine.hasCall(key))
         assertEquals(listOf(key), port.hungUp)
@@ -504,4 +516,70 @@ class PerCallMandatoryEncryptionTest {
         assertEquals(listOf("in-mode:unexpected media encryption"), listener.ended)
         assertTrue(listener.encryptions.isEmpty())
     }
+
+    // ---- #50: pending-connected timeout + confirmation reset on resume ----
+
+    @Test fun pendingConnectedWithoutEncryptionTimesOutAndTerminatesOnce() {
+        val h = TimeoutHarness()
+        h.engine.syncAccounts(listOf(mandatoryAccount()))
+        h.port.nextCallId = "t-out"
+        val key = h.engine.makeCall("acc-1", "sip:bob@example.com")!!
+        h.port.emitCallConnected(key, h.port.epochOf(key), "opus")
+        // Held pending: no connect forwarded, one timeout scheduled.
+        assertTrue(h.listener.connected.isEmpty())
+        assertEquals(1, h.scheduled.size)
+        assertEquals(BaresipSipEngine.ENCRYPTION_PENDING_TIMEOUT_MS, h.scheduled.single().second)
+
+        h.fireAll()
+        assertFalse(h.engine.hasCall(key))
+        assertEquals(listOf(key), h.port.hungUp)
+        assertEquals(listOf("$key:unencrypted media rejected"), h.listener.ended)
+        assertTrue(h.listener.connected.isEmpty())
+
+        // A second firing is a no-op: still exactly one end/hangup.
+        h.fireAll()
+        assertEquals(1, h.listener.ended.size)
+        assertEquals(1, h.port.hungUp.size)
+    }
+
+    @Test fun encryptionBeforeTimeoutForwardsConnectAndTimeoutIsNoOp() {
+        val h = TimeoutHarness()
+        h.engine.syncAccounts(listOf(mandatoryAccount()))
+        h.port.nextCallId = "t-ok"
+        val key = h.engine.makeCall("acc-1", "sip:bob@example.com")!!
+        h.port.emitCallConnected(key, h.port.epochOf(key), "opus")
+        h.port.emitEncryption(key, h.port.epochOf(key), SipMediaEncryption.SRTP)
+        assertEquals(listOf("$key:opus"), h.listener.connected)
+
+        h.fireAll()
+        assertTrue(h.engine.hasCall(key))
+        assertTrue(h.port.hungUp.isEmpty())
+        assertTrue(h.listener.ended.isEmpty())
+    }
+
+    @Test fun resumeResetsConfirmationSoDowngradeAfterResumeTerminates() {
+        val h = TimeoutHarness()
+        h.engine.syncAccounts(listOf(mandatoryAccount()))
+        h.port.nextCallId = "t-resume"
+        val key = h.engine.makeCall("acc-1", "sip:bob@example.com")!!
+        h.port.emitEncryption(key, h.port.epochOf(key), SipMediaEncryption.SRTP)
+        h.port.emitCallConnected(key, h.port.epochOf(key), "opus")
+        assertEquals(1, h.listener.connected.size)
+
+        assertTrue(h.engine.setHold(key, true))
+        assertTrue(h.engine.setHold(key, false))
+
+        // After resume the stale confirmation is gone: a repeat connect is
+        // held pending again instead of forwarded on the old proof.
+        h.port.emitCallConnected(key, h.port.epochOf(key), "opus")
+        assertEquals(1, h.listener.connected.size)
+
+        // A downgrade now terminates instead of being waved through.
+        emitNoneOn(h, key)
+        assertFalse(h.engine.hasCall(key))
+        assertEquals(listOf("$key:unencrypted media rejected"), h.listener.ended)
+    }
+
+    private fun emitNoneOn(h: TimeoutHarness, key: String) =
+        h.port.emitEncryption(key, h.port.epochOf(key), SipMediaEncryption.NONE)
 }
