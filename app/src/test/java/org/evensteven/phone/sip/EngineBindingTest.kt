@@ -29,8 +29,19 @@ class EngineBindingTest {
             name: String,
             hasVideoOffer: Boolean,
             hasDisplayName: Boolean,
+            accountSnapshot: IncomingAccountSnapshot?,
         ) {
-            calls += "onIncomingCall:$callKey:$accountId:$number:$name:$hasVideoOffer:$hasDisplayName"
+            calls += "onIncomingCall:$callKey:$accountId:$number:$name:$hasVideoOffer:$hasDisplayName:$accountSnapshot"
+        }
+
+        override fun onIncomingRejected(
+            callKey: String,
+            number: String,
+            name: String,
+            tier: String,
+            candidates: Int,
+        ) {
+            calls += "onIncomingRejected:$callKey:$number:$tier:$candidates"
         }
 
         override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
@@ -128,7 +139,7 @@ class EngineBindingTest {
 
     private val expectedForwarded = listOf(
         "onRegistrationChanged:acc-1:REGISTERED",
-        "onIncomingCall:key-1:acc-1:+15551234:Bob:true:true",
+        "onIncomingCall:key-1:acc-1:+15551234:Bob:true:true:null",
         "onCallRinging:key-1:true",
         "onCallConnected:key-1:opus",
         "onCallEnded:key-1:normal",
@@ -179,5 +190,43 @@ class EngineBindingTest {
         current = true
         fireAll(binding)
         assertEquals(expectedForwarded, delegate.calls)
+    }
+
+    // #49: pinned account snapshot must reach the delegate intact, and the
+    // visible-refusal callback follows the same current-only rule.
+
+    @Test
+    fun incomingAccountSnapshotIsForwardedIntactWhileCurrent() {
+        val delegate = RecordingListener()
+        val binding = EngineBinding(delegate) { true }
+        val snapshot = IncomingAccountSnapshot(
+            lineLabel = "Office", transportLabel = "TLS",
+            mediaEncryption = SipMediaEncryption.SRTP, enabledAtPin = true,
+        )
+        binding.onIncomingCall(
+            "key-9", "acc-1", "+15551234", "Bob",
+            hasVideoOffer = false, hasDisplayName = false, accountSnapshot = snapshot,
+        )
+        assertEquals(
+            listOf("onIncomingCall:key-9:acc-1:+15551234:Bob:false:false:$snapshot"),
+            delegate.calls,
+        )
+    }
+
+    @Test
+    fun incomingRejectedForwardedWhileCurrentDroppedAfterInvalidation() {
+        val delegate = RecordingListener()
+        var current = true
+        val binding = EngineBinding(delegate) { current }
+        binding.onIncomingRejected("key-9", "+15551234", "Bob", tier = "ambiguous", candidates = 2)
+        assertEquals(listOf("onIncomingRejected:key-9:+15551234:ambiguous:2"), delegate.calls)
+
+        current = false
+        binding.onIncomingRejected("key-9", "+15551234", "Bob", tier = "ambiguous", candidates = 2)
+        assertEquals(
+            "stale-engine refusal must not mutate replacement state",
+            listOf("onIncomingRejected:key-9:+15551234:ambiguous:2"),
+            delegate.calls,
+        )
     }
 }
