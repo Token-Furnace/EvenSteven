@@ -151,7 +151,6 @@ class InCallActivity : ComponentActivity() {
                 if (primary != null) {
                     PixelInCallScreen(
                         call = primary,
-                        presentationAllowsName = primary.callerNameAllowsName,
                         secondary = callState.secondaryCall,
                         isOled = settings.themeMode == ThemeMode.OLED_BLACK,
                         showKeypad = showKeypad,

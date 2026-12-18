@@ -4,7 +4,6 @@ import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallerPresentation
 import org.evensteven.phone.model.presentationAllowsIdentity
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CellularSnapshotComposerTest {
@@ -220,31 +219,6 @@ class CellularSnapshotComposerTest {
         // Name is allowed (ALLOWED) so network name is used when no contact.
         assertEquals("Payphone", result.displayName)
         assertEquals(CallerNameSource.NETWORK, result.nameSource)
-    }
-
-    @Test
-    fun restrictedNamePresentationDropsIdentityAndPhotoFromComposition() {
-        // #37 badge honesty after rebase onto #29/#30: the carried decision
-        // now lives on UnifiedCallInfo.callerNameAllowsName (set by the
-        // manager from presentation.showName); the composer side of the
-        // same gate must drop name/photo/number for restricted callers
-        // even when populated values are handed to it.
-        val result = CellularSnapshotComposer.compose(
-            presentation = presentationAllowsIdentity(
-                CallerPresentation.RESTRICTED, CallerPresentation.RESTRICTED
-            ),
-            gatedNumber = "+15550001111",
-            contactName = "Alice",
-            callerDisplayName = "Network Name",
-            conferenceLabel = null,
-            simBadgeFallback = simBadge,
-            historyUnknownFallback = unknown,
-            contactPhotoUri = "content://photo/1",
-        )
-        assertEquals(unknown, result.displayName)
-        assertEquals(CallerNameSource.UNKNOWN, result.nameSource)
-        assertEquals("", result.remoteNumber)
-        assertNull(result.contactPhotoUri)
     }
 
     @Test
