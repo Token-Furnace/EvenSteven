@@ -130,6 +130,52 @@ class InCallRegressionTest {
         }
     }
 
+    // ------------------------------------------------- DTMF phase gate (#29/#30)
+
+    @Test
+    fun canSendDtmfOnlyWhileActive() {
+        // Transport enforcement is ACTIVE-only on both paths (cellular
+        // STATE_ACTIVE, SIP active snapshot), so the UI gate matches.
+        assertTrue(canSendDtmf(CallPhase.ACTIVE))
+        assertTrue(InCallLogic.canSendDtmf(CallPhase.ACTIVE))
+        for (phase in CallPhase.entries) {
+            if (phase == CallPhase.ACTIVE) continue
+            assertFalse("phase $phase must not send DTMF", canSendDtmf(phase))
+            assertFalse("phase $phase must not send DTMF", InCallLogic.canSendDtmf(phase))
+        }
+        assertFalse(canSendDtmf(null as CallPhase?))
+        assertFalse(InCallLogic.canSendDtmf(null as CallPhase?))
+    }
+
+    @Test
+    fun canSendDtmfOnCallInfoMatchesPhaseForBothTransports() {
+        for (transport in CallTransportType.entries) {
+            val active = unifiedCall(transportType = transport, phase = CallPhase.ACTIVE)
+            assertTrue("$transport ACTIVE must send DTMF", active.canSendDtmf)
+            assertTrue(InCallLogic.canSendDtmf(active))
+            assertTrue(canSendDtmf(active))
+            for (phase in listOf(CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ON_HOLD)) {
+                val call = unifiedCall(transportType = transport, phase = phase)
+                assertFalse("$transport $phase must not send DTMF", call.canSendDtmf)
+                assertFalse(InCallLogic.canSendDtmf(call))
+            }
+        }
+        assertFalse(InCallLogic.canSendDtmf(null as UnifiedCallInfo?))
+        assertFalse(canSendDtmf(null as UnifiedCallInfo?))
+    }
+
+    @Test
+    fun keypadVisibleRequiresRequestAndActivePhase() {
+        assertTrue(keypadVisible(showKeypad = true, phase = CallPhase.ACTIVE))
+        assertTrue(InCallLogic.keypadVisible(showKeypad = true, phase = CallPhase.ACTIVE))
+        assertFalse(keypadVisible(showKeypad = false, phase = CallPhase.ACTIVE))
+        // Left open across a phase exit (hold/swap/recreation): hidden, no dead keys.
+        assertFalse(keypadVisible(showKeypad = true, phase = CallPhase.ON_HOLD))
+        assertFalse(keypadVisible(showKeypad = true, phase = CallPhase.CONNECTING))
+        assertFalse(keypadVisible(showKeypad = true, phase = null))
+        assertFalse(InCallLogic.keypadVisible(showKeypad = true, phase = CallPhase.RINGING))
+    }
+
     @Test
     fun keypadRowsMatchOriginalLayoutExactly() {
         val expected = listOf(
