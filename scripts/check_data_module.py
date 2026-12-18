@@ -2,9 +2,11 @@
 """Boundary check for :data (#15 first slice).
 
 :data is a plain JVM library holding Android-free call-history
-publication, row mapping, label/contact join, account-record codec
-and pure SIM/migration/recording helpers. It may depend only on
-:core-model types and its own package, never on Android/AndroidX, a
+publication, row mapping, label/contact join, account-record codec,
+pure SIM/migration/recording helpers and the settings snapshot
+codec (AppSettings + mapper/encoder). It may depend only on
+:core-model, :feature-push (pure PushMode/PushConfigHelper for the
+settings codec) and its own package, never on Android/AndroidX, a
 SIP SDK or app-layer packages; org.json is compile-only (platform
 supplies it on device). Android/SQLite adapters stay in :app, which
 depends on :data.
@@ -57,6 +59,9 @@ MOVED_FILES = {
         r"^enum class SimEligibilityDecision\b",
         r"^fun eligibilityOf\b",
     ),
+    "SettingsSnapshotMapper.kt": (r"^object SettingsSnapshotMapper\b",),
+    "SettingsValueEncoder.kt": (r"^object SettingsValueEncoder\b",),
+    "ScreeningConfigCodec.kt": (r"^object ScreeningConfigCodec\b",),
 }
 
 # Declarations relocated out of app classes into :data (same package).
@@ -69,6 +74,7 @@ MOVED_DECLS = {
     "BoundSimLine": r"\bdata class BoundSimLine\b",
     "SimStatus": r"\benum class SimStatus\b",
     "BoundSimLine.revalidate": r"fun <T> BoundSimLine<T>\.revalidate\b",
+    "AppSettings": r"\bdata class AppSettings\b",
 }
 
 # RecordingConsentTest deliberately stays in :app: one method pins the
@@ -81,6 +87,9 @@ MOVED_TESTS = (
     "SimEligibilityTest.kt",
     "SimRevalidationTest.kt",
     "SipAccountRecordsTest.kt",
+    "SettingsSnapshotMapperTest.kt",
+    "SettingsValueEncoderTest.kt",
+    "SettingsScreeningConfigCodecTest.kt",
 )
 
 APP_LAYER = re.compile(
@@ -114,7 +123,14 @@ def problems(root):
                 out.append(f"{rel}:{n}: @StringRes")
             if "R.string" in line:
                 out.append(f"{rel}:{n}: R.string")
-        m = APP_LAYER.search(text)
+        # :feature-push's pure PushMode/PushConfigHelper are the one
+        # legitimate push-package touch (settings codecs); every other
+        # push (app) reference stays banned via APP_LAYER.
+        layer_text = re.sub(
+            r"^import org\.evensteven\.phone\.push\.(PushMode|PushConfigHelper)\b.*$",
+            "", text, flags=re.M,
+        )
+        m = APP_LAYER.search(layer_text)
         if m:
             out.append(f"{rel}: app-layer reference {m.group(0)!r}")
 
@@ -172,7 +188,7 @@ def problems(root):
             out.append("data build must not package org.json via implementation "
                        "(compileOnly/testImplementation only)")
         for dep in PROJECT_RE.findall(build):
-            if dep != ":core-model":
+            if dep not in (":core-model", ":feature-push", ":screening-core"):
                 out.append(f"data build depends on forbidden project {dep!r}")
         if 'project(":core-model")' not in build:
             out.append("data build does not depend on :core-model")
