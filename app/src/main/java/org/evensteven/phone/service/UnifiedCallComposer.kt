@@ -57,7 +57,8 @@ object UnifiedCallComposer {
         nameSource = cell.nameSource,
         remoteNumber = cell.remoteNumber,
         phase = cell.phase,
-        lineLabel = cell.lineLabel
+        lineLabel = cell.lineLabel,
+        callerNameAllowsName = cell.callerNameAllowsName
     )
 
     fun buildAvailableLines(
