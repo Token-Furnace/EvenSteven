@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import org.evensteven.phone.sip.LinphoneEngine
 import org.evensteven.phone.sip.SignalingRoute
+import org.evensteven.phone.sip.resolve
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.screening.ScreeningConfig
