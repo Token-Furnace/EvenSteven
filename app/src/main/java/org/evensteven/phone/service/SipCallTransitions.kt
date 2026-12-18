@@ -63,7 +63,8 @@ object SipCallTransitions {
         codecName: String,
         nowMs: Long,
         audioRoute: AudioRoute,
-        availableRoutes: Set<AudioRoute>
+        availableRoutes: Set<AudioRoute>,
+        availableCaptureRoutes: Set<AudioRoute> = availableRoutes
     ): UnifiedCallInfo? {
         if (current == null || current.callId != callKey) return null
         return current.copy(
@@ -76,7 +77,8 @@ object SipCallTransitions {
             connectedAtMs = current.connectedAtMs.takeIf { it > 0L } ?: nowMs,
             detailBadge = codecName,
             audioRoute = audioRoute,
-            availableRoutes = availableRoutes
+            availableRoutes = availableRoutes,
+            availableCaptureRoutes = availableCaptureRoutes
         )
     }
 
@@ -321,7 +323,8 @@ object SipCallTransitions {
     fun audioDevicesUpdated(
         current: UnifiedCallInfo?,
         audioRoute: AudioRoute,
-        availableRoutes: Set<AudioRoute>
+        availableRoutes: Set<AudioRoute>,
+        availableCaptureRoutes: Set<AudioRoute> = availableRoutes
     ): UnifiedCallInfo? {
         if (current == null) return null
         val routeChanged = current.audioRoute != audioRoute
@@ -329,6 +332,7 @@ object SipCallTransitions {
             current.copy(
                 audioRoute = audioRoute,
                 availableRoutes = availableRoutes,
+                availableCaptureRoutes = availableCaptureRoutes,
                 confirmedAudioRoute = null,
                 confirmedCaptureAudioRoute = null
             )
@@ -336,12 +340,15 @@ object SipCallTransitions {
             // #178 residual: even when the headline route is unchanged, a
             // confirmed side on a route that just left the available set
             // (e.g. Bluetooth disconnected) must not stay confirmed.
+            // #178 F12: capture filters against the capture set, playback
+            // against the playback set.
             current.copy(
                 audioRoute = audioRoute,
                 availableRoutes = availableRoutes,
+                availableCaptureRoutes = availableCaptureRoutes,
                 confirmedAudioRoute = current.confirmedAudioRoute?.takeIf { it in availableRoutes },
                 confirmedCaptureAudioRoute =
-                    current.confirmedCaptureAudioRoute?.takeIf { it in availableRoutes }
+                    current.confirmedCaptureAudioRoute?.takeIf { it in availableCaptureRoutes }
             )
         }
     }
@@ -349,7 +356,8 @@ object SipCallTransitions {
     fun audioRouteUpdated(
         current: UnifiedCallInfo?,
         currentRoute: AudioRoute,
-        availableRoutes: Set<AudioRoute>
+        availableRoutes: Set<AudioRoute>,
+        availableCaptureRoutes: Set<AudioRoute> = availableRoutes
     ): UnifiedCallInfo? {
         if (current == null) return null
         // #178 residual (second site): this Telecom-driven apply must follow
@@ -362,6 +370,7 @@ object SipCallTransitions {
             current.copy(
                 audioRoute = currentRoute,
                 availableRoutes = availableRoutes,
+                availableCaptureRoutes = availableCaptureRoutes,
                 confirmedAudioRoute = null,
                 confirmedCaptureAudioRoute = null
             )
@@ -369,9 +378,10 @@ object SipCallTransitions {
             current.copy(
                 audioRoute = currentRoute,
                 availableRoutes = availableRoutes,
+                availableCaptureRoutes = availableCaptureRoutes,
                 confirmedAudioRoute = current.confirmedAudioRoute?.takeIf { it in availableRoutes },
                 confirmedCaptureAudioRoute =
-                    current.confirmedCaptureAudioRoute?.takeIf { it in availableRoutes }
+                    current.confirmedCaptureAudioRoute?.takeIf { it in availableCaptureRoutes }
             )
         }
     }
@@ -411,8 +421,10 @@ object SipCallTransitions {
         if (current.requestedAudioRoute != null && requested != current.requestedAudioRoute) return null
         // A side confirmed on a route no longer available (e.g. BT after a
         // disconnect removed it from availableRoutes) is not confirmed.
+        // #178 F12: capture filters against the capture-availability set
+        // (record-capable routes), playback against the playback set.
         val confirmedPlayback = playback?.takeIf { it in current.availableRoutes }
-        val confirmedCapture = capture?.takeIf { it in current.availableRoutes }
+        val confirmedCapture = capture?.takeIf { it in current.availableCaptureRoutes }
         return current.copy(
             requestedAudioRoute = requested,
             confirmedAudioRoute = confirmedPlayback,
