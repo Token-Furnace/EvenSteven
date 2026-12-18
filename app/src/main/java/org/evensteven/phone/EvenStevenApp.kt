@@ -158,6 +158,12 @@ class EvenStevenApp : Application() {
                     BaresipSipEngine(
                         NativeBaresipDialogPort(NativeBaresipPort()),
                         listener,
+                        // Issue #45 F2 delivery confinement: native events
+                        // must land on the main thread via this poster,
+                        // never inline on the baresip loop thread.
+                        eventPoster = { runnable ->
+                            Handler(Looper.getMainLooper()).post(runnable)
+                        },
                     )
                 },
                 SipEngineKind.LINPHONE to { listener: VoipEngineListener ->

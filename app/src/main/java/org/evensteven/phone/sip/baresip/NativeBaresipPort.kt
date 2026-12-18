@@ -160,6 +160,7 @@ internal class JniBaresipBridge : BaresipNativeBridge {
         nativeAddAccount(
             account.id, account.uri, account.authUser, account.password,
             account.transport.name, account.mediaEncryption.name,
+            account.mediaEncryptionMandatory,
             account.outboundProxy, account.registerExpirySec,
             account.keepAliveIntervalSec, account.port,
         )
@@ -168,6 +169,7 @@ internal class JniBaresipBridge : BaresipNativeBridge {
         nativeUpdateAccount(
             account.id, account.uri, account.authUser, account.password,
             account.transport.name, account.mediaEncryption.name,
+            account.mediaEncryptionMandatory,
             account.outboundProxy, account.registerExpirySec,
             account.keepAliveIntervalSec, account.port,
         )
@@ -190,13 +192,15 @@ internal class JniBaresipBridge : BaresipNativeBridge {
     private external fun nativeInit(userAgent: String, dataDir: String?): Int
     private external fun nativeAddAccount(
         id: String, uri: String, authUser: String, password: String,
-        transport: String, mediaEncryption: String, outboundProxy: String?,
-        registerExpirySec: Int, keepAliveIntervalSec: Int, port: Int,
+        transport: String, mediaEncryption: String, mandatory: Boolean,
+        outboundProxy: String?, registerExpirySec: Int,
+        keepAliveIntervalSec: Int, port: Int,
     ): Int
     private external fun nativeUpdateAccount(
         id: String, uri: String, authUser: String, password: String,
-        transport: String, mediaEncryption: String, outboundProxy: String?,
-        registerExpirySec: Int, keepAliveIntervalSec: Int, port: Int,
+        transport: String, mediaEncryption: String, mandatory: Boolean,
+        outboundProxy: String?, registerExpirySec: Int,
+        keepAliveIntervalSec: Int, port: Int,
     ): Int
     private external fun nativeRemoveAccountOp(accountId: String): Int
     private external fun nativeRegisterOp(accountId: String, refresh: Boolean, attemptId: Long): Int

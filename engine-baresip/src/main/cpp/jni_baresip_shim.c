@@ -104,6 +104,9 @@ static int g_loop_running;
 static int g_initialized;
 
 static long long g_incoming_epoch_counter = 0x4000000000000000LL;
+
+/* Module-load outcomes feeding the capability mask (set in shim_init). */
+static int g_mod_srtp, g_mod_dtls, g_mod_aaudio;
 static long long g_call_seq = 0;
 
 /* Cached sink class + method IDs (set at attach time, on a Java thread). */
@@ -201,13 +204,18 @@ static struct call_entry *find_call_by_ptr_locked(struct call *call)
     return NULL;
 }
 
+/* Caller must hold g_lock. */
+static void mint_call_id_locked(char *buf, size_t bufsz, long long epoch)
+{
+    long long seq = ++g_call_seq;
+    snprintf(buf, bufsz, "bc-%lld-%lld", epoch, seq);
+}
+
 static void mint_call_id(char *buf, size_t bufsz, long long epoch)
 {
-    long long seq;
     pthread_mutex_lock(&g_lock);
-    seq = ++g_call_seq;
+    mint_call_id_locked(buf, bufsz, epoch);
     pthread_mutex_unlock(&g_lock);
-    snprintf(buf, bufsz, "bc-%lld-%lld", epoch, seq);
 }
 
 /* ------------------------------------------------------------------ */
@@ -298,42 +306,58 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
     struct call *call = bevent_get_call(event);
     const char *text = bevent_get_text(event);
 
-    pthread_mutex_lock(&g_lock);
-    struct account_entry *acc = ua ? find_account_by_ua_locked(ua) : NULL;
+    /* Registration events: snapshot identity under lock, emit outside it
+     * (a Kotlin listener re-entering the port must never deadlock). */
+    if (ev == BEVENT_REGISTERING || ev == BEVENT_REGISTER_OK ||
+        ev == BEVENT_REGISTER_FAIL || ev == BEVENT_UNREGISTERING) {
+        char acc_id[128] = "";
+        long long attempt = 0;
+        int found = 0;
+        pthread_mutex_lock(&g_lock);
+        struct account_entry *acc = ua ? find_account_by_ua_locked(ua) : NULL;
+        if (acc) {
+            found = 1;
+            snprintf(acc_id, sizeof(acc_id), "%s", acc->id ? acc->id : "");
+            attempt = acc->attempt_id;
+        }
+        pthread_mutex_unlock(&g_lock);
+        if (found) {
+            int ordinal = ev == BEVENT_REGISTERING ? 1
+                        : ev == BEVENT_REGISTER_OK ? 2
+                        : ev == BEVENT_REGISTER_FAIL ? 3 : 0;
+            struct account_entry tmp = { .id = acc_id, .attempt_id = attempt };
+            emit_registration(&tmp, ordinal, text ? text : "");
+        }
+        return;
+    }
 
-    switch (ev) {
-    case BEVENT_REGISTERING:
-        if (acc)
-            emit_registration(acc, 1, text ? text : "");
-        break;
-    case BEVENT_REGISTER_OK:
-        if (acc)
-            emit_registration(acc, 2, text ? text : "");
-        break;
-    case BEVENT_REGISTER_FAIL:
-        if (acc)
-            emit_registration(acc, 3, text ? text : "");
-        break;
-    case BEVENT_UNREGISTERING:
-        if (acc)
-            emit_registration(acc, 0, text ? text : "");
-        break;
-    case BEVENT_CALL_INCOMING: {
-        if (!call || !acc)
-            break;
-        long long epoch = ++g_incoming_epoch_counter;
+    if (ev == BEVENT_CALL_INCOMING) {
+        if (!call || !ua)
+            return;
         char cid[64];
-        mint_call_id(cid, sizeof(cid), epoch);
+        char acc_id[128] = "";
+        long long epoch;
+        pthread_mutex_lock(&g_lock);
+        struct account_entry *acc = find_account_by_ua_locked(ua);
+        if (!acc) {
+            pthread_mutex_unlock(&g_lock);
+            return;
+        }
+        epoch = ++g_incoming_epoch_counter;
+        mint_call_id_locked(cid, sizeof(cid), epoch);
         struct call_entry *ce = calloc(1, sizeof(*ce));
-        if (!ce)
-            break;
+        if (!ce) {
+            pthread_mutex_unlock(&g_lock);
+            return;
+        }
         ce->call_id = xstrdup(cid);
-        ce->call = call;
+        ce->call = mem_ref(call);
         ce->ua = ua;
         ce->account_id = xstrdup(acc->id);
         ce->epoch = epoch;
         ce->next = g_calls;
         g_calls = ce;
+        snprintf(acc_id, sizeof(acc_id), "%s", acc->id ? acc->id : "");
         pthread_mutex_unlock(&g_lock);
 
         JNIEnv *env = attach_env();
@@ -353,7 +377,7 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
             }
             const char *name = (pname && pname[0]) ? pname : number;
             jstring jcid = (*env)->NewStringUTF(env, cid);
-            jstring jacc = (*env)->NewStringUTF(env, acc->id ? acc->id : "");
+            jstring jacc = (*env)->NewStringUTF(env, acc_id);
             jstring jnum = (*env)->NewStringUTF(env, number);
             jstring jname = (*env)->NewStringUTF(env, name);
             (*env)->CallStaticVoidMethod(env, g_sink_class, m_on_incoming,
@@ -367,52 +391,65 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
         }
         return;
     }
-    default:
-        break;
-    }
 
+    /* Call events: snapshot under lock, emit outside. */
+    struct call_entry snap;
+    int have_snap = 0;
+    int enc_ordinal = 0;
+    pthread_mutex_lock(&g_lock);
     struct call_entry *ce = call ? find_call_by_ptr_locked(call) : NULL;
-    if (!ce) {
-        pthread_mutex_unlock(&g_lock);
-        return;
+    if (ce) {
+        struct account_entry *acc =
+            ce->account_id ? find_account_locked(ce->account_id) : NULL;
+        if (acc)
+            enc_ordinal = acc->enc_ordinal;
+        snap = *ce;
+        snap.call_id = xstrdup(ce->call_id);
+        snap.account_id = xstrdup(ce->account_id);
+        have_snap = 1;
+        if (ev == BEVENT_CALL_CLOSED && !ce->ended) {
+            ce->ended = 1;
+            snap.ended = 1;
+        } else if (ev == BEVENT_CALL_CLOSED) {
+            have_snap = 0; /* duplicate terminal: suppress */
+        }
+        if (ev == BEVENT_CALL_ESTABLISHED)
+            ce->seen_established = 1;
     }
+    pthread_mutex_unlock(&g_lock);
+    if (!have_snap)
+        return;
 
     switch (ev) {
     case BEVENT_CALL_RINGING:
-        emit_call_event(ce, 0, NULL, NULL, 0);
+        emit_call_event(&snap, 0, NULL, NULL, 0);
         break;
     case BEVENT_CALL_PROGRESS:
-        emit_call_event(ce, 0, NULL, NULL, 1);
+        emit_call_event(&snap, 0, NULL, NULL, 1);
         break;
     case BEVENT_CALL_ESTABLISHED:
-        ce->seen_established = 1;
-        emit_call_event(ce, 1, "audio", NULL, 0);
-        /* Unsecured established calls on plain accounts report NONE so the
-         * engine can forward-as-unprotected; encrypted accounts wait for
-         * the MENC secure event (mandatory gate holds the connect). */
-        if (acc && acc->enc_ordinal == 0)
-            emit_call_event(ce, 5, NULL, NULL, 0);
+        emit_call_event(&snap, 1, "audio", NULL, 0);
+        if (enc_ordinal == 0)
+            emit_call_event(&snap, 5, NULL, NULL, 0);
         break;
     case BEVENT_CALL_MENC:
-        if (acc && acc->enc_ordinal != 0)
-            emit_call_event(ce, 5, NULL, "", acc->enc_ordinal);
+        if (enc_ordinal != 0)
+            emit_call_event(&snap, 5, NULL, "", enc_ordinal);
         break;
     case BEVENT_CALL_CLOSED:
-        if (!ce->ended) {
-            ce->ended = 1;
-            emit_call_event(ce, 2, text && text[0] ? text : "closed", NULL, 0);
-        }
+        emit_call_event(&snap, 2, text && text[0] ? text : "closed", NULL, 0);
         break;
     case BEVENT_CALL_HOLD:
-        emit_call_event(ce, 3, NULL, NULL, 1);
+        emit_call_event(&snap, 3, NULL, NULL, 1);
         break;
     case BEVENT_CALL_RESUME:
-        emit_call_event(ce, 3, NULL, NULL, 0);
+        emit_call_event(&snap, 3, NULL, NULL, 0);
         break;
     default:
         break;
     }
-    pthread_mutex_unlock(&g_lock);
+    free(snap.call_id);
+    free(snap.account_id);
 }
 
 /* ------------------------------------------------------------------ */
@@ -423,6 +460,11 @@ static void *loop_thread_main(void *arg)
 {
     (void)arg;
     re_main(NULL);
+    if (g_vm) {
+        JNIEnv *env = NULL;
+        if ((*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_6) == JNI_OK)
+            (*g_vm)->DetachCurrentThread(g_vm);
+    }
     return NULL;
 }
 
@@ -438,62 +480,79 @@ static int shim_init(const char *user_agent)
         return err;
     err = conf_configure();
     if (err)
-        return err;
+        goto fail_libre;
     err = baresip_init(conf_config());
     if (err)
-        return err;
+        goto fail_libre;
     err = ua_init(user_agent ? user_agent : "EvenSteven", true, true, true);
     if (err)
-        return err;
+        goto fail_baresip;
     err = bevent_register(on_bevent, NULL);
     if (err)
-        return err;
+        goto fail_ua;
     for (size_t i = 0; i < sizeof(k_modules) / sizeof(k_modules[0]); i++) {
-        /* Static modules: EALREADY/ENOENT tolerated per-module below in
-         * the sense that registration/audio still fail closed if a
-         * required codec backend is missing (caps stay honest). */
-        module_load(NULL, k_modules[i]);
+        int merr = module_load(NULL, k_modules[i]);
+        if (merr == 0 || merr == EALREADY || merr == EEXIST) {
+            if (strcmp(k_modules[i], "srtp") == 0)
+                g_mod_srtp = 1;
+            else if (strcmp(k_modules[i], "dtls_srtp") == 0)
+                g_mod_dtls = 1;
+            else if (strcmp(k_modules[i], "aaudio") == 0)
+                g_mod_aaudio = 1;
+        }
+        /* Other module failures tolerated: capabilities stay honest via
+         * the mask above; missing codecs fail calls closed downstream. */
     }
     err = pthread_create(&g_loop_thread, NULL, loop_thread_main, NULL);
     if (err)
-        return err;
+        goto fail_ua;
     g_loop_running = 1;
     return 0;
+
+fail_ua:
+    ua_close();
+fail_baresip:
+    baresip_close();
+fail_libre:
+    libre_close();
+    return err;
 }
 
 static void shim_shutdown(void)
 {
     if (!g_initialized)
         return;
-    /* Drop all accounts/calls state first (Kotlin side has already been
-     * told via its own shutdown sequencing; events stop with the loop). */
-    pthread_mutex_lock(&g_lock);
-    struct account_entry *a = g_accounts;
-    while (a) {
-        struct account_entry *next = a->next;
-        if (a->ua) {
-            mem_deref(a->ua);
-        }
-        free(a->id);
-        free(a);
-        a = next;
-    }
-    g_accounts = NULL;
-    struct call_entry *c = g_calls;
-    while (c) {
-        struct call_entry *next = c->next;
-        free(c->call_id);
-        free(c->account_id);
-        free(c);
-        c = next;
-    }
-    g_calls = NULL;
-    pthread_mutex_unlock(&g_lock);
-
+    /* Stop the loop first: no new bevents can arrive while we tear down. */
     if (g_loop_running) {
         re_cancel();
         pthread_join(g_loop_thread, NULL);
         g_loop_running = 0;
+    }
+    /* Detach lists under lock; deref/free outside it (ua destruction may
+     * synchronously emit bevents whose handler needs g_lock). */
+    pthread_mutex_lock(&g_lock);
+    struct account_entry *accounts = g_accounts;
+    g_accounts = NULL;
+    struct call_entry *calls = g_calls;
+    g_calls = NULL;
+    pthread_mutex_unlock(&g_lock);
+
+    while (calls) {
+        struct call_entry *next = calls->next;
+        if (calls->call)
+            mem_deref(calls->call);
+        free(calls->call_id);
+        free(calls->account_id);
+        free(calls);
+        calls = next;
+    }
+    while (accounts) {
+        struct account_entry *next = accounts->next;
+        if (accounts->ua)
+            mem_deref(accounts->ua);
+        free(accounts->id);
+        free(accounts);
+        accounts = next;
     }
     ua_close();
     baresip_close();
@@ -524,11 +583,11 @@ static int enc_ordinal_of(const char *name)
     return 0;
 }
 
-static const char *menc_id_of(int enc_ordinal)
+static const char *menc_id_of(int enc_ordinal, int mandatory)
 {
     switch (enc_ordinal) {
     case 1:
-        return "srtp";
+        return mandatory ? "srtp-mand" : "srtp";
     case 2:
         return "dtls_srtp";
     default:
@@ -539,7 +598,8 @@ static const char *menc_id_of(int enc_ordinal)
 static int create_account(struct account_entry **out, const char *id,
                           const char *uri, const char *auth_user,
                           const char *password, const char *transport,
-                          const char *media_enc, const char *outbound,
+                          const char *media_enc, int mandatory,
+                          const char *outbound,
                           int reg_expiry, int port)
 {
     char aor[512];
@@ -578,9 +638,11 @@ static int create_account(struct account_entry **out, const char *id,
         account_set_regint(acc, (uint32_t)reg_expiry);
 
     int enc_ord = enc_ordinal_of(media_enc);
-    if (enc_ord == 3)
+    if (enc_ord == 3) {
+        mem_deref(ua);
         return EINVAL; /* ZRTP module not built in this slice: honest refuse. */
-    const char *mencid = menc_id_of(enc_ord);
+    }
+    const char *mencid = menc_id_of(enc_ord, mandatory);
     if (mencid) {
         err = account_set_mediaenc(acc, mencid);
         if (err) {
@@ -599,6 +661,14 @@ static int create_account(struct account_entry **out, const char *id,
     entry->enc_ordinal = enc_ord;
     snprintf(entry->enc_name, sizeof(entry->enc_name), "%s", media_enc ? media_enc : "NONE");
     pthread_mutex_lock(&g_lock);
+    if (find_account_locked(id)) {
+        /* Lost a concurrent-add race: fail closed, leak nothing. */
+        pthread_mutex_unlock(&g_lock);
+        free(entry->id);
+        free(entry);
+        mem_deref(ua);
+        return EEXIST;
+    }
     entry->next = g_accounts;
     g_accounts = entry;
     pthread_mutex_unlock(&g_lock);
@@ -619,10 +689,32 @@ static int destroy_account(const char *id)
     }
     struct account_entry *dead = *pp;
     *pp = dead->next;
+    /* Detach this account's call entries too (deref after unlock). */
+    struct call_entry *dead_calls = NULL;
+    struct call_entry **cp = &g_calls;
+    while (*cp) {
+        if ((*cp)->account_id && strcmp((*cp)->account_id, id) == 0) {
+            struct call_entry *dc = *cp;
+            *cp = dc->next;
+            dc->next = dead_calls;
+            dead_calls = dc;
+        } else {
+            cp = &(*cp)->next;
+        }
+    }
     pthread_mutex_unlock(&g_lock);
     if (dead->ua) {
         ua_unregister(dead->ua);
         mem_deref(dead->ua);
+    }
+    while (dead_calls) {
+        struct call_entry *next = dead_calls->next;
+        if (dead_calls->call)
+            mem_deref(dead_calls->call);
+        free(dead_calls->call_id);
+        free(dead_calls->account_id);
+        free(dead_calls);
+        dead_calls = next;
     }
     free(dead->id);
     free(dead);
@@ -646,8 +738,16 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeCapabilities(JNIEnv
 {
     (void)env;
     (void)thiz;
-    /* TLS=1 SRTP=2 DTLS=4 AUDIO=1<<8 (mirrors NativeBaresipPort CAP_*). */
-    return (jint)((1 << 0) | (1 << 1) | (1 << 2) | (1 << 8));
+    /* TLS=1 SRTP=2 DTLS=4 AUDIO=1<<8 (mirrors NativeBaresipPort CAP_*).
+     * SRTP/DTLS/AUDIO bits follow actual module-load outcomes. */
+    int mask = (1 << 0); /* TLS: OpenSSL is linked in, always present. */
+    if (g_mod_srtp)
+        mask |= (1 << 1);
+    if (g_mod_dtls)
+        mask |= (1 << 2);
+    if (g_mod_aaudio)
+        mask |= (1 << 8);
+    return (jint)mask;
 }
 
 JNIEXPORT jint JNICALL
@@ -670,7 +770,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeInit(JNIEnv *env, j
 JNIEXPORT jint JNICALL
 Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeAddAccount(
     JNIEnv *env, jobject thiz, jstring id, jstring uri, jstring auth_user,
-    jstring password, jstring transport, jstring media_enc,
+    jstring password, jstring transport, jstring media_enc, jboolean mandatory,
     jstring outbound, jint reg_expiry, jint keepalive, jint port)
 {
     (void)thiz;
@@ -693,7 +793,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeAddAccount(
     if (exists)
         return (jint)EEXIST;
     struct account_entry *entry = NULL;
-    int err = create_account(&entry, v_id, v_uri, v_au, v_pw, v_tr, v_enc, v_ob,
+    int err = create_account(&entry, v_id, v_uri, v_au, v_pw, v_tr, v_enc, mandatory ? 1 : 0, v_ob,
                              reg_expiry, port);
     return (jint)err;
 }
@@ -701,7 +801,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeAddAccount(
 JNIEXPORT jint JNICALL
 Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeUpdateAccount(
     JNIEnv *env, jobject thiz, jstring id, jstring uri, jstring auth_user,
-    jstring password, jstring transport, jstring media_enc,
+    jstring password, jstring transport, jstring media_enc, jboolean mandatory,
     jstring outbound, jint reg_expiry, jint keepalive, jint port)
 {
     (void)thiz;
@@ -724,7 +824,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeUpdateAccount(
     const char *v_enc = jstring_get(env, media_enc, enc_b, sizeof(enc_b));
     const char *v_ob = jstring_get(env, outbound, ob_b, sizeof(ob_b));
     struct account_entry *entry = NULL;
-    int err = create_account(&entry, v_id, v_uri, v_au, v_pw, v_tr, v_enc, v_ob,
+    int err = create_account(&entry, v_id, v_uri, v_au, v_pw, v_tr, v_enc, mandatory ? 1 : 0, v_ob,
                              reg_expiry, port);
     return (jint)err;
 }
@@ -814,25 +914,51 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeMakeCallOp(
     if (!ce)
         return NULL;
     ce->call_id = xstrdup(cid);
-    ce->call = call;
+    ce->call = mem_ref(call);
     ce->ua = ua;
     ce->account_id = xstrdup(v_acc);
     ce->epoch = (long long)epoch;
     pthread_mutex_lock(&g_lock);
     ce->next = g_calls;
     g_calls = ce;
+    int already_terminated = (call_state(call) == CALL_STATE_TERMINATED);
+    if (already_terminated)
+        ce->ended = 1;
     pthread_mutex_unlock(&g_lock);
+    if (already_terminated) {
+        /* Peer rejected before our entry existed: the bevent found no
+         * entry and emitted nothing. Synthesize the one terminal event
+         * now that the entry (and its epoch-checked identity) exists. */
+        struct call_entry snap = *ce;
+        snap.call_id = xstrdup(ce->call_id);
+        snap.account_id = xstrdup(ce->account_id);
+        emit_call_event(&snap, 2, "rejected", NULL, 0);
+        free(snap.call_id);
+        free(snap.account_id);
+    }
     return (*env)->NewStringUTF(env, cid);
 }
 
-static struct call_entry *find_entry_checked(const char *call_id, long long epoch)
+struct call_snapshot {
+    struct call *call; /* mem_ref'd: caller mem_deref's after use */
+    struct ua *ua;
+    int ended;
+};
+
+static int snapshot_call(const char *call_id, long long epoch, struct call_snapshot *out)
 {
+    memset(out, 0, sizeof(*out));
     pthread_mutex_lock(&g_lock);
     struct call_entry *ce = find_call_locked(call_id);
-    if (ce && epoch != 0 && ce->epoch != epoch)
-        ce = NULL; /* recycled id: never act on the new incarnation */
+    if (!ce || (epoch != 0 && ce->epoch != epoch)) {
+        pthread_mutex_unlock(&g_lock);
+        return -1;
+    }
+    out->call = ce->call ? mem_ref(ce->call) : NULL;
+    out->ua = ce->ua;
+    out->ended = ce->ended;
     pthread_mutex_unlock(&g_lock);
-    return ce;
+    return out->call ? 0 : -1;
 }
 
 JNIEXPORT jint JNICALL
@@ -846,10 +972,15 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeAnswerOp(
     const char *v_cid = jstring_get(env, call_id, cid_b, sizeof(cid_b));
     if (!g_initialized || !v_cid)
         return (jint)ENOTCONN;
-    struct call_entry *ce = find_entry_checked(v_cid, 0);
-    if (!ce || ce->ended)
+    struct call_snapshot snap;
+    if (snapshot_call(v_cid, 0, &snap) != 0 || snap.ended) {
+        if (snap.call)
+            mem_deref(snap.call);
         return (jint)ESRCH;
-    return (jint)ua_answer(ce->ua, ce->call, VIDMODE_OFF);
+    }
+    int err = ua_answer(snap.ua, snap.call, VIDMODE_OFF);
+    mem_deref(snap.call);
+    return (jint)err;
 }
 
 JNIEXPORT jint JNICALL
@@ -861,16 +992,20 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeDeclineOp(
     const char *v_cid = jstring_get(env, call_id, cid_b, sizeof(cid_b));
     if (!g_initialized || !v_cid)
         return (jint)ENOTCONN;
-    struct call_entry *ce = find_entry_checked(v_cid, (long long)epoch);
-    if (!ce || ce->ended)
+    struct call_snapshot snap;
+    if (snapshot_call(v_cid, (long long)epoch, &snap) != 0 || snap.ended) {
+        if (snap.call)
+            mem_deref(snap.call);
         return (jint)ESRCH;
-    enum call_state st = call_state(ce->call);
+    }
+    enum call_state st = call_state(snap.call);
     uint16_t scode;
     if (st == CALL_STATE_INCOMING)
         scode = busy ? 486 : 603;
     else
         scode = 487; /* cancel outgoing */
-    call_hangup(ce->call, scode, "");
+    call_hangup(snap.call, scode, "");
+    mem_deref(snap.call);
     return 0;
 }
 
@@ -883,10 +1018,14 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeHangupOp(
     const char *v_cid = jstring_get(env, call_id, cid_b, sizeof(cid_b));
     if (!g_initialized || !v_cid)
         return (jint)ENOTCONN;
-    struct call_entry *ce = find_entry_checked(v_cid, (long long)epoch);
-    if (!ce || ce->ended)
+    struct call_snapshot snap;
+    if (snapshot_call(v_cid, (long long)epoch, &snap) != 0 || snap.ended) {
+        if (snap.call)
+            mem_deref(snap.call);
         return (jint)ESRCH;
-    call_hangup(ce->call, 200, "");
+    }
+    call_hangup(snap.call, 200, "");
+    mem_deref(snap.call);
     return 0;
 }
 
@@ -899,12 +1038,15 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeDialogStateOp
     const char *v_cid = jstring_get(env, call_id, cid_b, sizeof(cid_b));
     if (!g_initialized || !v_cid)
         return 2;
-    struct call_entry *ce = find_entry_checked(v_cid, (long long)epoch);
-    if (!ce)
+    struct call_snapshot snap;
+    if (snapshot_call(v_cid, (long long)epoch, &snap) != 0) {
+        if (snap.call)
+            mem_deref(snap.call);
         return 2;
-    if (ce->ended)
-        return 1;
-    return call_state(ce->call) == CALL_STATE_TERMINATED ? 1 : 0;
+    }
+    int state = (snap.ended || call_state(snap.call) == CALL_STATE_TERMINATED) ? 1 : 0;
+    mem_deref(snap.call);
+    return state;
 }
 
 JNIEXPORT void JNICALL
