@@ -355,3 +355,5 @@
     <string name="recording_consent_confirm">Start recording</string>
     <string name="recording_consent_cancel">Not now</string>
 </resources>
+    <string name="sip_signaling_proxy_password_show">Show SOCKS5 proxy password</string>
+    <string name="sip_signaling_proxy_password_hide">Hide SOCKS5 proxy password</string>

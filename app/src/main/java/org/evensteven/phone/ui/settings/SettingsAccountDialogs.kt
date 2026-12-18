@@ -360,7 +360,13 @@ internal fun SipAccountEditorDialog(
                                     } else {
                                         Icons.Rounded.Visibility
                                     },
-                                    contentDescription = null
+                                    contentDescription = stringResource(
+                                        if (showSignalingProxyPassword) {
+                                            R.string.sip_signaling_proxy_password_hide
+                                        } else {
+                                            R.string.sip_signaling_proxy_password_show
+                                        }
+                                    )
                                 )
                             }
                         },

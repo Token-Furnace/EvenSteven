@@ -355,3 +355,6 @@
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
     <string name="sip_signaling_proxy_auth_subtitle">Refuse to register when no username is set</string>
+    <string name="sip_signaling_proxy_password_show">Show SOCKS5 proxy password</string>
+    <string name="sip_signaling_proxy_password_hide">Hide SOCKS5 proxy password</string>
+</resources>
