@@ -373,6 +373,7 @@
     <string name="recording_stop">Stop recording</string>
     <string name="recording_active">Recording</string>
     <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_embedded_tailscale">Embedded Tailscale</string>
     <string name="feature_sms_role_proof">SMS role proof</string>
     <string name="feature_install">Install</string>
     <string name="feature_start">Start</string>

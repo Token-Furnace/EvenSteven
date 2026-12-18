@@ -348,6 +348,7 @@
     <string name="recording_stop">停止錄音</string>
     <string name="recording_active">錄音中</string>
     <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_embedded_tailscale">Embedded Tailscale</string>
     <string name="feature_sms_role_proof">SMS 角色證明</string>
     <string name="feature_install">安裝</string>
     <string name="feature_start">啟動</string>

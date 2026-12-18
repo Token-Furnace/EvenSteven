@@ -12,7 +12,7 @@ class BundledFeaturesTest {
     fun standard_build_bundles_amr_only() {
         // Default: no -PfdroidWithoutAmr, no -PsmsRoleProof.
         assertEquals(
-            setOf(OptionalFeature.AMR_CODEC),
+            setOf(OptionalFeature.AMR_CODEC, OptionalFeature.TAILSCALE),
             BundledFeatures.bundledFeatures(fdroidWithoutAmr = false, smsRoleProof = false),
         )
         assertEquals(
@@ -27,7 +27,7 @@ class BundledFeaturesTest {
     fun fdroid_without_amr_omits_amr_codec() {
         // -PfdroidWithoutAmr=true (CI smoke and the F-Droid recipe).
         assertEquals(
-            emptySet<OptionalFeature>(),
+            setOf(OptionalFeature.TAILSCALE),
             BundledFeatures.bundledFeatures(fdroidWithoutAmr = true, smsRoleProof = false),
         )
         assertEquals(
@@ -40,7 +40,7 @@ class BundledFeaturesTest {
     @Test
     fun sms_role_proof_bundles_sms_modules() {
         assertEquals(
-            setOf(OptionalFeature.AMR_CODEC, OptionalFeature.SMS_ROLE_PROOF),
+            setOf(OptionalFeature.AMR_CODEC, OptionalFeature.SMS_ROLE_PROOF, OptionalFeature.TAILSCALE),
             BundledFeatures.bundledFeatures(fdroidWithoutAmr = false, smsRoleProof = true),
         )
         assertEquals(
@@ -51,9 +51,38 @@ class BundledFeaturesTest {
     }
 
     @Test
+    fun without_embedded_tailscale_omits_tailscale() {
+        assertEquals(
+            setOf(OptionalFeature.AMR_CODEC),
+            BundledFeatures.bundledFeatures(
+                fdroidWithoutAmr = false,
+                smsRoleProof = false,
+                embeddedTailscaleBundled = false,
+            ),
+        )
+        assertEquals(
+            setOf(OptionalFeature.SMS_ROLE_PROOF, OptionalFeature.TAILSCALE),
+            BundledFeatures.omittedFeatures(
+                fdroidWithoutAmr = false,
+                smsRoleProof = false,
+                embeddedTailscaleBundled = false,
+            ),
+        )
+        assertFalse(
+            BundledFeatures.isBundled(
+                OptionalFeature.TAILSCALE,
+                fdroidWithoutAmr = false,
+                smsRoleProof = false,
+                embeddedTailscaleBundled = false,
+            )
+        )
+        assertTrue(BundledFeatures.isBundled(OptionalFeature.TAILSCALE, fdroidWithoutAmr = false, smsRoleProof = false))
+    }
+
+    @Test
     fun fdroid_without_amr_omits_amr_even_in_sms_role_proof() {
         assertEquals(
-            setOf(OptionalFeature.SMS_ROLE_PROOF),
+            setOf(OptionalFeature.SMS_ROLE_PROOF, OptionalFeature.TAILSCALE),
             BundledFeatures.bundledFeatures(fdroidWithoutAmr = true, smsRoleProof = true),
         )
         assertEquals(

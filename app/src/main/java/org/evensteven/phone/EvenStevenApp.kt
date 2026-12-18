@@ -204,6 +204,7 @@ class EvenStevenApp : Application() {
                 context = this,
                 fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
                 smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
+                embeddedTailscaleBundled = !BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
                 listener = { model -> featureReadModel.value = model },
             )
         } catch (t: Throwable) {
@@ -212,6 +213,7 @@ class EvenStevenApp : Application() {
                 context = this,
                 fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
                 smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
+                embeddedTailscaleBundled = !BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
                 listener = { model -> featureReadModel.value = model },
                 store = MapFeatureStateStore(mutableMapOf()),
             )
