@@ -31,11 +31,19 @@ class HistorySnapshotTest {
         // upgrades provenance even when the contact name equals the cached
         // name, and revoking contacts access falls back to the raw source.
         val cachedCell = cell.copy(nameSource = CallerNameSource.SYSTEM_CACHED)
-        val lookup = mapOf(
-            UnifiedCallLogRepository.canonicalFavoriteNumber(cachedCell.remoteNumber) to "Cached"
-        )
-        val snapshot = HistorySnapshot(listOf(sip), listOf(cachedCell)) {
-            UnifiedCallLogRepository.applyContactName(it, lookup)
+        // The contact transform is inlined (exact-key lookup by remote number,
+        // upgrade to CONTACT even when the name is unchanged) because
+        // UnifiedCallLogRepository stays in :app and :data tests cannot depend
+        // on it (#15 rebase onto #293/#294); applyContactName itself remains
+        // covered in :app's SystemCallLogMapperTest.
+        val lookup = mapOf(cachedCell.remoteNumber to "Cached")
+        val snapshot = HistorySnapshot(listOf(sip), listOf(cachedCell)) { record ->
+            val resolved = lookup[record.remoteNumber]
+            if (!resolved.isNullOrBlank()) {
+                record.copy(remoteName = resolved, nameSource = CallerNameSource.CONTACT)
+            } else {
+                record
+            }
         }
 
         val upgraded = snapshot.visible(callLogAccess = true, contactsAccess = true)

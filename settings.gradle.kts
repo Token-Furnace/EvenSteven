@@ -33,5 +33,6 @@ include(":core-messaging")
 include(":feature-push")
 if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":app", ":feature-api", ":screening-core")
+    include(":data")
     include(":sms-persistence", ":sms-provider", ":sms-inbound")
 }

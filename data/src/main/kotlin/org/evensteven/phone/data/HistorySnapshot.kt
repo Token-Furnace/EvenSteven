@@ -3,8 +3,13 @@ package org.evensteven.phone.data
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.UnifiedCallRecord
 
-/** Resolve names off the UI thread, but select allowed rows and labels at publication. */
-internal class HistorySnapshot(
+/**
+ * Resolve names off the UI thread, but select allowed rows and labels at publication.
+ *
+ * Public because :app consumes it across the :data module boundary (#15);
+ * pure JVM, depending only on :core-model types.
+ */
+class HistorySnapshot(
     private val sip: List<UnifiedCallRecord>,
     private val merged: List<UnifiedCallRecord>,
     resolveName: (UnifiedCallRecord) -> UnifiedCallRecord
@@ -33,8 +38,11 @@ internal class HistorySnapshot(
  * depends only on that read succeeding — never on READ_CALL_LOG, and never
  * on a SIP account still existing (rows outlive account deletion; the label
  * falls back at read time).
+ *
+ * Public because :app consumes it across the :data module boundary (#15),
+ * like HistorySnapshot.
  */
-internal object HistoryPublication {
+object HistoryPublication {
     fun visible(
         previous: List<UnifiedCallRecord>,
         sipLogs: List<UnifiedCallRecord>?,
