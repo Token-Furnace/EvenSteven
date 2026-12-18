@@ -387,7 +387,10 @@ class SipCallTransitionsTest {
 
             assertEquals(65L, SipCallTransitions.classifyEnded(updated, 165_900L).durationSec)
             assertEquals(first.copy(
-                detailBadge = "Opus", audioRoute = AudioRoute.BLUETOOTH, availableRoutes = routes
+                detailBadge = "Opus",
+                audioRoute = AudioRoute.BLUETOOTH,
+                availableRoutes = routes,
+                availableCaptureRoutes = routes
             ), updated)
         }
     }
@@ -1251,7 +1254,8 @@ class SipCallTransitionsTest {
     fun audioRouteReported_confirmsBluetoothPlaybackAndCapture() {
         val requested = sipCall().copy(
             requestedAudioRoute = AudioRoute.BLUETOOTH,
-            availableRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.BLUETOOTH)
+            availableRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.BLUETOOTH),
+            availableCaptureRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.BLUETOOTH)
         )
 
         val updated = SipCallTransitions.audioRouteReported(
@@ -1409,7 +1413,8 @@ class SipCallTransitionsTest {
     @Test
     fun audioRouteSequence_requestRecordedBeforeSynchronousReportKeepsConfirmation() {
         var call: UnifiedCallInfo? = sipCall().copy(
-            availableRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.BLUETOOTH)
+            availableRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.BLUETOOTH),
+            availableCaptureRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.BLUETOOTH)
         )
         call = SipCallTransitions.audioRouteRequested(call, AudioRoute.BLUETOOTH)
         call = SipCallTransitions.audioRouteReported(
