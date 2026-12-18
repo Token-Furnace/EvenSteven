@@ -378,6 +378,10 @@
     <string name="screening_role_subtitle">Необовʼязково. Ваш застосунок телефону за замовчуванням не зміниться.</string>
     <string name="screening_role_active">Роль фільтрації дзвінків активна</string>
     <string name="screening_role_action">Налаштувати фільтрацію</string>
+    <string name="sms_role_title">Текстові повідомлення з EvenSteven</string>
+    <string name="sms_role_subtitle">Необов’язково. Ваш застосунок повідомлень за замовчуванням не зміниться.</string>
+    <string name="sms_role_active">Роль застосунку SMS за замовчуванням активна</string>
+    <string name="sms_role_action">Налаштувати повідомлення</string>
     <string name="screening_section_title">Фільтрація дзвінків</string>
     <string name="screening_enable_title">Фільтрувати вхідні дзвінки</string>
     <string name="screening_enable_subtitle">Допомагає вирішити, які вхідні мобільні дзвінки будуть дзвонити.</string>

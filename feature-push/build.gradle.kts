@@ -15,5 +15,9 @@ kotlin {
 }
 
 dependencies {
+    // Android framework provides org.json at app runtime; compileOnly
+    // keeps it off the shipped classpath (DirectNtfyClient slice 3).
+    compileOnly("org.json:json:20240303")
+    testImplementation("org.json:json:20240303")
     testImplementation(libs.junit)
 }

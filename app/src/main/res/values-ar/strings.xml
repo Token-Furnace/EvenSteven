@@ -390,6 +390,10 @@
     <string name="screening_role_subtitle">اختياري. يبقى تطبيق الهاتف الافتراضي دون تغيير.</string>
     <string name="screening_role_active">دور فحص المكالمات مفعّل</string>
     <string name="screening_role_action">إعداد الفحص</string>
+    <string name="sms_role_title">الرسائل النصية مع EvenSteven</string>
+    <string name="sms_role_subtitle">اختياري. يبقى تطبيق المراسلة الافتراضي دون تغيير.</string>
+    <string name="sms_role_active">دور تطبيق SMS الافتراضي نشط</string>
+    <string name="sms_role_action">إعداد الرسائل النصية</string>
     <string name="screening_section_title">فحص المكالمات</string>
     <string name="screening_enable_title">فحص المكالمات الواردة</string>
     <string name="screening_enable_subtitle">يساعد في تحديد المكالمات الخلوية الواردة التي ترن.</string>

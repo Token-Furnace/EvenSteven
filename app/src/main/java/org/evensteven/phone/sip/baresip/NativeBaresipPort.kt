@@ -383,6 +383,17 @@ class NativeBaresipPort internal constructor(
         if (account.id !in accountIds) return unknownAccount()
         val active = bridge ?: return notInitialized()
         val code = callNative { active.nativeUpdateAccount(account) } ?: return linkMissing()
+        // Atomicity contract (issue #44 soak bug): the shim's update is
+        // alloc-new-then-swap, so a create-failure code means the OLD
+        // native account is intact — keeping the id is correct. Dropping
+        // the id on those codes would recreate the divergence in reverse
+        // (native alive, port forgetful). ENOENT is the exception: the
+        // shim asserts no such native account exists (concurrent removal),
+        // so heal the divergence here by forgetting the id. ENOTCONN
+        // (not initialized) leaves state untouched.
+        if (code == 2 /* ENOENT */) {
+            accountIds.remove(account.id)
+        }
         if (code != 0) return BaresipNativePort.Result.Error(code, "updateAccount failed")
         return BaresipNativePort.Result.Ok()
     }
