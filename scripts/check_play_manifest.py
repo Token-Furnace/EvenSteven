@@ -71,7 +71,8 @@ def check_call_screening(app):
         raise ValueError("Review call screening service inventory")
     service = candidates[0]
     if (service.get(ANDROID + "permission") != "android.permission.BIND_SCREENING_SERVICE"
-            or service.get(ANDROID + "exported") != "true"):
+            or service.get(ANDROID + "exported") != "true"
+            or service.get(ANDROID + "enabled") == "false"):
         raise ValueError("Review call screening service binding")
 
 

@@ -24,13 +24,16 @@ import org.evensteven.phone.screening.ScreeningCallResponseMapper
 class ScreeningCallScreeningService : CallScreeningService() {
 
     override fun onScreenCall(callDetails: Call.Details) {
-        // Direction guard (API 29+): never respond to a non-incoming call.
-        // onScreenCall is incoming-only by platform contract, but if a
-        // non-incoming detail is ever delivered, return without responding
-        // so Telecom proceeds with default handling (fail-open). Below
-        // API 29 callDirection does not exist and the contract stands.
+        // Direction guard (API 29+): never respond to an outgoing call.
+        // onScreenCall can be invoked for outgoing calls too, and screening
+        // must never answer those: return without responding so Telecom
+        // proceeds with default handling. DIRECTION_UNKNOWN (-1, some OEMs
+        // on real incoming calls) deliberately falls through to the normal
+        // allow path below — not responding would make Telecom wait out its
+        // screening timeout before ringing. Below API 29 there is no
+        // callDirection to consult.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            callDetails.callDirection != Call.Details.DIRECTION_INCOMING
+            callDetails.callDirection == Call.Details.DIRECTION_OUTGOING
         ) {
             return
         }

@@ -89,6 +89,7 @@ class Manifest(unittest.TestCase):
         for node, attr, value in (
             (self.screening, "permission", "android.permission.CALL_PHONE"),
             (self.screening, "exported", "false"),
+            (self.screening, "enabled", "false"),
             (self.screening.find("intent-filter/action"), "name",
              "android.telecom.ConnectionService"),
         ):
