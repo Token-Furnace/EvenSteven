@@ -225,5 +225,17 @@ class CoreModelBoundary(unittest.TestCase):
         self.assert_problem("moved function still declared in app")
 
 
+    def test_resurrected_theme_mode_in_shell_settings_fails(self):
+        # ThemeMode moved to :core-model out of :shell-settings' model
+        # package; redeclaring it there must fail even though the
+        # app-model scan cannot see that directory.
+        p = self.root / "shell-settings/src/main/java/org/evensteven/phone/model/ThemeMode.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.model\n\nenum class ThemeMode { SYSTEM }\n"
+        )
+        self.assert_problem("shell-settings package")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
