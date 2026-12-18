@@ -50,6 +50,11 @@ MOVED_FILES = {
         r"^fun recordingConsentGiven\b",
         r"^const val RECORDINGS_DIR_NAME\b",
     ),
+    "SimEligibility.kt": (
+        r"^data class SimDescriptor\b",
+        r"^enum class SimEligibilityDecision\b",
+        r"^fun eligibilityOf\b",
+    ),
 }
 
 # Declarations relocated out of app classes into :data (same package).
@@ -68,6 +73,7 @@ MOVED_TESTS = (
     "HistorySnapshotTest.kt",
     "SystemCallLogMapperTest.kt",
     "CallLogMigrationTest.kt",
+    "SimEligibilityTest.kt",
 )
 
 APP_LAYER = re.compile(

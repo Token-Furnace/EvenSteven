@@ -151,5 +151,11 @@ class DataModuleBoundary(unittest.TestCase):
         self.assert_problem("no longer declares")
 
 
+    def test_resurrected_sim_eligibility_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/data/SimEligibility.kt"
+        p.write_text("package org.evensteven.phone.data\n")
+        self.assert_problem("moved file still in app")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
