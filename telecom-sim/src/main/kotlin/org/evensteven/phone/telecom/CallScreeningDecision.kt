@@ -78,11 +78,12 @@ enum class CallScreeningDecision {
  *   (no respondToCall) so Telecom proceeds;
  * - if the mapped screening action responds, allow unless it disallows.
  *
- * Caller availability and role-held snapshot are captured as decision inputs;
- * in the current packet behavior they do not change the outcome because the
- * service/coordinator path is allow-only and does not branch on them at this
- * site (the coordinator owns role/policy). The function remains pure so future
- * policy slices can branch on these inputs without touching service wiring.
+ * Caller availability and role-held snapshot are captured as decision inputs
+ * but do not change the outcome at this site: the coordinator owns role and
+ * policy and has already reflected them in the mapped screening action
+ * ([screeningResponds]/[screeningDisallows]) passed in here. The function
+ * remains pure so future policy slices can branch on these inputs without
+ * touching service wiring.
  */
 fun decideCallScreening(
     direction: CallScreeningDirection,

@@ -276,7 +276,7 @@ class CallerLabelScreeningIsolationTest {
     }
 
     @Test
-    fun `restricted presentation never yields a saved identity from a blank name`() {
+    fun `blank display name never yields a saved identity`() {
         for (sdkInt in listOf(26, 29, 30, 35)) {
             for (granted in listOf(false, true)) {
                 for (blank in listOf(null, "", "   ")) {

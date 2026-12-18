@@ -14,8 +14,9 @@ import org.evensteven.phone.screening.ScreeningOutcome
  *   the coordinator or any input (the service's API 29+ callDirection guard
  *   normally catches this first; this mirrors [decideCallScreening] as
  *   defense in depth);
- * - [direction] UNKNOWN fails open: exactly one ALLOW response is built and
- *   sent, without consulting the coordinator or any input thunk. An
+ * - [direction] UNKNOWN fails open: one ALLOW response is built (inside the
+ *   same catch-covered block as every other conversion) and sent at most
+ *   once, without consulting the coordinator or any input thunk. An
  *   unattributable call is never screened (so never rejected) and Telecom
  *   does not wait out its screening timeout;
  * - [incomingCall] and [callerAvailability] are thunks so their framework
@@ -23,8 +24,9 @@ import org.evensteven.phone.screening.ScreeningOutcome
  * - the [coordinator] outcome is mapped by [ScreeningCallResponseMapper] and
  *   fed to [decideCallScreening];
  * - [toResponse] converts to the platform response inside the catch-covered
- *   block: a throwing platform builder is answered by exactly one allow
- *   response, as before;
+ *   block: a throwing platform builder falls back to one ALLOW conversion
+ *   attempt under the same catch, as before (a builder that throws again
+ *   propagates without responding);
  * - [respond] is invoked at most once, only when a response exists, and
  *   outside the catch-covered block so a throwing platform respond is never
  *   retried into a second response.

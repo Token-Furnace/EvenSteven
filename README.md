@@ -80,8 +80,8 @@ Evaluation order: explicit block > explicit allow > saved contact >
 contacts-only reject for unsaved callers > foreign-prefix reject > allow
 (withheld-number rejection, when enabled, is decided before the number
 rules). A withheld call carries no number to match, so the block/allow
-lists do not apply to it: reject-withheld alone decides (silent reject when
-on, ring when off). Uncertainty fails open: missing role/contacts/caller
+lists do not apply to it: when screening is enabled, the reject-withheld
+toggle alone decides (silent reject when on, ring when off). Uncertainty fails open: missing role/contacts/caller
 details, a stale or revoked role, or a reached deadline lets the call ring
 instead of rejecting it. Screening covers only incoming cellular calls
 Android delivers to EvenSteven — SIP and outgoing calls are not screened.
