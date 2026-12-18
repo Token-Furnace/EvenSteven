@@ -1598,11 +1598,20 @@ class UnifiedCallCoordinator(
 
     fun onSipAudioRouteUpdated(current: AudioRoute, available: Set<AudioRoute>) {
         val info = _sipActiveCall.value ?: return
-        engine?.setAudioRoute(info.callId, current)
-        val engRoutes = engine?.availableRoutes().orEmpty()
+        // #178 residual F1 (second site, mirrors selectSipAudioRoute): record
+        // the framework route as the current request BEFORE the engine call,
+        // so a synchronous engine report for this route is accepted instead
+        // of being dropped as stale against the previous request (e.g. BT
+        // disconnect -> Telecom earpiece while requested still says BT).
         val fresh = _sipActiveCall.value
         if (fresh?.callId == info.callId) {
-            SipCallTransitions.audioRouteUpdated(fresh, current, available + engRoutes)?.let {
+            SipCallTransitions.audioRouteRequested(fresh, current)?.let { _sipActiveCall.value = it }
+        }
+        engine?.setAudioRoute(info.callId, current)
+        val engRoutes = engine?.availableRoutes().orEmpty()
+        val after = _sipActiveCall.value
+        if (after?.callId == info.callId) {
+            SipCallTransitions.audioRouteUpdated(after, current, available + engRoutes)?.let {
                 _sipActiveCall.value = it
             }
         }
