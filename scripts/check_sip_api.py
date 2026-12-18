@@ -72,6 +72,7 @@ MOVED_TYPES = (
     "RelayTerminationPolicy",
     "EncryptionConfirmationPolicy",
     "DeferredEncryptionTermination",
+    "IncomingAccountBinder",
 )
 
 ENGINE_TOKENS = ("org.linphone", "LinphoneEngine", "BaresipEngine", "com.tutpro")
