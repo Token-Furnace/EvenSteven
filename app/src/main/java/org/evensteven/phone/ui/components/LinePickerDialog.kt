@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,8 +41,42 @@ import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SimLineDescriptor
+import org.evensteven.phone.model.SipLineDescriptor
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.ui.isolateLtr
+
+/**
+ * Pure display state of the line picker for one transport filter: exactly the
+ * lines that may be shown, and the empty-state message (if any). The composable
+ * consumes this so the filtering/empty-state decisions are JVM-testable.
+ *
+ * Only lines already present in [AvailableLinesSnapshot] can appear; that
+ * snapshot is built from qualified SIM inventory (positive subscription
+ * evidence) and SIP accounts, so a generic managed calling account never
+ * reaches the picker. Disabled SIP accounts are never offered.
+ */
+internal data class LinePickerContent(
+    val visibleSims: List<SimLineDescriptor>,
+    val enabledSips: List<SipLineDescriptor>,
+    @StringRes val emptyMessageRes: Int?
+)
+
+internal fun linePickerContent(
+    lines: AvailableLinesSnapshot,
+    filterKind: LineTransportKind? = null
+): LinePickerContent {
+    val visibleSims = if (filterKind == LineTransportKind.SIP) emptyList() else lines.sims
+    val enabledSips = if (filterKind == LineTransportKind.SIM) emptyList() else lines.enabledSips
+    val emptyMessageRes = when {
+        // A SIP address was dialed but there is no SIP account to place it on,
+        // even when SIM cards are available.
+        filterKind == LineTransportKind.SIP && enabledSips.isEmpty() -> R.string.sip_uri_needs_sip_line
+        visibleSims.isEmpty() && enabledSips.isEmpty() -> R.string.no_lines_available
+        else -> null
+    }
+    return LinePickerContent(visibleSims, enabledSips, emptyMessageRes)
+}
 
 @Composable
 fun LinePickerDialog(
@@ -51,8 +86,9 @@ fun LinePickerDialog(
     onSelectLine: (CallLineId) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val visibleSims = if (filterKind == LineTransportKind.SIP) emptyList() else lines.sims
-    val enabledSips = if (filterKind == LineTransportKind.SIM) emptyList() else lines.enabledSips
+    val content = linePickerContent(lines, filterKind)
+    val visibleSims = content.visibleSims
+    val enabledSips = content.enabledSips
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.choose_line_title)) },
@@ -69,16 +105,10 @@ fun LinePickerDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                if (filterKind == LineTransportKind.SIP && enabledSips.isEmpty()) {
+                val emptyMessageRes = content.emptyMessageRes
+                if (emptyMessageRes != null) {
                     Text(
-                        text = stringResource(R.string.sip_uri_needs_sip_line),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                } else if (visibleSims.isEmpty() && enabledSips.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.no_lines_available),
+                        text = stringResource(emptyMessageRes),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(vertical = 8.dp)
@@ -209,11 +239,31 @@ fun LinePickerDialog(
     )
 }
 
+/**
+ * Pure display model of the strict-route error dialog: the fixed title and
+ * dismiss action plus the coordinator-formatted message, exactly as shown.
+ * The RouteError → message mapping itself lives in
+ * UnifiedCallCoordinator.formatRouteError (Android Context bound).
+ */
+internal data class StrictRouteErrorDisplay(
+    @StringRes val titleRes: Int,
+    val message: String,
+    @StringRes val confirmRes: Int
+)
+
+internal fun strictRouteErrorDisplay(message: String): StrictRouteErrorDisplay =
+    StrictRouteErrorDisplay(
+        titleRes = R.string.route_error_title,
+        message = message,
+        confirmRes = R.string.close
+    )
+
 @Composable
 fun StrictRouteErrorDialog(
     message: String,
     onDismiss: () -> Unit
 ) {
+    val display = strictRouteErrorDisplay(message)
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -223,11 +273,11 @@ fun StrictRouteErrorDialog(
                 tint = MaterialTheme.colorScheme.error
             )
         },
-        title = { Text(stringResource(R.string.route_error_title)) },
-        text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
+        title = { Text(stringResource(display.titleRes)) },
+        text = { Text(display.message, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.close))
+                Text(stringResource(display.confirmRes))
             }
         }
     )

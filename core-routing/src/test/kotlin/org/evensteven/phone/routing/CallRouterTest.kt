@@ -205,6 +205,67 @@ class CallRouterTest {
     }
 
     @Test
+    fun selectedSimRemovedBeforePlacement_rejectsUnavailable_placesNothing_andLeavesOtherLinesUntouched() {
+        // Issue #27: the selected line disappears between selection and placement.
+        val remaining = AvailableLinesSnapshot(sims = listOf(sim2), sips = listOf(sip1Online))
+        val ordinary = CallRouter.route("12345", sim1Id, remaining, RoutingPolicy(), emergencyDetector)
+        assertEquals(RouteResult.Rejected(RouteError.SimUnavailable(sim1Id.handleId)), ordinary)
+        assertTrue("vanished line must produce no placement decision", ordinary !is RouteResult.Proceed)
+
+        // Other lines untouched: each still routes exactly to itself.
+        assertEquals(
+            RouteResult.Proceed(RouteDecision.PlaceCellularCall(sim2, "12345", false)),
+            CallRouter.route("12345", sim2Id, remaining, RoutingPolicy(), emergencyDetector)
+        )
+        assertEquals(
+            RouteResult.Proceed(RouteDecision.PlaceSipCall(sip1Id.accountId, "Local PBX", "sip:12345@192.168.1.10", false)),
+            CallRouter.route("12345", sip1Id, remaining, RoutingPolicy(), emergencyDetector)
+        )
+
+        // Emergency path preserved: force-on emergency still proceeds via the first SIM.
+        assertEquals(
+            RouteResult.Proceed(RouteDecision.PlaceEmergencyCellular(sim2, "911")),
+            CallRouter.route("911", sim1Id, remaining, RoutingPolicy(), emergencyDetector)
+        )
+    }
+
+    @Test
+    fun selectedSipRemovedBeforePlacement_rejectsNotFound_placesNothing_andEmergencyStillProceeds() {
+        val remaining = AvailableLinesSnapshot(sims = listOf(sim1), sips = listOf(sip2Offline))
+        val ordinary = CallRouter.route("200", sip1Id, remaining, RoutingPolicy(), emergencyDetector)
+        assertEquals(RouteResult.Rejected(RouteError.SipAccountNotFound(sip1Id.accountId)), ordinary)
+        assertTrue("vanished SIP must produce no placement decision", ordinary !is RouteResult.Proceed)
+
+        // Force-on emergency keeps the cellular path even though the selected SIP vanished.
+        assertEquals(
+            RouteResult.Proceed(RouteDecision.PlaceEmergencyCellular(sim1, "112")),
+            CallRouter.route("112", sip1Id, remaining, RoutingPolicy(), emergencyDetector)
+        )
+        // Local-PBX mode (force-off) emergency on a vanished SIP blocks; it never falls back to SIM.
+        assertEquals(
+            RouteResult.Rejected(RouteError.SipAccountNotFound(sip1Id.accountId)),
+            CallRouter.route(
+                "112", sip1Id, remaining, RoutingPolicy(forceEmergencyViaSim = false), emergencyDetector
+            )
+        )
+    }
+
+    @Test
+    fun validateSelectedLine_whenSipRemoved_resetsToNullInsteadOfSwitchingToRemainingLines() {
+        val lines = AvailableLinesSnapshot(sims = listOf(sim1), sips = listOf(sip2Offline))
+        assertNull(CallRouter.validateSelectedLine(sip1Id, lines, hasEverSelectedLine = true))
+        // An intact line still validates unchanged.
+        assertEquals(sim1Id, CallRouter.validateSelectedLine(sim1Id, lines, hasEverSelectedLine = true))
+    }
+
+    @Test
+    fun twoActiveSims_selectedRemoved_resetsToNull_andOtherSimStillRoutes() {
+        val remaining = AvailableLinesSnapshot(sims = listOf(sim2), sips = emptyList())
+        assertNull(CallRouter.validateSelectedLine(sim1Id, remaining, hasEverSelectedLine = true))
+        assertEquals(sim2Id, CallRouter.validateSelectedLine(sim2Id, remaining, hasEverSelectedLine = true))
+    }
+
+    @Test
     fun sipOffline_neverFallsBackToSimOrOtherOnlineSip() {
         val result = CallRouter.route(
             rawNumber = "105",
