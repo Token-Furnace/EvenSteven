@@ -17,7 +17,7 @@ SRC = ROOT / "app/src/main/java/org/evensteven/phone"
 MAIN = (SRC / "ui/MainActivity.kt").read_text()
 DIALER = (SRC / "telecom/DefaultDialerHelper.kt").read_text()
 SERVICE = (SRC / "telecom/ScreeningCallScreeningService.kt").read_text()
-GUARD = (SRC / "telecom/ScreeningDuplicateGuard.kt").read_text()
+GUARD = (ROOT / "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/ScreeningDuplicateGuard.kt").read_text()
 
 
 class ScreeningResumeWiring(unittest.TestCase):
