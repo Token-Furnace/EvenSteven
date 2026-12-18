@@ -31,7 +31,8 @@ import android.content.pm.ServiceInfo
  *   upfront, before any `startForeground` attempt.
  * - [State.TEARDOWN_RESTORE]: `phoneCall`
  *
- * The microphone and dataSync types are never returned. The type constants
+ * The microphone type is never returned; dataSync is returned only for
+ * REGISTRATION_IDLE. The type constants
  * are compile-time constants, so this file stays unit-testable without
  * loading an Android service class.
  */
