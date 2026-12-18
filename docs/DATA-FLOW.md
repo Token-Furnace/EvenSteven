@@ -140,7 +140,7 @@ requires every manifest component to be mentioned here):
 | `evensteven_sim_prefs` | SharedPreferences (`MODE_PRIVATE`) | User-set custom names for SIM lines only (`sim_name_<line>`) | No | `app/src/main/java/org/evensteven/phone/data/SimRepository.kt:33`; `app/src/main/java/org/evensteven/phone/data/SimRepository.kt:65-70` |
 | `feature_state` | SharedPreferences (`commit()` write-ahead store) | Feature-manager records (installation state per optional feature), encoded by the pure `FeatureRecordCodec` | No (plain preferences) | `app/src/main/java/org/evensteven/phone/feature/AppFeatureWiring.kt:36-54`, `:53`, `:179` |
 | `recordings/` under `filesDir` | Files (private app dir) | Consent-gated call recordings (`rec-<callId>-<ts>.wav`), created only on an explicit recording tap with consent + `RECORD_AUDIO` + engine support; deletable from the in-call UI | No (private files, not separately encrypted) | `data/src/main/kotlin/org/evensteven/phone/data/RecordingConsent.kt:19`, `:27-36`; `app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:606-618`, `:645-678`, `:702-707` |
-| `evensteven.db` | SQLite (`SQLiteOpenHelper`) | Tables `sip_call_logs` (remote number/name, account id/label, direction, timestamp, duration) and `favorites` (name, number, pinned line key) | No separate encryption shown in code | `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:41`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:69-91`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:547` |
+| `evensteven.db` | SQLite (`SQLiteOpenHelper`) | Tables `sip_call_logs` (remote number/name, account id/label, direction, timestamp, duration), `favorites` (name, number, pinned line key), and `caller_labels` (personal caller labels: number key, label, updated-at — local-only, no network path in the repository) | No separate encryption shown in code | `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:41`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:69-91`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:308-344`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:544-572` |
 | `evensteven_voip_messages.db` | SQLite (`SQLiteOpenHelper`) | Table `voip_messages` (thread key, account id, remote address/display name, body, direction/status/transport, timestamp, read flag, error detail) | No separate encryption shown in code | `app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:282-302`; `app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:309` |
 | `tsnet-state/` under `filesDir` | Files (tsnet state directory) | Embedded Tailscale node state (`Dir` passed to `tsnet.Server`) | Managed by tsnet; contents **UNKNOWN** from Kotlin source | `app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:82`; `tailscale-bridge/bridge.go:201-206` |
 | `custom_ringback/` under `filesDir` | Files | User-selected ringback audio copied to `ringback.<ext>` | No | `app/src/main/java/org/evensteven/phone/service/CustomRingbackManager.kt:28-34` |
@@ -242,7 +242,9 @@ user copies them to the clipboard (§7).
   when the user taps them; carrier SMS/MMS (proof flavour only, §4) via
   the mobile carrier when the default-SMS role is held. Citations: §2 rows.
 - **Stays local:** contacts and system call-log reads (except deletion of
-  selected system entries); local SQLite history/favourites/messages;
+  selected system entries); local SQLite history/favourites/messages and
+  personal caller labels (never uploaded — the label store has no network
+  code path, §3 `caller_labels` row);
   SIM custom names; plain settings preferences; Keystore-encrypted SIP
   accounts/secrets; call audio/video with the headset path; in-memory SIP
   logs unless the user copies them. Citations: §3–§7 rows.
