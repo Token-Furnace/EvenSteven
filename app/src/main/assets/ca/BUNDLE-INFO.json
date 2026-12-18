@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "generated_utc": "2026-12-18T21:39:28Z",
+  "max_age_days": 90,
+  "mozilla": {
+    "file": "mozilla-cacert.pem",
+    "source": "https://curl.se/ca/cacert.pem",
+    "sha256": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12",
+    "mozilla_as_of": "2026-12-03T04:12:02Z",
+    "certificates": 113
+  },
+  "supplement": {
+    "file": "supplement.pem",
+    "sha256": "d64e860beb609c913e82482debff316ea523b751e48cc9d347613a96b0f47036",
+    "roots": [
+      {"name": "ISRG Root YR", "source": "https://letsencrypt.org/certs/gen-y/root-yr.pem", "sha256_fingerprint": "E5:7B:7E:6F:15:0C:41:91:02:E8:D5:C0:55:72:9F:F9:67:B9:D1:A8:29:BF:00:CE:C8:9C:A6:04:EB:F4:A8:6F", "verified_by": "cross-sign https://letsencrypt.org/certs/gen-y/root-yr-by-x1.pem verifies under Mozilla-pinned ISRG Root X1 with the same public key"},
+      {"name": "ISRG Root YE", "source": "https://letsencrypt.org/certs/gen-y/root-ye.pem", "sha256_fingerprint": "E1:4F:FC:AD:5B:00:25:73:10:06:CA:A4:3A:12:1A:22:D8:E9:70:0F:4F:B9:CF:85:2F:02:A7:08:AA:5D:56:66", "verified_by": "cross-sign https://letsencrypt.org/certs/gen-y/root-ye-by-x2.pem verifies under Mozilla-pinned ISRG Root X2 with the same public key"}
+    ]
+  }
+}
