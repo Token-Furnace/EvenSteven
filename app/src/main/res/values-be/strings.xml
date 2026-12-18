@@ -362,6 +362,10 @@
     <string name="caller_label_remove">Выдаліць метку</string>
     <string name="caller_source_contact">Захаваны кантакт</string>
     <string name="caller_source_network">Назва ад сеткі</string>
+    <string name="caller_presentation_private">Прыватны нумар</string>
+    <string name="caller_presentation_withheld">Схаваны нумар</string>
+    <string name="caller_presentation_unavailable">Нумар недаступны</string>
+    <string name="caller_presentation_payphone">Таксафон</string>
     <string name="recording_start">Запісаць званок</string>
     <string name="recording_stop">Спыніць запіс</string>
     <string name="recording_active">Ідзе запіс</string>
