@@ -87,12 +87,24 @@ class FgsTypeDocs(unittest.TestCase):
         self.assertIn("FOREGROUND_SERVICE_TYPE_MICROPHONE", self.doc)
 
     def test_no_failure_driven_silent_type_switching(self):
-        # Issue #2: no dataSync retry in onCreate, no camera-drop retry in
-        # the ongoing-call path; the pure policy decides every mask upfront.
+        # Issue #2: no failure-driven mask switching anywhere — the pure
+        # policy decides every mask upfront. dataSync is the upfront
+        # REGISTRATION_IDLE mask (boot-originated start, coldboot fix);
+        # it must never appear in the service (no retry-with-different-type
+        # path) and only in the policy's idle branch.
+        self.assertNotIn("FOREGROUND_SERVICE_TYPE_DATA_SYNC", self.kt)
         for source in (self.kt, self.policy_kt):
-            self.assertNotIn("FOREGROUND_SERVICE_TYPE_DATA_SYNC", source)
             self.assertNotIn("retrying with dataSync", source)
             self.assertNotIn("retrying phoneCall-only", source)
+        self.assertRegex(
+            self.policy_kt,
+            r"REGISTRATION_IDLE ->\s*ServiceInfo\.FOREGROUND_SERVICE_TYPE_DATA_SYNC",
+        )
+        for state in ("ACTIVE_AUDIO", "ACTIVE_VIDEO", "TEARDOWN_RESTORE"):
+            self.assertNotRegex(
+                self.policy_kt,
+                state + r" ->[^}]*FOREGROUND_SERVICE_TYPE_DATA_SYNC",
+            )
         self.assertIn("FgsTypePolicy.stateMask", self.kt)
         self.assertIn("fgs_start_failed state=", self.kt)
         self.assertIn("fgs_type state=", self.kt)

@@ -315,12 +315,13 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
         self.assertNotIn("fgs-type-unresolved", out)
 
     def test_policy_mask_without_zero_branch_passes_when_declared(self):
-        # No literal-0 branch here, so the conservative PHONE_CALL|CAMERA
-        # superset is audited against the manifest: both declared passes.
+        # No literal-0 branch here, so the conservative
+        # DATA_SYNC|PHONE_CALL|CAMERA superset is audited against the
+        # manifest: all declared passes.
         body = """
         ServiceCompat.startForeground(this, 1, notif, FgsTypePolicy.stateMask(FgsTypePolicy.State.ACTIVE_VIDEO, isVideoCall = true, hasCameraPermission = true) ?: 4)
 """
-        rc, out, err = self.one("phoneCall|camera", body)
+        rc, out, err = self.one("phoneCall|dataSync|camera", body)
         self.assertEqual(rc, 0, out + err)
         self.assertIn("0 violation(s): 0 error, 0 warning", out)
         self.assertNotIn("fgs-type-unresolved", out)

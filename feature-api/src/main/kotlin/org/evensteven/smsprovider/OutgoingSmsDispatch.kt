@@ -51,6 +51,13 @@ data class OutgoingSmsPartId(
  * part: never automatically resent and excluded from redispatch. A missing
  * delivery report is NOT unknown: an accepted part stays [SENT] until (or
  * unless) a delivery report arrives.
+ *
+ * One exception reconciles an [UNKNOWN] part after the fact (issue #41
+ * late-report gate): a later carrier SENT or DELIVERED report for that
+ * exact part id is the carrier's own confirmation, so the part becomes
+ * SENT/DELIVERED with [OutgoingSmsPart.lateReconciled] set. Reconciliation
+ * changes bookkeeping only — the part was still dispatched exactly once
+ * and is never resent.
  */
 enum class OutgoingSmsPartState {
     QUEUED,
@@ -112,6 +119,14 @@ data class OutgoingSmsPart(
     val body: String,
     val state: OutgoingSmsPartState = OutgoingSmsPartState.QUEUED,
     val failure: OutgoingSmsFailure? = null,
+    /**
+     * True when a carrier SENT/DELIVERED report reconciled this part AFTER
+     * it had already been finalized as [OutgoingSmsPartState.UNKNOWN]
+     * (issue #41 late-report gate). The late report is the carrier's own
+     * confirmation, so it supersedes the ambiguity — and the flag keeps
+     * that history visible instead of rewriting it as an on-time accept.
+     */
+    val lateReconciled: Boolean = false,
 ) {
     init {
         require(subscriptionId >= 0) { "subscription id must not be negative" }
@@ -361,17 +376,60 @@ object OutgoingSmsDispatch {
     }
 
     /**
-     * Apply a carrier delivery report. Only an already-SENT part can become
-     * DELIVERED; a report for a queued, failed or lost part is ignored. A
-     * repeated report is idempotent.
+     * Apply a carrier delivery report (issue #41 late-report gate).
+     *
+     * - SENT -> DELIVERED (the normal on-time path).
+     * - UNKNOWN -> DELIVERED with [OutgoingSmsPart.lateReconciled]: a part
+     *   finalized as ambiguous (sender timeout/throw/Uncertain, or restored
+     *   in-flight) that the carrier later confirms delivered is reconciled
+     *   by the carrier's own report, never dropped. Delivery implies the
+     *   carrier accepted the part, so the ambiguity is resolved.
+     * - DELIVERED -> unchanged (duplicate reports are idempotent no-ops).
+     * - QUEUED, SENDING, FAILED, SUBSCRIPTION_LOST -> unchanged: never
+     *   dispatched, definitively refused, or lost parts cannot become
+     *   delivered by report. An unknown part id returns [state] unchanged.
      */
     fun onDeliveryReport(
         state: OutgoingSmsState,
         partId: OutgoingSmsPartId,
     ): OutgoingSmsState {
         val part = state.part(partId) ?: return state
-        if (part.state != OutgoingSmsPartState.SENT) return state
-        return replace(state, part.copy(state = OutgoingSmsPartState.DELIVERED))
+        return when (part.state) {
+            OutgoingSmsPartState.SENT -> replace(state,
+                part.copy(state = OutgoingSmsPartState.DELIVERED))
+            OutgoingSmsPartState.UNKNOWN -> replace(state, part.copy(
+                state = OutgoingSmsPartState.DELIVERED,
+                failure = null,
+                lateReconciled = true,
+            ))
+            else -> state
+        }
+    }
+
+    /**
+     * Apply a late carrier SENT (acceptance) report (issue #41 gate).
+     *
+     * Only an UNKNOWN part reconciles: it becomes SENT with
+     * [OutgoingSmsPart.lateReconciled] set and its ambiguity failure
+     * cleared — a late confirmation supersedes a timeout/uncertain
+     * finalization, and the part is still never resent (dispatch already
+     * happened exactly once). SENT and DELIVERED parts are unchanged
+     * (duplicate/already-further reports no-op). QUEUED, SENDING, FAILED
+     * and SUBSCRIPTION_LOST parts are unchanged: a report cannot invent
+     * an acceptance for a part that was never dispatched or was
+     * definitively refused. An unknown part id returns [state] unchanged.
+     */
+    fun onSentReport(
+        state: OutgoingSmsState,
+        partId: OutgoingSmsPartId,
+    ): OutgoingSmsState {
+        val part = state.part(partId) ?: return state
+        if (part.state != OutgoingSmsPartState.UNKNOWN) return state
+        return replace(state, part.copy(
+            state = OutgoingSmsPartState.SENT,
+            failure = null,
+            lateReconciled = true,
+        ))
     }
 
     /**
@@ -564,6 +622,17 @@ class OutgoingSmsDispatcher(
     @Synchronized
     fun onDeliveryReport(partId: OutgoingSmsPartId): OutgoingSmsPart? {
         state = OutgoingSmsDispatch.onDeliveryReport(state, partId)
+        return state.part(partId)
+    }
+
+    /**
+     * Apply a late carrier SENT report; see
+     * [OutgoingSmsDispatch.onSentReport]. Returns the part after
+     * reconciliation, or null when [partId] is unknown (state unchanged).
+     */
+    @Synchronized
+    fun onSentReport(partId: OutgoingSmsPartId): OutgoingSmsPart? {
+        state = OutgoingSmsDispatch.onSentReport(state, partId)
         return state.part(partId)
     }
 
