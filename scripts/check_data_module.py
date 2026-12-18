@@ -61,11 +61,13 @@ MOVED_DECLS = {
     "cellularCallDirection": r"\bfun cellularCallDirection\b",
 }
 
+# RecordingConsentTest deliberately stays in :app: one method pins the
+# AppSettings absent-key default (app type), the rest exercises the
+# :data helpers through the app's :data dependency.
 MOVED_TESTS = (
     "HistorySnapshotTest.kt",
     "SystemCallLogMapperTest.kt",
     "CallLogMigrationTest.kt",
-    "RecordingConsentTest.kt",
 )
 
 APP_LAYER = re.compile(
