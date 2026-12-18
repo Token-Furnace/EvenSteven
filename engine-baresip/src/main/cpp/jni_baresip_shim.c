@@ -691,42 +691,47 @@ static int create_account(struct account_entry **out, const char *id,
     entry->ua = ua;
     entry->enc_ordinal = enc_ord;
     snprintf(entry->enc_name, sizeof(entry->enc_name), "%s", media_enc ? media_enc : "NONE");
-    pthread_mutex_lock(&g_lock);
-    if (find_account_locked(id)) {
-        /* Lost a concurrent-add race: fail closed, leak nothing. */
-        pthread_mutex_unlock(&g_lock);
-        free(entry->id);
-        free(entry);
-        mem_deref(ua);
-        return EEXIST;
-    }
-    entry->next = g_accounts;
-    g_accounts = entry;
-    pthread_mutex_unlock(&g_lock);
+    /* Unlinked on return: caller links via link_account (add), or swaps
+     * atomically against the old entry (update). On dup-at-link the
+     * caller destroys the unlinked entry via destroy_unlinked_entry. */
     if (out)
         *out = entry;
     return 0;
 }
 
-static int destroy_account(const char *id)
+static void destroy_unlinked_entry(struct account_entry *entry)
+{
+    if (!entry)
+        return;
+    if (entry->ua)
+        mem_deref(entry->ua);
+    free(entry->id);
+    free(entry);
+}
+
+/* Link an unlinked entry. Returns 0 or EEXIST (duplicate id). */
+static int link_account(struct account_entry *entry)
 {
     pthread_mutex_lock(&g_lock);
-    struct account_entry **pp = &g_accounts;
-    while (*pp && strcmp((*pp)->id, id) != 0)
-        pp = &(*pp)->next;
-    if (!*pp) {
+    if (find_account_locked(entry->id)) {
         pthread_mutex_unlock(&g_lock);
-        return ENOENT;
+        return EEXIST;
     }
-    struct account_entry *dead = *pp;
-    *pp = dead->next;
+    entry->next = g_accounts;
+    g_accounts = entry;
     pthread_mutex_unlock(&g_lock);
+    return 0;
+}
+
+/* Destroy an already-unlinked account entry: unregister+deref the UA
+ * (its destructor emits CALL_CLOSED terminals for linked call entries),
+ * then detach+deref those call entries, then free. Lock must NOT be held
+ * on entry (ua destruction emits bevents whose handler needs g_lock). */
+static void destroy_account_entry(struct account_entry *dead)
+{
+    if (!dead)
+        return;
     if (dead->ua) {
-        /* Call entries stay linked through UA destruction so the
-         * destructor's CALL_CLOSED bevents still emit exactly one
-         * terminal per call (engine keeps established calls alive on
-         * account removal/update; suppressing terminals would stick
-         * them). Entries are detached afterwards, below. */
         ua_unregister(dead->ua);
         mem_deref(dead->ua);
     }
@@ -734,7 +739,8 @@ static int destroy_account(const char *id)
     struct call_entry *dead_calls = NULL;
     struct call_entry **cp = &g_calls;
     while (*cp) {
-        if ((*cp)->account_id && strcmp((*cp)->account_id, id) == 0) {
+        if ((*cp)->account_id && dead->id &&
+            strcmp((*cp)->account_id, dead->id) == 0) {
             struct call_entry *dc = *cp;
             *cp = dc->next;
             dc->next = dead_calls;
@@ -755,6 +761,22 @@ static int destroy_account(const char *id)
     }
     free(dead->id);
     free(dead);
+}
+
+static int destroy_account(const char *id)
+{
+    pthread_mutex_lock(&g_lock);
+    struct account_entry **pp = &g_accounts;
+    while (*pp && strcmp((*pp)->id, id) != 0)
+        pp = &(*pp)->next;
+    if (!*pp) {
+        pthread_mutex_unlock(&g_lock);
+        return ENOENT;
+    }
+    struct account_entry *dead = *pp;
+    *pp = dead->next;
+    pthread_mutex_unlock(&g_lock);
+    destroy_account_entry(dead);
     return 0;
 }
 
@@ -832,7 +854,14 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeAddAccount(
     struct account_entry *entry = NULL;
     int err = create_account(&entry, v_id, v_uri, v_au, v_pw, v_tr, v_enc, mandatory ? 1 : 0, v_ob,
                              reg_expiry, port);
-    return (jint)err;
+    if (err)
+        return (jint)err;
+    err = link_account(entry);
+    if (err) {
+        destroy_unlinked_entry(entry);
+        return (jint)err;
+    }
+    return 0;
 }
 
 JNIEXPORT jint JNICALL
@@ -852,7 +881,6 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeUpdateAccount(
     pthread_mutex_unlock(&g_lock);
     if (!exists)
         return (jint)ENOENT;
-    destroy_account(v_id);
     char uri_b[256], au_b[128], pw_b[128], tr_b[16], enc_b[16], ob_b[256];
     const char *v_uri = jstring_get(env, uri, uri_b, sizeof(uri_b));
     const char *v_au = jstring_get(env, auth_user, au_b, sizeof(au_b));
@@ -860,10 +888,35 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeUpdateAccount(
     const char *v_tr = jstring_get(env, transport, tr_b, sizeof(tr_b));
     const char *v_enc = jstring_get(env, media_enc, enc_b, sizeof(enc_b));
     const char *v_ob = jstring_get(env, outbound, ob_b, sizeof(ob_b));
+    /* Alloc the replacement FIRST (unlinked): on any failure the old
+     * account stays live and linked, matching the Kotlin adapter's
+     * keep-id-on-error state (soak review bug). Only on alloc success
+     * do we swap: unlink old + link new under one lock hold, then
+     * destroy the old entry outside the lock (its UA destructor emits
+     * call terminals while call entries are still linked). */
     struct account_entry *entry = NULL;
     int err = create_account(&entry, v_id, v_uri, v_au, v_pw, v_tr, v_enc, mandatory ? 1 : 0, v_ob,
                              reg_expiry, port);
-    return (jint)err;
+    if (err)
+        return (jint)err;
+    struct account_entry *old = NULL;
+    pthread_mutex_lock(&g_lock);
+    struct account_entry **pp = &g_accounts;
+    while (*pp && strcmp((*pp)->id, v_id) != 0)
+        pp = &(*pp)->next;
+    if (*pp) {
+        old = *pp;
+        *pp = old->next;
+        entry->next = g_accounts;
+        g_accounts = entry;
+    }
+    pthread_mutex_unlock(&g_lock);
+    if (!old) {
+        destroy_unlinked_entry(entry);
+        return (jint)ENOENT;
+    }
+    destroy_account_entry(old);
+    return 0;
 }
 
 JNIEXPORT jint JNICALL
