@@ -986,9 +986,11 @@ class LinphoneEngine(
             log("Answer failed: incoming identity not pinned")
             return
         }
-        // Issue #50 defense in depth: a mandatory pin (requiredByKey, set at
-        // INVITE from the same meta read) must match the pinned mode; any
-        // divergence refuses the answer instead of flowing unprotected.
+        // Issue #50 defense in depth (checker note: with today's INVITE-time
+        // pinning both maps come from the same meta read, so this only
+        // trips if a future change lets them diverge — the load-bearing
+        // refusal is the syncAccounts gate; this keeps answer fail-closed
+        // even so): a mandatory pin must match the pinned mode.
         val requiredPin = requiredByKey[key]
         if (requiredPin != null && pinnedEncryption != requiredPin) {
             log("Answer failed: mandatory encryption pin mismatch")
@@ -1244,6 +1246,17 @@ class LinphoneEngine(
         return true
     }
 
+    /** Codec badge for the first-connect event (#50; shared by Connected and settle paths). */
+    private fun connectedBadge(call: Call): String {
+        val audioCodec = call.currentParams?.usedAudioPayloadType?.mimeType ?: "SIP"
+        val videoCodec = call.currentParams?.usedVideoPayloadType?.mimeType
+        return if (call.currentParams?.isVideoEnabled == true && !videoCodec.isNullOrBlank()) {
+            "$audioCodec / $videoCodec"
+        } else {
+            audioCodec
+        }
+    }
+
     // Bounded settle re-check (RelayTerminationPolicy discipline): if no
     // StreamsRunning/onCallEncryptionChanged observation settles the hold
     // first, re-read the params once the grace window has elapsed and let
@@ -1255,7 +1268,15 @@ class LinphoneEngine(
         val task = Runnable {
             encryptionSettleRunnables.remove(key)
             if (key in endedKeys || calls[key] !== call) return@Runnable
-            emitEncryptionState(key, call, settled = true)
+            // Issue #50 (checker): a Forward that arrives ONLY via this
+            // settle timer must still fire first-connect — the Connected
+            // observation was held, so no StreamsRunning may ever follow.
+            val forwarded = emitEncryptionState(key, call, settled = true)
+            if (forwarded && connectedKeys.add(key)) {
+                val badge = connectedBadge(call)
+                log("SIP connected ($badge)")
+                listener.onCallConnected(key, badge)
+            }
         }
         encryptionSettleRunnables[key] = task
         mainHandler.postDelayed(task, (ENCRYPTION_SETTLE_GRACE_MS - elapsedMs).coerceAtLeast(0L))
@@ -1715,13 +1736,7 @@ class LinphoneEngine(
                 )
                 if (forwarded) {
                     if (connectedKeys.add(key)) {
-                        val audioCodec = call.currentParams?.usedAudioPayloadType?.mimeType ?: "SIP"
-                        val videoCodec = call.currentParams?.usedVideoPayloadType?.mimeType
-                        val badge = if (call.currentParams?.isVideoEnabled == true && !videoCodec.isNullOrBlank()) {
-                            "$audioCodec / $videoCodec"
-                        } else {
-                            audioCodec
-                        }
+                        val badge = connectedBadge(call)
                         log("SIP connected ($badge)")
                         listener.onCallConnected(key, badge)
                     } else {
