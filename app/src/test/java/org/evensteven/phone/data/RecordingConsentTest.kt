@@ -48,6 +48,55 @@ class RecordingConsentTest {
         assertNull(recordingDeleteTarget(dir, "   "))
     }
 
+    // Issue #60 atomic publish: partial staging, publish-on-nonempty, discard.
+
+    @Test fun partialNameRoundTrips() {
+        val partial = recordingPartialName("rec-a-1.wav")
+        assertEquals("rec-a-1.partial.wav", partial)
+        assertEquals("rec-a-1.wav", recordingFinalName(partial))
+        assertNull(recordingFinalName("rec-a-1.wav"))
+        assertEquals("rec-a-1.mp3.partial", recordingPartialName("rec-a-1.mp3"))
+    }
+
+    @Test fun publishRenamesNonEmptyPartial() {
+        val dir = java.nio.file.Files.createTempDirectory("es-rec-publish").toFile()
+        try {
+            val partial = recordingPartialName("rec-a-1.wav")
+            File(dir, partial).writeBytes(byteArrayOf(1, 2, 3))
+            assertEquals("rec-a-1.wav", publishRecording(dir, partial))
+            assertTrue(File(dir, "rec-a-1.wav").exists())
+            assertFalse(File(dir, partial).exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun publishDiscardsEmptyOrMissingPartial() {
+        val dir = java.nio.file.Files.createTempDirectory("es-rec-discard").toFile()
+        try {
+            val partial = recordingPartialName("rec-a-1.wav")
+            File(dir, partial).writeBytes(ByteArray(0))
+            assertNull(publishRecording(dir, partial))
+            assertFalse(File(dir, "rec-a-1.wav").exists())
+            assertFalse(File(dir, partial).exists())
+            // Missing partial publishes nothing and creates nothing.
+            assertNull(publishRecording(dir, recordingPartialName("rec-b-2.wav")))
+            assertFalse(File(dir, "rec-b-2.wav").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun publishRefusesEscapingNames() {
+        val dir = java.nio.file.Files.createTempDirectory("es-rec-escape").toFile()
+        try {
+            assertNull(publishRecording(dir, "../rec-a-1.partial.wav"))
+            assertNull(publishRecording(dir, "rec-a-1.wav"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun tapConsentAloneIsNeverRemembered() {
         // The helper is stateless; a per-call tap cannot satisfy the gate
         // without the persisted opt-in, no matter how often it is supplied.
