@@ -41,9 +41,12 @@ class ScreeningRoleActionTest {
     }
 
     @Test
-    fun unavailableRoleIsNeverRequested() {
+    fun unavailableAndNotHeldOpensDefaultAppsSettings() {
+        // Samsung shape: supported SDK, RoleManager reports the role
+        // unavailable, not held. No role-request intent may be created,
+        // but the settings path must still be offered.
         assertEquals(
-            ScreeningRoleAction.UNAVAILABLE,
+            ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
             decideScreeningRoleAction(state(roleAvailable = false, roleHeld = false)),
         )
     }
@@ -65,9 +68,11 @@ class ScreeningRoleActionTest {
     }
 
     @Test
-    fun unavailableRoleWinsOverAStaleHeldFlag() {
+    fun heldRoleWinsOverUnavailableAvailability() {
+        // Samsung reports isRoleAvailable=false even for a held role;
+        // held must still display as held, never as unavailable.
         assertEquals(
-            ScreeningRoleAction.UNAVAILABLE,
+            ScreeningRoleAction.ALREADY_HELD,
             decideScreeningRoleAction(state(roleAvailable = false, roleHeld = true)),
         )
     }
@@ -101,5 +106,34 @@ class ScreeningRoleActionTest {
         assertTrue(state.roleAvailable)
         assertFalse(state.roleHeld)
         assertEquals(ScreeningRoleAction.REQUEST_SCREENING, decideScreeningRoleAction(state))
+    }
+
+    @Test
+    fun snapshotSamsungShapeHeldDespiteUnavailable() {
+        val held = ScreeningRoleState.fromSnapshot(
+            RoleSnapshot(
+                takenAtMs = 0L,
+                sdkInt = 35,
+                roleAvailable = false,
+                roleHeld = true,
+                ownComponentEligible = true,
+            )
+        )
+        assertTrue(held.supported)
+        assertEquals(ScreeningRoleAction.ALREADY_HELD, decideScreeningRoleAction(held))
+
+        val notHeld = ScreeningRoleState.fromSnapshot(
+            RoleSnapshot(
+                takenAtMs = 0L,
+                sdkInt = 35,
+                roleAvailable = false,
+                roleHeld = false,
+                ownComponentEligible = false,
+            )
+        )
+        assertEquals(
+            ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
+            decideScreeningRoleAction(notHeld),
+        )
     }
 }

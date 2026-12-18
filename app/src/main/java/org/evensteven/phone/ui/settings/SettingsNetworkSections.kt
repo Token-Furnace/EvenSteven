@@ -108,10 +108,12 @@ internal fun DefaultDialerBanner(isDefaultDialer: Boolean, onRequestDefaultDiale
 }
 
 /**
- * Independent CALL_SCREENING role banner (#35). Hidden when the role is
- * UNAVAILABLE (unsupported SDK or role not offered); shows a request button
- * only for REQUEST_SCREENING. Separate from the default-dialer banner:
- * granting screening never changes the Phone, SMS or dialer defaults.
+ * Independent CALL_SCREENING role banner (#35). Hidden only when the role
+ * is UNAVAILABLE (unsupported SDK). The button shows for REQUEST_SCREENING
+ * (in-app role request) and for OPEN_DEFAULT_APPS_SETTINGS (devices whose
+ * RoleManager reports the role unavailable, e.g. Samsung: grant from
+ * system Default-apps settings instead). Separate from the default-dialer
+ * banner: granting screening never changes Phone, SMS or dialer defaults.
  */
 @Composable
 internal fun CallScreeningBanner(
@@ -120,6 +122,8 @@ internal fun CallScreeningBanner(
 ) {
     if (action == ScreeningRoleAction.UNAVAILABLE) return
     val held = action == ScreeningRoleAction.ALREADY_HELD
+    val showRequest = action == ScreeningRoleAction.REQUEST_SCREENING ||
+        action == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = if (held) {
@@ -151,7 +155,7 @@ internal fun CallScreeningBanner(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium
                 )
-                if (!held) {
+                if (showRequest) {
                     Text(
                         text = stringResource(R.string.screening_role_subtitle),
                         style = MaterialTheme.typography.bodySmall,
@@ -159,7 +163,7 @@ internal fun CallScreeningBanner(
                     )
                 }
             }
-            if (!held) {
+            if (showRequest) {
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = onRequestScreeningRole) {
                     Text(stringResource(R.string.screening_role_action))
