@@ -41,6 +41,7 @@ class SettingsValueEncoderTest {
         assertEquals("push_rfc8599_enabled", SettingsValueEncoder.KEY_PUSH_RFC8599)
         assertEquals("push_webpush_encrypted", SettingsValueEncoder.KEY_PUSH_WEBPUSH)
         assertEquals("sip_engine_choice", SettingsValueEncoder.KEY_SIP_ENGINE_CHOICE)
+        assertEquals("sms_saved_senders_only", SettingsValueEncoder.KEY_SMS_SAVED_SENDERS_ONLY)
     }
 
     @Test
@@ -114,6 +115,12 @@ class SettingsValueEncoderTest {
         assertEquals("ringback.ogg", SettingsValueEncoder.encodeString("ringback.ogg"))
         assertNull(SettingsValueEncoder.encodeString(null))
         assertNull(SettingsValueEncoder.encodeSelectedLineKey(null))
+    }
+
+    @Test
+    fun smsSavedSendersOnlyEncodesVerbatim() {
+        assertEquals(true, SettingsValueEncoder.encodeSmsSavedSendersOnly(true))
+        assertEquals(false, SettingsValueEncoder.encodeSmsSavedSendersOnly(false))
     }
 
     @Test

@@ -86,7 +86,11 @@ data class SignalingRouteInput(
  * - `requiresRelay` is exactly `useEmbeddedTailscale`. No domain/tailnet
  *   heuristic lives here; Linphone's pre-existing implicit-tailnet relay
  *   probe keeps its current behavior outside this descriptor.
- * - [Spec.identityHost] is the parsed bare host of `domain`. A non-blank
+ * - [Spec.identityHost] is the parsed bare host of `domain` (scheme prefix
+ *   and embedded port removed); [Spec.identityHostBracketed] is the same
+ *   host in URI form, bracketed when it is an IPv6 literal. Identity URIs
+ *   and auth domains must be built from these, never from the raw stored
+ *   `domain` string. A non-blank
  *   `outboundProxy` overrides only the route host (and its embedded port);
  *   it never changes identity, and it never overrides transport: a
  *   `;transport=...` parameter in either string is rejected, not parsed
@@ -118,6 +122,7 @@ object SignalingRoute {
 
     data class Spec(
         val identityHost: String,
+        val identityHostBracketed: String,
         val routeHostBare: String,
         val routeHostBracketed: String,
         val routePort: Int?,
@@ -187,6 +192,11 @@ object SignalingRoute {
         }
         return Spec(
             identityHost = domainParsed.hostBare,
+            identityHostBracketed = if (domainParsed.hostBare.contains(':')) {
+                "[${domainParsed.hostBare}]"
+            } else {
+                domainParsed.hostBare
+            },
             routeHostBare = routeHostBare,
             routeHostBracketed = if (routeParsed.bracketed || routeHostBare.contains(':')) {
                 "[$routeHostBare]"
@@ -316,6 +326,15 @@ object SignalingRoute {
         return value.takeIf { it in 1..65535 }
     }
 }
+
+/**
+ * Descriptor identity host in URI form for target expansion and display
+ * (issue #51): bracketed for IPv6 literals, scheme/port stripped from the
+ * stored domain. Falls back to the raw trimmed domain for refused routes
+ * (which engine gates reject before use) so display paths never crash.
+ */
+internal fun SipAccount.identityHostBracketedOrRaw(): String =
+    (SignalingRoute.resolve(this) as? SignalingRoute.Spec)?.identityHostBracketed ?: domain.trim()
 
 /**
  * Stored-account adapter: always carries the stored `port` field value.

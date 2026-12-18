@@ -16,6 +16,7 @@ import org.evensteven.phone.sms.AndroidSmsProviderGateway
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.SqliteSmsStore
+import org.evensteven.smsinbound.InboundAlertMode
 
 private const val SMS_ROLE_LOG_TAG = "SmsRoleProof"
 
@@ -46,7 +47,13 @@ internal fun deliverOnAndroid(
         val store = SqliteSmsStore(sql)
         val journal = SqliteDeliveryJournal(sql)
         val gateway = AndroidSmsProviderGateway(context.contentResolver, role)
-        DurableSmsDelivery(store, journal, gateway, role, log = log) { tag ->
+        // Explicit SAVED_SENDERS_ONLY preserves the proof demo's
+        // saved-only alerting (previously ALL's effective behavior,
+        // issue #39); ALL would now alert unsaved senders too.
+        DurableSmsDelivery(
+            store, journal, gateway, role, log = log,
+            alertMode = InboundAlertMode.SAVED_SENDERS_ONLY,
+        ) { tag ->
             when (role.checkHeld("delivery_runtime", log)) {
                 GateCheck.HELD -> postPrivateSmsAlert(context, tag)
                 GateCheck.ROLE_LOST -> {

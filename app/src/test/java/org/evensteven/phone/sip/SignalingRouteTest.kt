@@ -74,6 +74,32 @@ class SignalingRouteTest {
         assertEquals(5061, sips.routePort)
     }
 
+    @Test fun identityHostBracketedStripsSchemeAndPortAndBracketsIpv6() {
+        val hostPort = spec(
+            SignalingRouteInput(domain = "sip:example.com:5070", port = 5070, transport = SipTransport.UDP)
+        )
+        assertEquals("example.com", hostPort.identityHost)
+        assertEquals("example.com", hostPort.identityHostBracketed)
+
+        val ipv6 = spec(
+            SignalingRouteInput(domain = "[2001:db8::1]:5061", port = 5061, transport = SipTransport.TLS)
+        )
+        assertEquals("2001:db8::1", ipv6.identityHost)
+        assertEquals("[2001:db8::1]", ipv6.identityHostBracketed)
+
+        // IPv6 identity with a hostname outbound proxy: identity stays the
+        // bracketed literal, route/TLS name stay the proxy host.
+        val viaProxy = spec(
+            SignalingRouteInput(
+                domain = "[2001:db8::9]", port = 5090, outboundProxy = "proxy.example:5090",
+                transport = SipTransport.UDP,
+            )
+        )
+        assertEquals("[2001:db8::9]", viaProxy.identityHostBracketed)
+        assertEquals("proxy.example", viaProxy.routeHostBare)
+        assertEquals("proxy.example", viaProxy.tlsServerName)
+    }
+
     @Test fun outboundProxyOverridesRouteButNotIdentity() {
         val spec = spec(
             SignalingRouteInput(

@@ -1095,11 +1095,32 @@ class UnifiedCallCoordinator(
      * Explicitly excluded (per issue): background/onTaskRemoved,
      * account sync ([syncSipAccounts], [reconnectAllSip], [stopAllSip]),
      * and mere engine-selection reads ([ensureEngine] keeping current).
+     *
+     * #46 residual self-guard: disposal also refuses (returns false) while
+     * a primary/secondary call is present or outgoing is pending, so the
+     * property no longer depends solely on the ensureEngine gate.
+     *
+     * History asymmetry (documented decision): Linphone emits per-call ends
+     * during shutdown (flag-last), so a disposed active call gets a history
+     * row; Baresip close suppresses synchronous ends by design, so a call
+     * active at disposal gets no history row. The self-guard makes disposal
+     * under a live call unreachable from the only call site, so in practice
+     * neither case arises; the asymmetry is recorded, not "fixed", because
+     * synthesizing ends mid-shutdown risks coordinator re-entry.
      */
     @Synchronized
     fun disposeEngine(category: String): Boolean {
         val old = engine ?: return false
         val token = engineLogToken ?: "unknown"
+        // #46 residual self-guard (defense in depth): the never-dispose-while-live
+        // property previously lived solely in ensureEngine's canReplace gate.
+        // Refuse here too so no future caller can dispose under a live call.
+        if (_sipActiveCall.value != null || _sipSecondaryLeg.value != null ||
+            pendingSipOutgoing.isBusy()
+        ) {
+            onSipLog("engine shutdown refused: call active or pending engine=$token category=$category")
+            return false
+        }
         // 1) Clear pending outgoing before shutdown so late callbacks cannot take it.
         pendingSipOutgoing.clear()
 
@@ -1129,6 +1150,16 @@ class UnifiedCallCoordinator(
         }
         // Ensure active call is cleared even if ownership guard prevented clear.
         _sipActiveCall.value = null
+        // #46 residual: explicitly clear any secondary leg still present.
+        // With the self-guard above this is reachable only when a leg
+        // appears reentrantly during shutdown() (callbacks are still
+        // forwarded until this point); it must not survive disposal
+        // pointing at the dead engine.
+        _sipSecondaryLeg.value?.let { secondary ->
+            stopSipRecordingForCallEnd(secondary.callId)
+            pendingHolds.drop(secondary.callId)
+            _sipSecondaryLeg.value = null
+        }
         sipConnections.clear()
         _accountStatuses.value = emptyMap()
         onSipLog("engine shutdown ok engine=$token category=$category")
@@ -1622,11 +1653,20 @@ class UnifiedCallCoordinator(
 
     fun onSipAudioRouteUpdated(current: AudioRoute, available: Set<AudioRoute>) {
         val info = _sipActiveCall.value ?: return
-        engine?.setAudioRoute(info.callId, current)
-        val engRoutes = engine?.availableRoutes().orEmpty()
+        // #178 residual F1 (second site, mirrors selectSipAudioRoute): record
+        // the framework route as the current request BEFORE the engine call,
+        // so a synchronous engine report for this route is accepted instead
+        // of being dropped as stale against the previous request (e.g. BT
+        // disconnect -> Telecom earpiece while requested still says BT).
         val fresh = _sipActiveCall.value
         if (fresh?.callId == info.callId) {
-            SipCallTransitions.audioRouteUpdated(fresh, current, available + engRoutes)?.let {
+            SipCallTransitions.audioRouteRequested(fresh, current)?.let { _sipActiveCall.value = it }
+        }
+        engine?.setAudioRoute(info.callId, current)
+        val engRoutes = engine?.availableRoutes().orEmpty()
+        val after = _sipActiveCall.value
+        if (after?.callId == info.callId) {
+            SipCallTransitions.audioRouteUpdated(after, current, available + engRoutes)?.let {
                 _sipActiveCall.value = it
             }
         }
@@ -1789,7 +1829,8 @@ class UnifiedCallCoordinator(
                 accountLabel = secondaryInfo.lineLabel,
                 direction = ended.direction,
                 timestampMs = nowMs,
-                durationSec = ended.durationSec
+                durationSec = ended.durationSec,
+                nameSource = secondaryInfo.nameSource
             )
             clearSipActiveCall(callKey)
             // #55: the ended secondary leg's alerting cleanup is scoped like
@@ -1831,7 +1872,8 @@ class UnifiedCallCoordinator(
             accountLabel = info.lineLabel,
             direction = ended.direction,
             timestampMs = nowMs,
-            durationSec = ended.durationSec
+            durationSec = ended.durationSec,
+            nameSource = info.nameSource
         )
         if (info.isConference && info.conferenceLegs.any { it.callId == callKey }) {
             val updatedPrimary = SipCallTransitions.conferenceLegEnded(info, callKey, callKey)
@@ -1917,10 +1959,14 @@ class UnifiedCallCoordinator(
     ) {
         // Per-call by identity: a report for an ended/replaced call is dropped
         // by the same callId check used by the other listener transitions.
+        // #56 residual: route reports for the secondary leg land on the
+        // secondary call, not the primary (same dispatch as other transitions).
+        val isSecondary = _sipSecondaryLeg.value?.callId == callKey
+        val target = if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value
         val updated = SipCallTransitions.audioRouteReported(
-            _sipActiveCall.value, callKey, requested, playback, capture
+            target, callKey, requested, playback, capture
         ) ?: return
-        _sipActiveCall.value = updated
+        if (isSecondary) _sipSecondaryLeg.value = updated else _sipActiveCall.value = updated
     }
 
     override fun onSipLog(line: String) {

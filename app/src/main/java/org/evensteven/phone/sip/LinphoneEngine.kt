@@ -334,7 +334,7 @@ class LinphoneEngine(
         val cleanBody = body.trim()
         if (cleanBody.isEmpty()) return null
 
-        val peerUri = targetUriOf(target, meta.domain.trim()) ?: return null
+        val peerUri = targetUriOf(target, meta.identityHostBracketedOrRaw()) ?: return null
         val peerAddr = factory.createAddress(peerUri) ?: return null
         val localAddr = linAccount.params.identityAddress ?: return null
 
@@ -425,6 +425,10 @@ class LinphoneEngine(
     // ---------------------------------------------------------------- Accounts
 
     override fun syncAccounts(list: List<SipAccount>) {
+        // #46 residual: a terminally closed instance refuses work (the
+        // coordinator may retain this zombie as current when shutdown's
+        // stop() failed; ops must not act on the stopped core).
+        if (closedFlag) return
         val wanted = list.filter { it.enabled }.associateBy { it.id }
 
         (accounts.keys - wanted.keys).toList().forEach { removeAccount(it) }
@@ -482,16 +486,33 @@ class LinphoneEngine(
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.ERROR, "relay-only media unavailable")
                 )
-                val modeName = acc.mediaRelayPolicy.name
-                log("account media relay refused: fields=mediaRelayPolicy mode=" + modeName)
+                // Issue #53: distinguish a missing/invalid selected endpoint
+                // (named TURN fields) from a valid endpoint this engine
+                // still cannot enforce per-account (core-global forced
+                // relay — see MediaRelayGuard). Field names only, no values.
+                when (val turn = MediaRelayGuard.resolveTurn(acc)) {
+                    is MediaRelayGuard.TurnResult.Refused ->
+                        log("account media relay refused: fields=" +
+                            turn.fields.sorted().joinToString(","))
+                    is MediaRelayGuard.TurnResult.Spec ->
+                        log("account media relay refused: fields=mediaRelayPolicy mode=" +
+                            acc.mediaRelayPolicy.name)
+                }
                 return@forEach
             }
-            val relayPort = if (acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(acc.domain)) {
+            // Relay gate from the descriptor (issue #51): explicit relay
+            // requirement, or a tailnet route/identity host. The raw stored
+            // domain may carry a scheme prefix or embedded port, which the
+            // old isTailscaleAddress(acc.domain) call had to re-parse.
+            val relayWanted = routeSpec.requiresRelay ||
+                TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
+                TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
+            val relayPort = if (relayWanted) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
                 null
             }
-            if (acc.useEmbeddedTailscale && (relayPort == null || relayPort <= 0)) {
+            if (routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
                 removeAccount(acc.id)
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Built-in Tailscale offline")
@@ -523,6 +544,7 @@ class LinphoneEngine(
     }
 
     override fun refreshRegistrations() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         log("Refreshing SIP registrations")
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
@@ -538,6 +560,7 @@ class LinphoneEngine(
      * and recovers any accounts stuck in 503/Failed state without tearing down healthy ones.
      */
     override fun onAppForeground() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
         }
@@ -563,6 +586,7 @@ class LinphoneEngine(
     }
 
     override fun onNetworkAvailable() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         if (accounts.isEmpty()) return
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
@@ -587,6 +611,7 @@ class LinphoneEngine(
     }
 
     override fun onPushWake() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
         }
@@ -679,7 +704,6 @@ class LinphoneEngine(
         contactUriParams: String = "",
         routeSpec: SignalingRoute.Spec
     ) {
-        val domain = acc.domain.trim()
         val user = acc.cleanUser
         // Relay branch keeps the loopback server address; routeSpec was still
         // computed (and gated above) for validation and tlsServerName. No
@@ -694,7 +718,10 @@ class LinphoneEngine(
         } else {
             serverUriOf(routeSpec)
         }
-        val identity = factory.createAddress("sip:$user@$domain")
+        // Identity and auth realm from the descriptor (issue #51), never the
+        // raw stored domain: a scheme prefix, embedded port or bracketed
+        // IPv6 domain must not leak into the identity URI or auth domain.
+        val identity = factory.createAddress(linphoneIdentityUri(user, routeSpec))
         val server = factory.createAddress(serverUri)
         if (identity == null || server == null) {
             listener.onRegistrationChanged(
@@ -707,9 +734,9 @@ class LinphoneEngine(
             identity.setDisplayName(acc.displayName)
         }
 
-        core.findAuthInfo(null, user, domain)?.let { core.removeAuthInfo(it) }
+        core.findAuthInfo(null, user, routeSpec.identityHost)?.let { core.removeAuthInfo(it) }
         val authUser = acc.authUsername.trim().ifBlank { null }
-        val authInfo = factory.createAuthInfo(user, authUser, acc.password, null, null, domain)
+        val authInfo = factory.createAuthInfo(user, authUser, acc.password, null, null, routeSpec.identityHost)
         core.addAuthInfo(authInfo)
 
         val params = core.createAccountParams()
@@ -728,8 +755,10 @@ class LinphoneEngine(
             params.contactUriParameters = contactUriParams
         }
 
-        val isTailnet = acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(domain)
-        if (!isLocalAddress(domain) && !isTailnet) {
+        val isTailnet = routeSpec.requiresRelay ||
+            TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
+            TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
+        if (!isLocalAddress(routeSpec.identityHost) && !isTailnet) {
             val natPolicy = core.createNatPolicy()
             natPolicy.stunServer = "stun.zadarma.com"
             natPolicy.setStunEnabled(true)
@@ -776,7 +805,13 @@ class LinphoneEngine(
         runCatching { core.removeAccount(linAccount) }
         // Remove stale AuthInfo for the old username/authUser so editing a SIP number
         // can never leave previous credentials active in liblinphone Core.
-        val oldDomain = prevMeta?.domain?.trim()
+        // Descriptor identity host (issue #51): liblinphone AuthInfo domains
+        // are bare hosts, so a stored domain with scheme/port/brackets must
+        // be normalized or stale-auth cleanup silently misses (and old
+        // credentials survive an account edit). Raw fallback when refused.
+        val oldDomain = (prevMeta?.let { SignalingRoute.resolve(it) } as? SignalingRoute.Spec)
+            ?.identityHost
+            ?: prevMeta?.domain?.trim()
             ?: runCatching { linAccount.params.identityAddress?.domain }.getOrNull().orEmpty()
         val oldUsers = buildSet {
             prevMeta?.cleanUser?.takeIf { it.isNotBlank() }?.let { add(it) }
@@ -786,7 +821,8 @@ class LinphoneEngine(
         }
         if (oldUsers.isNotEmpty() && oldDomain.isNotBlank()) {
             val activeKeys = accountMeta.values.flatMap { m ->
-                val d = m.domain.trim().lowercase()
+                val d = ((SignalingRoute.resolve(m) as? SignalingRoute.Spec)?.identityHost
+                    ?: m.domain.trim()).lowercase()
                 listOfNotNull(
                     m.cleanUser.takeIf { it.isNotBlank() }?.let { "$it@$d" },
                     m.authUsername.trim().takeIf { it.isNotBlank() }?.let { "$it@$d" }
@@ -826,6 +862,7 @@ class LinphoneEngine(
 
         val task = Runnable {
             recoveryRunnables.remove(id)
+            if (closedFlag) return@Runnable // #46 residual: no work after close.
             val currentMeta = accountMeta[id] ?: return@Runnable
             val currentAcc = accounts[id] ?: return@Runnable
             if (currentAcc.state == LinRegState.Ok) return@Runnable
@@ -885,13 +922,14 @@ class LinphoneEngine(
         withVideo: Boolean,
         onCreated: (String) -> Unit
     ): String? {
+        if (closedFlag) return null // #46 residual: closed-guard, see syncAccounts.
         val meta = accountMeta[accountId]
         val linAccount = accounts[accountId]
         if (meta == null || linAccount == null) {
             log("Call blocked: SIP account not registered/loaded in engine")
             return null
         }
-        val uri = targetUriOf(target, meta.domain.trim()) ?: return null
+        val uri = targetUriOf(target, meta.identityHostBracketedOrRaw()) ?: return null
         val address = factory.createAddress(uri)
         if (address == null) {
             log("Call failed: invalid address")
@@ -943,6 +981,7 @@ class LinphoneEngine(
         this == Call.State.Error || this == Call.State.End || this == Call.State.Released
 
     override fun answer(key: String, withVideo: Boolean) {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         val call = calls[key] ?: run {
             log("Answer failed: call not found")
             return
@@ -1144,7 +1183,7 @@ class LinphoneEngine(
                     requiredNow = { requiredByKey[key] },
                     negotiatedNow = { fromLinphoneEncryption(call.currentParams?.mediaEncryption) },
                     action = {
-                        if (key !in endedKeys && calls[key] === call) {
+                        if (!closedFlag && key !in endedKeys && calls[key] === call) {
                             finishCall(key, endText)
                             hangup(key)
                         }
@@ -1203,7 +1242,7 @@ class LinphoneEngine(
         val elapsedMs = android.os.SystemClock.elapsedRealtime() - firstMismatchAtMs
         val task = Runnable {
             encryptionSettleRunnables.remove(key)
-            if (key in endedKeys || calls[key] !== call) return@Runnable
+            if (closedFlag || key in endedKeys || calls[key] !== call) return@Runnable
             emitEncryptionState(key, call, settled = true)
         }
         encryptionSettleRunnables[key] = task
@@ -1512,7 +1551,7 @@ class LinphoneEngine(
                     (lastBluetoothDeviceRefresh ?: 0L)
                 val task = Runnable {
                     pendingBluetoothRetry = null
-                    if (key !in endedKeys && calls[key] === call && core.currentCall?.let(::keyOf) == key) {
+                    if (!closedFlag && key !in endedKeys && calls[key] === call && core.currentCall?.let(::keyOf) == key) {
                         applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
                     }
                 }
@@ -1570,6 +1609,10 @@ class LinphoneEngine(
         selection: SipAudioDevicePolicy.Selection<AudioDevice>
     ) {
         if (callKey == null) return
+        // #56/#178 residual: never publish for a call that ended or was
+        // replaced during device selection (mirrors the Baresip publish
+        // guards); a stale confirmed route must not resurrect.
+        if (callKey in endedKeys || calls[callKey] == null) return
         val classes = SipAudioDevicePolicy.routeClasses(route, selection) { toAudioDeviceKind(it.type) }
         listener.onAudioRouteReported(callKey, classes.requested, classes.playback, classes.capture)
     }
@@ -1596,6 +1639,10 @@ class LinphoneEngine(
     }
 
     override fun currentRoute(key: String?): AudioRoute? {
+        // #178 residual F7: an explicit unknown key must not fall back to the
+        // global current call (mirrors Baresip unknown-call refusal); only a
+        // null key means "the current call".
+        if (key != null && calls[key] == null) return null
         val call = key?.let { calls[it] } ?: core.currentCall ?: return null
         val type = toAudioDeviceKind(call.outputAudioDevice?.type ?: return null)
         return AudioRoute.entries.firstOrNull { type in typesOf(it) }
@@ -1876,15 +1923,37 @@ class LinphoneEngine(
     }
 }
 
+/**
+ * Linphone identity URI from the descriptor (issue #51): the logical
+ * identity host only — scheme prefix and embedded port from the stored
+ * domain are dropped, IPv6 literals are bracketed. Pure so the rendering
+ * is table-testable without a liblinphone Core.
+ */
+internal fun linphoneIdentityUri(user: String, spec: SignalingRoute.Spec): String =
+    "sip:$user@${spec.identityHostBracketed}"
+
 // Compare fields separately because a delimiter can occur in account values.
+// Host/port elements come from the resolved descriptor (issue #51) so
+// equivalent spellings (scheme prefix, embedded vs field port) compare
+// equal and only real route changes force re-registration. The raw
+// fallback keeps unparseable stored values (never reachable here in
+// production: syncAccounts gates on the descriptor first) comparable.
 internal fun SipAccount.linphoneRegistrationFields(
     embeddedRelayPort: Int?,
     contactUriParams: String
-): List<Any> = listOf(
-    cleanUser, authUsername.trim(), password, domain.trim(), port,
-    outboundProxy.trim(), signalingProxyType, signalingProxyHost.trim(),
+): List<Any> {
+    val spec = SignalingRoute.resolve(this) as? SignalingRoute.Spec
+    return listOf(
+    cleanUser, authUsername.trim(), password,
+    spec?.identityHost ?: domain.trim(),
+    spec?.routePort ?: port,
+    spec?.routeHostBare ?: outboundProxy.trim(),
+    signalingProxyType, signalingProxyHost.trim(),
     signalingProxyPort ?: 0, signalingProxyUsername.trim(), signalingProxyPassword,
     signalingProxyAuthRequired, transport, displayName, registerExpirySec,
     useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
+    turnRelayHost.trim(), turnRelayPort ?: 0, turnRelayUsername.trim(), turnRelayPassword,
+    turnRelayRealm.trim(),
     embeddedRelayPort ?: 0, contactUriParams
-)
+    )
+}

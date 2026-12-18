@@ -154,6 +154,146 @@ class OutgoingSmsDispatchTest {
     }
 
     @Test
+    fun senderThrowBecomesUnknownAndIsNeverResent() {
+        val sender = sender()
+        sender.error = IllegalStateException("carrier exploded")
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+
+        val step = dispatcher.dispatch(queued.id)
+
+        assertEquals(OutgoingDispatchOutcome.UNKNOWN, step.outcome)
+        assertEquals(OutgoingSmsPartState.UNKNOWN, part(queued.id).state)
+        assertEquals(OutgoingSmsFailure.SENDER_UNCERTAIN, part(queued.id).failure)
+        assertFalse(part(queued.id).toString().contains("carrier exploded"))
+        assertEquals(1, sender.sent.size)
+
+        // Re-dispatch (duplicate tap) is refused: UNKNOWN excludes redispatch.
+        assertEquals(OutgoingDispatchOutcome.ALREADY_DISPATCHED,
+            dispatcher.dispatch(queued.id).outcome)
+        assertTrue(dispatcher.dispatchMessage("m1").isEmpty())
+        assertEquals(1, sender.sent.size)
+
+        // Restart: still UNKNOWN, still never resent.
+        val restarted = OutgoingSmsDispatcher(resolver, eligibility, dispatcher.snapshot())
+        assertEquals(OutgoingSmsPartState.UNKNOWN, restarted.part(queued.id)?.state)
+        assertEquals(OutgoingDispatchOutcome.ALREADY_DISPATCHED,
+            restarted.dispatch(queued.id).outcome)
+        assertEquals(1, sender.sent.size)
+        assertEquals(OutgoingSmsMessageRollup.HAS_UNKNOWN,
+            restarted.messageRollup("m1"))
+        assertFalse(restarted.messageComplete("m1"))
+    }
+
+    @Test
+    fun uncertainSenderResultBecomesUnknownAndIsNeverResent() {
+        val sender = sender()
+        sender.results += SmsSendResult.Uncertain
+        sender.results += SmsSendResult.Sent // must never be consumed for this part
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+
+        val step = dispatcher.dispatch(queued.id)
+
+        assertEquals(OutgoingDispatchOutcome.UNKNOWN, step.outcome)
+        assertEquals(OutgoingSmsPartState.UNKNOWN, part(queued.id).state)
+        assertEquals(OutgoingSmsFailure.SENDER_UNCERTAIN, part(queued.id).failure)
+        assertEquals(OutgoingDispatchOutcome.ALREADY_DISPATCHED,
+            dispatcher.dispatch(queued.id).outcome)
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun restoredSendingPartBecomesUnknownAndIsNeverResent() {
+        val sender = sender()
+        val sendingId = OutgoingSmsPartId("m1", 0)
+        val sending = OutgoingSmsPart(
+            sendingId, 1, "hello", OutgoingSmsPartState.SENDING)
+        val restoredState = OutgoingSmsState(
+            mapOf(1 to mapOf(sendingId to sending)))
+
+        val restarted = OutgoingSmsDispatcher(resolver, eligibility, restoredState)
+
+        assertEquals(OutgoingSmsPartState.UNKNOWN, restarted.part(sendingId)?.state)
+        assertEquals(OutgoingSmsFailure.SENDER_UNCERTAIN,
+            restarted.part(sendingId)?.failure)
+        assertEquals(OutgoingDispatchOutcome.ALREADY_DISPATCHED,
+            restarted.dispatch(sendingId).outcome)
+        assertTrue(sender.sent.isEmpty())
+        assertEquals(OutgoingSmsMessageRollup.HAS_UNKNOWN,
+            restarted.messageRollup("m1"))
+    }
+
+    @Test
+    fun failedPlusDeliveredRollsUpToPartialFailure() {
+        val sender = sender()
+        sender.results += SmsSendResult.Sent
+        sender.results += SmsSendResult.Failed
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a", "b"))
+        dispatcher.dispatchMessage("m1")
+        dispatcher.onDeliveryReport(queued[0].id)
+
+        assertEquals(OutgoingSmsPartState.DELIVERED, part(queued[0].id).state)
+        assertEquals(OutgoingSmsPartState.FAILED, part(queued[1].id).state)
+        assertEquals(OutgoingSmsMessageRollup.PARTIAL_FAILURE,
+            dispatcher.messageRollup("m1"))
+        assertFalse(dispatcher.messageComplete("m1"))
+        assertFalse(dispatcher.messageAwaitingDelivery("m1"))
+        assertEquals(2, sender.sent.size)
+    }
+
+    @Test
+    fun unknownPlusDeliveredRollsUpToHasUnknown() {
+        val sender = sender()
+        sender.results += SmsSendResult.Sent
+        sender.results += SmsSendResult.Uncertain
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a", "b"))
+        dispatcher.dispatchMessage("m1")
+        dispatcher.onDeliveryReport(queued[0].id)
+
+        assertEquals(OutgoingSmsPartState.DELIVERED, part(queued[0].id).state)
+        assertEquals(OutgoingSmsPartState.UNKNOWN, part(queued[1].id).state)
+        assertEquals(OutgoingSmsMessageRollup.HAS_UNKNOWN,
+            dispatcher.messageRollup("m1"))
+        assertFalse(dispatcher.messageComplete("m1"))
+    }
+
+    @Test
+    fun sentWithoutDeliveryReportIsCompleteButAwaitingDelivery() {
+        sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a")).single()
+        dispatcher.dispatch(queued.id)
+
+        // Missing delivery report is not UNKNOWN: the part stays SENT.
+        assertEquals(OutgoingSmsPartState.SENT, part(queued.id).state)
+        assertEquals(OutgoingSmsMessageRollup.COMPLETE,
+            dispatcher.messageRollup("m1"))
+        assertTrue(dispatcher.messageComplete("m1"))
+        assertTrue(dispatcher.messageAwaitingDelivery("m1"))
+
+        dispatcher.onDeliveryReport(queued.id)
+
+        assertEquals(OutgoingSmsPartState.DELIVERED, part(queued.id).state)
+        assertEquals(OutgoingSmsMessageRollup.COMPLETE,
+            dispatcher.messageRollup("m1"))
+        assertFalse(dispatcher.messageAwaitingDelivery("m1"))
+    }
+
+    @Test
+    fun queuedAndSubscriptionLostRollups() {
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a")).single()
+
+        assertEquals(OutgoingSmsMessageRollup.IN_PROGRESS,
+            dispatcher.messageRollup("m1"))
+        assertEquals(OutgoingSmsMessageRollup.IN_PROGRESS,
+            dispatcher.messageRollup("missing"))
+
+        dispatcher.onSubscriptionLost(1)
+
+        assertEquals(OutgoingSmsPartState.SUBSCRIPTION_LOST, part(queued.id).state)
+        assertEquals(OutgoingSmsMessageRollup.SUBSCRIPTION_LOST,
+            dispatcher.messageRollup("m1"))
+    }
+
+    @Test
     fun reentrantDispatchWhileSendingIsRefused() {
         val sender = sender()
         val queued = dispatcher.queueMessage("m1", 1, listOf("a")).single()
@@ -273,10 +413,12 @@ private class FakeSender(
     val sent = mutableListOf<OutgoingSmsPart>()
     val results = ArrayDeque<SmsSendResult>()
     var onSend: (() -> Unit)? = null
+    var error: RuntimeException? = null
 
     override fun send(part: OutgoingSmsPart): SmsSendResult {
         sent += part
         onSend?.invoke()
+        error?.let { throw it }
         return results.removeFirstOrNull() ?: SmsSendResult.Sent
     }
 }
