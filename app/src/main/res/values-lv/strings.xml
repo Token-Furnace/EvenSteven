@@ -356,6 +356,10 @@
     <string name="caller_label_remove">Noņemt etiķeti</string>
     <string name="caller_source_contact">Saglabātais kontakts</string>
     <string name="caller_source_network">Tīkla sniegtais vārds</string>
+    <string name="caller_presentation_private">Privāts numurs</string>
+    <string name="caller_presentation_withheld">Slēpts numurs</string>
+    <string name="caller_presentation_unavailable">Numurs nav pieejams</string>
+    <string name="caller_presentation_payphone">Publisks tālrunis</string>
     <string name="recording_start">Ierakstīt zvanu</string>
     <string name="recording_stop">Apturēt ierakstu</string>
     <string name="recording_active">Ierakstīšana</string>

@@ -369,6 +369,16 @@
     <string name="caller_label_remove">Remove label</string>
     <string name="caller_source_contact">Saved contact</string>
     <string name="caller_source_network">Network-provided name</string>
+    <!-- Caller presentation labels (issue #29 AC2): neutral descriptions of
+         what the carrier reports for a withheld, unavailable or payphone
+         identity — never verification or spam claims. The UNKNOWN
+         presentation reuses history_unknown so the generic fallback stays
+         one resource. Every values-* locale dir carries these keys
+         (scripts/check_locale_parity.py enforces parity). -->
+    <string name="caller_presentation_private">Private number</string>
+    <string name="caller_presentation_withheld">Withheld number</string>
+    <string name="caller_presentation_unavailable">Number unavailable</string>
+    <string name="caller_presentation_payphone">Payphone</string>
     <string name="recording_start">Record call</string>
     <string name="recording_stop">Stop recording</string>
     <string name="recording_active">Recording</string>
