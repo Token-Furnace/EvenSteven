@@ -84,7 +84,7 @@ class DepGuardTests(unittest.TestCase):
         # :app's legitimate Linphone dep is reported, not hidden, and does
         # not fail the :shell base guard (see module docstring).
         out = self.run_guard(ROOT).stdout
-        self.assertIn("app/build.gradle.kts:184", out)
+        self.assertIn("app/build.gradle.kts:186", out)
         self.assertIn(":app (outside base closure)", out)
 
     def test_engine_in_test_configuration_only_passes_with_note(self):
@@ -177,7 +177,183 @@ class DepGuardTests(unittest.TestCase):
         # --base is the escape hatch for the day :app becomes the base:
         # today it must (correctly) flag :app's current Linphone dep.
         self.assert_fail(self.run_guard(ROOT, "--base", ":app"),
-                         "app/build.gradle.kts:183")
+                         "app/build.gradle.kts:186")
+
+    # -- escape hatches (audit #12 G1-G10): each must fail closed ----------
+
+    def test_string_form_catalog_engine_alias_fails(self):
+        def mutate(t):
+            catalog = Path(t) / "gradle/libs.versions.toml"
+            catalog.write_text(catalog.read_text().replace(
+                "[plugins]",
+                'hiddenstack = "org.linphone:linphone-sdk-android:5.4.129"\n\n'
+                "[plugins]"))
+            append_dependency(t, "shell/build.gradle.kts",
+                              "implementation(libs.hiddenstack)")
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "shell/build.gradle.kts", "org.linphone")
+
+    def test_string_form_catalog_benign_coordinate_passes(self):
+        def mutate(t):
+            catalog = Path(t) / "gradle/libs.versions.toml"
+            catalog.write_text(catalog.read_text().replace(
+                "[plugins]",
+                'innocentstack = "org.example:innocent-stack:1.0"\n\n'
+                "[plugins]"))
+            append_dependency(t, "shell/build.gradle.kts",
+                              "implementation(libs.innocentstack)")
+        self.assert_pass(self.run_guard(self.make_tree(mutate)))
+
+    def test_find_library_existing_engine_alias_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation(libs.findLibrary("linphone-sdk").get())'))
+        self.assert_fail(self.run_guard(tree),
+                         "shell/build.gradle.kts", "linphone")
+
+    def test_find_library_hidden_engine_alias_fails(self):
+        def mutate(t):
+            catalog = Path(t) / "gradle/libs.versions.toml"
+            catalog.write_text(catalog.read_text().replace(
+                "[plugins]",
+                'hiddenstack = { group = "org.linphone", '
+                'name = "linphone-sdk-android", version = "1" }\n\n'
+                "[plugins]"))
+            append_dependency(t, "shell/build.gradle.kts",
+                              'implementation(libs.findLibrary("hiddenstack").get())')
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "shell/build.gradle.kts", "org.linphone")
+
+    def test_file_tree_aar_in_base_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))'))
+        self.assert_fail(self.run_guard(tree),
+                         "shell/build.gradle.kts", ".aar")
+
+    def test_file_tree_jar_only_in_base_passes(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar"))))'))
+        self.assert_pass(self.run_guard(tree))
+
+    def test_val_project_app_in_base_fails(self):
+        def mutate(t):
+            p = Path(t) / "shell/build.gradle.kts"
+            p.write_text(p.read_text()
+                         + '\nval hiddenApp = project(":app")\n'
+                         + 'dependencies {\n    implementation(hiddenApp)\n}\n')
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "shell/build.gradle.kts", ":app")
+
+    def test_val_libs_engine_in_base_fails(self):
+        def mutate(t):
+            p = Path(t) / "shell/build.gradle.kts"
+            p.write_text(p.read_text()
+                         + '\nval hiddenLib = libs.linphone.sdk\n'
+                         + 'dependencies {\n    implementation(hiddenLib)\n}\n')
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "shell/build.gradle.kts", "linphone")
+
+    def test_val_innocent_lib_in_base_passes(self):
+        def mutate(t):
+            p = Path(t) / "shell/build.gradle.kts"
+            p.write_text(p.read_text()
+                         + '\nval innocentLib = libs.junit\n'
+                         + 'dependencies {\n    implementation(innocentLib)\n}\n')
+        self.assert_pass(self.run_guard(self.make_tree(mutate)))
+
+    def test_unresolved_bare_dependency_identifier_exit2(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts", "implementation(hiddenApp)"))
+        result = self.run_guard(tree)
+        self.assertEqual(result.returncode, 2,
+                         result.stdout + result.stderr)
+        self.assertIn("unresolved", result.stdout + result.stderr)
+
+    def test_unknown_config_direct_engine_dep_fails(self):
+        def mutate(t):
+            p = Path(t) / "shell/build.gradle.kts"
+            p.write_text(p.read_text()
+                         + '\nconfigurations { create("bundled") }\n'
+                         + 'dependencies {\n    bundled(libs.linphone.sdk)\n}\n')
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "shell/build.gradle.kts", "linphone")
+
+    def test_unknown_config_direct_innocent_dep_passes(self):
+        def mutate(t):
+            p = Path(t) / "shell/build.gradle.kts"
+            p.write_text(p.read_text()
+                         + '\nconfigurations { create("bundled") }\n'
+                         + 'dependencies {\n    bundled(libs.junit)\n}\n')
+        self.assert_pass(self.run_guard(self.make_tree(mutate)))
+
+    def test_groovy_space_project_dep_fails(self):
+        def mutate(t):
+            shell = Path(t) / "shell"
+            (shell / "build.gradle.kts").unlink()
+            (shell / "build.gradle").write_text(
+                "dependencies {\n    implementation project(':app')\n}\n")
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "shell/build.gradle", ":app")
+
+    def test_groovy_space_libs_dep_fails(self):
+        def mutate(t):
+            shell = Path(t) / "shell"
+            (shell / "build.gradle.kts").unlink()
+            (shell / "build.gradle").write_text(
+                "dependencies {\n    implementation libs.linphone.sdk\n}\n")
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "shell/build.gradle", "linphone")
+
+    def test_root_subprojects_engine_dep_fails(self):
+        def mutate(t):
+            p = Path(t) / "build.gradle.kts"
+            p.write_text(p.read_text()
+                         + '\nsubprojects {\n    dependencies {\n'
+                         + '        implementation(libs.linphone.sdk)\n'
+                         + '    }\n}\n')
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "build.gradle.kts", "subprojects")
+
+    def test_root_plain_engine_dep_remains_note_passes(self):
+        def mutate(t):
+            p = Path(t) / "build.gradle.kts"
+            p.write_text(p.read_text()
+                         + '\ndependencies {\n'
+                         + '    implementation(libs.linphone.sdk)\n}\n')
+        result = self.run_guard(self.make_tree(mutate))
+        self.assert_pass(result)
+        self.assertIn("outside base closure", result.stdout)
+
+    def test_apply_from_local_script_exit2(self):
+        def mutate(t):
+            p = Path(t) / "shell/build.gradle.kts"
+            p.write_text(p.read_text()
+                         + '\napply(from = "../shared.gradle")\n')
+        result = self.run_guard(self.make_tree(mutate))
+        self.assertEqual(result.returncode, 2,
+                         result.stdout + result.stderr)
+        self.assertIn("not inspected", result.stdout + result.stderr)
+
+    def test_settings_project_dir_remap_exit2(self):
+        def mutate(t):
+            p = Path(t) / "settings.gradle.kts"
+            p.write_text(p.read_text().replace(
+                'include(":shell", ":shell-ui", ":shell-settings", ":core-model")',
+                'include(":shell", ":shell-ui", ":shell-settings", ":core-model")\n'
+                'project(":shell").projectDir = file("elsewhere")'))
+        result = self.run_guard(self.make_tree(mutate))
+        self.assertEqual(result.returncode, 2,
+                         result.stdout + result.stderr)
+        self.assertIn("projectDir", result.stdout + result.stderr)
+
+    def test_sipengine_project_module_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation(project(":sipengine"))'))
+        self.assert_fail(self.run_guard(tree),
+                         "shell/build.gradle.kts", ":sipengine")
 
     # -- input errors: exit 2, never a fake pass ---------------------------
 
