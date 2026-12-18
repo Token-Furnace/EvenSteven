@@ -1,10 +1,11 @@
 # Remote-control API catalog (#489 slice A)
 
 Everything you can see and do in the EvenSteven UI, as data, for the
-authenticated JSON remote-control API (arch-core B2 envelope v2:
-length-prefixed framing, ESRC1 Ed25519 signing, requestId idempotency,
-emergency numbers hard-blocked, no redaction over an authenticated
-session).
+authenticated JSON remote-control API (arch-core B2 envelope v2 as
+amended by the 2026-12-18 signing decision: length-prefixed framing,
+guard canonical Ed25519 signing — see kat-vectors.json in
+feature-api test resources — requestId idempotency, emergency numbers
+hard-blocked, no redaction over an authenticated session).
 
 | file | what |
 |---|---|
