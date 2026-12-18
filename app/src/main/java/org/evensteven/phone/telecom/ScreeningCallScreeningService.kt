@@ -21,10 +21,15 @@ import org.evensteven.phone.screening.ScreeningCallResponseMapper
  * [org.evensteven.phone.screening.ScreeningCoordinator] takes a role snapshot,
  * applies the pure policy, the shared mapping turns the outcome into
  * CallResponse flags and [respondToCall] is invoked at most once (never for
- * a non-incoming call, which returns early below). No disk/network IO runs
- * here and no app lock is held across the response.
+ * a non-incoming call, which returns early below). [ScreeningRespondOnce]
+ * enforces the at-most-once part per call identity even if Telecom delivers
+ * the callback twice. No disk/network IO runs here and no app lock is held
+ * across the response.
  */
 class ScreeningCallScreeningService : CallScreeningService() {
+
+    // Process-wide exactly-once guard for the single respond site below.
+    private val respondOnce = ScreeningRespondOnce()
 
     override fun onScreenCall(callDetails: Call.Details) {
         // Direction guard (API 29+): never respond to an outgoing call.
@@ -40,7 +45,8 @@ class ScreeningCallScreeningService : CallScreeningService() {
         ) {
             return
         }
-        val response = try {
+        val callKey = callDetails.screeningCallKey()
+        val (decision, action) = try {
             val action = decide(callDetails)
             val decision = decideCallScreening(
                 direction = CallScreeningDirection.INCOMING,
@@ -53,19 +59,18 @@ class ScreeningCallScreeningService : CallScreeningService() {
                 screeningResponds = action.respond,
                 screeningDisallows = action.disallowCall,
             )
-            when (decision) {
-                CallScreeningDecision.RESPOND_ALLOW,
-                CallScreeningDecision.RESPOND_DISALLOW -> action.toPlatformCallResponse()
-                CallScreeningDecision.NO_RESPONSE_DELEGATE_TO_DEFAULT -> null
-            }
+            decision to action
         } catch (_: Exception) {
             // Platform guidance: a screening service must always answer the
             // callback. Fail open with the default "allow" response - never
             // block a call because of a bad detail or a role that went away.
-            allowCallResponse()
+            CallScreeningDecision.RESPOND_ALLOW to ScreeningCallResponse.ALLOW
         }
         // NoResponse intentionally sends nothing: Telecom proceeds with the call.
-        if (response != null) respondToCall(callDetails, response)
+        // The gate returns null for a no-response decision and for a duplicate
+        // delivery of a call this service already answered.
+        val response = respondOnce.onScreenCall(callKey, decision, action) ?: return
+        respondToCall(callDetails, response.toPlatformCallResponse())
     }
 
     private fun decide(callDetails: Call.Details): ScreeningCallResponse =
@@ -175,6 +180,3 @@ private fun ScreeningCallResponse.toPlatformCallResponse(): CallScreeningService
     }
     return builder.build()
 }
-
-private fun allowCallResponse(): CallScreeningService.CallResponse =
-    ScreeningCallResponse.ALLOW.toPlatformCallResponse()

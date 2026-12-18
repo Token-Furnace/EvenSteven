@@ -145,6 +145,7 @@ import org.evensteven.phone.service.CallPlacementResult
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.telecom.decideScreeningRoleAction
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.components.StrictRouteErrorDialog
 import org.evensteven.phone.ui.contacts.ContactCardSheet
@@ -263,6 +264,14 @@ private fun EvenStevenMainScreen(
     var showNewMessageDialog by remember { mutableStateOf(false) }
     var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
     var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
+    // Independent CALL_SCREENING role state (#35): the role is exclusive and
+    // separate from the dialer role, so it is tracked separately and must be
+    // re-read whenever the app resumes (RoleManager has no public listener).
+    var screeningRoleAction by remember {
+        mutableStateOf(
+            decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
+        )
+    }
     var dismissDefaultBanner by remember { mutableStateOf(false) }
 
     // Hoisted scroll states preserve smooth scroll position across tab switches
@@ -412,6 +421,8 @@ private fun EvenStevenMainScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
+                screeningRoleAction =
+                    decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
                 refreshContactsPermission()
                 hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
                 app.simRepository.refreshSims()
