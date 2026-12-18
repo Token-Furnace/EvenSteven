@@ -19,6 +19,16 @@ val fdroidWithoutAmr = providers.gradleProperty("fdroidWithoutAmr").orNull == "t
 
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
+// Non-Play SMS ship builds only (owner decision 2026-12-18, docs/SMS-NONPLAY-RELEASE.md):
+// enables the smsRoleProof *release* variant for GitHub/F-Droid-style distribution.
+// The Play build never sets either property, so it stays SMS-free by construction.
+val smsProofShip = providers.gradleProperty("smsProofShip").orNull == "true"
+if (smsProofShip && !smsRoleProof) {
+    throw org.gradle.api.GradleException(
+        "-PsmsProofShip=true requires -PsmsRoleProof=true (see docs/SMS-NONPLAY-RELEASE.md)"
+    )
+}
+
 // Reporting-only in this slice: the AAR still ships in every build;
 // AAR exclusion wiring is a #23 follow-up.
 val withoutEmbeddedTailscale =
@@ -134,6 +144,7 @@ android {
             create("smsRoleProof") {
                 dimension = "smsRoleScope"
                 applicationIdSuffix = ".smsroleproof"
+                versionNameSuffix = "-smsproof"
             }
         }
     }
@@ -218,7 +229,7 @@ dependencies {
 }
 
 androidComponents.beforeVariants { variant ->
-    if (smsRoleProof && variant.buildType != "debug") {
+    if (smsRoleProof && !smsProofShip && variant.buildType != "debug") {
         variant.enable = false
     }
 }
