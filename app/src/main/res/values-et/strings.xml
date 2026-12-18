@@ -350,6 +350,10 @@
     <string name="caller_label_remove">Eemalda silt</string>
     <string name="caller_source_contact">Salvestatud kontakt</string>
     <string name="caller_source_network">Võrgu pakutud nimi</string>
+    <string name="caller_presentation_private">Privaatnumber</string>
+    <string name="caller_presentation_withheld">Varjatud number</string>
+    <string name="caller_presentation_unavailable">Number pole saadaval</string>
+    <string name="caller_presentation_payphone">Avalik telefon</string>
     <string name="recording_start">Salvesta kõne</string>
     <string name="recording_stop">Peata salvestamine</string>
     <string name="recording_active">Salvestamine</string>

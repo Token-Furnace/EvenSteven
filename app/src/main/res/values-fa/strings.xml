@@ -350,6 +350,10 @@
     <string name="caller_label_remove">حذف برچسب</string>
     <string name="caller_source_contact">مخاطب ذخیره‌شده</string>
     <string name="caller_source_network">نام ارائه‌شده توسط شبکه</string>
+    <string name="caller_presentation_private">شماره خصوصی</string>
+    <string name="caller_presentation_withheld">شماره مخفی</string>
+    <string name="caller_presentation_unavailable">شماره در دسترس نیست</string>
+    <string name="caller_presentation_payphone">تلفن عمومی</string>
     <string name="recording_start">ضبط تماس</string>
     <string name="recording_stop">توقف ضبط</string>
     <string name="recording_active">در حال ضبط</string>
