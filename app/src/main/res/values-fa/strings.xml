@@ -154,6 +154,10 @@
     <string name="show_password">نمایش رمز عبور</string>
     <string name="hide_password">پنهان کردن رمز عبور</string>
     <string name="refresh_button">تازه‌سازی</string>
+    <string name="move_codec_up_button">انتقال به بالا</string>
+    <string name="move_codec_down_button">انتقال به پایین</string>
+    <string name="generate_topic_button">ایجاد موضوع تصادفی</string>
+    <string name="reconnect_all_button">اتصال مجدد همه</string>
     <string name="server_hint">سرور / IP</string>
     <string name="port_hint">پورت</string>
     <string name="transport_label">پروتکل انتقال</string>

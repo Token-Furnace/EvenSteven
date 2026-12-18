@@ -154,6 +154,10 @@
     <string name="show_password">پارولنى كۆرسىتىش</string>
     <string name="hide_password">پارولنى يوشۇرۇش</string>
     <string name="refresh_button">يېڭىلاش</string>
+    <string name="move_codec_up_button">يۇقىرىغا يۆتكەش</string>
+    <string name="move_codec_down_button">تۆۋەنگە يۆتكەش</string>
+    <string name="generate_topic_button">تاسادىفىي تېما قۇرۇش</string>
+    <string name="reconnect_all_button">ھەممىسىنى قايتا ئۇلاش</string>
     <string name="server_hint">مۇلازىمېتىر / IP</string>
     <string name="port_hint">پورت</string>
     <string name="transport_label">يەتكۈزۈش كېلىشىمى</string>

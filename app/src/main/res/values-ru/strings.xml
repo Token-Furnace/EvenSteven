@@ -165,6 +165,10 @@
     <string name="show_password">Показать пароль</string>
     <string name="hide_password">Скрыть пароль</string>
     <string name="refresh_button">Обновить</string>
+    <string name="move_codec_up_button">Переместить вверх</string>
+    <string name="move_codec_down_button">Переместить вниз</string>
+    <string name="generate_topic_button">Сгенерировать случайный топик</string>
+    <string name="reconnect_all_button">Переподключить все</string>
     <string name="server_hint">Сервер / IP</string>
     <string name="port_hint">Порт</string>
     <string name="transport_label">Транспорт</string>

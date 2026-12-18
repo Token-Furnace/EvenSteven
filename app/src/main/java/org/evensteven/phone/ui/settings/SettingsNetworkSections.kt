@@ -40,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -250,7 +252,10 @@ internal fun TailscaleSettingsCard(
                 Spacer(Modifier.width(8.dp))
                 Switch(
                     checked = state.embeddedEnabled,
-                    onCheckedChange = onToggleEmbedded
+                    onCheckedChange = onToggleEmbedded,
+                    modifier = Modifier.semantics {
+                        contentDescription = stringResource(R.string.ts_embedded_title)
+                    }
                 )
             }
 
@@ -365,7 +370,13 @@ internal fun PushSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Switch(checked = state.pushEnabled, onCheckedChange = onTogglePush)
+                Switch(
+                    checked = state.pushEnabled,
+                    onCheckedChange = onTogglePush,
+                    modifier = Modifier.semantics {
+                        contentDescription = stringResource(R.string.push_card_title)
+                    }
+                )
             }
 
             Row(
