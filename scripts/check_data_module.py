@@ -45,6 +45,11 @@ MOVED_FILES = {
         r"^data class SipCallLogRow\b",
         r"^object SystemCallLogMapper\b",
     ),
+    "CallLogMigration.kt": (r"^fun migrateCallLog\b",),
+    "RecordingConsent.kt": (
+        r"^fun recordingConsentGiven\b",
+        r"^const val RECORDINGS_DIR_NAME\b",
+    ),
 }
 
 # Declarations relocated out of app classes into :data (same package).
@@ -56,7 +61,12 @@ MOVED_DECLS = {
     "cellularCallDirection": r"\bfun cellularCallDirection\b",
 }
 
-MOVED_TESTS = ("HistorySnapshotTest.kt", "SystemCallLogMapperTest.kt")
+MOVED_TESTS = (
+    "HistorySnapshotTest.kt",
+    "SystemCallLogMapperTest.kt",
+    "CallLogMigrationTest.kt",
+    "RecordingConsentTest.kt",
+)
 
 APP_LAYER = re.compile(
     r"org\.evensteven\.phone\.(sip|telecom|service|routing|messaging|ui|push|network)\b"

@@ -140,5 +140,16 @@ class DataModuleBoundary(unittest.TestCase):
         self.assert_problem("moved test still in app")
 
 
+    def test_resurrected_recording_consent_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/data/RecordingConsent.kt"
+        p.write_text("package org.evensteven.phone.data\n")
+        self.assert_problem("moved file still in app")
+
+    def test_missing_migrate_call_log_declaration_fails(self):
+        p = self.root / "data/src/main/kotlin/org/evensteven/phone/data/CallLogMigration.kt"
+        p.write_text(p.read_text().replace("fun migrateCallLog", "fun migrateCallLogRemoved"))
+        self.assert_problem("no longer declares")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
