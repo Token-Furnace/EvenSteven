@@ -25,6 +25,10 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "app/src/main/AndroidManifest.xml"
 DATA_FLOW = ROOT / "docs/DATA-FLOW.md"
 PRIVACY_NOTICE = ROOT / "docs/PRIVACY-NOTICE-DRAFT.md"
+SHIPPED_NOTICE = ROOT / "app/src/main/res/raw/privacy_notice.txt"
+CITATION_RE = re.compile(
+    r"([\w./*-]+\.(?:kt|xml|kts|md|go|py|txt|sh)):(\d+)(?:-(\d+))?"
+)
 
 PERMISSION_RE = re.compile(r"android\.permission\.[A-Z_]+")
 URL_HOST_RE = re.compile(r"https?://([A-Za-z0-9.\-]+)(?::\d+)?", re.IGNORECASE)
@@ -95,6 +99,59 @@ class DataFlowInventory(unittest.TestCase):
         for host in sorted(hosts):
             with self.subTest(host=host):
                 self.assertIn(host, data_flow)
+
+    def test_documented_host_count_matches_scan(self):
+        # The Method section states the scanned host count bolded
+        # (e.g. "**5** hosts"); a new endpoint must update the doc.
+        hosts = _urls_hosts()
+        self.assertIn(f"**{len(hosts)}**", DATA_FLOW.read_text())
+
+    def test_all_line_citations_in_range(self):
+        # Every file:line / file:line-line citation in DATA-FLOW.md must
+        # point inside an existing file (full paths must exist; bare
+        # basenames must exist somewhere and be in range for at least
+        # one candidate — semantic correctness is reviewed, range is
+        # machine-checked so citations cannot silently rot past EOF).
+        text = DATA_FLOW.read_text()
+        checked = 0
+        for path_text, first, last in CITATION_RE.findall(text):
+            if "*" in path_text or path_text.startswith(("http", "//")):
+                continue
+            line = int(last or first)
+            if (ROOT / path_text).is_file():
+                candidates = [ROOT / path_text]
+            else:
+                # Bare basenames and package-relative shorthands
+                # (e.g. "sip/LinphoneEngine.kt:416") resolve by suffix.
+                suffix = "/" + path_text
+                candidates = [
+                    p for p in ROOT.rglob(Path(path_text).name)
+                    if ".git" not in p.parts and p.is_file()
+                    and p.as_posix().endswith(suffix)
+                ]
+                if not candidates and "/" not in path_text:
+                    candidates = [
+                        p for p in ROOT.rglob(path_text)
+                        if ".git" not in p.parts and p.is_file()
+                    ]
+                self.assertTrue(
+                    candidates, f"citation target not found: {path_text}:{first}")
+            checked += 1
+            in_range = any(
+                p.is_file()
+                and len(p.read_text(errors="ignore").splitlines()) >= line
+                for p in candidates
+            )
+            with self.subTest(citation=f"{path_text}:{first}"):
+                self.assertTrue(in_range, f"citation out of range: {path_text}:{line}")
+        self.assertGreater(checked, 50, "citation scan matched implausibly few")
+
+    def test_privacy_draft_matches_shipped_asset(self):
+        # The in-app dialog displays the raw asset; the doc draft must
+        # stay byte-identical to it (SettingsDialogs says "copied
+        # verbatim") so the reviewed draft is what users see.
+        self.assertTrue(SHIPPED_NOTICE.is_file(), "shipped privacy_notice.txt missing")
+        self.assertEqual(PRIVACY_NOTICE.read_bytes(), SHIPPED_NOTICE.read_bytes())
 
     def test_privacy_notice_exists_and_mentions_key_categories(self):
         self.assertTrue(
