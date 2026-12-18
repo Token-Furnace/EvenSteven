@@ -297,6 +297,17 @@ class UnifiedCallCoordinator(
     }
 
     /**
+     * Surfaces a strict routing error through the same state the Blocked
+     * placement path uses (MainActivity's StrictRouteErrorDialog), for
+     * callers that must stop before [placeCall] — e.g. CallIntentActivity's
+     * non-Exact explicit-handle gate. Formatting reuses [formatRouteError],
+     * so the existing route_err_* strings apply unchanged.
+     */
+    fun reportStrictError(error: RouteError) {
+        _lastStrictError.value = formatRouteError(error)
+    }
+
+    /**
      * Builds an immediate, synchronous snapshot of live SIMs, SIP accounts, and SIP statuses.
      * Prevents any coroutine dispatch lag from `combine(...).stateIn(...)` during strict routing.
      */
