@@ -25,7 +25,7 @@ def man(body, pkg=PKG):
 
 DECL = f'<permission android:name="{SELF}" android:protectionLevel="signature"/>'
 USE = f'<uses-permission android:name="{SELF}"/>'
-GOOD_DEPS = ":shell\n+--- project :shell-ui\n|    +--- project :shell-settings\n"
+GOOD_DEPS = ":shell\n+--- project :shell-ui\n|    +--- project :shell-settings\n|    +--- project :core-model\n"
 
 
 class ShellBoundaryTests(unittest.TestCase):

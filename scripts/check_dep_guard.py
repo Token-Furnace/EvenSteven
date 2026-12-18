@@ -17,7 +17,8 @@ Designated base module (default ``--base :shell``), determined from the tree:
     ``gradle -PshellOnly :shell:dependencies ... releaseRuntimeClasspath``
     and scripts/check_shell.py rejects linphone coordinates, :app/:feature*
     projects and .aar carriers in that resolved tree.
-:shell's project closure today is :shell -> :shell-ui -> :shell-settings.
+:shell's project closure today is :shell -> :shell-ui -> :shell-settings
+-> :core-model (pure JVM leaf; ThemeMode moved there in #409).
 
 :app is deliberately NOT the default base: it is the full engine app and
 legitimately declares libs.linphone.sdk today (app/build.gradle.kts:183;
