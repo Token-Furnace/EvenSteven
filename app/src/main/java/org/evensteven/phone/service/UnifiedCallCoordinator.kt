@@ -111,7 +111,9 @@ class UnifiedCallCoordinator(
     /**
      * Injected SIP engine factory map (issues #22/#47). [EvenStevenApp]
      * passes the factories this build actually bundles (today: Linphone
-     * only — no Baresip native port ships yet). The map keys are the
+     * wired; BARESIP registered fail-closed — its native library is
+     * build-staged and unavailable builds surface an explicit error).
+     * The map keys are the
      * availability set: an explicit persisted choice for a kind with no
      * entry here is unavailable, surfaces a user-visible error, and never
      * falls back to another engine kind or reroutes to a cellular line.
