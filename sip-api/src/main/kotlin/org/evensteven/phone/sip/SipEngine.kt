@@ -40,9 +40,9 @@ data class IncomingAccountSnapshot(
  * - Registration: [onRegistrationChanged] reports follow
  *   `syncAccounts`/`refreshRegistrations` for accounts the engine
  *   accepted. A refused or removed account reports a
- *   non-registered status (ERROR for validation failures;
- *   UNREGISTERED for removal and for required-route
- *   unavailability) instead of silently vanishing.
+ *   non-registered status instead of silently vanishing; which
+ *   non-registered status applies is adapter policy, not part of
+ *   this contract.
  * - Incoming: the adapter inserts its live-call entry (and any
  *   encryption/relay pins) BEFORE [onIncomingCall], so the owner
  *   can prove liveness via [SipEngine.isLiveIncomingCall] during
@@ -58,7 +58,7 @@ data class IncomingAccountSnapshot(
  *   coordinator holds a live or pending call, so shutdown-time
  *   event suppression is unreachable for a published call through
  *   that path; an adapter-internal call unknown to the coordinator
- *   remains the documented residual asymmetry.
+ *   remains a residual asymmetry (recorded at the disposal site).
  * - Ownership and removal: the listener is fixed at construction
  *   (factory-injected, normally an [EngineBinding] wrapping the
  *   real owner); there is no unregister call. The owner
