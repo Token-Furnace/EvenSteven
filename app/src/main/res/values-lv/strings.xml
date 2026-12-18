@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">SIP konts «%1$s» ir bezsaistē (%2$s). Zvans atcelts — NETIKS izmantota SIM.</string>
     <string name="route_err_sip_busy">Jau notiek cits aktīvs SIP zvans.</string>
     <string name="route_err_sip_engine">SIP dzinējam neizdevās sākt zvanu. NETIKS izmantota SIM.</string>
+    <string name="route_err_sip_engine_unavailable">Izvēlētais SIP dzinējs nav pieejams šajā versijā. SIP zvani tika atcelti un netiks novirzīti uz citu dzinēju vai SIM.</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
 
     <string name="decline">Noraidīt</string>

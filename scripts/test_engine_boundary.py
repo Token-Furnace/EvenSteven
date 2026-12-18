@@ -18,9 +18,10 @@ class EngineBoundary(unittest.TestCase):
                         if "LinphoneEngine(" in p.read_text()]
         self.assertEqual(sorted(constructors), ["EvenStevenApp.kt", "sip/LinphoneEngine.kt"])
         coordinator = (SRC / "service/UnifiedCallCoordinator.kt").read_text()
-        # #46D: the factory receives a binding-wrapped listener, not `this` bare.
+        # #46D/#47: the factory receives a binding-wrapped listener, not `this` bare.
         self.assertIn("EngineBinding(this)", coordinator)
-        self.assertIn("createSipEngine(binding)", coordinator)
+        self.assertIn("engineFactoryRegistry.createSelected(", coordinator)
+        self.assertIn("listener = binding", coordinator)
         self.assertNotIn("createSipEngine(this)", coordinator)
 
     def test_engine_attribution_from_single_constant(self):
@@ -31,10 +32,9 @@ class EngineBoundary(unittest.TestCase):
             selection.count("val currentKind: SipEngineKind = SipEngineKind.LINPHONE"), 1)
         self.assertIn("fun logToken(kind: SipEngineKind): String = kind.name.lowercase", selection)
         # #46D caches the derived token on the coordinator for disposal logs;
-        # it must still be derived exactly once, from selectedKind.
-        self.assertEqual(coordinator.count("EngineSelection.logToken(selectedKind)"), 1)
-        self.assertIn("engineLogToken = EngineSelection.logToken(selectedKind)", coordinator)
+        # it must still be derived exactly once, from the created kind (#47).
+        self.assertEqual(coordinator.count("engineLogToken = EngineSelection.logToken(created.kind)"), 1)
         self.assertIn('onSipLog("engine=${engineLogToken}")', coordinator)
         # Unavailable logs carry only the sanitized reason category, never raw.
-        self.assertIn("val unavailableCategory = selection.reason.name", coordinator)
-        self.assertIn('onSipLog("Engine unavailable: $unavailableCategory")', coordinator)
+        self.assertIn("val unavailableCategory = created.reason.name", coordinator)
+        self.assertIn('"Engine unavailable: $unavailableCategory"', coordinator)

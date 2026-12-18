@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">SIP 帳戶「%1$s」離線（%2$s）。已取消通話，絕不轉用 SIM。</string>
     <string name="route_err_sip_busy">已有另一個 SIP 通話進行中。</string>
     <string name="route_err_sip_engine">SIP 引擎未能撥出，不會轉用 SIM。</string>
+    <string name="route_err_sip_engine_unavailable">所選 SIP 引擎在此版本中不可用。SIP 通話已取消，不會回退到其他引擎或 SIM 卡。</string>
     <string name="route_err_cellular_failed">經 Android Telecom 撥打 SIM 電話失敗。</string>
 
     <string name="decline">拒接</string>

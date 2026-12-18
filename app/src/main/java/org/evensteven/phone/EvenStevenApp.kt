@@ -6,6 +6,8 @@ import android.os.Looper
 import android.os.SystemClock
 import org.evensteven.phone.sip.LinphoneEngine
 import org.evensteven.phone.sip.SignalingRoute
+import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningCoordinator
 import org.evensteven.phone.telecom.ScreeningRoleSnapshotSource
@@ -133,12 +135,16 @@ class EvenStevenApp : Application() {
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,
             /**
-             * SIP provider seam: this build wires Linphone. A build/flavor
-             * without the Linphone feature passes null here; SIP then stays
-             * unavailable rather than falling back to another engine or
-             * rerouting to a cellular line.
+             * SIP engine factory map (issue #47): this build bundles only
+             * Linphone, so only its factory is registered. There is no
+             * Baresip native-port implementation in this build yet, hence
+             * no BARESIP entry: a persisted BARESIP choice is unavailable
+             * (localized error, no fallback, no cellular reroute) until a
+             * real port + factory joins this map. Absent choice keeps the
+             * Linphone default, so existing installations are unchanged.
              */
-            createSipEngine = { listener ->
+            sipEngineFactories = mapOf(
+                SipEngineKind.LINPHONE to { listener: VoipEngineListener ->
                 LinphoneEngine(
                     context = this,
                     listener = listener,
@@ -167,7 +173,8 @@ class EvenStevenApp : Application() {
                         }
                     }
                 )
-            }
+                }
+            )
         )
         val mainHandler = Handler(Looper.getMainLooper())
         tailscaleMonitor = TailscaleMonitor(this) { connected ->

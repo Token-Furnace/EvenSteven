@@ -20,7 +20,8 @@ Checks:
   6. anti-resurrection: the moved whole-file models are gone from app's
      model package, CallLine.kt no longer declares CallLineId or
      SimLineDescriptor, and types moved out of UnifiedCall.kt
-     (RecordState, LocalHoldState, CallOutcome, FavoriteContact) are
+     (RecordState, LocalHoldState, CallOutcome, FavoriteContact,
+     ConferenceLeg, UnifiedCallRecord, DeviceContact) are
      declared in core-model and nowhere in app's model package
   7. persistence pins: CallLineId.storageKey prefix constants/expressions
      and golden keys (Sim, LegacySim, Sip), and the entry order of the
@@ -49,7 +50,15 @@ MOVED_FILES = (
 )
 
 # Types moved out of app's UnifiedCall.kt into core-model (same package).
-MOVED_TYPES = ("RecordState", "LocalHoldState", "CallOutcome", "FavoriteContact")
+MOVED_TYPES = (
+    "RecordState",
+    "LocalHoldState",
+    "CallOutcome",
+    "FavoriteContact",
+    "ConferenceLeg",
+    "UnifiedCallRecord",
+    "DeviceContact",
+)
 
 # Entries stored by .name (SettingsRepository); order is part of the contract.
 PERSISTED_ENUMS = {

@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">SIP-tili ”%1$s” ei ole verkossa (%2$s). Puhelu peruttiin — EI vaihdu SIM-kortille.</string>
     <string name="route_err_sip_busy">Toinen SIP-puhelu on jo käynnissä.</string>
     <string name="route_err_sip_engine">SIP-moottori ei voinut aloittaa puhelua. EI vaihdu SIM-kortille.</string>
+    <string name="route_err_sip_engine_unavailable">Valittu SIP-moottori ei ole saatavilla tässä koontiversiossa. SIP-puhelut peruttiin eikä niitä ohjata toiseen moottoriin tai SIM-korttiin.</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
 
     <string name="decline">Hylkää</string>
