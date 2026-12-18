@@ -10,7 +10,7 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.SignalingProxyType
 
 /** Keep untouched JSON rows intact, including fields newer clients may have written. */
-internal class SipAccountRecords private constructor(private val rows: List<JSONObject>) {
+class SipAccountRecords private constructor(private val rows: List<JSONObject>) {
     val accounts = rows.map(::readAccount)
 
     fun save(account: SipAccount): SipAccountRecords {

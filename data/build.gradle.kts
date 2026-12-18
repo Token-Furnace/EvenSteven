@@ -16,5 +16,10 @@ kotlin {
 
 dependencies {
     implementation(project(":core-model"))
+    // Platform org.json at runtime (Android supplies it); compile-only
+    // here so :data stays dependency-light, reference impl for tests.
+    // Same coordinate :app already uses for its unit tests.
+    compileOnly("org.json:json:20240303")
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
 }

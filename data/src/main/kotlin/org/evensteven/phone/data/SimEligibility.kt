@@ -6,7 +6,7 @@ package org.evensteven.phone.data
  * public APIs; when PhoneAccount metadata is absent/unreadable the adapter
  * sets [metadataPresent] false (other fields are then placeholders).
  */
-internal data class SimDescriptor(
+data class SimDescriptor(
     val subscriptionId: Int?,
     val capabilities: Int,
     val selfManaged: Boolean,
@@ -16,7 +16,7 @@ internal data class SimDescriptor(
     val metadataPresent: Boolean = true,
 )
 
-internal enum class SimEligibilityDecision {
+enum class SimEligibilityDecision {
     ELIGIBLE,
     REJECT_OWN_PACKAGE,
     REJECT_NO_SUBSCRIPTION,
@@ -50,7 +50,7 @@ private const val CAPABILITY_SELF_MANAGED = 2048
  * every resume/dial refresh, so a transient metadata failure self-heals
  * instead of leaving an unverifiable line selectable.
  */
-internal fun eligibilityOf(d: SimDescriptor, legacyApi: Boolean): SimEligibilityDecision {
+fun eligibilityOf(d: SimDescriptor, legacyApi: Boolean): SimEligibilityDecision {
     if (!d.metadataPresent) return SimEligibilityDecision.REJECT_METADATA_UNAVAILABLE
     val selfManaged = d.selfManaged || (d.capabilities and CAPABILITY_SELF_MANAGED) != 0
     if (legacyApi) {
