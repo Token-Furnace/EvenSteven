@@ -14,20 +14,24 @@ package org.evensteven.phone.screening
  * | Coordinator outcome            | respond | disallow | reject | silence | skip log | skip notification |
  * |--------------------------------|---------|----------|--------|---------|----------|-------------------|
  * | [ScreeningOutcome.Allow]       | yes     | no       | no     | no      | no       | no                |
- * | [ScreeningOutcome.Reject]      | yes     | yes      | yes    | no      | no       | no                |
- * | [ScreeningOutcome.SilentReject]| yes     | yes      | yes    | yes     | yes      | yes               |
+ * | [ScreeningOutcome.Reject]      | yes     | yes      | yes    | yes     | no       | yes               |
+ * | [ScreeningOutcome.SilentReject]| yes     | yes      | yes    | yes     | no       | yes               |
  * | [ScreeningOutcome.NoResponse]  | no      | no       | no     | no      | no       | no                |
  * | `null` / unknown (fail open)   | yes     | no       | no     | no      | no       | no                |
  *
- * Rationale:
+ * Rationale (Steve's S25 blocked-call acceptance rule):
+ * - Every blocked call must be **completely silent** (no ring, vibration,
+ *   incoming UI, notification, missed-call alert or badge) **and** must keep a
+ *   visible history entry with time and caller identity as presented (or a
+ *   truthful withheld/unavailable label). So both blocking rows set
+ *   `silenceCall` + `skipNotification`, and **no outcome ever sets
+ *   `skipCallLog`**: a blocked call is never hidden from the call log/Recents
+ *   and never presents as missed. [REJECT] and [SILENT_REJECT] therefore
+ *   carry identical flags today; the two entries are kept because the
+ *   coordinator outcomes they map from remain semantically distinct.
  * - [ALLOW] responds explicitly instead of staying silent so Telecom records a
  *   screening decision; every flag is false, so the call rings, is logged and
  *   is notified normally.
- * - [REJECT] blocks the call (`disallowCall` + `rejectCall`) but leaves the
- *   call log and notification to Telecom, so an explicitly denied caller stays
- *   auditable.
- * - [SILENT_REJECT] additionally silences the ringtone and suppresses the call
- *   log entry and the notification: nothing disturbs the user.
  * - [NO_RESPONSE] sends nothing at all; Telecom then proceeds with the call
  *   (the fail-open behaviour of [ScreeningOutcome.NoResponse]).
  */
@@ -52,9 +56,9 @@ enum class ScreeningCallResponse(
         respond = true,
         disallowCall = true,
         rejectCall = true,
-        silenceCall = false,
+        silenceCall = true,
         skipCallLog = false,
-        skipNotification = false,
+        skipNotification = true,
     ),
 
     SILENT_REJECT(
@@ -62,7 +66,7 @@ enum class ScreeningCallResponse(
         disallowCall = true,
         rejectCall = true,
         silenceCall = true,
-        skipCallLog = true,
+        skipCallLog = false,
         skipNotification = true,
     ),
 
