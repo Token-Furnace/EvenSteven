@@ -9,11 +9,20 @@ internal data class CellularSnapshotComposition(
     val displayName: String,
     val nameSource: CallerNameSource,
     val remoteNumber: String,
+    val contactPhotoUri: String? = null,
 )
 
 /**
  * Single composition point for cellular snapshot name/number resolution.
  * Pure (no Android types); presentations are the core-model decision.
+ *
+ * Presentation gating is enforced internally (issue #29/#30 residual): a
+ * populated number/contact/network/photo passed in for a field the decision
+ * disallows is dropped here, even if a caller forgot to pre-gate it. The
+ * photo follows the name and the lookup: it survives only when both
+ * `showName` and `allowLookup` hold. When no conference label and no shown
+ * number/contact/network value remains, the display collapses to
+ * [historyUnknownFallback] instead of the resolver's SIM-badge fallback.
  */
 internal object CellularSnapshotComposer {
     fun compose(
@@ -24,21 +33,34 @@ internal object CellularSnapshotComposer {
         conferenceLabel: String?,
         simBadgeFallback: String,
         historyUnknownFallback: String,
+        contactPhotoUri: String? = null,
     ): CellularSnapshotComposition {
+        val shownNumber = if (presentation.showNumber) gatedNumber else ""
+        val shownContact = if (presentation.showName) contactName else null
+        val shownNetwork = if (presentation.showName) callerDisplayName else ""
+        val shownPhoto = if (presentation.showName && presentation.allowLookup) {
+            contactPhotoUri
+        } else {
+            null
+        }
+        val noIdentity = conferenceLabel == null &&
+            shownNumber.isBlank() &&
+            shownContact.isNullOrBlank() &&
+            shownNetwork.isBlank()
         val (resolvedNameRaw, resolvedSource) = resolveCallerName(
             conference = conferenceLabel,
-            contact = contactName,
-            network = callerDisplayName,
-            number = gatedNumber,
+            contact = shownContact,
+            network = shownNetwork,
+            number = shownNumber,
             fallback = simBadgeFallback,
         )
-        val bothGated = conferenceLabel == null && !presentation.showNumber && !presentation.showName
-        val resolvedName = if (bothGated) historyUnknownFallback else resolvedNameRaw
-        val nameSource = if (bothGated) CallerNameSource.UNKNOWN else resolvedSource
+        val resolvedName = if (noIdentity) historyUnknownFallback else resolvedNameRaw
+        val nameSource = if (noIdentity) CallerNameSource.UNKNOWN else resolvedSource
         return CellularSnapshotComposition(
             displayName = resolvedName,
             nameSource = nameSource,
-            remoteNumber = gatedNumber,
+            remoteNumber = shownNumber,
+            contactPhotoUri = shownPhoto,
         )
     }
 }

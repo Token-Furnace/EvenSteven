@@ -85,6 +85,7 @@
     <string name="merge">Yhdistä</string>
     <string name="audio">Ääni</string>
     <string name="audio_route_title">Valitse äänilähtö</string>
+    <string name="audio_route_microphone">Mikrofoni: %1$s</string>
     <string name="audio_earpiece">Puhelin</string>
     <string name="audio_speaker">Kaiutin</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -158,6 +159,9 @@
     <string name="move_codec_down_button">Siirrä alas</string>
     <string name="generate_topic_button">Luo satunnainen aihe</string>
     <string name="reconnect_all_button">Yhdistä kaikki uudelleen</string>
+    <string name="access_state_on">Päällä</string>
+    <string name="access_state_off">Pois päältä</string>
+</resources>
     <string name="server_hint">Palvelin / IP</string>
     <string name="port_hint">Portti</string>
     <string name="transport_label">Protokolla</string>
@@ -296,6 +300,8 @@
     <string name="battery_opt_title">Akun optimointi käytössä</string>
     <string name="battery_opt_subtitle">Ohita akun optimointi EvenStevenille luotettavia saapuvia SIP-puheluita varten</string>
     <string name="battery_opt_action">Asetukset</string>
+    <string name="fsi_explainer_title">Saapuvat puhelut eivät voi käyttää koko näyttöä</string>
+    <string name="fsi_explainer_subtitle">Salli saapuvien puheluiden koko näytön käyttö, jotta puhelunäkymä voi näkyä lukitusnäytön päällä. Ilman tätä vastaa puheluun ilmoituksesta.</string>
     <string name="sip_log_copy">Kopioi loki</string>
     <string name="sip_log_copied">SIP-loki kopioitu</string>
     <string name="notif_connecting">SIP yhdistetään&#8230; (0/%1$d)</string>
@@ -321,6 +327,12 @@
     <string name="history_unknown">Tuntematon</string>
     <string name="history_name_source_contact">Yhteystieto</string>
     <string name="history_name_source_cached">Tallennettu nimi</string>
+    <string name="caller_label_add_title">Lisää tunniste</string>
+    <string name="caller_label_edit_title">Muokkaa tunnistetta</string>
+    <string name="caller_label_hint">Henkilökohtainen tunniste</string>
+    <string name="caller_label_remove">Poista tunniste</string>
+    <string name="caller_source_contact">Tallennettu yhteystieto</string>
+    <string name="caller_source_network">Verkon antama nimi</string>
     <string name="recording_start">Tallenna puhelu</string>
     <string name="recording_stop">Lopeta tallennus</string>
     <string name="recording_active">Tallennus käynnissä</string>
@@ -332,4 +344,10 @@
     <string name="feature_enable">Ota käyttöön</string>
     <string name="feature_disable">Poista käytöstä</string>
     <string name="feature_uninstall">Poista asennus</string>
+    <string name="recording_title">Puhelun tallennus</string>
+    <string name="recording_subtitle">Oletuksena pois päältä. Päällä ollessaan jokainen tallennus vaatii silti vahvistuksesi puhelussa.</string>
+    <string name="recording_consent_title">Tallenntaanko tämä puhelu?</string>
+    <string name="recording_consent_body">Tallennus jää vain tälle laitteelle. Keskustelun molemmat osapuolet kuuluvat tallennukseen. Voit lopettaa milloin tahansa.</string>
+    <string name="recording_consent_confirm">Aloita tallennus</string>
+    <string name="recording_consent_cancel">Ei nyt</string>
 </resources>

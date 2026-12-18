@@ -58,25 +58,31 @@ internal class SimDiscovery(private val context: Context) {
         check(active.isEmpty() || matches.isNotEmpty())
         val eligible = matches.mapNotNull { (handle, sim) ->
             val account = runCatching { telecom?.getPhoneAccount(handle) }.getOrNull()
-            if (account == null) {
-                // Metadata failure is fail-open: subscription mapping is already
-                // positive evidence, so keep the line and only count it.
-                counts.metadataFailures++
-                return@mapNotNull handle to sim
-            }
+            // Fail-closed on absent/unreadable metadata (#27 residual): the
+            // subscription mapping above proves a voice subscription, but not
+            // enabled / tel / not-self-managed, so an unverifiable handle is
+            // dropped (counted as a metadata failure) rather than kept
+            // selectable. Matches always re-read on resume/dial refresh, so a
+            // transient failure self-heals on the next read. The remaining
+            // descriptor fields are placeholders when account is null; the
+            // predicate rejects on metadataPresent before consulting them.
             val decision = eligibilityOf(
                 SimDescriptor(
                     subscriptionId = sim.id,
-                    capabilities = account.capabilities,
-                    selfManaged = account.hasCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED),
-                    enabled = account.isEnabled,
-                    supportsTel = account.supportsUriScheme(PhoneAccount.SCHEME_TEL),
+                    capabilities = account?.capabilities ?: 0,
+                    selfManaged = account?.hasCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED) ?: false,
+                    enabled = account?.isEnabled ?: false,
+                    supportsTel = account?.supportsUriScheme(PhoneAccount.SCHEME_TEL) ?: false,
                     ownPackage = handle.componentName.packageName == context.packageName,
+                    metadataPresent = account != null,
                 ),
                 legacyApi = false,
             )
             if (decision == SimEligibilityDecision.ELIGIBLE) {
                 handle to sim
+            } else if (decision == SimEligibilityDecision.REJECT_METADATA_UNAVAILABLE) {
+                counts.metadataFailures++
+                null
             } else {
                 counts.record(decision, handle)
                 null

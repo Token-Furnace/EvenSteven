@@ -85,6 +85,7 @@
     <string name="merge">دمج</string>
     <string name="audio">الصوت</string>
     <string name="audio_route_title">اختر مخرج الصوت</string>
+    <string name="audio_route_microphone">الميكروفون: %1$s</string>
     <string name="audio_earpiece">الهاتف</string>
     <string name="audio_speaker">مكبر الصوت</string>
     <string name="audio_bluetooth">بلوتوث</string>
@@ -158,6 +159,9 @@
     <string name="move_codec_down_button">نقل إلى الأسفل</string>
     <string name="generate_topic_button">إنشاء موضوع عشوائي</string>
     <string name="reconnect_all_button">إعادة اتصال الكل</string>
+    <string name="access_state_on">مفعّل</string>
+    <string name="access_state_off">غير مفعّل</string>
+</resources>
     <string name="server_hint">الخادم / IP</string>
     <string name="port_hint">المنفذ</string>
     <string name="transport_label">البروتوكول</string>
@@ -296,6 +300,8 @@
     <string name="battery_opt_title">تحسين البطارية نشط</string>
     <string name="battery_opt_subtitle">استثنِ EvenSteven من تحسين البطارية لمكالمات SIP الواردة الموثوقة</string>
     <string name="battery_opt_action">الإعدادات</string>
+    <string name="fsi_explainer_title">لا يمكن للمكالمات الواردة استخدام الشاشة الكاملة</string>
+    <string name="fsi_explainer_subtitle">اسمح للمكالمات الواردة باستخدام الشاشة الكاملة حتى تتمكن شاشة المكالمة من الظهور فوق شاشة القفل. بدون هذا الإذن، أجب من الإشعار.</string>
     <string name="sip_log_copy">نسخ السجل</string>
     <string name="sip_log_copied">تم نسخ سجل SIP</string>
     <string name="notif_connecting">جاري اتصال SIP&#8230; (0/%1$d)</string>
@@ -321,6 +327,12 @@
     <string name="history_unknown">غير معروفة</string>
     <string name="history_name_source_contact">جهة اتصال</string>
     <string name="history_name_source_cached">اسم مخزّن</string>
+    <string name="caller_label_add_title">إضافة تسمية</string>
+    <string name="caller_label_edit_title">تعديل التسمية</string>
+    <string name="caller_label_hint">تسمية شخصية</string>
+    <string name="caller_label_remove">إزالة التسمية</string>
+    <string name="caller_source_contact">جهة اتصال محفوظة</string>
+    <string name="caller_source_network">اسم مقدم من الشبكة</string>
     <string name="recording_start">تسجيل المكالمة</string>
     <string name="recording_stop">إيقاف التسجيل</string>
     <string name="recording_active">جارٍ التسجيل</string>
@@ -332,4 +344,10 @@
     <string name="feature_enable">تفعيل</string>
     <string name="feature_disable">تعطيل</string>
     <string name="feature_uninstall">إلغاء التثبيت</string>
+    <string name="recording_title">تسجيل المكالمات</string>
+    <string name="recording_subtitle">معطّل افتراضيًا. عند التفعيل، ما زال كل تسجيل يحتاج تأكيدك أثناء المكالمة.</string>
+    <string name="recording_consent_title">تسجيل هذه المكالمة؟</string>
+    <string name="recording_consent_body">يبقى التسجيل على هذا الجهاز فقط. سيُسمَع طرفا المحادثة في التسجيل. يمكنك الإيقاف في أي وقت.</string>
+    <string name="recording_consent_confirm">بدء التسجيل</string>
+    <string name="recording_consent_cancel">ليس الآن</string>
 </resources>

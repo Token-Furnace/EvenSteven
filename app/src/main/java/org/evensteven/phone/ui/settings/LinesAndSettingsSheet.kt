@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.settings
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -69,6 +70,8 @@ import org.evensteven.phone.network.TailscaleStatus
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.WebPushCrypto
 import org.evensteven.phone.service.SipForegroundService
+import org.evensteven.phone.service.canUseFullScreenIntentCompat
+import org.evensteven.phone.service.shouldShowFsiExplainer
 
 /**
  * Settings sheet entry point (signature preserved for callers).
@@ -127,6 +130,7 @@ fun LinesAndSettingsSheet(
     onResetCustomRingback: () -> Unit,
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
+    onSetRecordingConsentEnabled: (Boolean) -> Unit, // #60 persisted opt-in producer
     featureReadModelFlow: StateFlow<FeatureReadModel>,
     onFeatureAction: (OptionalFeature, FeatureAction) -> Unit,
     onDismiss: () -> Unit
@@ -155,6 +159,9 @@ fun LinesAndSettingsSheet(
             }.getOrDefault(true)
         )
     }
+    var canUseFsi by remember {
+        mutableStateOf(runCatching { canUseFullScreenIntentCompat(context) }.getOrDefault(true))
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -162,6 +169,7 @@ fun LinesAndSettingsSheet(
                     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
                     pm.isIgnoringBatteryOptimizations(context.packageName)
                 }.getOrDefault(true)
+                canUseFsi = runCatching { canUseFullScreenIntentCompat(context) }.getOrDefault(true)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -256,6 +264,21 @@ fun LinesAndSettingsSheet(
                                 }
                             }
                         }
+                    )
+                }
+            }
+
+            if (
+                shouldShowFsiExplainer(
+                    sdkInt = Build.VERSION.SDK_INT,
+                    canUseFsi = canUseFsi,
+                    dismissed = settings.fsiExplainerDismissed
+                )
+            ) {
+                item(key = "fsi_explainer", contentType = "banner") {
+                    FullScreenIntentExplainerBanner(
+                        onOpenSettings = { openFullScreenIntentSettings(context) },
+                        onDismiss = { app.settingsRepository.setFsiExplainerDismissed(true) }
                     )
                 }
             }
@@ -374,7 +397,8 @@ fun LinesAndSettingsSheet(
                         customRingbackHasPath = !settings.customRingbackPath.isNullOrBlank(),
                         customRingbackName = settings.customRingbackName,
                         autoStartSipOnBoot = settings.autoStartSipOnBoot,
-                        nothingGlyphEnabled = settings.nothingGlyphEnabled
+                        nothingGlyphEnabled = settings.nothingGlyphEnabled,
+                        recordingConsentEnabled = settings.recordingConsentEnabled
                     ),
                     onSetThemeMode = onSetThemeMode,
                     onSetDialpadSkin = onSetDialpadSkin,
@@ -391,6 +415,7 @@ fun LinesAndSettingsSheet(
                     onOpenAudioCodecs = { audioCodecsForDialog = onLoadAudioCodecs() },
                     onSetAutoStartSip = onSetAutoStartSip,
                     onSetGlyphEnabled = onSetGlyphEnabled,
+                    onSetRecordingConsentEnabled = onSetRecordingConsentEnabled,
                     onShowFaq = { showFaq = true },
                     onShowPrivacyNotice = { showPrivacyNotice = true },
                     showSipLogs = showSipLogs,
@@ -520,5 +545,32 @@ fun LinesAndSettingsSheet(
 
     if (showPrivacyNotice) {
         PrivacyNoticeDialog(onDismiss = { showPrivacyNotice = false })
+    }
+}
+
+/**
+ * Opens the per-app full-screen-intent settings page (API 34+). Guarded by
+ * [android.content.pm.PackageManager.resolveActivity]; falls back to the
+ * app-details page when the intent cannot be resolved or launched. Only
+ * called from the settings explainer, which is visible on API 34+ only.
+ */
+@SuppressLint("NewApi")
+private fun openFullScreenIntentSettings(context: Context) {
+    val fsiIntent = Intent(
+        Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+        Uri.fromParts("package", context.packageName, null)
+    )
+    if (fsiIntent.resolveActivity(context.packageManager) != null &&
+        runCatching { context.startActivity(fsiIntent) }.isSuccess
+    ) {
+        return
+    }
+    runCatching {
+        context.startActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null)
+            )
+        )
     }
 }

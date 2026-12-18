@@ -14,6 +14,7 @@ A passing CI run alone cannot authorize publication.
   the current default phone app. Keep SIM SMS out until default SMS duties,
   role checks, and [permission declarations](https://support.google.com/googleplay/android-developer/answer/10208820)
   are verified. SIP messages are distinct from carrier SMS.
+- [ ] Before any carrier SMS enablement, verify the persisted inbound-alert preference (`sms_saved_senders_only`, default off = alert all) against the `decideInboundAlert` semantics in `docs/SMS-ROLE-DUTIES.md` §5.
 - [ ] Check each [foreground service and full-screen intent](https://support.google.com/googleplay/android-developer/answer/16558241)
   against actual use. Review the inherited dataSync fallback and background
   startup, incoming call UI, microphone, camera and notifications. Supply Play
@@ -23,6 +24,12 @@ A passing CI run alone cannot authorize publication.
   [privacy policy](https://support.google.com/googleplay/android-developer/answer/10144311)
   in-app and in the listing, complete Data safety, and verify any required
   disclosures and consent before collection.
+- [ ] Recording-specific (issue #60): confirm the Play Console Data safety
+  section declares audio recording as user-initiated, on-device only, never
+  collected/transmitted/shared; verify the in-app consent dialog and the
+  `RECORDING` disclosure text match shipped behavior; confirm the FGS
+  `microphone` type question on Android 14+ with a device build. Do not ship
+  recording enabled-by-default in any variant.
 - [ ] Verify distinctive user value, independent branding and icon, screenshots,
   locale text, licensing, source availability and accurate store claims. Keep
   upstream credits. Remove unproven claims before listing.

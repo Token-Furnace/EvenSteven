@@ -162,6 +162,13 @@ object SipCallTransitions {
         hold: Boolean
     ): UnifiedCallInfo? {
         if (current == null || current.callId != callId) return null
+        // #57: mirror remoteHold's ended-phase guard — a late local signal
+        // for an ended/disconnecting call must not resurrect it to ACTIVE.
+        if (current.phase == CallPhase.ENDED || current.phase == CallPhase.IDLE ||
+            current.phase == CallPhase.DISCONNECTING
+        ) {
+            return null
+        }
         return current.copy(
             localHold = if (hold) LocalHoldState.HELD else LocalHoldState.IDLE,
             phase = if (hold || current.remoteHold) CallPhase.ON_HOLD else CallPhase.ACTIVE
@@ -326,7 +333,16 @@ object SipCallTransitions {
                 confirmedCaptureAudioRoute = null
             )
         } else {
-            current.copy(audioRoute = audioRoute, availableRoutes = availableRoutes)
+            // #178 residual: even when the headline route is unchanged, a
+            // confirmed side on a route that just left the available set
+            // (e.g. Bluetooth disconnected) must not stay confirmed.
+            current.copy(
+                audioRoute = audioRoute,
+                availableRoutes = availableRoutes,
+                confirmedAudioRoute = current.confirmedAudioRoute?.takeIf { it in availableRoutes },
+                confirmedCaptureAudioRoute =
+                    current.confirmedCaptureAudioRoute?.takeIf { it in availableRoutes }
+            )
         }
     }
 
@@ -334,7 +350,31 @@ object SipCallTransitions {
         current: UnifiedCallInfo?,
         currentRoute: AudioRoute,
         availableRoutes: Set<AudioRoute>
-    ): UnifiedCallInfo? = current?.copy(audioRoute = currentRoute, availableRoutes = availableRoutes)
+    ): UnifiedCallInfo? {
+        if (current == null) return null
+        // #178 residual (second site): this Telecom-driven apply must follow
+        // the same confirmed-route discipline as audioDevicesUpdated. A
+        // changed route invalidates both confirmations, and an unchanged
+        // route keeps only confirmations still in the available set, so a
+        // framework BT->earpiece change cannot leave confirmed=BLUETOOTH.
+        val routeChanged = current.audioRoute != currentRoute
+        return if (routeChanged) {
+            current.copy(
+                audioRoute = currentRoute,
+                availableRoutes = availableRoutes,
+                confirmedAudioRoute = null,
+                confirmedCaptureAudioRoute = null
+            )
+        } else {
+            current.copy(
+                audioRoute = currentRoute,
+                availableRoutes = availableRoutes,
+                confirmedAudioRoute = current.confirmedAudioRoute?.takeIf { it in availableRoutes },
+                confirmedCaptureAudioRoute =
+                    current.confirmedCaptureAudioRoute?.takeIf { it in availableRoutes }
+            )
+        }
+    }
 
     /**
      * Records a route request: the same optimistic [UnifiedCallInfo.audioRoute]
@@ -538,7 +578,14 @@ data class PendingHold(
     var lastIssued: Boolean?,
     var inFlight: Boolean,
     val baseline: HoldBaseline,
-    val startedAtMs: Long
+    /** Per-attempt timeout clock (#57): reset by every follow-up issue. */
+    var startedAtMs: Long,
+    /**
+     * First local-hold signal received while [inFlight] (#57): engines may
+     * confirm reentrantly inside the synchronous setHold call, before
+     * [lastIssued] is tagged. Buffered so the confirmation is not lost.
+     */
+    var bufferedSignal: Boolean? = null
 )
 
 /** One engine operation issued for a [PendingHold]. */
@@ -550,6 +597,9 @@ sealed interface HoldOutcome {
     data class FollowUp(val issue: HoldIssue) : HoldOutcome
     data class Expired(val expiry: HoldExpiry) : HoldOutcome
     data object Dropped : HoldOutcome
+
+    /** The engine confirmed reentrantly while the op was in flight (#57). */
+    data class ConfirmedWhileInFlight(val hold: Boolean) : HoldOutcome
 }
 
 /**
@@ -641,6 +691,14 @@ internal class PendingHoldRequests(private val elapsedMs: () -> Long) {
         request.inFlight = false
         if (!accepted) return HoldOutcome.Expired(expire(request))
         request.lastIssued = issue.hold
+        // #57: a confirmation that arrived reentrantly while in flight was
+        // buffered by onLocalSignal; if it matches this attempt and the
+        // target has not moved on, the request is already confirmed.
+        if (request.bufferedSignal == issue.hold && request.targetHold == issue.hold) {
+            pending.remove(issue.callId)
+            return HoldOutcome.ConfirmedWhileInFlight(issue.hold)
+        }
+        request.bufferedSignal = null
         if (request.targetHold != issue.hold) {
             return HoldOutcome.FollowUp(nextIssue(request, request.targetHold))
         }
@@ -655,7 +713,14 @@ internal class PendingHoldRequests(private val elapsedMs: () -> Long) {
     fun onLocalSignal(callId: String, hold: Boolean): HoldSignalResult {
         val request = pending[callId]
         if (request != null) {
-            if (request.inFlight || request.lastIssued != hold) return HoldSignalResult.Dropped
+            if (request.inFlight) {
+                // #57: reentrant confirmation during the synchronous engine
+                // call. Buffer the first signal; onEngineResult resolves it
+                // once lastIssued is tagged (previously dropped → UNCERTAIN).
+                if (request.bufferedSignal == null) request.bufferedSignal = hold
+                return HoldSignalResult.Dropped
+            }
+            if (request.lastIssued != hold) return HoldSignalResult.Dropped
             pending.remove(callId)
             return HoldSignalResult.Confirmed(callId, hold, late = false)
         }
@@ -681,6 +746,10 @@ internal class PendingHoldRequests(private val elapsedMs: () -> Long) {
     private fun nextIssue(request: PendingHold, hold: Boolean): HoldIssue {
         request.attempt += 1L
         request.inFlight = true
+        // #57: the confirm timeout is per attempt, not per token — a
+        // follow-up issued near the deadline gets its own full window.
+        request.startedAtMs = elapsedMs()
+        request.bufferedSignal = null
         return HoldIssue(request.callId, request.token, request.attempt, hold)
     }
 

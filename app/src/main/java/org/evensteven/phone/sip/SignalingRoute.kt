@@ -1,21 +1,8 @@
 package org.evensteven.phone.sip
 
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipTransport
-
-/**
- * Required network (SOCKS5) signaling-proxy type for an account (issue #52).
- *
- * Pure descriptor vocabulary only: naming a type here does not dial anything.
- * [NONE] means no network proxy is required and any proxy fields are ignored.
- * [SOCKS5] means signaling must go through an authenticated SOCKS5 hop;
- * engines without a dialer must refuse the account, never dial direct.
- * UDP-associate is out of scope (signaling here is TCP/TLS).
- */
-enum class SignalingProxyType {
-    NONE,
-    SOCKS5,
-}
 
 /**
  * Resolved required signaling-proxy endpoint (issue #52, staging only).
@@ -86,7 +73,11 @@ data class SignalingRouteInput(
  * - `requiresRelay` is exactly `useEmbeddedTailscale`. No domain/tailnet
  *   heuristic lives here; Linphone's pre-existing implicit-tailnet relay
  *   probe keeps its current behavior outside this descriptor.
- * - [Spec.identityHost] is the parsed bare host of `domain`. A non-blank
+ * - [Spec.identityHost] is the parsed bare host of `domain` (scheme prefix
+ *   and embedded port removed); [Spec.identityHostBracketed] is the same
+ *   host in URI form, bracketed when it is an IPv6 literal. Identity URIs
+ *   and auth domains must be built from these, never from the raw stored
+ *   `domain` string. A non-blank
  *   `outboundProxy` overrides only the route host (and its embedded port);
  *   it never changes identity, and it never overrides transport: a
  *   `;transport=...` parameter in either string is rejected, not parsed
@@ -118,6 +109,7 @@ object SignalingRoute {
 
     data class Spec(
         val identityHost: String,
+        val identityHostBracketed: String,
         val routeHostBare: String,
         val routeHostBracketed: String,
         val routePort: Int?,
@@ -187,6 +179,11 @@ object SignalingRoute {
         }
         return Spec(
             identityHost = domainParsed.hostBare,
+            identityHostBracketed = if (domainParsed.hostBare.contains(':')) {
+                "[${domainParsed.hostBare}]"
+            } else {
+                domainParsed.hostBare
+            },
             routeHostBare = routeHostBare,
             routeHostBracketed = if (routeParsed.bracketed || routeHostBare.contains(':')) {
                 "[$routeHostBare]"
@@ -316,6 +313,28 @@ object SignalingRoute {
         return value.takeIf { it in 1..65535 }
     }
 }
+
+/**
+ * Descriptor identity host in URI form for target expansion and display
+ * (issue #51): bracketed for IPv6 literals, scheme/port stripped from the
+ * stored domain. Falls back to the raw trimmed domain for refused routes
+ * (which engine gates reject before use) so display paths never crash.
+ */
+internal fun SipAccount.identityHostBracketedOrRaw(): String =
+    (SignalingRoute.resolve(this) as? SignalingRoute.Spec)?.identityHostBracketed ?: domain.trim()
+
+/**
+ * Identity URI for display and tests (issue #51): descriptor identity
+ * host (scheme/embedded-port stripped, IPv6 bracketed). App-side
+ * extension by design — the model must not depend on this descriptor so
+ * `SipAccount` can move to `:core-model` (#11/#16, arch-core design).
+ * Production engine identity building uses `SignalingRoute.Spec`
+ * directly (Linphone `linphoneIdentityUri`, Baresip `toNative`); this
+ * rendering serves display/test call sites only. Refused routes keep
+ * the legacy raw rendering via [identityHostBracketedOrRaw].
+ */
+val SipAccount.sipUri: String
+    get() = "sip:$cleanUser@${identityHostBracketedOrRaw()}"
 
 /**
  * Stored-account adapter: always carries the stored `port` field value.

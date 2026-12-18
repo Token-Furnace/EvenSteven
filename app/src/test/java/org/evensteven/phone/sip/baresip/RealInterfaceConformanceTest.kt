@@ -17,10 +17,10 @@ class RealInterfaceConformanceTest {
         "refreshRegistrations", "onAppForeground", "onNetworkAvailable", "onPushWake",
         "removeAll", "shutdown", "makeCall", "answer", "setVideoWindows", "setVideoEnabled",
         "respondToRemoteVideoUpgrade", "switchCamera", "canSwitchCamera", "verifyZrtpSas",
-        "decline", "hangup", "hasCall", "reconcileEnd", "getCallStats", "setMute", "setHold", "sendDtmf",
+        "decline", "hangup", "hasCall", "reconcileEnd", "getCallStats", "setMute", "setHold", "canHold", "sendDtmf",
         "setAudioRoute", "availableRoutes", "currentRoute",
         "canRecordCall", "startRecording", "stopRecording",
-        "mergeIntoConference", "removeParticipant",
+        "mergeIntoConference", "removeParticipant", "canConference", // #59 capability
         "isLiveIncomingCall", // #55 live gate
     )
 
@@ -29,6 +29,7 @@ class RealInterfaceConformanceTest {
         "onCallEnded", "onRemoteHoldChanged", "onSipLocalHoldChanged", "onCallEncryptionChanged",
         "onCallVideoStateChanged", "onAudioDevicesChanged", "onAudioRouteReported", "onSipLog",
         "onSipMessageReceived", "onSipMessageStateChanged",
+        "onIncomingRejected", // #49 visible refusal
     )
 
     private fun names(type: Class<*>): Set<String> {
@@ -54,15 +55,16 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe34Operations() {
-        // 34 original operations + isLiveIncomingCall (#55) = 35.
-        assertEquals(35, operations.size)
+    fun realEngineSurfaceIsExactlyThe37Operations() {
+        // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59) = 37.
+        assertEquals(37, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 
     @Test
     fun realListenerSurfaceIsExactlyThe14Callbacks() {
-        assertEquals(14, callbacks.size)
+        // 14 original callbacks + onIncomingRejected (#49) = 15.
+        assertEquals(15, callbacks.size)
         assertEquals(callbacks, names(VoipEngineListener::class.java))
     }
 }

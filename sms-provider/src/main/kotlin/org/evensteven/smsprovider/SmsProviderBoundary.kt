@@ -1,6 +1,8 @@
 package org.evensteven.smsprovider
 
 import org.evensteven.smspersistence.StoredMessage
+import org.evensteven.smsinbound.InboundAlertMode
+import org.evensteven.smsinbound.decideInboundAlert
 
 /**
  * Role-gated boundary between SMS assembly and the Android SMS provider.
@@ -41,6 +43,13 @@ data class DeliveryOutcome(
 /**
  * Role-gated provider boundary. Every operation is synchronized and refused
  * once the role is lost; the gateway is never touched after that.
+ *
+ * Alert suppression has a single source of truth:
+ * [decideInboundAlert] over [alertMode] and the contact outcome resolved
+ * from [contacts]. Storage is unaffected by the decision either way.
+ * The default mode is [InboundAlertMode.ALL]; pass
+ * [InboundAlertMode.SAVED_SENDERS_ONLY] to alert only resolved saved
+ * contacts.
  */
 class RoleGatedSmsProvider(
     private val contacts: ContactLookup,
@@ -48,6 +57,7 @@ class RoleGatedSmsProvider(
     private val role: SmsRoleGate,
     private val notify: (StoredMessage) -> Boolean,
     private val journal: AckJournal = InMemoryAckJournal(),
+    private val alertMode: InboundAlertMode = InboundAlertMode.ALL,
 ) {
     private val saved = mutableListOf<StoredMessage>()
     private val outbox = mutableListOf<StoredMessage>()
@@ -115,7 +125,7 @@ class RoleGatedSmsProvider(
                     error = "role not held")
                 break
             }
-            if (!contacts.isSavedContact(message.sender)) {
+            if (!decideInboundAlert(alertMode, contacts.senderContactOutcome(message.sender))) {
                 outcomes += DeliveryOutcome(message, stored = true)
                 continue
             }
@@ -261,7 +271,7 @@ class RoleGatedSmsProvider(
                 return DeliveryOutcome(message, providerId = providerId, stored = true,
                     error = "role not held")
             }
-            if (!contacts.isSavedContact(message.sender)) {
+            if (!decideInboundAlert(alertMode, contacts.senderContactOutcome(message.sender))) {
                 return DeliveryOutcome(message, providerId = providerId, stored = true)
             }
             notified = if (roleHeld()) {

@@ -4,6 +4,7 @@ import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.VoipEngineListener
 
 /** Recording implementation of the real VoipEngineListener. */
@@ -27,6 +28,9 @@ class RecordingVoipListener : VoipEngineListener {
         registrations += status
     }
 
+    val incomingSnapshots = mutableListOf<IncomingAccountSnapshot?>()
+    val rejected = mutableListOf<String>()
+
     override fun onIncomingCall(
         callKey: String,
         accountId: String,
@@ -34,8 +38,20 @@ class RecordingVoipListener : VoipEngineListener {
         name: String,
         hasVideoOffer: Boolean,
         hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?,
     ) {
         incoming += "$callKey:$accountId:$number:$name:$hasVideoOffer"
+        incomingSnapshots += accountSnapshot
+    }
+
+    override fun onIncomingRejected(
+        callKey: String,
+        number: String,
+        name: String,
+        tier: String,
+        candidates: Int,
+    ) {
+        rejected += "$callKey:$number:$tier:$candidates"
     }
 
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {

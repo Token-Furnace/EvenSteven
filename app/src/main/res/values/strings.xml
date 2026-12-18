@@ -92,6 +92,7 @@
     <string name="merge">Merge</string>
     <string name="audio">Audio</string>
     <string name="audio_route_title">Choose audio output</string>
+    <string name="audio_route_microphone">Microphone: %1$s</string>
     <string name="audio_earpiece">Phone</string>
     <string name="audio_speaker">Speaker</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -169,6 +170,9 @@
     <string name="move_codec_down_button">Move down</string>
     <string name="generate_topic_button">Generate random topic</string>
     <string name="reconnect_all_button">Reconnect all</string>
+    <string name="access_state_on">On</string>
+    <string name="access_state_off">Off</string>
+</resources>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>
@@ -309,6 +313,8 @@
     <string name="battery_opt_title">Battery optimization active</string>
     <string name="battery_opt_subtitle">Exclude EvenSteven from battery optimization for reliable incoming SIP calls</string>
     <string name="battery_opt_action">Settings</string>
+    <string name="fsi_explainer_title">Full-screen calls are not allowed</string>
+    <string name="fsi_explainer_subtitle">Allow full-screen incoming calls so the call screen can appear over the lock screen. Without this, answer from the notification.</string>
     <string name="sip_log_copy">Copy log</string>
     <string name="sip_log_copied">SIP log copied to clipboard</string>
     <string name="notif_connecting">SIP Connecting&#8230; (0/%1$d)</string>
@@ -334,6 +340,12 @@
     <string name="history_unknown">Unknown</string>
     <string name="history_name_source_contact">Contact</string>
     <string name="history_name_source_cached">Cached name</string>
+    <string name="caller_label_add_title">Add label</string>
+    <string name="caller_label_edit_title">Edit label</string>
+    <string name="caller_label_hint">Personal label</string>
+    <string name="caller_label_remove">Remove label</string>
+    <string name="caller_source_contact">Saved contact</string>
+    <string name="caller_source_network">Network-provided name</string>
     <string name="recording_start">Record call</string>
     <string name="recording_stop">Stop recording</string>
     <string name="recording_active">Recording</string>
@@ -345,4 +357,10 @@
     <string name="feature_enable">Enable</string>
     <string name="feature_disable">Disable</string>
     <string name="feature_uninstall">Remove</string>
+    <string name="recording_title">Call recording</string>
+    <string name="recording_subtitle">Off by default. When on, each recording still needs your confirmation in the call.</string>
+    <string name="recording_consent_title">Record this call?</string>
+    <string name="recording_consent_body">Recording stays on this device only. Both sides of the conversation will be audible in the recording. You can stop at any time.</string>
+    <string name="recording_consent_confirm">Start recording</string>
+    <string name="recording_consent_cancel">Not now</string>
 </resources>

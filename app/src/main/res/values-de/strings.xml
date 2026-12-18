@@ -85,6 +85,7 @@
     <string name="merge">Konferenz</string>
     <string name="audio">Audio</string>
     <string name="audio_route_title">Audioausgabe wählen</string>
+    <string name="audio_route_microphone">Mikrofon: %1$s</string>
     <string name="audio_earpiece">Telefon</string>
     <string name="audio_speaker">Lautsprecher</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -158,6 +159,9 @@
     <string name="move_codec_down_button">Nach unten verschieben</string>
     <string name="generate_topic_button">Zufälliges Thema generieren</string>
     <string name="reconnect_all_button">Alle erneut verbinden</string>
+    <string name="access_state_on">Ein</string>
+    <string name="access_state_off">Aus</string>
+</resources>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>
@@ -296,6 +300,8 @@
     <string name="battery_opt_title">Akkuoptimierung aktiv</string>
     <string name="battery_opt_subtitle">EvenSteven von der Akkuoptimierung ausschließen für zuverlässige SIP-Anrufe</string>
     <string name="battery_opt_action">Einstellungen</string>
+    <string name="fsi_explainer_title">Anrufe können den Vollbildmodus nicht nutzen</string>
+    <string name="fsi_explainer_subtitle">Erlauben Sie Vollbild-Anrufe für eingehende Anrufe, damit der Anrufbildschirm über dem Sperrbildschirm erscheinen kann. Ohne diese Erlaubnis antworten Sie über die Benachrichtigung.</string>
     <string name="sip_log_copy">Log kopieren</string>
     <string name="sip_log_copied">SIP-Log kopiert</string>
     <string name="notif_connecting">SIP verbindet&#8230; (0/%1$d)</string>
@@ -321,6 +327,12 @@
     <string name="history_unknown">Unbekannt</string>
     <string name="history_name_source_contact">Kontakt</string>
     <string name="history_name_source_cached">Gespeicherter Name</string>
+    <string name="caller_label_add_title">Beschriftung hinzufügen</string>
+    <string name="caller_label_edit_title">Beschriftung bearbeiten</string>
+    <string name="caller_label_hint">Persönliche Beschriftung</string>
+    <string name="caller_label_remove">Beschriftung entfernen</string>
+    <string name="caller_source_contact">Gespeicherter Kontakt</string>
+    <string name="caller_source_network">Vom Netz bereitgestellter Name</string>
     <string name="recording_start">Anruf aufnehmen</string>
     <string name="recording_stop">Aufnahme stoppen</string>
     <string name="recording_active">Aufnahme läuft</string>
@@ -332,4 +344,10 @@
     <string name="feature_enable">Aktivieren</string>
     <string name="feature_disable">Deaktivieren</string>
     <string name="feature_uninstall">Deinstallieren</string>
+    <string name="recording_title">Anrufaufnahme</string>
+    <string name="recording_subtitle">Standardmäßig aus. Wenn ein, braucht jede Aufnahme zusätzlich deine Bestätigung im Anruf.</string>
+    <string name="recording_consent_title">Diesen Anruf aufnehmen?</string>
+    <string name="recording_consent_body">Die Aufnahme bleibt nur auf diesem Gerät. Beide Seiten des Gesprächs sind in der Aufnahme zu hören. Du kannst jederzeit stoppen.</string>
+    <string name="recording_consent_confirm">Aufnahme starten</string>
+    <string name="recording_consent_cancel">Jetzt nicht</string>
 </resources>

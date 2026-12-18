@@ -3,7 +3,7 @@ package org.evensteven.phone.data
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
-import org.evensteven.phone.sip.SignalingProxyType
+import org.evensteven.phone.model.SignalingProxyType
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -27,6 +27,40 @@ class SipAccountRecordsTest {
         assertEquals("", account.signalingProxyUsername)
         assertEquals("", account.signalingProxyPassword)
         assertFalse(account.signalingProxyAuthRequired)
+        // TURN endpoint fields (issue #53) predate legacy rows.
+        assertEquals("", account.turnRelayHost)
+        assertNull(account.turnRelayPort)
+        assertEquals("", account.turnRelayUsername)
+        assertEquals("", account.turnRelayPassword)
+        assertEquals("", account.turnRelayRealm)
+    }
+
+    @Test fun turnRelayFieldsRoundTripIncludingPassword() {
+        val records = SipAccountRecords.decode(JSONArray().put(line("a")).toString())
+        val withTurn = records.accounts.single().copy(
+            mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY,
+            turnRelayHost = "turn-sentinel.example",
+            turnRelayPort = 3479,
+            turnRelayUsername = "turn-user-sentinel",
+            turnRelayPassword = "TURN_SECRET_SENTINEL",
+            turnRelayRealm = "turn-realm-sentinel",
+        )
+        val encoded = records.save(withTurn).encode()
+        val stored = JSONArray(encoded).getJSONObject(0)
+        assertEquals("turn-sentinel.example", stored.getString("turnRelayHost"))
+        assertEquals(3479, stored.getInt("turnRelayPort"))
+        assertEquals("turn-user-sentinel", stored.getString("turnRelayUsername"))
+        assertEquals("TURN_SECRET_SENTINEL", stored.getString("turnRelayPassword"))
+        assertEquals("turn-realm-sentinel", stored.getString("turnRelayRealm"))
+        val restored = SipAccountRecords.decode(encoded).accounts.single()
+        assertEquals(withTurn, restored)
+        assertTrue(restored.enabled)
+        assertFalse(restored.requiresPolicyReview)
+
+        val withoutPort = withTurn.copy(turnRelayPort = null)
+        val nullPortEncoded = records.save(withoutPort).encode()
+        assertTrue(JSONArray(nullPortEncoded).getJSONObject(0).isNull("turnRelayPort"))
+        assertNull(SipAccountRecords.decode(nullPortEncoded).accounts.single().turnRelayPort)
     }
 
     @Test fun unknownPolicyStaysDisabledAcrossUnrelatedSaveAndRestart() {

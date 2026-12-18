@@ -11,6 +11,7 @@ import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.UnifiedCallState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -725,6 +726,18 @@ class InCallRegressionTest {
                 presentationAllowsName = bothRestricted.showName
             )
         )
+    }
+
+    @Test
+    fun callerNameAllowsNameForReadsTheCarriedPresentationGate() {
+        // Issue #29/#30: the carried showName decision defaults true (SIP /
+        // legacy constructions), respects an explicit false (restricted
+        // cellular name presentation), and fails closed for a null call.
+        assertTrue(callerNameAllowsNameFor(unifiedCall()))
+        assertFalse(callerNameAllowsNameFor(unifiedCall().copy(callerNameAllowsName = false)))
+        assertFalse(callerNameAllowsNameFor(null))
+        assertTrue(InCallLogic.callerNameAllowsNameFor(unifiedCall()))
+        assertFalse(InCallLogic.callerNameAllowsNameFor(null))
     }
 
     // ---------------------------------------------------------------- audio route cycle

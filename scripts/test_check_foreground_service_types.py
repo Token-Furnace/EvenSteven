@@ -121,21 +121,24 @@ class SipForegroundService : Service() {
 
     fun restoreStatus() {
         val statusNotif = buildStatus()
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            FgsTypePolicy.stateMask(FgsTypePolicy.State.REGISTRATION_IDLE, isVideoCall = false, hasCameraPermission = false) ?: 0
+        } else 0
         runCatching {
-            ServiceCompat.startForeground(this, STATUS_NOTIFICATION_ID, statusNotif, 0)
+            ServiceCompat.startForeground(this, STATUS_NOTIFICATION_ID, statusNotif, fgsType)
         }.isSuccess
     }
 
     fun ongoing() {
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+            FgsTypePolicy.stateMask(FgsTypePolicy.State.ACTIVE_VIDEO, isVideoCall = true, hasCameraPermission = true) ?: 0
         } else 0
         ServiceCompat.startForeground(service, ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
     }
 
     fun restored() {
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+            FgsTypePolicy.stateMask(FgsTypePolicy.State.TEARDOWN_RESTORE, isVideoCall = false, hasCameraPermission = false) ?: 0
         } else 0
         ServiceCompat.startForeground(service, STATUS_NOTIFICATION_ID, statusNotif, fgsType)
     }
@@ -296,6 +299,40 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
         )
         self.assertEqual(rc, 0, out + err)
         self.assertIn("0 violation(s): 0 error, 0 warning", out)
+
+    # --- FgsTypePolicy.stateMask recognizer (issue #2) ------------------
+
+    def test_policy_mask_with_zero_branch_fails_as_zero(self):
+        body = """
+        val fgsType = if (Build.VERSION.SDK_INT >= 34) {
+            FgsTypePolicy.stateMask(FgsTypePolicy.State.ACTIVE_VIDEO, isVideoCall = true, hasCameraPermission = true) ?: 0
+        } else 0
+        ServiceCompat.startForeground(this, 1, notif, fgsType)
+"""
+        rc, out, err = self.one("phoneCall|camera", body)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("fgs-type-zero", out)
+        self.assertNotIn("fgs-type-unresolved", out)
+
+    def test_policy_mask_without_zero_branch_passes_when_declared(self):
+        # No literal-0 branch here, so the conservative PHONE_CALL|CAMERA
+        # superset is audited against the manifest: both declared passes.
+        body = """
+        ServiceCompat.startForeground(this, 1, notif, FgsTypePolicy.stateMask(FgsTypePolicy.State.ACTIVE_VIDEO, isVideoCall = true, hasCameraPermission = true) ?: 4)
+"""
+        rc, out, err = self.one("phoneCall|camera", body)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("0 violation(s): 0 error, 0 warning", out)
+        self.assertNotIn("fgs-type-unresolved", out)
+
+    def test_policy_mask_without_zero_branch_undeclared_camera_fails(self):
+        body = """
+        ServiceCompat.startForeground(this, 1, notif, FgsTypePolicy.stateMask(FgsTypePolicy.State.ACTIVE_VIDEO, isVideoCall = true, hasCameraPermission = true) ?: 4)
+"""
+        rc, out, err = self.one("phoneCall", body)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("fgs-type-undeclared", out)
+        self.assertIn("FOREGROUND_SERVICE_TYPE_CAMERA", out)
 
     # --- simple-name collisions / multi-manifest merge -----------------
 

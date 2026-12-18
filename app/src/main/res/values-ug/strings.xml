@@ -85,6 +85,7 @@
     <string name="merge">بىرلەشتۈرۈش</string>
     <string name="audio">ئاۋاز</string>
     <string name="audio_route_title">ئاۋاز چىقىش يولى</string>
+    <string name="audio_route_microphone">مىكروفون: %1$s</string>
     <string name="audio_earpiece">تېلېفون</string>
     <string name="audio_speaker">ياڭراتقۇ</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -158,6 +159,9 @@
     <string name="move_codec_down_button">تۆۋەنگە يۆتكەش</string>
     <string name="generate_topic_button">تاسادىفىي تېما قۇرۇش</string>
     <string name="reconnect_all_button">ھەممىسىنى قايتا ئۇلاش</string>
+    <string name="access_state_on">ئېچىلغان</string>
+    <string name="access_state_off">تاقالغان</string>
+</resources>
     <string name="server_hint">مۇلازىمېتىر / IP</string>
     <string name="port_hint">پورت</string>
     <string name="transport_label">يەتكۈزۈش كېلىشىمى</string>
@@ -296,6 +300,8 @@
     <string name="battery_opt_title">باتارېيە ئەلالاشتۇرۇش ئاكتىپ</string>
     <string name="battery_opt_subtitle">ئىشەنچلىك SIP چاقىرىشلىرى ئۈچۈن EvenSteven نى باتارېيە ئەلالاشتۇرۇشتىن چىقىرىۋېتىڭ</string>
     <string name="battery_opt_action">تەڭشەكلەر</string>
+    <string name="fsi_explainer_title">كەلگەن تېلېفونلار تولۇق ئېكراننى ئىشلىتەلمەيدۇ</string>
+    <string name="fsi_explainer_subtitle">تېلېفون ئېكرانى قۇلۇپلاش ئېكرانىنىڭ ئۈستىدە كۆرۈنۈشى ئۈچۈن كەلگەن تېلېفونلارنىڭ تولۇق ئېكران ئىشلىتىشىگە رۇخسەت قىلىڭ. رۇخسەت بولمىسا ئۇقتۇرۇشتىن جاۋاب بېرىڭ.</string>
     <string name="sip_log_copy">خاتىرىنى كۆچۈرۈش</string>
     <string name="sip_log_copied">SIP خاتىرىسى كۆچۈرۈلدى</string>
     <string name="notif_connecting">SIP ئۇلىنىۋاتىدۇ&#8230; (0/%1$d)</string>
@@ -321,6 +327,12 @@
     <string name="history_unknown">نامەلۇم</string>
     <string name="history_name_source_contact">ئالاقىدار</string>
     <string name="history_name_source_cached">ساقلانغان ئىسىم</string>
+    <string name="caller_label_add_title">بەلگە قوشۇش</string>
+    <string name="caller_label_edit_title">بەلگىنى تەھرىرلەش</string>
+    <string name="caller_label_hint">شەخسىي بەلگە</string>
+    <string name="caller_label_remove">بەلگىنى ئېلىۋېتىش</string>
+    <string name="caller_source_contact">ساقلانغان ئالاقىدار</string>
+    <string name="caller_source_network">تور تەمىنلىگەن ئىسىم</string>
     <string name="recording_start">جاڭىراشنى خاتىرىلەش</string>
     <string name="recording_stop">خاتىرىلەشنى توختىتىش</string>
     <string name="recording_active">خاتىرىلەۋاتىدۇ</string>
@@ -332,4 +344,10 @@
     <string name="feature_enable">قۇزغىتىش</string>
     <string name="feature_disable">چەكلەش</string>
     <string name="feature_uninstall">ئورنىتىشنى چىقىرىش</string>
+    <string name="recording_title">چاقىرىق خاتىرىلەش</string>
+    <string name="recording_subtitle">ئادەتتە ئۆچۈك. ئۇلانغاندا، ھەر خاتىرىلەش يەنىلا سۆھبەت جەريانىدا جەزملەشتۈرۈشىڭىزنى تەلەپ قىلىدۇ.</string>
+    <string name="recording_consent_title">بۇ چاقىرىقنى خاتىرىلەمكچىمۇ؟</string>
+    <string name="recording_consent_body">خاتىرىلەش پەقەت بۇ ئۈسكۈنىدە ساقلىنىدۇ. سۆھبەتنىڭ ئىككى تەرىپىمۇ خاتىرىدە ئاڭلىنىدۇ. خالىغان ۋاقىتتا توختىتالايسىز.</string>
+    <string name="recording_consent_confirm">خاتىرىلەشنى باشلاڭ</string>
+    <string name="recording_consent_cancel">ھازىر ئەمەس</string>
 </resources>

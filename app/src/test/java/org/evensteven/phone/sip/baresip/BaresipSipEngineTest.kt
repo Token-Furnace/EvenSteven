@@ -10,7 +10,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
-import org.evensteven.phone.sip.SignalingProxyType
+import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.sip.SipEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -240,6 +240,30 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun identityUriStripsSchemeAndEmbeddedPortFromStoredDomain() {
+        // Issue #51: the stored domain may carry a scheme prefix and an
+        // embedded port; identity must be the bare host, route port resolved.
+        engine.syncAccounts(
+            listOf(account().copy(domain = "sip:scheme-sentinel.example:5090", port = 5090)),
+        )
+        val native = port.added.single()
+        assertEquals("sip:alice@scheme-sentinel.example", native.uri)
+        assertEquals("scheme-sentinel.example", native.routeHostBare)
+        assertEquals(5090, native.routePort)
+        assertEquals(5090, native.port)
+        assertTrue(listener.logs.none { it.contains("scheme-sentinel") || it.contains("secret") })
+    }
+
+    @Test
+    fun ipv6IdentityUriIsBracketedWithoutPort() {
+        engine.syncAccounts(listOf(account().copy(domain = "[2001:db8::1]:5061", port = 5061)))
+        val native = port.added.single()
+        assertEquals("sip:alice@[2001:db8::1]", native.uri)
+        assertEquals(5061, native.routePort)
+        assertEquals(5061, native.port)
+    }
+
+    @Test
     fun ipv6RouteIsCarriedInBaresipPortContract() {
         engine.syncAccounts(listOf(account().copy(domain = "[2001:db8::1]", port = 5061)))
         val native = port.added.single()
@@ -308,6 +332,44 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun socks5CapablePortReceivesProxySpecAndRedactedPassword() {
+        // Issue #52 capability gate: only a build claiming socks5 may receive
+        // the required-proxy account, with the password carried for the
+        // dialer but never rendered by Account.toString()/logs.
+        port.caps = port.caps.copy(socks5 = true)
+        engine.syncAccounts(
+            listOf(
+                account().copy(
+                    signalingProxyType = SignalingProxyType.SOCKS5,
+                    signalingProxyHost = "socks-sentinel.example",
+                    signalingProxyPort = 1081,
+                    signalingProxyUsername = "SOCKS_USER_SENTINEL",
+                    signalingProxyPassword = "SOCKS_PASS_SENTINEL",
+                    signalingProxyAuthRequired = true,
+                )
+            ),
+        )
+        val native = port.added.single()
+        assertEquals(SignalingProxyType.SOCKS5, native.signalingProxyType)
+        assertEquals("socks-sentinel.example", native.signalingProxyHost)
+        assertEquals(1081, native.signalingProxyPort)
+        assertEquals("SOCKS_USER_SENTINEL", native.signalingProxyUsername)
+        assertEquals("SOCKS_PASS_SENTINEL", native.signalingProxyPassword)
+        assertTrue(native.signalingProxyAuthRequired)
+        // TLS name stays the route host, never the proxy host, and no
+        // rendering or log line leaks the password (or proxy values).
+        assertEquals("example.com", native.tlsServerName)
+        assertFalse(native.toString().contains("SOCKS_PASS_SENTINEL"))
+        assertTrue(
+            listener.logs.none {
+                it.contains("socks-sentinel") ||
+                    it.contains("SOCKS_USER_SENTINEL") ||
+                    it.contains("SOCKS_PASS_SENTINEL")
+            }
+        )
+    }
+
+    @Test
     fun socks5RequirementAppearingOnUpdateRemovesExistingAccount() {
         engine.syncAccounts(listOf(account()))
         assertEquals(1, port.added.size)
@@ -338,6 +400,7 @@ class BaresipSipEngineTest {
             listOf(
                 account().copy(
                     mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY,
+                    turnRelayHost = "turn-sentinel.example",
                     domain = "relay-only-sentinel.example",
                     password = "SECRET_PW_RELAY_ONLY",
                 )
@@ -395,14 +458,60 @@ class BaresipSipEngineTest {
 
     @Test
     fun relayOnlyPassesValidationWhenBuildClaimsTurnRelay() {
-        // Staged boundary only: a build claiming turnRelay lets the account
-        // reach the port carrying the policy; no native TURN exists yet.
+        // Staged boundary only: a build claiming turnRelay with a valid
+        // selected endpoint lets the account reach the port carrying the
+        // policy + endpoint; no native TURN exists yet.
+        port.caps = port.caps.copy(turnRelay = true)
+        engine.syncAccounts(
+            listOf(
+                account().copy(
+                    mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY,
+                    turnRelayHost = "turn.example",
+                    turnRelayPort = 3479,
+                    turnRelayUsername = "turn-user",
+                    turnRelayPassword = "TURN_PASS_SENTINEL",
+                    turnRelayRealm = "turn-realm",
+                )
+            ),
+        )
+        assertEquals(1, port.added.size)
+        val native = port.added.single()
+        assertEquals(MediaRelayPolicy.RELAY_ONLY, native.mediaRelayPolicy)
+        assertEquals("turn.example", native.turnRelayHost)
+        assertEquals(3479, native.turnRelayPort)
+        assertEquals("turn-user", native.turnRelayUsername)
+        assertEquals("TURN_PASS_SENTINEL", native.turnRelayPassword)
+        assertEquals("turn-realm", native.turnRelayRealm)
+        assertFalse(native.toString().contains("TURN_PASS_SENTINEL"))
+        assertTrue(listener.logs.none { it.contains("TURN_PASS_SENTINEL") || it.contains("turn.example") })
+    }
+
+    @Test
+    fun relayOnlyWithoutTurnEndpointIsRefusedNamingField() {
+        // Issue #53: no selected endpoint (or an invalid one) refuses before
+        // the capability question, naming TURN fields only, never direct.
         port.caps = port.caps.copy(turnRelay = true)
         engine.syncAccounts(
             listOf(account().copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY)),
         )
-        assertEquals(1, port.added.size)
-        assertEquals(MediaRelayPolicy.RELAY_ONLY, port.added.single().mediaRelayPolicy)
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("turnRelayHost"))
+
+        port.added.clear(); port.registered.clear(); listener.registrations.clear()
+        engine.syncAccounts(
+            listOf(
+                account().copy(
+                    mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY,
+                    turnRelayHost = "turn.example",
+                    turnRelayPort = 0,
+                )
+            ),
+        )
+        assertTrue(port.added.isEmpty())
+        assertTrue(listener.registrations.last().detail.contains("turnRelayPort"))
     }
 
     @Test
@@ -668,6 +777,11 @@ class BaresipSipEngineTest {
         val epoch = port.epochOf("call-9")
         port.emitIncomingCall("call-9", epoch, "acc-1", "+1555", "Bob", true)
         assertEquals(listOf("call-9:acc-1:+1555:Bob:true"), listener.incoming)
+        // #49: the incoming snapshot is pinned from the captured account.
+        val snapshot = listener.incomingSnapshots.single()
+        assertEquals("Alice", snapshot?.lineLabel)
+        assertEquals(SipMediaEncryption.SRTP, snapshot?.mediaEncryption)
+        assertEquals(true, snapshot?.enabledAtPin)
         assertTrue(engine.hasCall("call-9"))
 
         engine.answer("call-9")
@@ -686,6 +800,19 @@ class BaresipSipEngineTest {
         port.emitCallEnded("call-9", epoch, "normal")
         assertFalse(engine.hasCall("call-9"))
         assertEquals(listOf("call-9:normal"), listener.ended)
+    }
+
+    @Test
+    fun incomingForUnknownAccountIsVisiblyRejectedAndHungUp() {
+        // #49: no account is chosen, no default substituted; the refusal is
+        // surfaced via onIncomingRejected and the native call is hung up.
+        engine.syncAccounts(listOf(account()))
+        val epoch = port.epochOf("call-unknown")
+        port.emitIncomingCall("call-unknown", epoch, "acc-unknown", "+1555", "Bob", hasVideoOffer = false)
+        assertEquals(listOf("call-unknown:+1555:unresolved:0"), listener.rejected)
+        assertTrue(listener.incoming.isEmpty())
+        assertTrue("call-unknown" in port.hungUp)
+        assertFalse(engine.hasCall("call-unknown"))
     }
 
     @Test

@@ -101,6 +101,7 @@ import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.labelRes
 
 @Composable
 internal fun PixelInCallScreen(
@@ -132,12 +133,12 @@ internal fun PixelInCallScreen(
     onDtmfDigit: (Char) -> Unit,
     /**
      * Whether the caller-name presentation policy allows the name to show
-     * (issue #29 `presentationAllowsIdentity(...).showName`). Gates the
-     * caller-source badge exactly like the staged caller-source label. The
-     * default mirrors this screen's existing unconditional name display; a
-     * caller that has the presentation decision should pass it explicitly.
+     * (issue #29 `presentationAllowsIdentity(...).showName`, carried on
+     * `call.callerNameAllowsName`). Gates the caller-source badge exactly
+     * like the staged caller-source label, and the contact-photo decode.
+     * Required (fail-closed): the sole caller passes the carried decision.
      */
-    presentationAllowsName: Boolean = true
+    presentationAllowsName: Boolean
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -145,6 +146,16 @@ internal fun PixelInCallScreen(
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
     var liveStats by remember(call.callId) { mutableStateOf<SipCallStatsSnapshot?>(null) }
+    // #56: show the confirmed playback route when the engine has reported
+    // one (requested ?: legacy fallback otherwise), and surface a confirmed
+    // capture route that differs from playback (e.g. headset output with
+    // the handset microphone) in the route dialog below.
+    val routeDisplay = InCallLogic.reportedRouteDisplay(
+        requested = call.requestedAudioRoute,
+        confirmedPlayback = call.confirmedAudioRoute,
+        confirmedCapture = call.confirmedCaptureAudioRoute,
+        legacyFallback = call.audioRoute
+    )
 
     LaunchedEffect(showStatsDialog, call.callId) {
         if (showStatsDialog && call.transportType == CallTransportType.SIP) {
@@ -178,13 +189,19 @@ internal fun PixelInCallScreen(
         }
     }
 
-    val photoBitmap = remember(call.contactPhotoUri) {
-        call.contactPhotoUri?.let { uriStr ->
-            runCatching {
-                context.contentResolver.openInputStream(Uri.parse(uriStr))?.use { stream ->
-                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                }
-            }.getOrNull()
+    // Issue #29/#30: the photo decode follows the name presentation; a
+    // disallowed name presentation never opens the photo URI.
+    val photoBitmap = remember(call.contactPhotoUri, presentationAllowsName) {
+        if (presentationAllowsName) {
+            call.contactPhotoUri?.let { uriStr ->
+                runCatching {
+                    context.contentResolver.openInputStream(Uri.parse(uriStr))?.use { stream ->
+                        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                    }
+                }.getOrNull()
+            }
+        } else {
+            null
         }
     }
 
@@ -498,7 +515,17 @@ internal fun PixelInCallScreen(
                     Spacer(Modifier.width(6.dp))
                     Icon(
                         imageVector = callerSourceBadgeIcon(callerBadge),
-                        contentDescription = null,
+                        // Spoken provenance (issue #37): a saved contact is not
+                        // the same claim as a caller/network-supplied name.
+                        // NUMBER is gated off by callerSourceBadge today; its
+                        // description reuses the dialpad string if that changes.
+                        contentDescription = stringResource(
+                            when (callerBadge) {
+                                CallerSourceBadge.CONTACT -> R.string.caller_source_contact
+                                CallerSourceBadge.NETWORK -> R.string.caller_source_network
+                                CallerSourceBadge.NUMBER -> R.string.dialpad_desc
+                            }
+                        ),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(if (showKeypad) 20.dp else 24.dp)
                     )
@@ -555,33 +582,8 @@ internal fun PixelInCallScreen(
                 }
             }
             // Issue #60 recording tile: visible only while recording is
-            // active or currently startable; the tap is the explicit consent.
-            if (recordingActive || recordingEnabled) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (recordingActive) {
-                        Text(
-                            text = stringResource(R.string.recording_active),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    TextButton(
-                        onClick = onToggleRecording,
-                        enabled = recordingActive || recordingEnabled
-                    ) {
-                        Text(
-                            stringResource(
-                                if (recordingActive) R.string.recording_stop
-                                else R.string.recording_start
-                            )
-                        )
-                    }
-                }
-            }
-
-            // Issue #60 recording tile: visible only while recording is
-            // active or currently startable; the tap is the explicit consent.
+            // active or currently startable; starting goes through an explicit
+            // consent dialog in InCallActivity (#60); stopping is immediate.
             if (recordingActive || recordingEnabled) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (recordingActive) {
@@ -827,23 +829,29 @@ internal fun PixelInCallScreen(
                                 icon = Icons.Rounded.Dialpad,
                                 label = stringResource(R.string.keypad),
                                 active = showKeypad,
+                                stateDescription = stringResource(
+                                    if (showKeypad) R.string.access_state_on else R.string.access_state_off
+                                ),
                                 onClick = onToggleKeypad
                             )
                             PixelControlTile(
                                 icon = if (call.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
                                 label = stringResource(R.string.mute),
                                 active = call.isMuted,
+                                stateDescription = stringResource(
+                                    if (call.isMuted) R.string.access_state_on else R.string.access_state_off
+                                ),
                                 onClick = onToggleMute
                             )
                             PixelControlTile(
-                                icon = audioRouteIcon(call.audioRoute),
-                                label = stringResource(call.audioRoute.labelRes),
-                                active = call.audioRoute != AudioRoute.EARPIECE,
+                                icon = audioRouteIcon(routeDisplay.primary),
+                                label = stringResource(routeDisplay.primary.labelRes),
+                                active = routeDisplay.primary != AudioRoute.EARPIECE,
                                 onClick = {
                                     if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size)) {
                                         showAudioDialog = true
                                     } else {
-                                        onSelectAudioRoute(InCallLogic.nextAudioRoute(call.audioRoute))
+                                        onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary))
                                     }
                                 }
                             )
@@ -877,6 +885,9 @@ internal fun PixelInCallScreen(
                                     label = stringResource(R.string.video),
                                     active = call.localVideoEnabled,
                                     enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING,
+                                    stateDescription = stringResource(
+                                        if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
+                                    ),
                                     onClick = onToggleVideo
                                 )
                                 if (call.localVideoEnabled && call.canSwitchCamera) {
@@ -1089,7 +1100,7 @@ internal fun PixelInCallScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     call.availableRoutes.forEach { route ->
-                        val selected = route == call.audioRoute
+                        val selected = route == routeDisplay.primary
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = if (selected) {
@@ -1118,6 +1129,18 @@ internal fun PixelInCallScreen(
                                 )
                             }
                         }
+                    }
+                    // #56: a confirmed capture route different from playback
+                    // (mixed route, e.g. headset "Bluetooth" output with the
+                    // handset microphone) is reported, not hidden.
+                    routeDisplay.capture?.let { captureRoute ->
+                        Text(
+                            text = stringResource(
+                                R.string.audio_route_microphone,
+                                stringResource(captureRoute.labelRes)
+                            ),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                     }
                 }
             },
@@ -1242,7 +1265,8 @@ private fun audioRouteIcon(route: AudioRoute): ImageVector = when (route) {
 /**
  * Icon-only caller-source badge (issue #37): person for a saved contact, the
  * SIM/signal mark for a caller-supplied network name, dialpad for a number.
- * Decorative (contentDescription is null at the call site); no text label.
+ * No visible text label; the call site carries a localized contentDescription
+ * so TalkBack announces the provenance distinction.
  */
 private fun callerSourceBadgeIcon(badge: CallerSourceBadge): ImageVector = when (badge) {
     CallerSourceBadge.CONTACT -> Icons.Rounded.Person

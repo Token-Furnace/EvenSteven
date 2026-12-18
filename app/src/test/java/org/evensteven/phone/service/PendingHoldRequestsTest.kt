@@ -59,6 +59,67 @@ class PendingHoldRequestsTest {
         assertNull(requests.pendingFor("call-1"))
     }
 
+    // #57: an engine may confirm reentrantly inside the synchronous setHold
+    // call, before onEngineResult tags lastIssued. The signal must be
+    // buffered and resolved as ConfirmedWhileInFlight, not dropped.
+    @Test
+    fun synchronousConfirmationWhileInFlightIsBufferedAndConfirmed() {
+        val issue = beginHold(hold = true)
+        assertEquals(
+            HoldSignalResult.Dropped,
+            requests.onLocalSignal("call-1", true),
+        )
+
+        assertEquals(
+            HoldOutcome.ConfirmedWhileInFlight(true),
+            requests.onEngineResult(issue, true),
+        )
+        assertNull(requests.pendingFor("call-1"))
+    }
+
+    @Test
+    fun bufferedSignalMismatchingIssuedDirectionWaitsForConfirmation() {
+        val issue = beginHold(hold = true)
+        // A stale/opposite signal during flight must not confirm.
+        requests.onLocalSignal("call-1", false)
+
+        assertEquals(HoldOutcome.Accepted, requests.onEngineResult(issue, true))
+        assertEquals(true, requests.pendingFor("call-1")?.lastIssued)
+        assertEquals(
+            HoldSignalResult.Confirmed("call-1", true, late = false),
+            requests.onLocalSignal("call-1", true),
+        )
+    }
+
+    @Test
+    fun bufferedSignalWithRejectedResultExpiresWithoutConfirmation() {
+        val issue = beginHold(hold = true)
+        requests.onLocalSignal("call-1", true)
+
+        val outcome = requests.onEngineResult(issue, false)
+        assertTrue(outcome is HoldOutcome.Expired)
+        assertNull(requests.pendingFor("call-1"))
+    }
+
+    // #57: a follow-up attempt gets its own full confirm window; the token's
+    // original begin time must not shorten it.
+    @Test
+    fun followUpAttemptResetsTimeoutClock() {
+        val issue = beginHold(hold = true)
+        requests.onEngineResult(issue, true)
+        now += PendingHoldRequests.CONFIRM_TIMEOUT_MS - 100L
+
+        val followUp = requests.join("call-1", hold = false)!!
+        requests.onEngineResult(followUp, true)
+
+        // Just before the follow-up's own deadline: not expired.
+        now += PendingHoldRequests.CONFIRM_TIMEOUT_MS - 100L
+        assertNull(requests.expireIfTimedOut("call-1", issue.token, now))
+        // At the follow-up's own deadline: expired.
+        now += 200L
+        assertTrue(requests.expireIfTimedOut("call-1", issue.token, now) != null)
+    }
+
     @Test
     fun rejectedEngineResultExpiresImmediatelyAndPublishesNothing() {
         val issue = beginHold()

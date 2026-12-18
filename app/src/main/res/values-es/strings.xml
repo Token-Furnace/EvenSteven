@@ -85,6 +85,7 @@
     <string name="merge">Unir</string>
     <string name="audio">Audio</string>
     <string name="audio_route_title">Salida de audio</string>
+    <string name="audio_route_microphone">Micrófono: %1$s</string>
     <string name="audio_earpiece">Teléfono</string>
     <string name="audio_speaker">Altavoz</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -158,6 +159,9 @@
     <string name="move_codec_down_button">Mover hacia abajo</string>
     <string name="generate_topic_button">Generar tema aleatorio</string>
     <string name="reconnect_all_button">Reconectar todo</string>
+    <string name="access_state_on">Activado</string>
+    <string name="access_state_off">Desactivado</string>
+</resources>
     <string name="server_hint">Servidor / IP</string>
     <string name="port_hint">Puerto</string>
     <string name="transport_label">Transporte</string>
@@ -296,6 +300,8 @@
     <string name="battery_opt_title">Optimización de batería activa</string>
     <string name="battery_opt_subtitle">Excluye EvenSteven de la optimización para recibir llamadas SIP de forma fiable</string>
     <string name="battery_opt_action">Ajustes</string>
+    <string name="fsi_explainer_title">Las llamadas no pueden usar la pantalla completa</string>
+    <string name="fsi_explainer_subtitle">Permite las llamadas entrantes a pantalla completa para que la pantalla de llamada pueda aparecer sobre la pantalla de bloqueo. Sin este permiso, responde desde la notificación.</string>
     <string name="sip_log_copy">Copiar registro</string>
     <string name="sip_log_copied">Registro SIP copiado</string>
     <string name="notif_connecting">SIP conectando&#8230; (0/%1$d)</string>
@@ -321,6 +327,12 @@
     <string name="history_unknown">Desconocida</string>
     <string name="history_name_source_contact">Contacto</string>
     <string name="history_name_source_cached">Nombre en caché</string>
+    <string name="caller_label_add_title">Añadir etiqueta</string>
+    <string name="caller_label_edit_title">Editar etiqueta</string>
+    <string name="caller_label_hint">Etiqueta personal</string>
+    <string name="caller_label_remove">Quitar etiqueta</string>
+    <string name="caller_source_contact">Contacto guardado</string>
+    <string name="caller_source_network">Nombre proporcionado por la red</string>
     <string name="recording_start">Grabar llamada</string>
     <string name="recording_stop">Detener grabación</string>
     <string name="recording_active">Grabando</string>
@@ -332,4 +344,10 @@
     <string name="feature_enable">Activar</string>
     <string name="feature_disable">Desactivar</string>
     <string name="feature_uninstall">Desinstalar</string>
+    <string name="recording_title">Grabación de llamadas</string>
+    <string name="recording_subtitle">Desactivado por defecto. Si está activado, cada grabación sigue necesitando tu confirmación en la llamada.</string>
+    <string name="recording_consent_title">¿Grabar esta llamada?</string>
+    <string name="recording_consent_body">La grabación permanece solo en este dispositivo. Ambos lados de la conversación se oirán en la grabación. Puedes detenerla en cualquier momento.</string>
+    <string name="recording_consent_confirm">Iniciar grabación</string>
+    <string name="recording_consent_cancel">Ahora no</string>
 </resources>

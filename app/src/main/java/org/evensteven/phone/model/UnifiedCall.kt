@@ -4,24 +4,29 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import org.evensteven.phone.R
 
-enum class CallPhase(@StringRes val labelRes: Int) {
-    IDLE(R.string.phase_ended),
-    DIALING(R.string.phase_dialing),
-    RINGING(R.string.phase_ringing),
-    INCOMING(R.string.phase_incoming),
-    CONNECTING(R.string.phase_connecting),
-    ACTIVE(R.string.phase_active),
-    ON_HOLD(R.string.phase_on_hold),
-    DISCONNECTING(R.string.phase_disconnecting),
-    ENDED(R.string.phase_ended)
-}
+/** App-side labels for the core-model [CallPhase]/[AudioRoute] enums (#11 slice 2). */
+@get:StringRes
+val CallPhase.labelRes: Int
+    get() = when (this) {
+        CallPhase.IDLE -> R.string.phase_ended
+        CallPhase.DIALING -> R.string.phase_dialing
+        CallPhase.RINGING -> R.string.phase_ringing
+        CallPhase.INCOMING -> R.string.phase_incoming
+        CallPhase.CONNECTING -> R.string.phase_connecting
+        CallPhase.ACTIVE -> R.string.phase_active
+        CallPhase.ON_HOLD -> R.string.phase_on_hold
+        CallPhase.DISCONNECTING -> R.string.phase_disconnecting
+        CallPhase.ENDED -> R.string.phase_ended
+    }
 
-enum class AudioRoute(@StringRes val labelRes: Int) {
-    EARPIECE(R.string.audio_earpiece),
-    SPEAKER(R.string.audio_speaker),
-    BLUETOOTH(R.string.audio_bluetooth),
-    WIRED_HEADSET(R.string.audio_headset)
-}
+@get:StringRes
+val AudioRoute.labelRes: Int
+    get() = when (this) {
+        AudioRoute.EARPIECE -> R.string.audio_earpiece
+        AudioRoute.SPEAKER -> R.string.audio_speaker
+        AudioRoute.BLUETOOTH -> R.string.audio_bluetooth
+        AudioRoute.WIRED_HEADSET -> R.string.audio_headset
+    }
 
 @Immutable
 data class UnifiedCallInfo(
@@ -76,7 +81,15 @@ data class UnifiedCallInfo(
      */
     val confirmedCaptureAudioRoute: AudioRoute? = null,
     val recordState: RecordState = RecordState.OFF,
-    val canRecord: Boolean = false
+    val canRecord: Boolean = false,
+    /**
+     * Additive and defaulted, last for positional compatibility (issue
+     * #29/#30): whether the caller-name presentation policy allows the name
+     * to show (`presentationAllowsIdentity(...).showName` for cellular).
+     * Defaults true so SIP and legacy constructions keep their behaviour;
+     * the cellular manager sets it from the presentation decision.
+     */
+    val callerNameAllowsName: Boolean = true
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our
@@ -137,7 +150,14 @@ data class SecondaryCallInfo(
     val nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
     val remoteNumber: String,
     val phase: CallPhase,
-    val lineLabel: String
+    val lineLabel: String,
+    /**
+     * Additive and defaulted, last for positional compatibility (issue
+     * #29/#30): mirrors [UnifiedCallInfo.callerNameAllowsName] for the
+     * secondary leg. Defaults true; the cellular manager and
+     * `cellularAsSecondary` set it from the presentation decision.
+     */
+    val callerNameAllowsName: Boolean = true
 )
 
 @Immutable

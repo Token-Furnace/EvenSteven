@@ -85,6 +85,7 @@
     <string name="merge">Ühenda</string>
     <string name="audio">Heli</string>
     <string name="audio_route_title">Heliväljund</string>
+    <string name="audio_route_microphone">Mikrofon: %1$s</string>
     <string name="audio_earpiece">Telefon</string>
     <string name="audio_speaker">Valjuhääldi</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -158,6 +159,9 @@
     <string name="move_codec_down_button">Liiguta alla</string>
     <string name="generate_topic_button">Loo juhuslik teema</string>
     <string name="reconnect_all_button">Ühenda kõik uuesti</string>
+    <string name="access_state_on">Sees</string>
+    <string name="access_state_off">Väljas</string>
+</resources>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>
@@ -296,6 +300,8 @@
     <string name="battery_opt_title">Aku optimeerimine on aktiivne</string>
     <string name="battery_opt_subtitle">Lisa EvenSteven eranditesse usaldusväärsete sissetulevate SIP-kõnede jaoks</string>
     <string name="battery_opt_action">Seaded</string>
+    <string name="fsi_explainer_title">Sissetulevad kõned ei saa kasutada täisekraani</string>
+    <string name="fsi_explainer_subtitle">Luba sissetulevate kõnede täisekraan, et kõnekuva saaks ilmuda lukustuskuva kohale. Ilma selleta vasta kõnele teavituse kaudu.</string>
     <string name="sip_log_copy">Kopeeri logi</string>
     <string name="sip_log_copied">SIP-logi kopeeritud</string>
     <string name="notif_connecting">SIP ühendamine&#8230; (0/%1$d)</string>
@@ -321,6 +327,12 @@
     <string name="history_unknown">Teadmata</string>
     <string name="history_name_source_contact">Kontakt</string>
     <string name="history_name_source_cached">Vahemälu nimi</string>
+    <string name="caller_label_add_title">Lisa silt</string>
+    <string name="caller_label_edit_title">Muuda silti</string>
+    <string name="caller_label_hint">Isiklik silt</string>
+    <string name="caller_label_remove">Eemalda silt</string>
+    <string name="caller_source_contact">Salvestatud kontakt</string>
+    <string name="caller_source_network">Võrgu pakutud nimi</string>
     <string name="recording_start">Salvesta kõne</string>
     <string name="recording_stop">Peata salvestamine</string>
     <string name="recording_active">Salvestamine</string>
@@ -332,4 +344,10 @@
     <string name="feature_enable">Luba</string>
     <string name="feature_disable">Keela</string>
     <string name="feature_uninstall">Desinstalli</string>
+    <string name="recording_title">Kõnede salvestamine</string>
+    <string name="recording_subtitle">Vaikimisi väljas. Kui sisse lülitatud, vajab iga salvestus siiski teie kinnitust kõnes.</string>
+    <string name="recording_consent_title">Salvestada see kõne?</string>
+    <string name="recording_consent_body">Salvestus jääb ainult sellesse seadmesse. Vestluse mõlemad pooled on salvestuses kuulda. Saate igal ajal peatada.</string>
+    <string name="recording_consent_confirm">Alusta salvestamist</string>
+    <string name="recording_consent_cancel">Mitte praegu</string>
 </resources>

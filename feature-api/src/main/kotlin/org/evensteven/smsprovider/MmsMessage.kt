@@ -8,14 +8,12 @@ package org.evensteven.smsprovider
  * form of a content Uri), and recipients are opaque ids that this core never
  * parses, formats or resolves.
  *
- * Inbound MMS is deliberately not modeled in this slice. This tree has no
- * inbound MMS seam: the SMS-role proof only has a WAP_PUSH receiver that
- * inspects the intent and returns, with no MMS decode, persistence or alert
- * path. Inventing an intake shape (or a receiver) without that seam would be
- * speculative, so inbound MMS remains deferred until a real seam exists.
+ * The inbound model lives in [InboundMmsMessage]; this tree still has no
+ * inbound receiver, transfer adapter, persistence or alert path, and this
+ * slice does not add one.
  *
  * This module has no log channel. Nothing here logs, and the [toString]
- * overrides never print part text or the subject.
+ * overrides never print part text, the subject, a part name or a locator.
  */
 
 /** Kind of one MMS part, mirroring the standard MMS part classes. */
@@ -42,6 +40,8 @@ enum class MmsPartType {
  * - [text] is the inline content of a [MmsPartType.TEXT] part when the
  *   adapter has it. A text part may instead carry only a [location]. It is
  *   deliberately absent from [toString] so a debug print cannot leak content.
+ *   [name] and [location] are likewise absent from [toString]: only their
+ *   presence is shown, so a debug print cannot leak a file name or a URI.
  */
 data class MmsPart(
     val type: MmsPartType,
@@ -65,7 +65,7 @@ data class MmsPart(
 
     override fun toString(): String =
         "MmsPart(type=$type, contentType=$contentType, sizeBytes=$sizeBytes, " +
-            "name=$name, location=$location)"
+            "namePresent=${name != null}, locationPresent=${location != null})"
 }
 
 /**
@@ -161,8 +161,20 @@ enum class MmsFailure {
     /** The sender reported failure without throwing. */
     SEND_FAILED,
 
-    /** The sender threw; only the category is kept, never the message. */
+    /**
+     * The sender threw; only the category is kept, never the message.
+     * Legacy persisted category kept for snapshot compatibility: new code
+     * records an ambiguous throw as [SENDER_UNCERTAIN] on an UNKNOWN
+     * message, because the send may already have been accepted.
+     */
     SENDER_ERROR,
+
+    /**
+     * Acceptance is ambiguous: the sender threw or returned
+     * [MmsSendResult.Uncertain]. The message is UNKNOWN and is never
+     * resent automatically.
+     */
+    SENDER_UNCERTAIN,
 }
 
 /**

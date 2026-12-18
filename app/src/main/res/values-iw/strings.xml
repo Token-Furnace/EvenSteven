@@ -85,6 +85,7 @@
     <string name="merge">מזג</string>
     <string name="audio">שמע</string>
     <string name="audio_route_title">בחר פלט שמע</string>
+    <string name="audio_route_microphone">מיקרופון: %1$s</string>
     <string name="audio_earpiece">אפרכסת</string>
     <string name="audio_speaker">רמקול</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -158,6 +159,9 @@
     <string name="move_codec_down_button">העבר למטה</string>
     <string name="generate_topic_button">צור נושא אקראי</string>
     <string name="reconnect_all_button">חבר את הכול מחדש</string>
+    <string name="access_state_on">פעיל</string>
+    <string name="access_state_off">לא פעיל</string>
+</resources>
     <string name="server_hint">שרת / IP</string>
     <string name="port_hint">פורט</string>
     <string name="transport_label">פרוטוקול</string>
@@ -296,6 +300,8 @@
     <string name="battery_opt_title">אופטימיזציית סוללה פעילה</string>
     <string name="battery_opt_subtitle">החרג את EvenSteven מאופטימיזציית סוללה לשיחות SIP נכנסות אמינות</string>
     <string name="battery_opt_action">הגדרות</string>
+    <string name="fsi_explainer_title">שיחות נכנסות אינן יכולות להשתמש במסך מלא</string>
+    <string name="fsi_explainer_subtitle">אפשרו לשיחות נכנסות להשתמש במסך מלא כדי שמסך השיחה יוכל להופיע מעל מסך הנעילה. בלי אישור זה, ענו מההתראה.</string>
     <string name="sip_log_copy">העתק יומן</string>
     <string name="sip_log_copied">יומן SIP הועתק</string>
     <string name="notif_connecting">מתחבר ל-SIP&#8230; (0/%1$d)</string>
@@ -321,6 +327,12 @@
     <string name="history_unknown">לא ידוע</string>
     <string name="history_name_source_contact">איש קשר</string>
     <string name="history_name_source_cached">שם שמור</string>
+    <string name="caller_label_add_title">הוספת תווית</string>
+    <string name="caller_label_edit_title">עריכת תווית</string>
+    <string name="caller_label_hint">תווית אישית</string>
+    <string name="caller_label_remove">הסרת תווית</string>
+    <string name="caller_source_contact">איש קשר שמור</string>
+    <string name="caller_source_network">שם שסופק על ידי הרשת</string>
     <string name="recording_start">הקלט שיחה</string>
     <string name="recording_stop">עצור הקלטה</string>
     <string name="recording_active">מקליט</string>
@@ -332,4 +344,10 @@
     <string name="feature_enable">הפעל</string>
     <string name="feature_disable">השבת</string>
     <string name="feature_uninstall">הסר התקנה</string>
+    <string name="recording_title">הקלטת שיחות</string>
+    <string name="recording_subtitle">כבוי כברירת מחדל. כשמופעל, כל הקלטה עדיין דורשת את אישורך במהלך השיחה.</string>
+    <string name="recording_consent_title">להקליט שיחה זו?</string>
+    <string name="recording_consent_body">ההקלטה נשארת במכשיר זה בלבד. שני צדי השיחה יישמעו בהקלטה. ניתן לעצור בכל עת.</string>
+    <string name="recording_consent_confirm">התחל הקלטה</string>
+    <string name="recording_consent_cancel">לא עכשיו</string>
 </resources>
