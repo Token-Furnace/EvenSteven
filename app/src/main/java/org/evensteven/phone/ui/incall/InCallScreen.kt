@@ -83,6 +83,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -103,6 +104,7 @@ import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.remote.RegisterRemoteControlHost
 
 @Composable
 internal fun PixelInCallScreen(
@@ -146,6 +148,20 @@ internal fun PixelInCallScreen(
     var showAudioDialog by remember { mutableStateOf(false) }
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
+    // #489 W2: top-of-stack seen host with this screen's dialog state;
+    // InCallActivity registers the base host underneath.
+    RegisterRemoteControlHost(
+        activityName = "org.evensteven.phone.ui.incall.InCallActivity",
+        activeTab = { null },
+        openDialogs = {
+            buildList {
+                if (showAudioDialog) add("incall_audio_route_dialog")
+                if (showStatsDialog) add("incall_call_stats_dialog")
+                if (showZrtpDialog) add("incall_zrtp_dialog")
+                if (showKeypad) add("incall_dtmf_keypad")
+            }
+        },
+    )
     var liveStats by remember(call.callId) { mutableStateOf<SipCallStatsSnapshot?>(null) }
     // #56: show the confirmed playback route when the engine has reported
     // one (requested ?: legacy fallback otherwise), and surface a confirmed
@@ -363,6 +379,7 @@ internal fun PixelInCallScreen(
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable { showStatsDialog = true }
+                            .testTag("incall_stats_button")
                     ) {
                         Box(
                             modifier = Modifier.padding(6.dp),
@@ -601,7 +618,8 @@ internal fun PixelInCallScreen(
                     }
                     TextButton(
                         onClick = onToggleRecording,
-                        enabled = recordingActive || recordingEnabled
+                        enabled = recordingActive || recordingEnabled,
+                        modifier = Modifier.testTag("incall_recording_button")
                     ) {
                         Text(
                             stringResource(
@@ -743,6 +761,7 @@ internal fun PixelInCallScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(58.dp)
+                                .testTag("incall_answer_video_button")
                         ) {
                             Icon(Icons.Rounded.Videocam, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
@@ -774,6 +793,7 @@ internal fun PixelInCallScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(64.dp)
+                                .testTag("incall_decline_button")
                         ) {
                             Icon(Icons.Rounded.CallEnd, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
@@ -800,6 +820,7 @@ internal fun PixelInCallScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(64.dp)
+                                .testTag("incall_answer_button")
                         ) {
                             Icon(Icons.Rounded.Call, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
@@ -840,7 +861,7 @@ internal fun PixelInCallScreen(
                                 stateDescription = stringResource(
                                     if (keypadVisible) R.string.access_state_on else R.string.access_state_off
                                 ),
-                                testTag = "incall_keypad",
+                                testTag = "incall_keypad_tile",
                                 onClick = onToggleKeypad
                             )
                             PixelControlTile(
@@ -850,14 +871,14 @@ internal fun PixelInCallScreen(
                                 stateDescription = stringResource(
                                     if (call.isMuted) R.string.access_state_on else R.string.access_state_off
                                 ),
-                                testTag = "incall_mute",
+                                testTag = "incall_mute_tile",
                                 onClick = onToggleMute
                             )
                             PixelControlTile(
                                 icon = audioRouteIcon(routeDisplay.primary),
                                 label = stringResource(routeDisplay.primary.labelRes),
                                 active = routeDisplay.primary != AudioRoute.EARPIECE,
-                                testTag = "incall_audio_route",
+                                testTag = "incall_audio_route_tile",
                                 onClick = {
                                     if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size)) {
                                         showAudioDialog = true
@@ -875,7 +896,7 @@ internal fun PixelInCallScreen(
                                     icon = Icons.AutoMirrored.Rounded.CallMerge,
                                     label = stringResource(R.string.merge),
                                     active = false,
-                                    testTag = "incall_merge",
+                                    testTag = "incall_merge_tile",
                                     onClick = onMerge
                                 )
                             }
@@ -884,7 +905,7 @@ internal fun PixelInCallScreen(
                                 label = stringResource(if (call.isOnHold) R.string.resume else R.string.hold),
                                 active = call.isOnHold,
                                 enabled = call.canToggleHold,
-                                testTag = "incall_hold",
+                                testTag = "incall_hold_tile",
                                 onClick = onToggleHold
                             )
                         }
@@ -904,7 +925,7 @@ internal fun PixelInCallScreen(
                                     stateDescription = stringResource(
                                         if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
                                     ),
-                                    testTag = "incall_video",
+                                    testTag = "incall_video_tile",
                                     onClick = onToggleVideo
                                 )
                                 if (call.localVideoEnabled && call.canSwitchCamera) {
@@ -912,7 +933,7 @@ internal fun PixelInCallScreen(
                                         icon = Icons.Rounded.Cameraswitch,
                                         label = stringResource(R.string.switch_camera),
                                         active = false,
-                                        testTag = "incall_switch_camera",
+                                        testTag = "incall_switch_camera_tile",
                                         onClick = onSwitchCamera
                                     )
                                 } else {
@@ -938,6 +959,7 @@ internal fun PixelInCallScreen(
                             modifier = Modifier
                                 .fillMaxWidth(0.56f)
                                 .height(60.dp)
+                                .testTag("incall_hangup_button")
                         ) {
                             Icon(
                                 Icons.Rounded.CallEnd,
@@ -1104,7 +1126,7 @@ internal fun PixelInCallScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showStatsDialog = false }) {
+                TextButton(onClick = { showStatsDialog = false }, modifier = Modifier.testTag("incall_call_stats_close")) {
                     Text(stringResource(R.string.close))
                 }
             }
@@ -1133,6 +1155,7 @@ internal fun PixelInCallScreen(
                                     onSelectAudioRoute(route)
                                     showAudioDialog = false
                                 }
+                                .testTag("incall_audio_route_option_" + route.name.lowercase())
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1164,7 +1187,7 @@ internal fun PixelInCallScreen(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showAudioDialog = false }) {
+                TextButton(onClick = { showAudioDialog = false }, modifier = Modifier.testTag("incall_audio_route_close")) {
                     Text(stringResource(R.string.close))
                 }
             }
@@ -1223,6 +1246,12 @@ private fun InCallDtmfKeypad(onDigit: (Char) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     row.forEach { ch ->
+                        // #489 catalog DTMF ids: incall_dtmf_key_<digit|star|hash>
+                        val dtmfTag = when (ch) {
+                            '*' -> "incall_dtmf_key_star"
+                            '#' -> "incall_dtmf_key_hash"
+                            else -> "incall_dtmf_key_$ch"
+                        }
                         Surface(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1231,6 +1260,7 @@ private fun InCallDtmfKeypad(onDigit: (Char) -> Unit) {
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(24.dp))
                                 .clickable { onDigit(ch) }
+                                .testTag(dtmfTag)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(

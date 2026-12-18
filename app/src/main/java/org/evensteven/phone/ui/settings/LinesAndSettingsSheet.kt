@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -211,6 +212,7 @@ fun LinesAndSettingsSheet(
     }
 
     ModalBottomSheet(
+        modifier = Modifier.testTag("settings_sheet"),
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -238,7 +240,10 @@ fun LinesAndSettingsSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = { showFaq = true }) {
+                    IconButton(
+                        onClick = { showFaq = true },
+                        modifier = Modifier.testTag("settings_faq_button")
+                    ) {
                         Icon(
                             Icons.AutoMirrored.Rounded.HelpOutline,
                             contentDescription = stringResource(R.string.faq_title)
