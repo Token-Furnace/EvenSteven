@@ -12,7 +12,7 @@ import org.evensteven.phone.model.SipMediaEncryption
  *
  * Callers own all logging and termination plumbing; this object only decides.
  */
-internal object EncryptionGuard {
+object EncryptionGuard {
 
     enum class Decision {
         Forward,

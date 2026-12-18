@@ -21,7 +21,7 @@ import org.evensteven.phone.model.SipMediaEncryption
  * or after it completes; the action's own finishCall re-enters [cancel]
  * on the same thread, which is monitor-reentrant.
  */
-internal class DeferredEncryptionTermination(
+class DeferredEncryptionTermination(
     private val requiredNow: () -> SipMediaEncryption?,
     private val negotiatedNow: () -> SipMediaEncryption,
     private val action: () -> Unit,
