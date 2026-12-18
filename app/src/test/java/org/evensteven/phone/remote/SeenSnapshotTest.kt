@@ -55,7 +55,7 @@ class SeenSnapshotTest {
             exportedAtMs = 42L,
             root = RawSeenNode(
                 testTag = "root",
-                text = "tab\tsep",
+                text = "tab\tsep\u0001",
                 bounds = intArrayOf(0, 1, 2, 3),
             ).toSeenNode(),
         )
