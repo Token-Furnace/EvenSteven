@@ -162,7 +162,9 @@ PYEOF
     -DOPENSSL_CRYPTO_LIBRARY="$ssl_out/lib/libcrypto.a" \
     -DOPENSSL_SSL_LIBRARY="$ssl_out/lib/libssl.a" \
     -DCMAKE_INSTALL_PREFIX="$WORK/out/$abi/baresip" >"$bare_build-config.log" 2>&1
-  cmake --build "$bare_build" -j"$(nproc)" >"$bare_build-build.log" 2>&1
+  # Library target only: the upstream selftest target is not needed for the
+  # shim and is fragile on some ABIs (armeabi test/sip/user.c).
+  cmake --build "$bare_build" -j"$(nproc)" --target baresip >"$bare_build-build.log" 2>&1
   echo "baresip $abi: built"
 }
 
