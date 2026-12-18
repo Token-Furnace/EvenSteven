@@ -152,6 +152,9 @@
     <string name="account_name_hint">التسمية (مثل: المكتب)</string>
     <string name="username_hint">معرف SIP / التحويلة</string>
     <string name="password_hint">كلمة المرور</string>
+    <string name="show_password">إظهار كلمة المرور</string>
+    <string name="hide_password">إخفاء كلمة المرور</string>
+    <string name="refresh_button">تحديث</string>
     <string name="server_hint">الخادم / IP</string>
     <string name="port_hint">المنفذ</string>
     <string name="transport_label">البروتوكول</string>

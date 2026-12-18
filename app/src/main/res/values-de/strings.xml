@@ -152,6 +152,9 @@
     <string name="account_name_hint">Bezeichnung (z. B. Büro)</string>
     <string name="username_hint">SIP-ID / Nebenstelle</string>
     <string name="password_hint">Passwort</string>
+    <string name="show_password">Passwort anzeigen</string>
+    <string name="hide_password">Passwort ausblenden</string>
+    <string name="refresh_button">Aktualisieren</string>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>

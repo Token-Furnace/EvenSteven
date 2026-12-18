@@ -192,7 +192,7 @@ internal fun EmbeddedTailscaleConfigDialog(
                         IconButton(onClick = { showKey = !showKey }) {
                             Icon(
                                 imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = null
+                                contentDescription = stringResource(if (showKey) R.string.hide_password else R.string.show_password)
                             )
                         }
                     },
@@ -368,7 +368,7 @@ internal fun PushConfigDialog(
                             IconButton(onClick = { showNtfyToken = !showNtfyToken }) {
                                 Icon(
                                     imageVector = if (showNtfyToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = null
+                                    contentDescription = stringResource(if (showNtfyToken) R.string.hide_password else R.string.show_password)
                                 )
                             }
                         },
