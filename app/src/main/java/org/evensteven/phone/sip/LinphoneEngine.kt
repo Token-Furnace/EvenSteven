@@ -731,9 +731,14 @@ class LinphoneEngine(
         // computed (and gated above) for validation and tlsServerName. No
         // per-account server-name override exists in these params yet (#52).
         val serverUri = if (embeddedRelayPort != null && embeddedRelayPort > 0) {
+            // Loopback leg is plaintext even for TLS accounts (issue #377):
+            // the bridge terminates TLS there, re-encrypts with verified
+            // TLS to the remote, and runs SDP/RTP media relaying on the
+            // decrypted stream (blind TLS tunneling left c=127.0.0.1 and
+            // RX=0). Plaintext never leaves the device process.
             val relayTransport = when (routeSpec.transport) {
                 SipTransport.TCP -> "tcp"
-                SipTransport.TLS -> "tls"
+                SipTransport.TLS -> "tcp"
                 SipTransport.UDP -> "udp"
             }
             "sip:127.0.0.1:$embeddedRelayPort;transport=$relayTransport"

@@ -450,8 +450,13 @@ class EmbeddedTailscaleManager(
         relayPorts[key]?.let { if (it > 0) return it }
         if (st != EmbeddedTailscaleState.RUNNING) return null
 
+        // Lab CA staged by provisioning (same file LinphoneEngine trusts):
+        // the bridge verifies the remote TLS leg against it (#377). Empty
+        // when absent -> bridge uses system roots. Never insecure.
+        val caCertPath = File(appContext.filesDir, "sip-lab-ca.pem")
+            .takeIf { it.isFile }?.absolutePath.orEmpty()
         val port = runCatching {
-            nativeBridge.ensureSipRelay(host, remotePort.toLong(), normalizedTransport).toInt()
+            nativeBridge.ensureSipRelay(host, remotePort.toLong(), normalizedTransport, caCertPath).toInt()
         }.getOrDefault(-1)
 
         if (port > 0) {

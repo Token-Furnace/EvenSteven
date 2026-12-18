@@ -3,6 +3,8 @@ package tsbridge
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -215,6 +217,11 @@ type sipRelayInstance struct {
 	getIP  func() string
 	cancel context.CancelFunc
 
+	// tlsRootCAs verifies the remote TLS leg for TLS relays (issue #377).
+	// Nil means system roots. Never insecure: a configured-but-unreadable
+	// CA file fails relay creation in EnsureSipRelay instead of falling back.
+	tlsRootCAs *x509.CertPool
+
 	mu              sync.Mutex
 	udpLocal        *net.UDPConn
 	udpTail         net.PacketConn
@@ -234,6 +241,7 @@ func startSipRelay(
 	remoteHost string,
 	remotePort int,
 	transport string,
+	tlsRootCAs *x509.CertPool,
 ) (*sipRelayInstance, error) {
 	ctx, cancel := context.WithCancel(parentCtx)
 	t := strings.ToUpper(strings.TrimSpace(transport))
@@ -249,6 +257,7 @@ func startSipRelay(
 		srv:        srv,
 		getIP:      getIP,
 		cancel:     cancel,
+		tlsRootCAs: tlsRootCAs,
 	}
 
 	switch t {
@@ -455,8 +464,15 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 	return nil
 }
 
-// startTlsTunnel proxies encrypted SIP-over-TLS connections transparently over tsnet
-// without attempting to parse or tamper with TLS records.
+// startTlsTunnel accepts the plaintext loopback leg from liblinphone and
+// terminates TLS at the bridge (issue #377): the bridge dials the remote
+// over tsnet and wraps that leg in TLS (ServerName = remote host, verified
+// against tlsRootCAs or system roots — never insecure), then runs the same
+// framed SIP/SDP processing and RTP relaying as the TCP path. The old
+// blind io.Copy tunnel left SDP advertising c=127.0.0.1 with no media
+// relay, so return RTP went to the far end's own loopback (RX=0).
+// Plaintext exists only on the in-process loopback leg; the tsnet leg is
+// TLS end-to-end between bridge and remote.
 func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -464,6 +480,7 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 	}
 	s.tcpListen = ln
 	s.localPort = ln.Addr().(*net.TCPAddr).Port
+	localProxyAddr := fmt.Sprintf("127.0.0.1:%d", s.localPort)
 
 	go func() {
 		for {
@@ -471,7 +488,7 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 			if err != nil {
 				return
 			}
-			go s.handleTlsTunnelConnection(ctx, clientConn)
+			go s.handleTlsConnection(ctx, clientConn, localProxyAddr)
 		}
 	}()
 
@@ -482,32 +499,46 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 	return nil
 }
 
-func (s *sipRelayInstance) handleTlsTunnelConnection(ctx context.Context, clientConn net.Conn) {
+func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn net.Conn, localProxyAddr string) {
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
 
 	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
 	dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
-	remoteConn, err := s.srv.Dial(dialCtx, "tcp", remoteTarget)
+	plainConn, err := s.srv.Dial(dialCtx, "tcp", remoteTarget)
 	dialCancel()
 	if err != nil {
 		return
 	}
-	defer remoteConn.Close()
+	tlsConn, err := dialRemoteTLS(dialCtx, plainConn, s.remoteHost, s.tlsRootCAs)
+	if err != nil {
+		if ctx.Err() == nil {
+			emitLog("SIP relay TLS handshake failed: " + s.key + ": " + err.Error())
+		}
+		return
+	}
+	defer tlsConn.Close()
 
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		_, _ = io.Copy(remoteConn, clientConn)
-		_ = remoteConn.Close()
-	}()
-	go func() {
-		defer wg.Done()
-		_, _ = io.Copy(clientConn, remoteConn)
-		_ = clientConn.Close()
-	}()
-	wg.Wait()
+	s.serveFramedConnection(ctx, clientConn, tlsConn, localProxyAddr)
+}
+
+// dialRemoteTLS wraps plainConn in a client TLS session to serverName with
+// certificate verification (RootCAs may be nil for system roots). On any
+// handshake failure it closes plainConn and returns the error — callers
+// must never fall back to plaintext or insecure verification.
+func dialRemoteTLS(ctx context.Context, plainConn net.Conn, serverName string, roots *x509.CertPool) (net.Conn, error) {
+	hsCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	tlsConn := tls.Client(plainConn, &tls.Config{
+		RootCAs:    roots,
+		ServerName: serverName,
+		MinVersion: tls.VersionTLS12,
+	})
+	if err := tlsConn.HandshakeContext(hsCtx); err != nil {
+		_ = plainConn.Close()
+		return nil, err
+	}
+	return tlsConn, nil
 }
 
 func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn net.Conn, localProxyAddr string) {
@@ -522,10 +553,18 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 	}
 	defer remoteConn.Close()
 
+	s.serveFramedConnection(ctx, clientConn, remoteConn, localProxyAddr)
+}
+
+// serveFramedConnection pumps framed SIP in both directions with outbound/
+// inbound processing (SDP endpoint rewrite + RTP relay creation). Shared by
+// the plaintext TCP path and the TLS-terminating path so media handling is
+// identical regardless of the remote leg's encryption.
+func (s *sipRelayInstance) serveFramedConnection(ctx context.Context, clientConn, remoteConn net.Conn, localProxyAddr string) {
 	var wg sync.WaitGroup
 	wg.Add(2)
 
-	// Outbound TCP SIP frames
+	// Outbound SIP frames (local liblinphone -> remote)
 	go func() {
 		defer wg.Done()
 		reader := bufio.NewReader(clientConn)
@@ -535,7 +574,10 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 			if err != nil {
 				return
 			}
-			tailIP := s.getIP()
+			tailIP := ""
+			if s.getIP != nil {
+				tailIP = s.getIP()
+			}
 			rewritten := s.processOutboundSip(frame, clientConn.RemoteAddr().String(), localProxyAddr, tailAddr, tailIP)
 			if _, err := remoteConn.Write(rewritten); err != nil {
 				return
@@ -543,7 +585,7 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 		}
 	}()
 
-	// Inbound TCP SIP frames
+	// Inbound SIP frames (remote -> local liblinphone)
 	go func() {
 		defer wg.Done()
 		reader := bufio.NewReader(remoteConn)
