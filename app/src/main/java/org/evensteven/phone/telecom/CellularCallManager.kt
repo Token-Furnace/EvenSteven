@@ -407,22 +407,47 @@ class CellularCallManager(
 
     fun toggleMute() {
         val next = !isMuted
-        isMuted = next
-        // Latch any user toggle for the session (#177 residual D1/D2): never
-        // cleared by unmuting, never dependent on the current primary Call.
-        userMuteToggledInSession = true
-        runCatching { inCallService?.setMuted(next) }
+        // Issue #29/#30: not optimistic. The displayed state (and the #177
+        // session latch) move only when Telecom accepts the request; a
+        // refused/unbound call keeps the last confirmed state, corrected
+        // by the next CallAudioState callback. Failures are logged, never
+        // swallowed into a false "muted" display.
+        val result = runCatching {
+            inCallService?.setMuted(next)
+                ?: throw IllegalStateException("setMuted with no InCallService bound")
+        }
+        if (result.isSuccess) {
+            isMuted = next
+            // Latch any user toggle for the session (#177 residual D1/D2):
+            // never cleared by unmuting, never dependent on the current
+            // primary Call.
+            userMuteToggledInSession = true
+        } else {
+            Log.w(TAG, "toggleMute refused: ${result.exceptionOrNull()?.message}")
+        }
         refreshState()
     }
 
     fun toggleHold() {
         val target = primaryCallObject() ?: return
-        runCatching {
+        // Issue #29/#30: capability is enforced here, not only by the UI
+        // tile gate — a stale or direct caller can never hold a call whose
+        // details do not offer hold. Refusals are logged, never swallowed.
+        val canHold = target.details.can(Call.Details.CAPABILITY_HOLD) ||
+            target.details.can(Call.Details.CAPABILITY_SUPPORT_HOLD)
+        if (!canHold) {
+            Log.w(TAG, "toggleHold refused: call does not offer hold capability")
+            return
+        }
+        val result = runCatching {
             if (target.stateCompat() == Call.STATE_HOLDING) {
                 target.unhold()
             } else {
                 target.hold()
             }
+        }
+        if (result.isFailure) {
+            Log.w(TAG, "toggleHold refused: ${result.exceptionOrNull()?.message}")
         }
     }
 
@@ -457,12 +482,29 @@ class CellularCallManager(
             AudioRoute.BLUETOOTH -> CallAudioState.ROUTE_BLUETOOTH
             AudioRoute.WIRED_HEADSET -> CallAudioState.ROUTE_WIRED_HEADSET
         }
-        runCatching { inCallService?.setAudioRoute(telecomRoute) }
+        val result = runCatching { inCallService?.setAudioRoute(telecomRoute) }
+        if (result.isFailure) {
+            Log.w(TAG, "selectAudioRoute refused: ${result.exceptionOrNull()?.message}")
+        }
     }
 
     fun sendDtmf(callId: String, digit: Char) {
-        val target = primaryCallObject() ?: return
-        if (callIds[target] != callId || target.stateCompat() != Call.STATE_ACTIVE) return
+        val target = primaryCallObject()
+        if (target == null) {
+            Log.w(TAG, "sendDtmf refused: no primary cellular call")
+            return
+        }
+        // Issue #29/#30: refusals are logged with their reason instead of
+        // silently dropping the digit (the UI gates on ACTIVE/callId, so
+        // this is defence in depth, and the log proves it when it fires).
+        if (callIds[target] != callId) {
+            Log.w(TAG, "sendDtmf refused: callId mismatch")
+            return
+        }
+        if (target.stateCompat() != Call.STATE_ACTIVE) {
+            Log.w(TAG, "sendDtmf refused: call not active (state=${target.stateCompat()})")
+            return
+        }
         dtmf.send(target, digit)
     }
 
