@@ -477,18 +477,9 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 		return -1
 	}
 
-	var tlsRootCAs *x509.CertPool
-	if t == "TLS" && strings.TrimSpace(caCertPath) != "" {
-		pem, err := os.ReadFile(strings.TrimSpace(caCertPath))
-		if err != nil {
-			emitLog("SIP relay CA file unreadable for " + key + ": " + err.Error())
-			return -1
-		}
-		tlsRootCAs = x509.NewCertPool()
-		if !tlsRootCAs.AppendCertsFromPEM(pem) {
-			emitLog("SIP relay CA file contains no certificates for " + key)
-			return -1
-		}
+	tlsRootCAs, err := loadSipRelayCAPool(caCertPath, t == "TLS", key)
+	if err != nil {
+		return -1
 	}
 
 	inst, err := startSipRelay(context.Background(), srv, GetTailscaleIP, strings.TrimSpace(remoteHost), remotePort, t, tlsRootCAs)
@@ -508,6 +499,89 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	mu.Unlock()
 
 	emitLog(fmt.Sprintf("Tailnet SIP relay ready: 127.0.0.1:%d -> %s (%s)", port, remoteHost, t))
+	return port
+}
+
+// loadSipRelayCAPool builds the root pool for a TLS relay leg from an
+// optional PEM CA bundle. Empty path (or non-TLS transport) yields nil
+// (system roots). Unreadable/unparsable files fail closed with a log and
+// a non-nil error — never insecure fallback.
+func loadSipRelayCAPool(caCertPath string, tlsTransport bool, key string) (*x509.CertPool, error) {
+	if !tlsTransport || strings.TrimSpace(caCertPath) == "" {
+		return nil, nil
+	}
+	pem, err := os.ReadFile(strings.TrimSpace(caCertPath))
+	if err != nil {
+		emitLog("SIP relay CA file unreadable for " + key + ": " + err.Error())
+		return nil, err
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		emitLog("SIP relay CA file contains no certificates for " + key)
+		return nil, fmt.Errorf("CA file contains no certificates")
+	}
+	return pool, nil
+}
+
+// EnsureSocksRelay opens (or reuses) a loopback SIP relay whose remote
+// leg dials remoteHost:remotePort through an authenticated SOCKS5 proxy
+// and then verified TLS (issue #52 Slice A; owner decision: SOCKS5+TURN
+// is our network plugin below both engines). The engine talks plaintext
+// to the loopback leg; framed SIP then flows with no SDP/media rewrite
+// in this mode (media relaying arrives with the TURN slice). Returns
+// the local port (> 0), or -1 on any failure (fail-closed: callers must
+// refuse registration rather than fall back to direct). The proxy
+// password is never logged.
+func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPass string, remoteHost string, remotePort int, caCertPath string) int {
+	proxyHost = strings.TrimSpace(proxyHost)
+	remoteHost = strings.TrimSpace(remoteHost)
+	if proxyHost == "" || remoteHost == "" || proxyPort < 1 || proxyPort > 65535 || remotePort < 1 || remotePort > 65535 {
+		return -1
+	}
+	// Username is part of the key (never the password): two accounts
+	// sharing proxy+remote but with different credentials get distinct
+	// relays, matching per-account profile binding (#52).
+	key := fmt.Sprintf("socks:%s:%d:%s->%s:%d", proxyHost, proxyPort, proxyUser, remoteHost, remotePort)
+
+	mu.Lock()
+	if existing, ok := relays[key]; ok {
+		port := existing.localPort
+		mu.Unlock()
+		return port
+	}
+	mu.Unlock()
+
+	tlsRootCAs, err := loadSipRelayCAPool(caCertPath, true, key)
+	if err != nil {
+		return -1
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	inst := &sipRelayInstance{
+		key:           key,
+		transport:     "SOCKS5TLS",
+		remoteHost:    remoteHost,
+		remotePort:    remotePort,
+		cancel:        cancel,
+		tlsRootCAs:    tlsRootCAs,
+		socksMode:     true,
+		socksProxy:    net.JoinHostPort(proxyHost, fmt.Sprintf("%d", proxyPort)),
+		socksUser:     proxyUser,
+		socksPassword: proxyPass,
+	}
+	if err := inst.startSocksTunnel(ctx); err != nil {
+		cancel()
+		emitLog("SOCKS SIP relay error for " + key + ": " + err.Error())
+		return -1
+	}
+	go inst.cleanupLoop(ctx)
+
+	mu.Lock()
+	relays[key] = inst
+	port := inst.localPort
+	mu.Unlock()
+
+	emitLog(fmt.Sprintf("SOCKS SIP relay ready: 127.0.0.1:%d -> %s:%d via %s (auth=%t)", port, remoteHost, remotePort, inst.socksProxy, proxyUser != ""))
 	return port
 }
 

@@ -45,6 +45,11 @@ class LinphoneEngine(
     context: Context,
     private val listener: VoipEngineListener,
     private val embeddedTailscaleRelayProvider: (SipAccount) -> Int? = { null },
+    // Issue #52 Slice A: SOCKS5 plugin loopback provider (our network
+    // plugin below the engines). Returns the loopback relay port for a
+    // proxy-required account, or null when unavailable (fail-closed:
+    // the account is refused, never registered direct).
+    private val socksRelayProvider: (SipAccount) -> Int? = { null },
     private val onTransportRecovery: (SipAccount) -> Unit = {},
     private val pushContactParamsProvider: () -> String? = { null },
     // Issue #365: whether the embedded Tailscale node is RUNNING right now.
@@ -467,17 +472,36 @@ class LinphoneEngine(
                     route
                 }
             }
-            // Required signaling proxy with no dialer (issue #52): refuse,
-            // never direct. Mirrors the tsnet gate below (removeAccount +
-            // UNREGISTERED + return@forEach), but placed before the relay
-            // provider so the provider is never called for this account.
-            // Field names only in the log; no stored proxy values.
-            if (routeSpec.proxy != null) {
+            // Required signaling proxy (issue #52 Slice A, owner decision:
+            // SOCKS5+TURN is our network plugin below both engines). The
+            // plugin owns SOCKS auth + TLS; this adapter only consumes the
+            // plaintext loopback leg. Slice A dials TLS over SOCKS, so a
+            // non-TLS proxy account refuses here. Any unavailable plugin
+            // refuses the account (same status/message as the former
+            // no-dialer gate), never a direct registration. Per-account
+            // profile binding: a SOCKS-bound account uses this path even
+            // if tailnet addressing also matches (below); other accounts
+            // are unaffected. Field names only in the log; no values.
+            val socksLoopbackPort: Int? = if (routeSpec.proxy != null) {
+                if (routeSpec.transport == SipTransport.TLS) {
+                    socksRelayProvider(acc)
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+            if (routeSpec.proxy != null && (socksLoopbackPort == null || socksLoopbackPort <= 0)) {
                 removeAccount(acc.id)
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Signaling proxy unavailable")
                 )
-                log("account signaling proxy refused: fields=signalingProxyType")
+                val refusedFields = if (routeSpec.transport != SipTransport.TLS) {
+                    "signalingProxyType,transport"
+                } else {
+                    "signalingProxyType"
+                }
+                log("account signaling proxy refused: fields=$refusedFields")
                 return@forEach
             }
             // Required media relay with no TURN configured (issue #53):
@@ -534,15 +558,19 @@ class LinphoneEngine(
             // requirement, or a tailnet route/identity host. The raw stored
             // domain may carry a scheme prefix or embedded port, which the
             // old isTailscaleAddress(acc.domain) call had to re-parse.
-            val relayWanted = routeSpec.requiresRelay ||
+            // Per-account path binding (#52 correction: named profiles per
+            // account, both plugins may run for different accounts): a
+            // SOCKS-bound account uses the plugin loopback port; tailnet
+            // relay applies only to non-proxy accounts (unchanged).
+            val relayWanted = routeSpec.proxy == null && (routeSpec.requiresRelay ||
                 TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
-                TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
-            val relayPort = if (relayWanted) {
+                TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost))
+            val relayPort = socksLoopbackPort ?: if (relayWanted) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
                 null
             }
-            if (routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
+            if (routeSpec.proxy == null && routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
                 removeAccount(acc.id)
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Built-in Tailscale offline")
@@ -553,7 +581,7 @@ class LinphoneEngine(
             val fields = acc.linphoneRegistrationFields(relayPort, contactParams)
             if (registrationFields[acc.id] == fields && accounts.containsKey(acc.id)) return@forEach
             removeAccount(acc.id)
-            addAccount(acc, fields, relayPort, contactParams, routeSpec)
+            addAccount(acc, fields, relayPort, contactParams, routeSpec, viaSocks = routeSpec.proxy != null)
         }
 
         // Purge any orphaned accounts in liblinphone Core (e.g. after editing username/domain)
@@ -732,7 +760,8 @@ class LinphoneEngine(
         fields: List<Any>,
         embeddedRelayPort: Int? = null,
         contactUriParams: String = "",
-        routeSpec: SignalingRoute.Spec
+        routeSpec: SignalingRoute.Spec,
+        viaSocks: Boolean = false
     ) {
         val user = acc.cleanUser
         // Relay branch keeps the loopback server address; routeSpec was still
@@ -793,6 +822,9 @@ class LinphoneEngine(
         val isTailnet = routeSpec.requiresRelay ||
             TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
             TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
+        // SOCKS Slice A (#52) is signaling-only: media stays direct here
+        // (STUN as for any non-tailnet account) until the TURN slice
+        // rewrites media endpoints. RELAY_ONLY accounts refuse earlier.
         if (!isLocalAddress(routeSpec.identityHost) && !isTailnet) {
             val natPolicy = core.createNatPolicy()
             natPolicy.stunServer = "stun.zadarma.com"
@@ -815,14 +847,16 @@ class LinphoneEngine(
             relayedAccountIds.remove(acc.id)
         }
 
-        // Staging attribution only (issue #52): syncAccounts refuses proxy
-        // accounts before addAccount today, so this suffix is inert until a
-        // dialer exists. Type + host class only, never the host value.
+        // Attribution (issue #52): type + host class only, never the host
+        // value. The loopback leg above is either the tsnet relay (#377)
+        // or the SOCKS plugin (#52 Slice A), both plaintext inside the
+        // process; the plugin owns the verified TLS remote leg.
         val proxyAttribution = routeSpec.proxy?.let {
             " proxy=" + it.type.name + "/" + SignalingRoute.hostClass(it.hostBare)
         } ?: ""
         if (embeddedRelayPort != null && embeddedRelayPort > 0) {
-            log("REGISTER via tsnet (relay)" + proxyAttribution)
+            val via = if (viaSocks) "REGISTER via SOCKS plugin (loopback)" else "REGISTER via tsnet (relay)"
+            log(via + proxyAttribution)
         } else {
             log("REGISTER queued" + proxyAttribution)
         }
