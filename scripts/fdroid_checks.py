@@ -216,10 +216,12 @@ def validate(root):
         "8121d3ba2e0e00a3a900d2efc5f2d3e2e235d665" in recipe
         and "git rev-parse HEAD" in recipe,
     )
-    # gomobile pin identical across recipe, CI, bridge script
+    # gomobile and gobind pins identical across recipe, CI, bridge script;
+    # the two tools must stay on the same pseudo-version or the bridge
+    # bind is built from mismatched halves.
     pins = set()
     for t in (recipe, ci, bridge):
-        pins |= set(re.findall(r"gomobile@v([0-9A-Za-z.\-]+)", t))
+        pins |= set(re.findall(r"(?:gomobile|gobind)@v([0-9A-Za-z.\-]+)", t))
     ok("gomobile_pin_consistent", len(pins) == 1, str(sorted(pins)))
     # CI artifact policy: standard release requires AMR (both the release
     # APK gate and the bundle-split gate); fdroid-policy step drops it only there
