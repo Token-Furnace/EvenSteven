@@ -102,9 +102,11 @@ private fun Context.logMmsDescriptorOutcome(intent: Intent) {
         when (result) {
             // Issue #42 Slice B: a convertible descriptor (sender +
             // subscription present) is delivered into the proof MMS
-            // runtime; with today's bare intent it never converts, so
-            // the category stays "parsed" until WAP-push header
-            // sourcing lands. Category-only either way.
+            // runtime. Today's bare intent never gets here: the parse
+            // fails earlier (MissingTransactionId — no transaction or
+            // message ids are sourced), and even a Parsed descriptor
+            // without sender/subscription converts to null -> "parsed".
+            // Category-only either way.
             is InboundMmsParseResult.Parsed ->
                 if (ProofMmsRuntime.deliver(result.descriptor)) {
                     "MMS_DESCRIPTOR category=delivered"
