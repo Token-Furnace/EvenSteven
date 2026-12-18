@@ -93,14 +93,11 @@ class SipForegroundService : Service() {
         val app = EvenStevenApp.instance
         app.embeddedTailscaleManager.startIfEnabled()
         app.pushNotificationManager.startOrUpdate()
-        // #489 W1: loopback remote-control transport lives with this
-        // service. The per-request enabled gate + Ed25519 allowlist live
-        // in RemoteControlAppServer's hooks (W4 session manager swaps in
-        // there); handler is the W1 stub until W2/W3 dispatch lands.
-        RemoteControlAppServer.start(
-            filesDir = applicationContext.filesDir,
-            handler = RemoteControlStubHandler(),
-        )
+        // #489 W1+W6: loopback remote-control transport lives with this
+        // service. W6 glue (RemoteControlIntegration) supplies the real
+        // W2/W3 registry handler and W4 session-manager-backed hooks;
+        // the per-request gate still re-reads hooks on every request.
+        org.evensteven.phone.remote.RemoteControlIntegration.startServer(this)
         scope.launch {
             app.sipAccountRepository.accounts.collectLatest { accounts ->
                 app.callCoordinator.syncSipAccounts(accounts)

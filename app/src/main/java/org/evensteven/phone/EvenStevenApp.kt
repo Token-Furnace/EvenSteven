@@ -89,6 +89,11 @@ class EvenStevenApp : Application() {
         // onSessionOpened/onRequestObserved; nothing listens until then.
         remoteControlSessionManager =
             org.evensteven.phone.remote.RemoteControlSessionManager()
+        // #489 W6: banner tap / kill switch / idle timeout close the W1
+        // listener (contract: tapping the indicator ends the session).
+        remoteControlSessionManager.onStopRequested = {
+            org.evensteven.phone.remote.RemoteControlIntegration.stopServer()
+        }
         // #489 W2/W4 seam: seen snapshots stamp remoteControlActive from
         // RemoteControlRegistry.sessionActive; keep it synced to the
         // session manager (banner-visible == session active).
