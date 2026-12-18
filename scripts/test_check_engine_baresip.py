@@ -79,13 +79,13 @@ class EngineBaresipBoundary(unittest.TestCase):
         self.assert_problem("engine/native reference")
 
     def test_app_layer_import_fails(self):
-        self.append(PORT, "\nimport org.evensteven.phone.sip.SipEngine\n")
+        self.append(PORT, "\nimport org.evensteven.phone.telecom.CellularCallManager\n")
         self.assert_problem("app-layer import")
 
     def test_unwhitelisted_project_dependency_fails(self):
         self.append(
             "engine-baresip/build.gradle.kts",
-            '\ndependencies {\n    implementation(project(":sip-api"))\n}\n',
+            '\ndependencies {\n    implementation(project(":feature-api"))\n}\n',
         )
         self.assert_problem("not whitelisted")
 
@@ -104,6 +104,11 @@ class EngineBaresipBoundary(unittest.TestCase):
     def test_resurrected_interface_in_app_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/sip/baresip/BaresipNativePort.kt"
         p.write_text("package org.evensteven.phone.sip.baresip\n\ninterface BaresipNativePort\n")
+        self.assert_problem("moved type still declared in app")
+
+    def test_resurrected_engine_in_app_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt"
+        p.write_text("package org.evensteven.phone.sip.baresip\n\nclass BaresipSipEngine\n")
         self.assert_problem("moved type still declared in app")
 
     def test_missing_interface_in_module_fails(self):

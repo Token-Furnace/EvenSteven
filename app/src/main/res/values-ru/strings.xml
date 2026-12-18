@@ -240,6 +240,8 @@
     <string name="ts_embedded_logout">Выйти</string>
     <string name="sip_use_embedded_ts_title">Через встроенный Tailscale</string>
     <string name="sip_use_embedded_ts_subtitle">Подключение к АТС в Tailnet без занятия VPN-слота Android</string>
+    <string name="sip_use_embedded_ts_subtitle_active">Встроенный Tailscale включён: маршрутизируйте эту учётную запись через Tailnet, когда PBX доступна только там</string>
+    <string name="sip_use_embedded_ts_hint">Рекомендуется, пока встроенный Tailscale включён. Прямой набор PBX, доступной только через Tailnet, завершается непонятной ошибкой SIP 503.</string>
     <string name="call_via_sim">Позвонить по SIM</string>
     <string name="call_via_sip">Позвонить по SIP</string>
     <string name="dialpad_button_mode_title">Кнопки вызова на диалере</string>

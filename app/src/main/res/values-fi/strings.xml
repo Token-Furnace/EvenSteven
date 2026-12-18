@@ -219,6 +219,8 @@
     <string name="ts_embedded_logout">Kirjaudu ulos</string>
     <string name="sip_use_embedded_ts_title">Reititä sisäisen Tailscalen kautta</string>
     <string name="sip_use_embedded_ts_subtitle">Yhdistä Tailnet-puhelinvaihteeseen varaamatta Androidin VPN-paikkaa</string>
+    <string name="sip_use_embedded_ts_subtitle_active">Sisäänrakennettu Tailscale on päällä: reititä tämä tili Tailnetin kautta, kun PBX on tavoitettavissa vain siellä</string>
+    <string name="sip_use_embedded_ts_hint">Suositellaan, kun sisäänrakennettu Tailscale on päällä. Vain Tailnetissä olevan PBX:n soittaminen suoraan epäonnistuu epäselvällä SIP 503 -virheellä.</string>
     <string name="call_via_sim">Soita SIM-kortilla</string>
     <string name="call_via_sip">Soita SIP-linjalla</string>
     <string name="dialpad_button_mode_title">Numeronäppäimistön soittopainikkeet</string>
