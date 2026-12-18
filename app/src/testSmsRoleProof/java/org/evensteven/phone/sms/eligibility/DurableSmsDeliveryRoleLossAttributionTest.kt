@@ -144,6 +144,14 @@ class DurableSmsDeliveryRoleLossAttributionTest {
                 InsertResult.INSERTED
             override fun decideAlert(message: StoredMessage, shownAt: Long): Boolean = false
             override fun cancelAlert(message: StoredMessage): Boolean = false
+            override fun saveBlockedSms(message: StoredMessage): InsertResult =
+                InsertResult.DUPLICATE
+            override fun blockedMessages(subscriptionId: Int): List<StoredRow> = emptyList()
+            override fun keywordRules(): List<org.evensteven.smspersistence.SmsKeywordRule> =
+                emptyList()
+            override fun auditSmsDecision(
+                entry: org.evensteven.smspersistence.SmsAuditEntry,
+            ) = Unit
             override fun close() = Unit
         }
         val journal = SqliteDeliveryJournal(db)
