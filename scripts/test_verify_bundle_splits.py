@@ -6,8 +6,10 @@ Run from repo root:  python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
 Coverage honesty: inner APKs are synthetic zips built in-test. The GOOD
 libraries are minimal synthetic ELF64 images (one PT_LOAD, as in
-test_verify_16k_apk.py), not real shipped libraries, and the inners are
-stored deflated, so no ZIP-placement alignment is proven here. The
+test_verify_16k_apk.py), not real shipped libraries. Most inners are
+deflated; the stored-entry tests additionally prove ZIP-placement
+alignment both ways (misaligned stored offset fails, padded aligned
+offset passes). The
 "zipalign" binaries are fake exit-code scripts: they test only that the
 --require-zipalign plumbing is wired, not real zipalign alignment (that
 is verify-16k-apk.py's domain, exercised in CI with the SDK binary).
@@ -58,6 +60,33 @@ def apk_bytes(entries):
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for name, data in entries.items():
             zf.writestr(name, data)
+    return out.getvalue()
+
+
+PAGE16 = 16384
+
+
+def stored_apk_bytes(entries, align16k):
+    """Inner APK with ZIP_STORED entries. When align16k, pad each local
+    extra field so the data offset lands on a 16 KiB boundary; otherwise
+    leave the natural (misaligned) offset — the negative control."""
+    out = io.BytesIO()
+    offset = 0
+    with zipfile.ZipFile(out, "w") as zf:
+        for name, data in entries.items():
+            info = zipfile.ZipInfo(name)
+            info.compress_type = zipfile.ZIP_STORED
+            if align16k:
+                pad = (-(offset + 30 + len(name))) % PAGE16
+                if pad < 4:
+                    pad += PAGE16
+                # One well-formed padding extra block (id 0x0000, size
+                # pad-4); raw zero bytes would corrupt extra-field parsing.
+                info.extra = struct.pack("<HH", 0x0000, pad - 4) + bytes(pad - 4)
+            else:
+                pad = 0
+            zf.writestr(info, data)
+            offset += 30 + len(name) + pad + len(data)
     return out.getvalue()
 
 
@@ -191,6 +220,28 @@ class TestBundleCli(TmpDirCase):
         code, out = self._run(str(apks))
         self.assertEqual(code, 1, out)
         self.assertIn("VERDICT: FAIL_16K_BUNDLE", out)
+
+    def test_stored_zip_misaligned_good_elf_fails(self):
+        # Good 16K ELF, but the ZIP_STORED data offset is not 16K-aligned:
+        # placement must fail the graded split even though the ELF passes.
+        bad = stored_apk_bytes({"lib/arm64-v8a/libmsamr.so": GOOD_ARM},
+                               align16k=False)
+        apks = self._apks("storedbad.apks", {"base-arm64_v8a.apk": bad})
+        code, out = self._run(str(apks))
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL_16K", out)
+        self.assertIn("VERDICT: FAIL_16K_BUNDLE", out)
+
+    def test_stored_zip_aligned_good_elf_passes(self):
+        good = stored_apk_bytes({"lib/arm64-v8a/libmsamr.so": GOOD_ARM,
+                                 "lib/arm64-v8a/libgojni.so": GOOD_ARM},
+                                align16k=True)
+        apks = self._apks("storedgood.apks", {"base-arm64_v8a.apk": good})
+        code, out = self._run("--require-lib", "arm64-v8a/libmsamr.so",
+                              "--require-lib", "arm64-v8a/libgojni.so",
+                              str(apks))
+        self.assertEqual(code, 0, out)
+        self.assertIn("VERDICT: PASS_16K_BUNDLE", out)
 
     def test_only_no_lib_splits_refuses_vacuous_pass(self):
         apks = self._apks("cfg.apks", {"base-en.apk": CONFIG_APK})
