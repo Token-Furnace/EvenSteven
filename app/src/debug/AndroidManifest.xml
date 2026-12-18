@@ -16,6 +16,19 @@
             android:authorities="${applicationId}.devfixture.sip"
             android:exported="false"
             android:directBootAware="false" />
+
+        <!--
+          Debug-only explicit-handle harness for the #28/#334 device leg. It is a
+          non-exported activity in the app process so Instrumentation can launch it
+          with ActivityScenario (a test-APK activity would run in the test APK's
+          own process, which Instrumentation.startActivitySync refuses). The
+          instrumentation test starts it with the mode/number extras; it fires one
+          ACTION_CALL intent at CallIntentActivity and never dials by itself.
+        -->
+        <activity
+            android:name=".testing.ExplicitHandleHarnessActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     </application>
 
 </manifest>
