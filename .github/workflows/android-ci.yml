@@ -103,7 +103,7 @@ jobs:
           gradle -I .github/ci/json.init.gradle -I .github/ci/sms-jdbc.init.gradle \
             testDebugUnitTest :screening-core:test :sms-persistence:test \
             :sms-provider:test :sms-inbound:test :feature-api:test \
-            :core-messaging:test --no-daemon --console=plain
+            :core-messaging:test :telecom-sim:test --no-daemon --console=plain
 
       - name: Upload Android unit test results
         if: always() && steps.unit.outcome != 'skipped'
