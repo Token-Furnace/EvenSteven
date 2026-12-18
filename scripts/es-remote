@@ -198,7 +198,11 @@ def adb(serial, *args, input_bytes=None, check=True):
 
 
 def run_as(serial, shell_cmd, input_bytes=None):
-    return adb(serial, "shell", "run-as", PACKAGE, "sh", "-c", shell_cmd,
+    # adb shell re-joins argv with spaces and the device shell re-splits,
+    # so `sh -c` must receive its command as ONE quoted argument.
+    assert "'" not in shell_cmd
+    return adb(serial, "shell",
+               f"run-as {PACKAGE} sh -c '{shell_cmd}'",
                input_bytes=input_bytes)
 
 
@@ -454,6 +458,16 @@ def main():
 
     for name, fn in [("seen", cmd_seen), ("status", cmd_status), ("stop", cmd_stop)]:
         sp = sub.add_parser(name); sp.set_defaults(fn=fn)
+
+    # Accept the global options after the subcommand as well
+    # (e.g. `es-remote pair SERIAL --key-id X`).
+    for sp in sub.choices.values():
+        sp.add_argument("--serial", dest="serial", default=argparse.SUPPRESS)
+        sp.add_argument("--key-id", dest="key_id", default=argparse.SUPPRESS)
+        sp.add_argument("--key-file", dest="key_file", type=Path,
+                        default=argparse.SUPPRESS)
+        sp.add_argument("--port", dest="port", type=int,
+                        default=argparse.SUPPRESS)
 
     sp = sub.add_parser("act")
     sp.add_argument("target")
