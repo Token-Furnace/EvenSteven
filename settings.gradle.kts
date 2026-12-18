@@ -36,5 +36,6 @@ if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":app", ":feature-api", ":screening-core")
     include(":data")
     include(":sip-api")
+    include(":engine-baresip")
     include(":sms-persistence", ":sms-provider", ":sms-inbound")
 }
