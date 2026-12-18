@@ -70,6 +70,69 @@ class MediaRelayGuardTest {
         }
     }
 
+    // ------------------------------------------------ TURN endpoint (issue #53)
+
+    private fun turnSpec(input: MediaRelayGuard.TurnRelayInput): MediaRelayGuard.TurnRelaySpec =
+        (MediaRelayGuard.resolveTurn(input) as MediaRelayGuard.TurnResult.Spec).turn
+
+    private fun turnRefused(input: MediaRelayGuard.TurnRelayInput): Set<String> =
+        (MediaRelayGuard.resolveTurn(input) as MediaRelayGuard.TurnResult.Refused).fields
+
+    @Test fun turnEndpointDefaultsToPort3478AndCarriesNoPassword() {
+        val spec = turnSpec(
+            MediaRelayGuard.TurnRelayInput(
+                host = "turn.example", username = "turn-user", realm = "turn-realm",
+            )
+        )
+        assertEquals("turn.example", spec.hostBare)
+        assertEquals(3478, spec.port)
+        assertEquals("turn-user", spec.username)
+        assertEquals("turn-realm", spec.realm)
+        assertFalse(spec.hostIsIpv6Literal)
+    }
+
+    @Test fun turnEndpointPortPrecedenceAndBracketedIpv6() {
+        assertEquals(
+            3479,
+            turnSpec(MediaRelayGuard.TurnRelayInput(host = "turn.example:3479")).port,
+        )
+        assertEquals(
+            3480,
+            turnSpec(MediaRelayGuard.TurnRelayInput(host = "turn.example:3480", port = 3480)).port,
+        )
+        val ipv6 = turnSpec(MediaRelayGuard.TurnRelayInput(host = "[2001:db8::3]:3478", port = 3478))
+        assertEquals("2001:db8::3", ipv6.hostBare)
+        assertTrue(ipv6.hostIsIpv6Literal)
+        // Scheme-prefixed stored host strips like the signaling parser.
+        assertEquals(
+            "turn.example",
+            turnSpec(MediaRelayGuard.TurnRelayInput(host = "sip:turn.example", port = 3478)).hostBare,
+        )
+    }
+
+    @Test fun turnEndpointRefusalsNameTurnFieldsOnly() {
+        assertEquals(
+            setOf("turnRelayHost"),
+            turnRefused(MediaRelayGuard.TurnRelayInput(host = "")),
+        )
+        assertEquals(
+            setOf("turnRelayHost"),
+            turnRefused(MediaRelayGuard.TurnRelayInput(host = "not a host!")),
+        )
+        assertEquals(
+            setOf("turnRelayHost"),
+            turnRefused(MediaRelayGuard.TurnRelayInput(host = "turn.example;transport=udp")),
+        )
+        assertEquals(
+            setOf("turnRelayPort"),
+            turnRefused(MediaRelayGuard.TurnRelayInput(host = "turn.example", port = 0)),
+        )
+        assertEquals(
+            setOf("turnRelayHost", "turnRelayPort"),
+            turnRefused(MediaRelayGuard.TurnRelayInput(host = "turn.example:3479", port = 3480)),
+        )
+    }
+
     @Test fun decideWithoutRequirementNeverTerminates() {
         for (iceState in iceStates) {
             assertEquals(

@@ -60,6 +60,16 @@ private fun writeAccount(acc: SipAccount) = JSONObject().apply {
     put("mediaEncryption", acc.mediaEncryption.name)
     put("mediaEncryptionMandatory", acc.mediaEncryptionMandatory)
     put("mediaRelayPolicy", acc.mediaRelayPolicy.name)
+    put("turnRelayHost", acc.turnRelayHost)
+    val turnRelayPort = acc.turnRelayPort
+    if (turnRelayPort != null) {
+        put("turnRelayPort", turnRelayPort)
+    } else {
+        put("turnRelayPort", JSONObject.NULL)
+    }
+    put("turnRelayUsername", acc.turnRelayUsername)
+    put("turnRelayPassword", acc.turnRelayPassword)
+    put("turnRelayRealm", acc.turnRelayRealm)
     put("registerExpirySec", acc.registerExpirySec)
     put("keepAliveIntervalSec", acc.keepAliveIntervalSec)
 }
@@ -93,6 +103,13 @@ private fun readAccount(obj: JSONObject): SipAccount {
     } else {
         (obj.opt("signalingProxyPort") as? Number)?.toInt()
     }
+    // TURN endpoint fields (issue #53) predate legacy rows: missing reads
+    // as "no endpoint configured", exactly like the in-memory defaults.
+    val turnRelayPort = if (!obj.has("turnRelayPort") || obj.isNull("turnRelayPort")) {
+        null
+    } else {
+        (obj.opt("turnRelayPort") as? Number)?.toInt()
+    }
     val review = transport == null || media == null || mandatory == null || signalingProxyType == null ||
         mediaRelayPolicy == null || (mandatory && media == SipMediaEncryption.NONE)
     return SipAccount(
@@ -120,6 +137,11 @@ private fun readAccount(obj: JSONObject): SipAccount {
         mediaEncryption = media ?: SipMediaEncryption.NONE,
         mediaEncryptionMandatory = mandatory ?: true,
         mediaRelayPolicy = mediaRelayPolicy ?: MediaRelayPolicy.OFF,
+        turnRelayHost = obj.optString("turnRelayHost", ""),
+        turnRelayPort = turnRelayPort,
+        turnRelayUsername = obj.optString("turnRelayUsername", ""),
+        turnRelayPassword = obj.optString("turnRelayPassword", ""),
+        turnRelayRealm = obj.optString("turnRelayRealm", ""),
         registerExpirySec = obj.optInt("registerExpirySec", 180),
         keepAliveIntervalSec = obj.optInt("keepAliveIntervalSec", 25)
     )

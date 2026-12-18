@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import org.evensteven.phone.R
 import org.evensteven.phone.sip.SignalingProxyType
+import org.evensteven.phone.sip.identityHostBracketedOrRaw
 import java.util.UUID
 
 val SipMediaEncryption.labelRes: Int
@@ -217,6 +218,17 @@ data class SipAccount(
     // proxy fields above. Defaults preserve existing behavior; RELAY_ONLY
     // is refused by both engines while no TURN relay can be configured.
     val mediaRelayPolicy: MediaRelayPolicy = MediaRelayPolicy.OFF,
+    // Selected TURN relay endpoint (issue #53), separate from signaling
+    // proxy/Tailscale relay fields. Defaults preserve existing behavior
+    // (no endpoint configured); RELAY_ONLY with no valid endpoint is
+    // refused by both engines, never direct media. The password rides the
+    // same encrypted accounts blob as the other account passwords
+    // (SipAccountRepository) and never enters the TURN descriptor spec.
+    val turnRelayHost: String = "",
+    val turnRelayPort: Int? = null,
+    val turnRelayUsername: String = "",
+    val turnRelayPassword: String = "",
+    val turnRelayRealm: String = "",
     val transport: SipTransport = SipTransport.UDP,
     val preset: ProviderPreset = ProviderPreset.CUSTOM,
     val enabled: Boolean = true,
@@ -234,7 +246,11 @@ data class SipAccount(
         get() = authUsername.trim().ifBlank { cleanUser }
 
     val sipUri: String
-        get() = "sip:$cleanUser@${domain.trim()}"
+        // Descriptor identity (issue #51): scheme prefix / embedded port in
+        // the stored domain must not leak into the identity URI, and an
+        // IPv6 identity host needs brackets. Refused routes (rejected at
+        // engine gates) keep the legacy raw rendering for display paths.
+        get() = "sip:$cleanUser@${identityHostBracketedOrRaw()}"
 
     val effectiveLabel: String
         get() = displayName.trim().ifBlank { domain.trim().ifBlank { cleanUser } }
