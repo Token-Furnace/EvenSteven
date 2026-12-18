@@ -209,6 +209,13 @@ class CoreModelBoundary(unittest.TestCase):
         p.write_text("package org.evensteven.phone.model\n\nobject CallIdentityMatcher\n")
         self.assert_problem("moved file still in app")
 
+    def test_resurrected_resolve_caller_name_in_app_fails(self):
+        # resolveCallerName moved to :core-model (CallerNameResolution.kt);
+        # redeclaring the function in app UnifiedCall.kt must fail.
+        p = self.root / "app/src/main/java/org/evensteven/phone/model/UnifiedCall.kt"
+        p.write_text(p.read_text() + "\nfun resolveCallerName(): Int = 0\n")
+        self.assert_problem("moved function still declared in app")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

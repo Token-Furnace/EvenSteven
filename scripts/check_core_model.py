@@ -79,6 +79,9 @@ MOVED_TYPES = (
     "CallIdentityMatcher",
 )
 
+# Top-level functions moved whole to :core-model (#11 slice 2 tail).
+MOVED_FUNCTIONS = ("resolveCallerName",)
+
 # Entries stored by .name (SettingsRepository); order is part of the contract.
 PERSISTED_ENUMS = {
     "ListTapBehavior": ["SMART_REMEMBER", "ALWAYS_SELECTED_LINE", "ALWAYS_ASK"],
@@ -221,6 +224,13 @@ def problems(root):
             out.append(f"core-model no longer declares {name}")
         if re.search(decl, app_text):
             out.append(f"moved type still declared in app: {name}")
+
+    for name in MOVED_FUNCTIONS:
+        decl = rf"(?m)^fun {name}\b"
+        if not re.search(decl, core_text):
+            out.append(f"core-model no longer declares {name}")
+        if re.search(decl, app_text):
+            out.append(f"moved function still declared in app: {name}")
 
     # SignalingProxyType's former home is app's sip package, which the
     # model-package scan above does not cover.
