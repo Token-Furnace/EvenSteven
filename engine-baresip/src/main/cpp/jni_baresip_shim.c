@@ -740,7 +740,8 @@ static void destroy_account_entry(struct account_entry *dead)
     struct call_entry **cp = &g_calls;
     while (*cp) {
         if ((*cp)->account_id && dead->id &&
-            strcmp((*cp)->account_id, dead->id) == 0) {
+            strcmp((*cp)->account_id, dead->id) == 0 &&
+            (*cp)->ua == dead->ua) {
             struct call_entry *dc = *cp;
             *cp = dc->next;
             dc->next = dead_calls;

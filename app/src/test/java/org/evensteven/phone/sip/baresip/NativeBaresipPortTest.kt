@@ -200,6 +200,22 @@ class NativeBaresipPortTest {
         assertTrue(port.register("acc-1", false, 13) is BaresipNativePort.Result.Error)
     }
 
+    // ENOENT from the shim means "no such native account" (concurrent
+    // removal): the port must heal by forgetting the id, not keep it.
+    @Test
+    fun enoentUpdateForgetsId() {
+        val bridge = FakeBridge()
+        val port = loadedPort(bridge)
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(account()))
+        bridge.updateCode = 2 // ENOENT
+        val failed = port.updateAccount(account())
+        assertEquals(2, (failed as BaresipNativePort.Result.Error).code)
+        // Id forgotten: register/remove now fail as unknown, no bridge call.
+        val registersBefore = bridge.registerCount
+        assertTrue(port.register("acc-1", false, 11) is BaresipNativePort.Result.Error)
+        assertEquals(registersBefore, bridge.registerCount)
+    }
+
     @Test
     fun deniedRegistrationSurfacesNativeCode() {
         val bridge = FakeBridge(registerCode = 403)
