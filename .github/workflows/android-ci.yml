@@ -101,7 +101,7 @@ jobs:
         run: |
           bash .github/ci/stage-json.sh
           gradle -I .github/ci/json.init.gradle -I .github/ci/sms-jdbc.init.gradle \
-            testDebugUnitTest :screening-core:test :sms-persistence:test \
+            testDebugUnitTest :data:test :screening-core:test :sms-persistence:test \
             :sms-provider:test :sms-inbound:test :feature-api:test \
             --no-daemon --console=plain
 

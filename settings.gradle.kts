@@ -31,5 +31,6 @@ include(":shell", ":shell-ui", ":shell-settings", ":core-model")
 include(":core-routing")
 if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":app", ":feature-api", ":screening-core")
+    include(":data")
     include(":sms-persistence", ":sms-provider", ":sms-inbound")
 }
