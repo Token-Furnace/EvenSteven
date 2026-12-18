@@ -334,7 +334,7 @@ class LinphoneEngine(
         val cleanBody = body.trim()
         if (cleanBody.isEmpty()) return null
 
-        val peerUri = targetUriOf(target, meta.domain.trim()) ?: return null
+        val peerUri = targetUriOf(target, meta.identityHostBracketedOrRaw()) ?: return null
         val peerAddr = factory.createAddress(peerUri) ?: return null
         val localAddr = linAccount.params.identityAddress ?: return null
 
@@ -482,16 +482,33 @@ class LinphoneEngine(
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.ERROR, "relay-only media unavailable")
                 )
-                val modeName = acc.mediaRelayPolicy.name
-                log("account media relay refused: fields=mediaRelayPolicy mode=" + modeName)
+                // Issue #53: distinguish a missing/invalid selected endpoint
+                // (named TURN fields) from a valid endpoint this engine
+                // still cannot enforce per-account (core-global forced
+                // relay — see MediaRelayGuard). Field names only, no values.
+                when (val turn = MediaRelayGuard.resolveTurn(acc)) {
+                    is MediaRelayGuard.TurnResult.Refused ->
+                        log("account media relay refused: fields=" +
+                            turn.fields.sorted().joinToString(","))
+                    is MediaRelayGuard.TurnResult.Spec ->
+                        log("account media relay refused: fields=mediaRelayPolicy mode=" +
+                            acc.mediaRelayPolicy.name)
+                }
                 return@forEach
             }
-            val relayPort = if (acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(acc.domain)) {
+            // Relay gate from the descriptor (issue #51): explicit relay
+            // requirement, or a tailnet route/identity host. The raw stored
+            // domain may carry a scheme prefix or embedded port, which the
+            // old isTailscaleAddress(acc.domain) call had to re-parse.
+            val relayWanted = routeSpec.requiresRelay ||
+                TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
+                TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
+            val relayPort = if (relayWanted) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
                 null
             }
-            if (acc.useEmbeddedTailscale && (relayPort == null || relayPort <= 0)) {
+            if (routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
                 removeAccount(acc.id)
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Built-in Tailscale offline")
@@ -679,7 +696,6 @@ class LinphoneEngine(
         contactUriParams: String = "",
         routeSpec: SignalingRoute.Spec
     ) {
-        val domain = acc.domain.trim()
         val user = acc.cleanUser
         // Relay branch keeps the loopback server address; routeSpec was still
         // computed (and gated above) for validation and tlsServerName. No
@@ -694,7 +710,10 @@ class LinphoneEngine(
         } else {
             serverUriOf(routeSpec)
         }
-        val identity = factory.createAddress("sip:$user@$domain")
+        // Identity and auth realm from the descriptor (issue #51), never the
+        // raw stored domain: a scheme prefix, embedded port or bracketed
+        // IPv6 domain must not leak into the identity URI or auth domain.
+        val identity = factory.createAddress(linphoneIdentityUri(user, routeSpec))
         val server = factory.createAddress(serverUri)
         if (identity == null || server == null) {
             listener.onRegistrationChanged(
@@ -707,9 +726,9 @@ class LinphoneEngine(
             identity.setDisplayName(acc.displayName)
         }
 
-        core.findAuthInfo(null, user, domain)?.let { core.removeAuthInfo(it) }
+        core.findAuthInfo(null, user, routeSpec.identityHost)?.let { core.removeAuthInfo(it) }
         val authUser = acc.authUsername.trim().ifBlank { null }
-        val authInfo = factory.createAuthInfo(user, authUser, acc.password, null, null, domain)
+        val authInfo = factory.createAuthInfo(user, authUser, acc.password, null, null, routeSpec.identityHost)
         core.addAuthInfo(authInfo)
 
         val params = core.createAccountParams()
@@ -728,8 +747,10 @@ class LinphoneEngine(
             params.contactUriParameters = contactUriParams
         }
 
-        val isTailnet = acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(domain)
-        if (!isLocalAddress(domain) && !isTailnet) {
+        val isTailnet = routeSpec.requiresRelay ||
+            TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
+            TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
+        if (!isLocalAddress(routeSpec.identityHost) && !isTailnet) {
             val natPolicy = core.createNatPolicy()
             natPolicy.stunServer = "stun.zadarma.com"
             natPolicy.setStunEnabled(true)
@@ -776,7 +797,13 @@ class LinphoneEngine(
         runCatching { core.removeAccount(linAccount) }
         // Remove stale AuthInfo for the old username/authUser so editing a SIP number
         // can never leave previous credentials active in liblinphone Core.
-        val oldDomain = prevMeta?.domain?.trim()
+        // Descriptor identity host (issue #51): liblinphone AuthInfo domains
+        // are bare hosts, so a stored domain with scheme/port/brackets must
+        // be normalized or stale-auth cleanup silently misses (and old
+        // credentials survive an account edit). Raw fallback when refused.
+        val oldDomain = (prevMeta?.let { SignalingRoute.resolve(it) } as? SignalingRoute.Spec)
+            ?.identityHost
+            ?: prevMeta?.domain?.trim()
             ?: runCatching { linAccount.params.identityAddress?.domain }.getOrNull().orEmpty()
         val oldUsers = buildSet {
             prevMeta?.cleanUser?.takeIf { it.isNotBlank() }?.let { add(it) }
@@ -786,7 +813,8 @@ class LinphoneEngine(
         }
         if (oldUsers.isNotEmpty() && oldDomain.isNotBlank()) {
             val activeKeys = accountMeta.values.flatMap { m ->
-                val d = m.domain.trim().lowercase()
+                val d = ((SignalingRoute.resolve(m) as? SignalingRoute.Spec)?.identityHost
+                    ?: m.domain.trim()).lowercase()
                 listOfNotNull(
                     m.cleanUser.takeIf { it.isNotBlank() }?.let { "$it@$d" },
                     m.authUsername.trim().takeIf { it.isNotBlank() }?.let { "$it@$d" }
@@ -891,7 +919,7 @@ class LinphoneEngine(
             log("Call blocked: SIP account not registered/loaded in engine")
             return null
         }
-        val uri = targetUriOf(target, meta.domain.trim()) ?: return null
+        val uri = targetUriOf(target, meta.identityHostBracketedOrRaw()) ?: return null
         val address = factory.createAddress(uri)
         if (address == null) {
             log("Call failed: invalid address")
@@ -1850,15 +1878,37 @@ class LinphoneEngine(
     }
 }
 
+/**
+ * Linphone identity URI from the descriptor (issue #51): the logical
+ * identity host only — scheme prefix and embedded port from the stored
+ * domain are dropped, IPv6 literals are bracketed. Pure so the rendering
+ * is table-testable without a liblinphone Core.
+ */
+internal fun linphoneIdentityUri(user: String, spec: SignalingRoute.Spec): String =
+    "sip:$user@${spec.identityHostBracketed}"
+
 // Compare fields separately because a delimiter can occur in account values.
+// Host/port elements come from the resolved descriptor (issue #51) so
+// equivalent spellings (scheme prefix, embedded vs field port) compare
+// equal and only real route changes force re-registration. The raw
+// fallback keeps unparseable stored values (never reachable here in
+// production: syncAccounts gates on the descriptor first) comparable.
 internal fun SipAccount.linphoneRegistrationFields(
     embeddedRelayPort: Int?,
     contactUriParams: String
-): List<Any> = listOf(
-    cleanUser, authUsername.trim(), password, domain.trim(), port,
-    outboundProxy.trim(), signalingProxyType, signalingProxyHost.trim(),
+): List<Any> {
+    val spec = SignalingRoute.resolve(this) as? SignalingRoute.Spec
+    return listOf(
+    cleanUser, authUsername.trim(), password,
+    spec?.identityHost ?: domain.trim(),
+    spec?.routePort ?: port,
+    spec?.routeHostBare ?: outboundProxy.trim(),
+    signalingProxyType, signalingProxyHost.trim(),
     signalingProxyPort ?: 0, signalingProxyUsername.trim(), signalingProxyPassword,
     signalingProxyAuthRequired, transport, displayName, registerExpirySec,
     useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
+    turnRelayHost.trim(), turnRelayPort ?: 0, turnRelayUsername.trim(), turnRelayPassword,
+    turnRelayRealm.trim(),
     embeddedRelayPort ?: 0, contactUriParams
-)
+    )
+}
