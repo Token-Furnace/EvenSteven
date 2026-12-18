@@ -1,7 +1,7 @@
 package org.evensteven.phone.data
 
 /** Each key upgrades that version to the next. Version 1 is the original schema. */
-internal fun migrateCallLog(
+fun migrateCallLog(
     oldVersion: Int,
     newVersion: Int,
     steps: Map<Int, List<String>> = emptyMap(),
