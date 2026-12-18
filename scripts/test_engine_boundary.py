@@ -11,13 +11,17 @@ class EngineBoundary(unittest.TestCase):
         for path in [SRC / "service/UnifiedCallCoordinator.kt", ROOT / "sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt"]:
             with self.subTest(file=path.name):
                 source = path.read_text()
-                for token in ("org.linphone.", "LinphoneEngine", "BaresipEngine", "com.tutpro."):
+                for token in ("org.linphone.", "LinphoneEngine", "BaresipEngine",
+                              "BaresipSipEngine", "com.tutpro."):
                     self.assertNotIn(token, source, f"{path.name} depends on {token}")
 
     def test_application_selects_engine(self):
         constructors = [p.relative_to(SRC).as_posix() for p in SRC.rglob("*.kt")
                         if "LinphoneEngine(" in p.read_text()]
         self.assertEqual(sorted(constructors), ["EvenStevenApp.kt", "sip/LinphoneEngine.kt"])
+        baresip_constructors = [p.relative_to(SRC).as_posix() for p in SRC.rglob("*.kt")
+                                if "BaresipSipEngine(" in p.read_text()]
+        self.assertEqual(sorted(baresip_constructors), ["EvenStevenApp.kt"])
         coordinator = (SRC / "service/UnifiedCallCoordinator.kt").read_text()
         # #46D/#47: the factory receives a binding-wrapped listener, not `this` bare.
         self.assertIn("EngineBinding(this)", coordinator)
