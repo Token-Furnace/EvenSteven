@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">חשבון ה-SIP ”%1$s“ אינו מחובר (%2$s). השיחה בוטלה ולא תעבור ל-SIM.</string>
     <string name="route_err_sip_busy">קיימת כבר שיחת SIP פעילה.</string>
     <string name="route_err_sip_engine">מנוע ה-SIP נכשל בהוצאת השיחה. לא יתבצע מעבר ל-SIM.</string>
+    <string name="route_err_sip_engine_unavailable">מנוע ה-SIP שנבחר אינו זמין בבנייה זו. שיחות SIP בוטלו ולא יעברו למנוע אחר או ל-SIM.</string>
     <string name="route_err_cellular_failed">הוצאת שיחת SIM דרך Android Telecom נכשלה.</string>
 
     <string name="decline">דחה</string>

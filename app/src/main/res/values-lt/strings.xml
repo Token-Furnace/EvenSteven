@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">SIP paskyra „%1$s“ neprisijungusi (%2$s). Skambutis atšauktas — NEPERJUNGIAMA į SIM.</string>
     <string name="route_err_sip_busy">Jau vyksta kitas aktyvus SIP skambutis.</string>
     <string name="route_err_sip_engine">SIP varikliui nepavyko pradėti skambučio. NEPERJUNGIAMA į SIM.</string>
+    <string name="route_err_sip_engine_unavailable">Pasirinktas SIP variklis nepasiekiamas šioje versijoje. SIP skambučiai atšaukti ir nebus nukreipti į kitą variklį ar SIM.</string>
     <string name="route_err_cellular_failed">Nepavyko atlikti SIM skambučio per Android Telecom.</string>
 
     <string name="decline">Atmesti</string>

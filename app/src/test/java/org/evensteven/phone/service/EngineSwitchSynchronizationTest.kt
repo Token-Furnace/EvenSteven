@@ -70,6 +70,41 @@ class EngineSwitchSynchronizationTest {
         assertTrue("keep-old gate must consult disposeEngine result", gate.contains("!disposeEngine"))
     }
 
+    // --- Issue #47 factory-map wiring -------------------------------------
+    // The coordinator cannot be constructed on the host JVM, so pin that
+    // ensureEngine() delegates selection/construction to the injected
+    // factory registry and surfaces the localized unavailable message,
+    // and that the single-lambda seam is gone.
+
+    @Test
+    fun ensureEngineDelegatesToFactoryRegistry() {
+        val window = ensureWindow()
+        assertTrue(window.contains("engineFactoryRegistry.availableKinds"))
+        assertTrue(window.contains("engineFactoryRegistry.decideSwitch"))
+        assertTrue(window.contains("engineFactoryRegistry.createSelected"))
+        assertTrue(window.contains("route_err_sip_engine_unavailable"))
+        assertTrue(window.contains("_lastStrictError.value = msg"))
+        assertTrue("single-lambda seam must be gone", !source.contains("createSipEngine"))
+        assertTrue(
+            "availability must not be hardcoded to the default kind",
+            !window.contains("setOf(EngineSelection.currentKind)"),
+        )
+    }
+
+    @Test
+    fun appWiresOnlyBundledLinphoneFactory() {
+        val app = listOf(
+            File("src/main/java/org/evensteven/phone/EvenStevenApp.kt"),
+            File("app/src/main/java/org/evensteven/phone/EvenStevenApp.kt"),
+        ).first { it.exists() }.readText()
+        assertTrue(app.contains("sipEngineFactories = mapOf("))
+        assertTrue(app.contains("SipEngineKind.LINPHONE to"))
+        assertTrue(
+            "no BARESIP factory may be claimed without a native port",
+            !app.contains("SipEngineKind.BARESIP to"),
+        )
+    }
+
     @Test
     fun replacementInstallsOnlyAfterSuccessfulDisposeAndNeverWhileBusy() {
         val window = ensureWindow()
