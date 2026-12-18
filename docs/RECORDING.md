@@ -166,10 +166,10 @@ requested at startup (`app/src/main/java/org/evensteven/phone/ui/MainPermissionD
 and the `FOREGROUND_SERVICE_MICROPHONE` permission is declared
 (`app/src/main/AndroidManifest.xml:33`), but the service type list is
 `phoneCall|dataSync|camera` with no `microphone`
-(`app/src/main/AndroidManifest.xml:171`), and both `startForeground`
+(`app/src/main/AndroidManifest.xml:184`), and both `startForeground`
 sites compute only phoneCall/camera types
-(`app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:429-435`,
-`app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:536-540`).
+(`app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:430-436`,
+`app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:537-540`).
 The enabling PR must add the `microphone` FGS type while recording
 (manifest + runtime type), plus a permission-loss stop hook (none
 exists today — the only `RECORD_AUDIO` request is the startup one at
