@@ -964,3 +964,50 @@ staging tree reconciled to the exact branch content):
 
 Still owed: device/PBX matrix proof (B4/B5) as above; outgoing-SIP toggling
 a non-ACTIVE cellular primary remains unexercised on real Telecom.
+
+## #462 follow-up 3 (residual after c51e6d8d)
+
+- **Residual 3 on the outgoing-cellular rollback path is FIXED.**
+  `executeCrossTransportActions` for `ROLLBACK_CELLULAR_DIAL` hung up any
+  current cellular primary that merely differed from the baseline, without
+  checking it was the contingent dial it was rolling back: a dialed leg that
+  ended or was replaced before rollback could hang up an unrelated call.
+  Two coordinated changes:
+  - `CrossTransportHoldTracker.onCellularSnapshot` binds a
+    `SIP_HOLD_FOR_CELLULAR_DIAL` continuation to the leg it actually placed.
+    Registration precedes `TelecomManager.placeCall`, so the id is unknown
+    at creation; the first observed non-baseline primary in
+    `DIALING`/`CONNECTING` is that leg. Binding is one-shot (a replacement
+    never retargets the rollback) and only outgoing phases qualify (a
+    ringing or answered unrelated call is never bound).
+  - The rollback executor hangs up only when
+    `current.callId == action.cellularCallId` AND it differs from
+    `baselineCellularCallId`; a mismatch logs
+    `cross_transport_rollback_cellular_dial_skipped` and touches nothing.
+    Matching-leg behavior (hangup, log, strict busy error) is unchanged.
+  New tests: 3 tracker cases (dialed leg binds for rollback targeting, a
+  replacement after binding never retargets, baseline/incoming snapshots
+  never bind) + 1 ordering pin (executor revalidates the tracked id before
+  hangup). Would-fail-on-old-code: the two binding tests assert a non-null
+  tracked id the old tracker could never produce, and the ordering pin
+  asserts a comparison the old executor did not contain (the
+  baseline/incoming test is a guard pin that also passes on old code).
+
+Evidence at this head (VM132, offline, diag377v2 AAR `94cfc86e…9ab0`):
+
+- Targeted `:app:testDebugUnitTest --tests '*CrossTransport*'
+  --tests '*UnifiedCallComposerTest' --tests '*PendingHoldRequestsTest'` →
+  **BUILD SUCCESSFUL**, XML **tests=158 failures=0 errors=0 skipped=0
+  suites=5** (composer 91, swap-policy 9, tracker 32, ordering 9,
+  pending-holds 17).
+- Full `:app:testDebugUnitTest` → **BUILD SUCCESSFUL**, XML
+  **tests=1601 failures=0 errors=0 skipped=0**.
+
+Residual limits: binding depends on having observed the dial's
+`DIALING`/`CONNECTING` snapshot. If StateFlow conflation hides every such
+emission, the id stays unbound and rollback skips (conservative: never hangs
+an unrelated leg, but may leave the contingent dial up). An unrelated
+outgoing dial appearing in the same window before ours is ever observed
+could be bound instead; the window is the 5 s confirm window and the app
+places one dial at a time, so this is a narrow uncertainty, not a tested
+case.

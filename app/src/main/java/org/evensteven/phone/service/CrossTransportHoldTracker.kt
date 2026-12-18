@@ -165,6 +165,10 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
      * other transport (the coordinator's auto-resume-on-end policy is separate).
      */
     fun onCellularSnapshot(cellularCallId: String?, phase: CallPhase?): List<Action> {
+        // Outgoing-cellular continuations are registered BEFORE the dial
+        // exists, so this is where their tracked leg id is learned. Binding is
+        // one-shot: a later replacement primary never retargets the rollback.
+        bindOutgoingCellularDial(cellularCallId, phase)
         // A SIP-primary swap continuation targets ONE cellular leg. If that
         // leg ended or was replaced (observed primary is null or another id),
         // the continuation is moot: drop it so a later SIP confirmation can
@@ -228,6 +232,26 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
     /** The tracked SIP leg ended: drop its continuations without acting. */
     fun onSipCallEnded(sipCallId: String) {
         pending.removeAll { it.sipCallId == sipCallId }
+    }
+
+    /**
+     * Binds a contingent cellular dial to the leg it actually placed.
+     * Registration precedes `TelecomManager.placeCall`, so the id is unknown
+     * then; the first observed non-baseline primary in an outgoing phase is
+     * that leg. Only DIALING/CONNECTING qualify: a ringing or answered
+     * unrelated call must never be mistaken for the contingent dial. Once
+     * bound the id is frozen, so rollback can only ever target the original
+     * leg (a replacement makes the executor skip instead).
+     */
+    private fun bindOutgoingCellularDial(observedId: String?, phase: CallPhase?) {
+        if (observedId == null) return
+        if (phase != CallPhase.DIALING && phase != CallPhase.CONNECTING) return
+        val index = pending.indexOfFirst {
+            it.kind == Kind.SIP_HOLD_FOR_CELLULAR_DIAL &&
+                it.cellularCallId == null &&
+                observedId != it.baselineCellularCallId
+        }
+        if (index >= 0) pending[index] = pending[index].copy(cellularCallId = observedId)
     }
 
     private fun Kind.isSipKeyed(): Boolean =

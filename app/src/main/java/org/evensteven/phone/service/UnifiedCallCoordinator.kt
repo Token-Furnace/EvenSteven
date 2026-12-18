@@ -1918,11 +1918,23 @@ class UnifiedCallCoordinator(
                     action.sipCallId?.let { setSipHold(it, false) }
                 }
                 CrossTransportHoldTracker.ActionKind.ROLLBACK_CELLULAR_DIAL -> {
+                    // Revalidate the target: the contingent cellular leg may
+                    // have ended or been replaced between the dial and this
+                    // rollback. Hang up only the tracked leg, never a
+                    // replacement, and never the baseline leg.
                     val current = cellularCallManager.snapshot.value.primary
-                    if (current != null && current.callId != action.baselineCellularCallId) {
+                    if (current != null && current.callId == action.cellularCallId &&
+                        current.callId != action.baselineCellularCallId
+                    ) {
                         onSipLog("cross_transport_rollback_cellular_dial cell=${current.callId} sip_hold_unconfirmed")
                         cellularCallManager.hangup(current.callId)
                         _lastStrictError.value = appContext.getString(R.string.route_err_sip_busy)
+                    } else {
+                        onSipLog(
+                            "cross_transport_rollback_cellular_dial_skipped " +
+                                "tracked=${action.cellularCallId} baseline=${action.baselineCellularCallId} " +
+                                "current=${current?.callId}"
+                        )
                     }
                 }
                 CrossTransportHoldTracker.ActionKind.CANCEL_SIP_OUTGOING -> {

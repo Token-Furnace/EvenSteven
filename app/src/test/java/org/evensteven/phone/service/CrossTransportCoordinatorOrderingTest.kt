@@ -188,6 +188,40 @@ class CrossTransportCoordinatorOrderingTest {
     }
 
     @Test
+    fun rollbackCellularDial_revalidatesTrackedLegBeforeHangup() {
+        val executor = section(
+            "private fun executeCrossTransportActions",
+            "private fun scheduleCrossTransportTimeout"
+        )
+        val rollback = executor
+            .substringAfter("CrossTransportHoldTracker.ActionKind.ROLLBACK_CELLULAR_DIAL ->")
+            .substringBefore("CrossTransportHoldTracker.ActionKind.CANCEL_SIP_OUTGOING")
+        assertBefore(
+            rollback,
+            "snapshot.value.primary",
+            "cellularCallManager.hangup",
+            "rollback executor"
+        )
+        assertTrue(
+            "rollback must be scoped to the tracked contingent leg",
+            rollback.contains("current.callId == action.cellularCallId")
+        )
+        assertTrue(
+            "rollback must still exclude the baseline leg",
+            rollback.contains("current.callId != action.baselineCellularCallId")
+        )
+        assertTrue(
+            "a mismatched target must log a skip",
+            rollback.contains("cross_transport_rollback_cellular_dial_skipped")
+        )
+        assertTrue(
+            "a mismatched target must not hang up",
+            rollback.indexOf("cellularCallManager.hangup") >
+                rollback.indexOf("current.callId == action.cellularCallId")
+        )
+    }
+
+    @Test
     fun timeouts_areScheduledForContingencies() {
         // Swap and both outgoing paths arm the shared confirm-window timeout;
         // the scheduler re-observes the snapshot before expiring so a raced

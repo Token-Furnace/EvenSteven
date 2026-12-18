@@ -3,6 +3,7 @@ package org.evensteven.phone.service
 import org.evensteven.phone.model.CallPhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -304,6 +305,49 @@ class CrossTransportHoldTrackerTest {
 
         assertTrue(tracker.onSipHoldConfirmed("sip-1", hold = true).isEmpty())
         assertTrue(tracker.onSipHoldExpired("sip-1").isEmpty())
+    }
+
+    @Test
+    fun outgoingCellular_snapshotBindsDialedLeg_forRollbackTargeting() {
+        val token = registerOutgoingCellular(baselineCell = "cell-old")
+
+        // The dial appears only after registration, as the new primary; the
+        // continuation binds its id so rollback can only target that leg.
+        assertTrue(tracker.onCellularSnapshot("cell-dialed", CallPhase.DIALING).isEmpty())
+        now += CrossTransportHoldTracker.CONFIRM_TIMEOUT_MS
+
+        val rollback = tracker.expireIfTimedOut(token, now).single()
+        assertEquals(CrossTransportHoldTracker.ActionKind.ROLLBACK_CELLULAR_DIAL, rollback.kind)
+        assertEquals("cell-dialed", rollback.cellularCallId)
+        assertEquals("cell-old", rollback.baselineCellularCallId)
+    }
+
+    @Test
+    fun outgoingCellular_replacementAfterBind_neverRetargetsRollback() {
+        val token = registerOutgoingCellular()
+        tracker.onCellularSnapshot("cell-dialed", CallPhase.DIALING)
+
+        // The dialed leg is replaced: the tracked id must not follow the
+        // replacement, so the executor (which matches on it) skips.
+        tracker.onCellularSnapshot("cell-replacement", CallPhase.DIALING)
+        now += CrossTransportHoldTracker.CONFIRM_TIMEOUT_MS
+
+        assertEquals("cell-dialed", tracker.expireIfTimedOut(token, now).single().cellularCallId)
+    }
+
+    @Test
+    fun outgoingCellular_baselineOrIncomingSnapshot_doesNotBind() {
+        val baselineToken = registerOutgoingCellular(baselineCell = "cell-old")
+        // A pre-existing leg staying primary is never the contingent dial.
+        tracker.onCellularSnapshot("cell-old", CallPhase.ACTIVE)
+        now += CrossTransportHoldTracker.CONFIRM_TIMEOUT_MS
+        assertNull(tracker.expireIfTimedOut(baselineToken, now).single().cellularCallId)
+
+        val incomingToken = registerOutgoingCellular()
+        // A ringing incoming call is not the outgoing dial either.
+        tracker.onCellularSnapshot("cell-incoming", CallPhase.INCOMING)
+        now += CrossTransportHoldTracker.CONFIRM_TIMEOUT_MS
+        assertNull(tracker.expireIfTimedOut(incomingToken, now).single().cellularCallId)
     }
 
     // ------------------------------------------------ Outgoing SIP dial
