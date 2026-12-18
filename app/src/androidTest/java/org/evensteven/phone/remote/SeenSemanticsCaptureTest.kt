@@ -4,10 +4,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import org.evensteven.remotecontrol.SeenScreenSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -65,5 +71,82 @@ class SeenSemanticsCaptureTest {
 
         assertTrue(json.contains("probe_button"))
         assertTrue(json.contains("Probe"))
+    }
+
+    /**
+     * Steve 22:25Z rule: real button pushes cross-checked against seen
+     * JSON. A genuine semantics tap (the same handler a finger triggers)
+     * must be visible in the next capture under the same stable ref.
+     */
+    @Test
+    fun realTapIsVisibleInNextSeenCapture() {
+        composeRule.setContent {
+            var tapped by remember { mutableStateOf(false) }
+            Column {
+                Button(
+                    onClick = { tapped = true },
+                    modifier = Modifier.testTag("probe_action"),
+                ) {
+                    Text(if (tapped) "Tapped" else "Idle")
+                }
+                Text(if (tapped) "state:tapped" else "state:idle")
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun seenJson(): String {
+            val root = composeRule.onRoot(useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .toSeenNode()
+            return SeenScreenSnapshot(
+                capturedAtMs = 1L,
+                activityName = "probe",
+                remoteControlActive = false,
+                root = root,
+            ).toCanonicalJson()
+        }
+
+        val before = seenJson()
+        assertTrue(before.contains("state:idle"))
+        assertTrue(before.contains("probe_action"))
+
+        // Real tap through the semantics click path (same handler as touch).
+        composeRule.onNodeWithTag("probe_action").performClick()
+        composeRule.waitForIdle()
+
+        val after = seenJson()
+        assertTrue(after.contains("state:tapped"))
+        assertTrue(after.contains("probe_action"))
+    }
+
+    @Test
+    fun realSwitchTapFlipsCheckedInSeen() {
+        composeRule.setContent {
+            var checked by remember { mutableStateOf(true) }
+            Switch(
+                checked = checked,
+                onCheckedChange = { checked = it },
+                modifier = Modifier.testTag("probe_switch"),
+            )
+        }
+        composeRule.waitForIdle()
+
+        fun seenChecked(): Boolean? {
+            val root = composeRule.onRoot(useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .toSeenNode()
+            val snapshot = SeenScreenSnapshot(
+                capturedAtMs = 1L,
+                activityName = "probe",
+                remoteControlActive = false,
+                root = root,
+            )
+            return snapshot.findByTestTag("probe_switch")?.checked
+        }
+
+        assertEquals(true, seenChecked())
+        composeRule.onNodeWithTag("probe_switch").performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, seenChecked())
     }
 }
