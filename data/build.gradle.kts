@@ -16,6 +16,8 @@ kotlin {
 
 dependencies {
     implementation(project(":core-model"))
+    implementation(project(":feature-push"))
+    implementation(project(":screening-core"))
     // Platform org.json at runtime (Android supplies it); compile-only
     // here so :data stays dependency-light, reference impl for tests.
     // Same coordinate :app already uses for its unit tests.
