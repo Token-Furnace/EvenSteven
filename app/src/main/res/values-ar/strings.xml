@@ -235,6 +235,8 @@
     <string name="ts_embedded_logout">تسجيل الخروج</string>
     <string name="sip_use_embedded_ts_title">التوجيه عبر Tailscale المدمج</string>
     <string name="sip_use_embedded_ts_subtitle">الاتصال بـ PBX عبر Tailnet دون استخدام VPN في Android</string>
+    <string name="sip_use_embedded_ts_subtitle_active">Tailscale المدمج مفعّل: وجّه هذا الحساب عبر Tailnet عندما يكون PBX متاحًا هناك فقط</string>
+    <string name="sip_use_embedded_ts_hint">موصى به أثناء تفعيل Tailscale المدمج. الاتصال بـ PBX متاح فقط على Tailnet مباشرة يفشل بـ SIP 503 غامض.</string>
     <string name="call_via_sim">اتصال عبر SIM</string>
     <string name="call_via_sip">اتصال عبر SIP</string>
     <string name="dialpad_button_mode_title">أزرار الاتصال في لوحة الأرقام</string>

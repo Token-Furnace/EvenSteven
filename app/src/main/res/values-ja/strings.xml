@@ -215,6 +215,8 @@
     <string name="ts_embedded_logout">ログアウト</string>
     <string name="sip_use_embedded_ts_title">内蔵 Tailscale 経由で接続</string>
     <string name="sip_use_embedded_ts_subtitle">Android の VPN 枠を使わず Tailnet PBX に接続</string>
+    <string name="sip_use_embedded_ts_subtitle_active">組み込み Tailscale がオンです: PBX が Tailnet 経由でのみ到達可能な場合は、このアカウントを Tailnet 経由でルーティングしてください</string>
+    <string name="sip_use_embedded_ts_hint">組み込み Tailscale がオンの間は推奨します。Tailnet 専用 PBX への直接発信は不明瞭な SIP 503 で失敗します。</string>
     <string name="call_via_sim">SIMで発信</string>
     <string name="call_via_sip">SIPで発信</string>
     <string name="dialpad_button_mode_title">ダイヤルパッドの発信ボタン</string>
