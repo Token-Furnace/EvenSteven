@@ -405,4 +405,5 @@
     <string name="move_codec_down_button">Move down</string>
     <string name="generate_topic_button">Generate random topic</string>
     <string name="reconnect_all_button">Reconnect all</string>
+    <string name="retry_button">Retry</string>
 </resources>

@@ -404,4 +404,5 @@
     <string name="move_codec_down_button">העבר למטה</string>
     <string name="generate_topic_button">צור נושא אקראי</string>
     <string name="reconnect_all_button">חבר את הכול מחדש</string>
+    <string name="retry_button">נסה שוב</string>
 </resources>
