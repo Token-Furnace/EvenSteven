@@ -1,7 +1,7 @@
 # EvenSteven — data-flow inventory (draft, issue #4)
 
 Draft for maintainer review. This inventory was derived only from the source
-tree in this copy (pinned at `5de0b91bd9c49a7825bc2a6c0dd793abf84c8bc7`); it is
+tree in this copy (pinned at `775bdfc71f7c8d6211f080df794b83a6e9fb4f70`); it is
 not a merged-manifest or on-device capture. Every row carries a file:line or
 manifest citation. Rows that the tree cannot answer are marked **UNKNOWN**
 with what would resolve them (see §9). Nothing here invents an endpoint.
@@ -15,9 +15,10 @@ with what would resolve them (see §9). Nothing here invents an endpoint.
 - HTTP(S) hosts: case-insensitive regex
   `https?://([A-Za-z0-9.\-]+)(?::\d+)?` over text files in `app/src/main`
   plus `scripts/*.sh` (the method encoded in
-  `scripts/test_data_flow_inventory.py`). That finds **5** hosts:
+  `scripts/test_data_flow_inventory.py`). That finds **6** hosts:
   `github.com`, `ntfy.example.com`, `ntfy.sh`, `schemas.android.com`,
-  `unifiedpush.org`. (The `https://host[:port]` format literal moved to
+  `unifiedpush.org`, `www.aitokenfurnace.com` (public privacy policy +
+  contact form, owner decision 2026-12-18). (The `https://host[:port]` format literal moved to
   `:feature-push` with `PushModels.kt` in #19 slice 2, outside this scan
   scope; see the §2 `host` row.) `scripts/*.sh` contributes
   **0** hosts. A supplemental crude scan that also reads binary `.so` files
@@ -113,7 +114,7 @@ requires every manifest component to be mentioned here):
 | System Tailscale app detection | Package `com.tailscale.ipn` (manifest `<queries>`); detection reads installed/IP state only in this app | This app can launch the separate Tailscale app and detects `100.64.0.0/10` / `*.ts.net` addresses to disable public STUN | No data sent by this app to that package; the other app's own flows are **UNKNOWN** here | `app/src/main/AndroidManifest.xml:52`; `app/src/main/java/org/evensteven/phone/network/TailscaleMonitor.kt:122-155` |
 | Embedded-Tailscale SIP relay (loopback) | `127.0.0.1:<ephemeral port>` between liblinphone and tsnet | Local relay sockets; the loopback leg is plaintext TCP even for TLS accounts (#377) and the bridge terminates TLS there, dialling the remote over tsnet with verified TLS (lab CA pool when staged, else system roots; never insecure), then applies the same SIP/SDP framing and RTP relaying as the TCP path | Local hop stays on-device (plaintext only inside the app process on loopback); remote leg is the user-configured SIP row above, TLS-verified | `app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:733-745`; `tailscale-bridge/sip_relay.go:503`; `tailscale-bridge/sip_relay.go:530`; `tailscale-bridge/bridge.go:452` |
 | VoIP-message transport | Sends via the configured SIP account's engine (SIP MESSAGE / chat room) | Message body/recipient to the SIP server/peer; stored locally (§3) | Yes — to the configured SIP service | `core-messaging/src/main/kotlin/org/evensteven/phone/messaging/VoipMessageGateway.kt:59`; `core-messaging/src/main/kotlin/org/evensteven/phone/messaging/VoipMessageGateway.kt:79-101`; `app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:315-323` |
-| In-app privacy notice (Settings) | Local raw asset only (`res/raw/privacy_notice.txt`); no network fetch by the dialog | Displays the stored notice text (kept byte-identical to `docs/PRIVACY-NOTICE-DRAFT.md` by the guard test); the repo-root `PRIVACY.md` host (`www.aitokenfurnace.com`, outside the `app/src/main` scan scope) is not contacted from app source | No | `app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:495-498`; `LinesAndSettingsSheet.kt:143`, `:395`, `:521-522`; `SettingsAppearanceSections.kt:378`, `:393` |
+| In-app privacy notice (Settings) | Local raw asset (`res/raw/privacy_notice.txt`, byte-identical to `docs/PRIVACY-NOTICE-DRAFT.md`) plus the public policy page on tap | Dialog displays the stored notice (mirrors the public policy, source of truth at the URL); the Open button fires an `ACTION_VIEW` intent to `https://www.aitokenfurnace.com/projects/evensteven/privacy/` in the browser (failure toast if no browser handles it). The notice text also carries the site Contact Us URL as plain text (not fetched by the app) | Yes — browser request to that host only when the user taps Open | `app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:492`, `:503-540`; `LinesAndSettingsSheet.kt:143`, `:395`, `:521-522`; `SettingsAppearanceSections.kt:378`, `:393` |
 | SOCKS5 signaling proxy (optional, per account) | User-entered proxy host/port/username/password per SIP account; no fixed host | Account fields exist in source and the password joins the encrypted account blob; a pure-Kotlin SOCKS5 codec/handshake and route spec refuse bad or unsupported configurations, but whether the Linphone path traverses, clamps, or drops the hop is **UNKNOWN** (U11) — never silently fall back to a direct route in the spec | Conditional — only if a SOCKS5 account is configured and the engine applies it | `core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt:18-23`; `data/src/main/kotlin/org/evensteven/phone/data/SipAccountRecords.kt:54`; `core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:185-188`, `sip-api/src/main/kotlin/org/evensteven/phone/sip/SignalingRoute.kt:133`, `:212-221` |
 | TURN / relay-only media policy | User-entered TURN host/port/username/password/realm per SIP account (fields exist since #337; no fixed host) | `MediaRelayPolicy` (OFF/RELAY_PREFERRED/RELAY_ONLY) plus the endpoint fields are stored per account (password in the encrypted account blob), but RELAY_ONLY is refused by both engines and no TURN host is contacted | No — stored only; enforcement refuses rather than relays | `core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:36-40`, `core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt:27`, `:34-38`; `sip/MediaRelayGuard.kt:16`, `:33`, `:40`; `sip/LinphoneEngine.kt:468-486` |
 | Embedded-Tailscale login link | Runtime-supplied `loginUrl` from the tsnet bridge (no fixed host in source) | Opened in an external browser on tap | Yes — browser-side, when tapped | `app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:473-485` |
@@ -168,7 +169,8 @@ and removing a SIP account does not delete messages/history
 | System call log delete | Selected system entry ids | Local deletion from the shared system call log (affects other dialers reading it) | `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:219-224`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:186-188`; `PRIVACY.md:9` |
 | Contacts read | Display name, number, photo URI, contact id; phone-lookup by number for caller ID | Local | `app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1658-1672`; `app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:671`, `:737-748` |
 | Contacts write (user-initiated intents only) | View/edit contact intents, insert-contact intent with number/name the user supplies | Handed to the system contacts app on user action | `app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:187-196` |
-| Carrier SMS in the main app | **None found** — no SMS permissions or Telephony.Sms/SmsManager use in `app/src/main` | — | Method grep (see §1 note); `app/build.gradle.kts:121-129`, `:172-175` (optional flavour only) |
+| Carrier SMS in the main (release) app | **None** — no SMS permissions or components in the release manifest | — | `app/src/main/AndroidManifest.xml` (no `_SMS/_MMS/WAP` strings); `app/build.gradle.kts:20` (`smsRoleProof` default false) |
+| Carrier SMS/MMS in the opt-in proof build (`smsRoleProof`, debug-only, `.smsroleproof` suffix) | Inbound SMS arrives via the protected `SMS_DELIVER` broadcast, is strictly reassembled (multipart parts keyed by subscription/sender/reference, 24h expiry), stored complete in app-private `sms-delivery-proof-v1.db` **and** inserted into the system `Sms.Inbox` provider (READ=0, verified by exact query; no delete path exists); outgoing texts are split and sent via `SmsManager.sendTextMessage` on the selected SIM subscription only (no Sent copy is written); MMS is descriptor-logged only (no decode/persist/send). Nothing is sent over IP by the SMS feature. Whether the declared SMS permissions are granted at runtime is **UNKNOWN** from source (no runtime request exists) and carrier retention is outside this tree (U6) | Body/recipient leave via the mobile carrier when the default-SMS role is held and the proof build is used; local copies stay per §3 note below | `app/src/smsRoleProof/AndroidManifest.xml:12-17`, `:20-72`; `app/src/smsRoleProof/java/org/evensteven/phone/sms/AndroidInboundSmsAdapter.kt:52-69`; `app/src/smsRoleProof/java/org/evensteven/phone/sms/AndroidSmsProviderGateway.kt:43-65`, `:127-135`; `app/src/smsRoleProof/java/org/evensteven/phone/sms/AndroidSmsSender.kt:97`; `sms-inbound/src/main/kotlin/org/evensteven/smsinbound/InboundSmsAssembly.kt:82-99`; `app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt:69-70` |
 | SIP/VoIP messages (distinct from carrier SMS) | SIP MESSAGE/chat body, remote address/name, account id, timestamps — sent via the SIP engine and stored in `evensteven_voip_messages.db` | Body leaves to the SIP service/peer; copy stays local | `app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:18-19`; `app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:298-304` |
 | Optional SMS proof modules | Pure-Kotlin assembly/persistence/prover contracts exist under `sms-inbound`, `sms-persistence`, `sms-provider`; included only under the off-by-default `smsRoleProof` flavour | **UNKNOWN** for any shipped build that enables them — resolve against the exact build variant (U6) | `app/build.gradle.kts:20`; `app/build.gradle.kts:116-167`; `sms-inbound/src/main/kotlin/org/evensteven/smsinbound/InboundSmsAssembly.kt:12-24` |
 
@@ -235,7 +237,8 @@ user copies them to the clipboard (§7).
   to the SIP registrar if RFC 8599 push is enabled); device identity/auth
   to the chosen Tailscale control plane when embedded Tailscale is on;
   browser requests to the privacy-policy and Tailscale-login URLs only
-  when the user taps them. Citations: §2 rows.
+  when the user taps them; carrier SMS/MMS (proof flavour only, §4) via
+  the mobile carrier when the default-SMS role is held. Citations: §2 rows.
 - **Stays local:** contacts and system call-log reads (except deletion of
   selected system entries); local SQLite history/favourites/messages;
   SIM custom names; plain settings preferences; Keystore-encrypted SIP
@@ -268,5 +271,8 @@ Nothing below is asserted; each item names what would resolve it.
 | U13 | Whether recordings can be played back, shared, or exported from any UI surface, and their retention/deletion beyond the in-app delete path (§5) | Only creation (private `recordings/`) and deletion inside that directory were traced | UI audit of every recordings/ consumer + shipped-variant confirmation (U6) |
 | U14 | Semantics/retention of `feature_state` records (which optional features write what, and when records are cleared) | Store location/codec traced (`AppFeatureWiring.kt:36-54`); per-feature record contents not inventoried | Feature-by-feature record audit against the shipped variant |
 
-*End of draft inventory. Companion draft: `docs/PRIVACY-NOTICE-DRAFT.md`.
-Guard test: `scripts/test_data_flow_inventory.py`.*
+*End of draft inventory. Companion notice: `docs/PRIVACY-NOTICE-DRAFT.md`
+(mirrors the public policy at
+<https://www.aitokenfurnace.com/projects/evensteven/privacy/>, owner
+decision 2026-12-18). Guard test: `scripts/test_data_flow_inventory.py`.
+Clean-install/feature cross-check record: `docs/PRIVACY-AC3-CHECKLIST.md`.*
