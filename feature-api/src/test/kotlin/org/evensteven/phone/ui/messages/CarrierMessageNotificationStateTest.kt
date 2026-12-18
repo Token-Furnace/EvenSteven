@@ -126,6 +126,9 @@ class CarrierMessageNotificationStateTest {
         assertFalse(state.threads[0].shouldAlert)
         assertTrue(state.suppressedThreads().contains(state.threads[0]))
         assertFalse(state.shouldNotify)
+        // Review HOLD #490: suppressed identity/timestamp blanked at record.
+        assertEquals("", state.threads[0].lastSender)
+        assertEquals(0L, state.threads[0].lastTimestampMs)
     }
 
     @Test
@@ -144,6 +147,9 @@ class CarrierMessageNotificationStateTest {
         assertFalse(suppressed.threads[0].shouldAlert)
         assertTrue(suppressed.threads[0].lastIsSuppressed)
         assertEquals("", suppressed.threads[0].lastBodyPreview)
+        // Review HOLD #490: prior allowed sender/timestamp blanked too.
+        assertEquals("", suppressed.threads[0].lastSender)
+        assertEquals(0L, suppressed.threads[0].lastTimestampMs)
     }
 
     @Test
