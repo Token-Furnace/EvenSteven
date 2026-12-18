@@ -38,7 +38,7 @@ fun recentNameSourceLabel(record: UnifiedCallRecord): RecentNameSourceLabel? =
  * Whether the user may add/edit a personal label on this row (issue #37):
  * only for an eligible visible number. The gate is
  * [SystemCallLogMapper.isEligibleLabelNumber] -- the same predicate
- * [org.evensteven.phone.data.UnifiedCallLogRepository.applyPersonalLabel]
+ * [org.evensteven.phone.data.applyPersonalLabel]
  * joins on -- so withheld rows (blanked by the mapper's presentation-aware
  * projection, or carrying a "-1"/"-2" sentinel from any producer) never
  * get the affordance and never display a label.

@@ -108,7 +108,36 @@ class DataModuleBoundary(unittest.TestCase):
     def test_missing_history_snapshot_declaration_fails(self):
         p = self.root / HISTORY_SNAPSHOT
         p.write_text(p.read_text().replace("class HistorySnapshot", "class HistoryRemoved"))
-        self.assert_problem("no longer declares HistorySnapshot")
+        self.assert_problem("no longer declares")
+
+
+    def test_resurrected_system_call_log_mapper_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/data/SystemCallLogMapper.kt"
+        p.write_text("package org.evensteven.phone.data\n")
+        self.assert_problem("moved file still in app")
+
+    def test_redeclared_caller_label_key_in_app_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt"
+        p.write_text(p.read_text() + "\nfun callerLabelKey(raw: String): String = raw\n")
+        self.assert_problem("moved declaration still in app")
+
+    def test_missing_system_call_log_mapper_declaration_fails(self):
+        p = self.root / "data/src/main/kotlin/org/evensteven/phone/data/SystemCallLogMapper.kt"
+        p.write_text(p.read_text().replace("object SystemCallLogMapper", "object SystemCallLogMapperRemoved"))
+        self.assert_problem("no longer declares")
+
+    def test_org_json_dependency_fails(self):
+        self.append(
+            "data/build.gradle.kts",
+            '\ndependencies {\n    implementation("org.json:json:20240303")\n}\n',
+        )
+        self.assert_problem("org.json")
+
+    def test_moved_test_back_in_app_fails(self):
+        p = self.root / "app/src/test/java/org/evensteven/phone/data/SystemCallLogMapperTest.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("package org.evensteven.phone.data\n")
+        self.assert_problem("moved test still in app")
 
 
 if __name__ == "__main__":

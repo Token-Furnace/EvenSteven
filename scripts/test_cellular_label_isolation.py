@@ -14,6 +14,7 @@ APP_SRC = ROOT / "app/src/main/java/org/evensteven/phone"
 SCREENING_SERVICE = APP_SRC / "telecom/ScreeningCallScreeningService.kt"
 SCREENING_CORE_MAIN = ROOT / "screening-core/src/main"
 REPOSITORY = APP_SRC / "data/UnifiedCallLogRepository.kt"
+CALL_HISTORY_JOIN = ROOT / "data/src/main/kotlin/org/evensteven/phone/data/CallHistoryJoin.kt"
 RECENTS_PRESENTATION = APP_SRC / "ui/RecentRowPresentation.kt"
 
 FORBIDDEN = (
@@ -62,7 +63,9 @@ class CellularLabelIsolation(unittest.TestCase):
         repo = REPOSITORY.read_text(encoding="utf-8")
         self.assertIn("fun setLabel", repo)
         self.assertIn("fun clearLabel", repo)
-        self.assertIn("fun applyPersonalLabel", repo)
+        # applyPersonalLabel moved to :data CallHistoryJoin (#15 slice 2).
+        self.assertTrue(CALL_HISTORY_JOIN.is_file(), f"label join missing: {CALL_HISTORY_JOIN}")
+        self.assertIn("fun applyPersonalLabel", CALL_HISTORY_JOIN.read_text(encoding="utf-8"))
 
         self.assertTrue(
             RECENTS_PRESENTATION.is_file(),
