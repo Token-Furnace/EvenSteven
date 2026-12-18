@@ -77,13 +77,13 @@ Recommended contract, not yet implemented anywhere:
 
 - The shared contract fails closed by default:
   `canRecordCall`/`startRecording`/`stopRecording` all default to
-  `false` (`app/src/main/java/org/evensteven/phone/sip/SipEngine.kt:97-103`),
+  `false` (`sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt:97-103`),
   mirroring the `reconcileEnd` fail-closed default
-  (`app/src/main/java/org/evensteven/phone/sip/SipEngine.kt:84`).
+  (`sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt:84`).
 - Any future persistent indicator **must follow engine-confirmed
   state**, never the button tap: implementations return true only after
   the native engine confirms recording
-  (`app/src/main/java/org/evensteven/phone/sip/SipEngine.kt:90-96`).
+  (`sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt:90-96`).
   The Linphone implementation follows the `setHold` honest-acceptance
   precedent — true only if the native call was accepted and the call
   identity still matches, with category-only (exception simple name)

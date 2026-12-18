@@ -8,7 +8,7 @@ SRC = ROOT / "app/src/main/java/org/evensteven/phone"
 
 class EngineBoundary(unittest.TestCase):
     def test_coordinator_has_no_stack_dependency(self):
-        for path in [SRC / "service/UnifiedCallCoordinator.kt", SRC / "sip/SipEngine.kt"]:
+        for path in [SRC / "service/UnifiedCallCoordinator.kt", ROOT / "sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt"]:
             with self.subTest(file=path.name):
                 source = path.read_text()
                 for token in ("org.linphone.", "LinphoneEngine", "BaresipEngine", "com.tutpro."):
