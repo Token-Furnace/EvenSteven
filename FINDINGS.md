@@ -126,4 +126,31 @@ Line numbers are on base `e19cb56` (`BaresipSipEngine.kt` unless noted).
 
 ## Teammate verification
 
-(placeholder — lead fills after different-model verification)
+**VERDICT: AGREE** — independent verifier on a different free model
+(`opencode-go/beam-contributor`, session `ses_d79634ae0ffeOio2a6OJWkn5m3`),
+verifying a different way than the implementer (full-package green):
+
+- **Independent red:** reverted `BaresipSipEngine.kt` to base `e19cb56` contents
+  (the file matched HEAD, so literal `git stash` had nothing to save; equivalent
+  base-checkout + restore used — procedural note), cleared test results, ran only
+  `CallbackSerializationTest`: **8 tests, exactly 1 failed** —
+  `offThreadEmissionDeliveredOnlyAtDrainWithCategoryOnlyLog`
+  (`NoSuchElementException` at `CallbackSerializationTest.kt:323`, no off-thread
+  log line). Restored fixed file; **8/8 green**; tree clean.
+- **Invariants (line-cited):** listener captures thread identity before posting
+  with no map access (`BaresipSipEngine.kt` init L185–196); queued runnable
+  rechecks `engineEpoch` + `closedFlag` before delivery (L194, getter L179–180);
+  `logOffThreadEvent` epoch-aware present/absent (L341–342) and its emitted
+  string (L344) contains no call id/number/name; diff scope is exactly the 3
+  files (`git diff --name-only e19cb56 HEAD`), `tailscale-bridge.aar`
+  gitignored and uncommitted.
+- **Hand-traces (queue poster):** sync-during-`makeCall` delivery after entry
+  insert (makeCall L738 → bind/insert L764–769 → `translatedLiveEntry` L230–234);
+  recycled id + delayed old-epoch terminal suppressed, new incarnation intact
+  (epoch mismatch L231–233, end handling L1279–1307); `close()` with queued
+  events drops all (epoch bump L567, detach L570–573, `removeAll` hangups,
+  single `shutdown()` L578, idempotent repeats).
+- **Residual doubt:** none beyond "unsure" above; no break found in the fix.
+
+Lead verification (Muse Ember): read FINDINGS + full diff; forced rerun of the
+full baresip package — **240/240 pass, 0 failures** (11 suites, XML-verified).
