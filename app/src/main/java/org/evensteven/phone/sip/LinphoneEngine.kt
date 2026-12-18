@@ -1421,16 +1421,33 @@ class LinphoneEngine(
             }
             resolved += call
         }
+        val added = ArrayList<Call>(resolved.size)
         for (call in resolved) {
             val result = runCatching { core.addToConference(call) == 0 }
             if (!result.getOrDefault(false)) {
                 val err = result.exceptionOrNull()
                 log(if (err != null) "mergeIntoConference failed: ${err.javaClass.simpleName}" else "mergeIntoConference failed")
+                // Issue #59: roll back a partial native merge — calls already
+                // added are removed again so the coordinator's "preserved
+                // separate" belief matches the engine state.
+                for (addedCall in added) {
+                    runCatching { core.removeFromConference(addedCall) }
+                }
                 return false
             }
+            added += call
         }
         return true
     }
+
+    /**
+     * Issue #59: conference mixing via [mergeIntoConference] is unverified
+     * on device (local mixing vs conference-server semantics, who hears
+     * whom). Until a three-endpoint device spike proves it, this engine
+     * reports no conference capability and the merge UI stays unavailable
+     * rather than offering a merge that may silently not mix audio.
+     */
+    override fun canConference(): Boolean = false
 
     /** Issue #59 staging, unverified on device — see [mergeIntoConference]. */
     override fun removeParticipant(key: String): Boolean {

@@ -20,7 +20,7 @@ class RealInterfaceConformanceTest {
         "decline", "hangup", "hasCall", "reconcileEnd", "getCallStats", "setMute", "setHold", "sendDtmf",
         "setAudioRoute", "availableRoutes", "currentRoute",
         "canRecordCall", "startRecording", "stopRecording",
-        "mergeIntoConference", "removeParticipant",
+        "mergeIntoConference", "removeParticipant", "canConference", // #59 capability
         "isLiveIncomingCall", // #55 live gate
     )
 
@@ -55,8 +55,9 @@ class RealInterfaceConformanceTest {
 
     @Test
     fun realEngineSurfaceIsExactlyThe34Operations() {
-        // 34 original operations + isLiveIncomingCall (#55) = 35.
-        assertEquals(35, operations.size)
+        // 34 original + isLiveIncomingCall (#55, merged) + canConference (#59) = 36.
+        // (#57's canHold lands separately; merger recounts to 37 then.)
+        assertEquals(36, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 
