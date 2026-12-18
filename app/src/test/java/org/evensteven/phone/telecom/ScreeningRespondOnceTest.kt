@@ -89,6 +89,50 @@ class ScreeningRespondOnceTest {
     }
 
     @Test
+    fun `unknown direction responds allow once without consulting anything`() {
+        // DIRECTION_UNKNOWN (-1) is reported by some OEMs on real incoming
+        // calls. It is unattributable, so it must fail open with exactly one
+        // explicit ALLOW response: the coordinator never runs (so no policy can
+        // reject it) and no input thunk is read (so no timeout path is entered).
+        var inputsRead = 0
+        val recorder = runScreen(
+            coordinator = { throw AssertionError("coordinator must not run for UNKNOWN") },
+            direction = CallScreeningDirection.UNKNOWN,
+            callerAvailability = {
+                inputsRead++
+                CallerAvailability.AVAILABLE
+            },
+            incomingCall = {
+                inputsRead++
+                call
+            },
+        )
+        assertEquals(listOf(ScreeningCallResponse.ALLOW), recorder.responded)
+        assertTrue(recorder.coordinated.isEmpty())
+        assertEquals(0, inputsRead)
+    }
+
+    @Test
+    fun `unknown direction conversion failure still responds allow once`() {
+        // The ALLOW conversion happens inside the same catch-covered block as
+        // the normal path: a throwing builder is retried once with ALLOW and
+        // the respond sink still sees exactly one response.
+        var conversions = 0
+        val recorder = runScreen(
+            coordinator = { ScreeningOutcome.SilentReject(RejectReason.WITHHELD) },
+            direction = CallScreeningDirection.UNKNOWN,
+            toResponse = { response ->
+                conversions++
+                if (conversions == 1) throw IllegalStateException("builder")
+                response
+            },
+        )
+        assertEquals(2, conversions)
+        assertEquals(listOf(ScreeningCallResponse.ALLOW), recorder.responded)
+        assertTrue(recorder.coordinated.isEmpty())
+    }
+
+    @Test
     fun `coordinator failure responds allow exactly once`() {
         val recorder = runScreen(coordinator = { throw IllegalStateException("coordinator") })
         assertEquals(listOf(ScreeningCallResponse.ALLOW), recorder.responded)
