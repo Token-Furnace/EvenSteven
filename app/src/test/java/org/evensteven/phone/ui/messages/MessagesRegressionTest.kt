@@ -716,6 +716,25 @@ class MessagesRegressionTest {
         assertFalse(item.canRetry)
     }
 
+    @Test
+    fun outgoingUnknownNeverOffersRetryOrIndicators() {
+        // UNKNOWN means the outcome is uncertain (it may already have reached
+        // the peer), so the verbatim SIP resend must stay unavailable even
+        // when an error detail is stored.
+        val item = listOf(
+            outgoing(msgStatus = VoipMessageStatus.UNKNOWN, errorDetail = "carrier accepted 1 of 2 parts")
+        ).toMessageItems().single()
+        assertEquals(MessageStatusKind.UNKNOWN, item.status)
+        assertFalse(item.isFailed)
+        assertFalse(item.showSendingIndicator)
+        assertFalse(item.showSentIndicator)
+        assertFalse(item.showFailedIndicator)
+        assertFalse(item.canRetry)
+        assertNull(item.visibleErrorDetail)
+        // The raw detail rides along untouched; only its visibility is gated.
+        assertEquals("carrier accepted 1 of 2 parts", item.errorDetail)
+    }
+
     // ------------------------------------------------------------ initial letter & account label
 
     @Test

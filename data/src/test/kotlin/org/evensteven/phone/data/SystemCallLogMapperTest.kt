@@ -152,17 +152,17 @@ class SystemCallLogMapperTest {
         val cached = SystemCallLogMapper.mapSystemRow(
             systemRow(45L, SystemCallLogMapper.ProviderType.INCOMING, cachedName = "Alice")
         )
-        val key = UnifiedCallLogRepository.canonicalFavoriteNumber(cached.remoteNumber)
-        val equal = UnifiedCallLogRepository.applyContactName(cached, mapOf(key to "Alice"))
+        val key = canonicalFavoriteNumber(cached.remoteNumber)
+        val equal = applyContactName(cached, mapOf(key to "Alice"))
         assertEquals("Alice", equal.remoteName)
         assertEquals(CallerNameSource.CONTACT, equal.nameSource)
 
-        val renamed = UnifiedCallLogRepository.applyContactName(cached, mapOf(key to "Alice A."))
+        val renamed = applyContactName(cached, mapOf(key to "Alice A."))
         assertEquals("Alice A.", renamed.remoteName)
         assertEquals(CallerNameSource.CONTACT, renamed.nameSource)
 
         // No contact hit: provenance stays system-cached.
-        val missed = UnifiedCallLogRepository.applyContactName(cached, emptyMap())
+        val missed = applyContactName(cached, emptyMap())
         assertEquals("Alice", missed.remoteName)
         assertEquals(CallerNameSource.SYSTEM_CACHED, missed.nameSource)
     }

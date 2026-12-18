@@ -86,11 +86,12 @@ delivers to EvenSteven — SIP and outgoing calls are not screened.
 
 Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.
 
-For call history (#15 first slice): `:app` -> `:data` -> `:core-model`,
-where `:data` is a pure-JVM module holding the Android-free
-`HistorySnapshot` publication policy and `:core-model` holds
-`UnifiedCallRecord`; settings, accounts and the SQLite adapters stay in
-`:app` behind their existing storage contracts. `:core-model` is the
+For call history (#15): `:app` -> `:data` -> `:core-model`, where
+`:data` is a pure-JVM module holding the Android-free `HistorySnapshot`
+publication policy, the system/SIP row mapping (`SystemCallLogMapper`)
+and the label/contact join (`CallHistoryJoin`); `:core-model` holds
+`UnifiedCallRecord`. Settings, accounts and the SQLite/Cursor adapters
+stay in `:app` behind their existing storage contracts. `:core-model` is the
 pure-JVM shared-models module consumed by `:app`, `:core-routing`,
 `:core-messaging`, and `:data` (see `docs/CORE-MODEL.md`).
 Bundled-vs-omitted capability reporting

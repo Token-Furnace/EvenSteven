@@ -19,6 +19,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = ROOT / "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt"
+CALL_HISTORY_JOIN = ROOT / "data/src/main/kotlin/org/evensteven/phone/data/CallHistoryJoin.kt"
 
 
 def function_body(source: str, signature: str) -> str:
@@ -45,7 +46,11 @@ class CallerLabelRepublish(unittest.TestCase):
 
     def test_repository_is_at_its_known_home(self):
         self.assertTrue(REPOSITORY.is_file(), f"repository missing (path moved?): {REPOSITORY}")
-        self.assertIn("fun applyPersonalLabel", self.source)
+        # applyPersonalLabel moved to :data CallHistoryJoin (#15 slice 2);
+        # the repository calls it during publication (pinned below).
+        self.assertTrue(CALL_HISTORY_JOIN.is_file(), f"label join missing: {CALL_HISTORY_JOIN}")
+        self.assertIn("fun applyPersonalLabel", CALL_HISTORY_JOIN.read_text(encoding="utf-8"))
+        self.assertIn("applyPersonalLabel(it, callerLabels)", self.source)
 
     def test_label_mutations_write_then_republish_on_io_scope(self):
         for signature in ("fun setLabel(", "fun clearLabel("):

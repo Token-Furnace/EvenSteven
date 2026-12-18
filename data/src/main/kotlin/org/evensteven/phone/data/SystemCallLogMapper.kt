@@ -14,7 +14,7 @@ import org.evensteven.phone.model.UnifiedCallRecord
  * pure JVM test. [providerType] is the raw CallLog.Calls.TYPE integer and
  * [lineId]/[lineLabel] are already resolved by the caller.
  */
-internal data class SystemCallLogRow(
+data class SystemCallLogRow(
     val systemCallLogId: Long,
     val number: String,
     val cachedName: String,
@@ -36,7 +36,7 @@ internal data class SystemCallLogRow(
  * so existing constructions (including positional ones) keep compiling, and
  * pre-v3 rows decode as UNKNOWN rather than inventing provenance.
  */
-internal data class SipCallLogRow(
+data class SipCallLogRow(
     val id: Long,
     val remoteNumber: String,
     val remoteName: String,
@@ -55,10 +55,10 @@ internal data class SipCallLogRow(
  * outcome are both derived from the provider type alone: no screening reason
  * is ever invented here, and duration never reclassifies a provider row.
  */
-internal object SystemCallLogMapper {
+object SystemCallLogMapper {
 
     /** android.provider.CallLog.Calls.NUMBER_PRESENTATION values (issue #37). */
-    internal object Presentation {
+    object Presentation {
         const val ALLOWED = 1
         const val RESTRICTED = 2
         const val UNKNOWN = 3
@@ -68,7 +68,7 @@ internal object SystemCallLogMapper {
         const val UNAVAILABLE = 5
 
         /** Presentations under which the provider number must not be shown or labelled. */
-        internal fun hidesNumber(presentation: Int): Boolean =
+        fun hidesNumber(presentation: Int): Boolean =
             presentation == RESTRICTED || presentation == UNAVAILABLE || presentation == PAYPHONE
     }
 
@@ -78,22 +78,22 @@ internal object SystemCallLogMapper {
      * numbers: many withheld rows would otherwise share one canonical label
      * bucket ("1") and get a label affordance.
      */
-    internal fun isHiddenNumber(number: String): Boolean =
+    fun isHiddenNumber(number: String): Boolean =
         number.trim() in HIDDEN_NUMBER_SENTINELS
 
     /**
      * Whether [number] may carry a personal caller label (issue #37): a
      * visible, non-sentinel number. Single gate shared by the label join
-     * ([UnifiedCallLogRepository.applyPersonalLabel]) and the Recents
+     * ([applyPersonalLabel]) and the Recents
      * affordance, so withheld rows are excluded at both layers.
      */
-    internal fun isEligibleLabelNumber(number: String): Boolean =
+    fun isEligibleLabelNumber(number: String): Boolean =
         number.isNotBlank() && !isHiddenNumber(number)
 
     private val HIDDEN_NUMBER_SENTINELS = setOf("-1", "-2", "-3")
 
     /** android.provider.CallLog.Calls.TYPE values understood by the mapper. */
-    internal object ProviderType {
+    object ProviderType {
         const val INCOMING = 1
         const val OUTGOING = 2
         const val MISSED = 3

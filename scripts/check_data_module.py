@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Boundary check for :data (#15 first slice).
 
-:data is a plain JVM library holding Android-free call-history publication
-policy (HistorySnapshot). It may depend only on :core-model types and its
-own package, never on Android/AndroidX, a SIP SDK or app-layer packages.
-Android/SQLite adapters stay in :app, which depends on :data.
+:data is a plain JVM library holding Android-free call-history
+publication, row mapping and label/contact join (HistorySnapshot,
+SystemCallLogMapper, CallHistoryJoin). It may depend only on
+:core-model types and its own package, never on Android/AndroidX,
+org.json, a SIP SDK or app-layer packages. Android/SQLite adapters
+stay in :app, which depends on :data.
 
 Checks:
   1. source purity: no import android./androidx./org.linphone., app R,
@@ -14,8 +16,8 @@ Checks:
      linphone/.aar, and the only project dependency is :core-model
   3. wiring: settings.gradle.kts includes :data; app/build.gradle.kts
      depends on it
-  4. anti-resurrection: HistorySnapshot is declared in :data and its file
-     and test are gone from the app sources
+  4. anti-resurrection: moved files/declarations/tests are declared in
+     :data and gone from the app sources
 
 Usage: python3 scripts/check_data_module.py [ROOT]
 Exit: 0 = PASS, 1 = VIOLATION(s).
@@ -31,7 +33,30 @@ SRC = DATA / "src/main/kotlin"
 BUILD = DATA / "build.gradle.kts"
 APP_DATA = Path("app/src/main/java/org/evensteven/phone/data")
 APP_DATA_TEST = Path("app/src/test/java/org/evensteven/phone/data")
-HISTORY_SNAPSHOT = SRC / "org/evensteven/phone/data/HistorySnapshot.kt"
+DATA_PKG = Path("org/evensteven/phone/data")
+DATA_TEST = DATA / "src/test/kotlin" / DATA_PKG
+
+# Whole-file moves: file -> declaration regexes that must stay in :data
+# and must never be redeclared under :app's data package.
+MOVED_FILES = {
+    "HistorySnapshot.kt": (r"^class HistorySnapshot\b", r"^object HistoryPublication\b"),
+    "SystemCallLogMapper.kt": (
+        r"^data class SystemCallLogRow\b",
+        r"^data class SipCallLogRow\b",
+        r"^object SystemCallLogMapper\b",
+    ),
+}
+
+# Declarations relocated out of app classes into :data (same package).
+MOVED_DECLS = {
+    "canonicalFavoriteNumber": r"\bfun canonicalFavoriteNumber\b",
+    "callerLabelKey": r"\bfun callerLabelKey\b",
+    "applyPersonalLabel": r"\bfun applyPersonalLabel\b",
+    "applyContactName": r"\bfun applyContactName\b",
+    "cellularCallDirection": r"\bfun cellularCallDirection\b",
+}
+
+MOVED_TESTS = ("HistorySnapshotTest.kt", "SystemCallLogMapperTest.kt")
 
 APP_LAYER = re.compile(
     r"org\.evensteven\.phone\.(sip|telecom|service|routing|messaging|ui|push|network)\b"
@@ -68,11 +93,41 @@ def problems(root):
         if m:
             out.append(f"{rel}: app-layer reference {m.group(0)!r}")
 
-    history = root / HISTORY_SNAPSHOT
-    if not history.is_file():
-        out.append(f"missing {HISTORY_SNAPSHOT}")
-    elif not re.search(r"(?m)^class HistorySnapshot\b", history.read_text(encoding="utf-8", errors="replace")):
-        out.append(":data no longer declares HistorySnapshot")
+    def kt_text(directory):
+        directory = Path(directory)
+        if not directory.is_dir():
+            return ""
+        return "\n".join(
+            p.read_text(encoding="utf-8", errors="replace")
+            for p in sorted(directory.rglob("*.kt"))
+        )
+
+    data_text = kt_text(root / SRC)
+    app_data_text = kt_text(root / APP_DATA)
+
+    for name, decls in MOVED_FILES.items():
+        target = root / SRC / DATA_PKG / name
+        if not target.is_file():
+            out.append(f"missing {target.relative_to(root)}")
+        if (root / APP_DATA / name).exists():
+            out.append(f"moved file still in app: {APP_DATA / name}")
+        for decl in decls:
+            if not re.search(f"(?m){decl}", data_text):
+                out.append(f":data no longer declares {decl}")
+            if re.search(f"(?m){decl}", app_data_text):
+                out.append(f"moved declaration still in app: {decl}")
+
+    for name, decl in MOVED_DECLS.items():
+        if not re.search(decl, data_text):
+            out.append(f":data no longer declares {name}")
+        if re.search(decl, app_data_text):
+            out.append(f"moved declaration still in app: {name}")
+
+    for name in MOVED_TESTS:
+        if (root / APP_DATA_TEST / name).exists():
+            out.append(f"moved test still in app: {APP_DATA_TEST / name}")
+        if not (root / DATA_TEST / name).is_file():
+            out.append(f"missing {DATA_TEST / name}")
 
     build_path = root / BUILD
     if not build_path.is_file():
@@ -86,6 +141,8 @@ def problems(root):
         for bad in BUILD_FORBIDDEN:
             if bad in build:
                 out.append(f"data build contains forbidden {bad!r}")
+        if "org.json" in build:
+            out.append("data build must not depend on org.json (slice-2 policy)")
         for dep in PROJECT_RE.findall(build):
             if dep != ":core-model":
                 out.append(f"data build depends on forbidden project {dep!r}")
@@ -98,11 +155,6 @@ def problems(root):
     app_build = root / "app/build.gradle.kts"
     if not app_build.is_file() or 'project(":data")' not in app_build.read_text(encoding="utf-8"):
         out.append("app/build.gradle.kts does not depend on :data")
-
-    if (root / APP_DATA / "HistorySnapshot.kt").exists():
-        out.append(f"moved file still in app: {APP_DATA / 'HistorySnapshot.kt'}")
-    if (root / APP_DATA_TEST / "HistorySnapshotTest.kt").exists():
-        out.append(f"moved test still in app: {APP_DATA_TEST / 'HistorySnapshotTest.kt'}")
 
     return out
 

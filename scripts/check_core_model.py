@@ -23,11 +23,11 @@ Checks:
      (RecordState, LocalHoldState, CallOutcome, FavoriteContact,
      ConferenceLeg, UnifiedCallRecord, DeviceContact) and out of
      SipAccount.kt/UnifiedCall.kt as de-resourced enums (CallPhase,
-     AudioRoute, ProviderPreset, MediaRelayPolicy; #11 slice 2) and
-     UnifiedCallInfo/SecondaryCallInfo/UnifiedCallState data classes
-     and the CallIdentity/ContactMatch/CallIdentityMatcher whole-file
-     cluster are declared in core-model and nowhere in app's model
-     package
+     AudioRoute, ProviderPreset, MediaRelayPolicy; #11 slice 2),
+     UnifiedCallInfo/SecondaryCallInfo/UnifiedCallState and
+     SipAccount/AccountStatus data classes, and the
+     CallIdentity/ContactMatch/CallIdentityMatcher whole-file cluster,
+     are declared in core-model and nowhere in app's model package
   7. persistence pins: CallLineId.storageKey prefix constants/expressions
      and golden keys (Sim, LegacySim, Sip), and the entry order of the
      settings-persisted enums (ListTapBehavior, DialpadCallButtonMode,
@@ -77,6 +77,8 @@ MOVED_TYPES = (
     "CallIdentity",
     "ContactMatch",
     "CallIdentityMatcher",
+    "SipAccount",
+    "AccountStatus",
 )
 
 # Top-level functions moved whole to :core-model (#11 slice 2 tail).

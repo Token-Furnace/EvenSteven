@@ -35,7 +35,8 @@ class VoipMessageRecordMapperTest {
             VoipMessageStatus.SENT,
             VoipMessageStatus.DELIVERED,
             VoipMessageStatus.FAILED,
-            VoipMessageStatus.RECEIVED
+            VoipMessageStatus.RECEIVED,
+            VoipMessageStatus.UNKNOWN
         )
         val directions = listOf(VoipMessageDirection.INCOMING, VoipMessageDirection.OUTGOING)
         val transports = listOf(VoipMessageTransport.SIP_SIMPLE, VoipMessageTransport.VOIP_SMS_GATEWAY)
@@ -99,31 +100,67 @@ class VoipMessageRecordMapperTest {
         assertEquals("", record["error_detail"])
     }
 
+    private fun validRecord(): MutableMap<String, Any?> = mutableMapOf(
+        "id" to "m2",
+        "thread_key" to "acc|peer",
+        "account_id" to "acc",
+        "remote_address" to "peer",
+        "remote_display_name" to "Peer",
+        "body" to "hi",
+        "direction" to "OUTGOING",
+        "status" to "SENT",
+        "transport" to "SIP_SIMPLE",
+        "timestamp_ms" to 99L,
+        "is_read" to 1,
+        "error_detail" to "detail"
+    )
+
     @Test
-    fun fromRecord_unknownStatusAndDirectionFallbackToTodaysDefaults() {
-        val record = mutableMapOf<String, Any?>(
-            "id" to "m2",
-            "thread_key" to "acc|peer",
-            "account_id" to "acc",
-            "remote_address" to "peer",
-            "remote_display_name" to "Peer",
-            "body" to "hi",
-            "direction" to "SIDEWAYS",
-            "status" to "BOGUS",
-            "transport" to "CARRIER_PIGEON",
-            "timestamp_ms" to 99L,
-            "is_read" to 1,
-            "error_detail" to "detail"
-        )
+    fun fromRecord_unknownStatusMapsToUnknownNeverReceived() {
+        val record = validRecord().apply { put("status", "BOGUS") }
+
+        val msg = VoipMessageRecordMapper.fromRecord(record)
+
+        requireNotNull(msg)
+        assertEquals(VoipMessageStatus.UNKNOWN, msg.status)
+        // A bad status does not affect an otherwise valid row.
+        assertEquals(VoipMessageTransport.SIP_SIMPLE, msg.transport)
+        assertEquals(VoipMessageDirection.OUTGOING, msg.direction)
+        assertEquals("detail", msg.errorDetail)
+    }
+
+    @Test
+    fun fromRecord_missingStatusMapsToUnknown() {
+        val record = validRecord().apply { remove("status") }
+
+        val msg = VoipMessageRecordMapper.fromRecord(record)
+
+        requireNotNull(msg)
+        assertEquals(VoipMessageStatus.UNKNOWN, msg.status)
+    }
+
+    @Test
+    fun fromRecord_unknownTransportDropsRowFailClosed() {
+        val record = validRecord().apply { put("transport", "CARRIER_PIGEON") }
+
+        assertNull(VoipMessageRecordMapper.fromRecord(record))
+    }
+
+    @Test
+    fun fromRecord_missingTransportDropsRowFailClosed() {
+        val record = validRecord().apply { remove("transport") }
+
+        assertNull(VoipMessageRecordMapper.fromRecord(record))
+    }
+
+    @Test
+    fun fromRecord_unknownDirectionStillFallsBackToIncoming() {
+        val record = validRecord().apply { put("direction", "SIDEWAYS") }
 
         val msg = VoipMessageRecordMapper.fromRecord(record)
 
         requireNotNull(msg)
         assertEquals(VoipMessageDirection.INCOMING, msg.direction)
-        assertEquals(VoipMessageStatus.RECEIVED, msg.status)
-        assertEquals(VoipMessageTransport.SIP_SIMPLE, msg.transport)
-        assertTrue(msg.isRead)
-        assertEquals("detail", msg.errorDetail)
     }
 
     @Test
