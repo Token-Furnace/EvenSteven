@@ -90,7 +90,10 @@
     <string name="audio_speaker">Altavoz</string>
     <string name="audio_bluetooth">Bluetooth</string>
     <string name="audio_headset">Auriculares</string>
-    <string name="conference_call">Conferencia (%1$d)</string>
+    <plurals name="conference_call">
+        <item quantity="one">Conferencia (%1$d)</item>
+        <item quantity="other">Conferencia (%1$d)</item>
+    </plurals>
 
     <string name="phase_dialing">Llamando…</string>
     <string name="phase_ringing">Sonando…</string>
@@ -164,8 +167,14 @@
     <string name="outbound_proxy_hint">Outbound Proxy (opcional)</string>
 
     <string name="notif_no_accounts">Sin cuentas SIP activas</string>
-    <string name="notif_all_online">SIP en línea (%1$d/%2$d)</string>
-    <string name="notif_partial_online">SIP conectado: %1$d de %2$d</string>
+    <plurals name="notif_all_online">
+        <item quantity="one">SIP en línea (%1$d/%2$d)</item>
+        <item quantity="other">SIP en línea (%1$d/%2$d)</item>
+    </plurals>
+    <plurals name="notif_partial_online">
+        <item quantity="one">SIP conectado: %1$d de %2$d</item>
+        <item quantity="other">SIP conectado: %1$d de %2$d</item>
+    </plurals>
     <string name="notif_missed_call">Llamada perdida (%1$s): %2$s</string>
     <string name="notif_answer">Contestar</string>
     <string name="notif_decline">Rechazar</string>
@@ -184,7 +193,10 @@
     <string name="faq_a5">El tono personalizado reproduce tu audio local al marcar. Nothing Glyph activa patrones propios en Nothing Phone sin SDKs externos. OLED Negro puro usa #000000 real manteniendo acentos Material You.</string>
     <string name="faq_q6">¿Qué stack y componentes de código abierto usa EvenSteven?</string>
     <string name="faq_a6">EvenSteven usa Kotlin, Jetpack Compose, Android Telecom y Linphone para llamadas por internet. Su diseño se basa en Fossify Phone y LibreDial.</string>
-    <string name="recents_selected_count">Seleccionados: %1$d</string>
+    <plurals name="recents_selected_count">
+        <item quantity="one">Seleccionados: %1$d</item>
+        <item quantity="other">Seleccionados: %1$d</item>
+    </plurals>
     <string name="select_all">Seleccionar todo</string>
     <string name="contact_action_sms">Mensaje</string>
     <string name="contact_action_copy">Copiar</string>
@@ -299,8 +311,14 @@
     <string name="fsi_explainer_subtitle">Permite las llamadas entrantes a pantalla completa para que la pantalla de llamada pueda aparecer sobre la pantalla de bloqueo. Sin este permiso, responde desde la notificación.</string>
     <string name="sip_log_copy">Copiar registro</string>
     <string name="sip_log_copied">Registro SIP copiado</string>
-    <string name="notif_connecting">SIP conectando&#8230; (0/%1$d)</string>
-    <string name="notif_offline">SIP sin conexión (0/%1$d)</string>
+    <plurals name="notif_connecting">
+        <item quantity="one">SIP conectando&#8230; (0/%1$d)</item>
+        <item quantity="other">SIP conectando&#8230; (0/%1$d)</item>
+    </plurals>
+    <plurals name="notif_offline">
+        <item quantity="one">SIP sin conexión (0/%1$d)</item>
+        <item quantity="other">SIP sin conexión (0/%1$d)</item>
+    </plurals>
     <string name="sip_log_toggle">Registrar logs</string>
     <string name="sip_log_clear">Limpiar</string>
     <string name="call_stats_title">Estadísticas de llamada</string>

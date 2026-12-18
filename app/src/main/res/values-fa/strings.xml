@@ -90,7 +90,10 @@
     <string name="audio_speaker">بلندگو</string>
     <string name="audio_bluetooth">بلوتوث</string>
     <string name="audio_headset">هدست</string>
-    <string name="conference_call">کنفرانس (%1$d)</string>
+    <plurals name="conference_call">
+        <item quantity="one">کنفرانس (%1$d)</item>
+        <item quantity="other">کنفرانس (%1$d)</item>
+    </plurals>
 
     <string name="phase_dialing">در حال شماره‌گیری…</string>
     <string name="phase_ringing">در حال زنگ خوردن…</string>
@@ -164,8 +167,14 @@
     <string name="outbound_proxy_hint">پروکسی خروجی (اختیاری)</string>
 
     <string name="notif_no_accounts">حساب SIP فعالی نیست</string>
-    <string name="notif_all_online">SIP آنلاین (%1$d/%2$d)</string>
-    <string name="notif_partial_online">SIP متصل: %1$d از %2$d</string>
+    <plurals name="notif_all_online">
+        <item quantity="one">SIP آنلاین (%1$d/%2$d)</item>
+        <item quantity="other">SIP آنلاین (%1$d/%2$d)</item>
+    </plurals>
+    <plurals name="notif_partial_online">
+        <item quantity="one">SIP متصل: %1$d از %2$d</item>
+        <item quantity="other">SIP متصل: %1$d از %2$d</item>
+    </plurals>
     <string name="notif_missed_call">تماس ازدست‌رفته (%1$s): %2$s</string>
     <string name="notif_answer">پاسخ</string>
     <string name="notif_decline">رد</string>
@@ -184,7 +193,10 @@
     <string name="faq_a5">بوق سفارشی فایل صوتی محلی شما را هنگام شماره‌گیری پخش می‌کند. Nothing Glyph بدون SDK خارجی روی گوشی‌های Nothing کار می‌کند. پوسته OLED از رنگ سیاه واقعی #000000 همراه با رنگ‌های Material You استفاده می‌کند.</string>
     <string name="faq_q6">EvenSteven از چه اجزا و فناوری‌های متن‌باز استفاده می‌کند؟</string>
     <string name="faq_a6">EvenSteven برای تماس اینترنتی از Kotlin، Jetpack Compose، Android Telecom و Linphone استفاده می‌کند. طراحی آن از Fossify Phone و LibreDial الهام گرفته است.</string>
-    <string name="recents_selected_count">انتخاب‌شده: %1$d</string>
+    <plurals name="recents_selected_count">
+        <item quantity="one">انتخاب‌شده: %1$d</item>
+        <item quantity="other">انتخاب‌شده: %1$d</item>
+    </plurals>
     <string name="select_all">انتخاب همه</string>
     <string name="contact_action_sms">پیامک</string>
     <string name="contact_action_copy">کپی</string>
@@ -299,8 +311,14 @@
     <string name="fsi_explainer_subtitle">به تماس‌های ورودی اجازه دهید از تمام صفحه استفاده کنند تا صفحه تماس روی صفحه قفل ظاهر شود. در غیر این صورت از اعلان پاسخ دهید.</string>
     <string name="sip_log_copy">کپی گزارش</string>
     <string name="sip_log_copied">گزارش SIP کپی شد</string>
-    <string name="notif_connecting">در حال اتصال SIP&#8230; (0/%1$d)</string>
-    <string name="notif_offline">SIP آفلاین (0/%1$d)</string>
+    <plurals name="notif_connecting">
+        <item quantity="one">در حال اتصال SIP&#8230; (0/%1$d)</item>
+        <item quantity="other">در حال اتصال SIP&#8230; (0/%1$d)</item>
+    </plurals>
+    <plurals name="notif_offline">
+        <item quantity="one">SIP آفلاین (0/%1$d)</item>
+        <item quantity="other">SIP آفلاین (0/%1$d)</item>
+    </plurals>
     <string name="sip_log_toggle">ثبت گزارش‌ها</string>
     <string name="sip_log_clear">پاک کردن</string>
     <string name="call_stats_title">آمار تماس</string>

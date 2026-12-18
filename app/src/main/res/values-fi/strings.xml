@@ -90,7 +90,10 @@
     <string name="audio_speaker">Kaiutin</string>
     <string name="audio_bluetooth">Bluetooth</string>
     <string name="audio_headset">Kuulokkeet</string>
-    <string name="conference_call">Neuvottelu (%1$d)</string>
+    <plurals name="conference_call">
+        <item quantity="one">Neuvottelu (%1$d)</item>
+        <item quantity="other">Neuvottelu (%1$d)</item>
+    </plurals>
 
     <string name="phase_dialing">Soitetaan…</string>
     <string name="phase_ringing">Hälyttää…</string>
@@ -164,8 +167,14 @@
     <string name="outbound_proxy_hint">Outbound Proxy (valinnainen)</string>
 
     <string name="notif_no_accounts">Ei aktiivisia SIP-tilejä</string>
-    <string name="notif_all_online">SIP verkossa (%1$d/%2$d)</string>
-    <string name="notif_partial_online">SIP yhdistetty: %1$d / %2$d</string>
+    <plurals name="notif_all_online">
+        <item quantity="one">SIP verkossa (%1$d/%2$d)</item>
+        <item quantity="other">SIP verkossa (%1$d/%2$d)</item>
+    </plurals>
+    <plurals name="notif_partial_online">
+        <item quantity="one">SIP yhdistetty: %1$d / %2$d</item>
+        <item quantity="other">SIP yhdistetty: %1$d / %2$d</item>
+    </plurals>
     <string name="notif_missed_call">Vastaamaton (%1$s): %2$s</string>
     <string name="notif_answer">Vastaa</string>
     <string name="notif_decline">Hylkää</string>
@@ -184,7 +193,10 @@
     <string name="faq_a5">Oma hälytysääni toistaa paikallisen äänitiedoston soitettaessa. Nothing Glyph toimii Nothing Phone -laitteissa ilman ulkoisia SDK:ita. OLED Sysimusta käyttää aitoa #000000-taustaa Material You -korostuksilla.</string>
     <string name="faq_q6">Mitä avoimen lähdekoodin komponentteja EvenSteven käyttää?</string>
     <string name="faq_a6">EvenSteven käyttää internetpuheluihin Kotlin-, Jetpack Compose-, Android Telecom- ja Linphone-teknologioita. Sen muotoilu pohjautuu Fossify Phone- ja LibreDial-sovelluksiin.</string>
-    <string name="recents_selected_count">Valittu: %1$d</string>
+    <plurals name="recents_selected_count">
+        <item quantity="one">Valittu: %1$d</item>
+        <item quantity="other">Valittu: %1$d</item>
+    </plurals>
     <string name="select_all">Valitse kaikki</string>
     <string name="contact_action_sms">Viesti</string>
     <string name="contact_action_copy">Kopioi</string>
@@ -299,8 +311,14 @@
     <string name="fsi_explainer_subtitle">Salli saapuvien puheluiden koko näytön käyttö, jotta puhelunäkymä voi näkyä lukitusnäytön päällä. Ilman tätä vastaa puheluun ilmoituksesta.</string>
     <string name="sip_log_copy">Kopioi loki</string>
     <string name="sip_log_copied">SIP-loki kopioitu</string>
-    <string name="notif_connecting">SIP yhdistetään&#8230; (0/%1$d)</string>
-    <string name="notif_offline">SIP offline-tilassa (0/%1$d)</string>
+    <plurals name="notif_connecting">
+        <item quantity="one">SIP yhdistetään&#8230; (0/%1$d)</item>
+        <item quantity="other">SIP yhdistetään&#8230; (0/%1$d)</item>
+    </plurals>
+    <plurals name="notif_offline">
+        <item quantity="one">SIP offline-tilassa (0/%1$d)</item>
+        <item quantity="other">SIP offline-tilassa (0/%1$d)</item>
+    </plurals>
     <string name="sip_log_toggle">Tallenna loki</string>
     <string name="sip_log_clear">Tyhjennä</string>
     <string name="call_stats_title">Puhelutilastot</string>

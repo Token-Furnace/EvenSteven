@@ -2,7 +2,7 @@
 """Boundary check for :sip-api (#16 slice 1).
 
 The module is a plain JVM library holding engine-agnostic SIP contracts
-(engine selection/choice/lifecycle today; the SipEngine interface joins
+(engine selection/choice/lifecycle + signaling descriptor today; the SipEngine interface joins
 once its parameter types have moved to :core-model). It must never see
 Android/AndroidX, the app's R class, SIP engine implementations or
 app-layer packages. This is the lexical counterpart of the compile-time
@@ -52,6 +52,9 @@ MOVED_TYPES = (
     "EngineLifecycleState",
     "EngineLifecycleOp",
     "EngineLifecycle",
+    "SignalingProxySpec",
+    "SignalingRouteInput",
+    "SignalingRoute",
 )
 
 ENGINE_TOKENS = ("org.linphone", "LinphoneEngine", "BaresipEngine", "com.tutpro")
@@ -131,7 +134,7 @@ def problems(root):
         else ""
     )
     for name in MOVED_TYPES:
-        decl = rf"(?m)^(?:enum class|sealed class|class|object) {name}\b"
+        decl = rf"(?m)^(?:enum class|sealed class|data class|class|object) {name}\b"
         if not re.search(decl, core_text):
             out.append(f"sip-api no longer declares {name}")
         if re.search(decl, app_text):
