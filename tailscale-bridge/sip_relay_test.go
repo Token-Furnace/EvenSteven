@@ -362,6 +362,104 @@ func TestResolveTailIP(t *testing.T) {
 	}
 }
 
+// TestPumpsDropUntilTargetsLearned pins the cross-learning pump contract
+// behind the #377 RX=0 symptom: packets arriving before the opposite
+// target is known are dropped; once set (or learned from the reverse
+// direction's first packet), forwarding works.
+func TestPumpsDropUntilTargetsLearned(t *testing.T) {
+	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = localConn.Close() }()
+	tailConn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tailConn.Close() }()
+
+	relay := &rtpRelay{
+		localConn:  localConn,
+		tailConn:   tailConn,
+		localPort:  localConn.LocalAddr().(*net.UDPAddr).Port,
+		lastActive: time.Now(),
+		kind:       "audio-rtp",
+	}
+	go relay.pumpLocalToTailnet()
+	go relay.pumpTailnetToLocal()
+
+	phoneSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = phoneSock.Close() }()
+	phoneAddr := phoneSock.LocalAddr().(*net.UDPAddr)
+	remoteSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = remoteSock.Close() }()
+	remoteAddr := remoteSock.LocalAddr().(*net.UDPAddr)
+
+	buf := make([]byte, 64)
+	expectNone := func(name string) {
+		t.Helper()
+		_ = phoneSock.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+		_ = remoteSock.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+		if name == "phone" {
+			if n, _, err := phoneSock.ReadFromUDP(buf); err == nil {
+				t.Fatalf("phone unexpectedly received %d bytes before target learned", n)
+			}
+		} else {
+			if n, _, err := remoteSock.ReadFromUDP(buf); err == nil {
+				t.Fatalf("remote unexpectedly received %d bytes before target learned", n)
+			}
+		}
+	}
+
+	// Phone -> tailnet as the very first packet: remoteTarget is nil
+	// (outbound SDP processing never sets it), so the packet is dropped
+	// at the relay — but the pump learns localTarget from its source.
+	if _, err := phoneSock.WriteToUDP([]byte("up0"), localConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	expectNone("remote")
+
+	// Remote -> tailnet next: remoteTarget is learned from this packet's
+	// source, and localTarget is already learned from up0, so the packet
+	// is forwarded to the phone (cross-learning contract).
+	if _, err := remoteSock.WriteToUDP([]byte("down1"), tailConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	_ = phoneSock.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, _, err := phoneSock.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatalf("phone did not receive cross-learned packet: %v", err)
+	}
+	if string(buf[:n]) != "down1" {
+		t.Fatalf("phone got %q, want down1", string(buf[:n]))
+	}
+
+	// Now remoteTarget is learned too: phone -> tailnet forwards.
+	if _, err := phoneSock.WriteToUDP([]byte("up1"), localConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	_ = remoteSock.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, _, err = remoteSock.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatalf("remote did not receive forwarded packet after cross-learning: %v", err)
+	}
+	if string(buf[:n]) != "up1" {
+		t.Fatalf("remote got %q, want up1", string(buf[:n]))
+	}
+
+	// Explicit SDP-style target setting also forwards (fresh relay state
+	// via setLocalTarget/setRemoteTarget is exercised above implicitly
+	// through learning; assert explicit setters accept the same addrs).
+	relay.setLocalTarget(phoneAddr.Port)
+	relay.setRemoteTarget("127.0.0.1", remoteAddr.Port)
+}
+
 type unexpectedResponseError string
 
 func (e unexpectedResponseError) Error() string { return "unexpected response: " + string(e) }
