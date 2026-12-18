@@ -29,6 +29,7 @@ class RealInterfaceConformanceTest {
         "onCallEnded", "onRemoteHoldChanged", "onSipLocalHoldChanged", "onCallEncryptionChanged",
         "onCallVideoStateChanged", "onAudioDevicesChanged", "onAudioRouteReported", "onSipLog",
         "onSipMessageReceived", "onSipMessageStateChanged",
+        "onIncomingRejected", // #49 visible refusal
     )
 
     private fun names(type: Class<*>): Set<String> {
@@ -62,7 +63,8 @@ class RealInterfaceConformanceTest {
 
     @Test
     fun realListenerSurfaceIsExactlyThe14Callbacks() {
-        assertEquals(14, callbacks.size)
+        // 14 original callbacks + onIncomingRejected (#49) = 15.
+        assertEquals(15, callbacks.size)
         assertEquals(callbacks, names(VoipEngineListener::class.java))
     }
 }

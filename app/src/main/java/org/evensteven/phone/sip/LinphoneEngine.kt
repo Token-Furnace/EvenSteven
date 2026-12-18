@@ -1692,6 +1692,9 @@ class LinphoneEngine(
                         0
                     }
                     log("Incoming SIP rejected: $tier local account (candidates=$candidates)")
+                    // #49: make the refusal visible (coordinator logs + history);
+                    // no account was chosen and no default substituted.
+                    listener.onIncomingRejected(key, number, name, tier, candidates)
                     runCatching { call.decline(Reason.Declined) }
                     return
                 }
@@ -1709,10 +1712,22 @@ class LinphoneEngine(
                 }
                 val hasVideo = call.remoteParams?.isVideoEnabled == true
                 log("<- ${if (hasVideo) "VIDEO " else ""}INVITE received")
+                // #49: pin the displayed identity/policy from the same meta
+                // read as the enforcement pins above. accountMeta only holds
+                // enabled, synced accounts, so enabledAtPin is true here.
+                val snapshot = accountMeta[accountId]?.let { meta ->
+                    IncomingAccountSnapshot(
+                        lineLabel = meta.effectiveLabel,
+                        transportLabel = meta.transport.label,
+                        mediaEncryption = pinnedEncryption,
+                        enabledAtPin = true,
+                    )
+                }
                 listener.onIncomingCall(
                     key, accountId, number, name,
                     hasVideoOffer = hasVideo,
-                    hasDisplayName = displayName.isNotBlank()
+                    hasDisplayName = displayName.isNotBlank(),
+                    accountSnapshot = snapshot
                 )
             }
 
