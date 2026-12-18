@@ -152,7 +152,19 @@ class MutationTests(Case):
         self.fails("fdroid_property_set_in_prebuild")
 
     def test_ci_release_gate_loses_amr_requirement(self):
-        self.mutate(".github/workflows/android-ci.yml", "--require-lib libmsamr.so", "")
+        # Remove BOTH requirement forms everywhere: the checker counts
+        # "--require-lib libmsamr.so" plus the ABI-qualified
+        # "--require-lib arm64-v8a/libmsamr.so" (PR #309), so removing
+        # only the exact form can leave the count >= 2 in a merged tree.
+        self.mutate(".github/workflows/android-ci.yml", "--require-lib libmsamr.so", "", count=100)
+        ci = self.root / ".github/workflows/android-ci.yml"
+        if "--require-lib arm64-v8a/libmsamr.so" in ci.read_text():
+            self.mutate(
+                ".github/workflows/android-ci.yml",
+                "--require-lib arm64-v8a/libmsamr.so",
+                "",
+                count=100,
+            )
         self.fails("ci_release_gate_requires_amr")
 
     def test_ci_fdroid_step_property_dropped(self):
