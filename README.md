@@ -153,7 +153,8 @@ The other 18 locales, listed by language tag, are العربية (ar), Бела�
 
 ```text
 app/src/main/java/org/evensteven/phone/
-├── routing/    CallRouter (pure JVM fail-closed router), SipTarget, AndroidEmergencyDetector
+├── routing/    AndroidEmergencyDetector (app-side adapter implementing core-routing's EmergencyNumberDetector)
+├── (module)    :core-routing — CallRouter (pure JVM fail-closed router), SipTarget, RoutingPolicyEngine; see docs/CORE-ROUTING.md
 ├── telecom/    EvenStevenInCallService, CellularCallManager (3-layer SIP isolation), VoipConnectionService
 ├── sip/        SipEngine, LinphoneEngine (liblinphone GPLv3, SRTP/DTLS/ZRTP, Video, Audio Codecs + libmsamr)
 ├── messaging/  VoipMessageRepository (SQLite), VoipMessageGateway (RFC 3428 SIP MESSAGE)
