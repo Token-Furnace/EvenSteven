@@ -587,10 +587,10 @@ class SipForegroundService : Service() {
 
             val text = when {
                 accounts.isEmpty() -> context.getString(R.string.notif_no_accounts)
-                registeredCount == accounts.size -> context.getString(R.string.notif_all_online, registeredCount, accounts.size)
-                registeredCount == 0 && registeringCount > 0 -> context.getString(R.string.notif_connecting, accounts.size)
-                registeredCount == 0 -> context.getString(R.string.notif_offline, accounts.size)
-                else -> context.getString(R.string.notif_partial_online, registeredCount, accounts.size)
+                registeredCount == accounts.size -> context.resources.getQuantityString(R.plurals.notif_all_online, registeredCount, registeredCount, accounts.size)
+                registeredCount == 0 && registeringCount > 0 -> context.resources.getQuantityString(R.plurals.notif_connecting, accounts.size, accounts.size)
+                registeredCount == 0 -> context.resources.getQuantityString(R.plurals.notif_offline, accounts.size, accounts.size)
+                else -> context.resources.getQuantityString(R.plurals.notif_partial_online, registeredCount, registeredCount, accounts.size)
             }
 
             val openMain = PendingIntent.getActivity(

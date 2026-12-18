@@ -97,7 +97,10 @@
     <string name="audio_speaker">Speaker</string>
     <string name="audio_bluetooth">Bluetooth</string>
     <string name="audio_headset">Headset</string>
-    <string name="conference_call">Conference (%1$d)</string>
+    <plurals name="conference_call">
+        <item quantity="one">Conference (%1$d)</item>
+        <item quantity="other">Conference (%1$d)</item>
+    </plurals>
 
     <!-- Call Phases -->
     <string name="phase_dialing">Calling…</string>
@@ -176,8 +179,14 @@
 
     <!-- Notifications -->
     <string name="notif_no_accounts">No active SIP accounts</string>
-    <string name="notif_all_online">SIP Online (%1$d/%2$d)</string>
-    <string name="notif_partial_online">SIP Connected: %1$d of %2$d</string>
+    <plurals name="notif_all_online">
+        <item quantity="one">SIP Online (%1$d/%2$d)</item>
+        <item quantity="other">SIP Online (%1$d/%2$d)</item>
+    </plurals>
+    <plurals name="notif_partial_online">
+        <item quantity="one">SIP Connected: %1$d of %2$d</item>
+        <item quantity="other">SIP Connected: %1$d of %2$d</item>
+    </plurals>
     <string name="notif_missed_call">Missed %1$s call: %2$s</string>
     <string name="notif_answer">Answer</string>
     <string name="notif_decline">Decline</string>
@@ -197,7 +206,10 @@
     <string name="faq_a5">Custom Ringback plays your chosen local audio file during dialing via USAGE_VOICE_COMMUNICATION. Nothing Glyph triggers custom pulse patterns on Nothing Phone without external SDKs. OLED Pitch Black sets true #000000 surfaces while preserving Material You dynamic accents.</string>
     <string name="faq_q6">What open-source components and stack does EvenSteven use?</string>
     <string name="faq_a6">EvenSteven uses Kotlin, Jetpack Compose, Android Telecom and Linphone for internet calling. Its design draws on Fossify Phone and LibreDial.</string>
-    <string name="recents_selected_count">Selected: %1$d</string>
+    <plurals name="recents_selected_count">
+        <item quantity="one">Selected: %1$d</item>
+        <item quantity="other">Selected: %1$d</item>
+    </plurals>
     <string name="select_all">Select all</string>
     <string name="contact_action_sms">Message</string>
     <string name="contact_action_copy">Copy</string>
@@ -318,8 +330,14 @@
     <string name="fsi_explainer_subtitle">Allow full-screen incoming calls so the call screen can appear over the lock screen. Without this, answer from the notification.</string>
     <string name="sip_log_copy">Copy log</string>
     <string name="sip_log_copied">SIP log copied to clipboard</string>
-    <string name="notif_connecting">SIP Connecting&#8230; (0/%1$d)</string>
-    <string name="notif_offline">SIP Offline (0/%1$d)</string>
+    <plurals name="notif_connecting">
+        <item quantity="one">SIP Connecting&#8230; (0/%1$d)</item>
+        <item quantity="other">SIP Connecting&#8230; (0/%1$d)</item>
+    </plurals>
+    <plurals name="notif_offline">
+        <item quantity="one">SIP Offline (0/%1$d)</item>
+        <item quantity="other">SIP Offline (0/%1$d)</item>
+    </plurals>
     <string name="sip_log_toggle">Record logs</string>
     <string name="sip_log_clear">Clear</string>
     <string name="call_stats_title">Call statistics</string>
