@@ -1577,13 +1577,13 @@ class UnifiedCallCoordinator(
             onSipLog("DTMF refused: no SIP engine")
             return false
         }
-        // Restrict transmission to the intended active SIP call (primary or secondary leg).
-        val isKnownActiveCall = (_sipActiveCall.value?.callId == callId) ||
-            (_sipSecondaryLeg.value?.callId == callId)
-        if (!isKnownActiveCall) {
-            onSipLog("DTMF refused: unknown call")
-            return false
-        }
+        // Restrict transmission to the intended ACTIVE SIP call (primary or
+        // secondary leg), not merely a known snapshot (#58 residual).
+        SipCallTransitions.dtmfTargetCall(_sipActiveCall.value, _sipSecondaryLeg.value, callId)
+            ?: run {
+                onSipLog("DTMF refused: unknown or inactive call")
+                return false
+            }
         // Normalize once via common policy before reaching the engine/native code.
         val normalized = DtmfPolicy.normalize(digit) ?: run {
             onSipLog("SIP: invalid DTMF digit")
