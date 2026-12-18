@@ -374,6 +374,10 @@
     <string name="caller_label_remove">إزالة التسمية</string>
     <string name="caller_source_contact">جهة اتصال محفوظة</string>
     <string name="caller_source_network">اسم مقدم من الشبكة</string>
+    <string name="caller_presentation_private">رقم خاص</string>
+    <string name="caller_presentation_withheld">رقم محجوب</string>
+    <string name="caller_presentation_unavailable">الرقم غير متوفر</string>
+    <string name="caller_presentation_payphone">هاتف عمومي</string>
     <string name="recording_start">تسجيل المكالمة</string>
     <string name="recording_stop">إيقاف التسجيل</string>
     <string name="recording_active">جارٍ التسجيل</string>
