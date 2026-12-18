@@ -14,7 +14,8 @@ package org.evensteven.phone.ui.messages
  * towards the unread badge. Suppressed messages are recorded in the
  * state (so the UI can show that something arrived) but their content
  * (body, attachment summary) is dropped at record time and is never
- * rendered, also never alerted, and is excluded from [totalUnread].
+ * rendered, also never alerted, and never increments [totalUnread]
+ * (per-message exclusion; a thread's earlier allowed unread is kept).
  *
  * Lockscreen privacy: [PrivacyMode.REDACTED] hides the sender name, body,
  * attachment summary and timestamp; [PrivacyMode.PUBLIC] renders them.
@@ -97,8 +98,11 @@ data class CarrierMessagePreview(
  * dismissed the thread (unread count is zero, never alerts).
  *
  * [lastIsSuppressed] is set when the most recent message is from a
- * screened/blocked sender: the thread is recorded but it never alerts and
- * it is excluded from [CarrierMessageNotificationState.totalUnread].
+ * screened/blocked sender: the thread is recorded but it never alerts,
+ * and the suppressed message itself never increments [unreadCount] (so
+ * it contributes nothing to [CarrierMessageNotificationState.totalUnread]).
+ * Unread from earlier allowed messages on the same thread is retained:
+ * exclusion is per-message, not per-thread.
  */
 data class CarrierThreadState(
     val threadKey: String,
@@ -158,7 +162,9 @@ data class CarrierThreadState(
 
 /**
  * Render state over all carrier threads. [totalUnread] is the unique unread
- * badge count and excludes suppressed threads. [alertThreads] are the
+ * badge count; suppressed messages never increment it (exclusion is
+ * per-message — a suppressed thread's prior allowed unread is retained).
+ * [alertThreads] are the
  * non-suppressed, non-dismissed threads with unread > 0; [suppressedThreads]
  * are the screened/blocked threads (recorded but never alert).
  */
@@ -238,7 +244,7 @@ data class CarrierMessageNotificationReducerResult(
 /** Pure UI-state reducer for carrier notifications. */
 object CarrierMessageNotificationReducer {
 
-    /** Rebuild the state, recomputing [totalUnread] over non-suppressed threads. */
+    /** Rebuild the state, recomputing [totalUnread] as the sum of per-thread unread counts (suppressed messages never increment theirs). */
     fun rebuild(
         threads: List<CarrierThreadState>,
         privacy: PrivacyMode = PrivacyMode.PUBLIC,
