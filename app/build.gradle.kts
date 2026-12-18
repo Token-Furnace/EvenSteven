@@ -167,6 +167,7 @@ dependencies {
     implementation(project(":core-model"))
     implementation(project(":core-routing"))
     implementation(project(":core-messaging"))
+    implementation(project(":feature-push"))
     implementation(project(":feature-api"))
     implementation(project(":screening-core"))
     implementation(project(":shell-ui"))
