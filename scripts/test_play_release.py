@@ -34,6 +34,13 @@ class Manifest(unittest.TestCase):
             ANDROID + "name": "android.telecom.IN_CALL_SERVICE_UI", ANDROID + "value": "true"})
         binding = ET.SubElement(self.calls, "intent-filter")
         ET.SubElement(binding, "action").set(ANDROID + "name", "android.telecom.InCallService")
+        self.screening = ET.SubElement(app, "service", {
+            ANDROID + "name": "org.evensteven.phone.telecom.ScreeningCallScreeningService",
+            ANDROID + "exported": "true",
+            ANDROID + "permission": "android.permission.BIND_SCREENING_SERVICE"})
+        screening_binding = ET.SubElement(self.screening, "intent-filter")
+        ET.SubElement(screening_binding, "action").set(
+            ANDROID + "name", "android.telecom.CallScreeningService")
         for name in PERMISSIONS:
             ET.SubElement(self.root, "uses-permission").set(ANDROID + "name", name)
 
@@ -67,6 +74,42 @@ class Manifest(unittest.TestCase):
                         check(self.root)
                 finally:
                     node.attrib = saved
+
+    def test_call_screening_service_drift(self):
+        # Correct declaration passes (baseline in test_baseline); each drift
+        # below must fail the merged-manifest check (issue #35).
+        app = self.root.find("application")
+        with self.subTest(drift="missing service"):
+            app.remove(self.screening)
+            try:
+                with self.assertRaisesRegex(ValueError, "screening"):
+                    check(self.root)
+            finally:
+                app.append(self.screening)
+        for node, attr, value in (
+            (self.screening, "permission", "android.permission.CALL_PHONE"),
+            (self.screening, "exported", "false"),
+            (self.screening, "enabled", "false"),
+            (self.screening.find("intent-filter/action"), "name",
+             "android.telecom.ConnectionService"),
+        ):
+            with self.subTest(attr=attr, value=value):
+                saved = node.attrib.copy()
+                node.set(ANDROID + attr, value)
+                try:
+                    with self.assertRaisesRegex(ValueError, "screening"):
+                        check(self.root)
+                finally:
+                    node.attrib = saved
+        with self.subTest(drift="duplicate service"):
+            extra = ET.SubElement(app, "service", self.screening.attrib)
+            extra_binding = ET.SubElement(extra, "intent-filter")
+            ET.SubElement(extra_binding, "action").set(
+                ANDROID + "name", "android.telecom.CallScreeningService")
+            with self.assertRaisesRegex(ValueError, "screening"):
+                check(self.root)
+            app.remove(extra)
+        check(self.root)
 
     def test_service_drift_without_permission_changes(self):
         for attr, value in (("foregroundServiceType", "phoneCall|camera"),

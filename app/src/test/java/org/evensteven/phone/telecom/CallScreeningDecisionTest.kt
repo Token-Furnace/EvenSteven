@@ -15,7 +15,9 @@ import org.junit.Test
  *   that is the service catch path, not the pure decision).
  * - onScreenCall is only invoked for incoming calls by platform contract, so
  *   OUTGOING is not observed in production; it is included in the matrix to
- *   pin that this extracted decision does not invent a direction-based branch.
+ *   pin the direction guard instead: OUTGOING always delegates to default
+ *   (no response), whatever the mapped action says, mirroring the service's
+ *   API 29+ callDirection early return.
  * - caller availability and role-held snapshot do not branch in the service's
  *   current respond decision (coordinator owns role/policy); the matrix pins
  *   that they do not alter the outcome.
@@ -32,8 +34,8 @@ class CallScreeningDecisionTest {
     private val roleHeldValues = listOf(false, true)
 
     @Test
-    fun `responding allow-only action allows for all direction caller and role states`() {
-        for (direction in directions) {
+    fun `responding allow-only action allows for all incoming caller and role states`() {
+        for (direction in listOf(CallScreeningDirection.INCOMING)) {
             for (caller in availabilities) {
                 for (roleHeld in roleHeldValues) {
                     val decision = decideCallScreening(
@@ -54,8 +56,8 @@ class CallScreeningDecisionTest {
     }
 
     @Test
-    fun `responding disallow action disallows for all direction caller and role states`() {
-        for (direction in directions) {
+    fun `responding disallow action disallows for all incoming caller and role states`() {
+        for (direction in listOf(CallScreeningDirection.INCOMING)) {
             for (caller in availabilities) {
                 for (roleHeld in roleHeldValues) {
                     val decision = decideCallScreening(
@@ -131,17 +133,30 @@ class CallScreeningDecisionTest {
     }
 
     @Test
-    fun `outgoing direction is not given special handling by extracted decision`() {
+    fun `outgoing direction delegates to default without responding`() {
         // onScreenCall is not invoked for outgoing calls by platform contract;
-        // the extracted decision mirrors that no direction branch exists.
+        // if a non-incoming call is ever delivered, the extracted decision
+        // (and the service's API 29+ callDirection guard) must not respond
+        // ALLOW - Telecom proceeds with default handling instead.
         assertEquals(
-            CallScreeningDecision.RESPOND_ALLOW,
+            CallScreeningDecision.NO_RESPONSE_DELEGATE_TO_DEFAULT,
             decideCallScreening(
                 direction = CallScreeningDirection.OUTGOING,
                 callerAvailability = CallerAvailability.AVAILABLE,
                 roleHeld = true,
                 screeningResponds = true,
                 screeningDisallows = false,
+            ),
+        )
+        // Direction wins over a responding disallow action too.
+        assertEquals(
+            CallScreeningDecision.NO_RESPONSE_DELEGATE_TO_DEFAULT,
+            decideCallScreening(
+                direction = CallScreeningDirection.OUTGOING,
+                callerAvailability = CallerAvailability.AVAILABLE,
+                roleHeld = true,
+                screeningResponds = true,
+                screeningDisallows = true,
             ),
         )
     }
