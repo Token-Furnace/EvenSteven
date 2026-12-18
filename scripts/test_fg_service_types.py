@@ -61,17 +61,17 @@ class ForegroundServiceTypes(unittest.TestCase):
         self.assertIn("Log.w(TAG,", block)
         self.assertIn("fgs_start_denied state=service_start", block)
         self.assertIn("result.isSuccess", block)
-        # 2. onCreate: intended-mask failure is recorded, never a dataSync retry.
-        block = kt.split("override fun onCreate()", 1)[1].split("if (!started)", 1)[0]
+        # 2. onCreate: intended-mask failure is recorded, then retried with
+        # the SAME mask (issue #2 coldboot ladder) — never a mask switch.
+        block = kt.split("override fun onCreate()", 1)[1].split("private fun continueAfterForeground()", 1)[0]
         self.assertIn("FgsTypePolicy.stateMask(FgsTypePolicy.State.REGISTRATION_IDLE", block)
         self.assertIn("recordFgsFailure(this, FgsTypePolicy.State.REGISTRATION_IDLE", block)
         self.assertNotIn("DATA_SYNC", block)
-        self.assertNotIn("retrying", block)
-        # 3. Registration failure still stops itself, but loudly.
-        block = kt.split("if (!started)", 1)[1].split("acquireWifiLock()", 1)[0]
-        self.assertIn("Log.e(TAG,", block)
-        self.assertIn("onCreate: startForeground failed, stopping self", block)
-        self.assertIn("stopSelf()", block)
+        self.assertNotIn("retrying with", block)
+        # 3. Retries exhausted: still stops itself, but loudly and only then.
+        self.assertIn("scheduleFgsRetry", kt)
+        self.assertIn("startForeground failed after retries, stopping self", kt)
+        self.assertIn("stopSelf()", kt.split("scheduleFgsRetry", 1)[1].split("private fun continueAfterForeground", 1)[0])
         # 4. Ongoing call: intended-mask failure is recorded, never a
         # phoneCall-only retry; a missing camera permission is only logged.
         ongoing = kt.split("fun showOngoingCallNotification", 1)[1]
