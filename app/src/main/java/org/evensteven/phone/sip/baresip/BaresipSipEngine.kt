@@ -946,6 +946,17 @@ class BaresipSipEngine(
 
     override fun hasCall(key: String): Boolean = calls.containsKey(key)
 
+    /**
+     * Issue #55 live gate: the entry must exist, still be awaiting answer on
+     * an incoming entry (outgoing entries start with awaitingAnswer=false),
+     * and not be terminating. Default-off engines fail closed instead.
+     */
+    override fun isLiveIncomingCall(key: String): Boolean {
+        if (closed) return false
+        val entry = calls[key] ?: return false
+        return entry.awaitingAnswer && !entry.terminating
+    }
+
     override fun reconcileEnd(key: String): Boolean {
         if (closed) {
             listener.onSipLog("evensteven: reconcileEnd refused: engine closed")

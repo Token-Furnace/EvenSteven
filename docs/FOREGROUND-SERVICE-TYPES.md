@@ -29,7 +29,18 @@ permissions `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_PHONE_CALL`,
   type mask is never asserted.
 
 Every type token actually passed is a subset of the manifest union
-above; the checker enforces this (`fgs-type-undeclared`).
+above. Enforcement is split: the checker enforces it
+(`fgs-type-undeclared`) for the literal-type sites, while the two
+conditional-mask sites (`showOngoingCallNotification`,
+`clearCallNotification`) are allowlisted in the checker as zero-branch
+sites and their masks are pinned by
+`scripts/test_fg_service_types.py` (`test_runtime_types_subset_of_declared`
+scans every `FOREGROUND_SERVICE_TYPE_*` token in the file against the
+manifest union). A mutation experiment confirms the split: swapping
+the ongoing mask's `PHONE_CALL` token for `MICROPHONE` passes the
+checker alone (allowlisted wholesale) but fails that test. Checker
+guard-dominance for zero sites remains a recorded hardening idea, not
+current behaviour.
 
 ## State matrix
 

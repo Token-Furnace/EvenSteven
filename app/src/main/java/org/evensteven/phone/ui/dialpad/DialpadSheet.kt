@@ -74,6 +74,7 @@ import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.routing.EmergencyNumberDetector
 import org.evensteven.phone.routing.SipTarget
+import org.evensteven.phone.ui.isolateLtr
 
 /**
  * Dialpad sheet wiring layer.
@@ -159,7 +160,7 @@ fun DialpadSheet(
     val selectorContentDescription = if (selectorKind == DialpadSelectorKind.NO_VALID_LINE) {
         selectLineLabel
     } else {
-        "$selectLineLabel: $currentLineLabel"
+        "$selectLineLabel: ${isolateLtr(currentLineLabel)}"
     }
     val resolvedPreviewToShow = dialpadResolvedPreviewToShow(
         number = number,
@@ -274,7 +275,7 @@ fun DialpadSheet(
                 Spacer(Modifier.height(8.dp))
                 DialpadSipNeedsLineBanner(
                     actionContentDescription =
-                        "$selectLineLabel: ${stringResource(R.string.sip_uri_needs_sip_line)}",
+                        "$selectLineLabel: ${isolateLtr(stringResource(R.string.sip_uri_needs_sip_line))}",
                     onClick = {
                         lineMenuSipOnly = true
                         showLineMenu = true
@@ -338,7 +339,9 @@ fun DialpadSheet(
                                             style = MaterialTheme.typography.displaySmall.copy(
                                                 fontSize = 20.sp,
                                                 fontWeight = FontWeight.Normal,
-                                                textDirection = TextDirection.Ltr
+                                                // Localized hint text itself: follow its own
+                                                // first-strong direction, unlike the digits (#9).
+                                                textDirection = TextDirection.Content
                                             ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                             textAlign = TextAlign.Center,
@@ -375,7 +378,13 @@ fun DialpadSheet(
                                         else -> 32.sp
                                     },
                                     fontWeight = FontWeight.Normal,
-                                    textDirection = TextDirection.Ltr
+                                    // Typed digits stay LTR-pinned; the empty
+                                    // localized hint follows its own direction.
+                                    textDirection = if (number.isEmpty()) {
+                                        TextDirection.Content
+                                    } else {
+                                        TextDirection.Ltr
+                                    }
                                 ),
                                 color = if (number.isEmpty()) {
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
@@ -433,7 +442,7 @@ fun DialpadSheet(
 
                 resolvedPreviewToShow?.let { preview ->
                     Text(
-                        text = stringResource(R.string.resolved_target_hint, preview.uri),
+                        text = stringResource(R.string.resolved_target_hint, isolateLtr(preview.uri)),
                         style = MaterialTheme.typography.labelMedium.copy(
                             textDirection = TextDirection.Ltr
                         ),

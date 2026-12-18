@@ -274,6 +274,28 @@ object SipCallTransitions {
         return consentGiven && engineSupports && recordAudioGranted
     }
 
+    /**
+     * Issue #58 residual: SIP DTMF may only be transmitted to the intended
+     * call while it is ACTIVE (primary or secondary leg), mirroring the
+     * cellular path's STATE_ACTIVE gate. Identity alone (ringing, dialing,
+     * incoming, held, ended-but-still-current snapshots) is not enough;
+     * held-ness is additionally refused inside the engines. Returns the
+     * matching call, or null when transmission must be refused.
+     */
+    fun dtmfTargetCall(
+        primary: UnifiedCallInfo?,
+        secondary: UnifiedCallInfo?,
+        callId: String
+    ): UnifiedCallInfo? {
+        if (callId.isBlank()) return null
+        val match = when (callId) {
+            primary?.callId -> primary
+            secondary?.callId -> secondary
+            else -> return null
+        }
+        return match.takeIf { it.phase == CallPhase.ACTIVE }
+    }
+
     fun recordingStarted(current: UnifiedCallInfo?, callId: String?): UnifiedCallInfo? {
         if (current == null || current.callId != callId) return null
         return current.copy(recordState = RecordState.RECORDING)
@@ -454,16 +476,23 @@ object SipCallTransitions {
         return current.phase == CallPhase.INCOMING
     }
 
-    /** Mirrors the coordinator's incoming-attach validation; [alreadyBound] is a live binding to another connection. */
+    /**
+     * Mirrors the coordinator's incoming-attach validation; [alreadyBound] is
+     * a live binding to another connection. [engineLive] is the engine's own
+     * live-incoming verdict (#55): the snapshot checks alone cannot see a
+     * remote cancel/answer-elsewhere whose callback has not been processed
+     * into the snapshot yet, so attach/ring requires it.
+     */
     fun canAttachIncoming(
         current: UnifiedCallInfo?,
         callId: String,
         connectionCallId: String?,
         connectionAccountId: String,
         connectionIsIncoming: Boolean,
-        alreadyBound: Boolean
+        alreadyBound: Boolean,
+        engineLive: Boolean
     ): Boolean {
-        if (callId.isBlank() || alreadyBound || current == null) return false
+        if (callId.isBlank() || alreadyBound || current == null || !engineLive) return false
         if (current.callId != callId || current.phase != CallPhase.INCOMING) return false
         if (connectionCallId != callId || !connectionIsIncoming) return false
         return current.lineId == CallLineId.Sip(connectionAccountId)

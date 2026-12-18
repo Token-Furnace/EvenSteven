@@ -191,6 +191,14 @@ class InCallRegressionTest {
     }
 
     @Test
+    fun bufferToStringNeverContainsDialedDigits() {
+        // #58 residual: toString must stay safe to log.
+        val buffer = DtmfBuffer(callId = "call-1", initialText = "5#5")
+        assertFalse(buffer.toString().contains("5#5"))
+        assertFalse(buffer.toString().contains("55"))
+    }
+
+    @Test
     fun bufferConstructorSanitizesInitialText() {
         val buffer = DtmfBuffer(callId = "call-1", initialText = "1A2# x")
         assertEquals("call-1", buffer.callId)

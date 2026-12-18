@@ -1274,6 +1274,19 @@ class LinphoneEngine(
 
     override fun hasCall(key: String): Boolean = calls.containsKey(key)
 
+    /**
+     * Issue #55 live gate: the call must still exist in the engine, still be
+     * a pinned incoming call, not be in the ended tombstone, and still be in
+     * an incoming state. `calls.containsKey` alone is true for a declined
+     * call until `Released`, which is exactly the stale window #55 closes.
+     */
+    override fun isLiveIncomingCall(key: String): Boolean {
+        if (closedFlag || key in endedKeys || key !in incomingPins) return false
+        val call = calls[key] ?: return false
+        val st = runCatching { call.state }.getOrNull() ?: return false
+        return st == Call.State.IncomingReceived || st == Call.State.IncomingEarlyMedia
+    }
+
     override fun getCallStats(key: String): SipCallStatsSnapshot? {
         val call = calls[key] ?: return null
         return runCatching {
@@ -1329,7 +1342,15 @@ class LinphoneEngine(
             val err = result.exceptionOrNull()
             log(if (err != null) "Hold failed: ${err.javaClass.simpleName}" else "Hold failed")
         }
-        return accepted && calls[key] === call
+        val confirmed = accepted && calls[key] === call
+        if (confirmed) {
+            // Synchronous local-pause marker on engine acceptance (#58 residual):
+            // between pause() == 0 and the core's Paused callback the SDK would
+            // still return 0 from sendDtmf while transmitting nothing, so the
+            // DTMF guard must see the hold immediately (mirrors Baresip).
+            if (hold) locallyPausedKeys.add(key) else locallyPausedKeys.remove(key)
+        }
+        return confirmed
     }
 
     /**
@@ -1437,7 +1458,12 @@ class LinphoneEngine(
         // Issue #58 step 3: while Paused, the SDK returns 0 yet transmits
         // nothing, so a locally held call is refused (one digit-free log
         // line, not sent) before the SDK call via sendDtmfOnce's guard.
-        return listener.sendDtmfOnce(digit, held = key in locallyPausedKeys) { call.sendDtmf(it) == 0 }
+        // Remote hold is refused too (#58 residual, parity with Baresip
+        // which conflates remote hold into its held flag).
+        return listener.sendDtmfOnce(
+            digit,
+            held = key in locallyPausedKeys || key in remoteHeldKeys
+        ) { call.sendDtmf(it) == 0 }
     }
 
     /**
