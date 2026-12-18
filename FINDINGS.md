@@ -713,5 +713,39 @@ app could compile against main's source.
 
 ## Teammate verification
 
-_Pending: lead arranges a different free model's AGREE/DISAGREE/UNSURE check
-after this branch is pushed; helper-44 runs host-test verification on VM132._
+**VERDICT: AGREE** — independent verifier on a different free model
+(`opencode-go/glm-5.3`, session `ses_d76c5dad0ffeDwBcIiP2p6kiBq`), verifying a
+different way than the implementer (full-suite green):
+
+- **Equivalence trace:** both extractions mechanically faithful — filtered
+  locals byte-identical to base and computed before empty-state conditions;
+  `when` branch order/precedence preserved; all 7 filter×snapshot edge cases
+  base==new (incl. SIP+both-empty precedence, code-equivalent); collapsed Text
+  blocks were byte-identical in base; `strictRouteErrorDisplay` field-for-field
+  literal (title/message/close), icon untouched, signatures unchanged, no prod
+  callers of the extracted functions outside the composables.
+- **Tautology check:** LinePickerDialogContentTest not tautological (literal
+  `R.string` expectations; `CallRouter.isLineSelectable` as independent oracle;
+  one near-mirror pass-through set-equality flagged as spec pin, not a defect).
+  StrictRouteErrorDisplayTest not tautological (DOM-parses real `strings.xml`;
+  8-key map cross-checked against `RouteError` + `formatRouteError` exact,
+  incl. 0- and 2-placeholder variants). CallRouterTest additions drive untouched
+  prod code with literal expectations.
+- **Independent VM132 run** (fresh job `verify27-teammaker-glm53`, flock-
+  serialized): both tasks BUILD SUCCESSFUL — CallRouterTest 39, new suites
+  10+3, TOTAL app 1569/0, core-routing 59/0, exactly reproducing implementer
+  counts. Worktree left clean.
+- **Hand-trace:** picked SIM removed before placement → `singleOrNull` null →
+  `Rejected(SimUnavailable)`, zero placement decisions; other SIM/SIP lines
+  route exactly; emergency `911` proceeds via remaining SIM (no silent switch);
+  `validateSelectedLine` resets removed line only.
+- **Residual doubts (folded into "unsure" above):** 8-key map ↔
+  `formatRouteError` correspondence is human-verified only (future variant
+  drift won't fail the test); SIP-filter + fully-empty snapshot untested
+  (code-equivalent); placeholder types captured by regex but not asserted;
+  `formatRouteError` → dialog path remains device/androidTest territory.
+
+Lead verification (Muse Ember): read FINDINGS + full diff (extraction
+equivalent on read); independently observed the implementer's VM132 run log
+(verdict PASS, XML totals app 1569/core 59). Helper-44 verification-only VM132
+run coordinated via board comment on #27 (separate from this verdict).
