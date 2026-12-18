@@ -3,11 +3,11 @@ package org.evensteven.phone.telecom
 import org.evensteven.phone.model.CallPhase
 
 // PendingIntent matching ignores extras. Include the per-call UUID in the identity.
-internal fun cellularActionUri(id: String): String = "evensteven:cellular/$id"
+fun cellularActionUri(id: String): String = "evensteven:cellular/$id"
 
-internal enum class CellularAction { ANSWER, DECLINE, HANGUP }
+enum class CellularAction { ANSWER, DECLINE, HANGUP }
 
-internal fun <T : Any> dispatchCellularAction(
+fun <T : Any> dispatchCellularAction(
     calls: Collection<T>,
     requestedId: String?,
     action: CellularAction,
