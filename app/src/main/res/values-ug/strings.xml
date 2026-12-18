@@ -290,6 +290,8 @@
     <string name="battery_opt_title">باتارېيە ئەلالاشتۇرۇش ئاكتىپ</string>
     <string name="battery_opt_subtitle">ئىشەنچلىك SIP چاقىرىشلىرى ئۈچۈن EvenSteven نى باتارېيە ئەلالاشتۇرۇشتىن چىقىرىۋېتىڭ</string>
     <string name="battery_opt_action">تەڭشەكلەر</string>
+    <string name="fsi_explainer_title">كەلگەن تېلېفونلار تولۇق ئېكراننى ئىشلىتەلمەيدۇ</string>
+    <string name="fsi_explainer_subtitle">تېلېفون ئېكرانى قۇلۇپلاش ئېكرانىنىڭ ئۈستىدە كۆرۈنۈشى ئۈچۈن كەلگەن تېلېفونلارنىڭ تولۇق ئېكران ئىشلىتىشىگە رۇخسەت قىلىڭ. رۇخسەت بولمىسا ئۇقتۇرۇشتىن جاۋاب بېرىڭ.</string>
     <string name="sip_log_copy">خاتىرىنى كۆچۈرۈش</string>
     <string name="sip_log_copied">SIP خاتىرىسى كۆچۈرۈلدى</string>
     <string name="notif_connecting">SIP ئۇلىنىۋاتىدۇ&#8230; (0/%1$d)</string>

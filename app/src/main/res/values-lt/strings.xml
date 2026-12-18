@@ -290,6 +290,8 @@
     <string name="battery_opt_title">Akumuliatoriaus optimizavimas aktyvus</string>
     <string name="battery_opt_subtitle">Išjunkite EvenSteven optimizavimą patikimiems įeinantiems SIP skambučiams</string>
     <string name="battery_opt_action">Nustatymai</string>
+    <string name="fsi_explainer_title">Įeinantiems skambučiams neleidžiama naudoti viso ekrano</string>
+    <string name="fsi_explainer_subtitle">Leiskite įeinantiems skambučiams naudoti visą ekraną, kad skambučio ekranas galėtų pasirodyti užrakinimo ekrane. Kitaip atsakykite į skambutį iš pranešimo.</string>
     <string name="sip_log_copy">Kopijuoti žurnalą</string>
     <string name="sip_log_copied">SIP žurnalas nukopijuotas</string>
     <string name="notif_connecting">SIP jungiamasi&#8230; (0/%1$d)</string>

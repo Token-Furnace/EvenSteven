@@ -303,6 +303,8 @@
     <string name="battery_opt_title">Включена оптимизация батареи</string>
     <string name="battery_opt_subtitle">Добавьте EvenSteven в исключения для надёжных входящих SIP-звонков</string>
     <string name="battery_opt_action">Настройки</string>
+    <string name="fsi_explainer_title">Входящие звонки не могут использовать весь экран</string>
+    <string name="fsi_explainer_subtitle">Разрешите входящие звонки на весь экран, чтобы экран звонка мог появляться поверх экрана блокировки. Без этого отвечайте на звонок из уведомления.</string>
     <string name="sip_log_copy">Копировать лог</string>
     <string name="sip_log_copied">SIP-лог скопирован в буфер</string>
     <string name="notif_connecting">SIP подключение&#8230; (0/%1$d)</string>

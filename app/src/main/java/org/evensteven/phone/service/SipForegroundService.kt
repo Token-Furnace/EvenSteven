@@ -16,6 +16,7 @@ import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.ConnectivityManager
+import android.net.Uri
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -313,14 +314,19 @@ class SipForegroundService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val answerIntent = PendingIntent.getActivity(
+            // Broadcast answer, mirroring decline: CallActionReceiver routes
+            // to answerCurrentOrById, whose SIP transition (exact id +
+            // INCOMING phase) is once-only, and answerSipCall launches the
+            // in-call UI after a successful transition. The per-call data
+            // URI makes PendingIntent identity call-specific.
+            val answerIntent = PendingIntent.getBroadcast(
                 context,
                 1,
-                Intent(context, InCallActivity::class.java).apply {
+                Intent(context, CallActionReceiver::class.java).apply {
                     action = CallActionReceiver.ACTION_ANSWER
+                    data = Uri.parse(sipActionUri(call.callId))
                     putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
                     putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -330,6 +336,7 @@ class SipForegroundService : Service() {
                 2,
                 Intent(context, CallActionReceiver::class.java).apply {
                     action = CallActionReceiver.ACTION_DECLINE
+                    data = Uri.parse(sipActionUri(call.callId))
                     putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
                     putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
                 },
@@ -404,6 +411,7 @@ class SipForegroundService : Service() {
                 3,
                 Intent(context, CallActionReceiver::class.java).apply {
                     action = CallActionReceiver.ACTION_HANGUP
+                    data = Uri.parse(sipActionUri(call.callId))
                     putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
                     putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
                 },

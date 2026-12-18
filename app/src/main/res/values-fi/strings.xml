@@ -290,6 +290,8 @@
     <string name="battery_opt_title">Akun optimointi käytössä</string>
     <string name="battery_opt_subtitle">Ohita akun optimointi EvenStevenille luotettavia saapuvia SIP-puheluita varten</string>
     <string name="battery_opt_action">Asetukset</string>
+    <string name="fsi_explainer_title">Saapuvat puhelut eivät voi käyttää koko näyttöä</string>
+    <string name="fsi_explainer_subtitle">Salli saapuvien puheluiden koko näytön käyttö, jotta puhelunäkymä voi näkyä lukitusnäytön päällä. Ilman tätä vastaa puheluun ilmoituksesta.</string>
     <string name="sip_log_copy">Kopioi loki</string>
     <string name="sip_log_copied">SIP-loki kopioitu</string>
     <string name="notif_connecting">SIP yhdistetään&#8230; (0/%1$d)</string>

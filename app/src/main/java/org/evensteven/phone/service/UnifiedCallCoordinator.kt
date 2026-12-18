@@ -2,11 +2,13 @@ package org.evensteven.phone.service
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
 import android.telecom.DisconnectCause
@@ -1446,7 +1448,19 @@ class UnifiedCallCoordinator(
         if (!SipCallTransitions.shouldShowIncomingUi(info, callId, incomingSipUiShownForCallId)) return
         incomingSipUiShownForCallId = callId
         SipForegroundService.showIncomingCallNotification(appContext, info!!)
-        launchInCallActivity()
+        val isScreenOff =
+            (appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == false
+        val isLocked =
+            (appContext.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceLocked == true
+        val canFsi = canUseFullScreenIntentCompat(appContext)
+        if (shouldLaunchDirectActivity(info!!.isIncoming, canFsi, isLocked, isScreenOff)) {
+            launchInCallActivity()
+        } else {
+            Log.i(
+                TAG,
+                "fgs_launch_suppressed reason=${fsiLaunchSuppressionReason(isLocked, isScreenOff)} canFsi=$canFsi"
+            )
+        }
     }
 
     // ---------------------------------------------------------------- SIP Call Control

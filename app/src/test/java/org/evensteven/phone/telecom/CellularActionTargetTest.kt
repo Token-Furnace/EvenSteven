@@ -3,6 +3,7 @@ package org.evensteven.phone.telecom
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.service.notificationTarget
+import org.evensteven.phone.service.sipActionUri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -121,6 +122,22 @@ class CellularActionTargetTest {
         assertNull(notificationTarget(a.id, "unknown", uri))
         assertNull(notificationTarget(a.id, "CELLULAR", null))
         assertNull(notificationTarget(a.id, "SIP", uri))
-        assertEquals(CallTransportType.SIP, notificationTarget("sip-a", "SIP", null)?.transport)
+        assertNull(notificationTarget("sip-a", "SIP", null))
+        assertEquals(CallTransportType.SIP, notificationTarget("sip-a", "SIP", sipActionUri("sip-a"))?.transport)
+    }
+
+    @Test fun staleSipActionsWithoutTheirPerCallUriAreRejected() {
+        val first = sipActionUri("sip-a")
+        val second = sipActionUri("sip-b")
+        assertNotEquals(first, second)
+        assertEquals("sip-a", notificationTarget("sip-a", "SIP", first)?.id)
+        // A stale notification for another call, a missing URI (the old SIP
+        // shape), and a cellular URI must never become a SIP control.
+        assertNull(notificationTarget("sip-a", "SIP", second))
+        assertNull(notificationTarget("sip-b", "SIP", first))
+        assertNull(notificationTarget("sip-a", "SIP", null))
+        assertNull(notificationTarget("sip-a", "SIP", cellularActionUri("sip-a")))
+        assertNull(notificationTarget(null, "SIP", first))
+        assertNull(notificationTarget(" ", "SIP", sipActionUri(" ")))
     }
 }

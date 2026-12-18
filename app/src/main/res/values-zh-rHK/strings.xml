@@ -290,6 +290,8 @@
     <string name="battery_opt_title">已啟用電池優化</string>
     <string name="battery_opt_subtitle">將 EvenSteven 排除在電池優化之外，以確保穩定接收 SIP 來電</string>
     <string name="battery_opt_action">設定</string>
+    <string name="fsi_explainer_title">來電無法使用全屏顯示</string>
+    <string name="fsi_explainer_subtitle">允許來電全屏顯示，讓通話畫面可以出現在鎖定畫面之上。否則請從通知接聽。</string>
     <string name="sip_log_copy">複製日誌</string>
     <string name="sip_log_copied">已複製 SIP 日誌</string>
     <string name="notif_connecting">SIP 正在連線&#8230; (0/%1$d)</string>
