@@ -16,12 +16,24 @@
 #ifndef ES_MENC_CLASSIFY_H
 #define ES_MENC_CLASSIFY_H
 
+#include <stdlib.h>
 #include <string.h>
 
 static inline int negotiated_mode_from_menc_text(const char *text)
 {
     if (!text)
         return 0;
+    /* Only MENC_EVENT_SECURE (event 0) describes negotiated media.
+     * VERIFY_REQUEST/PEER_VERIFIED (ZRTP, not built in this slice) and
+     * any other event must never be classified as negotiated-secure. */
+    const char *first_comma = strchr(text, ',');
+    if (first_comma && first_comma > text) {
+        int all_digits = 1;
+        for (const char *p = text; p < first_comma; p++)
+            if (*p < '0' || *p > '9') { all_digits = 0; break; }
+        if (all_digits && atoi(text) != 0)
+            return 0;
+    }
     /* bevent text is "<event>,<prm>" and prm is "<media>,<detail>":
      * the detail token follows the LAST comma. */
     const char *comma = strrchr(text, ',');

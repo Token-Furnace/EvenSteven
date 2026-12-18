@@ -445,9 +445,11 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
         break;
     case BEVENT_CALL_MENC: {
         /* Negotiated mode from the event itself (see classifier above),
-         * never from account config: a downgrade to plain negotiated
-         * media reports NONE here and the engine terminates on it for
-         * mandatory accounts instead of being silently upgraded. */
+         * never from account config. Plain negotiations emit no MENC
+         * event at all, so a mandatory downgrade is caught by the
+         * engine's pending-connected timeout; an unparseable or
+         * non-SECURE prm classifies NONE here and terminates the same
+         * way instead of being silently upgraded. */
         int negotiated = negotiated_mode_from_menc_text(text);
         emit_call_event(&snap, 5, NULL, "", negotiated);
         break;

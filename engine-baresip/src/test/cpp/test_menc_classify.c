@@ -14,7 +14,12 @@ int main(void)
     assert(negotiated_mode_from_menc_text("0,audio,AES_CM_128_HMAC_SHA1_80") == 1);
     /* DTLS-secured prm (modules/dtls_srtp/dtls_srtp.c) */
     assert(negotiated_mode_from_menc_text("0,audio,RTP") == 2);
-    assert(negotiated_mode_from_menc_text("2,audio,RTCP") == 2);
+    assert(negotiated_mode_from_menc_text("0,audio,RTCP") == 2);
+    /* Non-SECURE events (VERIFY_REQUEST=1, PEER_VERIFIED=2) never
+     * classify as negotiated-secure, even with secure-looking prms. */
+    assert(negotiated_mode_from_menc_text("1,audio,AEAD_AES_256_GCM_8") == 0);
+    assert(negotiated_mode_from_menc_text("2,audio,RTCP") == 0);
+    assert(negotiated_mode_from_menc_text("0") == 0);
     /* Plain/unknown negotiations report NONE — never upgraded. */
     assert(negotiated_mode_from_menc_text(NULL) == 0);
     assert(negotiated_mode_from_menc_text("") == 0);
