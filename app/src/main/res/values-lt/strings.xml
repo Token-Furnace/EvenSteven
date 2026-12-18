@@ -155,13 +155,8 @@
     <string name="show_password">Rodyti slaptažodį</string>
     <string name="hide_password">Slėpti slaptažodį</string>
     <string name="refresh_button">Atnaujinti</string>
-    <string name="move_codec_up_button">Perkelti aukštyn</string>
-    <string name="move_codec_down_button">Perkelti žemyn</string>
-    <string name="generate_topic_button">Sugeneruoti atsitiktinę temą</string>
-    <string name="reconnect_all_button">Vėl prisijungti prie visų</string>
     <string name="access_state_on">Įjungta</string>
     <string name="access_state_off">Išjungta</string>
-</resources>
     <string name="server_hint">Serveris / IP</string>
     <string name="port_hint">Prievadas</string>
     <string name="transport_label">Transportas</string>
@@ -350,4 +345,8 @@
     <string name="recording_consent_body">Įrašas lieka tik šiame įrenginyje. Abiejų pokalbio pusių bus girdima įraše. Galite sustabdyti bet kada.</string>
     <string name="recording_consent_confirm">Pradėti įrašymą</string>
     <string name="recording_consent_cancel">Ne dabar</string>
+    <string name="move_codec_up_button">Perkelti aukštyn</string>
+    <string name="move_codec_down_button">Perkelti žemyn</string>
+    <string name="generate_topic_button">Sugeneruoti atsitiktinę temą</string>
+    <string name="reconnect_all_button">Vėl prisijungti prie visų</string>
 </resources>

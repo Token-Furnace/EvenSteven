@@ -155,13 +155,8 @@
     <string name="show_password">إظهار كلمة المرور</string>
     <string name="hide_password">إخفاء كلمة المرور</string>
     <string name="refresh_button">تحديث</string>
-    <string name="move_codec_up_button">نقل إلى الأعلى</string>
-    <string name="move_codec_down_button">نقل إلى الأسفل</string>
-    <string name="generate_topic_button">إنشاء موضوع عشوائي</string>
-    <string name="reconnect_all_button">إعادة اتصال الكل</string>
     <string name="access_state_on">مفعّل</string>
     <string name="access_state_off">غير مفعّل</string>
-</resources>
     <string name="server_hint">الخادم / IP</string>
     <string name="port_hint">المنفذ</string>
     <string name="transport_label">البروتوكول</string>
@@ -350,4 +345,8 @@
     <string name="recording_consent_body">يبقى التسجيل على هذا الجهاز فقط. سيُسمَع طرفا المحادثة في التسجيل. يمكنك الإيقاف في أي وقت.</string>
     <string name="recording_consent_confirm">بدء التسجيل</string>
     <string name="recording_consent_cancel">ليس الآن</string>
+    <string name="move_codec_up_button">نقل إلى الأعلى</string>
+    <string name="move_codec_down_button">نقل إلى الأسفل</string>
+    <string name="generate_topic_button">إنشاء موضوع عشوائي</string>
+    <string name="reconnect_all_button">إعادة اتصال الكل</string>
 </resources>

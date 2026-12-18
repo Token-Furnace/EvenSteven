@@ -155,13 +155,8 @@
     <string name="show_password">پارولنى كۆرسىتىش</string>
     <string name="hide_password">پارولنى يوشۇرۇش</string>
     <string name="refresh_button">يېڭىلاش</string>
-    <string name="move_codec_up_button">يۇقىرىغا يۆتكەش</string>
-    <string name="move_codec_down_button">تۆۋەنگە يۆتكەش</string>
-    <string name="generate_topic_button">تاسادىفىي تېما قۇرۇش</string>
-    <string name="reconnect_all_button">ھەممىسىنى قايتا ئۇلاش</string>
     <string name="access_state_on">ئېچىلغان</string>
     <string name="access_state_off">تاقالغان</string>
-</resources>
     <string name="server_hint">مۇلازىمېتىر / IP</string>
     <string name="port_hint">پورت</string>
     <string name="transport_label">يەتكۈزۈش كېلىشىمى</string>
@@ -350,4 +345,8 @@
     <string name="recording_consent_body">خاتىرىلەش پەقەت بۇ ئۈسكۈنىدە ساقلىنىدۇ. سۆھبەتنىڭ ئىككى تەرىپىمۇ خاتىرىدە ئاڭلىنىدۇ. خالىغان ۋاقىتتا توختىتالايسىز.</string>
     <string name="recording_consent_confirm">خاتىرىلەشنى باشلاڭ</string>
     <string name="recording_consent_cancel">ھازىر ئەمەس</string>
+    <string name="move_codec_up_button">يۇقىرىغا يۆتكەش</string>
+    <string name="move_codec_down_button">تۆۋەنگە يۆتكەش</string>
+    <string name="generate_topic_button">تاسادىفىي تېما قۇرۇش</string>
+    <string name="reconnect_all_button">ھەممىسىنى قايتا ئۇلاش</string>
 </resources>

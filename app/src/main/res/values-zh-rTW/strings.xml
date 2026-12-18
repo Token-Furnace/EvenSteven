@@ -155,13 +155,8 @@
     <string name="show_password">顯示密碼</string>
     <string name="hide_password">隱藏密碼</string>
     <string name="refresh_button">重新整理</string>
-    <string name="move_codec_up_button">上移</string>
-    <string name="move_codec_down_button">下移</string>
-    <string name="generate_topic_button">產生隨機主題</string>
-    <string name="reconnect_all_button">全部重新連線</string>
     <string name="access_state_on">開</string>
     <string name="access_state_off">關</string>
-</resources>
     <string name="server_hint">伺服器 / IP</string>
     <string name="port_hint">連接埠</string>
     <string name="transport_label">傳輸協定</string>
@@ -350,4 +345,8 @@
     <string name="recording_consent_body">錄音只會保存在本裝置上。通話雙方的聲音都會出現在錄音中。您可以隨時停止。</string>
     <string name="recording_consent_confirm">開始錄音</string>
     <string name="recording_consent_cancel">暫不</string>
+    <string name="move_codec_up_button">上移</string>
+    <string name="move_codec_down_button">下移</string>
+    <string name="generate_topic_button">產生隨機主題</string>
+    <string name="reconnect_all_button">全部重新連線</string>
 </resources>

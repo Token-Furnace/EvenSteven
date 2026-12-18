@@ -155,13 +155,8 @@
     <string name="show_password">Mostrar contraseña</string>
     <string name="hide_password">Ocultar contraseña</string>
     <string name="refresh_button">Actualizar</string>
-    <string name="move_codec_up_button">Mover hacia arriba</string>
-    <string name="move_codec_down_button">Mover hacia abajo</string>
-    <string name="generate_topic_button">Generar tema aleatorio</string>
-    <string name="reconnect_all_button">Reconectar todo</string>
     <string name="access_state_on">Activado</string>
     <string name="access_state_off">Desactivado</string>
-</resources>
     <string name="server_hint">Servidor / IP</string>
     <string name="port_hint">Puerto</string>
     <string name="transport_label">Transporte</string>
@@ -350,4 +345,8 @@
     <string name="recording_consent_body">La grabación permanece solo en este dispositivo. Ambos lados de la conversación se oirán en la grabación. Puedes detenerla en cualquier momento.</string>
     <string name="recording_consent_confirm">Iniciar grabación</string>
     <string name="recording_consent_cancel">Ahora no</string>
+    <string name="move_codec_up_button">Mover hacia arriba</string>
+    <string name="move_codec_down_button">Mover hacia abajo</string>
+    <string name="generate_topic_button">Generar tema aleatorio</string>
+    <string name="reconnect_all_button">Reconectar todo</string>
 </resources>

@@ -155,13 +155,8 @@
     <string name="show_password">הצג סיסמה</string>
     <string name="hide_password">הסתר סיסמה</string>
     <string name="refresh_button">רענן</string>
-    <string name="move_codec_up_button">העבר למעלה</string>
-    <string name="move_codec_down_button">העבר למטה</string>
-    <string name="generate_topic_button">צור נושא אקראי</string>
-    <string name="reconnect_all_button">חבר את הכול מחדש</string>
     <string name="access_state_on">פעיל</string>
     <string name="access_state_off">לא פעיל</string>
-</resources>
     <string name="server_hint">שרת / IP</string>
     <string name="port_hint">פורט</string>
     <string name="transport_label">פרוטוקול</string>
@@ -350,4 +345,8 @@
     <string name="recording_consent_body">ההקלטה נשארת במכשיר זה בלבד. שני צדי השיחה יישמעו בהקלטה. ניתן לעצור בכל עת.</string>
     <string name="recording_consent_confirm">התחל הקלטה</string>
     <string name="recording_consent_cancel">לא עכשיו</string>
+    <string name="move_codec_up_button">העבר למעלה</string>
+    <string name="move_codec_down_button">העבר למטה</string>
+    <string name="generate_topic_button">צור נושא אקראי</string>
+    <string name="reconnect_all_button">חבר את הכול מחדש</string>
 </resources>

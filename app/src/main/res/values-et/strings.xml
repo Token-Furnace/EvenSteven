@@ -155,13 +155,8 @@
     <string name="show_password">Näita parooli</string>
     <string name="hide_password">Peida parool</string>
     <string name="refresh_button">Värskenda</string>
-    <string name="move_codec_up_button">Liiguta üles</string>
-    <string name="move_codec_down_button">Liiguta alla</string>
-    <string name="generate_topic_button">Loo juhuslik teema</string>
-    <string name="reconnect_all_button">Ühenda kõik uuesti</string>
     <string name="access_state_on">Sees</string>
     <string name="access_state_off">Väljas</string>
-</resources>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>
@@ -350,4 +345,8 @@
     <string name="recording_consent_body">Salvestus jääb ainult sellesse seadmesse. Vestluse mõlemad pooled on salvestuses kuulda. Saate igal ajal peatada.</string>
     <string name="recording_consent_confirm">Alusta salvestamist</string>
     <string name="recording_consent_cancel">Mitte praegu</string>
+    <string name="move_codec_up_button">Liiguta üles</string>
+    <string name="move_codec_down_button">Liiguta alla</string>
+    <string name="generate_topic_button">Loo juhuslik teema</string>
+    <string name="reconnect_all_button">Ühenda kõik uuesti</string>
 </resources>

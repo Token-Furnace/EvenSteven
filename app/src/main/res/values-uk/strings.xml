@@ -155,13 +155,8 @@
     <string name="show_password">Показати пароль</string>
     <string name="hide_password">Приховати пароль</string>
     <string name="refresh_button">Оновити</string>
-    <string name="move_codec_up_button">Перемістити вгору</string>
-    <string name="move_codec_down_button">Перемістити вниз</string>
-    <string name="generate_topic_button">Згенерувати випадковий топік</string>
-    <string name="reconnect_all_button">Перепідключити все</string>
     <string name="access_state_on">Увімкнено</string>
     <string name="access_state_off">Вимкнено</string>
-</resources>
     <string name="server_hint">Сервер / IP</string>
     <string name="port_hint">Порт</string>
     <string name="transport_label">Транспорт</string>
@@ -350,4 +345,8 @@
     <string name="recording_consent_body">Запис залишається лише на цьому пристрої. Обидві сторони розмови буде чутно в записі. Ви можете зупинити будь-коли.</string>
     <string name="recording_consent_confirm">Почати запис</string>
     <string name="recording_consent_cancel">Не зараз</string>
+    <string name="move_codec_up_button">Перемістити вгору</string>
+    <string name="move_codec_down_button">Перемістити вниз</string>
+    <string name="generate_topic_button">Згенерувати випадковий топік</string>
+    <string name="reconnect_all_button">Перепідключити все</string>
 </resources>

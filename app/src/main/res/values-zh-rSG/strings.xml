@@ -155,13 +155,8 @@
     <string name="show_password">显示密码</string>
     <string name="hide_password">隐藏密码</string>
     <string name="refresh_button">刷新</string>
-    <string name="move_codec_up_button">上移</string>
-    <string name="move_codec_down_button">下移</string>
-    <string name="generate_topic_button">生成随机主题</string>
-    <string name="reconnect_all_button">全部重新连接</string>
     <string name="access_state_on">开</string>
     <string name="access_state_off">关</string>
-</resources>
     <string name="server_hint">服务器 / IP</string>
     <string name="port_hint">端口</string>
     <string name="transport_label">传输协议</string>
@@ -350,4 +345,8 @@
     <string name="recording_consent_body">录音仅保存在本设备上。通话双方的声音都会出现在录音中。您可以随时停止。</string>
     <string name="recording_consent_confirm">开始录音</string>
     <string name="recording_consent_cancel">暂不</string>
+    <string name="move_codec_up_button">上移</string>
+    <string name="move_codec_down_button">下移</string>
+    <string name="generate_topic_button">生成随机主题</string>
+    <string name="reconnect_all_button">全部重新连接</string>
 </resources>

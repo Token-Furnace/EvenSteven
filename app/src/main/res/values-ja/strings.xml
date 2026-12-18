@@ -155,13 +155,8 @@
     <string name="show_password">パスワードを表示</string>
     <string name="hide_password">パスワードを非表示</string>
     <string name="refresh_button">更新</string>
-    <string name="move_codec_up_button">上へ移動</string>
-    <string name="move_codec_down_button">下へ移動</string>
-    <string name="generate_topic_button">ランダムなトピックを生成</string>
-    <string name="reconnect_all_button">すべて再接続</string>
     <string name="access_state_on">オン</string>
     <string name="access_state_off">オフ</string>
-</resources>
     <string name="server_hint">サーバー / IP</string>
     <string name="port_hint">ポート</string>
     <string name="transport_label">トランスポート</string>
@@ -350,4 +345,8 @@
     <string name="recording_consent_body">録音はこのデバイス上のみに残ります。会話の両側が録音に含まれます。いつでも停止できます。</string>
     <string name="recording_consent_confirm">録音を開始</string>
     <string name="recording_consent_cancel">今はしない</string>
+    <string name="move_codec_up_button">上へ移動</string>
+    <string name="move_codec_down_button">下へ移動</string>
+    <string name="generate_topic_button">ランダムなトピックを生成</string>
+    <string name="reconnect_all_button">すべて再接続</string>
 </resources>

@@ -166,13 +166,8 @@
     <string name="show_password">Показать пароль</string>
     <string name="hide_password">Скрыть пароль</string>
     <string name="refresh_button">Обновить</string>
-    <string name="move_codec_up_button">Переместить вверх</string>
-    <string name="move_codec_down_button">Переместить вниз</string>
-    <string name="generate_topic_button">Сгенерировать случайный топик</string>
-    <string name="reconnect_all_button">Переподключить все</string>
     <string name="access_state_on">Включено</string>
     <string name="access_state_off">Выключено</string>
-</resources>
     <string name="server_hint">Сервер / IP</string>
     <string name="port_hint">Порт</string>
     <string name="transport_label">Транспорт</string>
@@ -363,4 +358,8 @@
     <string name="recording_consent_body">Запись остаётся только на этом устройстве. Обе стороны разговора будут слышны в записи. Вы можете остановить в любое время.</string>
     <string name="recording_consent_confirm">Начать запись</string>
     <string name="recording_consent_cancel">Не сейчас</string>
+    <string name="move_codec_up_button">Переместить вверх</string>
+    <string name="move_codec_down_button">Переместить вниз</string>
+    <string name="generate_topic_button">Сгенерировать случайный топик</string>
+    <string name="reconnect_all_button">Переподключить все</string>
 </resources>

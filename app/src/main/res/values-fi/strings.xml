@@ -155,13 +155,8 @@
     <string name="show_password">Näytä salasana</string>
     <string name="hide_password">Piilota salasana</string>
     <string name="refresh_button">Päivitä</string>
-    <string name="move_codec_up_button">Siirrä ylös</string>
-    <string name="move_codec_down_button">Siirrä alas</string>
-    <string name="generate_topic_button">Luo satunnainen aihe</string>
-    <string name="reconnect_all_button">Yhdistä kaikki uudelleen</string>
     <string name="access_state_on">Päällä</string>
     <string name="access_state_off">Pois päältä</string>
-</resources>
     <string name="server_hint">Palvelin / IP</string>
     <string name="port_hint">Portti</string>
     <string name="transport_label">Protokolla</string>
@@ -350,4 +345,8 @@
     <string name="recording_consent_body">Tallennus jää vain tälle laitteelle. Keskustelun molemmat osapuolet kuuluvat tallennukseen. Voit lopettaa milloin tahansa.</string>
     <string name="recording_consent_confirm">Aloita tallennus</string>
     <string name="recording_consent_cancel">Ei nyt</string>
+    <string name="move_codec_up_button">Siirrä ylös</string>
+    <string name="move_codec_down_button">Siirrä alas</string>
+    <string name="generate_topic_button">Luo satunnainen aihe</string>
+    <string name="reconnect_all_button">Yhdistä kaikki uudelleen</string>
 </resources>

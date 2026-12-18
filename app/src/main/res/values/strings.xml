@@ -166,13 +166,8 @@
     <string name="show_password">Show password</string>
     <string name="hide_password">Hide password</string>
     <string name="refresh_button">Refresh</string>
-    <string name="move_codec_up_button">Move up</string>
-    <string name="move_codec_down_button">Move down</string>
-    <string name="generate_topic_button">Generate random topic</string>
-    <string name="reconnect_all_button">Reconnect all</string>
     <string name="access_state_on">On</string>
     <string name="access_state_off">Off</string>
-</resources>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>
@@ -363,4 +358,8 @@
     <string name="recording_consent_body">Recording stays on this device only. Both sides of the conversation will be audible in the recording. You can stop at any time.</string>
     <string name="recording_consent_confirm">Start recording</string>
     <string name="recording_consent_cancel">Not now</string>
+    <string name="move_codec_up_button">Move up</string>
+    <string name="move_codec_down_button">Move down</string>
+    <string name="generate_topic_button">Generate random topic</string>
+    <string name="reconnect_all_button">Reconnect all</string>
 </resources>

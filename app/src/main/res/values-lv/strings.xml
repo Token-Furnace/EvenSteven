@@ -155,13 +155,8 @@
     <string name="show_password">Rādīt paroli</string>
     <string name="hide_password">Slēpt paroli</string>
     <string name="refresh_button">Atsvaidzināt</string>
-    <string name="move_codec_up_button">Pārvietot uz augšu</string>
-    <string name="move_codec_down_button">Pārvietot uz leju</string>
-    <string name="generate_topic_button">Ģenerēt nejaušu tēmu</string>
-    <string name="reconnect_all_button">Atkārtoti savienot visus</string>
     <string name="access_state_on">Ieslēgts</string>
     <string name="access_state_off">Izslēgts</string>
-</resources>
     <string name="server_hint">Serveris / IP</string>
     <string name="port_hint">Ports</string>
     <string name="transport_label">Transports</string>
@@ -350,4 +345,8 @@
     <string name="recording_consent_body">Ieraksts paliek tikai šajā ierīcē. Abas sarunas puses būs dzirdamas ierakstā. Jūs varat apturēt jebkurā laikā.</string>
     <string name="recording_consent_confirm">Sākt ierakstīšanu</string>
     <string name="recording_consent_cancel">Ne tagad</string>
+    <string name="move_codec_up_button">Pārvietot uz augšu</string>
+    <string name="move_codec_down_button">Pārvietot uz leju</string>
+    <string name="generate_topic_button">Ģenerēt nejaušu tēmu</string>
+    <string name="reconnect_all_button">Atkārtoti savienot visus</string>
 </resources>
