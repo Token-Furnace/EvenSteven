@@ -9,7 +9,13 @@ object SipCallGuards {
     fun isBusyForOutgoing(sipActiveExists: Boolean, pendingCountAfterPrune: Int): Boolean =
         sipActiveExists || pendingCountAfterPrune > 0
 
-    fun isBusyForIncoming(sipActiveExists: Boolean): Boolean = sipActiveExists
+    /**
+     * #449: an incoming SIP call is busy when any SIP leg OR any live cellular
+     * leg exists. The cross-transport flag defaults to false so single-transport
+     * call sites keep their exact behaviour.
+     */
+    fun isBusyForIncoming(sipActiveExists: Boolean, crossTransportActiveExists: Boolean = false): Boolean =
+        sipActiveExists || crossTransportActiveExists
 
     fun accountUsableForOutgoing(accountEnabled: Boolean?): Boolean = accountEnabled == true
 
