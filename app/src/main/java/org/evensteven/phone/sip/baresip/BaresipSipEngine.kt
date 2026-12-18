@@ -508,6 +508,7 @@ class BaresipSipEngine(
     }
 
     override fun refreshRegistrations() {
+        if (closed) return // #46 residual: explicit guard (symmetry with syncAccounts).
         accounts.keys.toList().forEach { register(it, refresh = false) }
     }
 
@@ -518,6 +519,7 @@ class BaresipSipEngine(
     override fun onPushWake() = reregisterAll()
 
     private fun reregisterAll() {
+        if (closed) return // #46 residual: explicit guard (symmetry with syncAccounts).
         accounts.keys.toList().forEach { register(it, refresh = true) }
     }
 

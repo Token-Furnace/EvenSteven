@@ -1081,11 +1081,32 @@ class UnifiedCallCoordinator(
      * Explicitly excluded (per issue): background/onTaskRemoved,
      * account sync ([syncSipAccounts], [reconnectAllSip], [stopAllSip]),
      * and mere engine-selection reads ([ensureEngine] keeping current).
+     *
+     * #46 residual self-guard: disposal also refuses (returns false) while
+     * a primary/secondary call is present or outgoing is pending, so the
+     * property no longer depends solely on the ensureEngine gate.
+     *
+     * History asymmetry (documented decision): Linphone emits per-call ends
+     * during shutdown (flag-last), so a disposed active call gets a history
+     * row; Baresip close suppresses synchronous ends by design, so a call
+     * active at disposal gets no history row. The self-guard makes disposal
+     * under a live call unreachable from the only call site, so in practice
+     * neither case arises; the asymmetry is recorded, not "fixed", because
+     * synthesizing ends mid-shutdown risks coordinator re-entry.
      */
     @Synchronized
     fun disposeEngine(category: String): Boolean {
         val old = engine ?: return false
         val token = engineLogToken ?: "unknown"
+        // #46 residual self-guard (defense in depth): the never-dispose-while-live
+        // property previously lived solely in ensureEngine's canReplace gate.
+        // Refuse here too so no future caller can dispose under a live call.
+        if (_sipActiveCall.value != null || _sipSecondaryLeg.value != null ||
+            pendingSipOutgoing.isBusy()
+        ) {
+            onSipLog("engine shutdown refused: call active or pending engine=$token category=$category")
+            return false
+        }
         // 1) Clear pending outgoing before shutdown so late callbacks cannot take it.
         pendingSipOutgoing.clear()
 
@@ -1115,6 +1136,15 @@ class UnifiedCallCoordinator(
         }
         // Ensure active call is cleared even if ownership guard prevented clear.
         _sipActiveCall.value = null
+        // #46 residual: explicitly clear a secondary-only leg (the primary
+        // promotion path in clearSipActiveCall happens to cover the usual
+        // case, but a secondary-only state must not survive disposal
+        // pointing at the dead engine).
+        _sipSecondaryLeg.value?.let { secondary ->
+            stopSipRecordingForCallEnd(secondary.callId)
+            pendingHolds.drop(secondary.callId)
+            _sipSecondaryLeg.value = null
+        }
         sipConnections.clear()
         _accountStatuses.value = emptyMap()
         onSipLog("engine shutdown ok engine=$token category=$category")
