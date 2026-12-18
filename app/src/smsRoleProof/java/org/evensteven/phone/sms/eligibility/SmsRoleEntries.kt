@@ -100,7 +100,18 @@ private fun Context.logMmsDescriptorOutcome(intent: Intent) {
         }
         val result = InboundMmsDescriptorParser.parse(headers, emptyList())
         when (result) {
-            is InboundMmsParseResult.Parsed -> "MMS_DESCRIPTOR category=parsed"
+            // Issue #42 Slice B: a convertible descriptor (sender +
+            // subscription present) is delivered into the proof MMS
+            // runtime; with today's bare intent it never converts, so
+            // the category stays "parsed" until WAP-push header
+            // sourcing lands. Category-only either way.
+            is InboundMmsParseResult.Parsed ->
+                if (ProofMmsRuntime.deliver(result.descriptor)) {
+                    "MMS_DESCRIPTOR category=delivered"
+                } else {
+                    "MMS_DESCRIPTOR category=parsed"
+                }
+
             else -> "MMS_DESCRIPTOR category=${result.javaClass.simpleName}"
         }
     }.getOrElse { "MMS_DESCRIPTOR category=error" }
