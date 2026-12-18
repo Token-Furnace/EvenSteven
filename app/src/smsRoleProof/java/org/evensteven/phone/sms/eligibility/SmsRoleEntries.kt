@@ -163,7 +163,9 @@ private fun runComposeSend(context: Context, recipient: String, body: String): S
         binding.subscriptionId?.takeIf { it >= 0 }?.let { subId ->
             SmsSubscriptionCandidate(
                 subId, binding.descriptor.slotIndex,
-                smsCapable = true, enabled = subId in activeSubIds,
+                // Bindings only exist for discovered voice SIMs; capability
+                // is still derived live so an inactive SIM is never eligible.
+                smsCapable = subId in activeSubIds, enabled = subId in activeSubIds,
             )
         }
     }.distinctBy { it.subscriptionId }
