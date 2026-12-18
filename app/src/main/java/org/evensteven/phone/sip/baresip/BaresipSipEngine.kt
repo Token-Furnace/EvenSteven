@@ -171,11 +171,14 @@ class BaresipSipEngine(
     // account (received) or sent via a known account may forward state.
     private val messageAccounts = LinkedHashMap<String, String>()
     private var closed = false
+    // Intentionally no cached init failure (issue #43): a failed native
+    // initialization (e.g. library absent at first startup, staged later)
+    // must be retried on the next syncAccounts instead of poisoning this
+    // engine instance for its whole lifetime.
     // Mirrors [closed] for the poster wrapper; no second source of truth.
     private val closedFlag: Boolean
         get() = closed
     private var initialized = false
-    private var initFailure: String? = null
     private var muted = false
 
     init {
@@ -1424,14 +1427,17 @@ class BaresipSipEngine(
 
     private fun ensureInitialized(): String? {
         if (initialized) return null
-        initFailure?.let { return it }
-        val failure = when (val result = port.initialize(BaresipNativePort.Config())) {
-            is BaresipNativePort.Result.Ok -> null
+        // No failure caching (issue #43): repeated startup after a failed
+        // initialization re-attempts port.initialize instead of replaying
+        // the first failure forever.
+        return when (val result = port.initialize(BaresipNativePort.Config())) {
+            is BaresipNativePort.Result.Ok -> {
+                initialized = true
+                null
+            }
             is BaresipNativePort.Result.Unsupported -> "initialize unsupported: ${result.feature}"
             is BaresipNativePort.Result.Error -> "initialize failed: ${result.code}"
         }
-        if (failure == null) initialized = true else initFailure = failure
-        return failure
     }
 
     private fun SipAccount.toNative(spec: SignalingRoute.Spec) = BaresipNativePort.Account(
