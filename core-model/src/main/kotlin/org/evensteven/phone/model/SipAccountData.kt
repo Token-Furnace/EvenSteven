@@ -26,9 +26,13 @@ data class SipAccount(
     val signalingProxyUsername: String = "",
     val signalingProxyPassword: String = "",
     val signalingProxyAuthRequired: Boolean = false,
+    // When true, wrap the connection to the SOCKS5 proxy in verified TLS
+    // (e.g. SOCKS5-over-TLS on TCP 443) before the RFC 1929 handshake.
+    val signalingProxyTls: Boolean = false,
     // Required media-relay policy (issue #53), separate from the signaling
     // proxy fields above. Defaults preserve existing behavior; RELAY_ONLY
-    // is refused by both engines while no TURN relay can be configured.
+    // is satisfied via the SOCKS5+TURN network plugin when paired with
+    // SOCKS5 + a valid TURN endpoint, and refused fail-closed otherwise.
     val mediaRelayPolicy: MediaRelayPolicy = MediaRelayPolicy.OFF,
     // Selected TURN relay endpoint (issue #53), separate from signaling
     // proxy/Tailscale relay fields. Defaults preserve existing behavior
@@ -41,6 +45,7 @@ data class SipAccount(
     val turnRelayUsername: String = "",
     val turnRelayPassword: String = "",
     val turnRelayRealm: String = "",
+    val turnRelayTransport: TurnRelayTransport = TurnRelayTransport.TLS,
     val transport: SipTransport = SipTransport.UDP,
     val preset: ProviderPreset = ProviderPreset.CUSTOM,
     val enabled: Boolean = true,

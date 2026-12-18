@@ -166,23 +166,49 @@ internal class JniBaresipBridge : BaresipNativeBridge {
     override fun nativeInitialize(userAgent: String, dataDir: String?): Int =
         nativeInit(userAgent, dataDir)
 
-    override fun nativeAddAccount(account: BaresipNativePort.Account): Int =
-        nativeAddAccount(
+    override fun nativeAddAccount(account: BaresipNativePort.Account): Int {
+        val routePort = account.routePort
+        val isLoopbackPlugin = account.transport == SipTransport.TCP &&
+            account.routeHostBare == "127.0.0.1" &&
+            routePort != null && routePort > 0
+        val effectiveOutbound = if (isLoopbackPlugin) {
+            "sip:127.0.0.1:$routePort;transport=tcp"
+        } else {
+            account.outboundProxy
+        }
+        val effectivePort = if (isLoopbackPlugin) 0 else account.port
+        return nativeAddAccount(
             account.id, account.uri, account.authUser, account.password,
             account.transport.name, account.mediaEncryption.name,
             account.mediaEncryptionMandatory,
             account.outboundProxy, account.registerExpirySec,
             account.keepAliveIntervalSec, account.port, account.displayName,
+            effectiveOutbound, account.registerExpirySec,
+            account.keepAliveIntervalSec, effectivePort,
         )
+    }
 
-    override fun nativeUpdateAccount(account: BaresipNativePort.Account): Int =
-        nativeUpdateAccount(
+    override fun nativeUpdateAccount(account: BaresipNativePort.Account): Int {
+        val routePort = account.routePort
+        val isLoopbackPlugin = account.transport == SipTransport.TCP &&
+            account.routeHostBare == "127.0.0.1" &&
+            routePort != null && routePort > 0
+        val effectiveOutbound = if (isLoopbackPlugin) {
+            "sip:127.0.0.1:$routePort;transport=tcp"
+        } else {
+            account.outboundProxy
+        }
+        val effectivePort = if (isLoopbackPlugin) 0 else account.port
+        return nativeUpdateAccount(
             account.id, account.uri, account.authUser, account.password,
             account.transport.name, account.mediaEncryption.name,
             account.mediaEncryptionMandatory,
             account.outboundProxy, account.registerExpirySec,
             account.keepAliveIntervalSec, account.port, account.displayName,
+            effectiveOutbound, account.registerExpirySec,
+            account.keepAliveIntervalSec, effectivePort,
         )
+    }
 
     override fun nativeRemoveAccount(accountId: String): Int = nativeRemoveAccountOp(accountId)
 
@@ -483,7 +509,11 @@ class NativeBaresipPort internal constructor(
         if (account.mediaEncryptionMandatory &&
             account.mediaEncryption == SipMediaEncryption.NONE
         ) return unsupported("mandatory encryption requires a media encryption mode")
-        if (account.mediaEncryptionMandatory && account.transport != SipTransport.TLS) {
+        val routePort = account.routePort
+        val isLoopbackPluginLeg = account.transport == SipTransport.TCP &&
+            account.routeHostBare == "127.0.0.1" &&
+            routePort != null && routePort > 0
+        if (account.mediaEncryptionMandatory && account.transport != SipTransport.TLS && !isLoopbackPluginLeg) {
             return unsupported("mandatory encryption requires TLS signalling")
         }
         val encryptionSupported = when (account.mediaEncryption) {
@@ -549,6 +579,9 @@ class NativeBaresipPort internal constructor(
 
     override fun hold(callId: String, hold: Boolean) =
         BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.HOLD)
+
+    override fun reinviteCall(callId: String) =
+        BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.REINVITE)
 
     override fun setMute(muted: Boolean) =
         BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.AUDIO_CALL)

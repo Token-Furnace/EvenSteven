@@ -26,6 +26,7 @@ class BaresipDialogPortTest {
         val answers = mutableListOf<Pair<String, Boolean>>()
         val declines = mutableListOf<Triple<String, Long, Boolean>>()
         val hangups = mutableListOf<Pair<String, Long>>()
+        val reinvites = mutableListOf<String>()
         val dialogStateQueries = mutableListOf<Pair<String, Long>>()
         val epochs = mutableMapOf<String, Long>()
 
@@ -35,6 +36,7 @@ class BaresipDialogPortTest {
         var answerCode = 0
         var declineCode = 0
         var hangupCode = 0
+        var reinviteCode = 0
         var dialogStateCode = 2
         /** Emit CallEnded synchronously inside nativeHangup, like a fast native dialog. */
         var hangupEmitsEnd = false
@@ -67,6 +69,11 @@ class BaresipDialogPortTest {
         override fun nativeDialogState(callId: String, epoch: Long): Int {
             dialogStateQueries += callId to epoch
             return dialogStateCode
+        }
+
+        override fun nativeReinviteCall(callId: String): Int? {
+            reinvites += callId
+            return if (makeCallAvailable) reinviteCode else null
         }
 
         override fun attachEventListener(listener: (BaresipNativePort.Event) -> Unit) {
@@ -313,5 +320,28 @@ class BaresipDialogPortTest {
         assertEquals(listOf("acc-1"), delegate.added.map { it.id })
         assertEquals(listOf("acc-1" to false), delegate.registered)
         assertEquals(delegate.capabilities(), dialogPort.capabilities())
+    }
+
+    @Test
+    fun reinviteCallDelegatesToBridgeAndFailsClosedWhenUnavailable() {
+        assertEquals(BaresipNativePort.Result.Ok(), dialogPort.reinviteCall("call-1"))
+        assertEquals(listOf("call-1"), bridge.reinvites)
+
+        bridge.reinviteCode = 481
+        val err = dialogPort.reinviteCall("call-1")
+        assertTrue(err is BaresipNativePort.Result.Error && err.code == 481)
+
+        bridge.makeCallAvailable = false
+        assertEquals(
+            BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.REINVITE),
+            dialogPort.reinviteCall("call-1"),
+        )
+
+        bridge.makeCallAvailable = true
+        delegate.caps = delegate.caps.copy(audio = false)
+        assertEquals(
+            BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.REINVITE),
+            dialogPort.reinviteCall("call-1"),
+        )
     }
 }
