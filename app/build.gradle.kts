@@ -166,6 +166,7 @@ if (enableAbiSplits) {
 dependencies {
     implementation(project(":core-model"))
     implementation(project(":core-routing"))
+    implementation(project(":telecom-sim"))
     implementation(project(":feature-api"))
     implementation(project(":screening-core"))
     implementation(project(":shell-ui"))

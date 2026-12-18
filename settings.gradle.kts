@@ -29,6 +29,7 @@ dependencyResolutionManagement {
 rootProject.name = "EvenSteven"
 include(":shell", ":shell-ui", ":shell-settings", ":core-model")
 include(":core-routing")
+include(":telecom-sim")
 if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":app", ":feature-api", ":screening-core")
     include(":sms-persistence", ":sms-provider", ":sms-inbound")
