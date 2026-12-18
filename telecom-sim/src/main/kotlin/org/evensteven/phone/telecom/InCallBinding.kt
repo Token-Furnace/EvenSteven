@@ -1,7 +1,7 @@
 package org.evensteven.phone.telecom
 
 /** Telecom delivers service lifecycle and call callbacks on the main thread. */
-internal class InCallBinding<S : Any>(private val clearCalls: () -> Unit) {
+class InCallBinding<S : Any>(private val clearCalls: () -> Unit) {
     @Volatile
     var current: S? = null
         private set
