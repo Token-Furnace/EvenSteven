@@ -34,6 +34,43 @@ type rtpRelay struct {
 	kind     string
 	loggedRx bool
 	loggedTx bool
+	// SDP-bound target flags (loopback hardening): once SDP processing
+	// sets a target, pumps only accept packets from that exact source
+	// and drop+log (one-shot) mismatches instead of blindly (re)learning
+	// return addresses from packet sources.
+	localBound  bool
+	remoteBound bool
+	loggedSpoofTx bool
+	loggedSpoofRx bool
+}
+
+// peerIsLoopback reports whether addr is a loopback peer. Loopback
+// listeners only ever serve the in-process engine leg, so every
+// accepted connection and every local-leg packet source must be
+// loopback; anything else is rejected before handling.
+func peerIsLoopback(addr net.Addr) bool {
+	if addr == nil {
+		return false
+	}
+	switch a := addr.(type) {
+	case *net.TCPAddr:
+		return a.IP != nil && a.IP.IsLoopback()
+	case *net.UDPAddr:
+		return a.IP != nil && a.IP.IsLoopback()
+	}
+	host, _, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func udpAddrEqual(a *net.UDPAddr, b *net.UDPAddr) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	return a.Port == b.Port && a.IP.Equal(b.IP)
 }
 
 func tailnetUdpBindAddr(tailIP string) (string, error) {
@@ -106,6 +143,7 @@ func (r *rtpRelay) setLocalTarget(port int) {
 	}
 	r.mu.Lock()
 	r.localTarget = &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port}
+	r.localBound = true
 	r.lastActive = time.Now()
 	r.mu.Unlock()
 }
@@ -117,6 +155,7 @@ func (r *rtpRelay) setRemoteTarget(ip string, port int) {
 	}
 	r.mu.Lock()
 	r.remoteTarget = &net.UDPAddr{IP: parsed, Port: port}
+	r.remoteBound = true
 	r.lastActive = time.Now()
 	r.mu.Unlock()
 }
@@ -130,7 +169,26 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 			return
 		}
 		r.mu.Lock()
-		r.localTarget = src
+		// Loopback hardening: the local leg only ever carries the
+		// in-process engine. Non-loopback sources drop; once SDP bound
+		// the local target, only that exact source is accepted (no
+		// blind re-learning from packet sources).
+		if !peerIsLoopback(src) ||
+			(r.localBound && !udpAddrEqual(src, r.localTarget)) {
+			logLine := ""
+			if !r.loggedSpoofTx {
+				r.loggedSpoofTx = true
+				logLine = fmt.Sprintf("SIP relay TX drop kind=%s spoofed-source src=%s", r.kind, src)
+			}
+			r.mu.Unlock()
+			if logLine != "" {
+				emitLog(logLine)
+			}
+			continue
+		}
+		if !r.localBound {
+			r.localTarget = src
+		}
 		dst := r.remoteTarget
 		r.lastActive = time.Now()
 		logLine := ""
@@ -161,6 +219,23 @@ func (r *rtpRelay) pumpTailnetToLocal() {
 			return
 		}
 		r.mu.Lock()
+		// Loopback hardening: once SDP bound the remote target, only
+		// packets from that exact source are forwarded; mismatches
+		// drop+log (one-shot) and never overwrite the bound target.
+		// Unbound relays keep first-packet learning (needed where SDP
+		// processing sets no remote target, e.g. outbound calls).
+		if r.remoteBound && r.remoteTarget != nil && src.String() != r.remoteTarget.String() {
+			logLine := ""
+			if !r.loggedSpoofRx {
+				r.loggedSpoofRx = true
+				logLine = fmt.Sprintf("SIP relay RX drop kind=%s spoofed-source src=%s bound=%s", r.kind, src, r.remoteTarget)
+			}
+			r.mu.Unlock()
+			if logLine != "" {
+				emitLog(logLine)
+			}
+			continue
+		}
 		if r.remoteTarget == nil {
 			r.remoteTarget = src
 		}
@@ -358,6 +433,10 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 			if err != nil {
 				return
 			}
+			if !peerIsLoopback(src) {
+				emitLog("SIP relay rejected non-loopback UDP peer: " + src.String())
+				continue
+			}
 			s.mu.Lock()
 			s.lastClient = src
 			tc := s.udpTail
@@ -500,6 +579,11 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 			if err != nil {
 				return
 			}
+			if !peerIsLoopback(clientConn.RemoteAddr()) {
+				emitLog("SIP relay rejected non-loopback peer: " + clientConn.RemoteAddr().String())
+				_ = clientConn.Close()
+				continue
+			}
 			go s.handleTcpConnection(ctx, clientConn, localProxyAddr)
 		}
 	}()
@@ -534,6 +618,11 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 			clientConn, err := ln.Accept()
 			if err != nil {
 				return
+			}
+			if !peerIsLoopback(clientConn.RemoteAddr()) {
+				emitLog("SIP relay rejected non-loopback peer: " + clientConn.RemoteAddr().String())
+				_ = clientConn.Close()
+				continue
 			}
 			go s.handleTlsConnection(ctx, clientConn, localProxyAddr)
 		}
