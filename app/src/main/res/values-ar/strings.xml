@@ -416,4 +416,5 @@
     <string name="move_codec_down_button">نقل إلى الأسفل</string>
     <string name="generate_topic_button">إنشاء موضوع عشوائي</string>
     <string name="reconnect_all_button">إعادة اتصال الكل</string>
+    <string name="retry_button">إعادة المحاولة</string>
 </resources>

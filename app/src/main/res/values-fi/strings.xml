@@ -392,4 +392,5 @@
     <string name="move_codec_down_button">Siirrä alas</string>
     <string name="generate_topic_button">Luo satunnainen aihe</string>
     <string name="reconnect_all_button">Yhdistä kaikki uudelleen</string>
+    <string name="retry_button">Yritä uudelleen</string>
 </resources>

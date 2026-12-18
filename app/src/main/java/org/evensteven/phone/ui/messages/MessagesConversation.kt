@@ -263,7 +263,7 @@ private fun MessageBubble(
                                 ) {
                                     Icon(
                                         Icons.Rounded.Refresh,
-                                        contentDescription = null,
+                                        contentDescription = stringResource(R.string.retry_button),
                                         modifier = Modifier.size(14.dp),
                                         tint = MaterialTheme.colorScheme.error
                                     )
