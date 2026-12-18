@@ -66,3 +66,7 @@ python3 -m scripts.net_matrix.runner batch --mode synthetic --seat 138 --apk /pa
 - `PASS`: acceptance checks satisfied (RX and TX > 0, clean pcap, or fault really triggered + offline with reason + zero direct leaks).
 - `FAIL`: leak detected, zero/one-way media, missing re-INVITE / fresh TURN alloc on handoff, foreign loopback socket accepted, or unexpected `Registration Ok` under a fault.
 - `BLOCKED`: prerequisite missing (e.g. `libbaresip.so` absent from APK, live SOCKS/TURN server not provisioned, or build refused by an unimplemented capability gate before exercising the fault).
+
+## Clean Emulator Egress Tip
+
+On `google_apis` AVDs, disable and force-stop background Google packages (`com.google.android.gms`, `com.android.vending`, `com.google.android.gsf`, `com.google.android.googlequicksearchbox`) and turn off `private_dns_mode`, `captive_portal_mode`, and `auto_time` before starting `tcpdump` so GMS traffic does not pollute per-cell leak audits.

@@ -41,6 +41,7 @@ from .pcap_audit import (
 PKG = "org.evensteven.phone"
 STUB_REFUSAL_RE = re.compile(
     r"(?i)(signaling proxy unavailable|relay-only media unavailable|"
+    r"account signaling proxy refused|account media relay refused|"
     r"cannot restrict media to relay|baresip build cannot restrict media|"
     r"embedded relay required but unavailable|unavailable in this engine)"
 )
