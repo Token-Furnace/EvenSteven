@@ -29,6 +29,11 @@ type rtpRelay struct {
 	remoteTarget net.Addr
 	lastActive   time.Time
 	closed       bool
+	// kind labels pump diagnostics (e.g. "audio-rtp"); loggedRx/loggedTx
+	// make first-packet and first-drop logs one-shot per relay (#377).
+	kind     string
+	loggedRx bool
+	loggedTx bool
 }
 
 func tailnetUdpBindAddr(tailIP string) (string, error) {
@@ -57,7 +62,7 @@ func listenTailnetUdp(srv *tsnet.Server, getIP func() string) (net.PacketConn, e
 	return srv.ListenPacket("udp4", bindAddr)
 }
 
-func newRtpRelay(srv *tsnet.Server, getIP func() string) (*rtpRelay, error) {
+func newRtpRelay(srv *tsnet.Server, getIP func() string, kind string) (*rtpRelay, error) {
 	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
 	if err != nil {
 		return nil, fmt.Errorf("listen local rtp: %w", err)
@@ -87,6 +92,7 @@ func newRtpRelay(srv *tsnet.Server, getIP func() string) (*rtpRelay, error) {
 		localPort:  localPort,
 		tailPort:   tailPort,
 		lastActive: time.Now(),
+		kind:       kind,
 	}
 
 	go r.pumpLocalToTailnet()
@@ -127,7 +133,19 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 		r.localTarget = src
 		dst := r.remoteTarget
 		r.lastActive = time.Now()
+		logLine := ""
+		if n > 0 && !r.loggedTx {
+			r.loggedTx = true
+			if dst == nil {
+				logLine = "SIP relay TX drop kind=" + r.kind + " remoteTarget=nil"
+			} else {
+				logLine = fmt.Sprintf("SIP relay TX first kind=%s dst=%s src=%s", r.kind, dst, src)
+			}
+		}
 		r.mu.Unlock()
+		if logLine != "" {
+			emitLog(logLine)
+		}
 		if dst != nil && n > 0 {
 			_, _ = r.tailConn.WriteTo(buf[:n], dst)
 		}
@@ -148,7 +166,19 @@ func (r *rtpRelay) pumpTailnetToLocal() {
 		}
 		dst := r.localTarget
 		r.lastActive = time.Now()
+		logLine := ""
+		if n > 0 && !r.loggedRx {
+			r.loggedRx = true
+			if dst == nil {
+				logLine = fmt.Sprintf("SIP relay RX drop kind=%s localTarget=nil src=%s", r.kind, src)
+			} else {
+				logLine = fmt.Sprintf("SIP relay RX first kind=%s src=%s dst=%s", r.kind, src, dst)
+			}
+		}
 		r.mu.Unlock()
+		if logLine != "" {
+			emitLog(logLine)
+		}
 		if dst != nil && n > 0 {
 			_, _ = r.localConn.WriteToUDP(buf[:n], dst)
 		}
@@ -179,12 +209,16 @@ type mediaRelayPair struct {
 	rtcp *rtpRelay
 }
 
-func newMediaRelayPair(srv *tsnet.Server, getIP func() string) (*mediaRelayPair, error) {
-	rtp, err := newRtpRelay(srv, getIP)
+func newMediaRelayPair(srv *tsnet.Server, getIP func() string, isVideo bool) (*mediaRelayPair, error) {
+	base := "audio"
+	if isVideo {
+		base = "video"
+	}
+	rtp, err := newRtpRelay(srv, getIP, base+"-rtp")
 	if err != nil {
 		return nil, err
 	}
-	rtcp, err := newRtpRelay(srv, getIP)
+	rtcp, err := newRtpRelay(srv, getIP, base+"-rtcp")
 	if err != nil {
 		rtp.close()
 		return nil, err
@@ -842,7 +876,7 @@ func (s *sipRelayInstance) getOrCreateActiveMediaRelay(isVideo bool) *mediaRelay
 			return last
 		}
 	}
-	pair, err := newMediaRelayPair(s.srv, s.getIP)
+	pair, err := newMediaRelayPair(s.srv, s.getIP, isVideo)
 	kind := "audio"
 	if isVideo {
 		kind = "video"
