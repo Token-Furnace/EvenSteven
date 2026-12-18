@@ -28,8 +28,11 @@ internal data class SystemCallLogRow(
 /**
  * Plain projection of one persisted sip_call_logs row.
  *
- * The SIP schema stores only [storedDirection]; [CallOutcome] is never
- * serialized, so legacy SIP history decodes with the outcome defaulted.
+ * The SIP schema stores [storedDirection] and, since DB v3, [nameSource];
+ * [CallOutcome] is never serialized, so legacy SIP history decodes with the
+ * outcome defaulted. [nameSource] is appended last with an UNKNOWN default
+ * so existing constructions (including positional ones) keep compiling, and
+ * pre-v3 rows decode as UNKNOWN rather than inventing provenance.
  */
 internal data class SipCallLogRow(
     val id: Long,
@@ -38,7 +41,8 @@ internal data class SipCallLogRow(
     val accountId: String,
     val storedDirection: String,
     val timestampMs: Long,
-    val durationSec: Long
+    val durationSec: Long,
+    val nameSource: CallerNameSource = CallerNameSource.UNKNOWN
 )
 
 /**
@@ -112,10 +116,12 @@ internal object SystemCallLogMapper {
     )
 
     /**
-     * Decodes a persisted SIP row. Only [SipCallLogRow.storedDirection] is
-     * serialized, so an unreadable or legacy direction falls back to
-     * [CallDirection.UNKNOWN] exactly as before, and [UnifiedCallRecord.outcome]
-     * keeps its default.
+     * Decodes a persisted SIP row. Direction and name source are serialized
+     * (name_source since schema v3), so an unreadable or legacy direction
+     * falls back to [CallDirection.UNKNOWN] exactly as before, a pre-v3 or
+     * unreadable name source stays [CallerNameSource.UNKNOWN] (already
+     * decoded by the reader), and [UnifiedCallRecord.outcome] keeps its
+     * default because it is never serialized.
      */
     fun mapSipRow(row: SipCallLogRow, lineLabel: String): UnifiedCallRecord = UnifiedCallRecord(
         uniqueKey = "sip_${row.id}",
@@ -125,6 +131,7 @@ internal object SystemCallLogMapper {
         lineLabel = lineLabel,
         remoteNumber = row.remoteNumber,
         remoteName = row.remoteName.ifBlank { row.remoteNumber },
+        nameSource = row.nameSource,
         direction = runCatching { CallDirection.valueOf(row.storedDirection) }
             .getOrDefault(CallDirection.UNKNOWN),
         timestampMs = row.timestampMs,
