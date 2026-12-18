@@ -3,6 +3,7 @@ package org.evensteven.phone.sip
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.sip.resolve
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
