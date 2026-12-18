@@ -184,7 +184,10 @@ class UnifiedCallCoordinator(
 
     // #449: cross-transport swap continuation. The second leg is never touched
     // until the first leg's hold is confirmed (or observed ON_HOLD for Telecom).
-    private var pendingCellularToggleAfterSipHold: String? = null
+    // The latch is armed before the SIP hold is issued so a reentrant
+    // confirmation (#57) still drains the cellular toggle exactly once.
+    private val sipHoldThenCellularToggle =
+        CrossTransportSwapLatch { cellularCallManager.toggleHold() }
     private var pendingSipResumeAfterCellularHold: String? = null
 
     private var lastPlacedKey: String? = null
@@ -741,8 +744,11 @@ class UnifiedCallCoordinator(
                     UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.TOGGLE_CELLULAR ->
                         cellularCallManager.toggleHold()
                     UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.HOLD_SIP_FIRST -> {
-                        if (setSipHold(primary.callId, true)) {
-                            pendingCellularToggleAfterSipHold = secondary.callId
+                        // #449: the latch is armed before the hold is issued, so a
+                        // synchronous (reentrant) confirmation inside setSipHold
+                        // still toggles the cellular leg exactly once.
+                        sipHoldThenCellularToggle.requestHold(primary.callId) {
+                            setSipHold(primary.callId, true)
                         }
                     }
                     else -> Unit
@@ -1777,6 +1783,11 @@ class UnifiedCallCoordinator(
             // confirmed state now instead of waiting for a second signal.
             is HoldOutcome.ConfirmedWhileInFlight -> {
                 publishConfirmedLocalHold(issue.callId, outcome.hold, late = false)
+                // #449: same funnel as the asynchronous signal path. A hold that
+                // confirmed inside setSipHold must still drain the deferred
+                // cellular toggle (previously this route bypassed it and the
+                // swap stalled with the SIP leg held).
+                sipHoldThenCellularToggle.onHoldConfirmed(issue.callId, outcome.hold)
                 true
             }
             is HoldOutcome.Expired -> {
@@ -1826,8 +1837,9 @@ class UnifiedCallCoordinator(
      */
     private fun resolveHoldExpiry(expiry: HoldExpiry) {
         // #449: an unconfirmed SIP hold cancels the cross-transport swap; the
-        // cellular leg must stay exactly as it was.
-        pendingCellularToggleAfterSipHold = null
+        // cellular leg must stay exactly as it was. Scoped to the swap's own
+        // SIP leg: an unrelated hold timeout must not disarm it.
+        sipHoldThenCellularToggle.onHoldExpired(expiry.callId)
         val lastIssued = expiry.lastIssued
         if (lastIssued == null) {
             updateSipCallById(expiry.callId) { current ->
@@ -1859,15 +1871,9 @@ class UnifiedCallCoordinator(
                 }
                 publishConfirmedLocalHold(callKey, signal.hold, late = signal.late)
                 // #449: a cross-transport swap waits for this confirmation
-                // before touching the cellular leg.
-                if (pendingCellularToggleAfterSipHold != null) {
-                    pendingCellularToggleAfterSipHold = null
-                    if (UnifiedCallActionPlanner.CrossTransportSwapPolicy.afterSipHoldSignal(signal.hold) ==
-                        UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.TOGGLE_CELLULAR
-                    ) {
-                        cellularCallManager.toggleHold()
-                    }
-                }
+                // before touching the cellular leg. Single funnel shared with
+                // the reentrant path in runHoldIssue; scoped to the swap's leg.
+                sipHoldThenCellularToggle.onHoldConfirmed(signal.callId, signal.hold)
             }
             HoldSignalResult.Dropped -> Unit
         }
@@ -2425,6 +2431,8 @@ class UnifiedCallCoordinator(
         stopSipRecordingForCallEnd(callKey)
         // Call end/replacement drops pending without rollback: nothing left to restore.
         pendingHolds.drop(callKey)
+        // #449: the swap's SIP leg is gone; no confirmation can arrive for it.
+        sipHoldThenCellularToggle.onCallEnded(callKey)
         // #59 fix-4: secondary leg end/hangup clears ONLY leg2; primary untouched.
         val secondary = _sipSecondaryLeg.value
         if (secondary?.callId == callKey) {

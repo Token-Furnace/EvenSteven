@@ -790,6 +790,21 @@ No device/emulator used; unit proof only. Device matrix proof is still owed.
      `ON_HOLD` (snapshot collector); the collector is snapshot-driven so
      `CellularCallManager` needs no new hook.
    - Leg end auto-resumes the held leg on the other transport.
+4. **Follow-up (verifier caveat): reentrant hold confirmation** (#57 interplay)
+   - `CrossTransportSwapLatch` (`CrossTransportSwapLatch.kt`) replaces the bare
+     `pendingCellularToggleAfterSipHold` flag. It is armed **before** the SIP
+     hold is issued, so an engine that confirms synchronously inside
+     `setSipHold` (`HoldOutcome.ConfirmedWhileInFlight`, which bypasses
+     `onSipLocalHoldChanged`) still drains the cellular toggle. Both the
+     reentrant path (`runHoldIssue`) and the asynchronous signal path
+     (`onSipLocalHoldChanged`) use the same funnel; the latch clears before
+     toggling, so the cellular leg flips exactly once.
+   - The latch is scoped to the swap's SIP leg: `resolveHoldExpiry` and
+     `clearSipActiveCall` cancel only that leg's swap, not any hold expiry.
+   - Regression suite `CrossTransportSwapLatchTest` (9 tests) pins
+     confirm-once on the reentrant route, the unchanged async route, timeout
+     rollback never toggling, unrelated expiry staying armed, resume abort,
+     refused hold and call end.
 
 ## Policy choices (kept from the draft; documented, not accidental)
 
@@ -801,18 +816,19 @@ No device/emulator used; unit proof only. Device matrix proof is still owed.
 - The auto-resume does not distinguish a user hold from a swap hold: the SIP
   model carries no hold-origin marker. A stricter variant would need a
   `mergeStagedPrimaryCallId`-style marker.
-- `pendingCellularToggleAfterSipHold` stores a call id only as a non-null flag;
-  it is cleared on the hold signal and on timeout rollback.
+- The swap latch stores the SIP call id it waits on (not just a non-null flag),
+  so only that leg's hold signal, expiry or call end can drain or cancel it.
 
 ## Evidence run (VM132, offline Gradle, SDK `es-main-616/job-sdk`)
 
 - Staged `app/libs/tailscale-bridge.aar` from the canonical diag377v2 AAR,
   `sha256 94cfc86e…9ab0` (same AAR as the post-train regression run).
-- `:app:testDebugUnitTest --tests '*UnifiedCallComposerTest' --tests '*CrossTransportSwapRegressionTest'`
-  → EXIT=0.
+- `:app:testDebugUnitTest --tests '*CrossTransportSwapLatchTest' --tests '*PendingHoldRequestsTest' --tests '*CrossTransportSwapRegressionTest' --tests '*UnifiedCallComposerTest'`
+  → EXIT=0 (125 tests, 0 failures).
 - `:app:testDebugUnitTest` (full app module) → EXIT=0; XML totals
-  **tests=1559 failures=0 errors=0 skipped=0 suites=88**.
+  **tests=1568 failures=0 errors=0 skipped=0 suites=89**.
 - New suites: `CrossTransportSwapRegressionTest` 8/8 pass,
+  `CrossTransportSwapLatchTest` 9/9 pass (follow-up fix),
   `UnifiedCallComposerTest` 91/91 pass (4 added by #449).
 
 ## What I am unsure of
@@ -822,9 +838,10 @@ No device/emulator used; unit proof only. Device matrix proof is still owed.
   unit fakes cannot show RTP never overlaps on both legs.
 - The snapshot collector resumes a SIP leg held by the user when the last
   cellular leg ends (see policy note above).
-- `pendingCellularToggleAfterSipHold` is cleared by any hold expiry in
-  `resolveHoldExpiry`, not only the swap's own SIP leg. Single pending hold per
-  call makes this unlikely to matter, but it is broader than strictly needed.
+- A second Swap tap while the SIP hold is still pending still follows the
+  policy's `TOGGLE_CELLULAR` step (cellular flips immediately) and the later
+  confirmation flips it again. This double-toggle predates the follow-up fix and
+  was left unchanged; it needs a coordinator-level harness to pin.
 - The outgoing-SIP path holds any non-held cellular primary, not only an
   ACTIVE one; `toggleHold()` on a ringing leg is a Telecom no-op/refusal in
   practice, but this was not exercised.
