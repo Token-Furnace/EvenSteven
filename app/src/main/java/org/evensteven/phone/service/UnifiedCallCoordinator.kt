@@ -181,6 +181,11 @@ class UnifiedCallCoordinator(
     // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
     private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
 
+    // Issue #59: primary callId held specifically to stage a second leg for
+    // merge. Only this primary auto-resumes if the staged leg ends unmerged;
+    // a manually held primary is never touched.
+    private var mergeStagedPrimaryCallId: String? = null
+
     private val _sipLogs = MutableStateFlow<List<String>>(emptyList())
     val sipLogs: StateFlow<List<String>> = _sipLogs.asStateFlow()
 
@@ -465,6 +470,7 @@ class UnifiedCallCoordinator(
                 if (stageSecondLeg) {
                     // Hold first leg via existing path; refuse staging if hold is not accepted.
                     val held = setSipHold(activeSip!!.callId, true)
+                    if (held) mergeStagedPrimaryCallId = activeSip!!.callId // #59 staging marker
                     if (!held) {
                         val msg = appContext.getString(R.string.route_err_sip_busy)
                         _lastStrictError.value = msg
@@ -494,6 +500,7 @@ class UnifiedCallCoordinator(
                         if (stageSecondLeg) {
                             // Staging failed before second leg became active; best-effort resume primary.
                             onSipLog("sip_merge_stage_failed reason=second_leg_start")
+                            mergeStagedPrimaryCallId = null
                             val primaryId = activeSip?.callId
                             if (primaryId != null) runCatching { setSipHold(primaryId, false) }
                         }
@@ -805,6 +812,7 @@ class UnifiedCallCoordinator(
                 conferenceCount = 2,
                 canMerge = false
             )
+            mergeStagedPrimaryCallId = null // merged: staging marker consumed
             onSipLog("sip_merge_started")
             return
         }
@@ -1204,6 +1212,7 @@ class UnifiedCallCoordinator(
             if (request.asSecondaryLeg) {
                 // Staging failed; preserve first leg (best-effort resume) and keep it separate.
                 onSipLog("sip_merge_stage_failed reason=second_leg_start")
+                mergeStagedPrimaryCallId = null
                 _sipActiveCall.value?.let { runCatching { setSipHold(it.callId, false) } }
             }
             _lastStrictError.value = appContext.getString(R.string.route_err_sip_engine)
@@ -1832,9 +1841,13 @@ class UnifiedCallCoordinator(
             clearSipActiveCall(callKey)
             // Issue #59: if this leg was staged for a merge that now cannot
             // happen (rejected/ended before merging), resume the primary
-            // that was held for staging — preserve-and-resume, no redial.
+            // that was held FOR STAGING (mergeStagedPrimaryCallId) —
+            // preserve-and-resume, no redial. A manually held primary is
+            // never auto-resumed. The marker is consumed either way.
             val survivingPrimary = _sipActiveCall.value
-            if (survivingPrimary != null && !survivingPrimary.isConference &&
+            val stagedForMerge = mergeStagedPrimaryCallId == survivingPrimary?.callId
+            mergeStagedPrimaryCallId = null
+            if (stagedForMerge && survivingPrimary != null && !survivingPrimary.isConference &&
                 survivingPrimary.localHold == LocalHoldState.HELD
             ) {
                 setSipHold(survivingPrimary.callId, false)
