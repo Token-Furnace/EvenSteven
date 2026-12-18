@@ -85,7 +85,14 @@ class PlayPolicy(unittest.TestCase):
         self.assertIn("CallTransportType.SIP", invalidation)
         publish = repo.split("withContext(Dispatchers.Main.immediate)", 1)[1].split("fun addSip", 1)[0]
         self.assertLess(publish.index("gen != refreshGeneration.get()"), publish.index("_callLogs.value ="))
-        self.assertIn("_callLogs.value = history.visible(", publish)
+        self.assertIn("_callLogs.value = HistoryPublication.visible(", publish)
+        self.assertIn("previous = _callLogs.value", publish)
+        self.assertIn("sipLogs = labeledSip", publish)
+        # Refreshes are serialized and a failed local SIP read is never
+        # published as an authoritative empty history (#34 step 4).
+        self.assertIn("refreshMutex.withLock", repo)
+        self.assertIn("private fun readLocalSipLogs(): List<UnifiedCallRecord>?", repo)
+        self.assertIn("if (sipLogs == null) {", (SRC / "data/HistorySnapshot.kt").read_text())
         self.assertIn("callLogAccess = DefaultDialerHelper.hasCallLogAccess(appContext)", publish)
         self.assertIn("contactsAccess = ContextCompat.checkSelfPermission(", publish)
         self.assertIn("appContext, Manifest.permission.READ_CONTACTS", publish)
