@@ -61,6 +61,7 @@ MOVED_FILES = {
     ),
     "SettingsSnapshotMapper.kt": (r"^object SettingsSnapshotMapper\b",),
     "SettingsValueEncoder.kt": (r"^object SettingsValueEncoder\b",),
+    "ScreeningConfigCodec.kt": (r"^object ScreeningConfigCodec\b",),
 }
 
 # Declarations relocated out of app classes into :data (same package).
@@ -88,6 +89,7 @@ MOVED_TESTS = (
     "SipAccountRecordsTest.kt",
     "SettingsSnapshotMapperTest.kt",
     "SettingsValueEncoderTest.kt",
+    "SettingsScreeningConfigCodecTest.kt",
 )
 
 APP_LAYER = re.compile(
@@ -186,7 +188,7 @@ def problems(root):
             out.append("data build must not package org.json via implementation "
                        "(compileOnly/testImplementation only)")
         for dep in PROJECT_RE.findall(build):
-            if dep not in (":core-model", ":feature-push"):
+            if dep not in (":core-model", ":feature-push", ":screening-core"):
                 out.append(f"data build depends on forbidden project {dep!r}")
         if 'project(":core-model")' not in build:
             out.append("data build does not depend on :core-model")

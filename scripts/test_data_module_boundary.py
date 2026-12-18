@@ -174,5 +174,11 @@ class DataModuleBoundary(unittest.TestCase):
         self.assert_problem("moved declaration still in app")
 
 
+    def test_resurrected_screening_config_codec_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/data/ScreeningConfigCodec.kt"
+        p.write_text("package org.evensteven.phone.data\n")
+        self.assert_problem("moved file still in app")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
