@@ -43,7 +43,8 @@ BUILD = MODULE / "build.gradle.kts"
 APP_SIP = Path("app/src/main/java/org/evensteven/phone/sip")
 
 # Types moved from app's sip package into :sip-api (slice 1, #16;
-# AudioDeviceKind added by #22 retarget - engine-agnostic vocabulary).
+# AudioDeviceKind added by #22 retarget - engine-agnostic vocabulary;
+# SipAudioDevicePolicy added by #22 slice 2 - shared audio selection policy).
 MOVED_TYPES = (
     "SipEngineKind",
     "SelectionUnavailableReason",

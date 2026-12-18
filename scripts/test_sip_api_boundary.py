@@ -143,6 +143,21 @@ class SipApiBoundary(unittest.TestCase):
         )
         self.assert_problem("moved type still declared in app")
 
+    def test_engine_token_in_audio_policy_fails(self):
+        self.append(
+            "sip-api/src/main/kotlin/org/evensteven/phone/sip/SipAudioDevicePolicy.kt",
+            "\n// see org.linphone.core.AudioDevice\n",
+        )
+        self.assert_problem("engine reference")
+
+    def test_resurrected_audio_policy_in_app_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/sip/SipAudioDevicePolicy.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.sip\n\nobject SipAudioDevicePolicy\n"
+        )
+        self.assert_problem("moved type still declared in app")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
