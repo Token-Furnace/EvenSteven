@@ -18,8 +18,10 @@ class OutgoingSmsSnapshotCodecTest {
         body: String = "body-$partIndex",
         state: OutgoingSmsPartState = OutgoingSmsPartState.QUEUED,
         failure: OutgoingSmsFailure? = null,
+        lateReconciled: Boolean = false,
     ) = OutgoingSmsPart(
-        OutgoingSmsPartId(messageId, partIndex), subscriptionId, body, state, failure)
+        OutgoingSmsPartId(messageId, partIndex), subscriptionId, body, state, failure,
+        lateReconciled)
 
     private fun stateOf(vararg parts: OutgoingSmsPart): OutgoingSmsState =
         OutgoingSmsState(parts.groupBy { it.subscriptionId }
@@ -96,6 +98,41 @@ class OutgoingSmsSnapshotCodecTest {
             dispatcher.dispatch(OutgoingSmsPartId("m1", 0)).outcome,
         )
         assertTrue(sender.sent.isEmpty())
+    }
+
+    @Test
+    fun lateReconciledFlagRoundTrips() {
+        val original = stateOf(
+            part("m1", 0, state = OutgoingSmsPartState.SENT, lateReconciled = true),
+            part("m1", 1, state = OutgoingSmsPartState.DELIVERED, lateReconciled = true),
+            part("m1", 2, state = OutgoingSmsPartState.SENT),
+        )
+
+        val decoded = OutgoingSmsSnapshotCodec.decode(
+            OutgoingSmsSnapshotCodec.encode(original))
+
+        assertEquals(original, decoded)
+    }
+
+    @Test
+    fun legacyV1SnapshotDecodesWithLateFlagFalse() {
+        // Pre-gate v1 line: 1 0 SENT - bTE= ("m1") YQ== ("a"), no late field.
+        val decoded = OutgoingSmsSnapshotCodec.decode("ESMS1\n1\n1 0 SENT - bTE= YQ==")
+
+        val part = checkNotNull(decoded).part(OutgoingSmsPartId("m1", 0))
+        assertEquals(OutgoingSmsPartState.SENT, part?.state)
+        assertEquals(false, part?.lateReconciled)
+        assertEquals("a", part?.body)
+    }
+
+    @Test
+    fun badLateFlagFailsClosed() {
+        val valid = OutgoingSmsSnapshotCodec.encode(
+            stateOf(part("m1", 0, state = OutgoingSmsPartState.SENT)))
+        assertNull(OutgoingSmsSnapshotCodec.decode(
+            valid.replace(Regex(" 0$"), " 2")))
+        // A v2 part line missing the late field is also corrupt.
+        assertNull(OutgoingSmsSnapshotCodec.decode("ESMS2\n1\n1 0 SENT - bTE= YQ=="))
     }
 
     @Test

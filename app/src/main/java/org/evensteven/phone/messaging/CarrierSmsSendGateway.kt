@@ -4,6 +4,8 @@ import org.evensteven.smsprovider.OutgoingDispatchOutcome
 import org.evensteven.smsprovider.OutgoingSmsDispatcher
 import org.evensteven.smsprovider.OutgoingSmsMessageRollup
 import org.evensteven.smsprovider.OutgoingSmsPart
+import org.evensteven.smsprovider.OutgoingSmsPartId
+import org.evensteven.smsprovider.OutgoingSmsPartState
 import org.evensteven.smsprovider.OutgoingSmsState
 import org.evensteven.smsprovider.SmsSubscriptionEligibilityDecision
 
@@ -34,6 +36,30 @@ sealed interface CarrierSmsSendGate {
     data class NotEligible(
         val decision: SmsSubscriptionEligibilityDecision,
     ) : CarrierSmsSendGate
+}
+
+/**
+ * Result of one late carrier report applied through the gateway
+ * (issue #41 gate). Outcomes carry no recipient or body text beyond the
+ * part record itself ([OutgoingSmsPart.toString] excludes the body);
+ * [UnknownPart] carries nothing at all — callers that log it must log
+ * only [CarrierSmsSendGateway.REASON_UNKNOWN_PART_REPORT].
+ */
+sealed interface CarrierSmsReportOutcome {
+    /** On-time transition applied (SENT -> DELIVERED). */
+    data class Applied(val part: OutgoingSmsPart) : CarrierSmsReportOutcome
+
+    /** An UNKNOWN part reconciled late (UNKNOWN -> SENT/DELIVERED). */
+    data class AppliedLate(val part: OutgoingSmsPart) : CarrierSmsReportOutcome
+
+    /** The part was already at or past the reported state; no-op. */
+    data class Duplicate(val part: OutgoingSmsPart) : CarrierSmsReportOutcome
+
+    /** Pre-dispatch/terminal part (QUEUED/SENDING/FAILED/lost); unchanged. */
+    data class IgnoredTerminal(val part: OutgoingSmsPart) : CarrierSmsReportOutcome
+
+    /** No part with that id exists; nothing changed. */
+    data object UnknownPart : CarrierSmsReportOutcome
 }
 
 /** Result of one [CarrierSmsSendGateway.sendMessage] attempt. */
@@ -89,6 +115,9 @@ class CarrierSmsSendGateway(
         const val REASON_EMPTY_MESSAGE = "empty_message"
         const val REASON_UNKNOWN_MESSAGE = "unknown_message"
         const val REASON_MIXED_SUBSCRIPTION = "mixed_subscription_message"
+
+        /** Category-only log token for a report naming an unknown part. */
+        const val REASON_UNKNOWN_PART_REPORT = "unknown_part_report"
     }
 
     /**
@@ -182,6 +211,41 @@ class CarrierSmsSendGateway(
     /** Explicit FSM-level loss marking; never re-targets any part. */
     fun markSubscriptionLost(subscriptionId: Int) {
         dispatcher.onSubscriptionLost(subscriptionId)
+    }
+
+    /**
+     * Apply a late carrier SENT (acceptance) report for [partId]
+     * (issue #41 late-report gate). An UNKNOWN part — finalized after a
+     * sender timeout/uncertain outcome — reconciles to SENT; SENT and
+     * DELIVERED parts treat it as a duplicate; terminal pre-dispatch
+     * states ignore it. See [CarrierSmsReportOutcome].
+     */
+    fun onSentReport(partId: OutgoingSmsPartId): CarrierSmsReportOutcome {
+        val before = dispatcher.part(partId) ?: return CarrierSmsReportOutcome.UnknownPart
+        val after = checkNotNull(dispatcher.onSentReport(partId))
+        return when (before.state) {
+            OutgoingSmsPartState.UNKNOWN -> CarrierSmsReportOutcome.AppliedLate(after)
+            OutgoingSmsPartState.SENT, OutgoingSmsPartState.DELIVERED ->
+                CarrierSmsReportOutcome.Duplicate(after)
+            else -> CarrierSmsReportOutcome.IgnoredTerminal(after)
+        }
+    }
+
+    /**
+     * Apply a carrier DELIVERED report for [partId]. SENT -> DELIVERED on
+     * time; UNKNOWN -> DELIVERED late (delivery confirms acceptance);
+     * DELIVERED treats it as a duplicate; terminal pre-dispatch states
+     * ignore it. See [CarrierSmsReportOutcome].
+     */
+    fun onDeliveryReport(partId: OutgoingSmsPartId): CarrierSmsReportOutcome {
+        val before = dispatcher.part(partId) ?: return CarrierSmsReportOutcome.UnknownPart
+        val after = checkNotNull(dispatcher.onDeliveryReport(partId))
+        return when (before.state) {
+            OutgoingSmsPartState.SENT -> CarrierSmsReportOutcome.Applied(after)
+            OutgoingSmsPartState.UNKNOWN -> CarrierSmsReportOutcome.AppliedLate(after)
+            OutgoingSmsPartState.DELIVERED -> CarrierSmsReportOutcome.Duplicate(after)
+            else -> CarrierSmsReportOutcome.IgnoredTerminal(after)
+        }
     }
 
     fun snapshot(): OutgoingSmsState = dispatcher.snapshot()
