@@ -172,16 +172,25 @@ def run_commands(cmds: Sequence[Sequence[str]], *, ignore_errors: bool = False) 
 def probe_loopback_refusal(adb_bin: str, serial: str, port: int) -> tuple[bool, str]:
     """Attempt a connection from adb shell (non-app UID 2000) to 127.0.0.1:<port>.
 
-    Returns ``(refused, detail)``. A peer-hardened relay (#475) must close or
-    refuse the foreign socket instead of letting it read/write SIP frames.
+    Returns ``(refused, detail)``. A peer-hardened relay (#475/#491) must close
+    or refuse the foreign socket instead of letting it read/write SIP frames.
     """
     if not (1 <= port <= 65535):
         raise ValueError(f"invalid port: {port}")
+    sip_req = (
+        "OPTIONS sip:probe@127.0.0.1 SIP/2.0\\r\\n"
+        "Via: SIP/2.0/TCP 127.0.0.1:9999\\r\\n"
+        "From: <sip:probe@127.0.0.1>;tag=p1\\r\\n"
+        "To: <sip:probe@127.0.0.1>\\r\\n"
+        "Call-ID: probe1\\r\\n"
+        "CSeq: 1 OPTIONS\\r\\n"
+        "Content-Length: 0\\r\\n\\r\\n"
+    )
     cmd = [
         adb_bin, "-s", serial, "shell",
-        f"printf 'OPTIONS sip:probe@127.0.0.1 SIP/2.0\\r\\n\\r\\n' | toybox nc -w 3 127.0.0.1 {port}; echo RC=$?",
+        f"timeout 6 sh -c \"printf '{sip_req}' | toybox nc -w 3 127.0.0.1 {port}\"; echo RC=$?",
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
     out = (res.stdout + res.stderr).strip()
     if "SIP/2.0" in out:
         return False, "foreign loopback socket received SIP response (NOT refused)"
