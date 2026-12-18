@@ -343,6 +343,25 @@ func TestHandleTlsConnectionEndToEnd(t *testing.T) {
 	}
 }
 
+func TestResolveTailIP(t *testing.T) {
+	ctx := context.Background()
+	// Cached IP wins.
+	inst := &sipRelayInstance{getIP: func() string { return "100.64.0.9" }}
+	if got := inst.resolveTailIP(ctx); got != "100.64.0.9" {
+		t.Fatalf("cached: got %q, want 100.64.0.9", got)
+	}
+	// Empty cache + no server -> "" (skip path, no panic).
+	inst = &sipRelayInstance{getIP: func() string { return "" }}
+	if got := inst.resolveTailIP(ctx); got != "" {
+		t.Fatalf("empty+nil srv: got %q, want empty", got)
+	}
+	// Nil getIP + nil server -> "" (no panic).
+	inst = &sipRelayInstance{}
+	if got := inst.resolveTailIP(ctx); got != "" {
+		t.Fatalf("nil getIP/srv: got %q, want empty", got)
+	}
+}
+
 type unexpectedResponseError string
 
 func (e unexpectedResponseError) Error() string { return "unexpected response: " + string(e) }

@@ -331,7 +331,7 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 				continue
 			}
 
-			tailIP := s.getIP()
+			tailIP := s.resolveTailIP(ctx)
 			tailAddr := ""
 			if tailIP != "" && tp != "" {
 				tailAddr = net.JoinHostPort(tailIP, tp)
@@ -573,6 +573,26 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 	s.serveFramedConnection(ctx, clientConn, remoteConn, localProxyAddr)
 }
 
+// resolveTailIP returns the cached tailnet IPv4, fetching it via the
+// tsnet status path when the cache is empty (mirrors listenTailnetUdp).
+// Outbound SDP rewrite is skipped entirely on empty IP, so a transient
+// cache miss at INVITE time silently black-holes return media (#377) —
+// the fetch fallback closes that window. Diagnostics are emitLog()ed by
+// callers on skip.
+func (s *sipRelayInstance) resolveTailIP(ctx context.Context) string {
+	if s.getIP != nil {
+		if ip := strings.TrimSpace(s.getIP()); ip != "" {
+			return ip
+		}
+	}
+	if s.srv == nil {
+		return ""
+	}
+	fetchCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return fetchTailscaleIPv4(fetchCtx, s.srv)
+}
+
 // serveFramedConnection pumps framed SIP in both directions with outbound/
 // inbound processing (SDP endpoint rewrite + RTP relay creation). Shared by
 // the plaintext TCP path and the TLS-terminating path so media handling is
@@ -591,10 +611,7 @@ func (s *sipRelayInstance) serveFramedConnection(ctx context.Context, clientConn
 			if err != nil {
 				return
 			}
-			tailIP := ""
-			if s.getIP != nil {
-				tailIP = s.getIP()
-			}
+			tailIP := s.resolveTailIP(ctx)
 			rewritten := s.processOutboundSip(frame, clientConn.RemoteAddr().String(), localProxyAddr, tailAddr, tailIP)
 			if _, err := remoteConn.Write(rewritten); err != nil {
 				return
@@ -663,6 +680,11 @@ func (s *sipRelayInstance) processOutboundSip(raw []byte, localClientAddr, local
 	newHeaders := rewriteSipHeadersForOutbound(headers, localClientAddr, localProxyAddr, tailAddr)
 	newBody := body
 
+	if isSdpMessage(newHeaders) && len(body) > 0 && tailIP == "" {
+		// Diagnostics (#377): SDP left unrewritten advertises loopback and
+		// black-holes return media; make the skip visible in device logs.
+		emitLog("SIP relay SDP rewrite skipped: no tailIP")
+	}
 	if isSdpMessage(newHeaders) && len(body) > 0 && tailIP != "" {
 		ep := extractSdpEndpoints(body)
 		spec := sdpRewriteSpec{IP: tailIP}
@@ -788,9 +810,18 @@ func (s *sipRelayInstance) getOrCreateActiveMediaRelay(isVideo bool) *mediaRelay
 		}
 	}
 	pair, err := newMediaRelayPair(s.srv, s.getIP)
+	kind := "audio"
+	if isVideo {
+		kind = "video"
+	}
 	if err != nil {
+		// Diagnostics (#377): pair creation previously failed silently,
+		// leaving SDP unrewritten with no trace in device logs.
+		emitLog("SIP relay media pair FAILED kind=" + kind + ": " + err.Error())
 		return nil
 	}
+	emitLog(fmt.Sprintf("SIP relay media pair ready kind=%s rtpLocal=%d rtpTail=%d rtcpLocal=%d rtcpTail=%d",
+		kind, pair.rtp.localPort, pair.rtp.tailPort, pair.rtcp.localPort, pair.rtcp.tailPort))
 	*list = append(*list, pair)
 	return pair
 }
