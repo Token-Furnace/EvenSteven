@@ -777,6 +777,11 @@ class BaresipSipEngineTest {
         val epoch = port.epochOf("call-9")
         port.emitIncomingCall("call-9", epoch, "acc-1", "+1555", "Bob", true)
         assertEquals(listOf("call-9:acc-1:+1555:Bob:true"), listener.incoming)
+        // #49: the incoming snapshot is pinned from the captured account.
+        val snapshot = listener.incomingSnapshots.single()
+        assertEquals("Alice", snapshot?.lineLabel)
+        assertEquals(SipMediaEncryption.SRTP, snapshot?.mediaEncryption)
+        assertEquals(true, snapshot?.enabledAtPin)
         assertTrue(engine.hasCall("call-9"))
 
         engine.answer("call-9")
@@ -795,6 +800,19 @@ class BaresipSipEngineTest {
         port.emitCallEnded("call-9", epoch, "normal")
         assertFalse(engine.hasCall("call-9"))
         assertEquals(listOf("call-9:normal"), listener.ended)
+    }
+
+    @Test
+    fun incomingForUnknownAccountIsVisiblyRejectedAndHungUp() {
+        // #49: no account is chosen, no default substituted; the refusal is
+        // surfaced via onIncomingRejected and the native call is hung up.
+        engine.syncAccounts(listOf(account()))
+        val epoch = port.epochOf("call-unknown")
+        port.emitIncomingCall("call-unknown", epoch, "acc-unknown", "+1555", "Bob", hasVideoOffer = false)
+        assertEquals(listOf("call-unknown:+1555:unresolved:0"), listener.rejected)
+        assertTrue(listener.incoming.isEmpty())
+        assertTrue("call-unknown" in port.hungUp)
+        assertFalse(engine.hasCall("call-unknown"))
     }
 
     @Test
