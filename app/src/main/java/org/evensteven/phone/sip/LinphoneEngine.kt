@@ -425,6 +425,10 @@ class LinphoneEngine(
     // ---------------------------------------------------------------- Accounts
 
     override fun syncAccounts(list: List<SipAccount>) {
+        // #46 residual: a terminally closed instance refuses work (the
+        // coordinator may retain this zombie as current when shutdown's
+        // stop() failed; ops must not act on the stopped core).
+        if (closedFlag) return
         val wanted = list.filter { it.enabled }.associateBy { it.id }
 
         (accounts.keys - wanted.keys).toList().forEach { removeAccount(it) }
@@ -523,6 +527,7 @@ class LinphoneEngine(
     }
 
     override fun refreshRegistrations() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         log("Refreshing SIP registrations")
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
@@ -538,6 +543,7 @@ class LinphoneEngine(
      * and recovers any accounts stuck in 503/Failed state without tearing down healthy ones.
      */
     override fun onAppForeground() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
         }
@@ -563,6 +569,7 @@ class LinphoneEngine(
     }
 
     override fun onNetworkAvailable() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         if (accounts.isEmpty()) return
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
@@ -587,6 +594,7 @@ class LinphoneEngine(
     }
 
     override fun onPushWake() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
         }
@@ -826,6 +834,7 @@ class LinphoneEngine(
 
         val task = Runnable {
             recoveryRunnables.remove(id)
+            if (closedFlag) return@Runnable // #46 residual: no work after close.
             val currentMeta = accountMeta[id] ?: return@Runnable
             val currentAcc = accounts[id] ?: return@Runnable
             if (currentAcc.state == LinRegState.Ok) return@Runnable
@@ -885,6 +894,7 @@ class LinphoneEngine(
         withVideo: Boolean,
         onCreated: (String) -> Unit
     ): String? {
+        if (closedFlag) return null // #46 residual: closed-guard, see syncAccounts.
         val meta = accountMeta[accountId]
         val linAccount = accounts[accountId]
         if (meta == null || linAccount == null) {
@@ -943,6 +953,7 @@ class LinphoneEngine(
         this == Call.State.Error || this == Call.State.End || this == Call.State.Released
 
     override fun answer(key: String, withVideo: Boolean) {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         val call = calls[key] ?: run {
             log("Answer failed: call not found")
             return
@@ -1144,7 +1155,7 @@ class LinphoneEngine(
                     requiredNow = { requiredByKey[key] },
                     negotiatedNow = { fromLinphoneEncryption(call.currentParams?.mediaEncryption) },
                     action = {
-                        if (key !in endedKeys && calls[key] === call) {
+                        if (!closedFlag && key !in endedKeys && calls[key] === call) {
                             finishCall(key, endText)
                             hangup(key)
                         }
@@ -1203,7 +1214,7 @@ class LinphoneEngine(
         val elapsedMs = android.os.SystemClock.elapsedRealtime() - firstMismatchAtMs
         val task = Runnable {
             encryptionSettleRunnables.remove(key)
-            if (key in endedKeys || calls[key] !== call) return@Runnable
+            if (closedFlag || key in endedKeys || calls[key] !== call) return@Runnable
             emitEncryptionState(key, call, settled = true)
         }
         encryptionSettleRunnables[key] = task
@@ -1512,7 +1523,7 @@ class LinphoneEngine(
                     (lastBluetoothDeviceRefresh ?: 0L)
                 val task = Runnable {
                     pendingBluetoothRetry = null
-                    if (key !in endedKeys && calls[key] === call && core.currentCall?.let(::keyOf) == key) {
+                    if (!closedFlag && key !in endedKeys && calls[key] === call && core.currentCall?.let(::keyOf) == key) {
                         applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
                     }
                 }
