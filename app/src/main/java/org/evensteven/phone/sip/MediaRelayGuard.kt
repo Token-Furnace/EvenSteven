@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip
 
 import org.evensteven.phone.model.MediaRelayPolicy
+import org.evensteven.phone.model.SipAccount
 
 /**
  * Pure media-relay policy predicate (issue #53).
@@ -29,12 +30,14 @@ import org.evensteven.phone.model.MediaRelayPolicy
  * forced ICE relay (`Core.setForcedIceRelayEnabled`) is Core-global, not
  * per-account — enabling it for one RELAY_ONLY account could force relay
  * for every account sharing the Core. Mixed-policy account sets therefore
- * cannot be honored per-account on Linphone today. The caveat is moot
- * while no TURN endpoint or credential field exists: RELAY_ONLY accounts
- * are refused at account-add time by both engines (fail-closed, never
- * direct), so no account that requires a relay ever reaches the Core.
- * Any future enablement must first resolve the mixed-policy question
- * (refuse mixed sets, or accept global-when-any) with the maintainer.
+ * cannot be honored per-account on Linphone today. TURN endpoint fields
+ * now exist on the account and resolve via [resolveTurn], but no engine
+ * can yet restrict media to the selected relay per-account: RELAY_ONLY
+ * accounts are refused at account-add time by both engines (fail-closed,
+ * never direct) — Linphone unconditionally (core-global forced relay),
+ * baresip unless the build claims `Capabilities.turnRelay`. Any Linphone
+ * enablement must first resolve the mixed-policy question (refuse mixed
+ * sets, or accept global-when-any) with the maintainer.
  *
  * Not yet consumed by the media path: [decide] is staged for per-call
  * enforcement once TURN/ICE can actually be enabled. Today the gate is
@@ -62,4 +65,85 @@ object MediaRelayGuard {
         } else {
             Decision.Forward
         }
+
+    // ------------------------------------------------ TURN endpoint (issue #53)
+
+    /** Default TURN port when neither field nor embedded port is set. */
+    const val DEFAULT_TURN_PORT: Int = 3478
+
+    /**
+     * Resolved TURN endpoint. Deliberately password-free (mirrors
+     * [SignalingProxySpec]): credentials beyond the username are resolved
+     * at the engine edge from the stored account. [hostBare] is unbracketed;
+     * IPv6 literals are carried bare like the signaling route descriptor.
+     */
+    data class TurnRelaySpec(
+        val hostBare: String,
+        val port: Int,
+        val username: String,
+        val realm: String,
+    ) {
+        val hostIsIpv6Literal: Boolean get() = hostBare.contains(':')
+    }
+
+    sealed interface TurnResult {
+        data class Spec(val turn: TurnRelaySpec) : TurnResult
+
+        /** [fields] are SipAccount field names only (`turnRelayHost`/`turnRelayPort`). */
+        data class Refused(val fields: Set<String>) : TurnResult
+    }
+
+    /** Account fields describing a TURN endpoint, as plain inputs. */
+    data class TurnRelayInput(
+        val host: String,
+        val port: Int? = null,
+        val username: String = "",
+        val realm: String = "",
+    )
+
+    /**
+     * Resolve the selected TURN endpoint (issue #53). Host/port validation
+     * delegates to the signaling-route parser so stored-host rules (scheme
+     * stripping, bracketed IPv6, embedded-vs-field port conflicts, `;`
+     * parameter rejection) match exactly; a refusal names the TURN field(s),
+     * not the route fields. Port resolution: field port, else embedded
+     * port, else [DEFAULT_TURN_PORT]. A blank host is a refusal naming
+     * `turnRelayHost` — RELAY_ONLY with no endpoint must never silently
+     * become direct media.
+     */
+    fun resolveTurn(input: TurnRelayInput): TurnResult {
+        if (input.port != null && input.port !in 1..65535) {
+            return TurnResult.Refused(setOf("turnRelayPort"))
+        }
+        if (input.host.isBlank()) {
+            return TurnResult.Refused(setOf("turnRelayHost"))
+        }
+        val route = SignalingRoute.resolve(
+            SignalingRouteInput(domain = input.host, port = input.port)
+        )
+        return when (route) {
+            is SignalingRoute.Spec -> TurnResult.Spec(
+                TurnRelaySpec(
+                    hostBare = route.routeHostBare,
+                    port = route.routePort ?: DEFAULT_TURN_PORT,
+                    username = input.username,
+                    realm = input.realm,
+                )
+            )
+            is SignalingRoute.Refused -> TurnResult.Refused(
+                route.fields.map { field ->
+                    if (field == "port") "turnRelayPort" else "turnRelayHost"
+                }.toSet()
+            )
+        }
+    }
+
+    fun resolveTurn(account: SipAccount): TurnResult = resolveTurn(
+        TurnRelayInput(
+            host = account.turnRelayHost,
+            port = account.turnRelayPort,
+            username = account.turnRelayUsername,
+            realm = account.turnRelayRealm,
+        )
+    )
 }
