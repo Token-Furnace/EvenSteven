@@ -28,8 +28,8 @@ data class UnifiedCallRecord(
     val personalLabel: String? = null,
     /**
      * Additive and defaulted, last for positional compatibility: persisted SIP
-     * history stores only direction, so legacy rows decode with
-     * [CallOutcome.UNKNOWN].
+     * history stores only direction and name source, so legacy rows decode
+     * with [CallOutcome.UNKNOWN].
      */
     val outcome: CallOutcome = CallOutcome.UNKNOWN
 ) {
