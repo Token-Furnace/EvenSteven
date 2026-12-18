@@ -1877,12 +1877,14 @@ class UnifiedCallCoordinator(
         accountSnapshot: IncomingAccountSnapshot?
     ) {
         if (callKey.isBlank()) {
+            onSipLog("Incoming SIP declined: blank call key")
             engine?.decline(callKey)
             return
         }
         // #55 tombstone: a duplicate/delayed callback for an ended key must
         // not resurrect the call.
         if (callKey in endedSipCallKeys) {
+            onSipLog("Incoming SIP declined: ended-key tombstone hit")
             engine?.decline(callKey)
             return
         }
@@ -1893,11 +1895,13 @@ class UnifiedCallCoordinator(
         // unable to prove liveness fails closed.
         val eng = engine
         if (eng != null && !eng.isLiveIncomingCall(callKey)) {
+            onSipLog("Incoming SIP declined: engine no longer holds call live")
             engine?.decline(callKey)
             return
         }
         // #59 fix-4: incoming second call stays busy-declined (byte-identical behavior).
         if (SipCallGuards.isBusyForIncoming(sipActiveExists = _sipActiveCall.value != null || _sipSecondaryLeg.value != null)) {
+            onSipLog("Incoming SIP declined: busy (another call present)")
             engine?.decline(callKey, busy = true)
             return
         }
