@@ -20,7 +20,7 @@ class RealInterfaceConformanceTest {
         "decline", "hangup", "hasCall", "reconcileEnd", "getCallStats", "setMute", "setHold", "sendDtmf",
         "setAudioRoute", "availableRoutes", "currentRoute",
         "canRecordCall", "startRecording", "stopRecording",
-        "mergeIntoConference", "removeParticipant",
+        "mergeIntoConference", "removeParticipant", "canConference", // #59 capability
     )
 
     private val callbacks = setOf(
@@ -54,7 +54,8 @@ class RealInterfaceConformanceTest {
 
     @Test
     fun realEngineSurfaceIsExactlyThe34Operations() {
-        assertEquals(34, operations.size)
+        // 34 original operations + canConference (#59) = 35.
+        assertEquals(35, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 
