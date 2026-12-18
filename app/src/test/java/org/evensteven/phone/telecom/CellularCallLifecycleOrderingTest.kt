@@ -79,7 +79,7 @@ class CellularCallLifecycleOrderingTest {
     @Test
     fun presentationGatePrecedesContactLookupInPrimaryInfo() {
         val body = section("private fun buildUnifiedInfo", "\n    private fun ")
-        val gate = body.indexOf("presentationAllowsIdentity")
+        val gate = body.indexOf("presentationDecision")
         val lookup = body.indexOf("contactFor")
         assertTrue("buildUnifiedInfo must gate on presentation", gate >= 0)
         assertTrue("buildUnifiedInfo must still look up contacts", lookup >= 0)
@@ -96,7 +96,7 @@ class CellularCallLifecycleOrderingTest {
     @Test
     fun presentationGatePrecedesContactLookupInSecondaryInfo() {
         val body = section("private fun buildSecondaryInfo", "\n    private fun ")
-        val gate = body.indexOf("presentationAllowsIdentity")
+        val gate = body.indexOf("presentationDecision")
         val lookup = body.indexOf("contactFor")
         assertTrue("buildSecondaryInfo must gate on presentation", gate >= 0)
         assertTrue("buildSecondaryInfo must still look up contacts", lookup >= 0)
@@ -107,6 +107,58 @@ class CellularCallLifecycleOrderingTest {
         assertTrue(
             "no-lookup path must forget the cached contact",
             body.contains("contacts.forget(call)"),
+        )
+    }
+
+    // Issue #29/#30 residual: one presentationDecision(details) helper at
+    // all three decision sites, guard invalidation in both no-lookup build
+    // branches, the apply gate re-deciding allowance before the number
+    // comparison, and releaseCall forgetting the cached contact.
+    @Test
+    fun presentationDecisionIsTheSingleDecisionSiteAtAllThreeSites() {
+        val primary = section("private fun buildUnifiedInfo", "\n    private fun ")
+        val secondary = section("private fun buildSecondaryInfo", "\n    private fun ")
+        val lookupStart = section("private fun maybeStartIdentityLookup", "\n    private fun contactFor")
+        assertTrue("primary build must use the shared decision helper", primary.contains("presentationDecision("))
+        assertTrue("secondary build must use the shared decision helper", secondary.contains("presentationDecision("))
+        assertTrue("lookup start must use the shared decision helper", lookupStart.contains("presentationDecision("))
+    }
+
+    @Test
+    fun noLookupBuildBranchesInvalidateTheLookupGuard() {
+        val primary = section("private fun buildUnifiedInfo", "\n    private fun ")
+        val secondary = section("private fun buildSecondaryInfo", "\n    private fun ")
+        assertTrue(
+            "primary no-lookup path must invalidate in-flight generations",
+            primary.contains("lookupGuard.invalidate(id)"),
+        )
+        assertTrue(
+            "secondary no-lookup path must invalidate in-flight generations",
+            secondary.contains("lookupGuard.invalidate(id)"),
+        )
+    }
+
+    @Test
+    fun applyGateRechecksLookupAllowanceBeforeNumberComparison() {
+        val body = section("private fun contactFor", "\n    private fun lookupContact")
+        val allowance = body.indexOf("presentationDecision(call.details).allowLookup")
+        val numberRead = body.indexOf("extractNumber(call)")
+        assertTrue("apply gate must re-decide lookup allowance", allowance >= 0)
+        assertTrue("apply gate must use the pure shouldApplyLookupResult gate",
+            body.contains("shouldApplyLookupResult("))
+        assertTrue(
+            "allowance must be re-decided before reading the current number " +
+                "(allowance=$allowance, numberRead=$numberRead)",
+            numberRead < 0 || allowance < numberRead,
+        )
+    }
+
+    @Test
+    fun releaseForgetsTheCachedContact() {
+        val release = section("private fun releaseCall", "\n    fun ")
+        assertTrue(
+            "releaseCall must forget the cached contact",
+            release.contains("contacts.forget(call)"),
         )
     }
 

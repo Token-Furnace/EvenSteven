@@ -1373,6 +1373,8 @@ class LinphoneEngine(
         core.setMicEnabled(!muted)
     }
 
+    override fun canHold(): Boolean = !closedFlag // #57 capability pre-gate.
+
     override fun setHold(key: String, hold: Boolean): Boolean {
         val call = calls[key] ?: return false
         val result = runCatching { if (hold) call.pause() == 0 else call.resume() == 0 }
@@ -1460,16 +1462,33 @@ class LinphoneEngine(
             }
             resolved += call
         }
+        val added = ArrayList<Call>(resolved.size)
         for (call in resolved) {
             val result = runCatching { core.addToConference(call) == 0 }
             if (!result.getOrDefault(false)) {
                 val err = result.exceptionOrNull()
                 log(if (err != null) "mergeIntoConference failed: ${err.javaClass.simpleName}" else "mergeIntoConference failed")
+                // Issue #59: roll back a partial native merge — calls already
+                // added are removed again so the coordinator's "preserved
+                // separate" belief matches the engine state.
+                for (addedCall in added) {
+                    runCatching { core.removeFromConference(addedCall) }
+                }
                 return false
             }
+            added += call
         }
         return true
     }
+
+    /**
+     * Issue #59: conference mixing via [mergeIntoConference] is unverified
+     * on device (local mixing vs conference-server semantics, who hears
+     * whom). Until a three-endpoint device spike proves it, this engine
+     * reports no conference capability and the merge UI stays unavailable
+     * rather than offering a merge that may silently not mix audio.
+     */
+    override fun canConference(): Boolean = false
 
     /** Issue #59 staging, unverified on device — see [mergeIntoConference]. */
     override fun removeParticipant(key: String): Boolean {
@@ -1690,6 +1709,9 @@ class LinphoneEngine(
                         0
                     }
                     log("Incoming SIP rejected: $tier local account (candidates=$candidates)")
+                    // #49: make the refusal visible (coordinator logs + history);
+                    // no account was chosen and no default substituted.
+                    listener.onIncomingRejected(key, number, name, tier, candidates)
                     runCatching { call.decline(Reason.Declined) }
                     return
                 }
@@ -1707,10 +1729,22 @@ class LinphoneEngine(
                 }
                 val hasVideo = call.remoteParams?.isVideoEnabled == true
                 log("<- ${if (hasVideo) "VIDEO " else ""}INVITE received")
+                // #49: pin the displayed identity/policy from the same meta
+                // read as the enforcement pins above. accountMeta only holds
+                // enabled, synced accounts, so enabledAtPin is true here.
+                val snapshot = accountMeta[accountId]?.let { meta ->
+                    IncomingAccountSnapshot(
+                        lineLabel = meta.effectiveLabel,
+                        transportLabel = meta.transport.label,
+                        mediaEncryption = pinnedEncryption,
+                        enabledAtPin = true,
+                    )
+                }
                 listener.onIncomingCall(
                     key, accountId, number, name,
                     hasVideoOffer = hasVideo,
-                    hasDisplayName = displayName.isNotBlank()
+                    hasDisplayName = displayName.isNotBlank(),
+                    accountSnapshot = snapshot
                 )
             }
 

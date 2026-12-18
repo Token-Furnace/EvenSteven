@@ -9,6 +9,23 @@ import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.VoipMessageStatus
 
+/**
+ * Issue #49: account identity/policy snapshot captured by the engine at
+ * INVITE time, from the same account-meta read used for the enforcement
+ * pins. The coordinator builds the call's displayed/pinned identity from
+ * this instead of re-reading the (possibly edited/disabled) repository,
+ * so the shown line and policy cannot diverge from the enforced pin.
+ * [enabledAtPin] is false only for a snapshot built from a disabled
+ * account; engines only register enabled accounts, so live snapshots
+ * carry true.
+ */
+data class IncomingAccountSnapshot(
+    val lineLabel: String,
+    val transportLabel: String,
+    val mediaEncryption: SipMediaEncryption,
+    val enabledAtPin: Boolean,
+)
+
 interface VoipEngineListener {
     fun onRegistrationChanged(status: AccountStatus)
     fun onIncomingCall(
@@ -17,8 +34,24 @@ interface VoipEngineListener {
         number: String,
         name: String,
         hasVideoOffer: Boolean = false,
-        hasDisplayName: Boolean = false
+        hasDisplayName: Boolean = false,
+        accountSnapshot: IncomingAccountSnapshot? = null
     )
+
+    /**
+     * Issue #49: an incoming call was refused because its local identity
+     * could not be resolved unambiguously (or the account is gone). The
+     * engine has already declined/will decline the call; this callback
+     * makes the refusal visible (log + history) instead of silent. No
+     * account was chosen and no default was substituted.
+     */
+    fun onIncomingRejected(
+        callKey: String,
+        number: String,
+        name: String,
+        tier: String,
+        candidates: Int
+    ) = Unit
     fun onCallRinging(callKey: String, earlyMedia: Boolean)
     fun onCallConnected(callKey: String, codecName: String)
     fun onCallEnded(callKey: String, reason: String)
@@ -132,6 +165,13 @@ interface SipEngine {
     fun setHold(key: String, hold: Boolean): Boolean
 
     /**
+     * Issue #57: whether this engine build can hold/resume at all, so the
+     * coordinator can hide the tile instead of offering an action that can
+     * only fail on tap. Default true preserves existing engine behavior.
+     */
+    fun canHold(): Boolean = true
+
+    /**
      * Issue #60 S2 recording staging, default-off and unconsumed by the UI
      * or coordinator in this change: the defaults fail closed. Implementations
      * must return true only for engine-confirmed recording state (never on a
@@ -145,6 +185,14 @@ interface SipEngine {
 
     /** Staged default-off; see [canRecordCall]. */
     fun stopRecording(key: String): Boolean = false
+    /**
+     * Issue #59: explicit conference capability. True only when this engine
+     * build has a device-verified conference implementation; the
+     * coordinator offers merge only then (unsupported combinations stay
+     * unavailable instead of failing on tap). Default off.
+     */
+    fun canConference(): Boolean = false
+
     /**
      * Issue #59 staging, unconsumed: merge the given live calls into a
      * conference. True only when the engine accepted the request.

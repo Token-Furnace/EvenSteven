@@ -126,6 +126,32 @@ class SipHoldAcceptanceTest {
         assertTrue(engine.hasCall(key))
     }
 
+    // #57: the native LocalHold event is the confirmation path. It must
+    // reach the listener as LOCAL hold (never remote), and only via the
+    // event — acceptance above still emits nothing.
+    @Test
+    fun nativeLocalHoldEventIsForwardedAsLocalConfirmation() {
+        val key = startCall()
+        assertTrue(engine.setHold(key, true))
+        assertTrue(listener.localHold.isEmpty())
+
+        port.emitLocalHold(key, port.epochOf(key), true)
+        assertEquals(listOf(key to true), listener.localHold)
+        assertTrue(listener.remoteHold.isEmpty())
+
+        port.emitLocalHold(key, port.epochOf(key), false)
+        assertEquals(listOf(key to true, key to false), listener.localHold)
+    }
+
+    @Test
+    fun lateLocalHoldForEndedCallIsSuppressed() {
+        val key = startCall()
+        assertTrue(engine.setHold(key, true))
+        assertTrue(engine.hangup(key))
+        port.emitLocalHold(key, port.epochOf(key), true)
+        assertTrue(listener.localHold.isEmpty())
+    }
+
     @Test
     fun synchronousRemoteHoldDuringAcceptedHoldIsForwarded() {
         val key = startCall()
