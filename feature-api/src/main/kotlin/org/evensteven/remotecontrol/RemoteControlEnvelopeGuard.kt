@@ -110,6 +110,14 @@ class Ed25519SignatureVerifier(
             sig.verify(sigBytes)
         } catch (_: java.security.NoSuchAlgorithmException) {
             verifyPure(encodedKey, payload, signatureBase64)
+        } catch (_: java.security.spec.InvalidKeySpecException) {
+            // In-app on Android, KeyFactory.getInstance("Ed25519") may
+            // resolve to the AndroidKeyStore provider, which refuses
+            // X509 import with InvalidKeySpecException (observed on
+            // emulator-5580 instrumentation). Same provider-absent
+            // situation: pure fallback re-validates prefix + on-curve,
+            // so malformed keys still fail closed.
+            verifyPure(encodedKey, payload, signatureBase64)
         } catch (_: Exception) {
             // Any malformed key/signature case is a verification failure.
             false
