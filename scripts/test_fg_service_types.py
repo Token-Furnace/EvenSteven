@@ -8,6 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app"
 SRC = APP / "src/main/java/org/evensteven/phone"
 SERVICE_KT = SRC / "service/SipForegroundService.kt"
+POLICY_KT = SRC / "service/FgsTypePolicy.kt"
+BOOT_KT = SRC / "service/BootReceiver.kt"
+COORDINATOR_KT = SRC / "service/UnifiedCallCoordinator.kt"
 ANDROID = '{http://schemas.android.com/apk/res/android}'
 
 TYPE_TOKENS = {
@@ -38,8 +41,11 @@ class ForegroundServiceTypes(unittest.TestCase):
                 declared = {t.strip() for t in raw.split("|") if t.strip()}
         self.assertIsNotNone(declared, "SipForegroundService service not found in manifest")
         self.assertTrue(declared, "SipForegroundService declares no foregroundServiceType")
+        # Issue #2: the type tokens now live in the pure FgsTypePolicy;
+        # SipForegroundService only consumes FgsTypePolicy.stateMask.
         tokens = set(re.findall(r"FOREGROUND_SERVICE_TYPE_[A-Z_]+", SERVICE_KT.read_text()))
-        self.assertTrue(tokens, "no FOREGROUND_SERVICE_TYPE_* tokens in SipForegroundService.kt")
+        tokens |= set(re.findall(r"FOREGROUND_SERVICE_TYPE_[A-Z_]+", POLICY_KT.read_text()))
+        self.assertTrue(tokens, "no FOREGROUND_SERVICE_TYPE_* tokens in service/policy sources")
         runtime = set()
         for token in tokens:
             self.assertIn(token, TYPE_TOKENS, f"unmapped token {token}: add its manifest type")
@@ -48,30 +54,43 @@ class ForegroundServiceTypes(unittest.TestCase):
                         f"runtime types {sorted(runtime - declared)} not declared; "
                         f"declared={sorted(declared)}")
 
-    def test_five_logging_sites(self):
+    def test_logging_sites_and_no_retry(self):
         kt = SERVICE_KT.read_text()
-        # 1. start() runCatching failure.
-        block = kt.split("fun start(context: Context)", 1)[1].split("fun updateStatusNotification", 1)[0]
+        # 1. start() returns Boolean and logs a denied dispatch itself.
+        block = kt.split("fun start(context: Context): Boolean", 1)[1].split("fun updateStatusNotification", 1)[0]
         self.assertIn("Log.w(TAG,", block)
-        self.assertIn("start: startForegroundService failed", block)
-        # 2. Idle phoneCall failure falling back to dataSync in onCreate.
+        self.assertIn("fgs_start_denied state=service_start", block)
+        self.assertIn("result.isSuccess", block)
+        # 2. onCreate: intended-mask failure is recorded, never a dataSync retry.
         block = kt.split("override fun onCreate()", 1)[1].split("if (!started)", 1)[0]
-        self.assertIn("Log.w(TAG,", block)
-        self.assertIn("onCreate: phoneCall startForeground failed, retrying with dataSync", block)
-        # 3. Double failure still stops itself, but loudly.
+        self.assertIn("FgsTypePolicy.stateMask(FgsTypePolicy.State.REGISTRATION_IDLE", block)
+        self.assertIn("recordFgsFailure(this, FgsTypePolicy.State.REGISTRATION_IDLE", block)
+        self.assertNotIn("DATA_SYNC", block)
+        self.assertNotIn("retrying", block)
+        # 3. Registration failure still stops itself, but loudly.
         block = kt.split("if (!started)", 1)[1].split("acquireWifiLock()", 1)[0]
         self.assertIn("Log.e(TAG,", block)
         self.assertIn("onCreate: startForeground failed, stopping self", block)
         self.assertIn("stopSelf()", block)
-        # 4. Camera-mask failure retrying phoneCall-only.
-        block = kt.split("if (attempt.isFailure", 1)[1].split("if (attempt.isSuccess) return", 1)[0]
-        self.assertIn("Log.w(TAG,", block)
-        self.assertIn("retrying phoneCall-only", block)
-        # 5. No activeInstance: plain-notification downgrade in showOngoingCallNotification.
+        # 4. Ongoing call: intended-mask failure is recorded, never a
+        # phoneCall-only retry; a missing camera permission is only logged.
         ongoing = kt.split("fun showOngoingCallNotification", 1)[1]
         block = ongoing.split("val service = activeInstance", 1)[1].split("val fallback", 1)[0]
+        self.assertIn("FgsTypePolicy.stateMask(fgsState", block)
+        self.assertIn("camera_type_not_asserted", block)
+        self.assertIn("recordFgsFailure(service, fgsState", block)
+        self.assertNotIn("retrying", block)
+        # 5. No activeInstance: plain-notification downgrade in showOngoingCallNotification.
         self.assertIn("Log.w(TAG,", block)
         self.assertIn("activeInstance is null, using plain notification fallback", block)
+        # Successful transitions are recorded + logged exactly once per site.
+        self.assertIn("fgs_type state=$state mask=$mask", kt)
+        self.assertIn("fgs_start_failed state=$state mask=$mask cause=$cause", kt)
+        self.assertIn("activeFgsType", kt)
+        self.assertIn("lastFgsFailure", kt)
+        # Boot / incoming-SIP callers log a denied start (issue #2).
+        self.assertIn("fgs_start_denied state=boot", BOOT_KT.read_text())
+        self.assertIn("fgs_start_denied state=incoming", COORDINATOR_KT.read_text())
 
 
 if __name__ == "__main__":

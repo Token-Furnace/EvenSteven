@@ -97,13 +97,14 @@ ZERO_TYPE_ALLOWLIST = (
         ),
         match=(
             "ServiceCompat.startForeground(this, STATUS_NOTIFICATION_ID, "
-            "statusNotif, 0)"
+            "statusNotif, fgsType)"
         ),
         reason=(
-            "pre-API-34 status-notification fallback: this branch is guarded "
-            "by Build.VERSION.SDK_INT >= UPSIDE_DOWN_CAKE being false, and "
-            "foreground service types do not exist below Android 14, so 0 is "
-            "the only valid type. The API 34+ branches pass explicit types."
+            "pre-API-34 conditional zero on the onCreate registration path: "
+            "fgsType comes from FgsTypePolicy.stateMask (REGISTRATION_IDLE) "
+            "only in the UPSIDE_DOWN_CAKE branch and is literal 0 on the "
+            "else/elvis branches, where foreground service types do not "
+            "exist below Android 14, so 0 is the only valid type."
         ),
     ),
     ZeroAllowEntry(
@@ -115,10 +116,12 @@ ZERO_TYPE_ALLOWLIST = (
             "ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType"
         ),
         reason=(
-            "pre-API-34 conditional zero: fgsType is 0 only in the else "
-            "branch of the UPSIDE_DOWN_CAKE guard (types do not exist below "
-            "Android 14); the API 34+ branches pass explicit PHONE_CALL / "
-            "CAMERA types audited by fgs-type-undeclared."
+            "pre-API-34 conditional zero: fgsType comes from "
+            "FgsTypePolicy.stateMask (ACTIVE_AUDIO/ACTIVE_VIDEO) only in the "
+            "UPSIDE_DOWN_CAKE guard branch and is literal 0 on the "
+            "else/elvis branches (types do not exist below Android 14); the "
+            "API 34+ policy masks (PHONE_CALL / PHONE_CALL|CAMERA) are "
+            "audited via the policy recognizer below."
         ),
     ),
     ZeroAllowEntry(
@@ -127,13 +130,15 @@ ZERO_TYPE_ALLOWLIST = (
             "SipForegroundService.kt"
         ),
         match=(
-            "STATUS_NOTIFICATION_ID, statusNotif, fgsType"
+            "ServiceCompat.startForeground(service, STATUS_NOTIFICATION_ID, "
+            "statusNotif, fgsType)"
         ),
         reason=(
             "pre-API-34 conditional zero on the clearCallNotification "
-            "restore path: fgsType is 0 only below UPSIDE_DOWN_CAKE; the "
-            "API 34+ branch passes PHONE_CALL audited by "
-            "fgs-type-undeclared."
+            "restore path: fgsType comes from FgsTypePolicy.stateMask "
+            "(TEARDOWN_RESTORE) only in the UPSIDE_DOWN_CAKE branch and is "
+            "literal 0 on the else/elvis branches (types do not exist below "
+            "Android 14)."
         ),
     ),
 )
@@ -584,6 +589,20 @@ def resolve_type_expr(expr, pos, masked, decls, depth=0):
             return set(), False, f"`{expr}` is not declared in this file"
         init = masked[decl.init_start : decl.init_end].strip()
         return resolve_type_expr(init, decl.pos, masked, decls, depth + 1)
+    if "FgsTypePolicy.stateMask" in expr:
+        # Pure cross-file policy (issue #2): FgsTypePolicy.stateMask can only
+        # return PHONE_CALL, PHONE_CALL|CAMERA, or null for RINGING (callers
+        # must not pass the ringing null to startForeground; the call-site
+        # guard/elvis turns absent masks into the pre-API-34 literal 0).
+        # The conservative superset is PHONE_CALL|CAMERA, audited like a
+        # compound expression; a literal 0 / elvis branch makes the site a
+        # zero site for the allowlist instead.
+        if _has_literal_zero_branch(expr):
+            return set(), False, ZERO_BRANCH_REASON
+        return {
+            "FOREGROUND_SERVICE_TYPE_PHONE_CALL",
+            "FOREGROUND_SERVICE_TYPE_CAMERA",
+        }, False, None
     consts = TYPE_CONST_RE.findall(expr)
     if consts:
         if _has_literal_zero_branch(expr):

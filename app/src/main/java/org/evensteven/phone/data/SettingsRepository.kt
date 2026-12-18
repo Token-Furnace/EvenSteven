@@ -65,6 +65,8 @@ data class AppSettings(
     val screeningForeignPrefixes: Set<String> = emptySet(),
     val screeningExplicitDeny: Set<String> = emptySet(),
     val screeningExplicitAllow: Set<String> = emptySet(),
+    // One-time dismissal of the settings-only full-screen-intent explainer.
+    val fsiExplainerDismissed: Boolean = false,
 ) {
     val routingPolicy: RoutingPolicy
         get() = RoutingPolicy(
@@ -278,6 +280,11 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(smsSavedSendersOnly = enabled)
     }
 
+    fun setFsiExplainerDismissed(dismissed: Boolean) {
+        prefs.edit().putBoolean(KEY_FSI_EXPLAINER_DISMISSED, SettingsValueEncoder.encodeBoolean(dismissed)).apply()
+        _settings.value = _settings.value.copy(fsiExplainerDismissed = dismissed)
+    }
+
     /** Stores the raw value verbatim; unknown strings are preserved, never mapped to a default. Null removes the key (absent). */
     fun setSipEngineChoiceRaw(raw: String?) {
         prefs.edit().putString(KEY_SIP_ENGINE_CHOICE, SettingsValueEncoder.encodeSipEngineChoiceRaw(raw)).apply()
@@ -343,6 +350,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_PUSH_WEBPUSH = SettingsSnapshotMapper.KEY_PUSH_WEBPUSH
         private const val KEY_RECORDING_CONSENT = SettingsSnapshotMapper.KEY_RECORDING_CONSENT
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
+        private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
     }

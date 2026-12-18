@@ -3,6 +3,7 @@ package org.evensteven.phone.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.push.PushMode
 
@@ -18,12 +19,16 @@ class BootReceiver : BroadcastReceiver() {
             val hasDirectPush = cfg.pushEnabled && cfg.pushMode == PushMode.DIRECT_NTFY
             if (cfg.autoStartSipOnBoot && (hasEnabledSip || hasEmbeddedTs || hasDirectPush)) {
                 app.callCoordinator.onSipLog("Boot auto-start triggered ($action)")
-                SipForegroundService.start(context)
+                if (!SipForegroundService.start(context)) {
+                    Log.w(TAG, "fgs_start_denied state=boot")
+                }
             }
         }
     }
 
     companion object {
+        private const val TAG = "BootReceiver"
+
         private val SUPPORTED_ACTIONS = setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,

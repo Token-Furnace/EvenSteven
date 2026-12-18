@@ -12,6 +12,7 @@ FORBIDDEN_PROJECTS = {
     ":app",
     ":feature-api",
     ":screening-core",
+    ":sip-api",
 }
 FORBIDDEN_PROJECT_PREFIXES = (":sms-",)
 ENGINE_TOKENS = ("org.linphone", "libbaresip", "linphone")

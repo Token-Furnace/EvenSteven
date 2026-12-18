@@ -1,6 +1,5 @@
 package org.evensteven.phone.push
 
-import androidx.compose.runtime.Immutable
 import java.net.URI
 import java.net.URLEncoder
 import java.security.SecureRandom
@@ -10,13 +9,11 @@ enum class PushMode {
     DIRECT_NTFY
 }
 
-@Immutable
 data class PushDistributorInfo(
     val packageName: String,
     val label: String
 )
 
-@Immutable
 data class PushRuntimeState(
     val active: Boolean = false,
     val connected: Boolean = false,

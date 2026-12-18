@@ -10,7 +10,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
-import org.evensteven.phone.sip.SignalingProxyType
+import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.sip.SipEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -389,6 +389,35 @@ class BaresipSipEngineTest {
         assertEquals(1, port.registered.size)
         assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
         assertTrue(listener.logs.none { it.contains("SOCKS_PASS_SENTINEL") })
+    }
+
+    @Test
+    fun restoredSocks5AccountIsRefusedAtSyncBeforePort() {
+        // End to end over the persisted form: a SOCKS5 account restored from
+        // the encrypted-store JSON shape must still refuse at sync (issue
+        // #51 surface), never reach the native port direct.
+        val records = SipAccountRecords.decode(
+            """[
+                {"id":"acc-1","username":"alice","password":"secret","domain":"example.com",
+                 "port":5061,"transport":"TLS","mediaEncryption":"SRTP","mediaEncryptionMandatory":true,
+                 "signalingProxyType":"SOCKS5","signalingProxyHost":"socks-sentinel.example",
+                 "signalingProxyPort":1080,"signalingProxyUsername":"SOCKS_USER_SENTINEL",
+                 "signalingProxyPassword":"SOCKS_PASS_SENTINEL","signalingProxyAuthRequired":true}
+            ]"""
+        )
+        engine.syncAccounts(records.accounts)
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("signalingProxyType"))
+        assertTrue(
+            listener.logs.none {
+                it.contains("socks-sentinel") ||
+                    it.contains("SOCKS_USER_SENTINEL") ||
+                    it.contains("SOCKS_PASS_SENTINEL")
+            }
+        )
     }
 
     // -------------------------------------------- media relay (issue #53)

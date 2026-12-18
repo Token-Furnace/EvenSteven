@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.settings
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -68,7 +69,10 @@ import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.WebPushCrypto
+import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.service.SipForegroundService
+import org.evensteven.phone.service.canUseFullScreenIntentCompat
+import org.evensteven.phone.service.shouldShowFsiExplainer
 
 /**
  * Settings sheet entry point (signature preserved for callers).
@@ -81,6 +85,7 @@ import org.evensteven.phone.service.SipForegroundService
  * - [SimSectionHeader]/[SimLineCard]/[SipSectionHeader]/[SipAccountCard] (SettingsLinesSections.kt)
  * - [DefaultDialerBanner]/[BatteryOptimizationBanner]/[TailscaleSettingsCard]/[PushSettingsCard] (SettingsNetworkSections.kt)
  * - [RoutingSettingsSection]/[AppearanceSettingsSection] (SettingsAppearanceSections.kt)
+ * - [CallScreeningBanner] (SettingsNetworkSections.kt), [ScreeningSettingsSection] (SettingsScreeningSections.kt)
  *   Theme choice is shared with the shell through the existing
  *   onSetThemeMode -> SettingsRepository -> ShellPreferences path and
  *   shell-ui theme strings; no shell edits required.
@@ -108,6 +113,12 @@ fun LinesAndSettingsSheet(
     settings: AppSettings,
     isDefaultDialer: Boolean,
     onRequestDefaultDialer: () -> Unit,
+    screeningRoleAction: ScreeningRoleAction,
+    onRequestScreeningRole: () -> Unit,
+    onSetScreeningEnabled: (Boolean) -> Unit,
+    onSetScreeningRejectUnknown: (Boolean) -> Unit,
+    onSetScreeningRejectWithheld: (Boolean) -> Unit,
+    onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
     onRenameSim: (CallLineId.Sim, String) -> Unit,
     onSaveSipAccount: (SipAccount) -> Unit,
     onDeleteSipAccount: (String) -> Unit,
@@ -156,6 +167,9 @@ fun LinesAndSettingsSheet(
             }.getOrDefault(true)
         )
     }
+    var canUseFsi by remember {
+        mutableStateOf(runCatching { canUseFullScreenIntentCompat(context) }.getOrDefault(true))
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -163,6 +177,7 @@ fun LinesAndSettingsSheet(
                     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
                     pm.isIgnoringBatteryOptimizations(context.packageName)
                 }.getOrDefault(true)
+                canUseFsi = runCatching { canUseFullScreenIntentCompat(context) }.getOrDefault(true)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -237,6 +252,13 @@ fun LinesAndSettingsSheet(
                 )
             }
 
+            item(key = "call_screening_role", contentType = "banner") {
+                CallScreeningBanner(
+                    action = screeningRoleAction,
+                    onRequestScreeningRole = onRequestScreeningRole
+                )
+            }
+
             if (sipAccounts.any { it.enabled } && !isIgnoringBatteryOpt) {
                 item(key = "battery_opt_banner", contentType = "banner") {
                     BatteryOptimizationBanner(
@@ -257,6 +279,21 @@ fun LinesAndSettingsSheet(
                                 }
                             }
                         }
+                    )
+                }
+            }
+
+            if (
+                shouldShowFsiExplainer(
+                    sdkInt = Build.VERSION.SDK_INT,
+                    canUseFsi = canUseFsi,
+                    dismissed = settings.fsiExplainerDismissed
+                )
+            ) {
+                item(key = "fsi_explainer", contentType = "banner") {
+                    FullScreenIntentExplainerBanner(
+                        onOpenSettings = { openFullScreenIntentSettings(context) },
+                        onDismiss = { app.settingsRepository.setFsiExplainerDismissed(true) }
                     )
                 }
             }
@@ -361,6 +398,22 @@ fun LinesAndSettingsSheet(
                     onSetListTapBehavior = onSetListTapBehavior,
                     onSetDialpadCallButtonMode = onSetDialpadCallButtonMode,
                     onSetOpenDialpadOnStart = onSetOpenDialpadOnStart
+                )
+            }
+
+            item(key = "call_screening", contentType = "settings_block") {
+                ScreeningSettingsSection(
+                    state = ScreeningSectionState(
+                        enabled = settings.screeningEnabled,
+                        rejectUnknown = settings.screeningRejectUnknown,
+                        rejectWithheld = settings.screeningRejectWithheld,
+                        explicitDeny = settings.screeningExplicitDeny,
+                        explicitAllow = settings.screeningExplicitAllow
+                    ),
+                    onSetScreeningEnabled = onSetScreeningEnabled,
+                    onSetScreeningRejectUnknown = onSetScreeningRejectUnknown,
+                    onSetScreeningRejectWithheld = onSetScreeningRejectWithheld,
+                    onSetScreeningRules = onSetScreeningRules
                 )
             }
 
@@ -523,5 +576,32 @@ fun LinesAndSettingsSheet(
 
     if (showPrivacyNotice) {
         PrivacyNoticeDialog(onDismiss = { showPrivacyNotice = false })
+    }
+}
+
+/**
+ * Opens the per-app full-screen-intent settings page (API 34+). Guarded by
+ * [android.content.pm.PackageManager.resolveActivity]; falls back to the
+ * app-details page when the intent cannot be resolved or launched. Only
+ * called from the settings explainer, which is visible on API 34+ only.
+ */
+@SuppressLint("NewApi")
+private fun openFullScreenIntentSettings(context: Context) {
+    val fsiIntent = Intent(
+        Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+        Uri.fromParts("package", context.packageName, null)
+    )
+    if (fsiIntent.resolveActivity(context.packageManager) != null &&
+        runCatching { context.startActivity(fsiIntent) }.isSuccess
+    ) {
+        return
+    }
+    runCatching {
+        context.startActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null)
+            )
+        )
     }
 }

@@ -13,8 +13,10 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.sip.sipUri
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.model.SignalingProxyType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -371,6 +373,29 @@ class SettingsSheetRegressionTest {
         assertEquals("pbx.example.com", effectiveSipDisplayName("", "pbx.example.com"))
         assertEquals("", effectiveSipDisplayName("", ""))
         assertEquals("", effectiveSipDisplayName("   ", "   "))
+    }
+
+    @Test
+    fun signalingProxySaveMapping_switchAndPortText() {
+        assertEquals(
+            SignalingProxyType.SOCKS5,
+            signalingProxyTypeForSave(enabled = true)
+        )
+        assertEquals(
+            SignalingProxyType.NONE,
+            signalingProxyTypeForSave(enabled = false)
+        )
+        assertEquals("", signalingProxyPortText(null))
+        assertEquals("1080", signalingProxyPortText(1080))
+        assertNull(parseSignalingProxyPort(""))
+        assertNull(parseSignalingProxyPort("   "))
+        assertEquals(1080, parseSignalingProxyPort("1080"))
+        assertEquals(1081, parseSignalingProxyPort(" 1081 "))
+        // Out-of-range digits are kept verbatim so the route refusal names
+        // signalingProxyPort instead of the editor clamping the value.
+        assertEquals(0, parseSignalingProxyPort("0"))
+        assertEquals(99999, parseSignalingProxyPort("99999"))
+        assertNull(parseSignalingProxyPort("9999999999"))
     }
 
     @Test

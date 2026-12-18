@@ -21,8 +21,11 @@ Checks:
      model package, CallLine.kt no longer declares CallLineId or
      SimLineDescriptor, and types moved out of UnifiedCall.kt
      (RecordState, LocalHoldState, CallOutcome, FavoriteContact,
-     ConferenceLeg, UnifiedCallRecord, DeviceContact) are
-     declared in core-model and nowhere in app's model package
+     ConferenceLeg, UnifiedCallRecord, DeviceContact) and out of
+     SipAccount.kt/UnifiedCall.kt as de-resourced enums (CallPhase,
+     AudioRoute, ProviderPreset, MediaRelayPolicy; #11 slice 2) and
+     UnifiedCallInfo/SecondaryCallInfo/UnifiedCallState data classes
+     are declared in core-model and nowhere in app's model package
   7. persistence pins: CallLineId.storageKey prefix constants/expressions
      and golden keys (Sim, LegacySim, Sip), and the entry order of the
      settings-persisted enums (ListTapBehavior, DialpadCallButtonMode,
@@ -58,6 +61,16 @@ MOVED_TYPES = (
     "ConferenceLeg",
     "UnifiedCallRecord",
     "DeviceContact",
+    "CallPhase",
+    "AudioRoute",
+    "ProviderPreset",
+    "MediaRelayPolicy",
+    # Moved out of app's sip package (SignalingRoute.kt), not the model
+    # package; the sip-package resurrection scan below covers its old home.
+    "SignalingProxyType",
+    "UnifiedCallInfo",
+    "SecondaryCallInfo",
+    "UnifiedCallState",
 )
 
 # Entries stored by .name (SettingsRepository); order is part of the contract.
@@ -65,6 +78,15 @@ PERSISTED_ENUMS = {
     "ListTapBehavior": ["SMART_REMEMBER", "ALWAYS_SELECTED_LINE", "ALWAYS_ASK"],
     "DialpadCallButtonMode": ["SELECTED_LINE", "SIM_AND_SIP"],
     "DialpadSkin": ["MATERIAL_PILLS", "MINIMAL_FLAT", "CLASSIC_CIRCLES", "OUTLINE_OLED"],
+    # Stored by .name in SipAccountRecords (preset via valueOf, encryption likewise).
+    "ProviderPreset": [
+        "LOCAL_PBX", "TAILSCALE_PBX", "Q_PBX", "LINPHONE", "VOIP_MS", "TELNYX",
+        "TWILIO", "ONSIP", "CALLCENTRIC", "SIPGATE", "FRITZBOX", "OVH_TELECOM",
+        "ZADARMA", "SIPNET", "MANGO_OFFICE", "BRASTEL", "CUSTOM",
+    ],
+    "SipMediaEncryption": ["NONE", "SRTP", "DTLS", "ZRTP"],
+    # Stored by .name in SipAccountRecords (signalingProxyType field).
+    "SignalingProxyType": ["NONE", "SOCKS5"],
 }
 
 # Pinned with canonical inputs: Sim("abc","de","f",0), LegacySim("comp","id"),
@@ -105,14 +127,12 @@ def enum_entries(text, name):
         return None
     entries = []
     for line in text[start:end].splitlines():
-        s = line.strip()
-        if not s or s.startswith(("//", "/*", "*")):
-            continue
-        em = re.match(r"([A-Z][A-Z0-9_]*)\s*(?:\(|,|;|$)", s)
+        # Entries sit at exactly 4-space indent; multi-line entry argument
+        # lists (e.g. ProviderPreset) continue at 8 spaces and must not
+        # terminate the scan. Comments and blank lines are skipped.
+        em = re.match(r"^    ([A-Z][A-Z0-9_]*)\s*(?:\(|,|;|$)", line)
         if em:
             entries.append(em.group(1))
-        elif entries:
-            break  # member declarations after the entry list
     return entries
 
 
@@ -195,6 +215,17 @@ def problems(root):
             out.append(f"core-model no longer declares {name}")
         if re.search(decl, app_text):
             out.append(f"moved type still declared in app: {name}")
+
+    # SignalingProxyType's former home is app's sip package, which the
+    # model-package scan above does not cover.
+    app_sip_dir = root / "app/src/main/java/org/evensteven/phone/sip"
+    if app_sip_dir.is_dir():
+        app_sip_text = "\n".join(
+            p.read_text(encoding="utf-8", errors="replace")
+            for p in sorted(app_sip_dir.rglob("*.kt"))
+        )
+        if re.search(r"(?m)^enum class SignalingProxyType\b", app_sip_text):
+            out.append("moved type still declared in app sip package: SignalingProxyType")
 
     calllineid = root / SRC / "org/evensteven/phone/model/CallLineId.kt"
     if not calllineid.is_file():

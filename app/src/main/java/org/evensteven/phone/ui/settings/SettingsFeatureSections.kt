@@ -35,10 +35,9 @@ fun FeatureSettingsSection(
         model.features.forEach { presentation ->
             Text(
                 text = stringResource(
-                    if (presentation.feature == OptionalFeature.AMR_CODEC) {
-                        R.string.feature_amr_codec
-                    } else {
-                        R.string.feature_sms_role_proof
+                    when (presentation.feature) {
+                        OptionalFeature.AMR_CODEC -> R.string.feature_amr_codec
+                        OptionalFeature.SMS_ROLE_PROOF -> R.string.feature_sms_role_proof
                     }
                 ),
                 style = MaterialTheme.typography.titleSmall,

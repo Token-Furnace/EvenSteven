@@ -31,7 +31,10 @@ include(":shell", ":shell-ui", ":shell-settings", ":core-model")
 include(":core-routing")
 include(":core-messaging")
 include(":feature-push")
+include(":telecom-sim")
 if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":app", ":feature-api", ":screening-core")
+    include(":data")
+    include(":sip-api")
     include(":sms-persistence", ":sms-provider", ":sms-inbound")
 }

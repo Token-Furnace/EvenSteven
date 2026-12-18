@@ -1,6 +1,8 @@
 package org.evensteven.phone.routing
 
+import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.resolveLegacy
 import org.junit.Assert.assertEquals
@@ -220,6 +222,19 @@ class SimHandleKeyTest {
             sips = emptyList()
         )
         assertNull(absent.findSim(legacyKey))
+    }
+
+    @Test
+    fun availableLinesFindSimDuplicateExactIdResolvesNull() {
+        val current = sim()
+        val first = SimLineDescriptor(id = current, slotIndex = 0, systemLabel = "SIM 1")
+        val duplicate = SimLineDescriptor(id = current, slotIndex = 1, systemLabel = "SIM 2")
+        val ambiguous = AvailableLinesSnapshot(sims = listOf(first, duplicate), sips = emptyList())
+        assertNull(ambiguous.findSim(current))
+
+        val unique = AvailableLinesSnapshot(sims = listOf(first), sips = emptyList())
+        assertEquals(first, unique.findSim(current))
+        assertNull(unique.findSim(sim(handleId = "absent")))
     }
 
     @Test

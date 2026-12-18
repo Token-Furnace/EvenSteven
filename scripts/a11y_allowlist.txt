@@ -9,15 +9,6 @@
 # string set, so they are allowlisted rather than silently dropped.
 
 iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:onRetry # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
-iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:showPassword # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
-iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:moveAudioCodecUp # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
-iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:moveAudioCodecDown # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
-iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:showKey # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
-iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:generateRandomTopic # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
-iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:showNtfyToken # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
-iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:shareableEndpointProvider # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
-iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:onReconnectAll # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
-iconbutton-unlabeled app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:onRefreshSystem # tracked debt: TalkBack label needs localized string (parity-gated) follow-up
 
 # Touch targets below 48dp on non-primary controls; expanding them is
 # a redesign, tracked separately from the TalkBack labeling debt above.

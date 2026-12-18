@@ -106,6 +106,19 @@ class FeatureManagerOperationsTest {
     }
 
     @Test
+    fun throwing_cleanup_during_cancel_is_swallowed() {
+        // cleanup() is best-effort: a throwing installer cleanup must not
+        // escape cancel() or block the CANCELLED commit.
+        val harness = Harness()
+        harness.manager.install(OP_FEATURE)
+        harness.installer.cleanupThrows = true
+        val cancelled = harness.manager.cancel(OP_FEATURE) as FeatureOpResult.Accepted
+        assertTrue(cancelled.attempt.attemptEpoch > 0L)
+        assertEquals(FeatureInstallState.CANCELLED, harness.state())
+        assertEquals(listOf(OP_FEATURE), harness.installer.cleanups)
+    }
+
+    @Test
     fun late_install_ok_after_cancel_is_dropped() {
         val harness = Harness()
         val first = harness.manager.install(OP_FEATURE) as FeatureOpResult.Accepted
@@ -224,6 +237,20 @@ class FeatureManagerOperationsTest {
     }
 
     @Test
+    fun disable_during_starting_settles_to_disabled_on_start_err() {
+        // Design table: STARTING + StartErr with pendingDisable -> DISABLED
+        // (not FAILED); the failure reason is still recorded.
+        val harness = installed()
+        val attempt = (harness.manager.start(OP_FEATURE) as FeatureOpResult.Accepted).attempt
+        harness.manager.disable(OP_FEATURE)
+        assertEquals(FeatureInstallState.STARTING, harness.state())
+        harness.manager.onEvent(FeatureEvent.StartErr(attempt, FeatureFailure.START_FAILED))
+        assertEquals(FeatureInstallState.DISABLED, harness.state())
+        assertEquals(FeatureFailure.START_FAILED, harness.record().lastFailure)
+        assertEquals(listOf(OP_FEATURE), harness.starter.stops)
+    }
+
+    @Test
     fun stale_start_ok_is_dropped() {
         val harness = installed()
         val attempt = (harness.manager.start(OP_FEATURE) as FeatureOpResult.Accepted).attempt
@@ -249,6 +276,18 @@ class FeatureManagerOperationsTest {
         val harness = ready()
         harness.manager.stop(OP_FEATURE)
         assertEquals(FeatureInstallState.INSTALLED, harness.state())
+        assertEquals(listOf(OP_FEATURE), harness.starter.stops)
+    }
+
+    @Test
+    fun throwing_stop_from_ready_marks_cleanup_required() {
+        // stopRuntime() failure is durable: INSTALLED with cleanupRequired
+        // persisted, so the next start tears down before starting again.
+        val harness = ready()
+        harness.starter.stopThrows = true
+        harness.manager.stop(OP_FEATURE)
+        assertEquals(FeatureInstallState.INSTALLED, harness.state())
+        assertEquals(true, harness.record().cleanupRequired)
         assertEquals(listOf(OP_FEATURE), harness.starter.stops)
     }
 

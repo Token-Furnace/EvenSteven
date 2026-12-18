@@ -1,21 +1,8 @@
 package org.evensteven.phone.sip
 
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipTransport
-
-/**
- * Required network (SOCKS5) signaling-proxy type for an account (issue #52).
- *
- * Pure descriptor vocabulary only: naming a type here does not dial anything.
- * [NONE] means no network proxy is required and any proxy fields are ignored.
- * [SOCKS5] means signaling must go through an authenticated SOCKS5 hop;
- * engines without a dialer must refuse the account, never dial direct.
- * UDP-associate is out of scope (signaling here is TCP/TLS).
- */
-enum class SignalingProxyType {
-    NONE,
-    SOCKS5,
-}
 
 /**
  * Resolved required signaling-proxy endpoint (issue #52, staging only).
@@ -335,6 +322,19 @@ object SignalingRoute {
  */
 internal fun SipAccount.identityHostBracketedOrRaw(): String =
     (SignalingRoute.resolve(this) as? SignalingRoute.Spec)?.identityHostBracketed ?: domain.trim()
+
+/**
+ * Identity URI for display and tests (issue #51): descriptor identity
+ * host (scheme/embedded-port stripped, IPv6 bracketed). App-side
+ * extension by design — the model must not depend on this descriptor so
+ * `SipAccount` can move to `:core-model` (#11/#16, arch-core design).
+ * Production engine identity building uses `SignalingRoute.Spec`
+ * directly (Linphone `linphoneIdentityUri`, Baresip `toNative`); this
+ * rendering serves display/test call sites only. Refused routes keep
+ * the legacy raw rendering via [identityHostBracketedOrRaw].
+ */
+val SipAccount.sipUri: String
+    get() = "sip:$cleanUser@${identityHostBracketedOrRaw()}"
 
 /**
  * Stored-account adapter: always carries the stored `port` field value.

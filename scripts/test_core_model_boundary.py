@@ -164,5 +164,42 @@ class CoreModelBoundary(unittest.TestCase):
         self.assert_problem("SIM2_PREFIX")
 
 
+    def test_resurrected_provider_preset_in_app_fails(self):
+        # ProviderPreset moved to :core-model (#11 slice 2, de-resourced);
+        # redeclaring it in app SipAccount.kt must fail.
+        p = self.root / "app/src/main/java/org/evensteven/phone/model/SipAccount.kt"
+        p.write_text(p.read_text() + "\nenum class ProviderPreset { CUSTOM }\n")
+        self.assert_problem("moved type still declared in app")
+
+    def test_provider_preset_entry_rename_fails(self):
+        # ProviderPreset is persisted by .name (SipAccountRecords valueOf);
+        # renaming an entry in core-model must fail the entry-order pin.
+        target = self.root / "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt"
+        text = target.read_text()
+        self.assertIn("    CUSTOM(\n", text)
+        target.write_text(text.replace("    CUSTOM(\n", "    CUSTOM_REMOVED(\n", 1))
+        self.assert_problem("ProviderPreset")
+
+    def test_resurrected_signaling_proxy_type_in_app_sip_fails(self):
+        # SignalingProxyType moved to :core-model out of app's sip package
+        # (SignalingRoute.kt); redeclaring it there must fail even though
+        # the model-package scan cannot see that directory.
+        p = self.root / "app/src/main/java/org/evensteven/phone/sip/SignalingRoute.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.sip\n\nenum class SignalingProxyType { NONE }\n"
+        )
+        self.assert_problem("app sip package")
+
+
+    def test_resurrected_unified_call_info_in_app_fails(self):
+        # UnifiedCallInfo & friends moved to :core-model
+        # (UnifiedCallInfo.kt); redeclaring one in app UnifiedCall.kt
+        # must fail. The labelRes extensions + resolveCallerName stay.
+        p = self.root / "app/src/main/java/org/evensteven/phone/model/UnifiedCall.kt"
+        p.write_text(p.read_text() + "\ndata class UnifiedCallInfo(val callId: String)\n")
+        self.assert_problem("moved type still declared in app")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
