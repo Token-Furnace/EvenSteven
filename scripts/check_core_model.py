@@ -21,7 +21,9 @@ Checks:
      model package, CallLine.kt no longer declares CallLineId or
      SimLineDescriptor, and types moved out of UnifiedCall.kt
      (RecordState, LocalHoldState, CallOutcome, FavoriteContact,
-     ConferenceLeg, UnifiedCallRecord, DeviceContact) are
+     ConferenceLeg, UnifiedCallRecord, DeviceContact) and out of
+     SipAccount.kt/UnifiedCall.kt as de-resourced enums (CallPhase,
+     AudioRoute, ProviderPreset, MediaRelayPolicy; #11 slice 2) are
      declared in core-model and nowhere in app's model package
   7. persistence pins: CallLineId.storageKey prefix constants/expressions
      and golden keys (Sim, LegacySim, Sip), and the entry order of the
@@ -58,6 +60,10 @@ MOVED_TYPES = (
     "ConferenceLeg",
     "UnifiedCallRecord",
     "DeviceContact",
+    "CallPhase",
+    "AudioRoute",
+    "ProviderPreset",
+    "MediaRelayPolicy",
 )
 
 # Entries stored by .name (SettingsRepository); order is part of the contract.
@@ -65,6 +71,13 @@ PERSISTED_ENUMS = {
     "ListTapBehavior": ["SMART_REMEMBER", "ALWAYS_SELECTED_LINE", "ALWAYS_ASK"],
     "DialpadCallButtonMode": ["SELECTED_LINE", "SIM_AND_SIP"],
     "DialpadSkin": ["MATERIAL_PILLS", "MINIMAL_FLAT", "CLASSIC_CIRCLES", "OUTLINE_OLED"],
+    # Stored by .name in SipAccountRecords (preset via valueOf, encryption likewise).
+    "ProviderPreset": [
+        "LOCAL_PBX", "TAILSCALE_PBX", "Q_PBX", "LINPHONE", "VOIP_MS", "TELNYX",
+        "TWILIO", "ONSIP", "CALLCENTRIC", "SIPGATE", "FRITZBOX", "OVH_TELECOM",
+        "ZADARMA", "SIPNET", "MANGO_OFFICE", "BRASTEL", "CUSTOM",
+    ],
+    "SipMediaEncryption": ["NONE", "SRTP", "DTLS", "ZRTP"],
 }
 
 # Pinned with canonical inputs: Sim("abc","de","f",0), LegacySim("comp","id"),
@@ -105,14 +118,12 @@ def enum_entries(text, name):
         return None
     entries = []
     for line in text[start:end].splitlines():
-        s = line.strip()
-        if not s or s.startswith(("//", "/*", "*")):
-            continue
-        em = re.match(r"([A-Z][A-Z0-9_]*)\s*(?:\(|,|;|$)", s)
+        # Entries sit at exactly 4-space indent; multi-line entry argument
+        # lists (e.g. ProviderPreset) continue at 8 spaces and must not
+        # terminate the scan. Comments and blank lines are skipped.
+        em = re.match(r"^    ([A-Z][A-Z0-9_]*)\s*(?:\(|,|;|$)", line)
         if em:
             entries.append(em.group(1))
-        elif entries:
-            break  # member declarations after the entry list
     return entries
 
 
