@@ -227,6 +227,14 @@ type sipRelayInstance struct {
 	// TLS-terminating handler without a tsnet server.
 	dialTCP func(ctx context.Context, remoteTarget string) (net.Conn, error)
 
+	// resolveTailIP memoizes fetch results briefly so an empty cache does
+	// not turn every outbound frame into a blocking status lookup
+	// (checker concern on #420). Guarded by resolveMu.
+	resolveMu        sync.Mutex
+	lastResolvedIP   string
+	lastResolveAt    time.Time
+	lastResolveEmpty bool
+
 	mu              sync.Mutex
 	udpLocal        *net.UDPConn
 	udpTail         net.PacketConn
@@ -331,7 +339,7 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 				continue
 			}
 
-			tailIP := s.getIP()
+			tailIP := s.resolveTailIP(ctx)
 			tailAddr := ""
 			if tailIP != "" && tp != "" {
 				tailAddr = net.JoinHostPort(tailIP, tp)
@@ -573,6 +581,51 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 	s.serveFramedConnection(ctx, clientConn, remoteConn, localProxyAddr)
 }
 
+// resolveTailIP returns the cached tailnet IPv4, fetching it via the
+// tsnet status path when the cache is empty (mirrors listenTailnetUdp).
+// Outbound SDP rewrite is skipped entirely on empty IP, so a transient
+// cache miss at INVITE time silently black-holes return media (#377) —
+// the fetch fallback closes that window. Diagnostics are emitLog()ed by
+// callers on skip.
+func (s *sipRelayInstance) resolveTailIP(ctx context.Context) string {
+	if s.getIP != nil {
+		if ip := strings.TrimSpace(s.getIP()); ip != "" {
+			return ip
+		}
+	}
+	if s.srv == nil {
+		return ""
+	}
+	// Negative-cache the fetch: while the cache is empty, at most one
+	// status lookup per 2s window (checker concern: per-frame blocking
+	// fetches would stall outbound SIP/RTP forwarding). Positive results
+	// are reused for 30s (curIP updates via getIP above take precedence
+	// as soon as the status callback repopulates the cache).
+	s.resolveMu.Lock()
+	now := time.Now()
+	if s.lastResolvedIP != "" && now.Sub(s.lastResolveAt) < 30*time.Second {
+		ip := s.lastResolvedIP
+		s.resolveMu.Unlock()
+		return ip
+	}
+	if s.lastResolveEmpty && now.Sub(s.lastResolveAt) < 2*time.Second {
+		s.resolveMu.Unlock()
+		return ""
+	}
+	s.resolveMu.Unlock()
+
+	fetchCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	ip := fetchTailscaleIPv4(fetchCtx, s.srv)
+
+	s.resolveMu.Lock()
+	s.lastResolveAt = time.Now()
+	s.lastResolvedIP = ip
+	s.lastResolveEmpty = ip == ""
+	s.resolveMu.Unlock()
+	return ip
+}
+
 // serveFramedConnection pumps framed SIP in both directions with outbound/
 // inbound processing (SDP endpoint rewrite + RTP relay creation). Shared by
 // the plaintext TCP path and the TLS-terminating path so media handling is
@@ -591,10 +644,7 @@ func (s *sipRelayInstance) serveFramedConnection(ctx context.Context, clientConn
 			if err != nil {
 				return
 			}
-			tailIP := ""
-			if s.getIP != nil {
-				tailIP = s.getIP()
-			}
+			tailIP := s.resolveTailIP(ctx)
 			rewritten := s.processOutboundSip(frame, clientConn.RemoteAddr().String(), localProxyAddr, tailAddr, tailIP)
 			if _, err := remoteConn.Write(rewritten); err != nil {
 				return
@@ -663,6 +713,11 @@ func (s *sipRelayInstance) processOutboundSip(raw []byte, localClientAddr, local
 	newHeaders := rewriteSipHeadersForOutbound(headers, localClientAddr, localProxyAddr, tailAddr)
 	newBody := body
 
+	if isSdpMessage(newHeaders) && len(body) > 0 && tailIP == "" {
+		// Diagnostics (#377): SDP left unrewritten advertises loopback and
+		// black-holes return media; make the skip visible in device logs.
+		emitLog("SIP relay SDP rewrite skipped: no tailIP")
+	}
 	if isSdpMessage(newHeaders) && len(body) > 0 && tailIP != "" {
 		ep := extractSdpEndpoints(body)
 		spec := sdpRewriteSpec{IP: tailIP}
@@ -788,9 +843,18 @@ func (s *sipRelayInstance) getOrCreateActiveMediaRelay(isVideo bool) *mediaRelay
 		}
 	}
 	pair, err := newMediaRelayPair(s.srv, s.getIP)
+	kind := "audio"
+	if isVideo {
+		kind = "video"
+	}
 	if err != nil {
+		// Diagnostics (#377): pair creation previously failed silently,
+		// leaving SDP unrewritten with no trace in device logs.
+		emitLog("SIP relay media pair FAILED kind=" + kind + ": " + err.Error())
 		return nil
 	}
+	emitLog(fmt.Sprintf("SIP relay media pair ready kind=%s rtpLocal=%d rtpTail=%d rtcpLocal=%d rtcpTail=%d",
+		kind, pair.rtp.localPort, pair.rtp.tailPort, pair.rtcp.localPort, pair.rtcp.tailPort))
 	*list = append(*list, pair)
 	return pair
 }

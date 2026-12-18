@@ -173,6 +173,9 @@ class EvenStevenApp : Application() {
                         pushNotificationManager.currentRfc8599Endpoint()?.let { ep ->
                             PushConfigHelper.buildRfc8599ContactUriParams(ep)
                         }
+                    },
+                    embeddedTailscaleRunningProvider = {
+                        embeddedTailscaleManager.status.value.isRunning
                     }
                 )
                 }
