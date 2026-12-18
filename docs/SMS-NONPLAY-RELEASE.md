@@ -13,7 +13,7 @@ defines that artifact. It changes no Play-facing configuration.
 | Package | `org.evensteven.phone` — the main package. **Owner rule (2026-12-18): one EvenSteven app per phone.** Ship builds therefore drop the flavor's `.smsroleproof` applicationIdSuffix (debug proof builds keep it and must never be installed next to the main app). The non-Play build *replaces* the Play build on a given phone; the different signer (below) makes co-installation impossible anyway |
 | Variant | `smsRoleProof` flavor × `release` build type, enabled only with `-PsmsRoleProof=true -PsmsProofShip=true` (see below) |
 | Version | Same `versionCode`/`versionName` base as main (`1.1.9-dev`/12 at time of writing) with flavor `versionNameSuffix = "-smsproof"`; release-manager stamp appends `+<commit7>` exactly like lab builds |
-| File name (GitHub release asset) | `evensteven-smsproof-<versionName>+<commit7>-universal.apk` (universal: ABIs `arm64-v8a` + `armeabi-v7a` via `shippedAbis`; no ABI splits by default) |
+| File name (GitHub release asset) | `evensteven-smsproof-<versionName>+<commit7>-<abi>.apk` per split (`arm64-v8a`, `armeabi-v7a`, `universal`). **Must build with `-PabiSplits=true`** like every published APK: the split versionCode scheme (`base*10+abiOffset`, e.g. arm64 = 122 at base 12) is what already-installed builds carry — a universal-only build (versionCode 13) is refused by Android as a downgrade. Lead ruling 2026-12-18 |
 | CI candidate name | `app-smsRoleProof-release-unsigned.apk` in artifact `evensteven-smsproof-<sha>` (unsigned evidence build, tags/dispatch only) |
 | Signing | Release signing via the existing `keystore.properties` mechanism (`signingConfigs.release`, applied only when the file exists on the builder). **Ship asset must be signed on the lab builder (VM132-class) with the owner-held release keystore** — the same signer family as other lab builds. CI has no keystore and produces the unsigned candidate only; never publish the CI unsigned APK as the installable asset. Debug-variant proof builds (lab debug signer) remain dev/test builds only. |
 | Minification | Release defaults (`isMinifyEnabled`/`isShrinkResources`, `proguard-rules.pro`) — identical to the Play release build |
@@ -43,16 +43,15 @@ to the main app (owner rule, 2026-12-18).
 CI candidate (tags `v*` or manual dispatch; unsigned):
 
 ```sh
-gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true --no-daemon --console=plain
+gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true --no-daemon --console=plain
 ```
 
 Shippable asset (lab builder with `keystore.properties` present, same
 command; the release signing config then applies automatically):
 
 ```sh
-gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true --no-daemon --console=plain
-cp app/build/outputs/apk/smsRoleProof/release/*.apk \
-   evensteven-smsproof-<versionName>+<commit7>-universal.apk
+gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true --no-daemon --console=plain
+cp app/build/outputs/apk/smsRoleProof/release/*.apk ./   # per-ABI splits + universal, split versionCodes
 # verify signer matches the lab release identity before publishing:
 apksigner verify --print-certs evensteven-smsproof-*.apk
 ```

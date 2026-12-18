@@ -131,7 +131,7 @@ jobs:
       - name: Build non-Play SMS proof artifact (tags/dispatch only)
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: |
-          gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true --no-daemon --console=plain
+          gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true --no-daemon --console=plain
           ls app/build/outputs/apk/smsRoleProof/release/
 
       - name: Upload non-Play SMS proof candidate
