@@ -16,7 +16,10 @@ class SimEligibilityTest {
         enabled: Boolean = true,
         supportsTel: Boolean = true,
         ownPackage: Boolean = false,
-    ) = SimDescriptor(subscriptionId, capabilities, selfManaged, enabled, supportsTel, ownPackage)
+        metadataPresent: Boolean = true,
+    ) = SimDescriptor(
+        subscriptionId, capabilities, selfManaged, enabled, supportsTel, ownPackage, metadataPresent
+    )
 
     private fun modern(d: SimDescriptor) = eligibilityOf(d, legacyApi = false)
 
@@ -88,6 +91,36 @@ class SimEligibilityTest {
         assertEquals(
             SimEligibilityDecision.REJECT_OWN_PACKAGE,
             modern(descriptor(ownPackage = true))
+        )
+    }
+
+    @Test fun metadataAbsentIsRejectedModernEvenWhenMapped() {
+        // #27 residual: a uniquely mapped voice subscription with unreadable
+        // PhoneAccount metadata is dropped fail-closed, even if every other
+        // (placeholder) field looks eligible; metadata absence wins first.
+        assertEquals(
+            SimEligibilityDecision.REJECT_METADATA_UNAVAILABLE,
+            modern(descriptor(metadataPresent = false))
+        )
+        assertEquals(
+            SimEligibilityDecision.REJECT_METADATA_UNAVAILABLE,
+            modern(
+                descriptor(
+                    subscriptionId = 17,
+                    capabilities = 0,
+                    enabled = false,
+                    supportsTel = false,
+                    ownPackage = true,
+                    metadataPresent = false
+                )
+            )
+        )
+    }
+
+    @Test fun metadataAbsentIsRejectedLegacyToo() {
+        assertEquals(
+            SimEligibilityDecision.REJECT_METADATA_UNAVAILABLE,
+            legacy(descriptor(subscriptionId = null, metadataPresent = false))
         )
     }
 
