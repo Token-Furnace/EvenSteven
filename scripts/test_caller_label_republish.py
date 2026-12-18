@@ -1,0 +1,59 @@
+"""Issue #37: personal-label edits republish Recents immediately.
+
+setLabel()/clearLabel() mutate caller_labels on ioScope; the Recents subtitle
+only updates when the mutation ends with refreshAll() (the same pattern as
+addSipCallRecord), which re-reads the labels and republishes on the main
+dispatcher. A JVM unit test cannot construct UnifiedCallLogRepository (it is an
+Android SQLiteOpenHelper owning its own ioScope), so this pins the source
+shape instead -- with positive controls, so a moved or renamed repository
+fails loudly instead of passing vacuously.
+
+Threading: the UI callbacks invoke setLabel()/clearLabel() on the main thread,
+but both only normalize the key and enqueue on ioScope (Dispatchers.IO);
+refreshAll() itself launches its read on the same IO scope and publishes with
+Dispatchers.Main.immediate, so no SQLite work runs on the main thread.
+"""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY = ROOT / "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt"
+
+
+def function_body(source: str, signature: str) -> str:
+    """Text of one member function, from its signature to the next member."""
+    start = source.index(signature)
+    end = source.find("\n    fun ", start + len(signature))
+    if end < 0:
+        end = len(source)
+    return source[start:end]
+
+
+class CallerLabelRepublish(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = REPOSITORY.read_text(encoding="utf-8")
+
+    def test_repository_is_at_its_known_home(self):
+        self.assertTrue(REPOSITORY.is_file(), f"repository missing (path moved?): {REPOSITORY}")
+        self.assertIn("fun applyPersonalLabel", self.source)
+
+    def test_label_mutations_write_then_republish_on_io_scope(self):
+        for signature in ("fun setLabel(", "fun clearLabel("):
+            body = function_body(self.source, signature)
+            self.assertIn(
+                "ioScope.launch", body, f"{signature} must write off the main thread"
+            )
+            write = body.rfind("writableDatabase")
+            self.assertGreaterEqual(write, 0, f"{signature} must write to SQLite")
+            republish = body.rfind("refreshAll()")
+            self.assertGreater(
+                republish,
+                write,
+                f"{signature} must call refreshAll() after its SQLite write "
+                "so Recents republishes immediately",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
