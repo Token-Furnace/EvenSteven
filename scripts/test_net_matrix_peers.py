@@ -246,6 +246,22 @@ class EmuNetAndRunnerTest(unittest.TestCase):
         self.assertTrue(any("443" in c and "ACCEPT" in c for c in fw443))
         self.assertTrue(any("DROP" in c for c in fw443))
 
+    def test_probe_loopback_refusal_wraps_timeout_and_detects_sip_200(self) -> None:
+        from unittest import mock
+
+        seen_cmds: list[list[str]] = []
+
+        def fake_run(cmd, **_kw):
+            seen_cmds.append(list(cmd))
+            return mock.Mock(stdout="SIP/2.0 200 OK\r\n\r\nRC=0\n", stderr="")
+
+        with mock.patch("scripts.net_matrix.emu_net.subprocess.run", side_effect=fake_run):
+            refused, detail = emu_net.probe_loopback_refusal("adb", "emulator-5570", 37687)
+        self.assertFalse(refused)
+        self.assertIn("NOT refused", detail)
+        self.assertIn("timeout 6", seen_cmds[0][-1])
+        self.assertIn("CSeq: 1 OPTIONS", seen_cmds[0][-1])
+
     def test_runner_blocks_stub_refusal_instead_of_false_pass_on_negative_cell(self) -> None:
         cell = get_cell("linphone__socks-turn-only__wrong-socks-creds")
         status, _, _, _, reason = evaluate_cell_evidence(
