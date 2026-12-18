@@ -94,6 +94,16 @@ class EvenStevenApp : Application() {
         remoteControlSessionManager.onStopRequested = {
             org.evensteven.phone.remote.RemoteControlIntegration.stopServer()
         }
+        // #489 W6 (emulator finding): SipForegroundService normally only
+        // starts when SIP accounts exist, but the remote-control server
+        // lives in it. With the settings marker present (remote enabled),
+        // start the service explicitly so the listener comes up. The
+        // service's own keep-alive predicate honors the same marker.
+        runCatching {
+            if (org.evensteven.phone.remote.RemoteControlKeyLoader.isEnabled(filesDir)) {
+                org.evensteven.phone.service.SipForegroundService.start(this)
+            }
+        }
         // #489 W2/W4 seam: seen snapshots stamp remoteControlActive from
         // RemoteControlRegistry.sessionActive; keep it synced to the
         // session manager (banner-visible == session active).
