@@ -4,8 +4,8 @@ package org.evensteven.phone.telecom
  * Generation-token guard for async caller-identity lookups.
  *
  * Confinement: all methods are called only on the same thread that owns the
- * surrounding [CellularCallManager] Telecom callback / main-handler state (the
- * manager's existing callback threading). No synchronization is provided; do
+ * surrounding CellularCallManager (still in :app, #17) Telecom callback /
+ * main-handler state (the manager's existing callback threading). No synchronization is provided; do
  * not call from concurrent threads.
  *
  * Keys are call identity strings (the manager's stable per-call id). Tokens are
