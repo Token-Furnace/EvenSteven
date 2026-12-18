@@ -58,8 +58,10 @@ internal object SystemCallLogMapper {
         const val ALLOWED = 1
         const val RESTRICTED = 2
         const val UNKNOWN = 3
-        const val UNAVAILABLE = 4
-        const val PAYPHONE = 5
+        // CallLog.Calls values (verified against android-35): PAYPHONE=4,
+        // UNAVAILABLE=5 — note this differs from TelecomManager ordering.
+        const val PAYPHONE = 4
+        const val UNAVAILABLE = 5
 
         /** Presentations under which the provider number must not be shown or labelled. */
         internal fun hidesNumber(presentation: Int): Boolean =
