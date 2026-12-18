@@ -78,7 +78,7 @@ def nm(e):
 def check_deps(path, bad):
     report = path.read_text(errors="replace")
     projects = set(re.findall(r"project (:[\w:-]+)", report))
-    if projects != {":shell-ui", ":shell-settings"} or "FAILED" in report:
+    if projects != {":shell-ui", ":shell-settings", ":core-model"} or "FAILED" in report:
         bad.append(
             f"Unexpected or unresolved shell dependency graph: {sorted(projects)}"
         )
