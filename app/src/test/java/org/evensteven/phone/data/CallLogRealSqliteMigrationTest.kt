@@ -279,6 +279,66 @@ class CallLogRealSqliteMigrationTest {
     }
 
     @Test
+    fun versionTwoDatabaseMigratesToVersionThreePreservingRowsLabelsAndAddingSources() {
+        // #37 slice C: a v2 DB (no name_source column) upgrades in place —
+        // every row/id/value and every caller label survives, pre-existing
+        // rows decode with the column default UNKNOWN (provenance is never
+        // invented for them), and a row written with a source keeps it
+        // across a reopen.
+        upgrade(db(), from = 1, to = 2, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+        assertEquals(2, userVersion(db()))
+        val labelKey = UnifiedCallLogRepository.callerLabelKey("+1 (555) 010-2000")
+        putLabel(db(), labelKey, "Alice")
+
+        upgrade(db(), from = 2, to = 3, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+
+        assertEquals(3, userVersion(db()))
+        assertEquals(expectedSipLogs, sipLogs(db()))
+        assertEquals(expectedFavorites, favorites(db()))
+        assertEquals("Alice", storedLabel(db(), labelKey))
+        fun sources(conn: Connection) = queryAll(
+            conn,
+            "SELECT name_source FROM sip_call_logs ORDER BY id",
+            1,
+        ).map { it.single() }
+        assertEquals(listOf("UNKNOWN", "UNKNOWN"), sources(db()))
+
+        // A post-v3 row written with an explicit source reads it back.
+        db().createStatement().use { stmt ->
+            stmt.execute(
+                "INSERT INTO sip_call_logs (remote_number, remote_name, account_id," +
+                    " account_label, direction, timestamp_ms, duration_sec, name_source) VALUES" +
+                    " ('sip:carol@pbx.example', 'Carol', 'acct-1', 'PBX One', 'INCOMING', 1700000002000, 3, 'SIP_FROM')"
+            )
+        }
+
+        // Reopen: version, rows, label, and sources are all persisted.
+        runCatching { connection?.close() }
+        connection = DriverManager.getConnection("jdbc:sqlite:$path")
+        assertEquals(3, userVersion(db()))
+        assertEquals(listOf("UNKNOWN", "UNKNOWN", "SIP_FROM"), sources(db()))
+        assertEquals("Alice", storedLabel(db(), labelKey))
+    }
+
+    @Test
+    fun versionOneDatabaseMigratesStraightToVersionThree() {
+        // The real v1-user path: one onUpgrade(1, 3) runs both steps in a
+        // single transaction (migrateCallLog flatMaps the per-version steps).
+        upgrade(db(), from = 1, to = 3, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+
+        assertEquals(3, userVersion(db()))
+        assertEquals(expectedSipLogs, sipLogs(db()))
+        assertEquals(expectedFavorites, favorites(db()))
+        assertEquals(0, count(db(), "caller_labels"))
+        val sources = queryAll(
+            db(),
+            "SELECT name_source FROM sip_call_logs ORDER BY id",
+            1,
+        ).map { it.single() }
+        assertEquals(listOf("UNKNOWN", "UNKNOWN"), sources)
+    }
+
+    @Test
     fun callerLabelRoundTripsAndIsRemovedAfterReopen() {
         upgrade(db(), from = 1, to = 2, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
 
@@ -309,9 +369,11 @@ class CallLogRealSqliteMigrationTest {
         val conn = db()
         val seen = mutableListOf<String>()
 
-        // A version 2 database opened by this build has no step 2: fail before writing.
+        // DB_VERSION is now 3 (#37 slice C added the 2 -> 3 step), so a
+        // version 3 database opened by this build has no step 3: fail before
+        // writing. (This previously asserted the missing 2 -> 3 step.)
         assertThrows(IllegalStateException::class.java) {
-            migrateCallLog(2, 3, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
+            migrateCallLog(3, 4, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
         }
         // A future database is never downgraded in place.
         assertThrows(IllegalArgumentException::class.java) {
