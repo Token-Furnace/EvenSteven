@@ -69,6 +69,18 @@ services in its manifest (`shell/build.gradle.kts`,
 Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 `:app` -> `:feature-api` directly); the `:sms-*` modules also declare
 `api(project(":feature-api"))`; `:shell` is independent of `:feature-api`.
+The #13 feature-manager slices landed in
+[#167](https://github.com/WikiSteve/EvenSteven/pull/167),
+[#230](https://github.com/WikiSteve/EvenSteven/pull/230),
+[#275](https://github.com/WikiSteve/EvenSteven/pull/275),
+[#352](https://github.com/WikiSteve/EvenSteven/pull/352),
+[#434](https://github.com/WikiSteve/EvenSteven/pull/434) and
+[#451](https://github.com/WikiSteve/EvenSteven/pull/451). Feature records
+stay with the same application ID — normally in app-private persisted
+storage, with an in-memory fallback only if durable initialization
+fails — so user data and the one-app upgrade path are unchanged by
+feature disable/enable cycles.
+
 ### Call screening (cellular/Telecom incoming only)
 
 Settings offers the independent Android `CALL_SCREENING` role (explicit
@@ -102,10 +114,11 @@ The #15 slices landed in
 (train #371), [#387](https://github.com/WikiSteve/EvenSteven/pull/387),
 [#390](https://github.com/WikiSteve/EvenSteven/pull/390) and
 [#410](https://github.com/WikiSteve/EvenSteven/pull/410).
-Bundled-vs-omitted capability reporting
-at runtime is not implemented yet — the Gradle flags (`fdroidWithoutAmr`,
-`smsRoleProof`, `shellOnly`) stay at build time — and is blocked on #13
-(FeatureManager).
+Bundled-vs-omitted capability reporting is implemented at runtime
+through `BundledFeatures` (#137/#275): the Gradle flags
+(`fdroidWithoutAmr`, `smsRoleProof`, `shellOnly`) still decide what the
+build contains, and the feature manager reports that build-time presence
+without downloading modules — real on-demand delivery remains #23.
 
 ## How the engines fit together
 
