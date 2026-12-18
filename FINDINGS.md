@@ -912,8 +912,13 @@ Evidence (VM132, offline, diag377v2 AAR `94cfc86e…9ab0`):
 - Full `:app:testDebugUnitTest` on the pre-recheck-fix snapshot →
   **BUILD SUCCESSFUL**, XML **tests=1593 failures=0 errors=0 skipped=0
   suites=90** (job `es-h44-462full`).
-- Targeted + full rerun at the pushed head with XML totals are recorded in
-  the PR comment for that head (FINDINGS-only delta after the test head).
+- Targeted + full rerun at pushed head `1f04374f` (rebased onto `4bfc8ac2`;
+  code identical to the `es-h44-462b` tree except this FINDINGS note):
+  targeted **BUILD SUCCESSFUL**, XML **tests=133 failures=0 errors=0
+  skipped=0 suites=4** (job `es-h44-462c`); full **BUILD SUCCESSFUL**, XML
+  **tests=1593 failures=0 errors=0 skipped=0 suites=90** (job
+  `es-h44-462cfull`). This addendum is a FINDINGS-only commit on top of that
+  tested head.
 
 Still owed: device/PBX matrix proof (B4/B5) as above; outgoing-SIP toggling
 a non-ACTIVE cellular primary remains unexercised on real Telecom.
