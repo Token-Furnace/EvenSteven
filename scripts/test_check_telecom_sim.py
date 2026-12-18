@@ -23,6 +23,7 @@ COMPOSER = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularSna
 DTMF = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularDtmf.kt"
 ACTION = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularActionTarget.kt"
 BINDING = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/InCallBinding.kt"
+CONTACTS = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CallContacts.kt"
 
 
 def copy_tree(dest):
@@ -149,6 +150,15 @@ class TelecomSimBoundary(unittest.TestCase):
 
     def test_resurrected_binding_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/InCallBinding.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_contacts_fails(self):
+        self.append(CONTACTS, "\nimport android.provider.ContactsContract\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_contacts_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CallContacts.kt"
         p.write_text("package org.evensteven.phone.telecom\n")
         self.assert_problem("moved file still in app")
 

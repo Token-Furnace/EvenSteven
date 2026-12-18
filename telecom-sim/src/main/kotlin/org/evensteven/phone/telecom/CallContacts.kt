@@ -1,7 +1,7 @@
 package org.evensteven.phone.telecom
 
 /** Accessed on the Telecom callback thread, including lookup completion. */
-internal class CallContacts<C : Any, T : Any> {
+class CallContacts<C : Any, T : Any> {
     private class Request<T>(
         val number: String,
         var contact: T? = null,
