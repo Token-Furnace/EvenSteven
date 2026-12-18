@@ -13,6 +13,7 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.sip.sipUri
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
 import org.junit.Assert.assertEquals

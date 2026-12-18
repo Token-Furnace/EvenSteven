@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import org.evensteven.phone.R
 import org.evensteven.phone.sip.SignalingProxyType
-import org.evensteven.phone.sip.identityHostBracketedOrRaw
 import java.util.UUID
 
 val SipMediaEncryption.labelRes: Int
@@ -245,12 +244,10 @@ data class SipAccount(
     val effectiveAuthUser: String
         get() = authUsername.trim().ifBlank { cleanUser }
 
-    val sipUri: String
-        // Descriptor identity (issue #51): scheme prefix / embedded port in
-        // the stored domain must not leak into the identity URI, and an
-        // IPv6 identity host needs brackets. Refused routes (rejected at
-        // engine gates) keep the legacy raw rendering for display paths.
-        get() = "sip:$cleanUser@${identityHostBracketedOrRaw()}"
+    // NOTE: sipUri lives app-side as an extension (SignalingRoute.kt),
+    // not on the model: it derives from the app-internal signaling-route
+    // descriptor, and the model must stay free of that dependency so
+    // SipAccount can move to :core-model (#11/#16). Do not re-add it here.
 
     val effectiveLabel: String
         get() = displayName.trim().ifBlank { domain.trim().ifBlank { cleanUser } }
