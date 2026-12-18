@@ -129,10 +129,19 @@ class TestInventoryJson(unittest.TestCase):
         libs = {lib["path"]: lib for lib in graded["libraries"]}
         self.assertEqual(set(libs), {"lib/arm64-v8a/libmsamr.so",
                                      "lib/arm64-v8a/libgojni.so"})
+        # Exact data offsets, recomputed independently from the ZIP local
+        # headers (a +1 mutation in the verifier must fail here).
+        expected_offsets = {}
+        with zipfile.ZipFile(io.BytesIO(GOOD_SPLIT)) as zf:
+            for info in zf.infolist():
+                expected_offsets[info.filename] = (
+                    info.header_offset + 30 + len(info.filename.encode())
+                    + len(info.extra))
         for lib in libs.values():
             self.assertEqual(lib["sha256"],
                              hashlib.sha256(GOOD_ARM).hexdigest())
-            self.assertIsInstance(lib["zip_data_offset"], int)
+            self.assertEqual(lib["zip_data_offset"],
+                             expected_offsets[lib["path"]])
             self.assertTrue(lib["elf_ok"])
             self.assertTrue(lib["relro_ok"])
         self.assertEqual(skipped["status"], "skipped_no_libs")
