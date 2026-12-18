@@ -22,8 +22,8 @@ touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSec
 touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:onRefreshSystem # below 48dp non-primary control, redesign pending
 touch-target app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:searchQuery # below 48dp non-primary control, redesign pending
 touch-target app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:dismissDefaultBanner # below 48dp non-primary control, redesign pending
-touch-target app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:onEdit(fav) # below 48dp non-primary control, redesign pending
-touch-target app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:onRemove(fav.id) # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:onEdit(fav) # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:onRemove(fav.id) # below 48dp non-primary control, redesign pending
 touch-target app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:toggleKeyboardMode # below 48dp non-primary control, redesign pending
 
 # Clickable surfaces with no label visible to the lexical checker.
