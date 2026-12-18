@@ -650,7 +650,7 @@ class UnifiedCallCoordinator(
         // Issue #59: leaving a conference removes the participant from the
         // mix first; hangup is the fallback only when the engine refuses
         // removal, so the remaining legs keep their audio either way.
-        val removed = runCatching { engine?.removeParticipant(legCallId) }.getOrDefault(false)
+        val removed = runCatching { engine?.removeParticipant(legCallId) == true }.getOrDefault(false)
         if (!removed) {
             hangupSipCall(legCallId)
         }
