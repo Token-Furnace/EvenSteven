@@ -241,6 +241,40 @@ class PluralQuantityTests(Case):
         self.assertIn("parity-plural-quantity", r.stdout)
         self.assertIn("'other'", r.stdout)
 
+    def test_base_missing_other_quantity_fails(self):
+        # The base entry is a subject too: 'other' mandatory in base values.
+        self.write_plurals(
+            "values",
+            [("msgs", [("one", "%d message")])],
+        )
+        self.write_plurals(
+            "values-de",
+            [("msgs", [("other", "%d Nachrichten")])],
+        )
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("parity-plural-quantity", r.stdout)
+        self.assertIn("base values", r.stdout)
+
+    def test_orphan_locale_plurals_missing_other_fails(self):
+        # A locale-only plurals name (absent from base) must still carry
+        # the mandatory 'other' item.
+        self.write_plurals(
+            "values",
+            [("msgs", [("one", "%d message"), ("other", "%d messages")])],
+        )
+        self.write_plurals(
+            "values-de",
+            [
+                ("msgs", [("one", "%d Nachricht"), ("other", "%d Nachrichten")]),
+                ("orphan", [("one", "%d verwaist")]),
+            ],
+        )
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("parity-plural-quantity", r.stdout)
+        self.assertIn("'orphan'", r.stdout)
+
     def test_missing_plural_quantity_json_shape(self):
         self.write_plurals(
             "values",

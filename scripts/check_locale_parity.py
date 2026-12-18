@@ -602,6 +602,19 @@ def check_parity(root, res_dirs, strict, findings, stats):
         base_plurals_by_name = {}
         for e in base_plurals:
             base_plurals_by_name.setdefault(e["name"], {})[e["quantity"]] = e
+        # The base entry is a subject, not only an anchor: every base
+        # <plurals> must itself contain the mandatory 'other' item.
+        for pname in sorted(base_plurals_by_name):
+            bq = base_plurals_by_name[pname]
+            if "other" not in bq:
+                anchor = bq[sorted(bq)[0]]
+                add(
+                    findings, anchor["path"], anchor["line"],
+                    "parity-plural-quantity", "fail",
+                    f"plurals '{pname}' quantity 'other' missing in base "
+                    f"values (CLDR: 'other' is mandatory in every locale, "
+                    f"including the base)",
+                )
         for qual in sorted(locale_names):
             qinfo = qualifiers[qual]
             loc_plurals_by_name = {}
@@ -618,6 +631,20 @@ def check_parity(root, res_dirs, strict, findings, stats):
                         f"plurals '{pname}' quantity 'other' missing in "
                         f"locale {qual} (CLDR: 'other' is mandatory; "
                         f"English quantities are not forced onto locales)",
+                    )
+            # Orphan locale-only entries (no base plurals of this name)
+            # are subjects too: they must contain 'other', which the
+            # format-args pass below then uses as their reference.
+            for pname in sorted(set(loc_plurals_by_name) - set(base_plurals_by_name)):
+                lq = loc_plurals_by_name[pname]
+                if "other" not in lq:
+                    anchor = lq[sorted(lq)[0]]
+                    add(
+                        findings, anchor["path"], anchor["line"],
+                        "parity-plural-quantity", "fail",
+                        f"plurals '{pname}' quantity 'other' missing in "
+                        f"locale {qual} (CLDR: 'other' is mandatory; "
+                        f"locale-only plurals are checked too)",
                     )
 
         # ---- format-argument parity (issue #9) ----

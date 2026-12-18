@@ -378,7 +378,13 @@ fun DialpadSheet(
                                         else -> 32.sp
                                     },
                                     fontWeight = FontWeight.Normal,
-                                    textDirection = TextDirection.Ltr
+                                    // Typed digits stay LTR-pinned; the empty
+                                    // localized hint follows its own direction.
+                                    textDirection = if (number.isEmpty()) {
+                                        TextDirection.Content
+                                    } else {
+                                        TextDirection.Ltr
+                                    }
                                 ),
                                 color = if (number.isEmpty()) {
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
