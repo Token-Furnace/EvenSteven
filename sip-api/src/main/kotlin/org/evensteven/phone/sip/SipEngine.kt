@@ -39,8 +39,10 @@ data class IncomingAccountSnapshot(
  *   call and must never be merged with the old instance's state.
  * - Registration: [onRegistrationChanged] reports follow
  *   `syncAccounts`/`refreshRegistrations` for accounts the engine
- *   accepted. A refused account reports an ERROR status instead of
- *   silently vanishing.
+ *   accepted. A refused or removed account reports a
+ *   non-registered status (ERROR for validation failures;
+ *   UNREGISTERED for removal and for required-route
+ *   unavailability) instead of silently vanishing.
  * - Incoming: the adapter inserts its live-call entry (and any
  *   encryption/relay pins) BEFORE [onIncomingCall], so the owner
  *   can prove liveness via [SipEngine.isLiveIncomingCall] during
