@@ -99,6 +99,43 @@ class ScreeningPrecedenceTest {
     }
 
     @Test
+    fun withheld_gate_precedes_deny_and_allow_lists() {
+        // A withheld call carries no matchable number: the gate at
+        // ScreeningRules.decide returns before normalization, so a deny entry
+        // for the (absent) number can never reject it...
+        val cfg = enabled.copy(
+            explicitDeny = setOf("+12045550199"),
+            explicitAllow = setOf("+12045550199"),
+        )
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(cfg).onIncomingCall(call(presentation = CallerPresentation.WITHHELD))
+        )
+        // ...even for a null/empty number that a "" deny entry would match
+        // after normalization.
+        for (number in listOf(null, "")) {
+            assertEquals(
+                ScreeningOutcome.Allow,
+                coordinator(enabled.copy(explicitDeny = setOf("")))
+                    .onIncomingCall(call(number = number, presentation = CallerPresentation.WITHHELD))
+            )
+        }
+
+        // reject-withheld alone decides: it wins over both lists.
+        assertEquals(
+            ScreeningOutcome.SilentReject(RejectReason.WITHHELD),
+            coordinator(cfg.copy(rejectWithheld = true))
+                .onIncomingCall(call(presentation = CallerPresentation.WITHHELD))
+        )
+        // The allow list is unreachable for a withheld call too.
+        assertEquals(
+            ScreeningOutcome.SilentReject(RejectReason.WITHHELD),
+            coordinator(enabled.copy(rejectWithheld = true, explicitAllow = setOf("+12045550199")))
+                .onIncomingCall(call(presentation = CallerPresentation.WITHHELD))
+        )
+    }
+
+    @Test
     fun deny_applies_before_contacts_unavailable_but_presentation_gates_first() {
         val cfg = enabled.copy(explicitDeny = setOf("+12045550199"))
         // Number-certain deny does not depend on the contacts identity.

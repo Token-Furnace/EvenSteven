@@ -35,20 +35,28 @@ class ScreeningCallScreeningService : CallScreeningService() {
         // Direction guard (API 29+): never respond to an outgoing call.
         // onScreenCall can be invoked for outgoing calls too, and screening
         // must never answer those: return without responding so Telecom
-        // proceeds with default handling. DIRECTION_UNKNOWN (-1, some OEMs
-        // on real incoming calls) deliberately falls through to the normal
-        // allow path below — not responding would make Telecom wait out its
-        // screening timeout before ringing. Below API 29 there is no
-        // callDirection to consult.
+        // proceeds with default handling. Below API 29 there is no
+        // callDirection to consult. DIRECTION_UNKNOWN (-1, some OEMs on real
+        // incoming calls) is not incoming either, but it is not delegated:
+        // screenAndRespondOnce fails it open with one explicit ALLOW response
+        // (never consulting the coordinator), so Telecom rings immediately
+        // instead of waiting out its screening timeout and the call can never
+        // be rejected from an unattributable direction.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             callDetails.callDirection == Call.Details.DIRECTION_OUTGOING
         ) {
             return
         }
-        // The direction guard above has already delegated non-incoming calls
-        // (API 29+), so the coordinator only ever sees incoming calls here.
+        // Map the platform direction instead of assuming INCOMING: only a
+        // genuine incoming direction is screened; UNKNOWN fails open in the
+        // respond-once core and below API 29 there is no direction to read.
+        val direction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            directionForCallDirection(callDetails.callDirection)
+        } else {
+            CallScreeningDirection.INCOMING
+        }
         screenAndRespondOnce(
-            direction = CallScreeningDirection.INCOMING,
+            direction = direction,
             callerAvailability = { callDetails.callerAvailability() },
             incomingCall = {
                 callDetails.toIncomingCall(
