@@ -12,12 +12,14 @@ package org.evensteven.phone.screening
  *  3. withheld presentation -> silent reject only when opt-in, else allow
  *  4. unknown presentation -> allow (fail open)
  *  5. null number or a lone "+" -> allow (fail open: unattributable)
- *  6. explicit deny (normalized digits) -> reject; deny wins over an
+ *  6. explicit deny (normalized digits, NANP-canonicalized: a leading
+ *     country-code `1` on an 11-digit number is dropped so `519…` equates
+ *     with `+1519…`) -> reject; deny wins over an
  *     explicit-allow entry for the same number and over a saved-contact
  *     identity. Deny is reversible: it is a pure per-evaluation outcome,
  *     never cached, so removing the entry on a later evaluation allows.
- *  7. explicit allow (normalized digits) -> allow (ring), even for an
- *     unsaved or foreign-prefix caller
+ *  7. explicit allow (normalized digits, NANP-canonicalized as above) ->
+ *     allow (ring), even for an unsaved or foreign-prefix caller
  *  8. saved contact -> allow
  *  9. contact lookup missing/error -> allow (fail open)
  * 10. unsaved/unknown -> silent reject only when explicitly opted in
@@ -69,6 +71,21 @@ object ScreeningRules {
         return if (raw.startsWith("+")) "+$digits" else digits
     }
 
+    /**
+     * Canonical form for per-number allow/deny equality only (device-proven
+     * on S25, #36: trunk presents `15199144202` while the user blocks the
+     * 10-digit `5199144202`, and the match must still fire). NANP country
+     * code `1` is dropped from 11-digit numbers so national and
+     * international forms equate. Foreign-prefix matching deliberately
+     * does NOT use this (it compares raw digits). Any other length or
+     * leading digit is unchanged; note any 11-digit leading-`1` number
+     * folds the same way (NANP is the only country bloc with that shape).
+     */
+    fun canonicalNumber(normalized: String): String {
+        val digits = normalized.removePrefix("+")
+        return if (digits.length == 11 && digits.startsWith("1")) digits.substring(1) else digits
+    }
+
     fun decide(call: IncomingCall, config: ScreeningConfig): ScreeningDecision {
         if (!config.enabled) return ScreeningDecision.AllowRing
 
@@ -90,10 +107,11 @@ object ScreeningRules {
         // Per-number rules are number-certain, so they outrank the contacts
         // identity below: an explicitly blocked saved caller is rejected,
         // and deny wins over allow when a number is on both lists.
-        val denyMatch = config.explicitDeny.any { normalize(it).removePrefix("+") == digits }
+        val canonicalDigits = canonicalNumber(normalized)
+        val denyMatch = config.explicitDeny.any { canonicalNumber(normalize(it)) == canonicalDigits }
         if (denyMatch) return ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
 
-        val allowMatch = config.explicitAllow.any { normalize(it).removePrefix("+") == digits }
+        val allowMatch = config.explicitAllow.any { canonicalNumber(normalize(it)) == canonicalDigits }
         if (allowMatch) return ScreeningDecision.AllowRing
 
         when (call.identity) {
