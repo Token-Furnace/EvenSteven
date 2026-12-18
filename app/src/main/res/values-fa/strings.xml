@@ -318,6 +318,12 @@
     <string name="history_unknown">نامشخص</string>
     <string name="history_name_source_contact">مخاطب</string>
     <string name="history_name_source_cached">نام ذخیره‌شده</string>
+    <string name="caller_label_add_title">افزودن برچسب</string>
+    <string name="caller_label_edit_title">ویرایش برچسب</string>
+    <string name="caller_label_hint">برچسب شخصی</string>
+    <string name="caller_label_remove">حذف برچسب</string>
+    <string name="caller_source_contact">مخاطب ذخیره‌شده</string>
+    <string name="caller_source_network">نام ارائه‌شده توسط شبکه</string>
     <string name="recording_start">ضبط تماس</string>
     <string name="recording_stop">توقف ضبط</string>
     <string name="recording_active">در حال ضبط</string>

@@ -331,6 +331,12 @@
     <string name="history_unknown">Unknown</string>
     <string name="history_name_source_contact">Contact</string>
     <string name="history_name_source_cached">Cached name</string>
+    <string name="caller_label_add_title">Add label</string>
+    <string name="caller_label_edit_title">Edit label</string>
+    <string name="caller_label_hint">Personal label</string>
+    <string name="caller_label_remove">Remove label</string>
+    <string name="caller_source_contact">Saved contact</string>
+    <string name="caller_source_network">Network-provided name</string>
     <string name="recording_start">Record call</string>
     <string name="recording_stop">Stop recording</string>
     <string name="recording_active">Recording</string>

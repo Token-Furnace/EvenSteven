@@ -515,7 +515,17 @@ internal fun PixelInCallScreen(
                     Spacer(Modifier.width(6.dp))
                     Icon(
                         imageVector = callerSourceBadgeIcon(callerBadge),
-                        contentDescription = null,
+                        // Spoken provenance (issue #37): a saved contact is not
+                        // the same claim as a caller/network-supplied name.
+                        // NUMBER is gated off by callerSourceBadge today; its
+                        // description reuses the dialpad string if that changes.
+                        contentDescription = stringResource(
+                            when (callerBadge) {
+                                CallerSourceBadge.CONTACT -> R.string.caller_source_contact
+                                CallerSourceBadge.NETWORK -> R.string.caller_source_network
+                                CallerSourceBadge.NUMBER -> R.string.dialpad_desc
+                            }
+                        ),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(if (showKeypad) 20.dp else 24.dp)
                     )
@@ -1246,7 +1256,8 @@ private fun audioRouteIcon(route: AudioRoute): ImageVector = when (route) {
 /**
  * Icon-only caller-source badge (issue #37): person for a saved contact, the
  * SIM/signal mark for a caller-supplied network name, dialpad for a number.
- * Decorative (contentDescription is null at the call site); no text label.
+ * No visible text label; the call site carries a localized contentDescription
+ * so TalkBack announces the provenance distinction.
  */
 private fun callerSourceBadgeIcon(badge: CallerSourceBadge): ImageVector = when (badge) {
     CallerSourceBadge.CONTACT -> Icons.Rounded.Person

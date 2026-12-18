@@ -318,6 +318,12 @@
     <string name="history_unknown">Desconocida</string>
     <string name="history_name_source_contact">Contacto</string>
     <string name="history_name_source_cached">Nombre en caché</string>
+    <string name="caller_label_add_title">Añadir etiqueta</string>
+    <string name="caller_label_edit_title">Editar etiqueta</string>
+    <string name="caller_label_hint">Etiqueta personal</string>
+    <string name="caller_label_remove">Quitar etiqueta</string>
+    <string name="caller_source_contact">Contacto guardado</string>
+    <string name="caller_source_network">Nombre proporcionado por la red</string>
     <string name="recording_start">Grabar llamada</string>
     <string name="recording_stop">Detener grabación</string>
     <string name="recording_active">Grabando</string>

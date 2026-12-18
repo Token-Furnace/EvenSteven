@@ -318,6 +318,12 @@
     <string name="history_unknown">Tuntematon</string>
     <string name="history_name_source_contact">Yhteystieto</string>
     <string name="history_name_source_cached">Tallennettu nimi</string>
+    <string name="caller_label_add_title">Lisää tunniste</string>
+    <string name="caller_label_edit_title">Muokkaa tunnistetta</string>
+    <string name="caller_label_hint">Henkilökohtainen tunniste</string>
+    <string name="caller_label_remove">Poista tunniste</string>
+    <string name="caller_source_contact">Tallennettu yhteystieto</string>
+    <string name="caller_source_network">Verkon antama nimi</string>
     <string name="recording_start">Tallenna puhelu</string>
     <string name="recording_stop">Lopeta tallennus</string>
     <string name="recording_active">Tallennus käynnissä</string>

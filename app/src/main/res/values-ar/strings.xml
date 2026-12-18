@@ -318,6 +318,12 @@
     <string name="history_unknown">غير معروفة</string>
     <string name="history_name_source_contact">جهة اتصال</string>
     <string name="history_name_source_cached">اسم مخزّن</string>
+    <string name="caller_label_add_title">إضافة تسمية</string>
+    <string name="caller_label_edit_title">تعديل التسمية</string>
+    <string name="caller_label_hint">تسمية شخصية</string>
+    <string name="caller_label_remove">إزالة التسمية</string>
+    <string name="caller_source_contact">جهة اتصال محفوظة</string>
+    <string name="caller_source_network">اسم مقدم من الشبكة</string>
     <string name="recording_start">تسجيل المكالمة</string>
     <string name="recording_stop">إيقاف التسجيل</string>
     <string name="recording_active">جارٍ التسجيل</string>
