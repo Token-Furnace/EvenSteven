@@ -386,6 +386,19 @@ type sipRelayInstance struct {
 	lastResolveAt    time.Time
 	lastResolveEmpty bool
 
+	// SOCKS mode (issue #52 Slice A): signaling leg dials the remote via
+	// an authenticated SOCKS5 proxy + verified TLS instead of tsnet.
+	// No SDP/media rewrite in this mode (headers passed through, media
+	// stays direct) until the TURN slice lands; RELAY_ONLY accounts are
+	// refused at the Kotlin layer meanwhile (fail-closed).
+	socksMode     bool
+	socksProxy    string
+	socksUser     string
+	socksPassword string
+	// Hash of user+password+CA path (#52): reuse is allowed only on an
+	// exact fingerprint match, so credential rotation rebuilds the relay.
+	socksCredHash string
+
 	mu              sync.Mutex
 	udpLocal        *net.UDPConn
 	udpTail         net.PacketConn
@@ -712,6 +725,209 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	s.serveFramedConnection(ctx, clientConn, tlsConn, localProxyAddr)
 }
 
+// startSocksTunnel accepts the plaintext loopback leg and dials the
+// remote through the configured SOCKS5 proxy, then verified TLS
+// (issue #52 Slice A, owner decision: SOCKS5+TURN is our network plugin
+// below both engines). Framed SIP then flows via serveFramedConnection
+// in passthrough mode (no SDP/media rewrite until the TURN slice).
+func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return fmt.Errorf("listen local sip socks: %w", err)
+	}
+	s.tcpListen = ln
+	s.localPort = ln.Addr().(*net.TCPAddr).Port
+	localProxyAddr := fmt.Sprintf("127.0.0.1:%d", s.localPort)
+
+	go func() {
+		for {
+			clientConn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			// Same loopback peer gate as the other relay listeners (#475).
+			if !peerIsLoopback(clientConn.RemoteAddr()) {
+				emitLog("SIP relay rejected non-loopback peer: " + clientConn.RemoteAddr().String())
+				_ = clientConn.Close()
+				continue
+			}
+			go s.handleSocksConnection(ctx, clientConn, localProxyAddr)
+		}
+	}()
+
+	go func() {
+		<-ctx.Done()
+		_ = ln.Close()
+	}()
+	return nil
+}
+
+func (s *sipRelayInstance) handleSocksConnection(ctx context.Context, clientConn net.Conn, localProxyAddr string) {
+	defer func() { _ = recover() }()
+	defer clientConn.Close()
+
+	dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
+	defer dialCancel()
+	var d net.Dialer
+	plainConn, err := d.DialContext(dialCtx, "tcp", s.socksProxy)
+	if err != nil {
+		emitLog("SIP relay SOCKS dial failed: " + s.key + ": " + err.Error())
+		return
+	}
+	if err := socks5Connect(dialCtx, plainConn, s.remoteHost, s.remotePort, s.socksUser, s.socksPassword); err != nil {
+		emitLog("SIP relay SOCKS handshake failed: " + s.key + ": " + err.Error())
+		_ = plainConn.Close()
+		return
+	}
+	tlsConn, err := dialRemoteTLS(dialCtx, plainConn, s.remoteHost, s.tlsRootCAs)
+	if err != nil {
+		emitLog("SIP relay TLS handshake failed: " + s.key + ": " + err.Error())
+		return
+	}
+	defer tlsConn.Close()
+
+	s.serveFramedConnection(ctx, clientConn, tlsConn, localProxyAddr)
+}
+
+// socks5Connect drives an RFC 1928/1929 client handshake on an established
+// plain connection: greeting (NO_AUTH, plus USERPASS when credentials are
+// present), optional username/password auth, then CONNECT to host:port.
+// Errors are category-only (no credentials, no target logging beyond what
+// callers already log via relay keys).
+func socks5Connect(ctx context.Context, conn net.Conn, host string, port int, user, pass string) error {
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+		defer func() { _ = conn.SetDeadline(time.Time{}) }()
+	}
+	writeAll := func(b []byte) error {
+		for len(b) > 0 {
+			n, err := conn.Write(b)
+			if err != nil {
+				return err
+			}
+			b = b[n:]
+		}
+		return nil
+	}
+	readN := func(n int) ([]byte, error) {
+		buf := make([]byte, n)
+		if _, err := io.ReadFull(conn, buf); err != nil {
+			return nil, err
+		}
+		return buf, nil
+	}
+
+	greeting := []byte{0x05, 0x02, 0x00, 0x02}
+	if user == "" && pass == "" {
+		greeting = []byte{0x05, 0x01, 0x00}
+	}
+	if err := writeAll(greeting); err != nil {
+		return fmt.Errorf("socks greeting write: %w", err)
+	}
+	sel, err := readN(2)
+	if err != nil {
+		return fmt.Errorf("socks greeting read: %w", err)
+	}
+	if sel[0] != 0x05 {
+		return errors.New("socks malformed method selection")
+	}
+	switch sel[1] {
+	case 0x00: // NO_AUTH accepted
+	case 0x02: // USERPASS
+		if user == "" || pass == "" {
+			return errors.New("socks auth required but no credentials configured")
+		}
+		if len(user) > 255 || len(pass) > 255 {
+			return errors.New("socks credentials too long")
+		}
+		req := make([]byte, 0, 3+len(user)+len(pass))
+		req = append(req, 0x01, byte(len(user)))
+		req = append(req, user...)
+		req = append(req, byte(len(pass)))
+		req = append(req, pass...)
+		if err := writeAll(req); err != nil {
+			return fmt.Errorf("socks auth write: %w", err)
+		}
+		st, err := readN(2)
+		if err != nil {
+			return fmt.Errorf("socks auth read: %w", err)
+		}
+		if st[0] != 0x01 || st[1] != 0x00 {
+			return errors.New("socks authentication refused")
+		}
+	case 0xFF:
+		return errors.New("socks no acceptable methods")
+	default:
+		return errors.New("socks malformed method selection")
+	}
+
+	addr, err := socks5Address(host, port)
+	if err != nil {
+		return err
+	}
+	connectReq := append([]byte{0x05, 0x01, 0x00}, addr...)
+	if err := writeAll(connectReq); err != nil {
+		return fmt.Errorf("socks connect write: %w", err)
+	}
+	head, err := readN(4)
+	if err != nil {
+		return fmt.Errorf("socks connect read: %w", err)
+	}
+	if head[0] != 0x05 || head[2] != 0x00 {
+		return errors.New("socks malformed connect reply")
+	}
+	rep := head[1]
+	var addrLen int
+	switch head[3] {
+	case 0x01:
+		addrLen = 4
+	case 0x04:
+		addrLen = 16
+	case 0x03:
+		lb, err := readN(1)
+		if err != nil {
+			return fmt.Errorf("socks connect read: %w", err)
+		}
+		if lb[0] == 0 {
+			return errors.New("socks malformed connect reply")
+		}
+		addrLen = 1 + int(lb[0])
+	default:
+		return errors.New("socks malformed connect reply")
+	}
+	if _, err := readN(addrLen + 2); err != nil {
+		return fmt.Errorf("socks connect read: %w", err)
+	}
+	if rep != 0x00 {
+		return fmt.Errorf("socks connect refused rep=0x%02x", rep)
+	}
+	return nil
+}
+
+func socks5Address(host string, port int) ([]byte, error) {
+	if port < 1 || port > 65535 {
+		return nil, errors.New("socks invalid port")
+	}
+	portBytes := []byte{byte(port >> 8), byte(port)}
+	if ip := net.ParseIP(host); ip != nil {
+		if v4 := ip.To4(); v4 != nil {
+			return append(append([]byte{0x01}, v4...), portBytes...), nil
+		}
+		v6 := ip.To16()
+		if v6 == nil {
+			return nil, errors.New("socks invalid IP host")
+		}
+		return append(append([]byte{0x04}, v6...), portBytes...), nil
+	}
+	octets := []byte(host)
+	if len(octets) < 1 || len(octets) > 255 {
+		return nil, errors.New("socks invalid domain host")
+	}
+	out := []byte{0x03, byte(len(octets))}
+	out = append(out, octets...)
+	return append(out, portBytes...), nil
+}
+
 // dialRemoteTLS wraps plainConn in a client TLS session to serverName with
 // certificate verification (RootCAs may be nil for system roots). On any
 // handshake failure it closes plainConn and returns the error — callers
@@ -809,6 +1025,18 @@ func (s *sipRelayInstance) serveFramedConnection(ctx context.Context, clientConn
 			if err != nil {
 				return
 			}
+			if s.socksMode {
+				// SOCKS slice A: true signaling-only passthrough.
+				// Headers/SDP stay byte-identical to what the engine
+				// emitted (media direct) until the TURN slice lands;
+				// relay-only accounts are refused above us. (Running
+				// processOutboundSip with empty tail values would
+				// still rewrite headers - bypass it entirely.)
+				if _, err := remoteConn.Write(frame); err != nil {
+					return
+				}
+				continue
+			}
 			tailIP := s.resolveTailIP(ctx)
 			rewritten := s.processOutboundSip(frame, clientConn.RemoteAddr().String(), localProxyAddr, tailAddr, tailIP)
 			if _, err := remoteConn.Write(rewritten); err != nil {
@@ -826,7 +1054,10 @@ func (s *sipRelayInstance) serveFramedConnection(ctx context.Context, clientConn
 			if err != nil {
 				return
 			}
-			rewritten := s.processInboundSip(frame)
+			rewritten := frame
+			if !s.socksMode {
+				rewritten = s.processInboundSip(frame)
+			}
 			if _, err := clientConn.Write(rewritten); err != nil {
 				return
 			}

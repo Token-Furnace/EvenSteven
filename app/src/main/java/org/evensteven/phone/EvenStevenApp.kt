@@ -11,6 +11,7 @@ import org.evensteven.phone.sip.baresip.NativeBaresipDialogPort
 import org.evensteven.phone.sip.baresip.NativeBaresipPort
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.resolve
+import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.screening.ScreeningConfig
@@ -67,6 +68,28 @@ class EvenStevenApp : Application() {
 
     val cellularCallManager: CellularCallManager
         get() = callCoordinator.cellularCallManager
+
+    /**
+     * Issue #52 Slice A: shared SOCKS-plugin loopback provider injected
+     * into BOTH engine adapters (engines interchangeable; the plugin is
+     * ours, below the port). Resolves the route descriptor first —
+     * a refused route or a non-proxy account yields null (no relay, no
+     * fallback). The remote leg is the descriptor route host (registrar
+     * or outbound proxy), TLS name likewise; the proxy password goes
+     * only to the bridge and is never logged.
+     */
+    private fun socksPluginRelayPort(account: SipAccount): Int? {
+        val route = SignalingRoute.resolve(account) as? SignalingRoute.Spec ?: return null
+        val proxy = route.proxy ?: return null
+        return embeddedTailscaleManager.ensureSocksSipRelay(
+            proxyHost = proxy.hostBare,
+            proxyPort = proxy.port,
+            proxyUser = proxy.username,
+            proxyPass = account.signalingProxyPassword,
+            remoteHost = route.routeHostBare,
+            remotePort = route.routePort ?: account.transport.defaultPort,
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -167,6 +190,7 @@ class EvenStevenApp : Application() {
                         eventPoster = { runnable ->
                             Handler(Looper.getMainLooper()).post(runnable)
                         },
+                        socksRelayProvider = ::socksPluginRelayPort,
                     )
                 },
                 SipEngineKind.LINPHONE to { listener: VoipEngineListener ->
@@ -187,6 +211,7 @@ class EvenStevenApp : Application() {
                             is SignalingRoute.Refused -> null
                         }
                     },
+                    socksRelayProvider = ::socksPluginRelayPort,
                     onTransportRecovery = { account ->
                         if (account.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(account.domain)) {
                             embeddedTailscaleManager.rebindRelays()

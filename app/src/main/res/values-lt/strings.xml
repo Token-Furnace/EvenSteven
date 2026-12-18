@@ -362,6 +362,10 @@
     <string name="caller_label_remove">Pašalinti etiketę</string>
     <string name="caller_source_contact">Išsaugotas kontaktas</string>
     <string name="caller_source_network">Tinklo pateiktas vardas</string>
+    <string name="caller_presentation_private">Privatus numeris</string>
+    <string name="caller_presentation_withheld">Slepiamas numeris</string>
+    <string name="caller_presentation_unavailable">Numeris nepasiekiamas</string>
+    <string name="caller_presentation_payphone">Visuomeninis telefonas</string>
     <string name="recording_start">Įrašyti skambutį</string>
     <string name="recording_stop">Stabdyti įrašymą</string>
     <string name="recording_active">Įrašoma</string>
