@@ -172,10 +172,14 @@ and removing a SIP account does not delete messages/history
 | Bluetooth audio | Bluetooth listed as an audio-route/device type; sound devices reloaded and selection retried for Bluetooth routes; `BLUETOOTH_CONNECT` requested on Android 12+ | No (audio goes to the user's headset via Android) | `app/src/main/java/org/evensteven/phone/sip/SipAudioDevicePolicy.kt:28-39`; `app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:1044-1055`; `app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:15-17` |
 | Bluetooth (scanner/peripheral) | **None found** — no Bluetooth scanning/pairing API use in the searched source; Bluetooth is used as an audio route only | — | Method grep over `app/src/main/java` (see §9 note) |
 
-No call-recording feature was found in the searched source (grep for
-recording APIs returns only call-record/call-log naming), so no recording
-file flow is inventoried — maintainers should confirm against the shipped
-variant (folded into U6).
+Call recording (issue #60, opt-in, default off) exists in the source:
+it requires the persisted Settings opt-in plus an explicit per-call
+consent dialog plus `RECORD_AUDIO`, writes a `.partial.wav` file inside
+private app storage (`filesDir/recordings/`, backups disabled in the
+manifest), publishes it atomically on engine-confirmed stop, and stops
+on hold/call-end/permission-loss/merge. See `docs/RECORDING.md` for the
+gate table and the remaining device-proof items; maintainers should
+confirm against the shipped variant (folded into U6).
 
 ## 6. Analytics, crash reporting and telemetry — presence or absence
 

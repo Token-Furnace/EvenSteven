@@ -1,12 +1,15 @@
 # Call recording — design and staged implementation (issue #60)
 
-Status: **design + default-off staging only. This change captures no
-audio.** The predicate and engine operations below are unconsumed: no
-coordinator, UI, settings key, notification, store, or manifest change
-wires them up, so shipped behaviour is unchanged (the recording rows in
-`docs/DATA-FLOW.md:156-159` remain true for this change; see
-"Documentation updates required in the enabling PR" below). The feature
-stays disabled until the deferred steps at the end of this document land.
+Status: **wired, opt-in, default off (issue #60).** The persisted Settings
+opt-in has a UI producer, starting goes through an explicit in-call consent
+dialog, recording state is published into the call snapshot, writes are
+atomic-publish (`.partial.wav` → `.wav` on confirmed non-empty stop) with a
+free-space preflight, and recording stops on confirmed hold, call end,
+permission loss, and conference merge. Linphone is the only engine claiming
+support (`canRecordCall()`), gated on a device proof that still-pending
+items at the end of this document must close; baresip fails closed. The
+sections below describe the original staging design and remain the
+reference for the gate/consent contract.
 
 ## Eligibility v1
 
