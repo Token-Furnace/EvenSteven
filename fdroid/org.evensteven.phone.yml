@@ -19,7 +19,7 @@ Builds:
   - versionName: 1.1.9-dev
     versionCode: 12
     disable: Awaiting first EvenSteven release
-    commit: b77b2809b489bb9c34fa6a109f36842dd6739de0
+    commit: c266ecae7431416f1d52123d28fe2e7364b8737b
     subdir: app
     sudo:
       - apt-get update

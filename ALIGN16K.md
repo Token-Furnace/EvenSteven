@@ -31,7 +31,7 @@ always requires both libraries. Use NDK r27 or newer and install both
 pinned Go tools without running `gomobile init`, which installs
 `gobind@latest`.
 
-The F-Droid recipe pins commit `b77b2809b489bb9c34fa6a109f36842dd6739de0`
+The F-Droid recipe pins commit `c266ecae7431416f1d52123d28fe2e7364b8737b`
 (an immutable 40-hex SHA; `scripts/fdroid_checks.py` enforces the format). For a pre-merge rehearsal use a checkout
 that contains that commit. Before submission, update the version and
 revision together to a release containing the changes. The recipe builds

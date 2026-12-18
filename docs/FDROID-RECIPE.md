@@ -13,7 +13,7 @@ the recipe must not lose its `disable:` field until the rehearsal in
 ## 1. The pin
 
 - `commit:` in the recipe is an immutable 40-hex EvenSteven revision:
-  `b77b2809b489bb9c34fa6a109f36842dd6739de0` (main at the time of the
+  `c266ecae7431416f1d52123d28fe2e7364b8737b` (main at the time of the
   pinning PR), with `versionName: 1.1.9-dev` / `versionCode: 12`
   matching `app/build.gradle.kts` `defaultConfig` at that revision.
 - Bumping the pin is a release act, not churn: bump `versionCode` /
