@@ -223,6 +223,17 @@ fun callerSourceBadge(call: UnifiedCallInfo?, presentationAllowsName: Boolean): 
     }
 }
 
+/**
+ * Whether [info]'s caller-name presentation allows the name to show
+ * (issue #29/#30), carried on [UnifiedCallInfo.callerNameAllowsName] from
+ * `presentationAllowsIdentity(...).showName`. Fail-closed: a null call
+ * never allows the name. Callers pass this as `presentationAllowsName` to
+ * the badge/label predicates and the photo decode, instead of deriving it
+ * from the displayed name/number text.
+ */
+fun callerNameAllowsNameFor(info: UnifiedCallInfo?): Boolean =
+    info?.callerNameAllowsName ?: false
+
 // ---------------------------------------------------------------------------
 // Audio route
 // ---------------------------------------------------------------------------
@@ -637,6 +648,10 @@ object InCallLogic {
         presentationAllowsName: Boolean
     ): CallerSourceBadge? =
         org.evensteven.phone.ui.incall.callerSourceBadge(call, presentationAllowsName)
+
+    /** Delegates to the top-level [callerNameAllowsNameFor] (issue #29/#30). */
+    fun callerNameAllowsNameFor(info: UnifiedCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.callerNameAllowsNameFor(info)
 
     /** Delegates to the top-level [nextAudioRoute]. */
     fun nextAudioRoute(current: AudioRoute): AudioRoute =

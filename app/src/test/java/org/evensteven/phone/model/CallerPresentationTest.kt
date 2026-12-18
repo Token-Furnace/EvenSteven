@@ -6,12 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Issue #29 D1: full 4x4 matrix for [presentationAllowsIdentity].
+ * Issue #29 D1: full 5x5 matrix for [presentationAllowsIdentity].
  *
  * Policy (single place: CallerPresentation.kt):
- * - showNumber = numberPres != RESTRICTED
+ * - showNumber = numberPres != RESTRICTED && numberPres != UNAVAILABLE
  * - showName = namePres == ALLOWED || namePres == UNKNOWN
- *   (PAYPHONE/RESTRICTED name presentations never show a name)
+ *   (PAYPHONE/UNAVAILABLE/RESTRICTED name presentations never show a name)
  * - allowLookup = numberPres == ALLOWED only
  */
 class CallerPresentationTest {
@@ -50,14 +50,25 @@ class CallerPresentationTest {
         Case(CallerPresentation.PAYPHONE, CallerPresentation.RESTRICTED, decision(true, false, false)),
         Case(CallerPresentation.PAYPHONE, CallerPresentation.UNKNOWN, decision(true, true, false)),
         Case(CallerPresentation.PAYPHONE, CallerPresentation.PAYPHONE, decision(true, false, false)),
+        Case(CallerPresentation.PAYPHONE, CallerPresentation.UNAVAILABLE, decision(true, false, false)),
+        // numberPres = UNAVAILABLE: hide number, never look up.
+        Case(CallerPresentation.UNAVAILABLE, CallerPresentation.ALLOWED, decision(false, true, false)),
+        Case(CallerPresentation.UNAVAILABLE, CallerPresentation.RESTRICTED, decision(false, false, false)),
+        Case(CallerPresentation.UNAVAILABLE, CallerPresentation.UNKNOWN, decision(false, true, false)),
+        Case(CallerPresentation.UNAVAILABLE, CallerPresentation.PAYPHONE, decision(false, false, false)),
+        Case(CallerPresentation.UNAVAILABLE, CallerPresentation.UNAVAILABLE, decision(false, false, false)),
+        // namePres = UNAVAILABLE: hide name (number side per row above).
+        Case(CallerPresentation.ALLOWED, CallerPresentation.UNAVAILABLE, decision(true, false, true)),
+        Case(CallerPresentation.RESTRICTED, CallerPresentation.UNAVAILABLE, decision(false, false, false)),
+        Case(CallerPresentation.UNKNOWN, CallerPresentation.UNAVAILABLE, decision(true, false, false)),
     )
 
     @Test
     fun fullMatrixMatchesPolicy() {
-        assertEquals("matrix must cover all 4x4 combinations", 16, cases.size)
+        assertEquals("matrix must cover all 5x5 combinations", 25, cases.size)
         assertEquals(
             "matrix must not duplicate a combination",
-            16,
+            25,
             cases.map { it.numberPres to it.namePres }.toSet().size,
         )
         for (case in cases) {
@@ -100,6 +111,19 @@ class CallerPresentationTest {
                 "numberPres=$numberPres",
                 presentationAllowsIdentity(numberPres, CallerPresentation.PAYPHONE).showName,
             )
+            assertFalse(
+                "numberPres=$numberPres",
+                presentationAllowsIdentity(numberPres, CallerPresentation.UNAVAILABLE).showName,
+            )
+        }
+    }
+
+    @Test
+    fun unavailableNumberNeverShowsNumberAndNeverLooksUp() {
+        for (namePres in CallerPresentation.entries) {
+            val decision = presentationAllowsIdentity(CallerPresentation.UNAVAILABLE, namePres)
+            assertFalse("namePres=$namePres", decision.showNumber)
+            assertFalse("namePres=$namePres", decision.allowLookup)
         }
     }
 
