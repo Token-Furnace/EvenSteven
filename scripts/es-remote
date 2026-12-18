@@ -1,0 +1,496 @@
+#!/usr/bin/env python3
+"""es-remote: EvenSteven #489 remote-control CLI (host side).
+
+Signs Ed25519 envelopes the #496 guard verifies (canonicalSigningPayload:
+BE32 field-count=7, then BE32 byte-length + UTF-8 per field
+[requestId, timestampMs, nonce, keyId, action, targetNumber|"",
+payloadCanonicalJson]; signature standard base64) and speaks the W1
+length-prefixed framing (4-byte BE length + JSON) to the device's
+loopback listener (port 8477) reached via `adb forward`. Works the same
+for USB, tailnet-adb serials (100.x:5555) and emulators.
+
+Subcommands:
+  pair SERIAL [--key-id ID] [--label L] [--key-file PATH]
+      Generate/load the controller key and provision its PUBLIC key into
+      the device's authorized_keys.json via adb run-as (debug builds).
+      Private key lives only on this host (default ~/.config/es-remote/key.seed, 0600).
+  enable SERIAL / disable SERIAL
+      Write/remove the enabled marker (settings kill-switch equivalent).
+  launch SERIAL
+      Start the app (MainActivity) on the device.
+  seen [--serial S] [--key-id ID] [--key-file PATH] [--port N]
+      seen.get -> result JSON on stdout.
+  act TARGET tap|text VALUE|key CODE [...]
+      action.tap/text/key.
+  status / stop
+      session.status / session.stop.
+  raw FILE [--serial S] [--port N]
+      Send raw frame bytes from FILE (robustness legs), print response.
+  kat-check
+      Self-test signer against feature-api KAT vectors.
+
+Errors print the structured {code,message} plus requestId; exit 1.
+Stdlib only. Emergency numbers are refused by the device guard; this CLI
+additionally refuses obvious emergency targets before sending (defense in
+depth, never a substitute for the guard).
+"""
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import secrets
+import socket
+import struct
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+DEVICE_PORT = 8477
+PACKAGE = "org.evensteven.phone"
+KEYS_PATH = "files/remote-control/authorized_keys.json"
+MARKER_PATH = "files/remote-control/enabled"
+DEFAULT_KEY_FILE = Path.home() / ".config" / "es-remote" / "key.seed"
+
+# --- minimal RFC 8032 Ed25519 (sign + pubkey), hashlib only ---
+_q = 2**255 - 19
+_l = 2**252 + 27742317777372353535851937790883648493
+
+
+def _inv(x):
+    return pow(x, _q - 2, _q)
+
+
+_d = -121665 * _inv(121666) % _q
+_I = pow(2, (_q - 1) // 4, _q)
+
+
+def _xrecover(y):
+    xx = (y * y - 1) * _inv(_d * y * y + 1)
+    x = pow(xx, (_q + 3) // 8, _q)
+    if (x * x - xx) % _q != 0:
+        x = (x * _I) % _q
+    if x % 2 != 0:
+        x = _q - x
+    return x
+
+
+_By = 4 * _inv(5) % _q
+_B = [_xrecover(_By) % _q, _By % _q]
+
+
+def _edwards(P, Q):
+    x1, y1 = P
+    x2, y2 = Q
+    return [(x1 * y2 + x2 * y1) * _inv(1 + _d * x1 * x2 * y1 * y2) % _q,
+            (y1 * y2 + x1 * x2) * _inv(1 - _d * x1 * x2 * y1 * y2) % _q]
+
+
+def _scalarmult(P, e):
+    if e == 0:
+        return [0, 1]
+    Q = _scalarmult(P, e // 2)
+    Q = _edwards(Q, Q)
+    if e & 1:
+        Q = _edwards(Q, P)
+    return Q
+
+
+def _encodepoint(P):
+    x, y = P
+    bits = [(y >> i) & 1 for i in range(255)] + [x & 1]
+    return bytes(sum(bits[i * 8 + j] << j for j in range(8)) for i in range(32))
+
+
+def _clip(h):
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= (1 << 254)
+    return a
+
+
+def ed25519_pubkey(seed32: bytes) -> bytes:
+    h = hashlib.sha512(seed32).digest()
+    A = _scalarmult(_B, _clip(h))
+    return _encodepoint(A)
+
+
+def ed25519_sign(seed32: bytes, msg: bytes) -> bytes:
+    h = hashlib.sha512(seed32).digest()
+    a = _clip(h)
+    prefix = h[32:]
+    A = _encodepoint(_scalarmult(_B, a))
+    r = int.from_bytes(hashlib.sha512(prefix + msg).digest(), "little") % _l
+    R = _encodepoint(_scalarmult(_B, r))
+    S = (r + int.from_bytes(hashlib.sha512(R + A + msg).digest(), "little") * a) % _l
+    return R + S.to_bytes(32, "little")
+
+
+# --- canonical forms (must byte-match the Kotlin guard/planner) ---
+
+
+def esc(s: str) -> str:
+    out = ['"']
+    for ch in s:
+        o = ord(ch)
+        if ch == '"':
+            out.append('\\"')
+        elif ch == "\\":
+            out.append("\\\\")
+        elif ch == "\b":
+            out.append("\\b")
+        elif ch == "\f":
+            out.append("\\f")
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif o < 0x20:
+            out.append("\\u%04x" % o)
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+def canonical_payload(kind, target_id=None, text=None, key=None, digit=None,
+                      target_number=None):
+    def nullable(v):
+        return "null" if v is None else esc(v)
+    return (
+        '{"action":' + esc(kind)
+        + ',"targetId":' + nullable(target_id)
+        + ',"text":' + nullable(text)
+        + ',"key":' + nullable(key)
+        + ',"digit":' + nullable(digit)
+        + ',"targetNumber":' + nullable(target_number)
+        + "}"
+    )
+
+
+def canonical_signing_payload(request_id, timestamp_ms, nonce, key_id, action,
+                              target_number, payload_json):
+    fields = [request_id, str(timestamp_ms), nonce, key_id, action,
+              target_number or "", payload_json]
+    out = struct.pack(">I", len(fields))
+    for f in fields:
+        b = f.encode("utf-8")
+        out += struct.pack(">I", len(b)) + b
+    return out
+
+
+# --- adb helpers ---
+
+
+def adb(serial, *args, input_bytes=None, check=True):
+    cmd = ["adb", "-s", serial, *args]
+    r = subprocess.run(cmd, input=input_bytes, capture_output=True)
+    if check and r.returncode != 0:
+        raise RuntimeError(
+            f"{' '.join(cmd)} failed rc={r.returncode}: "
+            + r.stderr.decode("utf-8", "replace").strip())
+    return r
+
+
+def run_as(serial, shell_cmd, input_bytes=None):
+    return adb(serial, "shell", "run-as", PACKAGE, "sh", "-c", shell_cmd,
+               input_bytes=input_bytes)
+
+
+def free_local_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+# --- key handling ---
+
+
+def load_or_create_seed(key_file: Path) -> bytes:
+    if key_file.is_file():
+        seed = key_file.read_bytes().strip()
+        if len(seed) != 32:
+            raise SystemExit(f"key file {key_file} must be 32 raw seed bytes")
+        return seed
+    key_file.parent.mkdir(parents=True, exist_ok=True)
+    seed = secrets.token_bytes(32)
+    fd = os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.write(fd, seed)
+    os.close(fd)
+    return seed
+
+
+def pubkey_b64url(seed: bytes) -> str:
+    raw = ed25519_pubkey(seed)
+    der = bytes.fromhex("302a300506032b6570032100") + raw
+    return base64.urlsafe_b64encode(der).decode().rstrip("=")
+
+
+# --- transport ---
+
+
+def send_frame(serial, frame: bytes, device_port=DEVICE_PORT, timeout=15):
+    local = free_local_port()
+    adb(serial, "forward", f"tcp:{local}", f"tcp:{device_port}")
+    try:
+        with socket.create_connection(("127.0.0.1", local), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(frame)
+            header = recv_exact(sock, 4)
+            (length,) = struct.unpack(">I", header)
+            if length > 64 * 1024 * 1024:
+                raise RuntimeError(f"implausible response length {length}")
+            return recv_exact(sock, length)
+    finally:
+        adb(serial, "forward", "--remove", f"tcp:{local}", check=False)
+
+
+def recv_exact(sock, n):
+    buf = b""
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            raise RuntimeError("connection closed mid-frame")
+        buf += chunk
+    return buf
+
+
+def sign_envelope(seed, key_id, action, payload_json, target_number=None):
+    request_id = str(uuid.uuid4())
+    nonce = secrets.token_hex(16)
+    ts = int(time.time() * 1000)
+    msg = canonical_signing_payload(request_id, ts, nonce, key_id, action,
+                                    target_number, payload_json)
+    sig = base64.b64encode(ed25519_sign(seed, msg)).decode()
+    env = (
+        '{"v":1,"requestId":' + esc(request_id)
+        + ',"timestampMs":' + str(ts)
+        + ',"nonce":' + esc(nonce)
+        + ',"keyId":' + esc(key_id)
+        + ',"action":' + esc(action)
+        + ',"targetNumber":' + (esc(target_number) if target_number else "null")
+        + ',"payloadCanonicalJson":' + esc(payload_json)
+        + ',"signatureBase64":' + esc(sig)
+        + "}"
+    )
+    return request_id, env.encode("utf-8")
+
+
+def request(serial, seed, key_id, action, payload_json, target_number=None,
+            device_port=DEVICE_PORT):
+    request_id, env_bytes = sign_envelope(seed, key_id, action, payload_json,
+                                          target_number)
+    frame = struct.pack(">I", len(env_bytes)) + env_bytes
+    resp_bytes = send_frame(serial, frame, device_port)
+    resp = json.loads(resp_bytes.decode("utf-8"))
+    return request_id, resp
+
+
+def emit_response(request_id, resp):
+    if "error" in resp and resp["error"] is not None:
+        err = resp["error"]
+        print(f"error code={err.get('code')} requestId={resp.get('requestId')} "
+              f"message={err.get('message')}", file=sys.stderr)
+        return 1
+    result = resp.get("result")
+    if isinstance(result, str):
+        print(result)
+    else:
+        print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+# --- subcommands ---
+
+
+def cmd_pair(args):
+    seed = load_or_create_seed(args.key_file)
+    key_id = args.key_id or f"cli-{socket.gethostname()}"
+    b64 = pubkey_b64url(seed)
+    # read-merge-write authorized_keys.json on device
+    existing = {}
+    r = adb(args.serial, "shell", "run-as", PACKAGE, "cat", KEYS_PATH,
+            check=False)
+    if r.returncode == 0:
+        try:
+            existing = json.loads(r.stdout.decode("utf-8"))
+        except Exception:
+            existing = {}
+    keys = [k for k in existing.get("keys", []) if k.get("keyId") != key_id]
+    keys.append({"keyId": key_id, "label": args.label or key_id,
+                 "publicKeyBase64Url": b64})
+    doc = json.dumps({"keys": keys}).encode()
+    run_as(args.serial, "mkdir -p files/remote-control")
+    run_as(args.serial, f"cat > {KEYS_PATH}.tmp", input_bytes=doc)
+    run_as(args.serial, f"mv {KEYS_PATH}.tmp {KEYS_PATH}")
+    print(f"paired keyId={key_id} serial={args.serial} keys={len(keys)}")
+    return 0
+
+
+def cmd_enable(args):
+    run_as(args.serial, "mkdir -p files/remote-control")
+    run_as(args.serial, f"printf enabled > {MARKER_PATH}")
+    print(f"enabled serial={args.serial}")
+    return 0
+
+
+def cmd_disable(args):
+    run_as(args.serial, f"rm -f {MARKER_PATH}")
+    print(f"disabled serial={args.serial}")
+    return 0
+
+
+def cmd_launch(args):
+    adb(args.serial, "shell", "am", "start", "-n",
+        f"{PACKAGE}/.ui.MainActivity")
+    print(f"launched serial={args.serial}")
+    return 0
+
+
+def cmd_seen(args):
+    seed = load_or_create_seed(args.key_file)
+    payload = canonical_payload("seen")
+    req_id, resp = request(args.serial, seed, args.key_id, "seen.get", payload,
+                           device_port=args.port)
+    return emit_response(req_id, resp)
+
+
+def cmd_act(args):
+    if args.target_number and is_obvious_emergency(args.target_number):
+        print(f"refused locally: emergency target {args.target_number}",
+              file=sys.stderr)
+        return 2
+    seed = load_or_create_seed(args.key_file)
+    if args.verb == "tap":
+        payload = canonical_payload("tap", target_id=args.target)
+        action = "action.tap"
+    elif args.verb == "text":
+        payload = canonical_payload("text", target_id=args.target, text=args.value)
+        action = "action.text"
+    elif args.verb == "key":
+        payload = canonical_payload("key", key=args.value)
+        action = "action.key"
+    else:
+        raise SystemExit(f"unknown verb {args.verb}")
+    req_id, resp = request(args.serial, seed, args.key_id, action, payload,
+                           target_number=args.target_number, device_port=args.port)
+    return emit_response(req_id, resp)
+
+
+def cmd_status(args):
+    seed = load_or_create_seed(args.key_file)
+    payload = canonical_payload("seen")
+    req_id, resp = request(args.serial, seed, args.key_id, "session.status",
+                           payload, device_port=args.port)
+    return emit_response(req_id, resp)
+
+
+def cmd_stop(args):
+    seed = load_or_create_seed(args.key_file)
+    payload = canonical_payload("seen")
+    req_id, resp = request(args.serial, seed, args.key_id, "session.stop",
+                           payload, device_port=args.port)
+    return emit_response(req_id, resp)
+
+
+def cmd_raw(args):
+    data = Path(args.file).read_bytes()
+    resp = send_frame(args.serial, data, args.port)
+    sys.stdout.write(resp.decode("utf-8", "replace") + "\n")
+    return 0
+
+
+def cmd_kat_check(_args):
+    root = Path(__file__).resolve().parent.parent
+    vectors = json.loads(
+        (root / "feature-api/src/test/resources/remotecontrol/kat-vectors.json"
+         ).read_text())
+    seed = bytes.fromhex(vectors["testKey"]["seedHex"])
+    ok = 0
+    for v in vectors["vectors"]:
+        if not v.get("expectedValid"):
+            continue
+        msg = canonical_signing_payload(
+            v["requestId"], v["timestampMs"], v["nonce"], v["keyId"],
+            v["action"], v["targetNumber"], v["payloadCanonicalJson"])
+        if msg.hex() != v["canonicalPayloadHex"]:
+            print(f"KAT MISMATCH canonical {v['requestId']}", file=sys.stderr)
+            return 1
+        sig = base64.b64encode(ed25519_sign(seed, msg)).decode()
+        if sig != v["signatureBase64"]:
+            print(f"KAT MISMATCH signature {v['requestId']}", file=sys.stderr)
+            return 1
+        ok += 1
+    print(f"KAT OK ({ok} valid vectors reproduced byte-for-byte)")
+    return 0
+
+
+def is_obvious_emergency(number: str) -> bool:
+    digits = "".join(c for c in number if c.isdigit())
+    return digits in {"911", "112", "999", "000", "08", "110", "011", "111", "119", "120"}
+
+
+def main():
+    p = argparse.ArgumentParser(prog="es-remote")
+    p.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL"))
+    p.add_argument("--key-id", default=os.environ.get("ES_REMOTE_KEY_ID", ""))
+    p.add_argument("--key-file", type=Path, default=DEFAULT_KEY_FILE)
+    p.add_argument("--port", type=int, default=DEVICE_PORT)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    # pair/enable/disable/launch take the serial as a positional in the
+    # documented usage; argv is rewritten to --serial before parsing.
+    for _name, _fn in [("pair", cmd_pair), ("enable", cmd_enable),
+                       ("disable", cmd_disable), ("launch", cmd_launch)]:
+        sp = sub.add_parser(_name); sp.set_defaults(fn=_fn)
+    sub.choices["pair"].add_argument("--label", default=None)
+
+    for name, fn in [("seen", cmd_seen), ("status", cmd_status), ("stop", cmd_stop)]:
+        sp = sub.add_parser(name); sp.set_defaults(fn=fn)
+
+    sp = sub.add_parser("act")
+    sp.add_argument("target")
+    sp.add_argument("verb", choices=["tap", "text", "key"])
+    sp.add_argument("value", nargs="?")
+    sp.add_argument("--target-number", default=None)
+    sp.set_defaults(fn=cmd_act)
+
+    sp = sub.add_parser("raw"); sp.add_argument("file"); sp.set_defaults(fn=cmd_raw)
+    sp = sub.add_parser("kat-check"); sp.set_defaults(fn=cmd_kat_check)
+
+    args = p.parse_args()
+    if not args.serial and args.cmd != "kat-check":
+        print("error: --serial <adb-serial> (or ANDROID_SERIAL) required",
+              file=sys.stderr)
+        return 2
+    if not args.key_id and args.cmd not in (
+            "pair", "enable", "disable", "launch", "kat-check", "raw"):
+        args.key_id = "cli-" + socket.gethostname()
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    # Positional-serial subcommands conflict with the global --serial dest;
+    # normalize by rewriting argv before argparse sees it.
+    _fixed = []
+    _i = 1
+    _serial_cmds = {"pair", "enable", "disable", "launch"}
+    while _i < len(sys.argv):
+        if sys.argv[_i] in _serial_cmds and _i + 1 < len(sys.argv) \
+                and not sys.argv[_i + 1].startswith("-"):
+            _fixed.append("--serial")
+            _fixed.append(sys.argv[_i + 1])
+            _fixed.append(sys.argv[_i])
+            _i += 2
+        else:
+            _fixed.append(sys.argv[_i])
+            _i += 1
+    sys.argv = [sys.argv[0], *_fixed]
+    sys.exit(main())
