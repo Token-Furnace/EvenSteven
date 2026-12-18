@@ -1,0 +1,49 @@
+{
+  "screen": "dialer",
+  "root": {
+    "nodeId": "root[0]",
+    "role": "Root",
+    "children": [
+      {
+        "nodeId": "dialpad_number_textfield",
+        "testTag": "dialpad_number_textfield",
+        "role": "TextField"
+      },
+      {
+        "nodeId": "button[2]",
+        "testTag": "dialpad_key_1",
+        "role": "Button"
+      },
+      {
+        "nodeId": "button[3]",
+        "role": "Button"
+      },
+      {
+        "nodeId": "container[1]",
+        "role": "Container",
+        "children": [
+          {
+            "nodeId": "dialpad_key_9",
+            "testTag": "dialpad_key_9",
+            "role": "Button"
+          },
+          {
+            "nodeId": "dialpad_key_9",
+            "testTag": "dialpad_key_9",
+            "role": "Button"
+          }
+        ]
+      },
+      {
+        "nodeId": "dialpad_backspace",
+        "testTag": "dialpad_backspace",
+        "role": "Button"
+      },
+      {
+        "nodeId": "mystery_widget",
+        "testTag": "totally_unknown_tag",
+        "role": "Button"
+      }
+    ]
+  }
+}

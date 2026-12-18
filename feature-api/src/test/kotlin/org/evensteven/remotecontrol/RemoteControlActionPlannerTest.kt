@@ -6,9 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * #489 W3: payload codec + planner decisions, incl. the emergency
- * hard-block paths (targetNumber, TEXT arming, dialpad-value + call
- * button) and node-state refusals. Pure JVM.
+ * #489 W3: schema-shaped payload codec (#502 shapes) + planner
+ * decisions, incl. the emergency hard-block paths (targetNumber, TEXT
+ * arming, dialpad-value + call-button tap, dialpad-value + KEY enter)
+ * and node-state refusals. Pure JVM.
  */
 class RemoteControlActionPlannerTest {
 
@@ -19,6 +20,7 @@ class RemoteControlActionPlannerTest {
         editable: Boolean = false,
         enabled: Boolean = true,
         value: String? = null,
+        text: String? = null,
     ) = SeenNode(
         nodeId = nodeId,
         testTag = testTag,
@@ -26,6 +28,7 @@ class RemoteControlActionPlannerTest {
         editable = editable,
         enabled = enabled,
         value = value,
+        text = text,
     )
 
     private fun snapshotWith(vararg nodes: SeenNode) = SeenScreenSnapshot(
@@ -35,12 +38,13 @@ class RemoteControlActionPlannerTest {
         root = SeenNode(nodeId = "root", children = nodes.toList()),
     )
 
-    private fun dialerSnapshot(dialedValue: String?) = snapshotWith(
+    private fun dialerSnapshot(dialedValue: String?, viaText: Boolean = false) = snapshotWith(
         node(
             nodeId = "dialpad_number_textfield",
             testTag = "dialpad_number_textfield",
             editable = true,
-            value = dialedValue,
+            value = if (viaText) null else dialedValue,
+            text = if (viaText) dialedValue else null,
         ),
         node(
             nodeId = "dialpad_single_pill_call_button",
@@ -55,16 +59,22 @@ class RemoteControlActionPlannerTest {
     )
 
     // ---------------------------------------------------------------
-    // Payload writer/parser
+    // Payload writer/parser (#502 schema shapes)
     // ---------------------------------------------------------------
 
     @Test
     fun payloadRoundtripsEveryKind() {
         val cases = listOf(
-            RemoteControlActionRequest(RemoteControlActionKind.SEEN),
+            // Writer defaults scope to "screen" (schema default).
+            RemoteControlActionRequest(RemoteControlActionKind.SEEN, scope = "screen"),
+            RemoteControlActionRequest(RemoteControlActionKind.SEEN, scope = "full"),
             RemoteControlActionRequest(
                 RemoteControlActionKind.TAP,
                 targetId = "incall_mute_tile",
+            ),
+            RemoteControlActionRequest(
+                RemoteControlActionKind.LONG_PRESS,
+                targetId = "dialpad_backspace",
             ),
             RemoteControlActionRequest(
                 RemoteControlActionKind.TEXT,
@@ -76,13 +86,18 @@ class RemoteControlActionPlannerTest {
                 key = "back",
             ),
             RemoteControlActionRequest(
+                RemoteControlActionKind.KEY,
+                key = "dpad_down",
+            ),
+            RemoteControlActionRequest(
                 RemoteControlActionKind.DTMF,
                 digit = '#',
             ),
             RemoteControlActionRequest(
-                RemoteControlActionKind.TAP,
-                targetId = "dialpad_single_pill_call_button",
-                targetNumber = "9025550100",
+                RemoteControlActionKind.SWIPE,
+                targetId = "recents_list",
+                text = "dialpad_sheet",
+                key = "up",
             ),
         )
         for (request in cases) {
@@ -93,53 +108,87 @@ class RemoteControlActionPlannerTest {
     }
 
     @Test
-    fun payloadWriterKeyOrderIsFixedAndNullsEmitted() {
-        val json = RemoteControlActionPayload.toCanonicalJson(
-            RemoteControlActionRequest(RemoteControlActionKind.SEEN),
+    fun payloadWriterEmitsSchemaShapes() {
+        assertEquals(
+            """{"scope":"screen"}""",
+            RemoteControlActionPayload.toCanonicalJson(
+                RemoteControlActionRequest(RemoteControlActionKind.SEEN),
+            ),
         )
         assertEquals(
-            """{"action":"seen","targetId":null,"text":null,"key":null,"digit":null,"targetNumber":null}""",
-            json,
+            """{"op":"tap","ref":"incall_mute_tile"}""",
+            RemoteControlActionPayload.toCanonicalJson(
+                RemoteControlActionRequest(RemoteControlActionKind.TAP, targetId = "incall_mute_tile"),
+            ),
+        )
+        assertEquals(
+            """{"op":"text_input","ref":"dialpad_number_textfield","value":"902"}""",
+            RemoteControlActionPayload.toCanonicalJson(
+                RemoteControlActionRequest(
+                    RemoteControlActionKind.TEXT,
+                    targetId = "dialpad_number_textfield",
+                    text = "902",
+                ),
+            ),
+        )
+        assertEquals(
+            """{"op":"key","keyCode":"DPAD_DOWN"}""",
+            RemoteControlActionPayload.toCanonicalJson(
+                RemoteControlActionRequest(RemoteControlActionKind.KEY, key = "dpad_down"),
+            ),
+        )
+        assertEquals(
+            """{"op":"key","dtmf":"#"}""",
+            RemoteControlActionPayload.toCanonicalJson(
+                RemoteControlActionRequest(RemoteControlActionKind.DTMF, digit = '#'),
+            ),
         )
     }
 
     @Test
     fun payloadParseRejectsShapeViolations() {
         val rejected = listOf(
-            // trailing garbage / not an object
-            """{"action":"seen"}x""",
-            """{"action":"seen"} """,
+            // trailing garbage / not an object / trailing whitespace
+            """{"scope":"screen"}x""",
+            """{"scope":"screen"} """,
             """[]""",
             """"""",
-            // duplicate + unknown keys
-            """{"action":"seen","action":"seen"}""",
-            """{"action":"seen","bogus":null}""",
-            """{"Action":"seen"}""",
+            // duplicate + unknown keys (incl. pre-schema dialect keys)
+            """{"op":"tap","ref":"a","ref":"b"}""",
+            """{"op":"tap","ref":"a","bogus":null}""",
+            """{"action":"tap","targetId":"a"}""",
+            """{"action":"seen"}""",
             // non-string values
-            """{"action":7}""",
-            """{"action":"dtmf","digit":7}""",
-            """{"action":"tap","targetId":true}""",
+            """{"op":7}""",
+            """{"op":"key","dtmf":7}""",
+            """{"op":"tap","ref":true}""",
             // bad escapes / raw control char / unterminated
-            """{"action":"text","targetId":"a","text":"\x"}""",
-            "{\"action\":\"text\",\"targetId\":\"a\",\"text\":\"b\tc\"}",
-            """{"action":"text","targetId":"a","text":"unterminated}""",
-            // missing/unknown action
-            """{"targetId":"x"}""",
-            """{"action":null}""",
-            """{"action":"TAP","targetId":"x"}""",
-            """{"action":"bogus"}""",
-            // per-kind requirements
-            """{"action":"seen","targetId":"x"}""",
-            """{"action":"tap"}""",
-            """{"action":"tap","targetId":"  "}""",
-            """{"action":"tap","targetId":"x","text":"y"}""",
-            """{"action":"text","targetId":"x"}""",
-            """{"action":"key","key":"f5"}""",
-            """{"action":"key"}""",
-            """{"action":"dtmf"}""",
-            """{"action":"dtmf","digit":"12"}""",
-            """{"action":"dtmf","digit":"x"}""",
-            """{"action":"dtmf","digit":"5","targetId":"incall_dtmf_key_5"}""",
+            """{"op":"text_input","ref":"a","value":"\x"}""",
+            "{\"op\":\"text_input\",\"ref\":\"a\",\"value\":\"b\tc\"}",
+            """{"op":"text_input","ref":"a","value":"unterminated}""",
+            // seen-get shape violations
+            """{"scope":"everything"}""",
+            """{"op":"seen"}""",
+            // tap/long_press violations
+            """{"op":"tap"}""",
+            """{"op":"tap","ref":"  "}""",
+            """{"op":"tap","ref":"a","value":"y"}""",
+            """{"op":"long_press"}""",
+            // text_input violations
+            """{"op":"text_input","ref":"a"}""",
+            """{"op":"text_input","value":"x"}""",
+            // key violations
+            """{"op":"key"}""",
+            """{"op":"key","keyCode":"F5"}""",
+            """{"op":"key","keyCode":"back"}""",
+            """{"op":"key","keyCode":"BACK","dtmf":"5"}""",
+            """{"op":"key","keyCode":"BACK","ref":"a"}""",
+            """{"op":"key","dtmf":"12"}""",
+            """{"op":"key","dtmf":"x"}""",
+            """{"op":"key","dtmf":""}""",
+            // swipe violations
+            """{"op":"swipe","fromRef":"a"}""",
+            """{"op":"swipe","fromRef":"a","toRef":"b","direction":"sideways"}""",
         )
         for (json in rejected) {
             assertNull("expected reject: $json", RemoteControlActionPayload.parse(json))
@@ -147,23 +196,34 @@ class RemoteControlActionPlannerTest {
     }
 
     @Test
-    fun payloadParseAcceptsShuffledKeysAndWhitespace() {
-        val parsed = RemoteControlActionPayload.parse(
-            """{ "digit" : "5" , "action" : "dtmf" , "targetNumber" : "600" }""",
+    fun payloadParseAcceptsSchemaVariants() {
+        // Empty seen payload = default scope.
+        assertEquals(
+            RemoteControlActionRequest(RemoteControlActionKind.SEEN),
+            RemoteControlActionPayload.parse("""{}"""),
         )
         assertEquals(
-            RemoteControlActionRequest(
-                RemoteControlActionKind.DTMF,
-                digit = '5',
-                targetNumber = "600",
-            ),
-            parsed,
+            RemoteControlActionRequest(RemoteControlActionKind.SEEN, scope = "full"),
+            RemoteControlActionPayload.parse("""{"scope":"full","sinceRevision":"r7"}"""),
+        )
+        // Shuffled keys + whitespace inside the object.
+        assertEquals(
+            RemoteControlActionRequest(RemoteControlActionKind.DTMF, digit = '5'),
+            RemoteControlActionPayload.parse("""{ "dtmf" : "5" , "op" : "key" }"""),
+        )
+        // keyCode single digit is a DTMF request.
+        assertEquals(
+            RemoteControlActionRequest(RemoteControlActionKind.DTMF, digit = '9'),
+            RemoteControlActionPayload.parse("""{"op":"key","keyCode":"9"}"""),
         )
         // Empty TEXT clears the field: valid.
         val cleared = RemoteControlActionPayload.parse(
-            """{"action":"text","targetId":"dialpad_number_textfield","text":""}""",
+            """{"op":"text_input","ref":"dialpad_number_textfield","value":""}""",
         )
         assertEquals("", cleared?.text)
+        // DTMF A-D parse (schema alphabet) but the planner refuses them (no such key).
+        val dtmfA = RemoteControlActionPayload.parse("""{"op":"key","dtmf":"A"}""")
+        assertEquals('A', dtmfA?.digit)
     }
 
     // ---------------------------------------------------------------
@@ -228,7 +288,7 @@ class RemoteControlActionPlannerTest {
     }
 
     @Test
-    fun plannerRefusesNotFoundNotClickableNotEditableAndBadShape() {
+    fun plannerRefusesNotFoundNotClickableNotEditableBadShapeAndUnsupported() {
         val snap = snapshotWith(
             node("plain_text", "some_text"),
             node("off_button", "off_button", clickable = true, enabled = false),
@@ -274,6 +334,25 @@ class RemoteControlActionPlannerTest {
             RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.INVALID_REQUEST),
             plan(RemoteControlActionRequest(RemoteControlActionKind.DTMF, digit = 'x')),
         )
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.INVALID_REQUEST),
+            plan(RemoteControlActionRequest(RemoteControlActionKind.DTMF, digit = 'A')),
+        )
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.UNSUPPORTED_ACTION),
+            plan(RemoteControlActionRequest(RemoteControlActionKind.LONG_PRESS, targetId = "some_text")),
+        )
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.UNSUPPORTED_ACTION),
+            plan(
+                RemoteControlActionRequest(
+                    RemoteControlActionKind.SWIPE,
+                    targetId = "a",
+                    text = "b",
+                    key = "up",
+                ),
+            ),
+        )
     }
 
     // ---------------------------------------------------------------
@@ -299,6 +378,11 @@ class RemoteControlActionPlannerTest {
                 targetId = "dialpad_number_textfield",
                 text = "600",
                 targetNumber = "+911",
+            ),
+            RemoteControlActionRequest(
+                RemoteControlActionKind.LONG_PRESS,
+                targetId = "main_lines_settings_button",
+                targetNumber = "911",
             ),
         )) {
             assertEquals(
@@ -400,6 +484,47 @@ class RemoteControlActionPlannerTest {
                 ),
             ) is RemoteControlActionPlan.Tap,
         )
+        // T9 mode: number rendered as Text (no editable value) still arms.
+        val t9Armed = dialerSnapshot("999", viaText = true)
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.EMERGENCY_NUMBER),
+            RemoteControlActionPlanner.plan(
+                t9Armed,
+                RemoteControlActionRequest(
+                    RemoteControlActionKind.TAP,
+                    targetId = "dialpad_single_pill_call_button",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun plannerBlocksKeyEnterWhenDialpadHoldsEmergency() {
+        // IME Go on the keyboard-mode number field places the call, so
+        // KEY enter is call-equivalent when the dialpad is emergency-armed.
+        val armed = dialerSnapshot("112")
+        assertEquals(
+            RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.EMERGENCY_NUMBER),
+            RemoteControlActionPlanner.plan(
+                armed,
+                RemoteControlActionRequest(RemoteControlActionKind.KEY, key = "enter"),
+            ),
+        )
+        // Other keys on the same armed dialpad still plan.
+        assertTrue(
+            RemoteControlActionPlanner.plan(
+                armed,
+                RemoteControlActionRequest(RemoteControlActionKind.KEY, key = "back"),
+            ) is RemoteControlActionPlan.KeyPress,
+        )
+        // Enter with a harmless number plans fine.
+        val harmless = dialerSnapshot("9025550100")
+        assertTrue(
+            RemoteControlActionPlanner.plan(
+                harmless,
+                RemoteControlActionRequest(RemoteControlActionKind.KEY, key = "enter"),
+            ) is RemoteControlActionPlan.KeyPress,
+        )
     }
 
     @Test
@@ -426,6 +551,13 @@ class RemoteControlActionPlannerTest {
             ),
         )
         assertEquals(
+            RemoteControlAuditOutcome.REJECTED_MALFORMED,
+            RemoteControlActionAudit.auditOutcomeFor(
+                RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.UNSUPPORTED_ACTION),
+                dispatched = false,
+            ),
+        )
+        assertEquals(
             RemoteControlAuditOutcome.ACCEPTED,
             RemoteControlActionAudit.auditOutcomeFor(
                 RemoteControlActionPlan.Tap("x"),
@@ -439,5 +571,17 @@ class RemoteControlActionPlannerTest {
                 dispatched = false,
             ),
         )
+    }
+
+    @Test
+    fun wireErrorCodesMatchSchemaEnum() {
+        fun code(reason: RemoteControlActionPlan.Reason) =
+            RemoteControlActionPlan.Rejected(reason).wireErrorCode()
+        assertEquals("EMERGENCY_NUMBER_BLOCKED", code(RemoteControlActionPlan.Reason.EMERGENCY_NUMBER))
+        assertEquals("REF_NOT_FOUND", code(RemoteControlActionPlan.Reason.TARGET_NOT_FOUND))
+        assertEquals("NOT_ENABLED", code(RemoteControlActionPlan.Reason.TARGET_NOT_CLICKABLE))
+        assertEquals("NOT_ENABLED", code(RemoteControlActionPlan.Reason.TARGET_NOT_EDITABLE))
+        assertEquals("INVALID_PAYLOAD", code(RemoteControlActionPlan.Reason.INVALID_REQUEST))
+        assertEquals("UNSUPPORTED_ACTION", code(RemoteControlActionPlan.Reason.UNSUPPORTED_ACTION))
     }
 }
