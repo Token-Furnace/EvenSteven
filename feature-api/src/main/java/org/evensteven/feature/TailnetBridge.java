@@ -10,7 +10,13 @@ public interface TailnetBridge {
     void start(String stateDirectory, String hostname, String authKey, String controlUrl,
                Listener listener);
     void updateInterfaces(String json);
-    long ensureSipRelay(String host, long port, String transport);
+    /**
+     * Opens/reuses a loopback SIP relay. For TLS transport the bridge
+     * terminates TLS at the loopback leg and re-encrypts to the remote
+     * with verified TLS (#377); caCertPath is an optional PEM CA bundle
+     * for that verification (empty = system roots, never insecure).
+     */
+    long ensureSipRelay(String host, long port, String transport, String caCertPath);
     void rebindRelays();
     void stop();
     void logout();
