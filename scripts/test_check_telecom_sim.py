@@ -20,6 +20,11 @@ import check_telecom_sim as core  # noqa: E402
 GUARD = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CallerIdentityLookupGuard.kt"
 SCREENING = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CallScreeningDecision.kt"
 COMPOSER = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularSnapshotComposer.kt"
+DTMF = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularDtmf.kt"
+ACTION = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularActionTarget.kt"
+BINDING = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/InCallBinding.kt"
+CONTACTS = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CallContacts.kt"
+DUPLICATE_GUARD = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/ScreeningDuplicateGuard.kt"
 
 
 def copy_tree(dest):
@@ -119,6 +124,51 @@ class TelecomSimBoundary(unittest.TestCase):
 
     def test_resurrected_composer_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CellularSnapshotComposer.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_dtmf_fails(self):
+        self.append(DTMF, "\nimport android.telecom.TelecomManager\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_dtmf_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CellularDtmf.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_action_target_fails(self):
+        self.append(ACTION, "\nimport android.telecom.TelecomManager\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_action_target_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CellularActionTarget.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_binding_fails(self):
+        self.append(BINDING, "\nimport android.telecom.InCallService\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_binding_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/InCallBinding.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_contacts_fails(self):
+        self.append(CONTACTS, "\nimport android.provider.ContactsContract\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_contacts_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CallContacts.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_duplicate_guard_fails(self):
+        self.append(DUPLICATE_GUARD, "\nimport android.telecom.Call\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_duplicate_guard_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/ScreeningDuplicateGuard.kt"
         p.write_text("package org.evensteven.phone.telecom\n")
         self.assert_problem("moved file still in app")
 

@@ -55,6 +55,16 @@ class MovedEnumsTest {
     }
 
     @Test
+    fun sipTransportEntriesKeepPersistedOrder() {
+        // Persisted by .name in SipAccountRecords (`valueOf` on read), like
+        // ProviderPreset above: a rename/reorder breaks stored accounts.
+        assertEquals(
+            listOf("UDP", "TCP", "TLS"),
+            SipTransport.entries.map { it.name },
+        )
+    }
+
+    @Test
     fun mediaRelayAndEncryptionEntriesKeepOrder() {
         assertEquals(
             listOf("OFF", "RELAY_PREFERRED", "RELAY_ONLY"),
