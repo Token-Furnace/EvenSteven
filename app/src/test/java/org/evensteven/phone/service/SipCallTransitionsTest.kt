@@ -2010,4 +2010,42 @@ class SipCallTransitionsTest {
 
         assertNull(updated)
     }
+
+    // =========================================================================
+    // #58 residual: SIP DTMF only to the intended ACTIVE call.
+    // =========================================================================
+
+    @Test
+    fun dtmfTarget_activePrimaryIsTarget() {
+        val primary = sipCall(id = "sip-1", phase = CallPhase.ACTIVE)
+        assertEquals(primary, SipCallTransitions.dtmfTargetCall(primary, null, "sip-1"))
+    }
+
+    @Test
+    fun dtmfTarget_activeSecondaryIsTarget() {
+        val secondary = sipCall(id = "sip-2", phase = CallPhase.ACTIVE)
+        assertEquals(
+            secondary,
+            SipCallTransitions.dtmfTargetCall(sipCall(id = "sip-1"), secondary, "sip-2")
+        )
+    }
+
+    @Test
+    fun dtmfTarget_nonActivePhasesRefused() {
+        for (phase in listOf(
+            CallPhase.IDLE, CallPhase.DIALING, CallPhase.RINGING, CallPhase.INCOMING,
+            CallPhase.CONNECTING, CallPhase.ON_HOLD, CallPhase.DISCONNECTING, CallPhase.ENDED
+        )) {
+            val primary = sipCall(id = "sip-1", phase = phase)
+            assertNull("phase $phase", SipCallTransitions.dtmfTargetCall(primary, null, "sip-1"))
+        }
+    }
+
+    @Test
+    fun dtmfTarget_unknownBlankAndNullRefused() {
+        val primary = sipCall(id = "sip-1", phase = CallPhase.ACTIVE)
+        assertNull(SipCallTransitions.dtmfTargetCall(primary, null, "other"))
+        assertNull(SipCallTransitions.dtmfTargetCall(primary, null, ""))
+        assertNull(SipCallTransitions.dtmfTargetCall(null, null, "sip-1"))
+    }
 }

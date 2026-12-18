@@ -104,7 +104,8 @@ class DtmfBuffer(
 
     override fun hashCode(): Int = 31 * callId.hashCode() + text.hashCode()
 
-    override fun toString(): String = "DtmfBuffer(callId=$callId, text=$text)"
+    // Never interpolate dialed digits: this string must stay safe to log (#58).
+    override fun toString(): String = "DtmfBuffer(callId=$callId, text=<redacted>)"
 
     companion object {
         /**
