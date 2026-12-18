@@ -791,8 +791,17 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: answer refused: engine closed")
             return
         }
-        val call = calls[key] ?: return
-        if (!call.awaitingAnswer) return
+        val call = calls[key] ?: run {
+            // Issue #44: answering a call this engine no longer owns (never
+            // created, already ended, or cancelled before answer) is an
+            // explicit no-op, never a silent port call and never a resurrect.
+            listener.onSipLog("evensteven: answer refused: unknown call")
+            return
+        }
+        if (!call.awaitingAnswer) {
+            listener.onSipLog("evensteven: answer refused: call not awaiting answer")
+            return
+        }
         if (!port.capabilities().audio) {
             listener.onSipLog("evensteven: audio answer unsupported by this baresip build: AUDIO_CALL")
             return
