@@ -2,6 +2,7 @@ package org.evensteven.phone.feature
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import org.evensteven.feature.AvailabilityDetail
@@ -44,13 +45,21 @@ class SharedPreferencesFeatureStateStore(context: Context) : FeatureStateStore {
     override fun save(record: FeatureRecord) {
         // commit(): write-ahead state must survive process death before any
         // side effect the manager commits for it.
-        prefs.edit()
+        val persisted = prefs.edit()
             .putString(record.feature.name, FeatureRecordCodec.encode(record))
             .commit()
+        if (!persisted) {
+            // Log-and-continue (#13 audit): throwing here would crash the
+            // main thread at launch (persist() runs inside construction);
+            // silently dropping voids the write-ahead guarantee. Surface
+            // it; reconciliation re-derives state from the probe on restart.
+            Log.e(TAG, "feature state not persisted: ${record.feature.name}")
+        }
     }
 
     private companion object {
         const val PREFS_NAME = "feature_state"
+        const val TAG = "FeatureStateStore"
     }
 }
 
@@ -174,9 +183,10 @@ fun createAppFeatureManager(
     fdroidWithoutAmr: Boolean,
     smsRoleProof: Boolean,
     listener: FeatureListener? = null,
+    store: FeatureStateStore? = null,
 ): FeatureManager = FeatureManager(
     features = OptionalFeature.entries,
-    store = SharedPreferencesFeatureStateStore(context),
+    store = store ?: SharedPreferencesFeatureStateStore(context),
     availability = BundledFeatureAvailabilitySource(
         fdroidWithoutAmr = fdroidWithoutAmr,
         smsRoleProof = smsRoleProof,
