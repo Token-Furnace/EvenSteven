@@ -155,6 +155,8 @@
     <string name="show_password">הצג סיסמה</string>
     <string name="hide_password">הסתר סיסמה</string>
     <string name="refresh_button">רענן</string>
+    <string name="access_state_on">פעיל</string>
+    <string name="access_state_off">לא פעיל</string>
     <string name="server_hint">שרת / IP</string>
     <string name="port_hint">פורט</string>
     <string name="transport_label">פרוטוקול</string>

@@ -155,6 +155,8 @@
     <string name="show_password">إظهار كلمة المرور</string>
     <string name="hide_password">إخفاء كلمة المرور</string>
     <string name="refresh_button">تحديث</string>
+    <string name="access_state_on">مفعّل</string>
+    <string name="access_state_off">غير مفعّل</string>
     <string name="server_hint">الخادم / IP</string>
     <string name="port_hint">المنفذ</string>
     <string name="transport_label">البروتوكول</string>

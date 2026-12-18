@@ -155,6 +155,8 @@
     <string name="show_password">Näytä salasana</string>
     <string name="hide_password">Piilota salasana</string>
     <string name="refresh_button">Päivitä</string>
+    <string name="access_state_on">Päällä</string>
+    <string name="access_state_off">Pois päältä</string>
     <string name="server_hint">Palvelin / IP</string>
     <string name="port_hint">Portti</string>
     <string name="transport_label">Protokolla</string>

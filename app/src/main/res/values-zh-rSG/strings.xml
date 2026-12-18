@@ -155,6 +155,8 @@
     <string name="show_password">显示密码</string>
     <string name="hide_password">隐藏密码</string>
     <string name="refresh_button">刷新</string>
+    <string name="access_state_on">开</string>
+    <string name="access_state_off">关</string>
     <string name="server_hint">服务器 / IP</string>
     <string name="port_hint">端口</string>
     <string name="transport_label">传输协议</string>

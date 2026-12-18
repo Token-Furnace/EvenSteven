@@ -155,6 +155,8 @@
     <string name="show_password">Näita parooli</string>
     <string name="hide_password">Peida parool</string>
     <string name="refresh_button">Värskenda</string>
+    <string name="access_state_on">Sees</string>
+    <string name="access_state_off">Väljas</string>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>

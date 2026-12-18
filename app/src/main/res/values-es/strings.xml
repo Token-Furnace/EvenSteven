@@ -155,6 +155,8 @@
     <string name="show_password">Mostrar contraseña</string>
     <string name="hide_password">Ocultar contraseña</string>
     <string name="refresh_button">Actualizar</string>
+    <string name="access_state_on">Activado</string>
+    <string name="access_state_off">Desactivado</string>
     <string name="server_hint">Servidor / IP</string>
     <string name="port_hint">Puerto</string>
     <string name="transport_label">Transporte</string>

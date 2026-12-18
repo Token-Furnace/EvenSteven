@@ -155,6 +155,8 @@
     <string name="show_password">Rādīt paroli</string>
     <string name="hide_password">Slēpt paroli</string>
     <string name="refresh_button">Atsvaidzināt</string>
+    <string name="access_state_on">Ieslēgts</string>
+    <string name="access_state_off">Izslēgts</string>
     <string name="server_hint">Serveris / IP</string>
     <string name="port_hint">Ports</string>
     <string name="transport_label">Transports</string>

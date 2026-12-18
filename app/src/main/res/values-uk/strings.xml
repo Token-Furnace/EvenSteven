@@ -155,6 +155,8 @@
     <string name="show_password">Показати пароль</string>
     <string name="hide_password">Приховати пароль</string>
     <string name="refresh_button">Оновити</string>
+    <string name="access_state_on">Увімкнено</string>
+    <string name="access_state_off">Вимкнено</string>
     <string name="server_hint">Сервер / IP</string>
     <string name="port_hint">Порт</string>
     <string name="transport_label">Транспорт</string>

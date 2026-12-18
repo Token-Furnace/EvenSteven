@@ -166,6 +166,8 @@
     <string name="show_password">Show password</string>
     <string name="hide_password">Hide password</string>
     <string name="refresh_button">Refresh</string>
+    <string name="access_state_on">On</string>
+    <string name="access_state_off">Off</string>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>

@@ -155,6 +155,8 @@
     <string name="show_password">نمایش رمز عبور</string>
     <string name="hide_password">پنهان کردن رمز عبور</string>
     <string name="refresh_button">تازه‌سازی</string>
+    <string name="access_state_on">روشن</string>
+    <string name="access_state_off">خاموش</string>
     <string name="server_hint">سرور / IP</string>
     <string name="port_hint">پورت</string>
     <string name="transport_label">پروتکل انتقال</string>
