@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.telecom.TelecomManager
 
 object DefaultDialerHelper {
@@ -93,6 +94,15 @@ object DefaultDialerHelper {
             }
         }.getOrNull()
     }
+
+    /**
+     * Plain system Default-apps settings intent, for devices where
+     * RoleManager reports CALL_SCREENING unavailable even though the role
+     * is grantable there (Samsung). Opening settings never creates a role
+     * request intent, so the availability gate above stays untouched.
+     */
+    fun createDefaultAppsSettingsIntent(): Intent =
+        Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
 
     // The broadcast triggers a fresh role check. Never trust intent extras.
     fun registerDefaultDialerChangedReceiver(

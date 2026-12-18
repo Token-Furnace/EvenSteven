@@ -493,12 +493,18 @@ private fun EvenStevenMainScreen(
 
     val requestScreeningRole: () -> Unit = remember(context) {
         {
-            if (decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context)) ==
-                ScreeningRoleAction.REQUEST_SCREENING
-            ) {
-                DefaultDialerHelper.createRequestCallScreeningRoleIntent(context)?.let { intent ->
-                    screeningRoleLauncher.launch(intent)
-                }
+            // Fresh gate at tap time. Both branches launch through the
+            // screening-only launcher (its callback only re-reads the
+            // screening role state), so neither can trigger dialer or
+            // call-log side effects.
+            when (decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))) {
+                ScreeningRoleAction.REQUEST_SCREENING ->
+                    DefaultDialerHelper.createRequestCallScreeningRoleIntent(context)?.let { intent ->
+                        screeningRoleLauncher.launch(intent)
+                    }
+                ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS ->
+                    screeningRoleLauncher.launch(DefaultDialerHelper.createDefaultAppsSettingsIntent())
+                else -> Unit
             }
         }
     }

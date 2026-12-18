@@ -204,6 +204,25 @@ class ScreeningCoordinatorTest {
     }
 
     @Test
+    fun gateway_unavailable_samsung_shape() {
+        // Samsung: isRoleAvailable(CALL_SCREENING)=false while the role is
+        // grantable/held. Not held -> DENIED_VIA_SETTINGS with no intent
+        // ever created; held -> GRANTED despite unavailable.
+        val g = FakeRoleGateway()
+        g.available.remove(ScreeningRoleOptIn.ROLE_CALL_SCREENING)
+        val o = ScreeningRoleOptIn(g)
+        assertTrue(o.isSupported)
+        assertEquals(ScreeningOptInState.DENIED_VIA_SETTINGS, o.state())
+        assertNull(o.requestIntent())
+        assertEquals(0, g.intentCalls)
+        g.held += ScreeningRoleOptIn.ROLE_CALL_SCREENING
+        assertEquals(ScreeningOptInState.GRANTED, o.state())
+        assertEquals(ScreeningOptInState.GRANTED, o.onResume())
+        assertNull("no relaunch when granted", o.requestIntent())
+        assertEquals(0, g.intentCalls)
+    }
+
+    @Test
     fun production_manifest_registers_one_screening_service() {
         val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
