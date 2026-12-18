@@ -1535,7 +1535,7 @@ class BaresipSipEngine(
         id = id,
         // Identity URI from the descriptor (issue #51): bare identity host,
         // bracketed for IPv6, with any scheme prefix or embedded port in the
-        // stored domain stripped. The raw [sipUri] would embed those.
+        // stored domain stripped. The raw SipAccount.sipUri would embed those.
         uri = "sip:$cleanUser@${spec.identityHostBracketed}",
         authUser = effectiveAuthUser,
         password = password,
