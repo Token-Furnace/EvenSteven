@@ -1169,12 +1169,11 @@ private fun EvenStevenMainScreen(
             onRefreshTailscale = { app.tailscaleMonitor.refresh(notifyIfChanged = true) },
             onOpenTailscale = { TailscaleMonitor.launchTailscaleApp(context) },
             onToggleEmbeddedTailscale = { enable ->
-                app.settingsRepository.setEmbeddedTailscaleEnabled(enable)
                 if (enable) {
                     SipForegroundService.start(context)
-                    app.embeddedTailscaleManager.start()
+                    app.embeddedTailscaleManager.enable()
                 } else {
-                    app.embeddedTailscaleManager.stop()
+                    app.embeddedTailscaleManager.disable()
                 }
             },
             onOpenEmbeddedTailscaleLogin = { app.embeddedTailscaleManager.openLoginUrl(context) },
@@ -1184,8 +1183,7 @@ private fun EvenStevenMainScreen(
                 app.embeddedTailscaleManager.restartIfEnabled()
             },
             onLogoutEmbeddedTailscale = {
-                app.settingsRepository.setEmbeddedTailscaleEnabled(false)
-                app.embeddedTailscaleManager.logout()
+                app.embeddedTailscaleManager.disableAndLogout()
             },
             settings = settings,
             isDefaultDialer = isDefaultDialer,
