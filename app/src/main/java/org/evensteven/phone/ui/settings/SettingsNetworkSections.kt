@@ -72,7 +72,11 @@ internal fun DefaultDialerBanner(isDefaultDialer: Boolean, onRequestDefaultDiale
         // width squeezed it to ~55dp and words broke mid-word). Normal layout
         // below is the original Row, unchanged.
         BoxWithConstraints {
-            val compactBanner = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.2f
+            // Threshold is banner-internal width: the sheet pads 20dp/side, so
+            // 300dp here ≡ 340dp screen (checker-verified from ui-Lines dump:
+            // banner measures 320dp at a 360dp screen — a 340dp internal
+            // threshold would compact ordinary phones at font 1.0).
+            val compactBanner = maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.2f
             if (compactBanner) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -189,7 +193,11 @@ internal fun CallScreeningBanner(
         // Compact/font-large (#8 slice 9): same button-below-text restructure
         // as DefaultDialerBanner; normal layout below is the original Row.
         BoxWithConstraints {
-            val compactBanner = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.2f
+            // Threshold is banner-internal width: the sheet pads 20dp/side, so
+            // 300dp here ≡ 340dp screen (checker-verified from ui-Lines dump:
+            // banner measures 320dp at a 360dp screen — a 340dp internal
+            // threshold would compact ordinary phones at font 1.0).
+            val compactBanner = maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.2f
             if (compactBanner) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
