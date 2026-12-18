@@ -326,4 +326,10 @@
     <string name="feature_enable">Ota käyttöön</string>
     <string name="feature_disable">Poista käytöstä</string>
     <string name="feature_uninstall">Poista asennus</string>
+    <string name="recording_title">Puhelun tallennus</string>
+    <string name="recording_subtitle">Oletuksena pois päältä. Päällä ollessaan jokainen tallennus vaatii silti vahvistuksesi puhelussa.</string>
+    <string name="recording_consent_title">Tallenntaanko tämä puhelu?</string>
+    <string name="recording_consent_body">Tallennus jää vain tälle laitteelle. Keskustelun molemmat osapuolet kuuluvat tallennukseen. Voit lopettaa milloin tahansa.</string>
+    <string name="recording_consent_confirm">Aloita tallennus</string>
+    <string name="recording_consent_cancel">Ei nyt</string>
 </resources>
