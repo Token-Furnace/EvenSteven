@@ -347,22 +347,6 @@ class UnifiedCallLogRepository(
         return map
     }
 
-    private fun applyContactName(
-        record: UnifiedCallRecord,
-        contactLookup: Map<String, String>
-    ): UnifiedCallRecord {
-        if (contactLookup.isEmpty() || record.remoteNumber.isBlank()) return record
-        val exactKey = canonicalFavoriteNumber(record.remoteNumber)
-        val digits = record.remoteNumber.filter { it in '0'..'9' }
-        val resolved = contactLookup[exactKey]
-            ?: if (digits.length >= 7) contactLookup["s:${digits.takeLast(9)}"] else null
-        return if (!resolved.isNullOrBlank() && resolved != record.remoteName) {
-            record.copy(remoteName = resolved, nameSource = CallerNameSource.CONTACT)
-        } else {
-            record
-        }
-    }
-
     /**
      * Attaches the user's own label without touching [UnifiedCallRecord.remoteName].
      *
@@ -573,6 +557,30 @@ class UnifiedCallLogRepository(
          * only and must never drive identity or authorization decisions.
          */
         internal fun callerLabelKey(raw: String): String = canonicalFavoriteNumber(raw)
+
+        /**
+         * Contact-name upgrade for a history row (issue #37 step 1).
+         *
+         * A non-blank contact hit always upgrades the source to CONTACT, even
+         * when the contact name equals the cached/stored name: the name string
+         * is unchanged in that case, but the provenance is now verified
+         * against the user's contacts instead of merely system-cached.
+         */
+        internal fun applyContactName(
+            record: UnifiedCallRecord,
+            contactLookup: Map<String, String>
+        ): UnifiedCallRecord {
+            if (contactLookup.isEmpty() || record.remoteNumber.isBlank()) return record
+            val exactKey = canonicalFavoriteNumber(record.remoteNumber)
+            val digits = record.remoteNumber.filter { it in '0'..'9' }
+            val resolved = contactLookup[exactKey]
+                ?: if (digits.length >= 7) contactLookup["s:${digits.takeLast(9)}"] else null
+            return if (!resolved.isNullOrBlank()) {
+                record.copy(remoteName = resolved, nameSource = CallerNameSource.CONTACT)
+            } else {
+                record
+            }
+        }
     }
 }
 

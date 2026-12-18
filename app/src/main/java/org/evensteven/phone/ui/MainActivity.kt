@@ -107,6 +107,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -1518,10 +1520,21 @@ private fun RecentRowItem(
     onAddFavorite: (UnifiedCallRecord) -> Unit
 ) {
     val view = LocalView.current
-    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec) {
-        val timeStr = dateFormat.format(Date(rec.timestampMs))
-        val dur = if (rec.durationSec > 0) " • ${rec.durationSec}s" else ""
-        "${rec.lineLabel} • $timeStr$dur"
+    val sourceLabel = recentNameSourceLabel(rec.nameSource)
+    val sourceWord = sourceLabel?.let { stringResource(it.labelRes) }
+    val numberAppend = remember(rec) { recentNumberToAppend(rec) }
+    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend) {
+        buildRecentSubtitle(
+            lineLabel = rec.lineLabel,
+            timeText = dateFormat.format(Date(rec.timestampMs)),
+            durationSec = rec.durationSec,
+            sourceLabelWord = sourceWord,
+            numberAppend = numberAppend
+        )
+    }
+    val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
+    val talkBackDescription = remember(rowTitle, subtitleText, sourceWord) {
+        recentRowContentDescription(rowTitle, subtitleText, sourceWord)
     }
 
     Row(
@@ -1579,7 +1592,7 @@ private fun RecentRowItem(
         Column(Modifier.weight(1f)) {
             val isNumericTitle = rec.remoteName.isBlank() || rec.remoteName == rec.remoteNumber
             Text(
-                text = rec.remoteName.ifBlank { rec.remoteNumber },
+                text = rowTitle,
                 style = MaterialTheme.typography.titleMedium.copy(
                     textDirection = if (isNumericTitle) TextDirection.Ltr else TextDirection.Content
                 ),
@@ -1593,7 +1606,12 @@ private fun RecentRowItem(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = talkBackDescription
+                }
+            ) {
                 CallHistoryIndicator(rec.direction, Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
                 Icon(
