@@ -38,6 +38,7 @@ import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallerPresentation
+import org.evensteven.phone.model.CallerPresentationDecision
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.CallPhase
@@ -75,6 +76,25 @@ private data class LoggedAudioState(
     val muted: Boolean,
     val supported: Set<AudioRoute>
 )
+
+/**
+ * Boundary mapping from Telecom presentation ints to the pure model.
+ * TelecomManager: ALLOWED=1, RESTRICTED=2, UNKNOWN=3, PAYPHONE=4,
+ * UNAVAILABLE=5. Anything else (unknown/future values) maps to UNKNOWN:
+ * display follows the populated value, but no contact lookup is allowed
+ * for it ([CallerPresentationDecision.allowLookup] is ALLOWED-only).
+ * Top-level so JVM tests can pin the mapping without a device; the
+ * TelecomManager constants are compile-time inlined ints.
+ */
+internal fun mapTelecomPresentation(telecomPresentation: Int): CallerPresentation =
+    when (telecomPresentation) {
+        TelecomManager.PRESENTATION_ALLOWED -> CallerPresentation.ALLOWED
+        TelecomManager.PRESENTATION_RESTRICTED -> CallerPresentation.RESTRICTED
+        TelecomManager.PRESENTATION_UNKNOWN -> CallerPresentation.UNKNOWN
+        TelecomManager.PRESENTATION_PAYPHONE -> CallerPresentation.PAYPHONE
+        TelecomManager.PRESENTATION_UNAVAILABLE -> CallerPresentation.UNAVAILABLE
+        else -> CallerPresentation.UNKNOWN
+    }
 
 /**
  * Manages cellular (GSM / VoLTE / VoWiFi / CDMA) calls received from Android's InCallService.
@@ -267,6 +287,9 @@ class CellularCallManager(
         audioAssertedCalls.remove(call)
         // Issue #30: invalidate so any in-flight lookup for this call is stale.
         if (callKey != null) lookupGuard.invalidate(callKey)
+        // Issue #29/#30: drop the cached contact with the call itself, so a
+        // released call can never serve its identity/photo again.
+        contacts.forget(call)
         return true
     }
 
@@ -516,17 +539,17 @@ class CellularCallManager(
         // Presentation gate (issue #29 D1): decide before any contact lookup.
         // No lookup runs without allowLookup, and any cached contact is
         // forgotten so an allowed->restricted transition cannot reuse it.
-        // Gated inputs feed snapshot composition (#37 A1 / #25 A): when both
-        // number and name are gated the display falls back to history_unknown
-        // instead of the resolver's sim_badge fallback.
-        val presentation = presentationAllowsIdentity(
-            mapPresentation(details.handlePresentation),
-            mapPresentation(details.callerDisplayNamePresentation),
-        )
+        // Gated inputs feed snapshot composition (#37 A1 / #25 A): the
+        // composer re-enforces the gate and, when no shown identity value
+        // remains, falls back to history_unknown instead of sim_badge.
+        val presentation = presentationDecision(details)
         val number = if (presentation.showNumber) extractNumber(call) else ""
         val cached = if (presentation.allowLookup) {
             contactFor(call, number)
         } else {
+            // Issue #29/#30: a no-lookup build forgets the cached contact
+            // AND invalidates any in-flight generation for this call.
+            lookupGuard.invalidate(id)
             contacts.forget(call)
             null
         }
@@ -547,6 +570,7 @@ class CellularCallManager(
             },
             simBadgeFallback = context.getString(R.string.sim_badge),
             historyUnknownFallback = context.getString(R.string.history_unknown),
+            contactPhotoUri = cached?.photoUri,
         )
 
         val handle = details.accountHandle
@@ -582,13 +606,10 @@ class CellularCallManager(
             remoteNumber = composed.remoteNumber,
             remoteName = composed.displayName,
             nameSource = composed.nameSource,
-            // Photo is gated with the name (audit §8.3 assumption): no photo
-            // unless the name may show and a lookup was allowed to run.
-            contactPhotoUri = if (presentation.showName && presentation.allowLookup) {
-                cached?.photoUri
-            } else {
-                null
-            },
+            // Photo is gated with the name (audit §8.3 assumption): the
+            // composer keeps it only when the name may show and a lookup
+            // was allowed to run; manager pre-gating above stays intact.
+            contactPhotoUri = composed.contactPhotoUri,
             isIncoming = state == Call.STATE_RINGING ||
                 (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                     details.callDirection == Call.Details.DIRECTION_INCOMING),
@@ -602,7 +623,8 @@ class CellularCallManager(
             conferenceCount = call.children.size,
             audioRoute = currentAudioRoute,
             availableRoutes = availableAudioRoutes,
-            detailBadge = badge
+            detailBadge = badge,
+            callerNameAllowsName = presentation.showName
         )
     }
 
@@ -611,14 +633,14 @@ class CellularCallManager(
         // Same presentation gate as the primary info (issue #29 D1/D3):
         // decided before any contact lookup; cached contact forgotten when
         // lookup is not allowed.
-        val presentation = presentationAllowsIdentity(
-            mapPresentation(call.details.handlePresentation),
-            mapPresentation(call.details.callerDisplayNamePresentation),
-        )
+        val presentation = presentationDecision(call.details)
         val number = if (presentation.showNumber) extractNumber(call) else ""
         val cached = if (presentation.allowLookup) {
             contactFor(call, number)
         } else {
+            // Issue #29/#30: same as the primary build — forget the cached
+            // contact and invalidate any in-flight generation for this call.
+            lookupGuard.invalidate(id)
             contacts.forget(call)
             null
         }
@@ -640,6 +662,7 @@ class CellularCallManager(
             },
             simBadgeFallback = context.getString(R.string.sim_badge),
             historyUnknownFallback = context.getString(R.string.history_unknown),
+            contactPhotoUri = cached?.photoUri,
         )
         return SecondaryCallInfo(
             callId = id,
@@ -648,7 +671,8 @@ class CellularCallManager(
             nameSource = composed.nameSource,
             remoteNumber = composed.remoteNumber,
             phase = mapPhase(call.stateCompat()),
-            lineLabel = simRepository.resolveLabelForHandle(call.details.accountHandle)
+            lineLabel = simRepository.resolveLabelForHandle(call.details.accountHandle),
+            callerNameAllowsName = presentation.showName
         )
     }
 
@@ -658,19 +682,16 @@ class CellularCallManager(
     }
 
     /**
-     * Boundary mapping from Telecom presentation ints to the pure model.
-     * TelecomManager: ALLOWED=1, RESTRICTED=2, UNKNOWN=3, PAYPHONE=4,
-     * UNAVAILABLE=5. Anything else (including UNAVAILABLE and unknown
-     * future values) maps to UNKNOWN: display follows the populated value,
-     * but no contact lookup is allowed for it.
+     * Single presentation-decision site (issue #29/#30): every identity
+     * build and lookup start/gate re-derives the decision from the call's
+     * current Telecom details through [mapTelecomPresentation] here, so no
+     * site can drift onto a stale or partial mapping.
      */
-    private fun mapPresentation(telecomPresentation: Int): CallerPresentation =
-        when (telecomPresentation) {
-            TelecomManager.PRESENTATION_ALLOWED -> CallerPresentation.ALLOWED
-            TelecomManager.PRESENTATION_RESTRICTED -> CallerPresentation.RESTRICTED
-            TelecomManager.PRESENTATION_PAYPHONE -> CallerPresentation.PAYPHONE
-            else -> CallerPresentation.UNKNOWN
-        }
+    private fun presentationDecision(details: Call.Details): CallerPresentationDecision =
+        presentationAllowsIdentity(
+            mapTelecomPresentation(details.handlePresentation),
+            mapTelecomPresentation(details.callerDisplayNamePresentation),
+        )
 
     private fun canReadContacts() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
@@ -683,10 +704,7 @@ class CellularCallManager(
      */
     private fun maybeStartIdentityLookup(call: Call) {
         val callKey = callIds[call] ?: return
-        val presentation = presentationAllowsIdentity(
-            mapPresentation(call.details.handlePresentation),
-            mapPresentation(call.details.callerDisplayNamePresentation),
-        )
+        val presentation = presentationDecision(call.details)
         if (!presentation.allowLookup) {
             // Permission/presentation loss or restriction: forget cached
             // identity and invalidate any in-flight lookup for this call.
@@ -721,14 +739,25 @@ class CellularCallManager(
                 val resolved = lookupContact(number)
                 mainHandler.post {
                     // Single grep-auditable apply gate: only apply when the
-                    // token is still current, permission still granted, and the
-                    // call still carries the same number. This discards stale
-                    // results after number replacement, disconnect/end,
+                    // token is still current, permission still granted, the
+                    // presentation policy still allows a lookup, and the call
+                    // still carries the same number. The lookup allowance is
+                    // re-decided from the call's current details BEFORE the
+                    // number comparison, so a completion landing after an
+                    // allowed->restricted transition is discarded even for
+                    // the same number. This discards stale results after
+                    // number replacement, restriction, disconnect/end,
                     // permission loss, or service teardown.
+                    val allowsLookup = presentationDecision(call.details).allowLookup
+                    val currentNumber = extractNumber(call)
                     if (callKey != null &&
-                        lookupGuard.isCurrent(callKey, number, token) &&
-                        canReadContacts() &&
-                        extractNumber(call) == number &&
+                        shouldApplyLookupResult(
+                            isCurrent = lookupGuard.isCurrent(callKey, number, token),
+                            hasPermission = canReadContacts(),
+                            allowsLookup = allowsLookup,
+                            currentNumber = currentNumber,
+                            queriedNumber = number,
+                        ) &&
                         complete(resolved)
                     ) {
                         refreshState()
@@ -853,16 +882,26 @@ class CellularCallManager(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        // Issue #29/#30: one pure title/body seam for both builders, over
+        // the already-gated snapshot values. No shown number -> no
+        // bullet/number in the body; no identity at all -> Unknown title.
+        val identity = cellularNotificationIdentity(
+            remoteName = info.remoteName,
+            remoteNumber = info.remoteNumber,
+            lineLabel = info.lineLabel,
+            unknownLabel = context.getString(R.string.history_unknown),
+        )
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val caller = Person.Builder()
-                .setName(info.remoteName.ifBlank { info.remoteNumber })
+                .setName(identity.title)
                 .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
                 .setImportant(true)
                 .build()
             val builder = Notification.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(info.remoteName.ifBlank { info.remoteNumber })
-                .setContentText("SIM (${info.lineLabel}) • ${info.remoteNumber}")
+                .setContentTitle(identity.title)
+                .setContentText(identity.body)
                 .setContentIntent(openIntent)
                 .setCategory(Notification.CATEGORY_CALL)
                 .setOngoing(true)
@@ -894,8 +933,8 @@ class CellularCallManager(
         // Fallback if API < 31 or Android 14+ rejects non-FGS CallStyle
         val fallbackBuilder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(info.remoteName.ifBlank { info.remoteNumber })
-            .setContentText("SIM (${info.lineLabel}) • ${info.remoteNumber}")
+            .setContentTitle(identity.title)
+            .setContentText(identity.body)
             .setContentIntent(openIntent)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)

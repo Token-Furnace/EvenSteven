@@ -45,3 +45,23 @@ class CallerIdentityLookupGuard {
         entries.clear()
     }
 }
+
+/**
+ * Pure apply gate for one completed async contacts lookup (issue #29/#30):
+ * the result may be applied only while its generation token is still
+ * current, contacts permission is still held, the presentation policy still
+ * allows a lookup for the call's *current* details, and the call still
+ * carries the number the lookup was started for. Any false input discards
+ * the completion without touching the cache.
+ *
+ * Public (not internal): the #17 slice moves this file to :telecom-sim,
+ * from where :app's CellularCallManager could not call an internal decl
+ * (train #353 compile error at the call site).
+ */
+fun shouldApplyLookupResult(
+    isCurrent: Boolean,
+    hasPermission: Boolean,
+    allowsLookup: Boolean,
+    currentNumber: String,
+    queriedNumber: String,
+): Boolean = isCurrent && hasPermission && allowsLookup && currentNumber == queriedNumber

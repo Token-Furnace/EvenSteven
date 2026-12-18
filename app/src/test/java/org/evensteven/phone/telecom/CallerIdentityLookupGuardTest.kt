@@ -82,6 +82,34 @@ class CallerIdentityLookupGuardTest {
     }
 
     @Test
+    fun applyGateAllowsOnlyWhenEveryConditionHolds() {
+        assertTrue(
+            shouldApplyLookupResult(
+                isCurrent = true,
+                hasPermission = true,
+                allowsLookup = true,
+                currentNumber = "+15550001",
+                queriedNumber = "+15550001",
+            )
+        )
+    }
+
+    @Test
+    fun applyGateDiscardsWhenAnySingleConditionFails() {
+        val number = "+15550001"
+        // Stale generation.
+        assertFalse(shouldApplyLookupResult(false, true, true, number, number))
+        // Contacts permission lost by completion time.
+        assertFalse(shouldApplyLookupResult(true, false, true, number, number))
+        // Presentation no longer allows a lookup (allowed->restricted).
+        assertFalse(shouldApplyLookupResult(true, true, false, number, number))
+        // Call now carries a different number than the one queried.
+        assertFalse(shouldApplyLookupResult(true, true, true, "+15550002", number))
+        // Blank current number never matches a queried completion.
+        assertFalse(shouldApplyLookupResult(true, true, true, "", number))
+    }
+
+    @Test
     fun slowCompletionAfterTeardownStaysDiscardedWhenKeyIsReused() {
         val guard = CallerIdentityLookupGuard()
         val number = "+15550001"
