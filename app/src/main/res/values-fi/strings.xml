@@ -354,6 +354,7 @@
     <string name="recording_stop">Lopeta tallennus</string>
     <string name="recording_active">Tallennus käynnissä</string>
     <string name="feature_amr_codec">AMR codec</string>
+    <string name="feature_embedded_tailscale">Embedded Tailscale</string>
     <string name="feature_sms_role_proof">SMS-roolin todistus</string>
     <string name="feature_install">Asenna</string>
     <string name="feature_start">Käynnistä</string>

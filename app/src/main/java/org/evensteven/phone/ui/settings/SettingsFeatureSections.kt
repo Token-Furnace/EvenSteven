@@ -38,6 +38,7 @@ fun FeatureSettingsSection(
                     when (presentation.feature) {
                         OptionalFeature.AMR_CODEC -> R.string.feature_amr_codec
                         OptionalFeature.SMS_ROLE_PROOF -> R.string.feature_sms_role_proof
+                        OptionalFeature.TAILSCALE -> R.string.feature_embedded_tailscale
                     }
                 ),
                 style = MaterialTheme.typography.titleSmall,
