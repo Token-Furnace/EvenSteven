@@ -46,6 +46,7 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallerNameSource
@@ -69,6 +70,7 @@ import org.evensteven.phone.routing.TapSource
 import org.evensteven.phone.sip.DtmfPolicy
 import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
+import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryRegistry
@@ -1790,7 +1792,8 @@ class UnifiedCallCoordinator(
         number: String,
         name: String,
         hasVideoOffer: Boolean,
-        hasDisplayName: Boolean
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?
     ) {
         if (callKey.isBlank()) {
             engine?.decline(callKey)
@@ -1817,8 +1820,15 @@ class UnifiedCallCoordinator(
             engine?.decline(callKey, busy = true)
             return
         }
-        val account = sipAccountRepository.getAccount(accountId)
-        if (!SipCallGuards.canAcceptIncoming(accountId, account?.enabled ?: false)) {
+        // #49: with an engine-pinned snapshot, identity/policy/enabled all
+        // come from the INVITE-time pin — never a repository re-read, so an
+        // account edited/disabled after syncAccounts cannot diverge the
+        // displayed line from the enforced pin. Legacy path (no snapshot)
+        // keeps the repository read/gate.
+        val account = if (accountSnapshot == null) sipAccountRepository.getAccount(accountId) else null
+        val usableAtPin = accountSnapshot?.enabledAtPin
+            ?: SipCallGuards.canAcceptIncoming(accountId, account?.enabled ?: false)
+        if (!usableAtPin) {
             engine?.decline(callKey)
             onSipLog("Incoming SIP rejected: account not usable")
             return
@@ -1827,7 +1837,7 @@ class UnifiedCallCoordinator(
             callId = callKey,
             transportType = CallTransportType.SIP,
             lineId = if (accountId.isNotBlank()) CallLineId.Sip(accountId) else null,
-            lineLabel = account?.effectiveLabel ?: "SIP",
+            lineLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel ?: "SIP",
             remoteNumber = number,
             remoteName = name.ifBlank { number },
             nameSource = when {
@@ -1838,8 +1848,9 @@ class UnifiedCallCoordinator(
             isIncoming = true,
             phase = CallPhase.INCOMING,
             availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
-            detailBadge = account?.transport?.label ?: "SIP",
-            mediaEncryption = account?.mediaEncryption ?: SipMediaEncryption.NONE,
+            detailBadge = accountSnapshot?.transportLabel ?: account?.transport?.label ?: "SIP",
+            mediaEncryption = accountSnapshot?.mediaEncryption
+                ?: account?.mediaEncryption ?: SipMediaEncryption.NONE,
             isVideoCall = hasVideoOffer,
             incomingVideoOffer = hasVideoOffer,
             canSwitchCamera = engine?.canSwitchCamera() ?: false,
@@ -1852,6 +1863,31 @@ class UnifiedCallCoordinator(
         showSipIncomingCallUi(callKey)
         val reported = sipTelecomHelper.reportIncomingSipCall(callKey, number, accountId, callInfo.remoteName)
         onSipLog("Incoming SIP (video=$hasVideoOffer, telecom=$reported)")
+    }
+
+    /**
+     * Issue #49: an incoming SIP call was refused before binding because its
+     * local identity was ambiguous/unresolved (or the account is gone). No
+     * account was chosen. Make the refusal visible: unconditional log plus a
+     * history row with no account, instead of the previous silent decline.
+     */
+    override fun onIncomingRejected(
+        callKey: String,
+        number: String,
+        name: String,
+        tier: String,
+        candidates: Int
+    ) {
+        onSipLog("Incoming SIP refused: $tier local account (candidates=$candidates)")
+        callLogRepository.addSipCallRecord(
+            remoteNumber = number,
+            remoteName = name.ifBlank { number },
+            accountId = "",
+            accountLabel = "SIP",
+            direction = CallDirection.MISSED,
+            timestampMs = System.currentTimeMillis(),
+            durationSec = 0L
+        )
     }
 
     override fun onCallRinging(callKey: String, earlyMedia: Boolean) {
