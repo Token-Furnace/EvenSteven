@@ -143,7 +143,11 @@ android {
         productFlavors {
             create("smsRoleProof") {
                 dimension = "smsRoleScope"
-                applicationIdSuffix = ".smsroleproof"
+                // Owner rule (2026-12-18): one EvenSteven app per phone. Debug
+                // proof builds keep the .smsroleproof suffix (never installed
+                // next to the main app); SHIP builds install as the main
+                // package org.evensteven.phone (docs/SMS-NONPLAY-RELEASE.md).
+                applicationIdSuffix = if (smsProofShip) "" else ".smsroleproof"
                 versionNameSuffix = "-smsproof"
             }
         }

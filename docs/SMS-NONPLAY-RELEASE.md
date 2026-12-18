@@ -10,7 +10,7 @@ defines that artifact. It changes no Play-facing configuration.
 
 | Aspect | Value |
 |---|---|
-| Package | `org.evensteven.phone.smsroleproof` (existing `smsRoleProof` flavor `applicationIdSuffix`; a **separate app** from the Play package `org.evensteven.phone`, so the two can never conflict on one device) |
+| Package | `org.evensteven.phone` — the main package. **Owner rule (2026-12-18): one EvenSteven app per phone.** Ship builds therefore drop the flavor's `.smsroleproof` applicationIdSuffix (debug proof builds keep it and must never be installed next to the main app). The non-Play build *replaces* the Play build on a given phone; the different signer (below) makes co-installation impossible anyway |
 | Variant | `smsRoleProof` flavor × `release` build type, enabled only with `-PsmsRoleProof=true -PsmsProofShip=true` (see below) |
 | Version | Same `versionCode`/`versionName` base as main (`1.1.9-dev`/12 at time of writing) with flavor `versionNameSuffix = "-smsproof"`; release-manager stamp appends `+<commit7>` exactly like lab builds |
 | File name (GitHub release asset) | `evensteven-smsproof-<versionName>+<commit7>-universal.apk` (universal: ABIs `arm64-v8a` + `armeabi-v7a` via `shippedAbis`; no ABI splits by default) |
@@ -32,6 +32,12 @@ enables the release variant. Defaults are unchanged everywhere:
 - `-PsmsRoleProof=true -PsmsProofShip=true`: release variant enabled (this artifact).
 - `-PsmsProofShip=true` alone: configuration fails with a pointer here.
 
+In ship mode the flavor also drops its `.smsroleproof`
+applicationIdSuffix so the artifact installs as the one allowed
+EvenSteven package (`org.evensteven.phone`); debug proof builds keep
+the suffix and are for emulator/lab use only, never sideloaded next
+to the main app (owner rule, 2026-12-18).
+
 ## Build commands
 
 CI candidate (tags `v*` or manual dispatch; unsigned):
@@ -51,12 +57,12 @@ cp app/build/outputs/apk/smsRoleProof/release/*.apk \
 apksigner verify --print-certs evensteven-smsproof-*.apk
 ```
 
-Upgrade path: the `.smsroleproof` package upgrades in place under the
-same signer; its data (private SMS proof DB, system inbox rows written
-in its name) survives upgrades. It never touches the Play package's
-data. Rollback = uninstall the proof app (system inbox rows it wrote
-remain in the system SMS provider until deleted there; the Play app is
-unaffected).
+Upgrade path: same package + same signer upgrades in place; app-private
+data (SMS proof DB) survives upgrades. Switching between the Play build
+and this non-Play build on one phone requires uninstalling the other
+first (different signer) — system SMS inbox rows written by either
+build remain in the system provider until deleted there. Rollback =
+uninstall this build and install the Play build.
 
 ## F-Droid interplay (issue #6 — do not break its gate)
 
