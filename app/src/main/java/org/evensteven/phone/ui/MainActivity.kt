@@ -249,7 +249,9 @@ private fun EvenStevenMainScreen(
     var recentsFilter by remember { mutableStateOf(RecentsFilter.ALL) }
     var selectedRecentKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
+    // Saveable like showDialpad/dialpadNumber below: a locale/config change
+    // (activity recreation) must not silently drop the typed query (#9).
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var showDialpad by rememberSaveable {
         mutableStateOf(
             MainNavigationDefaults.initialShowDialpad(
@@ -493,12 +495,18 @@ private fun EvenStevenMainScreen(
 
     val requestScreeningRole: () -> Unit = remember(context) {
         {
-            if (decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context)) ==
-                ScreeningRoleAction.REQUEST_SCREENING
-            ) {
-                DefaultDialerHelper.createRequestCallScreeningRoleIntent(context)?.let { intent ->
-                    screeningRoleLauncher.launch(intent)
-                }
+            // Fresh gate at tap time. Both branches launch through the
+            // screening-only launcher (its callback only re-reads the
+            // screening role state), so neither can trigger dialer or
+            // call-log side effects.
+            when (decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))) {
+                ScreeningRoleAction.REQUEST_SCREENING ->
+                    DefaultDialerHelper.createRequestCallScreeningRoleIntent(context)?.let { intent ->
+                        screeningRoleLauncher.launch(intent)
+                    }
+                ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS ->
+                    screeningRoleLauncher.launch(DefaultDialerHelper.createDefaultAppsSettingsIntent())
+                else -> Unit
             }
         }
     }

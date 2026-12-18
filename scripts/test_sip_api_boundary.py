@@ -118,6 +118,23 @@ class SipApiBoundary(unittest.TestCase):
         ))
         self.assert_problem("sip-api no longer declares SipEngineKind")
 
+    def test_engine_token_in_audio_device_kind_fails(self):
+        # #22 retarget: AudioDeviceKind KDoc must not reintroduce the
+        # SDK package token into :sip-api (raw-text engine scan).
+        self.append(
+            "sip-api/src/main/kotlin/org/evensteven/phone/sip/AudioDeviceKind.kt",
+            "\n// see org.linphone.core.AudioDevice\n",
+        )
+        self.assert_problem("engine reference")
+
+    def test_resurrected_audio_device_kind_in_app_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/sip/AudioDeviceKind.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.sip\n\nenum class AudioDeviceKind { UNKNOWN }\n"
+        )
+        self.assert_problem("moved type still declared in app")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

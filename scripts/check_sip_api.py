@@ -42,7 +42,8 @@ SRC = MODULE / "src/main/kotlin"
 BUILD = MODULE / "build.gradle.kts"
 APP_SIP = Path("app/src/main/java/org/evensteven/phone/sip")
 
-# Types moved from app's sip package into :sip-api (slice 1, #16).
+# Types moved from app's sip package into :sip-api (slice 1, #16;
+# AudioDeviceKind added by #22 retarget - engine-agnostic vocabulary).
 MOVED_TYPES = (
     "SipEngineKind",
     "SelectionUnavailableReason",
@@ -55,6 +56,7 @@ MOVED_TYPES = (
     "SignalingProxySpec",
     "SignalingRouteInput",
     "SignalingRoute",
+    "AudioDeviceKind",
 )
 
 ENGINE_TOKENS = ("org.linphone", "LinphoneEngine", "BaresipEngine", "com.tutpro")

@@ -13,10 +13,18 @@ enum class ScreeningRoleAction {
     /** Role is available but not held: an explicit request entry point may be shown. */
     REQUEST_SCREENING,
 
+    /**
+     * Supported SDK, role not held, but RoleManager reports the role as
+     * unavailable (observed on Samsung: isRoleAvailable=false while the
+     * role is grantable). The in-app role request cannot be created, so
+     * offer the system Default-apps settings screen instead.
+     */
+    OPEN_DEFAULT_APPS_SETTINGS,
+
     /** Role already held: screening may run; there is nothing to request. */
     ALREADY_HELD,
 
-    /** SDK too old or role unavailable: a request must never be offered. */
+    /** SDK too old: no screening role exists and nothing may be offered. */
     UNAVAILABLE,
 }
 
@@ -43,11 +51,16 @@ data class ScreeningRoleState(
 /**
  * Pure role-request decision.
  *
- * Support and availability win over ownership: on an unsupported SDK or a
- * device without the role, a stale "held" flag must never produce a request.
+ * Unsupported SDK wins first. Held then wins over availability: some OEMs
+ * (Samsung, device-verified) report isRoleAvailable=false for
+ * CALL_SCREENING even while the role is held or grantable, so availability
+ * must never hide an already-held role. Supported, not held and
+ * unavailable routes to the system Default-apps settings screen; only
+ * supported, available and not held may produce a role-request intent.
  */
 fun decideScreeningRoleAction(state: ScreeningRoleState): ScreeningRoleAction = when {
-    !state.supported || !state.roleAvailable -> ScreeningRoleAction.UNAVAILABLE
+    !state.supported -> ScreeningRoleAction.UNAVAILABLE
     state.roleHeld -> ScreeningRoleAction.ALREADY_HELD
-    else -> ScreeningRoleAction.REQUEST_SCREENING
+    state.roleAvailable -> ScreeningRoleAction.REQUEST_SCREENING
+    else -> ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS
 }

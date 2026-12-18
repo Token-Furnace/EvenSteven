@@ -52,13 +52,33 @@ class ScreeningUiWiring(unittest.TestCase):
         self.assertIn("decideScreeningRoleAction", request)
         self.assertIn("ScreeningRoleAction.REQUEST_SCREENING", request)
         self.assertIn("createRequestCallScreeningRoleIntent", request)
-        self.assertIn("screeningRoleLauncher.launch", request)
+        # Samsung path: unavailable-but-supported goes to system settings,
+        # launched through the SAME screening-only launcher.
+        self.assertIn("ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS", request)
+        self.assertIn("DefaultDialerHelper.createDefaultAppsSettingsIntent()", request)
+        self.assertEqual(2, request.count("screeningRoleLauncher.launch"))
         self.assertNotIn("createRequestDefaultDialerIntent", request)
+        self.assertNotIn("_CALL_LOG", request)
+
+    def test_settings_intent_helper_keeps_role_request_gated(self):
+        helper = (SRC / "telecom/DefaultDialerHelper.kt").read_text()
+        self.assertIn("fun createDefaultAppsSettingsIntent(): Intent", helper)
+        self.assertIn("Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS", helper)
+        role_intent = helper.split(
+            "fun createRequestCallScreeningRoleIntent", 1)[1].split(
+            "fun createDefaultAppsSettingsIntent", 1)[0]
+        self.assertIn("isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)", role_intent)
+        self.assertIn("createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)",
+                      role_intent)
 
     def test_role_offer_banner_gating(self):
         self.assertIn("fun CallScreeningBanner", NETWORK)
         self.assertIn("ScreeningRoleAction.UNAVAILABLE", NETWORK)
         self.assertIn("ScreeningRoleAction.ALREADY_HELD", NETWORK)
+        # Button shows for both request paths; same reused CTA string.
+        self.assertIn("ScreeningRoleAction.REQUEST_SCREENING", NETWORK)
+        self.assertIn("ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS", NETWORK)
+        self.assertIn("R.string.screening_role_action", NETWORK)
         self.assertIn("screeningRoleAction = screeningRoleAction", MAIN)
         self.assertIn("CallScreeningBanner(", SHEET)
 

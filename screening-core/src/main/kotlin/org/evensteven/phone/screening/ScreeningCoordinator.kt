@@ -6,6 +6,12 @@ package org.evensteven.phone.screening
  * Fail-open contract for incoming calls:
  *  - unsupported OS (< SDK 29)          -> respond ALLOW
  *  - stale role snapshot               -> respond ALLOW (only while still authorized)
+ *  - role reported unavailable but held -> screening still runs: Samsung
+ *    reports isRoleAvailable=false even for a held/grantable
+ *    CALL_SCREENING role (device evidence), so availability is
+ *    deliberately NOT gated here - held is authoritative for our app and
+ *    availability remains snapshot data for UI decisions. Held, own-
+ *    component eligibility and screening permission stay gated below.
  *  - dialer/screening role revoked,
  *    screening permission lost, or
  *    this app's screening component is
@@ -48,7 +54,9 @@ class ScreeningCoordinator(
 
         // Revocation, permission loss or ineligible component: never respond.
         // Role loss outranks staleness: no API call may follow it.
-        if (!before.roleAvailable || !before.roleHeld || !before.ownComponentEligible ||
+        // Availability is deliberately not gated (see class doc): a held
+        // role on a device reporting it unavailable still screens.
+        if (!before.roleHeld || !before.ownComponentEligible ||
             !before.screeningPermissionGranted) {
             return ScreeningOutcome.NoResponse
         }
@@ -66,7 +74,8 @@ class ScreeningCoordinator(
         // Role loss, permission loss or ineligible component
         // always wins - no API call may follow it, even if the snapshot is also
         // stale (both fail open; NoResponse is the lawful one).
-        if (!after.roleAvailable || !after.roleHeld || !after.ownComponentEligible ||
+        // Availability flips mid-lookup likewise never block (see class doc).
+        if (!after.roleHeld || !after.ownComponentEligible ||
             !after.screeningPermissionGranted) {
             return ScreeningOutcome.NoResponse
         }

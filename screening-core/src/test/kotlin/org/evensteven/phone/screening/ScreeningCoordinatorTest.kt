@@ -99,9 +99,54 @@ class ScreeningCoordinatorTest {
     }
 
     @Test
-    fun role_unavailable_produces_no_response() {
-        assertEquals(ScreeningOutcome.NoResponse,
+    fun role_unavailable_but_held_still_screens() {
+        // Availability is no longer gated (Samsung reports
+        // isRoleAvailable=false even when CALL_SCREENING is held): with
+        // held+eligible+permission the default policy runs and allows.
+        assertEquals(ScreeningOutcome.Allow,
             coordinator(FakeSnapshots(available = false)).onIncomingCall(call()))
+    }
+
+    @Test
+    fun samsung_unavailable_but_held_screens_unsaved_reject() {
+        // Samsung shape end to end: available=false, held=true, eligible,
+        // permission granted, contacts-only on, unsaved caller ->
+        // screening RUNS and silently rejects (previously NoResponse).
+        val out = coordinator(
+            FakeSnapshots(available = false, held = true),
+            enabled.copy(rejectUnknown = true),
+        ).onIncomingCall(call())
+        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN), out)
+    }
+
+    @Test
+    fun unavailable_and_not_held_produces_no_response() {
+        // Unchanged outcome, now via the held gate alone.
+        assertEquals(ScreeningOutcome.NoResponse,
+            coordinator(
+                FakeSnapshots(available = false, held = false),
+                enabled.copy(rejectUnknown = true),
+            ).onIncomingCall(call()))
+    }
+
+    @Test
+    fun availability_flip_mid_lookup_does_not_block_decision() {
+        // Recheck availability flips (both directions) while held stays
+        // true: the policy decision stands, no spurious NoResponse.
+        for ((startAvailable, afterAvailable) in listOf(false to true, true to false)) {
+            val queued = ArrayDeque<RoleSnapshot>()
+            queued.add(RoleSnapshot(0, 35, startAvailable, true, true))
+            queued.add(RoleSnapshot(0, 35, afterAvailable, true, true))
+            val out = coordinator(
+                FakeSnapshots(queued = queued),
+                enabled.copy(rejectUnknown = true),
+            ).onIncomingCall(call())
+            assertEquals(
+                "startAvailable=$startAvailable afterAvailable=$afterAvailable",
+                ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
+                out,
+            )
+        }
     }
 
     @Test
@@ -201,6 +246,25 @@ class ScreeningCoordinatorTest {
         assertEquals(ScreeningOptInState.GRANTED, o.state())
         g.held -= ScreeningRoleOptIn.ROLE_DIALER
         assertEquals(ScreeningOptInState.GRANTED, o.onResume())
+    }
+
+    @Test
+    fun gateway_unavailable_samsung_shape() {
+        // Samsung: isRoleAvailable(CALL_SCREENING)=false while the role is
+        // grantable/held. Not held -> DENIED_VIA_SETTINGS with no intent
+        // ever created; held -> GRANTED despite unavailable.
+        val g = FakeRoleGateway()
+        g.available.remove(ScreeningRoleOptIn.ROLE_CALL_SCREENING)
+        val o = ScreeningRoleOptIn(g)
+        assertTrue(o.isSupported)
+        assertEquals(ScreeningOptInState.DENIED_VIA_SETTINGS, o.state())
+        assertNull(o.requestIntent())
+        assertEquals(0, g.intentCalls)
+        g.held += ScreeningRoleOptIn.ROLE_CALL_SCREENING
+        assertEquals(ScreeningOptInState.GRANTED, o.state())
+        assertEquals(ScreeningOptInState.GRANTED, o.onResume())
+        assertNull("no relaunch when granted", o.requestIntent())
+        assertEquals(0, g.intentCalls)
     }
 
     @Test
