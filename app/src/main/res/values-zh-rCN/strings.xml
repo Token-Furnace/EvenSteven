@@ -85,6 +85,7 @@
     <string name="merge">合并</string>
     <string name="audio">音频</string>
     <string name="audio_route_title">选择音频输出</string>
+    <string name="audio_route_microphone">麦克风：%1$s</string>
     <string name="audio_earpiece">听筒</string>
     <string name="audio_speaker">扬声器</string>
     <string name="audio_bluetooth">蓝牙</string>

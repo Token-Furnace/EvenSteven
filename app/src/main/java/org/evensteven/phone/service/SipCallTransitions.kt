@@ -333,7 +333,16 @@ object SipCallTransitions {
                 confirmedCaptureAudioRoute = null
             )
         } else {
-            current.copy(audioRoute = audioRoute, availableRoutes = availableRoutes)
+            // #178 residual: even when the headline route is unchanged, a
+            // confirmed side on a route that just left the available set
+            // (e.g. Bluetooth disconnected) must not stay confirmed.
+            current.copy(
+                audioRoute = audioRoute,
+                availableRoutes = availableRoutes,
+                confirmedAudioRoute = current.confirmedAudioRoute?.takeIf { it in availableRoutes },
+                confirmedCaptureAudioRoute =
+                    current.confirmedCaptureAudioRoute?.takeIf { it in availableRoutes }
+            )
         }
     }
 
@@ -341,7 +350,31 @@ object SipCallTransitions {
         current: UnifiedCallInfo?,
         currentRoute: AudioRoute,
         availableRoutes: Set<AudioRoute>
-    ): UnifiedCallInfo? = current?.copy(audioRoute = currentRoute, availableRoutes = availableRoutes)
+    ): UnifiedCallInfo? {
+        if (current == null) return null
+        // #178 residual (second site): this Telecom-driven apply must follow
+        // the same confirmed-route discipline as audioDevicesUpdated. A
+        // changed route invalidates both confirmations, and an unchanged
+        // route keeps only confirmations still in the available set, so a
+        // framework BT->earpiece change cannot leave confirmed=BLUETOOTH.
+        val routeChanged = current.audioRoute != currentRoute
+        return if (routeChanged) {
+            current.copy(
+                audioRoute = currentRoute,
+                availableRoutes = availableRoutes,
+                confirmedAudioRoute = null,
+                confirmedCaptureAudioRoute = null
+            )
+        } else {
+            current.copy(
+                audioRoute = currentRoute,
+                availableRoutes = availableRoutes,
+                confirmedAudioRoute = current.confirmedAudioRoute?.takeIf { it in availableRoutes },
+                confirmedCaptureAudioRoute =
+                    current.confirmedCaptureAudioRoute?.takeIf { it in availableRoutes }
+            )
+        }
+    }
 
     /**
      * Records a route request: the same optimistic [UnifiedCallInfo.audioRoute]
