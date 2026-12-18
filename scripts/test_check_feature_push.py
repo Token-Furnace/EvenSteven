@@ -18,6 +18,7 @@ sys.path.insert(0, str(HERE))
 import check_feature_push as core  # noqa: E402
 
 CRYPTO = "feature-push/src/main/kotlin/org/evensteven/phone/push/WebPushCrypto.kt"
+NTFY = "feature-push/src/main/kotlin/org/evensteven/phone/push/DirectNtfyClient.kt"
 MODELS = "feature-push/src/main/kotlin/org/evensteven/phone/push/PushModels.kt"
 PROTOCOL = "app/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt"
 
@@ -103,6 +104,18 @@ class FeaturePushBoundary(unittest.TestCase):
         p = self.root / "settings.gradle.kts"
         p.write_text(p.read_text().replace('include(":feature-push")\n', ""))
         self.assert_problem(":feature-push")
+
+    def test_org_json_as_implementation_fails(self):
+        self.append(
+            "feature-push/build.gradle.kts",
+            '\ndependencies {\n    implementation("org.json:json:20240303")\n}\n',
+        )
+        self.assert_problem("compileOnly")
+
+    def test_resurrected_ntfy_client_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/push/DirectNtfyClient.kt"
+        p.write_text("package org.evensteven.phone.push\n")
+        self.assert_problem("moved file still in app")
 
     def test_resurrected_moved_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/push/WebPushCrypto.kt"
