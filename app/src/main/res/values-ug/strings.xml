@@ -152,6 +152,8 @@
     <string name="account_name_hint">نامى (مەسىلەن: ئىشخانا)</string>
     <string name="username_hint">SIP ID / ئىچكى نومۇر</string>
     <string name="password_hint">پارول</string>
+    <string name="access_state_on">ئېچىلغان</string>
+    <string name="access_state_off">تاقالغان</string>
     <string name="server_hint">مۇلازىمېتىر / IP</string>
     <string name="port_hint">پورت</string>
     <string name="transport_label">يەتكۈزۈش كېلىشىمى</string>

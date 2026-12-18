@@ -152,6 +152,8 @@
     <string name="account_name_hint">表示名（例：オフィス）</string>
     <string name="username_hint">SIP ID / 内線番号</string>
     <string name="password_hint">パスワード</string>
+    <string name="access_state_on">オン</string>
+    <string name="access_state_off">オフ</string>
     <string name="server_hint">サーバー / IP</string>
     <string name="port_hint">ポート</string>
     <string name="transport_label">トランスポート</string>

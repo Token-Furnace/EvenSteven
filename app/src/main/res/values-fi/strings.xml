@@ -152,6 +152,8 @@
     <string name="account_name_hint">Nimi (esim. Toimisto)</string>
     <string name="username_hint">SIP ID / Alanumero</string>
     <string name="password_hint">Salasana</string>
+    <string name="access_state_on">Päällä</string>
+    <string name="access_state_off">Pois päältä</string>
     <string name="server_hint">Palvelin / IP</string>
     <string name="port_hint">Portti</string>
     <string name="transport_label">Protokolla</string>

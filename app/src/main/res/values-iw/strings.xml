@@ -152,6 +152,8 @@
     <string name="account_name_hint">תווית (למשל משרד)</string>
     <string name="username_hint">מזהה SIP / שלוחה</string>
     <string name="password_hint">סיסמה</string>
+    <string name="access_state_on">פעיל</string>
+    <string name="access_state_off">לא פעיל</string>
     <string name="server_hint">שרת / IP</string>
     <string name="port_hint">פורט</string>
     <string name="transport_label">פרוטוקול</string>

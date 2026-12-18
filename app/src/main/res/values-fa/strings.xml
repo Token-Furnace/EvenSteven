@@ -152,6 +152,8 @@
     <string name="account_name_hint">برچسب (مثلاً دفتر)</string>
     <string name="username_hint">شناسه SIP / داخلی</string>
     <string name="password_hint">رمز عبور</string>
+    <string name="access_state_on">روشن</string>
+    <string name="access_state_off">خاموش</string>
     <string name="server_hint">سرور / IP</string>
     <string name="port_hint">پورت</string>
     <string name="transport_label">پروتکل انتقال</string>

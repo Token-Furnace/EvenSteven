@@ -837,12 +837,18 @@ internal fun PixelInCallScreen(
                                 icon = Icons.Rounded.Dialpad,
                                 label = stringResource(R.string.keypad),
                                 active = showKeypad,
+                                stateDescription = stringResource(
+                                    if (showKeypad) R.string.access_state_on else R.string.access_state_off
+                                ),
                                 onClick = onToggleKeypad
                             )
                             PixelControlTile(
                                 icon = if (call.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
                                 label = stringResource(R.string.mute),
                                 active = call.isMuted,
+                                stateDescription = stringResource(
+                                    if (call.isMuted) R.string.access_state_on else R.string.access_state_off
+                                ),
                                 onClick = onToggleMute
                             )
                             PixelControlTile(
@@ -887,6 +893,9 @@ internal fun PixelInCallScreen(
                                     label = stringResource(R.string.video),
                                     active = call.localVideoEnabled,
                                     enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING,
+                                    stateDescription = stringResource(
+                                        if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
+                                    ),
                                     onClick = onToggleVideo
                                 )
                                 if (call.localVideoEnabled && call.canSwitchCamera) {

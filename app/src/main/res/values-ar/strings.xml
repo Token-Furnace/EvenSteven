@@ -152,6 +152,8 @@
     <string name="account_name_hint">التسمية (مثل: المكتب)</string>
     <string name="username_hint">معرف SIP / التحويلة</string>
     <string name="password_hint">كلمة المرور</string>
+    <string name="access_state_on">مفعّل</string>
+    <string name="access_state_off">غير مفعّل</string>
     <string name="server_hint">الخادم / IP</string>
     <string name="port_hint">المنفذ</string>
     <string name="transport_label">البروتوكول</string>
