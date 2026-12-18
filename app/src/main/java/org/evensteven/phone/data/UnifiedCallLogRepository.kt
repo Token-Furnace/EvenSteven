@@ -77,7 +77,8 @@ class UnifiedCallLogRepository(
                 account_label TEXT NOT NULL,
                 direction TEXT NOT NULL,
                 timestamp_ms INTEGER NOT NULL,
-                duration_sec INTEGER NOT NULL
+                duration_sec INTEGER NOT NULL,
+                name_source TEXT NOT NULL DEFAULT 'UNKNOWN'
             )
             """.trimIndent()
         )
@@ -166,7 +167,12 @@ class UnifiedCallLogRepository(
         accountLabel: String,
         direction: CallDirection,
         timestampMs: Long,
-        durationSec: Long
+        durationSec: Long,
+        // #37 slice C: provenance of the stored display name, as the live
+        // call's enum name only (no new personal data). Callers with a live
+        // UnifiedCallInfo pass its nameSource explicitly; the default keeps
+        // any other caller on the pre-v3 UNKNOWN behaviour.
+        nameSource: CallerNameSource = CallerNameSource.UNKNOWN
     ) {
         ioScope.launch {
             val values = ContentValues().apply {
@@ -177,6 +183,7 @@ class UnifiedCallLogRepository(
                 put("direction", direction.name)
                 put("timestamp_ms", timestampMs)
                 put("duration_sec", durationSec)
+                put("name_source", nameSource.name)
             }
             writableDatabase.insert("sip_call_logs", null, values)
             refreshAll()
@@ -402,7 +409,7 @@ class UnifiedCallLogRepository(
         val list = mutableListOf<UnifiedCallRecord>()
         try {
             readableDatabase.rawQuery(
-                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec " +
+                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source " +
                     "FROM sip_call_logs ORDER BY timestamp_ms DESC LIMIT 200",
                 null
             ).use { cursor ->
@@ -424,7 +431,14 @@ class UnifiedCallLogRepository(
                                 accountId = accountId,
                                 storedDirection = cursor.getString(5).orEmpty(),
                                 timestampMs = cursor.getLong(6),
-                                durationSec = cursor.getLong(7)
+                                durationSec = cursor.getLong(7),
+                                // Legacy-safe decode, mirroring storedDirection:
+                                // pre-v3 rows carry the column default, and any
+                                // unreadable value falls back to UNKNOWN rather
+                                // than inventing provenance.
+                                nameSource = runCatching {
+                                    CallerNameSource.valueOf(cursor.getString(8).orEmpty())
+                                }.getOrDefault(CallerNameSource.UNKNOWN)
                             ),
                             lineLabel = liveLabel
                         )
@@ -545,7 +559,7 @@ class UnifiedCallLogRepository(
 
     companion object {
         private const val DB_NAME = "evensteven.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
 
         private val CALLER_LABELS_SCHEMA = """
             CREATE TABLE caller_labels (
@@ -555,12 +569,21 @@ class UnifiedCallLogRepository(
             )
         """.trimIndent()
 
+        // #37 slice C: caller-name provenance for SIP history rows, stored as
+        // the CallerNameSource enum name only (no new personal data). The
+        // UNKNOWN default is what pre-v3 rows decode with: their provenance
+        // was never recorded, so it is never invented.
+        private val SIP_NAME_SOURCE_ALTER =
+            "ALTER TABLE sip_call_logs ADD COLUMN name_source TEXT NOT NULL DEFAULT 'UNKNOWN'"
+
         /**
-         * Each key upgrades that version to the next. Version 1 is the original
-         * schema, so the caller-label table is keyed at 1 (v1 -> v2), never 2.
+         * Each key upgrades that version to the next: 1 -> 2 creates the
+         * caller-label table (version 1 is the original schema, so that step
+         * is keyed at 1, never 2), and 2 -> 3 adds sip_call_logs.name_source.
          */
         internal val CALL_LOG_MIGRATIONS: Map<Int, List<String>> = mapOf(
-            1 to listOf(CALLER_LABELS_SCHEMA)
+            1 to listOf(CALLER_LABELS_SCHEMA),
+            2 to listOf(SIP_NAME_SOURCE_ALTER)
         )
 
         /**

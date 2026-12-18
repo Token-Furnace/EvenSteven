@@ -1789,7 +1789,8 @@ class UnifiedCallCoordinator(
                 accountLabel = secondaryInfo.lineLabel,
                 direction = ended.direction,
                 timestampMs = nowMs,
-                durationSec = ended.durationSec
+                durationSec = ended.durationSec,
+                nameSource = secondaryInfo.nameSource
             )
             clearSipActiveCall(callKey)
             // #55: the ended secondary leg's alerting cleanup is scoped like
@@ -1831,7 +1832,8 @@ class UnifiedCallCoordinator(
             accountLabel = info.lineLabel,
             direction = ended.direction,
             timestampMs = nowMs,
-            durationSec = ended.durationSec
+            durationSec = ended.durationSec,
+            nameSource = info.nameSource
         )
         if (info.isConference && info.conferenceLegs.any { it.callId == callKey }) {
             val updatedPrimary = SipCallTransitions.conferenceLegEnded(info, callKey, callKey)
