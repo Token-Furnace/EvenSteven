@@ -9,7 +9,11 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.SignalingProxyType
 
-/** Keep untouched JSON rows intact, including fields newer clients may have written. */
+/**
+ * Keep untouched JSON rows intact, including fields newer clients may have
+ * written. Touched rows keep unknown keys too: known fields are overlaid
+ * onto the existing row object (see [save]).
+ */
 class SipAccountRecords private constructor(private val rows: List<JSONObject>) {
     val accounts = rows.map(::readAccount)
 
@@ -17,7 +21,7 @@ class SipAccountRecords private constructor(private val rows: List<JSONObject>) 
         if (account.requiresPolicyReview) return this
         val index = accounts.indexOfFirst { it.id == account.id }
         val next = rows.toMutableList()
-        if (index < 0) next.add(writeAccount(account)) else next[index] = writeAccount(account)
+        if (index < 0) next.add(writeAccount(account)) else next[index] = writeAccount(account, rows[index])
         return SipAccountRecords(next)
     }
 
@@ -33,7 +37,12 @@ class SipAccountRecords private constructor(private val rows: List<JSONObject>) 
     }
 }
 
-private fun writeAccount(acc: SipAccount) = JSONObject().apply {
+private fun writeAccount(acc: SipAccount, base: JSONObject? = null): JSONObject {
+    // Overlay known fields onto a copy of the existing row so keys written
+    // by newer clients survive a save of this row (untouched rows already
+    // round-trip their original JSONObject unchanged).
+    val out = base?.let { JSONObject(it.toString()) } ?: JSONObject()
+    return out.apply {
     put("id", acc.id)
     put("displayName", acc.displayName)
     put("username", acc.username)
@@ -72,6 +81,7 @@ private fun writeAccount(acc: SipAccount) = JSONObject().apply {
     put("turnRelayRealm", acc.turnRelayRealm)
     put("registerExpirySec", acc.registerExpirySec)
     put("keepAliveIntervalSec", acc.keepAliveIntervalSec)
+    }
 }
 
 private fun readAccount(obj: JSONObject): SipAccount {

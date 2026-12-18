@@ -85,6 +85,19 @@ class SipAccountRecordsTest {
         }
     }
 
+    @Test fun touchedRowKeepsUnknownFieldsAcrossSaveAndRestart() {
+        val raw = JSONArray().put(line("a").put("futureField", "keep-me").put("futureCount", 7))
+        val records = SipAccountRecords.decode(raw.toString())
+        val edited = records.accounts.single().copy(displayName = "Office")
+        val encoded = records.save(edited).encode()
+        val row = JSONArray(encoded).getJSONObject(0)
+        assertEquals("keep-me", row.getString("futureField"))
+        assertEquals(7, row.getInt("futureCount"))
+        assertEquals("Office", row.getString("displayName"))
+        val restored = SipAccountRecords.decode(encoded)
+        assertEquals("Office", restored.accounts.single().displayName)
+    }
+
     @Test fun requiredEncryptionWithoutAModeCannotRegister() {
         val raw = JSONArray().put(line("a").put("mediaEncryptionMandatory", true))
         val account = SipAccountRecords.decode(raw.toString()).accounts.single()
