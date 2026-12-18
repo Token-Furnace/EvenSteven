@@ -1,6 +1,7 @@
 package org.evensteven.smsprovider
 
 import org.evensteven.smspersistence.StoredMessage
+import org.evensteven.smsinbound.InboundAlertMode
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -10,9 +11,12 @@ class SavedOnlyAlertPolicyTest {
     private var held = true
     private var posting = true
     private var lookup = ContactLookup { ContactResult.Found }
+    // This suite pins SAVED_SENDERS_ONLY behavior explicitly: the
+    // provider default is now ALL (issue #39 single-source semantics).
     private val provider = RoleGatedSmsProvider(
         ContactLookup { lookup.lookup(it) }, FakeGateway(), SmsRoleGate { held },
         { notifications += it; posting },
+        alertMode = InboundAlertMode.SAVED_SENDERS_ONLY,
     )
 
     private fun silent(result: ContactLookup) {
@@ -65,5 +69,37 @@ class SavedOnlyAlertPolicyTest {
         lookup = ContactLookup { held = false; ContactResult.Found }
         assertFalse(provider.deliver(sms).notified)
         assertTrue(notifications.isEmpty())
+    }
+
+    // ALL mode (the new provider default): alert regardless of the
+    // contact outcome; lookup failure alerts because the mode is ALL,
+    // not because failure counts as a saved contact.
+    private fun allModeAlerts(result: ContactLookup) {
+        val sent = mutableListOf<StoredMessage>()
+        val allProvider = RoleGatedSmsProvider(
+            result, FakeGateway(), SmsRoleGate { true },
+            { sent += it; true },
+            alertMode = InboundAlertMode.ALL,
+        )
+        val outcome = allProvider.deliver(sms)
+        assertTrue(outcome.stored)
+        assertTrue(outcome.notified)
+        assertEquals(listOf(sms), sent)
+        assertEquals(listOf(sms), allProvider.saved())
+    }
+
+    @Test fun allModeAlertsUnknownSender() = allModeAlerts { ContactResult.Missing }
+    @Test fun allModeAlertsOnTimeout() = allModeAlerts { ContactResult.TimedOut }
+    @Test fun allModeAlertsOnRevokedAccess() = allModeAlerts { ContactResult.AccessRevoked }
+    @Test fun allModeAlertsOnLookupException() = allModeAlerts { throw SecurityException() }
+
+    @Test fun defaultModeIsAll() {
+        val sent = mutableListOf<StoredMessage>()
+        val defaultProvider = RoleGatedSmsProvider(
+            ContactLookup { ContactResult.Missing }, FakeGateway(), SmsRoleGate { true },
+            { sent += it; true },
+        )
+        assertTrue(defaultProvider.deliver(sms).notified)
+        assertEquals(listOf(sms), sent)
     }
 }
