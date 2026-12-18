@@ -109,6 +109,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -998,24 +999,28 @@ private fun EvenStevenMainScreen(
                     NavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
+                        modifier = Modifier.testTag("nav_favorites"),
                         icon = { Icon(Icons.Rounded.Star, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_favorites), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
+                        modifier = Modifier.testTag("nav_recents"),
                         icon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_recents), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
+                        modifier = Modifier.testTag("nav_contacts"),
                         icon = { Icon(Icons.Rounded.People, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_contacts), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
+                        modifier = Modifier.testTag("nav_messages"),
                         icon = {
                             BadgedBox(
                                 badge = {

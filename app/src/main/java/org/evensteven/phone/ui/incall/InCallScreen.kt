@@ -840,6 +840,7 @@ internal fun PixelInCallScreen(
                                 stateDescription = stringResource(
                                     if (keypadVisible) R.string.access_state_on else R.string.access_state_off
                                 ),
+                                testTag = "incall_keypad",
                                 onClick = onToggleKeypad
                             )
                             PixelControlTile(
@@ -849,12 +850,14 @@ internal fun PixelInCallScreen(
                                 stateDescription = stringResource(
                                     if (call.isMuted) R.string.access_state_on else R.string.access_state_off
                                 ),
+                                testTag = "incall_mute",
                                 onClick = onToggleMute
                             )
                             PixelControlTile(
                                 icon = audioRouteIcon(routeDisplay.primary),
                                 label = stringResource(routeDisplay.primary.labelRes),
                                 active = routeDisplay.primary != AudioRoute.EARPIECE,
+                                testTag = "incall_audio_route",
                                 onClick = {
                                     if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size)) {
                                         showAudioDialog = true
@@ -872,6 +875,7 @@ internal fun PixelInCallScreen(
                                     icon = Icons.AutoMirrored.Rounded.CallMerge,
                                     label = stringResource(R.string.merge),
                                     active = false,
+                                    testTag = "incall_merge",
                                     onClick = onMerge
                                 )
                             }
@@ -880,6 +884,7 @@ internal fun PixelInCallScreen(
                                 label = stringResource(if (call.isOnHold) R.string.resume else R.string.hold),
                                 active = call.isOnHold,
                                 enabled = call.canToggleHold,
+                                testTag = "incall_hold",
                                 onClick = onToggleHold
                             )
                         }
@@ -899,6 +904,7 @@ internal fun PixelInCallScreen(
                                     stateDescription = stringResource(
                                         if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
                                     ),
+                                    testTag = "incall_video",
                                     onClick = onToggleVideo
                                 )
                                 if (call.localVideoEnabled && call.canSwitchCamera) {
@@ -906,6 +912,7 @@ internal fun PixelInCallScreen(
                                         icon = Icons.Rounded.Cameraswitch,
                                         label = stringResource(R.string.switch_camera),
                                         active = false,
+                                        testTag = "incall_switch_camera",
                                         onClick = onSwitchCamera
                                     )
                                 } else {
