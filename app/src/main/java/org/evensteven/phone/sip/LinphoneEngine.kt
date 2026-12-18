@@ -64,6 +64,16 @@ class LinphoneEngine(
     private val requiredByKey = HashMap<String, SipMediaEncryption>()
     private val relayRequiredByKey = HashSet<String>()
     private val relayFirstNonRelayAtMsByKey = HashMap<String, Long>()
+    // Issue #46/#50 settle hold: first unsettled NONE observation per key
+    // (elapsedRealtime) plus its bounded re-check runnable. Cleared when
+    // the pin confirms, on termination, on finishCall, and at shutdown.
+    private val encryptionMismatchSinceByKey = HashMap<String, Long>()
+    private val encryptionSettleRunnables = HashMap<String, Runnable>()
+    // Posted deferred terminations (#46 race, PR #284 HOLD): tracked so a
+    // later Forward settle cancels them via cancelEncryptionHold exactly
+    // like the settle re-checks above; the holder token additionally
+    // suppresses a runnable the handler already dequeued.
+    private val encryptionTerminateRunnables = HashMap<String, DeferredEncryptionTermination>()
     private val incomingPins = HashMap<String, Pair<String, SipMediaEncryption>>()
     private val connectedKeys = HashSet<String>()
     private val remoteHeldKeys = HashSet<String>()
@@ -642,6 +652,8 @@ class LinphoneEngine(
                 recoveryRunnables.keys.toList().forEach { cancelRecovery(it) }
             }
             runCatching { cancelBluetoothRetry() }
+            runCatching { encryptionSettleRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
+            runCatching { encryptionTerminateRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
             runCatching { core.terminateAllCalls() }
             runCatching { removeAll() }
             runCatching { core.removeListener(coreListener) }
@@ -1033,7 +1045,7 @@ class LinphoneEngine(
         runCatching {
             call.authenticationTokenVerified = verified
             log("ZRTP SAS ${if (verified) "verified" else "rejected"}")
-            emitEncryptionState(key, call, call.authenticationToken)
+            emitEncryptionState(key, call, call.authenticationToken, settled = true)
         }
     }
 
@@ -1066,22 +1078,83 @@ class LinphoneEngine(
         else -> SipMediaEncryption.NONE
     }
 
-    private fun emitEncryptionState(key: String, call: Call, tokenOverride: String? = null) {
+    private fun emitEncryptionState(
+        key: String,
+        call: Call,
+        tokenOverride: String? = null,
+        settled: Boolean = false,
+    ) {
         if (key in endedKeys) return
         val enc = fromLinphoneEncryption(call.currentParams?.mediaEncryption)
         val required = requiredByKey[key]
         val encName = enc.name
         val reqName = required?.name ?: SipMediaEncryption.NONE.name
         log("Media encryption enc=" + encName + " required=" + reqName)
-        if (EncryptionGuard.decide(required, enc) == EncryptionGuard.Decision.Terminate) {
-            val endText = if (enc == SipMediaEncryption.NONE) {
-                "unencrypted media rejected"
-            } else {
-                "unexpected media encryption"
+        // Issue #46: at Connected the params can still report NONE before
+        // negotiation settles (the callback can even arrive reentrantly
+        // inside acceptWithParams), so an unsettled NONE holds instead of
+        // terminating inline; EncryptionGuard semantics for settled
+        // observations are unchanged (see EncryptionConfirmationPolicy).
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        when (
+            EncryptionConfirmationPolicy.decide(
+                required = required,
+                negotiated = enc,
+                settled = settled,
+                firstMismatchAtMs = encryptionMismatchSinceByKey[key],
+                nowMs = nowMs,
+                graceMs = ENCRYPTION_SETTLE_GRACE_MS,
+            )
+        ) {
+            EncryptionConfirmationPolicy.Decision.Hold -> {
+                if (key !in encryptionMismatchSinceByKey) {
+                    encryptionMismatchSinceByKey[key] = nowMs
+                }
+                // Connected-distinct-from-confirmed (#50): no protected
+                // forward and no encryption-confirmed event while held.
+                log("Media encryption unconfirmed enc=$encName required=$reqName (awaiting settled negotiation)")
+                scheduleEncryptionSettle(key, call)
+                return
             }
-            finishCall(key, endText)
-            hangup(key)
-            return
+            EncryptionConfirmationPolicy.Decision.Terminate -> {
+                val endText = if (enc == SipMediaEncryption.NONE) {
+                    "unencrypted media rejected"
+                } else {
+                    "unexpected media encryption"
+                }
+                cancelEncryptionHold(key)
+                // Never terminate inline inside a core callback: on
+                // VM136 the Connected callback ran reentrantly inside
+                // acceptWithParams (Call/Core locks held) and the inline
+                // terminate() aborted liblinphone (SIGABRT, deterministic
+                // x2). Defer off the callback via the main handler (the
+                // recovery/Bluetooth-retry defer pattern in this file) so
+                // accept returns to the looper first; endedKeys in
+                // finishCall keeps this strictly once.
+                //
+                // PR #284 HOLD race: the posted runnable is tracked per
+                // key so a Forward that settles before it runs cancels
+                // it (removeCallbacks + holder token in
+                // cancelEncryptionHold, also reached from finishCall and
+                // shutdown), and it re-decides with fresh params at
+                // execution: a now-matching / not-required negotiation
+                // suppresses the hangup instead of ending a protected
+                // call. The endedKeys/identity guard stays in the action.
+                val termination = DeferredEncryptionTermination(
+                    requiredNow = { requiredByKey[key] },
+                    negotiatedNow = { fromLinphoneEncryption(call.currentParams?.mediaEncryption) },
+                    action = {
+                        if (key !in endedKeys && calls[key] === call) {
+                            finishCall(key, endText)
+                            hangup(key)
+                        }
+                    },
+                )
+                encryptionTerminateRunnables[key] = termination
+                mainHandler.post(termination)
+                return
+            }
+            EncryptionConfirmationPolicy.Decision.Forward -> cancelEncryptionHold(key)
         }
         if (relayRequiredByKey.contains(key)) {
             val iceStateName = runCatching { call.audioStats?.iceState?.name }.getOrNull()
@@ -1118,6 +1191,35 @@ class LinphoneEngine(
             SipMediaEncryption.NONE -> false
         }
         listener.onCallEncryptionChanged(key, enc, verified, sas)
+    }
+
+    // Bounded settle re-check (RelayTerminationPolicy discipline): if no
+    // StreamsRunning/onCallEncryptionChanged observation settles the hold
+    // first, re-read the params once the grace window has elapsed and let
+    // the settled decision terminate (once, deferred) on a sustained NONE.
+    private fun scheduleEncryptionSettle(key: String, call: Call) {
+        if (encryptionSettleRunnables.containsKey(key)) return
+        val firstMismatchAtMs = encryptionMismatchSinceByKey[key] ?: return
+        val elapsedMs = android.os.SystemClock.elapsedRealtime() - firstMismatchAtMs
+        val task = Runnable {
+            encryptionSettleRunnables.remove(key)
+            if (key in endedKeys || calls[key] !== call) return@Runnable
+            emitEncryptionState(key, call, settled = true)
+        }
+        encryptionSettleRunnables[key] = task
+        mainHandler.postDelayed(task, (ENCRYPTION_SETTLE_GRACE_MS - elapsedMs).coerceAtLeast(0L))
+    }
+
+    private fun cancelEncryptionHold(key: String) {
+        encryptionMismatchSinceByKey.remove(key)
+        encryptionSettleRunnables.remove(key)?.let { mainHandler.removeCallbacks(it) }
+        // PR #284 HOLD: also cancel any posted deferred termination, so
+        // a Forward settle after posting cannot be hung up by it. The
+        // holder token covers a runnable already dequeued by the handler.
+        encryptionTerminateRunnables.remove(key)?.let {
+            it.cancel()
+            mainHandler.removeCallbacks(it)
+        }
     }
 
     private fun emitVideoState(key: String, call: Call, incomingVideoOffer: Boolean) {
@@ -1563,7 +1665,9 @@ class LinphoneEngine(
                     if (remoteHeldKeys.remove(key)) listener.onRemoteHoldChanged(key, false)
                     if (locallyPausedKeys.remove(key)) listener.onSipLocalHoldChanged(key, false)
                 }
-                emitEncryptionState(key, call)
+                // Connected is pre-settlement (params may lag); StreamsRunning
+                // is the settled observation that confirms or terminates.
+                emitEncryptionState(key, call, settled = state == Call.State.StreamsRunning)
                 emitVideoState(key, call, incomingVideoOffer = false)
             }
 
@@ -1620,6 +1724,7 @@ class LinphoneEngine(
     }
 
     private fun finishCall(key: String, reason: String) {
+        cancelEncryptionHold(key)
         cancelBluetoothRetry(key)
         if (!endedKeys.add(key)) return
         requiredByKey.remove(key)
@@ -1739,6 +1844,7 @@ class LinphoneEngine(
 
     companion object {
         private const val TAG = "EvenStevenSip"
+        private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
         private const val MAX_AUTO_RECOVERY_ATTEMPTS = 5
         private val RECOVERY_BACKOFF_MS = longArrayOf(3_000L, 6_000L, 12_000L, 20_000L, 30_000L)
     }
