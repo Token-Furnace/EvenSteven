@@ -105,7 +105,7 @@ class BaresipSipEngine(
 
     private class AccountEntry(val account: SipAccount, var attemptId: Long? = null)
 
-    private companion object {
+    companion object { // public: tests pin ENCRYPTION_PENDING_TIMEOUT_MS (#50)
         // A native port can outlive an engine instance. Never reuse its old attempt IDs.
         val registrationIds = AtomicLong()
 
