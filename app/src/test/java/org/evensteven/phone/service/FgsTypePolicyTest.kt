@@ -7,22 +7,24 @@ import org.junit.Test
 /**
  * Pins the intended foreground-service type mask per call state (issue #2).
  * Platform values: FOREGROUND_SERVICE_TYPE_PHONE_CALL = 4,
- * FOREGROUND_SERVICE_TYPE_CAMERA = 64, so phoneCall|camera = 68. The masks
- * are policy output only; SipForegroundService must never substitute a
- * different mask after a failure with the intended one.
+ * FOREGROUND_SERVICE_TYPE_CAMERA = 64, so phoneCall|camera = 68.
+ * REGISTRATION_IDLE is dataSync (boot-originated start; see FgsTypePolicy).
+ * The masks are policy output only; SipForegroundService must never
+ * substitute a different mask after a failure with the intended one.
  */
 class FgsTypePolicyTest {
 
     private val phoneCall = 4
     private val phoneCallWithCamera = 4 or 64
+    private val dataSync = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
 
     @Test
-    fun stateMask_registrationIdle_phoneCall() {
+    fun stateMask_registrationIdle_dataSync() {
         for (isVideoCall in listOf(false, true)) {
             for (hasCameraPermission in listOf(false, true)) {
                 assertEquals(
                     "isVideoCall=$isVideoCall hasCameraPermission=$hasCameraPermission",
-                    phoneCall,
+                    dataSync,
                     FgsTypePolicy.stateMask(
                         FgsTypePolicy.State.REGISTRATION_IDLE,
                         isVideoCall = isVideoCall,
