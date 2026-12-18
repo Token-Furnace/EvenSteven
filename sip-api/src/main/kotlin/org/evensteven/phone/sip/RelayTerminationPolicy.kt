@@ -22,7 +22,7 @@ package org.evensteven.phone.sip
  * timestamp (grace reset). When relay is not required, the decision is
  * always [Decision.FORWARD].
  */
-internal object RelayTerminationPolicy {
+object RelayTerminationPolicy {
 
     enum class Decision {
         Forward,

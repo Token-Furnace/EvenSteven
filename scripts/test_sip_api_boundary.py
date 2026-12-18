@@ -144,5 +144,14 @@ class SipApiBoundary(unittest.TestCase):
         self.assert_problem("moved type still declared in app")
 
 
+    def test_resurrected_dtmf_policy_in_app_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/sip/DtmfPolicy.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.sip\n\nobject DtmfPolicy\n"
+        )
+        self.assert_problem("moved type still declared in app")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
