@@ -406,6 +406,103 @@ class ReleaseEvidenceTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def _write_inventory(self, verdict_ok=True, elf_ok=True, bundle_sha=None):
+        inventory = {
+            "bundle_sha256": bundle_sha or sha256_of(self.aab),
+            "bundletool": {"version": "1.18.3", "sha256": "deadbeef"},
+            "verdict_ok": verdict_ok,
+            "verdict": "PASS_16K_BUNDLE" if verdict_ok else "FAIL_16K_BUNDLE",
+            "graded_apks": 1,
+            "skipped_apks": 1,
+            "apks": [
+                {
+                    "name": "arm64.apks!splits/base-arm64_v8a.apk",
+                    "sha256": "a" * 64,
+                    "status": "graded",
+                    "ok": verdict_ok,
+                    "zipalign_ok": True,
+                    "libraries": [
+                        {
+                            "path": "lib/arm64-v8a/libfoo.so",
+                            "sha256": "b" * 64,
+                            "zip_data_offset": 16384,
+                            "elf_ok": elf_ok,
+                            "relro_ok": True,
+                        }
+                    ],
+                },
+                {
+                    "name": "arm64.apks!splits/base-en.apk",
+                    "sha256": "c" * 64,
+                    "status": "skipped_no_libs",
+                    "ok": True,
+                    "zipalign_ok": None,
+                    "libraries": [],
+                },
+            ],
+        }
+        (self.dist / "split-inventory.json").write_text(
+            json.dumps(inventory, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+        )
+        return inventory
+
+    def test_bundle_splits_pass_marks_matching_aab_native_gate(self):
+        self.snapshot()
+        inventory = self._write_inventory()
+        manifest = self.generate()
+        self.assertEqual(manifest["bundle_splits"], inventory)
+        by_name = {a["name"]: a for a in manifest["artifacts"]}
+        self.assertEqual(by_name["app-release.aab"]["native_gate"], "pass_16k_bundle")
+        # The standalone APK is not the bundle the inventory hashes.
+        self.assertEqual(
+            by_name["app-release-unsigned.apk"]["native_gate"], "not_checked"
+        )
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_bundle_splits_absent_keeps_not_checked(self):
+        self.snapshot()
+        manifest = self.generate()
+        self.assertIsNone(manifest["bundle_splits"])
+        for artifact in manifest["artifacts"]:
+            self.assertEqual(artifact["native_gate"], "not_checked")
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_bundle_splits_failed_inventory_never_claims_pass(self):
+        self.snapshot()
+        self._write_inventory(verdict_ok=False)
+        manifest = self.generate()
+        self.assertIsNotNone(manifest["bundle_splits"])
+        for artifact in manifest["artifacts"]:
+            self.assertEqual(artifact["native_gate"], "not_checked")
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_bundle_splits_unbound_or_bad_lib_never_claims_pass(self):
+        self.snapshot()
+        self._write_inventory(bundle_sha="0" * 64)
+        manifest = self.generate()
+        for artifact in manifest["artifacts"]:
+            self.assertEqual(artifact["native_gate"], "not_checked")
+
+        self._write_inventory(elf_ok=False)
+        manifest = self.generate()
+        for artifact in manifest["artifacts"]:
+            self.assertEqual(artifact["native_gate"], "not_checked")
+
+    def test_bundle_splits_tamper_detected_by_verify(self):
+        self.snapshot()
+        self._write_inventory()
+        self.generate()
+        # Flip the recorded ELF verdict after generation: verify recomputes
+        # both the section and the derived native_gate and must refuse.
+        tampered = self._write_inventory(elf_ok=False)
+        result = self.verify()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("bundle_splits", result.stdout)
+        self.assertIsNotNone(tampered)
+
     def test_verify_unreadable_manifest_exits_2(self):
         result = self.run_cli(
             "verify",
