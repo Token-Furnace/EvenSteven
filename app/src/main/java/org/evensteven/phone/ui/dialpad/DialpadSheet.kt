@@ -425,6 +425,9 @@ fun DialpadSheet(
                                         number = ""
                                     }
                                 )
+                                // Same merge fix as the toggle above (#8): the
+                                // backspace Icon CD must label this clickable node.
+                                .semantics(mergeDescendants = true) {}
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Rounded.Backspace,
