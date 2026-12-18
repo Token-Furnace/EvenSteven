@@ -113,6 +113,17 @@ interface SipEngine {
     fun decline(key: String, busy: Boolean = false): Boolean
     fun hangup(key: String): Boolean
     fun hasCall(key: String): Boolean
+
+    /**
+     * Issue #55: true only when [key] is a live, not-yet-answered incoming
+     * call in this engine right now (not ended, not answered elsewhere, not
+     * merely a stale entry awaiting `Released`). The coordinator consults
+     * this before attaching a Telecom connection, starting ringing, or
+     * publishing an answer, because the call snapshot alone cannot see a
+     * remote cancel/answer-elsewhere whose callback has not been processed
+     * yet. Default fail-closed: engines that cannot prove liveness refuse.
+     */
+    fun isLiveIncomingCall(key: String): Boolean = false
     /** Deliver a missed end if known. Return true only for a positively identified live call. */
     fun reconcileEnd(key: String): Boolean = false
     fun getCallStats(key: String): SipCallStatsSnapshot?

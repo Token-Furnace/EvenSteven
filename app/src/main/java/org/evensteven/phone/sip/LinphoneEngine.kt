@@ -1274,6 +1274,19 @@ class LinphoneEngine(
 
     override fun hasCall(key: String): Boolean = calls.containsKey(key)
 
+    /**
+     * Issue #55 live gate: the call must still exist in the engine, still be
+     * a pinned incoming call, not be in the ended tombstone, and still be in
+     * an incoming state. `calls.containsKey` alone is true for a declined
+     * call until `Released`, which is exactly the stale window #55 closes.
+     */
+    override fun isLiveIncomingCall(key: String): Boolean {
+        if (closedFlag || key in endedKeys || key !in incomingPins) return false
+        val call = calls[key] ?: return false
+        val st = runCatching { call.state }.getOrNull() ?: return false
+        return st == Call.State.IncomingReceived || st == Call.State.IncomingEarlyMedia
+    }
+
     override fun getCallStats(key: String): SipCallStatsSnapshot? {
         val call = calls[key] ?: return null
         return runCatching {
