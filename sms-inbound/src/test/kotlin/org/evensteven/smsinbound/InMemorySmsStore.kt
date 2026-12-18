@@ -2,6 +2,8 @@ package org.evensteven.smsinbound
 
 import org.evensteven.smspersistence.CompletedMarker
 import org.evensteven.smspersistence.InsertResult
+import org.evensteven.smspersistence.SmsAuditEntry
+import org.evensteven.smspersistence.SmsKeywordRule
 import org.evensteven.smspersistence.SmsStore
 import org.evensteven.smspersistence.StoredMessage
 import org.evensteven.smspersistence.StoredRow
@@ -12,6 +14,9 @@ import org.evensteven.smspersistence.StoredRow
  */
 class InMemorySmsStore : SmsStore {
     val rows = mutableListOf<StoredMessage>()
+    val blockedRows = mutableListOf<StoredMessage>()
+    val auditEntries = mutableListOf<SmsAuditEntry>()
+    val seededKeywordRules = mutableListOf<SmsKeywordRule>()
     private val markers = mutableMapOf<Triple<Int, String, Int>, CompletedMarker>()
     private val alerts = mutableMapOf<Long, Long>()
     private val read = mutableSetOf<Long>()
@@ -99,6 +104,32 @@ class InMemorySmsStore : SmsStore {
         val old = markers.filterValues { it.completedAt < before }.keys
         old.forEach { markers.remove(it) }
         return old.size
+    }
+
+    override fun saveBlockedSms(message: StoredMessage): InsertResult =
+        if (blockedRows.any {
+                it.subscriptionId == message.subscriptionId &&
+                    it.sender == message.sender &&
+                    it.reference == message.reference &&
+                    it.generation == message.generation
+            }
+        ) {
+            InsertResult.DUPLICATE
+        } else {
+            blockedRows += message
+            InsertResult.INSERTED
+        }
+
+    override fun blockedMessages(subscriptionId: Int): List<StoredRow> =
+        blockedRows.withIndex()
+            .filter { it.value.subscriptionId == subscriptionId }
+            .map { StoredRow(it.index + 1L, it.value, unread = true) }
+
+    override fun keywordRules(): List<SmsKeywordRule> =
+        seededKeywordRules.sortedWith(compareBy({ it.pattern }, { it.action }))
+
+    override fun auditSmsDecision(entry: SmsAuditEntry) {
+        auditEntries += entry
     }
 
     override fun close() = Unit
