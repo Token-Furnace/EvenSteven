@@ -2,11 +2,12 @@
 """Boundary check for :data (#15 first slice).
 
 :data is a plain JVM library holding Android-free call-history
-publication, row mapping and label/contact join (HistorySnapshot,
-SystemCallLogMapper, CallHistoryJoin). It may depend only on
-:core-model types and its own package, never on Android/AndroidX,
-org.json, a SIP SDK or app-layer packages. Android/SQLite adapters
-stay in :app, which depends on :data.
+publication, row mapping, label/contact join, account-record codec
+and pure SIM/migration/recording helpers. It may depend only on
+:core-model types and its own package, never on Android/AndroidX, a
+SIP SDK or app-layer packages; org.json is compile-only (platform
+supplies it on device). Android/SQLite adapters stay in :app, which
+depends on :data.
 
 Checks:
   1. source purity: no import android./androidx./org.linphone., app R,
@@ -50,6 +51,7 @@ MOVED_FILES = {
         r"^fun recordingConsentGiven\b",
         r"^const val RECORDINGS_DIR_NAME\b",
     ),
+    "SipAccountRecords.kt": (r"^class SipAccountRecords\b",),
     "SimEligibility.kt": (
         r"^data class SimDescriptor\b",
         r"^enum class SimEligibilityDecision\b",
@@ -78,6 +80,7 @@ MOVED_TESTS = (
     "CallLogMigrationTest.kt",
     "SimEligibilityTest.kt",
     "SimRevalidationTest.kt",
+    "SipAccountRecordsTest.kt",
 )
 
 APP_LAYER = re.compile(
@@ -163,8 +166,11 @@ def problems(root):
         for bad in BUILD_FORBIDDEN:
             if bad in build:
                 out.append(f"data build contains forbidden {bad!r}")
-        if "org.json" in build:
-            out.append("data build must not depend on org.json (slice-2 policy)")
+        # org.json is platform-supplied on device: compileOnly (main) +
+        # testImplementation (tests) only, never packaged via implementation.
+        if re.search(r'\bimplementation\s*\(\s*["\']org\.json', build):
+            out.append("data build must not package org.json via implementation "
+                       "(compileOnly/testImplementation only)")
         for dep in PROJECT_RE.findall(build):
             if dep != ":core-model":
                 out.append(f"data build depends on forbidden project {dep!r}")
