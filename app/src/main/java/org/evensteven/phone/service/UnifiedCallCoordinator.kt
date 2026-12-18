@@ -297,6 +297,17 @@ class UnifiedCallCoordinator(
     }
 
     /**
+     * Surfaces a strict routing error through the same state the Blocked
+     * placement path uses (MainActivity's StrictRouteErrorDialog), for
+     * callers that must stop before [placeCall] — e.g. CallIntentActivity's
+     * non-Exact explicit-handle gate. Formatting reuses [formatRouteError],
+     * so the existing route_err_* strings apply unchanged.
+     */
+    fun reportStrictError(error: RouteError) {
+        _lastStrictError.value = formatRouteError(error)
+    }
+
+    /**
      * Builds an immediate, synchronous snapshot of live SIMs, SIP accounts, and SIP statuses.
      * Prevents any coroutine dispatch lag from `combine(...).stateIn(...)` during strict routing.
      */
@@ -1038,7 +1049,14 @@ class UnifiedCallCoordinator(
                 null
             }
             is SipEngineFactoryRegistry.CreateResult.Failed -> {
-                engineInitError = created.errorCategory
+                // Issue #47: a failed selection must be VISIBLE, in the
+                // localized unavailable message (parity with the Unavailable
+                // branch), not only a throwable simple-name in logs/account
+                // status. The sanitized category stays in the log line;
+                // no other factory is called and nothing falls back.
+                val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
+                engineInitError = msg
+                _lastStrictError.value = msg
                 onSipLog("Engine init error: ${created.errorCategory}")
                 null
             }

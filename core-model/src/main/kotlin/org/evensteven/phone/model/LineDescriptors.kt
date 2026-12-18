@@ -29,8 +29,9 @@ data class AvailableLinesSnapshot(
     val enabledSips: List<SipLineDescriptor>
         get() = sips.filter { it.enabled }
 
+    // Unique-only: duplicate exact ids are ambiguous, never first-matched.
     fun findSim(id: CallLineId.Sim): SimLineDescriptor? =
-        sims.firstOrNull { it.id == id }
+        sims.singleOrNull { it.id == id }
 
     fun findSip(id: CallLineId.Sip): SipLineDescriptor? =
         sips.firstOrNull { it.accountId == id.accountId }

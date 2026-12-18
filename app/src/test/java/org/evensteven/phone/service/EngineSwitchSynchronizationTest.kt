@@ -105,6 +105,29 @@ class EngineSwitchSynchronizationTest {
         )
     }
 
+    // Issue #47: a FAILED engine construction must surface the localized
+    // unavailable message exactly like the Unavailable branch (previously
+    // only the throwable simple-name reached logs/account status), and
+    // must never fall through to constructing another engine.
+    @Test
+    fun failedEngineConstructionSurfacesLocalizedUnavailableMessage() {
+        val failedBranch = source.indexOf("CreateResult.Failed ->")
+        assertTrue("missing Failed branch", failedBranch >= 0)
+        val window = source.substring(failedBranch, minOf(source.length, failedBranch + 900))
+        assertTrue(
+            "Failed branch must publish the localized unavailable message",
+            window.contains("route_err_sip_engine_unavailable"),
+        )
+        assertTrue(
+            "Failed branch must set the strict-error state",
+            window.contains("_lastStrictError.value = msg"),
+        )
+        assertTrue(
+            "Failed branch keeps the sanitized category in logs only",
+            window.contains("Engine init error:"),
+        )
+    }
+
     @Test
     fun replacementInstallsOnlyAfterSuccessfulDisposeAndNeverWhileBusy() {
         val window = ensureWindow()

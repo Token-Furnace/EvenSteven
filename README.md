@@ -48,7 +48,7 @@ tree ships today:
 Evidence: Linphone `org.linphone:linphone-sdk-android:5.4.129`
 (`gradle/libs.versions.toml`, `app/build.gradle.kts`, Maven repository in
 `settings.gradle.kts`); F-Droid recipe pins commit
-`b24793071262b6dac754b6e36a598c82dc471818`, builds Linphone from source and
+`c266ecae7431416f1d52123d28fe2e7364b8737b`, builds Linphone from source and
 redirects its Maven repository to `mavenLocal()`, removes `libmsamr.so`,
 strips Firebase from the source Linphone tree, and builds the Tailscale
 bridge via `scripts/build-tailscale-bridge.sh`
@@ -63,13 +63,12 @@ SMS modules are linked only by the debug-only `smsRoleProof` flavor
 `:shell` -> `:shell-ui` -> `:shell-settings` with no permissions, roles or
 services in its manifest (`shell/build.gradle.kts`,
 `shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
-`-PshellOnly` drops `:app`, `:feature-api`, `:screening-core` and `:sms-*`
-in `settings.gradle.kts`.
+`-PshellOnly` drops `:app`, `:feature-api`, `:screening-core`, `:data` and
+`:sms-*` in `settings.gradle.kts`.
 
 Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 `:app` -> `:feature-api` directly); the `:sms-*` modules also declare
 `api(project(":feature-api"))`; `:shell` is independent of `:feature-api`.
-
 ### Call screening (cellular/Telecom incoming only)
 
 Settings offers the independent Android `CALL_SCREENING` role (explicit
@@ -87,6 +86,11 @@ delivers to EvenSteven — SIP and outgoing calls are not screened.
 
 Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.
 
+For call history (#15 first slice): `:app` -> `:data` -> `:core-model`,
+where `:data` is a pure-JVM module holding the Android-free
+`HistorySnapshot` publication policy and `:core-model` holds
+`UnifiedCallRecord`; settings, accounts and the SQLite adapters stay in
+`:app` behind their existing storage contracts.
 Bundled-vs-omitted capability reporting
 at runtime is not implemented yet — the Gradle flags (`fdroidWithoutAmr`,
 `smsRoleProof`, `shellOnly`) stay at build time — and is blocked on #13

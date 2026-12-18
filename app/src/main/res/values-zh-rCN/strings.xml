@@ -152,6 +152,9 @@
     <string name="account_name_hint">标签（如：办公室）</string>
     <string name="username_hint">SIP ID / 分机号</string>
     <string name="password_hint">密码</string>
+    <string name="show_password">显示密码</string>
+    <string name="hide_password">隐藏密码</string>
+    <string name="refresh_button">刷新</string>
     <string name="server_hint">服务器 / IP</string>
     <string name="port_hint">端口</string>
     <string name="transport_label">传输协议</string>

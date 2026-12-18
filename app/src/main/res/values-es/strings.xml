@@ -152,6 +152,9 @@
     <string name="account_name_hint">Etiqueta (ej. Oficina)</string>
     <string name="username_hint">ID SIP / Extensión</string>
     <string name="password_hint">Contraseña</string>
+    <string name="show_password">Mostrar contraseña</string>
+    <string name="hide_password">Ocultar contraseña</string>
+    <string name="refresh_button">Actualizar</string>
     <string name="server_hint">Servidor / IP</string>
     <string name="port_hint">Puerto</string>
     <string name="transport_label">Transporte</string>

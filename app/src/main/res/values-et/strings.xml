@@ -152,6 +152,9 @@
     <string name="account_name_hint">Nimi (nt Kontor)</string>
     <string name="username_hint">SIP ID / Sisenumber</string>
     <string name="password_hint">Parool</string>
+    <string name="show_password">Näita parooli</string>
+    <string name="hide_password">Peida parool</string>
+    <string name="refresh_button">Värskenda</string>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>
