@@ -1,12 +1,15 @@
 # Call recording — design and staged implementation (issue #60)
 
-Status: **design + default-off staging only. This change captures no
-audio.** The predicate and engine operations below are unconsumed: no
-coordinator, UI, settings key, notification, store, or manifest change
-wires them up, so shipped behaviour is unchanged (the recording rows in
-`docs/DATA-FLOW.md:156-159` remain true for this change; see
-"Documentation updates required in the enabling PR" below). The feature
-stays disabled until the deferred steps at the end of this document land.
+Status: **wired, opt-in, default off (issue #60).** The persisted Settings
+opt-in has a UI producer, starting goes through an explicit in-call consent
+dialog, recording state is published into the call snapshot, writes are
+atomic-publish (`.partial.wav` → `.wav` on confirmed non-empty stop) with a
+free-space preflight, and recording stops on confirmed hold, call end,
+permission loss, and conference merge. Linphone is the only engine claiming
+support (`canRecordCall()`), gated on a device proof that still-pending
+items at the end of this document must close; baresip fails closed. The
+sections below describe the original staging design and remain the
+reference for the gate/consent contract.
 
 ## Eligibility v1
 
@@ -27,9 +30,9 @@ state, as a primitive predicate plus a `UnifiedCallInfo` overload
 (`app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:264-295`).
 Call state carries the outcome, not the request: `recordState` defaults
 to `OFF` and `canRecord` defaults to `false`
-(`app/src/main/java/org/evensteven/phone/model/UnifiedCall.kt:89-90`),
+(`core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:54-55`),
 with `RecordState { OFF, RECORDING, FAILED }` beside `CallPhase`
-(`app/src/main/java/org/evensteven/phone/model/UnifiedCall.kt:35-40`).
+(`core-model/src/main/kotlin/org/evensteven/phone/model/CallEnums.kt:30-34`).
 Pure copy helpers move only that state on an identity match —
 `recordingStarted` / `recordingStopped` / `recordingFailed`
 (`app/src/main/java/org/evensteven/phone/service/SipCallTransitions.kt:135-148`) —
@@ -166,10 +169,10 @@ requested at startup (`app/src/main/java/org/evensteven/phone/ui/MainPermissionD
 and the `FOREGROUND_SERVICE_MICROPHONE` permission is declared
 (`app/src/main/AndroidManifest.xml:33`), but the service type list is
 `phoneCall|dataSync|camera` with no `microphone`
-(`app/src/main/AndroidManifest.xml:171`), and both `startForeground`
+(`app/src/main/AndroidManifest.xml:184`), and both `startForeground`
 sites compute only phoneCall/camera types
-(`app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:429-435`,
-`app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:536-540`).
+(`app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:430-436`,
+`app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:537-540`).
 The enabling PR must add the `microphone` FGS type while recording
 (manifest + runtime type), plus a permission-loss stop hook (none
 exists today — the only `RECORD_AUDIO` request is the startup one at

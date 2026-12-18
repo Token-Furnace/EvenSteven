@@ -1,10 +1,11 @@
 package org.evensteven.phone.routing
 
+import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.resolveLegacy
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -12,8 +13,9 @@ import org.junit.Test
 
 /**
  * Issue #28: versioned full-identity SIM keys (`sim2:` length-prefixed),
- * distinct legacy (`sim:`) parsing with unique-only resolution, and the
- * pure explicit-handle matcher. Plain JUnit, no Android types.
+ * distinct legacy (`sim:`) parsing with unique-only resolution.
+ * (The pure explicit-handle matcher now lives in :core-routing; see
+ * SimHandleIdentityTest there.) Plain JUnit, no Android types.
  */
 class SimHandleKeyTest {
 
@@ -169,59 +171,6 @@ class SimHandleKeyTest {
         assertNull(resolveLegacy("com.android.phone.TelephonyConnectionService", "absent", emptyList()))
     }
 
-    // -------------------------------------------------------- explicit matcher
-
-    @Test
-    fun explicitExactProceedsAndIsOrderInvariant() {
-        val explicit = sim()
-        val other = sim(packageName = "com.other.phone", handleId = "other")
-        val candidates = listOf(other, explicit)
-        assertEquals(ExplicitSimMatch.Exact(explicit), matchExplicit(explicit, candidates))
-        assertEquals(ExplicitSimMatch.Exact(explicit), matchExplicit(explicit, candidates.reversed()))
-    }
-
-    @Test
-    fun explicitSameClassAndIdDifferentPackageIsWrongProfile() {
-        val explicit = sim()
-        val wrongPackage = sim(packageName = "com.other.phone")
-        val unrelated = sim(packageName = "com.example", className = "com.example.Other", handleId = "other")
-        assertEquals(
-            ExplicitSimMatch.WrongProfile,
-            matchExplicit(explicit, listOf(wrongPackage, unrelated))
-        )
-        assertEquals(
-            ExplicitSimMatch.WrongProfile,
-            matchExplicit(explicit, listOf(unrelated, wrongPackage))
-        )
-    }
-
-    @Test
-    fun explicitSameClassAndIdDifferentUserIsWrongProfile() {
-        val explicit = sim(userId = 0)
-        val wrongUser = sim(userId = 10)
-        assertEquals(ExplicitSimMatch.WrongProfile, matchExplicit(explicit, listOf(wrongUser)))
-        assertEquals(ExplicitSimMatch.WrongProfile, matchExplicit(explicit, listOf(wrongUser, sim(handleId = "zzz"))))
-    }
-
-    @Test
-    fun explicitAmbiguousExactMatchesAreRejected() {
-        val explicit = sim()
-        val candidates = listOf(explicit, explicit.copy())
-        assertEquals(ExplicitSimMatch.Ambiguous, matchExplicit(explicit, candidates))
-        assertEquals(ExplicitSimMatch.Ambiguous, matchExplicit(explicit, candidates.reversed()))
-    }
-
-    @Test
-    fun explicitMissingWhenNoClassAndIdCollision() {
-        val explicit = sim()
-        assertEquals(ExplicitSimMatch.Missing, matchExplicit(explicit, emptyList()))
-        assertEquals(
-            ExplicitSimMatch.Missing,
-            matchExplicit(explicit, listOf(sim(handleId = "sim_sub_9"), sim(className = "com.example.Other")))
-        )
-        // False results must never look like a proceedable exact match.
-        assertFalse(matchExplicit(explicit, emptyList()) is ExplicitSimMatch.Exact)
-    }
     @Test
     fun userIdParsesHandleToStringForms() {
         assertEquals(0, userIdFromHandleString("UserHandle{0}"))
@@ -273,6 +222,19 @@ class SimHandleKeyTest {
             sips = emptyList()
         )
         assertNull(absent.findSim(legacyKey))
+    }
+
+    @Test
+    fun availableLinesFindSimDuplicateExactIdResolvesNull() {
+        val current = sim()
+        val first = SimLineDescriptor(id = current, slotIndex = 0, systemLabel = "SIM 1")
+        val duplicate = SimLineDescriptor(id = current, slotIndex = 1, systemLabel = "SIM 2")
+        val ambiguous = AvailableLinesSnapshot(sims = listOf(first, duplicate), sips = emptyList())
+        assertNull(ambiguous.findSim(current))
+
+        val unique = AvailableLinesSnapshot(sims = listOf(first), sips = emptyList())
+        assertEquals(first, unique.findSim(current))
+        assertNull(unique.findSim(sim(handleId = "absent")))
     }
 
     @Test

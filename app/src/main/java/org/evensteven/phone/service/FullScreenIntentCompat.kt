@@ -28,6 +28,34 @@ fun shouldSetFullScreenIntent(sdkInt: Int, canUseFullScreenIntentRaw: Boolean): 
 fun incomingPresentation(canFsi: Boolean, isKeyguardLocked: Boolean): IncomingPresentation =
     if (canFsi) IncomingPresentation.FULL_SCREEN else IncomingPresentation.NOTIFICATION
 
+/**
+ * Pure gate for launching InCallActivity directly (the FSI-equivalent
+ * presentation) instead of leaving the notification as the surface.
+ * A direct launch is allowed only when the platform allows FSI, or when
+ * the device is unlocked and interactive (screen on) so the user is
+ * facing the device. Locked or screen-off without FSI must not launch:
+ * the notification is the surface in that state. Non-incoming calls
+ * never launch through this predicate; they are not FSI presentations.
+ */
+fun shouldLaunchDirectActivity(
+    isIncoming: Boolean,
+    canFsi: Boolean,
+    isLocked: Boolean,
+    isScreenOff: Boolean
+): Boolean = isIncoming && (canFsi || (!isLocked && !isScreenOff))
+
+/** Category-only reason a direct launch was suppressed; logged, never user-facing. */
+fun fsiLaunchSuppressionReason(isLocked: Boolean, isScreenOff: Boolean): String = when {
+    isLocked && isScreenOff -> "locked_screen_off"
+    isLocked -> "locked"
+    isScreenOff -> "screen_off"
+    else -> "none"
+}
+
+/** Pure visibility for the one-time FSI explainer in settings (API 34+ only). */
+fun shouldShowFsiExplainer(sdkInt: Int, canUseFsi: Boolean, dismissed: Boolean): Boolean =
+    sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !canUseFsi && !dismissed
+
 fun canUseFullScreenIntentCompat(context: Context, sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
     // The SDK_INT block keeps the API-34 call lint- and runtime-safe; sdkInt drives the decision.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

@@ -43,12 +43,12 @@ tree ships today:
 | Push (UnifiedPush/ntfy) | UnifiedPush distributor + direct ntfy | Same as standard `:app` | None |
 | Firebase/GMS | Excluded (Gradle + manifest) | Excluded; also stripped from source Linphone | Absent |
 | SMS/carrier | Cellular calls via Telecom; carrier-SMS modules only in the debug `smsRoleProof` flavor | Same as standard `:app` | None shipped (designated base module only) |
-| Screening | Service declared; policy settings and role UI pending | Same as standard `:app` | Not included (`-PshellOnly` excludes it) |
+| Screening | Opt-in `CALL_SCREENING` role + in-app policy settings (see below) | Same as standard `:app` | Not included (`-PshellOnly` excludes it) |
 
 Evidence: Linphone `org.linphone:linphone-sdk-android:5.4.129`
 (`gradle/libs.versions.toml`, `app/build.gradle.kts`, Maven repository in
 `settings.gradle.kts`); F-Droid recipe pins commit
-`b24793071262b6dac754b6e36a598c82dc471818`, builds Linphone from source and
+`c266ecae7431416f1d52123d28fe2e7364b8737b`, builds Linphone from source and
 redirects its Maven repository to `mavenLocal()`, removes `libmsamr.so`,
 strips Firebase from the source Linphone tree, and builds the Tailscale
 bridge via `scripts/build-tailscale-bridge.sh`
@@ -63,12 +63,36 @@ SMS modules are linked only by the debug-only `smsRoleProof` flavor
 `:shell` -> `:shell-ui` -> `:shell-settings` with no permissions, roles or
 services in its manifest (`shell/build.gradle.kts`,
 `shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
-`-PshellOnly` drops `:app`, `:feature-api`, `:screening-core` and `:sms-*`
-in `settings.gradle.kts`.
+`-PshellOnly` drops `:app`, `:feature-api`, `:screening-core`, `:data` and
+`:sms-*` in `settings.gradle.kts`.
 
 Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 `:app` -> `:feature-api` directly); the `:sms-*` modules also declare
 `api(project(":feature-api"))`; `:shell` is independent of `:feature-api`.
+### Call screening (cellular/Telecom incoming only)
+
+Settings offers the independent Android `CALL_SCREENING` role (explicit
+opt-in; granting it leaves the default Phone, SMS and dialer roles
+unchanged) and local policy toggles: screen incoming calls, contacts-only
+(silently reject unsaved callers), reject withheld numbers, plus per-number
+block/allow lists (mutually exclusive; removing an entry reverses it).
+Evaluation order: explicit block > explicit allow > saved contact >
+contacts-only reject for unsaved callers > foreign-prefix reject > allow
+(withheld-number rejection, when enabled, is decided before the number
+rules). Uncertainty fails open: missing role/contacts/caller details, a
+stale or revoked role, or a reached deadline lets the call ring instead of
+rejecting it. Screening covers only incoming cellular calls Android
+delivers to EvenSteven — SIP and outgoing calls are not screened.
+
+Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.
+
+For call history (#15 first slice): `:app` -> `:data` -> `:core-model`,
+where `:data` is a pure-JVM module holding the Android-free
+`HistorySnapshot` publication policy and `:core-model` holds
+`UnifiedCallRecord`; settings, accounts and the SQLite adapters stay in
+`:app` behind their existing storage contracts. `:core-model` is the
+pure-JVM shared-models module consumed by `:app`, `:core-routing`,
+`:core-messaging`, and `:data` (see `docs/CORE-MODEL.md`).
 Bundled-vs-omitted capability reporting
 at runtime is not implemented yet — the Gradle flags (`fdroidWithoutAmr`,
 `smsRoleProof`, `shellOnly`) stay at build time — and is blocked on #13
@@ -153,7 +177,8 @@ The other 18 locales, listed by language tag, are العربية (ar), Бела�
 
 ```text
 app/src/main/java/org/evensteven/phone/
-├── routing/    CallRouter (pure JVM fail-closed router), SipTarget, AndroidEmergencyDetector
+├── routing/    AndroidEmergencyDetector (app-side adapter implementing core-routing's EmergencyNumberDetector)
+├── (module)    :core-routing — CallRouter (pure JVM fail-closed router), SipTarget, RoutingPolicyEngine; see docs/CORE-ROUTING.md
 ├── telecom/    EvenStevenInCallService, CellularCallManager (3-layer SIP isolation), VoipConnectionService
 ├── sip/        SipEngine, LinphoneEngine (liblinphone GPLv3, SRTP/DTLS/ZRTP, Video, Audio Codecs + libmsamr)
 ├── messaging/  VoipMessageRepository (SQLite), VoipMessageGateway (RFC 3428 SIP MESSAGE)

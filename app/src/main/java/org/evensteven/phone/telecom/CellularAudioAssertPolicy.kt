@@ -19,6 +19,10 @@ internal object CellularAudioAssertPolicy {
         SPEAKER,
         WIRED_HEADSET,
         BLUETOOTH,
+        /** Raw ROUTE_STREAMING (16): a real framework route, never reset to earpiece. */
+        STREAMING,
+        /** Raw ROUTE_WIRED_OR_EARPIECE (5): a real framework route, never reset to earpiece. */
+        WIRED_OR_EARPIECE,
         /** Unspecified/unknown route value; the only class eligible for route repair. */
         UNKNOWN
     }

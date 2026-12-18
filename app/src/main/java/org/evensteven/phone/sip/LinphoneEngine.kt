@@ -334,7 +334,7 @@ class LinphoneEngine(
         val cleanBody = body.trim()
         if (cleanBody.isEmpty()) return null
 
-        val peerUri = targetUriOf(target, meta.domain.trim()) ?: return null
+        val peerUri = targetUriOf(target, meta.identityHostBracketedOrRaw()) ?: return null
         val peerAddr = factory.createAddress(peerUri) ?: return null
         val localAddr = linAccount.params.identityAddress ?: return null
 
@@ -425,6 +425,10 @@ class LinphoneEngine(
     // ---------------------------------------------------------------- Accounts
 
     override fun syncAccounts(list: List<SipAccount>) {
+        // #46 residual: a terminally closed instance refuses work (the
+        // coordinator may retain this zombie as current when shutdown's
+        // stop() failed; ops must not act on the stopped core).
+        if (closedFlag) return
         val wanted = list.filter { it.enabled }.associateBy { it.id }
 
         (accounts.keys - wanted.keys).toList().forEach { removeAccount(it) }
@@ -482,16 +486,55 @@ class LinphoneEngine(
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.ERROR, "relay-only media unavailable")
                 )
-                val modeName = acc.mediaRelayPolicy.name
-                log("account media relay refused: fields=mediaRelayPolicy mode=" + modeName)
+                // Issue #53: distinguish a missing/invalid selected endpoint
+                // (named TURN fields) from a valid endpoint this engine
+                // still cannot enforce per-account (core-global forced
+                // relay — see MediaRelayGuard). Field names only, no values.
+                when (val turn = MediaRelayGuard.resolveTurn(acc)) {
+                    is MediaRelayGuard.TurnResult.Refused ->
+                        log("account media relay refused: fields=" +
+                            turn.fields.sorted().joinToString(","))
+                    is MediaRelayGuard.TurnResult.Spec ->
+                        log("account media relay refused: fields=mediaRelayPolicy mode=" +
+                            acc.mediaRelayPolicy.name)
+                }
                 return@forEach
             }
-            val relayPort = if (acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(acc.domain)) {
+            // Issue #50: mandatory media encryption is a setup refusal, not a
+            // per-call hope. Mirrors BaresipSipEngine.validateAccount:
+            // mandatory+NONE or mandatory over non-TLS signalling is refused
+            // here (removeAccount + ERROR + field-name log) so such an
+            // account can never be registered and never pin a null
+            // requirement that would let clear media flow.
+            if (acc.mediaEncryptionMandatory && acc.mediaEncryption == SipMediaEncryption.NONE) {
+                removeAccount(acc.id)
+                listener.onRegistrationChanged(
+                    AccountStatus(acc.id, RegistrationState.ERROR, "mandatory encryption unavailable")
+                )
+                log("account mandatory encryption refused: fields=mediaEncryptionMandatory,mediaEncryption")
+                return@forEach
+            }
+            if (acc.mediaEncryptionMandatory && acc.transport != SipTransport.TLS) {
+                removeAccount(acc.id)
+                listener.onRegistrationChanged(
+                    AccountStatus(acc.id, RegistrationState.ERROR, "mandatory encryption unavailable")
+                )
+                log("account mandatory encryption refused: fields=mediaEncryptionMandatory,transport")
+                return@forEach
+            }
+            // Relay gate from the descriptor (issue #51): explicit relay
+            // requirement, or a tailnet route/identity host. The raw stored
+            // domain may carry a scheme prefix or embedded port, which the
+            // old isTailscaleAddress(acc.domain) call had to re-parse.
+            val relayWanted = routeSpec.requiresRelay ||
+                TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
+                TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
+            val relayPort = if (relayWanted) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
                 null
             }
-            if (acc.useEmbeddedTailscale && (relayPort == null || relayPort <= 0)) {
+            if (routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
                 removeAccount(acc.id)
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Built-in Tailscale offline")
@@ -523,6 +566,7 @@ class LinphoneEngine(
     }
 
     override fun refreshRegistrations() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         log("Refreshing SIP registrations")
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
@@ -538,6 +582,7 @@ class LinphoneEngine(
      * and recovers any accounts stuck in 503/Failed state without tearing down healthy ones.
      */
     override fun onAppForeground() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
         }
@@ -563,6 +608,7 @@ class LinphoneEngine(
     }
 
     override fun onNetworkAvailable() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         if (accounts.isEmpty()) return
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
@@ -587,6 +633,7 @@ class LinphoneEngine(
     }
 
     override fun onPushWake() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         if (core.isInBackground) {
             runCatching { core.enterForeground() }
         }
@@ -679,7 +726,6 @@ class LinphoneEngine(
         contactUriParams: String = "",
         routeSpec: SignalingRoute.Spec
     ) {
-        val domain = acc.domain.trim()
         val user = acc.cleanUser
         // Relay branch keeps the loopback server address; routeSpec was still
         // computed (and gated above) for validation and tlsServerName. No
@@ -694,7 +740,10 @@ class LinphoneEngine(
         } else {
             serverUriOf(routeSpec)
         }
-        val identity = factory.createAddress("sip:$user@$domain")
+        // Identity and auth realm from the descriptor (issue #51), never the
+        // raw stored domain: a scheme prefix, embedded port or bracketed
+        // IPv6 domain must not leak into the identity URI or auth domain.
+        val identity = factory.createAddress(linphoneIdentityUri(user, routeSpec))
         val server = factory.createAddress(serverUri)
         if (identity == null || server == null) {
             listener.onRegistrationChanged(
@@ -707,9 +756,9 @@ class LinphoneEngine(
             identity.setDisplayName(acc.displayName)
         }
 
-        core.findAuthInfo(null, user, domain)?.let { core.removeAuthInfo(it) }
+        core.findAuthInfo(null, user, routeSpec.identityHost)?.let { core.removeAuthInfo(it) }
         val authUser = acc.authUsername.trim().ifBlank { null }
-        val authInfo = factory.createAuthInfo(user, authUser, acc.password, null, null, domain)
+        val authInfo = factory.createAuthInfo(user, authUser, acc.password, null, null, routeSpec.identityHost)
         core.addAuthInfo(authInfo)
 
         val params = core.createAccountParams()
@@ -728,8 +777,10 @@ class LinphoneEngine(
             params.contactUriParameters = contactUriParams
         }
 
-        val isTailnet = acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(domain)
-        if (!isLocalAddress(domain) && !isTailnet) {
+        val isTailnet = routeSpec.requiresRelay ||
+            TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
+            TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
+        if (!isLocalAddress(routeSpec.identityHost) && !isTailnet) {
             val natPolicy = core.createNatPolicy()
             natPolicy.stunServer = "stun.zadarma.com"
             natPolicy.setStunEnabled(true)
@@ -776,7 +827,13 @@ class LinphoneEngine(
         runCatching { core.removeAccount(linAccount) }
         // Remove stale AuthInfo for the old username/authUser so editing a SIP number
         // can never leave previous credentials active in liblinphone Core.
-        val oldDomain = prevMeta?.domain?.trim()
+        // Descriptor identity host (issue #51): liblinphone AuthInfo domains
+        // are bare hosts, so a stored domain with scheme/port/brackets must
+        // be normalized or stale-auth cleanup silently misses (and old
+        // credentials survive an account edit). Raw fallback when refused.
+        val oldDomain = (prevMeta?.let { SignalingRoute.resolve(it) } as? SignalingRoute.Spec)
+            ?.identityHost
+            ?: prevMeta?.domain?.trim()
             ?: runCatching { linAccount.params.identityAddress?.domain }.getOrNull().orEmpty()
         val oldUsers = buildSet {
             prevMeta?.cleanUser?.takeIf { it.isNotBlank() }?.let { add(it) }
@@ -786,7 +843,8 @@ class LinphoneEngine(
         }
         if (oldUsers.isNotEmpty() && oldDomain.isNotBlank()) {
             val activeKeys = accountMeta.values.flatMap { m ->
-                val d = m.domain.trim().lowercase()
+                val d = ((SignalingRoute.resolve(m) as? SignalingRoute.Spec)?.identityHost
+                    ?: m.domain.trim()).lowercase()
                 listOfNotNull(
                     m.cleanUser.takeIf { it.isNotBlank() }?.let { "$it@$d" },
                     m.authUsername.trim().takeIf { it.isNotBlank() }?.let { "$it@$d" }
@@ -826,6 +884,7 @@ class LinphoneEngine(
 
         val task = Runnable {
             recoveryRunnables.remove(id)
+            if (closedFlag) return@Runnable // #46 residual: no work after close.
             val currentMeta = accountMeta[id] ?: return@Runnable
             val currentAcc = accounts[id] ?: return@Runnable
             if (currentAcc.state == LinRegState.Ok) return@Runnable
@@ -885,13 +944,22 @@ class LinphoneEngine(
         withVideo: Boolean,
         onCreated: (String) -> Unit
     ): String? {
+        if (closedFlag) return null // #46 residual: closed-guard, see syncAccounts.
         val meta = accountMeta[accountId]
         val linAccount = accounts[accountId]
         if (meta == null || linAccount == null) {
             log("Call blocked: SIP account not registered/loaded in engine")
             return null
         }
-        val uri = targetUriOf(target, meta.domain.trim()) ?: return null
+        // Issue #50 defense in depth (syncAccounts already refuses these):
+        // never place a mandatory call the engine cannot protect.
+        if (meta.mediaEncryptionMandatory &&
+            (meta.mediaEncryption == SipMediaEncryption.NONE || meta.transport != SipTransport.TLS)
+        ) {
+            log("Call blocked: mandatory encryption cannot be enforced for this account")
+            return null
+        }
+        val uri = targetUriOf(target, meta.identityHostBracketedOrRaw()) ?: return null
         val address = factory.createAddress(uri)
         if (address == null) {
             log("Call failed: invalid address")
@@ -943,6 +1011,7 @@ class LinphoneEngine(
         this == Call.State.Error || this == Call.State.End || this == Call.State.Released
 
     override fun answer(key: String, withVideo: Boolean) {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
         val call = calls[key] ?: run {
             log("Answer failed: call not found")
             return
@@ -954,6 +1023,16 @@ class LinphoneEngine(
         }
         val (_, pinnedEncryption) = incomingPins[key] ?: run {
             log("Answer failed: incoming identity not pinned")
+            return
+        }
+        // Issue #50 defense in depth (checker note: with today's INVITE-time
+        // pinning both maps come from the same meta read, so this only
+        // trips if a future change lets them diverge — the load-bearing
+        // refusal is the syncAccounts gate; this keeps answer fail-closed
+        // even so): a mandatory pin must match the pinned mode.
+        val requiredPin = requiredByKey[key]
+        if (requiredPin != null && pinnedEncryption != requiredPin) {
+            log("Answer failed: mandatory encryption pin mismatch")
             return
         }
         runCatching {
@@ -994,6 +1073,9 @@ class LinphoneEngine(
         val call = calls[key] ?: return
         runCatching {
             val params = core.createCallParams(call) ?: return
+            // Issue #50: re-pin the mandatory mode on every renegotiation;
+            // createCallParams must never silently drop protection.
+            requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
             val remoteHasVideo = call.remoteParams?.isVideoEnabled == true
             params.isVideoEnabled = enabled || remoteHasVideo
             params.videoDirection = when {
@@ -1003,6 +1085,7 @@ class LinphoneEngine(
             }
             call.isCameraEnabled = enabled
             call.update(params)
+            emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             log("Video ${if (enabled) "enabled" else "disabled"} (re-INVITE)")
             emitVideoState(key, call, incomingVideoOffer = false)
         }.onFailure { err ->
@@ -1014,10 +1097,13 @@ class LinphoneEngine(
         val call = calls[key] ?: return
         runCatching {
             val params = core.createCallParams(call) ?: return
+            // Issue #50: re-pin the mandatory mode on renegotiation.
+            requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
             params.isVideoEnabled = accept
             params.videoDirection = if (accept) MediaDirection.SendRecv else MediaDirection.Inactive
             call.isCameraEnabled = accept
             call.acceptUpdate(params)
+            emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
             emitVideoState(key, call, incomingVideoOffer = false)
         }.onFailure { err ->
@@ -1078,13 +1164,18 @@ class LinphoneEngine(
         else -> SipMediaEncryption.NONE
     }
 
+    /**
+     * Returns true only when the encryption state was Forwarded to the
+     * listener as confirmed (#50): callers must not publish Connected (or
+     * confirm a resume) on a Hold/Terminate observation.
+     */
     private fun emitEncryptionState(
         key: String,
         call: Call,
         tokenOverride: String? = null,
         settled: Boolean = false,
-    ) {
-        if (key in endedKeys) return
+    ): Boolean {
+        if (key in endedKeys) return false
         val enc = fromLinphoneEncryption(call.currentParams?.mediaEncryption)
         val required = requiredByKey[key]
         val encName = enc.name
@@ -1114,7 +1205,7 @@ class LinphoneEngine(
                 // forward and no encryption-confirmed event while held.
                 log("Media encryption unconfirmed enc=$encName required=$reqName (awaiting settled negotiation)")
                 scheduleEncryptionSettle(key, call)
-                return
+                return false
             }
             EncryptionConfirmationPolicy.Decision.Terminate -> {
                 val endText = if (enc == SipMediaEncryption.NONE) {
@@ -1144,7 +1235,7 @@ class LinphoneEngine(
                     requiredNow = { requiredByKey[key] },
                     negotiatedNow = { fromLinphoneEncryption(call.currentParams?.mediaEncryption) },
                     action = {
-                        if (key !in endedKeys && calls[key] === call) {
+                        if (!closedFlag && key !in endedKeys && calls[key] === call) {
                             finishCall(key, endText)
                             hangup(key)
                         }
@@ -1152,7 +1243,7 @@ class LinphoneEngine(
                 )
                 encryptionTerminateRunnables[key] = termination
                 mainHandler.post(termination)
-                return
+                return false
             }
             EncryptionConfirmationPolicy.Decision.Forward -> cancelEncryptionHold(key)
         }
@@ -1180,7 +1271,7 @@ class LinphoneEngine(
                     log("Media relay not established")
                     finishCall(key, "Media relay not established")
                     hangup(key)
-                    return
+                    return false
                 }
             }
         }
@@ -1191,6 +1282,18 @@ class LinphoneEngine(
             SipMediaEncryption.NONE -> false
         }
         listener.onCallEncryptionChanged(key, enc, verified, sas)
+        return true
+    }
+
+    /** Codec badge for the first-connect event (#50; shared by Connected and settle paths). */
+    private fun connectedBadge(call: Call): String {
+        val audioCodec = call.currentParams?.usedAudioPayloadType?.mimeType ?: "SIP"
+        val videoCodec = call.currentParams?.usedVideoPayloadType?.mimeType
+        return if (call.currentParams?.isVideoEnabled == true && !videoCodec.isNullOrBlank()) {
+            "$audioCodec / $videoCodec"
+        } else {
+            audioCodec
+        }
     }
 
     // Bounded settle re-check (RelayTerminationPolicy discipline): if no
@@ -1203,8 +1306,16 @@ class LinphoneEngine(
         val elapsedMs = android.os.SystemClock.elapsedRealtime() - firstMismatchAtMs
         val task = Runnable {
             encryptionSettleRunnables.remove(key)
-            if (key in endedKeys || calls[key] !== call) return@Runnable
-            emitEncryptionState(key, call, settled = true)
+            if (closedFlag || key in endedKeys || calls[key] !== call) return@Runnable
+            // Issue #50 (checker): a Forward that arrives ONLY via this
+            // settle timer must still fire first-connect — the Connected
+            // observation was held, so no StreamsRunning may ever follow.
+            val forwarded = emitEncryptionState(key, call, settled = true)
+            if (forwarded && connectedKeys.add(key)) {
+                val badge = connectedBadge(call)
+                log("SIP connected ($badge)")
+                listener.onCallConnected(key, badge)
+            }
         }
         encryptionSettleRunnables[key] = task
         mainHandler.postDelayed(task, (ENCRYPTION_SETTLE_GRACE_MS - elapsedMs).coerceAtLeast(0L))
@@ -1274,6 +1385,19 @@ class LinphoneEngine(
 
     override fun hasCall(key: String): Boolean = calls.containsKey(key)
 
+    /**
+     * Issue #55 live gate: the call must still exist in the engine, still be
+     * a pinned incoming call, not be in the ended tombstone, and still be in
+     * an incoming state. `calls.containsKey` alone is true for a declined
+     * call until `Released`, which is exactly the stale window #55 closes.
+     */
+    override fun isLiveIncomingCall(key: String): Boolean {
+        if (closedFlag || key in endedKeys || key !in incomingPins) return false
+        val call = calls[key] ?: return false
+        val st = runCatching { call.state }.getOrNull() ?: return false
+        return st == Call.State.IncomingReceived || st == Call.State.IncomingEarlyMedia
+    }
+
     override fun getCallStats(key: String): SipCallStatsSnapshot? {
         val call = calls[key] ?: return null
         return runCatching {
@@ -1321,6 +1445,8 @@ class LinphoneEngine(
         core.setMicEnabled(!muted)
     }
 
+    override fun canHold(): Boolean = !closedFlag // #57 capability pre-gate.
+
     override fun setHold(key: String, hold: Boolean): Boolean {
         val call = calls[key] ?: return false
         val result = runCatching { if (hold) call.pause() == 0 else call.resume() == 0 }
@@ -1329,7 +1455,15 @@ class LinphoneEngine(
             val err = result.exceptionOrNull()
             log(if (err != null) "Hold failed: ${err.javaClass.simpleName}" else "Hold failed")
         }
-        return accepted && calls[key] === call
+        val confirmed = accepted && calls[key] === call
+        if (confirmed) {
+            // Synchronous local-pause marker on engine acceptance (#58 residual):
+            // between pause() == 0 and the core's Paused callback the SDK would
+            // still return 0 from sendDtmf while transmitting nothing, so the
+            // DTMF guard must see the hold immediately (mirrors Baresip).
+            if (hold) locallyPausedKeys.add(key) else locallyPausedKeys.remove(key)
+        }
+        return confirmed
     }
 
     /**
@@ -1400,16 +1534,33 @@ class LinphoneEngine(
             }
             resolved += call
         }
+        val added = ArrayList<Call>(resolved.size)
         for (call in resolved) {
             val result = runCatching { core.addToConference(call) == 0 }
             if (!result.getOrDefault(false)) {
                 val err = result.exceptionOrNull()
                 log(if (err != null) "mergeIntoConference failed: ${err.javaClass.simpleName}" else "mergeIntoConference failed")
+                // Issue #59: roll back a partial native merge — calls already
+                // added are removed again so the coordinator's "preserved
+                // separate" belief matches the engine state.
+                for (addedCall in added) {
+                    runCatching { core.removeFromConference(addedCall) }
+                }
                 return false
             }
+            added += call
         }
         return true
     }
+
+    /**
+     * Issue #59: conference mixing via [mergeIntoConference] is unverified
+     * on device (local mixing vs conference-server semantics, who hears
+     * whom). Until a three-endpoint device spike proves it, this engine
+     * reports no conference capability and the merge UI stays unavailable
+     * rather than offering a merge that may silently not mix audio.
+     */
+    override fun canConference(): Boolean = false
 
     /** Issue #59 staging, unverified on device — see [mergeIntoConference]. */
     override fun removeParticipant(key: String): Boolean {
@@ -1437,7 +1588,12 @@ class LinphoneEngine(
         // Issue #58 step 3: while Paused, the SDK returns 0 yet transmits
         // nothing, so a locally held call is refused (one digit-free log
         // line, not sent) before the SDK call via sendDtmfOnce's guard.
-        return listener.sendDtmfOnce(digit, held = key in locallyPausedKeys) { call.sendDtmf(it) == 0 }
+        // Remote hold is refused too (#58 residual, parity with Baresip
+        // which conflates remote hold into its held flag).
+        return listener.sendDtmfOnce(
+            digit,
+            held = key in locallyPausedKeys || key in remoteHeldKeys
+        ) { call.sendDtmf(it) == 0 }
     }
 
     /**
@@ -1486,7 +1642,7 @@ class LinphoneEngine(
                     (lastBluetoothDeviceRefresh ?: 0L)
                 val task = Runnable {
                     pendingBluetoothRetry = null
-                    if (key !in endedKeys && calls[key] === call && core.currentCall?.let(::keyOf) == key) {
+                    if (!closedFlag && key !in endedKeys && calls[key] === call && core.currentCall?.let(::keyOf) == key) {
                         applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
                     }
                 }
@@ -1544,6 +1700,10 @@ class LinphoneEngine(
         selection: SipAudioDevicePolicy.Selection<AudioDevice>
     ) {
         if (callKey == null) return
+        // #56/#178 residual: never publish for a call that ended or was
+        // replaced during device selection (mirrors the Baresip publish
+        // guards); a stale confirmed route must not resurrect.
+        if (callKey in endedKeys || calls[callKey] == null) return
         val classes = SipAudioDevicePolicy.routeClasses(route, selection) { toAudioDeviceKind(it.type) }
         listener.onAudioRouteReported(callKey, classes.requested, classes.playback, classes.capture)
     }
@@ -1570,6 +1730,10 @@ class LinphoneEngine(
     }
 
     override fun currentRoute(key: String?): AudioRoute? {
+        // #178 residual F7: an explicit unknown key must not fall back to the
+        // global current call (mirrors Baresip unknown-call refusal); only a
+        // null key means "the current call".
+        if (key != null && calls[key] == null) return null
         val call = key?.let { calls[it] } ?: core.currentCall ?: return null
         val type = toAudioDeviceKind(call.outputAudioDevice?.type ?: return null)
         return AudioRoute.entries.firstOrNull { type in typesOf(it) }
@@ -1617,6 +1781,9 @@ class LinphoneEngine(
                         0
                     }
                     log("Incoming SIP rejected: $tier local account (candidates=$candidates)")
+                    // #49: make the refusal visible (coordinator logs + history);
+                    // no account was chosen and no default substituted.
+                    listener.onIncomingRejected(key, number, name, tier, candidates)
                     runCatching { call.decline(Reason.Declined) }
                     return
                 }
@@ -1634,10 +1801,22 @@ class LinphoneEngine(
                 }
                 val hasVideo = call.remoteParams?.isVideoEnabled == true
                 log("<- ${if (hasVideo) "VIDEO " else ""}INVITE received")
+                // #49: pin the displayed identity/policy from the same meta
+                // read as the enforcement pins above. accountMeta only holds
+                // enabled, synced accounts, so enabledAtPin is true here.
+                val snapshot = accountMeta[accountId]?.let { meta ->
+                    IncomingAccountSnapshot(
+                        lineLabel = meta.effectiveLabel,
+                        transportLabel = meta.transport.label,
+                        mediaEncryption = pinnedEncryption,
+                        enabledAtPin = true,
+                    )
+                }
                 listener.onIncomingCall(
                     key, accountId, number, name,
                     hasVideoOffer = hasVideo,
-                    hasDisplayName = displayName.isNotBlank()
+                    hasDisplayName = displayName.isNotBlank(),
+                    accountSnapshot = snapshot
                 )
             }
 
@@ -1651,23 +1830,27 @@ class LinphoneEngine(
 
             Call.State.Connected, Call.State.StreamsRunning -> {
                 val key = keyOf(call) ?: return
-                if (connectedKeys.add(key)) {
-                    val audioCodec = call.currentParams?.usedAudioPayloadType?.mimeType ?: "SIP"
-                    val videoCodec = call.currentParams?.usedVideoPayloadType?.mimeType
-                    val badge = if (call.currentParams?.isVideoEnabled == true && !videoCodec.isNullOrBlank()) {
-                        "$audioCodec / $videoCodec"
+                // Issue #50: connected state is distinct from confirmed
+                // protection. The encryption verdict runs FIRST; only a
+                // Forward may publish first-connect or confirm a resume.
+                // On Hold the once-token (connectedKeys) is not burned — a
+                // later settled Forward fires the connect. On Terminate a
+                // deferred hangup is already posted; nothing is published.
+                // Connected is pre-settlement (params may lag);
+                // StreamsRunning is the settled observation.
+                val forwarded = emitEncryptionState(
+                    key, call, settled = state == Call.State.StreamsRunning
+                )
+                if (forwarded) {
+                    if (connectedKeys.add(key)) {
+                        val badge = connectedBadge(call)
+                        log("SIP connected ($badge)")
+                        listener.onCallConnected(key, badge)
                     } else {
-                        audioCodec
+                        if (remoteHeldKeys.remove(key)) listener.onRemoteHoldChanged(key, false)
+                        if (locallyPausedKeys.remove(key)) listener.onSipLocalHoldChanged(key, false)
                     }
-                    log("SIP connected ($badge)")
-                    listener.onCallConnected(key, badge)
-                } else {
-                    if (remoteHeldKeys.remove(key)) listener.onRemoteHoldChanged(key, false)
-                    if (locallyPausedKeys.remove(key)) listener.onSipLocalHoldChanged(key, false)
                 }
-                // Connected is pre-settlement (params may lag); StreamsRunning
-                // is the settled observation that confirms or terminates.
-                emitEncryptionState(key, call, settled = state == Call.State.StreamsRunning)
                 emitVideoState(key, call, incomingVideoOffer = false)
             }
 
@@ -1682,6 +1865,10 @@ class LinphoneEngine(
                 } else {
                     // Accept Asterisk/PBX mid-call codec renegotiation (e.g. G722 -> PCMA) or media updates
                     runCatching { call.acceptUpdate(null) }
+                    // Issue #50: a renegotiation is a fresh encryption
+                    // observation; a downgrade here terminates (deferred)
+                    // instead of waiting for a later StreamsRunning.
+                    emitEncryptionState(key, call, settled = true)
                     emitVideoState(key, call, incomingVideoOffer = false)
                 }
             }
@@ -1850,15 +2037,37 @@ class LinphoneEngine(
     }
 }
 
+/**
+ * Linphone identity URI from the descriptor (issue #51): the logical
+ * identity host only — scheme prefix and embedded port from the stored
+ * domain are dropped, IPv6 literals are bracketed. Pure so the rendering
+ * is table-testable without a liblinphone Core.
+ */
+internal fun linphoneIdentityUri(user: String, spec: SignalingRoute.Spec): String =
+    "sip:$user@${spec.identityHostBracketed}"
+
 // Compare fields separately because a delimiter can occur in account values.
+// Host/port elements come from the resolved descriptor (issue #51) so
+// equivalent spellings (scheme prefix, embedded vs field port) compare
+// equal and only real route changes force re-registration. The raw
+// fallback keeps unparseable stored values (never reachable here in
+// production: syncAccounts gates on the descriptor first) comparable.
 internal fun SipAccount.linphoneRegistrationFields(
     embeddedRelayPort: Int?,
     contactUriParams: String
-): List<Any> = listOf(
-    cleanUser, authUsername.trim(), password, domain.trim(), port,
-    outboundProxy.trim(), signalingProxyType, signalingProxyHost.trim(),
+): List<Any> {
+    val spec = SignalingRoute.resolve(this) as? SignalingRoute.Spec
+    return listOf(
+    cleanUser, authUsername.trim(), password,
+    spec?.identityHost ?: domain.trim(),
+    spec?.routePort ?: port,
+    spec?.routeHostBare ?: outboundProxy.trim(),
+    signalingProxyType, signalingProxyHost.trim(),
     signalingProxyPort ?: 0, signalingProxyUsername.trim(), signalingProxyPassword,
     signalingProxyAuthRequired, transport, displayName, registerExpirySec,
     useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
+    turnRelayHost.trim(), turnRelayPort ?: 0, turnRelayUsername.trim(), turnRelayPassword,
+    turnRelayRealm.trim(),
     embeddedRelayPort ?: 0, contactUriParams
-)
+    )
+}

@@ -754,6 +754,17 @@ class SipCallTransitionsTest {
         assertEquals(CallPhase.ON_HOLD, confirmed?.phase)
     }
 
+    // #57: a late local signal for an ended/disconnecting call must not
+    // resurrect it (mirror of remoteHold's ended-phase guard).
+    @Test
+    fun confirmedLocalHoldEndedPhasesAreRefused() {
+        for (phase in listOf(CallPhase.ENDED, CallPhase.IDLE, CallPhase.DISCONNECTING)) {
+            val ended = sipCall(phase = phase, localHold = LocalHoldState.PENDING_HOLD)
+            assertNull(phase.name, SipCallTransitions.confirmedLocalHold(ended, callId, true))
+            assertNull(phase.name, SipCallTransitions.confirmedLocalHold(ended, callId, false))
+        }
+    }
+
     @Test
     fun restoreHoldBaselineRollsBackLocalOnly() {
         val pending = sipCall(
@@ -1076,6 +1087,64 @@ class SipCallTransitionsTest {
         assertEquals(setOf(AudioRoute.BLUETOOTH, AudioRoute.SPEAKER), updated?.availableRoutes)
         assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedAudioRoute)
         assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedCaptureAudioRoute)
+    }
+
+    // #178 residual: headline route unchanged but the confirmed route left
+    // the available set (BT disconnect before currentRoute catches up) —
+    // the confirmation must not survive as a lie.
+    @Test
+    fun audioDevicesUpdated_routeUnchanged_filtersUnavailableConfirmation() {
+        val confirmed = sipCall(phase = CallPhase.ACTIVE, audioRoute = AudioRoute.BLUETOOTH).copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.BLUETOOTH
+        )
+
+        val updated = SipCallTransitions.audioDevicesUpdated(
+            confirmed, AudioRoute.BLUETOOTH, setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.audioRoute)
+        assertEquals(AudioRoute.BLUETOOTH, updated?.requestedAudioRoute)
+        assertNull(updated?.confirmedAudioRoute)
+        assertNull(updated?.confirmedCaptureAudioRoute)
+    }
+
+    // #178 residual second site: the Telecom-driven audioRouteUpdated apply
+    // previously copied confirmed routes unchanged, so a framework route
+    // change (BT disconnect -> earpiece) left confirmed=BLUETOOTH behind.
+    @Test
+    fun audioRouteUpdated_routeChanged_clearsStaleConfirmation() {
+        val confirmed = sipCall(phase = CallPhase.ACTIVE, audioRoute = AudioRoute.BLUETOOTH).copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.BLUETOOTH
+        )
+
+        val updated = SipCallTransitions.audioRouteUpdated(
+            confirmed, AudioRoute.EARPIECE, setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+        )
+
+        assertEquals(AudioRoute.EARPIECE, updated?.audioRoute)
+        assertEquals(AudioRoute.BLUETOOTH, updated?.requestedAudioRoute)
+        assertNull(updated?.confirmedAudioRoute)
+        assertNull(updated?.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteUpdated_routeUnchanged_filtersUnavailableConfirmation() {
+        val confirmed = sipCall(phase = CallPhase.ACTIVE, audioRoute = AudioRoute.BLUETOOTH).copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.EARPIECE
+        )
+
+        val updated = SipCallTransitions.audioRouteUpdated(
+            confirmed, AudioRoute.BLUETOOTH, setOf(AudioRoute.BLUETOOTH, AudioRoute.SPEAKER)
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedAudioRoute)
+        assertNull(updated?.confirmedCaptureAudioRoute)
     }
 
     // =========================================================================
@@ -2009,5 +2078,43 @@ class SipCallTransitionsTest {
         val updated = SipCallTransitions.conferenceLegEnded(merged, "other", "sip-secondary")
 
         assertNull(updated)
+    }
+
+    // =========================================================================
+    // #58 residual: SIP DTMF only to the intended ACTIVE call.
+    // =========================================================================
+
+    @Test
+    fun dtmfTarget_activePrimaryIsTarget() {
+        val primary = sipCall(id = "sip-1", phase = CallPhase.ACTIVE)
+        assertEquals(primary, SipCallTransitions.dtmfTargetCall(primary, null, "sip-1"))
+    }
+
+    @Test
+    fun dtmfTarget_activeSecondaryIsTarget() {
+        val secondary = sipCall(id = "sip-2", phase = CallPhase.ACTIVE)
+        assertEquals(
+            secondary,
+            SipCallTransitions.dtmfTargetCall(sipCall(id = "sip-1"), secondary, "sip-2")
+        )
+    }
+
+    @Test
+    fun dtmfTarget_nonActivePhasesRefused() {
+        for (phase in listOf(
+            CallPhase.IDLE, CallPhase.DIALING, CallPhase.RINGING, CallPhase.INCOMING,
+            CallPhase.CONNECTING, CallPhase.ON_HOLD, CallPhase.DISCONNECTING, CallPhase.ENDED
+        )) {
+            val primary = sipCall(id = "sip-1", phase = phase)
+            assertNull("phase $phase", SipCallTransitions.dtmfTargetCall(primary, null, "sip-1"))
+        }
+    }
+
+    @Test
+    fun dtmfTarget_unknownBlankAndNullRefused() {
+        val primary = sipCall(id = "sip-1", phase = CallPhase.ACTIVE)
+        assertNull(SipCallTransitions.dtmfTargetCall(primary, null, "other"))
+        assertNull(SipCallTransitions.dtmfTargetCall(primary, null, ""))
+        assertNull(SipCallTransitions.dtmfTargetCall(null, null, "sip-1"))
     }
 }

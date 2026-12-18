@@ -3,7 +3,8 @@ package org.evensteven.phone.model
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import org.evensteven.phone.R
-import org.evensteven.phone.sip.SignalingProxyType
+import org.evensteven.phone.model.SignalingProxyType
+import org.evensteven.phone.sip.identityHostBracketedOrRaw
 import java.util.UUID
 
 val SipMediaEncryption.labelRes: Int
@@ -14,175 +15,13 @@ val SipMediaEncryption.labelRes: Int
         SipMediaEncryption.ZRTP -> R.string.enc_zrtp
     }
 
-/**
- * Per-account media-relay policy (issue #53), separate from signaling:
- * this names whether RTP media itself must traverse a TURN relay, never
- * whether signaling goes via the embedded tsnet relay
- * (`SignalingRoute.requiresRelay`) or the #52 SOCKS5 signaling proxy.
- *
- * Pure vocabulary only: naming a value enables nothing. [OFF] is the
- * legacy default (direct media, as today). [RELAY_PREFERRED] is advisory
- * only until a TURN surface exists. [RELAY_ONLY] means media must use a
- * relay and direct media must never fall back; with no TURN configured
- * (today: always, no endpoint field exists) engines refuse the account.
- * Deliberately no label resources: no UI consumes this yet.
- */
-enum class MediaRelayPolicy {
-    OFF,
-    RELAY_PREFERRED,
-    RELAY_ONLY
-}
-
-/**
- * Curated global catalog of popular VoIP / SIP providers across regions.
- * Brand names are universal proper nouns; LOCAL_PBX and CUSTOM use localized string resources.
- */
-enum class ProviderPreset(
-    @StringRes val nameRes: Int?,
-    val brandName: String,
-    val regionTag: String,
-    val defaultDomain: String,
-    val defaultPort: Int,
-    val defaultTransport: SipTransport
-) {
-    LOCAL_PBX(
-        nameRes = R.string.provider_local_name,
-        brandName = "Local PBX / LAN",
-        regionTag = "LAN",
-        defaultDomain = "192.168.1.10",
-        defaultPort = 5060,
-        defaultTransport = SipTransport.UDP
-    ),
-    TAILSCALE_PBX(
-        nameRes = null,
-        brandName = "Tailscale PBX",
-        regionTag = "Tailnet",
-        defaultDomain = "pbx.ts.net",
-        defaultPort = 5060,
-        defaultTransport = SipTransport.UDP
-    ),
-    // Self-hosted: each company has its own SIP domain, so the domain is left for the user.
-    Q_PBX(
-        nameRes = null,
-        brandName = "Q-PBX",
-        regionTag = "Self-hosted",
-        defaultDomain = "",
-        defaultPort = 5061,
-        defaultTransport = SipTransport.TLS
-    ),
-    LINPHONE(
-        nameRes = null,
-        brandName = "Linphone.org",
-        regionTag = "Global",
-        defaultDomain = "sip.linphone.org",
-        defaultPort = 5061,
-        defaultTransport = SipTransport.TLS
-    ),
-    VOIP_MS(
-        nameRes = null,
-        brandName = "VoIP.ms",
-        regionTag = "US/CA",
-        defaultDomain = "atlanta1.voip.ms",
-        defaultPort = 5061,
-        defaultTransport = SipTransport.TLS
-    ),
-    TELNYX(
-        nameRes = null,
-        brandName = "Telnyx",
-        regionTag = "Global",
-        defaultDomain = "sip.telnyx.com",
-        defaultPort = 5061,
-        defaultTransport = SipTransport.TLS
-    ),
-    TWILIO(
-        nameRes = null,
-        brandName = "Twilio",
-        regionTag = "Global",
-        defaultDomain = "example.pstn.twilio.com",
-        defaultPort = 5061,
-        defaultTransport = SipTransport.TLS
-    ),
-    ONSIP(
-        nameRes = null,
-        brandName = "OnSIP",
-        regionTag = "US",
-        defaultDomain = "sip.onsip.com",
-        defaultPort = 5061,
-        defaultTransport = SipTransport.TLS
-    ),
-    CALLCENTRIC(
-        nameRes = null,
-        brandName = "Callcentric",
-        regionTag = "US/Intl",
-        defaultDomain = "callcentric.com",
-        defaultPort = 5060,
-        defaultTransport = SipTransport.UDP
-    ),
-    SIPGATE(
-        nameRes = null,
-        brandName = "sipgate",
-        regionTag = "DE/UK",
-        defaultDomain = "sipgate.de",
-        defaultPort = 5060,
-        defaultTransport = SipTransport.UDP
-    ),
-    FRITZBOX(
-        nameRes = null,
-        brandName = "FRITZ!Box",
-        regionTag = "DE/EU",
-        defaultDomain = "fritz.box",
-        defaultPort = 5060,
-        defaultTransport = SipTransport.UDP
-    ),
-    OVH_TELECOM(
-        nameRes = null,
-        brandName = "OVHcloud",
-        regionTag = "FR/EU",
-        defaultDomain = "sip.ovh.net",
-        defaultPort = 5060,
-        defaultTransport = SipTransport.UDP
-    ),
-    ZADARMA(
-        nameRes = null,
-        brandName = "Zadarma",
-        regionTag = "EU/Global",
-        defaultDomain = "sip.zadarma.com",
-        defaultPort = 5060,
-        defaultTransport = SipTransport.UDP
-    ),
-    SIPNET(
-        nameRes = null,
-        brandName = "SIPNET",
-        regionTag = "CIS/Global",
-        defaultDomain = "sipnet.ru",
-        defaultPort = 5060,
-        defaultTransport = SipTransport.UDP
-    ),
-    MANGO_OFFICE(
-        nameRes = null,
-        brandName = "Mango Office",
-        regionTag = "CIS",
-        defaultDomain = "vpbx.mangosip.ru",
-        defaultPort = 5060,
-        defaultTransport = SipTransport.UDP
-    ),
-    BRASTEL(
-        nameRes = null,
-        brandName = "Brastel 050",
-        regionTag = "JP",
-        defaultDomain = "sip.brastel.ne.jp",
-        defaultPort = 5060,
-        defaultTransport = SipTransport.UDP
-    ),
-    CUSTOM(
-        nameRes = R.string.provider_custom_name,
-        brandName = "Custom SIP",
-        regionTag = "",
-        defaultDomain = "",
-        defaultPort = 5060,
-        defaultTransport = SipTransport.UDP
-    )
-}
+/** App-side localized name for the core-model [ProviderPreset] enum (#11 slice 2). */
+val ProviderPreset.nameRes: Int?
+    @StringRes get() = when (this) {
+        ProviderPreset.LOCAL_PBX -> R.string.provider_local_name
+        ProviderPreset.CUSTOM -> R.string.provider_custom_name
+        else -> null
+    }
 
 /** App-side label for the core-model [RegistrationState] enum (#14 extraction). */
 val RegistrationState.labelRes: Int
@@ -217,6 +56,17 @@ data class SipAccount(
     // proxy fields above. Defaults preserve existing behavior; RELAY_ONLY
     // is refused by both engines while no TURN relay can be configured.
     val mediaRelayPolicy: MediaRelayPolicy = MediaRelayPolicy.OFF,
+    // Selected TURN relay endpoint (issue #53), separate from signaling
+    // proxy/Tailscale relay fields. Defaults preserve existing behavior
+    // (no endpoint configured); RELAY_ONLY with no valid endpoint is
+    // refused by both engines, never direct media. The password rides the
+    // same encrypted accounts blob as the other account passwords
+    // (SipAccountRepository) and never enters the TURN descriptor spec.
+    val turnRelayHost: String = "",
+    val turnRelayPort: Int? = null,
+    val turnRelayUsername: String = "",
+    val turnRelayPassword: String = "",
+    val turnRelayRealm: String = "",
     val transport: SipTransport = SipTransport.UDP,
     val preset: ProviderPreset = ProviderPreset.CUSTOM,
     val enabled: Boolean = true,
@@ -233,8 +83,10 @@ data class SipAccount(
     val effectiveAuthUser: String
         get() = authUsername.trim().ifBlank { cleanUser }
 
-    val sipUri: String
-        get() = "sip:$cleanUser@${domain.trim()}"
+    // NOTE: sipUri lives app-side as an extension (SignalingRoute.kt),
+    // not on the model: it derives from the app-internal signaling-route
+    // descriptor, and the model must stay free of that dependency so
+    // SipAccount can move to :core-model (#11/#16). Do not re-add it here.
 
     val effectiveLabel: String
         get() = displayName.trim().ifBlank { domain.trim().ifBlank { cleanUser } }

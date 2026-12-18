@@ -149,8 +149,13 @@ fun ContactCardSheet(
                     } else {
                         Text(
                             text = uiState.initialChar,
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.Medium,
+                            // Typography token (a11y fixed-font-size rule):
+                            // bodyLarge.copy preserves the previous 36.sp
+                            // glyph size and Medium weight exactly.
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 36.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }

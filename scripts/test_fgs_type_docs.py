@@ -12,6 +12,15 @@ SERVICE_KT = (
     ROOT
     / "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt"
 )
+POLICY_KT = (
+    ROOT
+    / "app/src/main/java/org/evensteven/phone/service/FgsTypePolicy.kt"
+)
+BOOT_KT = ROOT / "app/src/main/java/org/evensteven/phone/service/BootReceiver.kt"
+COORDINATOR_KT = (
+    ROOT
+    / "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"
+)
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 
 MANIFEST_TOKEN_TO_CONSTANT = {
@@ -34,6 +43,9 @@ ENTRY_POINTS = (
     "showOngoingCallNotification",
     "showIncomingCallNotification",
     "clearCallNotification",
+    "onDestroy",
+    "onTaskRemoved",
+    "start",
 )
 
 
@@ -42,9 +54,13 @@ class FgsTypeDocs(unittest.TestCase):
     def setUpClass(cls):
         cls.doc = DOC.read_text(encoding="utf-8")
         cls.kt = SERVICE_KT.read_text(encoding="utf-8")
+        cls.policy_kt = POLICY_KT.read_text(encoding="utf-8")
 
     def test_every_type_constant_in_code_is_documented(self):
         tokens = set(re.findall(r"FOREGROUND_SERVICE_TYPE_[A-Z_]+", self.kt))
+        tokens |= set(
+            re.findall(r"FOREGROUND_SERVICE_TYPE_[A-Z_]+", self.policy_kt)
+        )
         self.assertTrue(tokens)
         for token in sorted(tokens):
             self.assertIn(token, self.doc)
@@ -69,6 +85,41 @@ class FgsTypeDocs(unittest.TestCase):
         self.assertIn("check_foreground_service_types.py", self.doc)
         # The microphone type is documented as intentionally unused.
         self.assertIn("FOREGROUND_SERVICE_TYPE_MICROPHONE", self.doc)
+
+    def test_no_failure_driven_silent_type_switching(self):
+        # Issue #2: no dataSync retry in onCreate, no camera-drop retry in
+        # the ongoing-call path; the pure policy decides every mask upfront.
+        for source in (self.kt, self.policy_kt):
+            self.assertNotIn("FOREGROUND_SERVICE_TYPE_DATA_SYNC", source)
+            self.assertNotIn("retrying with dataSync", source)
+            self.assertNotIn("retrying phoneCall-only", source)
+        self.assertIn("FgsTypePolicy.stateMask", self.kt)
+        self.assertIn("fgs_start_failed state=", self.kt)
+        self.assertIn("fgs_type state=", self.kt)
+        self.assertIn("camera_type_not_asserted", self.kt)
+        self.assertIn("activeFgsType", self.kt)
+        self.assertIn("lastFgsFailure", self.kt)
+        self.assertNotIn("FOREGROUND_SERVICE_TYPE_MICROPHONE", self.kt)
+        self.assertNotIn("FOREGROUND_SERVICE_TYPE_MICROPHONE", self.policy_kt)
+
+    def test_start_returns_boolean_and_callers_log_denied(self):
+        self.assertIn("fun start(context: Context): Boolean", self.kt)
+        boot = BOOT_KT.read_text(encoding="utf-8")
+        self.assertIn("fgs_start_denied state=boot", boot)
+        coordinator = COORDINATOR_KT.read_text(encoding="utf-8")
+        self.assertIn("fgs_start_denied state=incoming", coordinator)
+
+    def test_failure_semantics_documented(self):
+        for token in (
+            "FgsTypePolicy",
+            "fgs_start_failed",
+            "fgs_type",
+            "camera_type_not_asserted",
+            "activeFgsType",
+            "lastFgsFailure",
+            "fgs_start_denied",
+        ):
+            self.assertIn(token, self.doc)
 
 
 if __name__ == "__main__":

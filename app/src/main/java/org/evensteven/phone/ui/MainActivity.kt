@@ -146,6 +146,8 @@ import org.evensteven.phone.service.CallPlacementResult
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.telecom.ScreeningRoleAction
+import org.evensteven.phone.telecom.decideScreeningRoleAction
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.components.StrictRouteErrorDialog
 import org.evensteven.phone.ui.contacts.ContactCardSheet
@@ -264,6 +266,11 @@ private fun EvenStevenMainScreen(
     var showNewMessageDialog by remember { mutableStateOf(false) }
     var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
     var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
+    var screeningRoleAction by remember {
+        mutableStateOf(
+            decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
+        )
+    }
     var dismissDefaultBanner by remember { mutableStateOf(false) }
 
     // Hoisted scroll states preserve smooth scroll position across tab switches
@@ -348,6 +355,16 @@ private fun EvenStevenMainScreen(
         app.callLogRepository.refreshAll()
     }
 
+    // Independent CALL_SCREENING role (#35): on return ONLY re-read the
+    // screening role state. Never request call-log permissions and never
+    // refresh dialer/SIM state here - those belong to the dialer launcher.
+    val screeningRoleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        screeningRoleAction =
+            decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
+    }
+
     // Camera permission is requested on demand when the user places a SIP video call
     var pendingCameraAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -413,6 +430,8 @@ private fun EvenStevenMainScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
+                screeningRoleAction =
+                    decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
                 refreshContactsPermission()
                 hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
                 app.simRepository.refreshSims()
@@ -467,6 +486,18 @@ private fun EvenStevenMainScreen(
         {
             DefaultDialerHelper.createRequestDefaultDialerIntent(context)?.let { intent ->
                 defaultDialerLauncher.launch(intent)
+            }
+        }
+    }
+
+    val requestScreeningRole: () -> Unit = remember(context) {
+        {
+            if (decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context)) ==
+                ScreeningRoleAction.REQUEST_SCREENING
+            ) {
+                DefaultDialerHelper.createRequestCallScreeningRoleIntent(context)?.let { intent ->
+                    screeningRoleLauncher.launch(intent)
+                }
             }
         }
     }
@@ -912,6 +943,15 @@ private fun EvenStevenMainScreen(
                             )
                         )
                     },
+                    // Personal labels are local-only annotations (#37): these
+                    // callbacks key off the row's visible number and never
+                    // touch screening, blocking, or any network path.
+                    onSetLabel = { rec, label ->
+                        app.callLogRepository.setLabel(rec.remoteNumber, label)
+                    },
+                    onClearLabel = { rec ->
+                        app.callLogRepository.clearLabel(rec.remoteNumber)
+                    },
                     onClearSip = { app.callLogRepository.clearSipCallLogs() }
                 )
 
@@ -1010,6 +1050,35 @@ private fun EvenStevenMainScreen(
             settings = settings,
             isDefaultDialer = isDefaultDialer,
             onRequestDefaultDialer = requestDefaultDialer,
+            screeningRoleAction = screeningRoleAction,
+            onRequestScreeningRole = requestScreeningRole,
+            onSetScreeningEnabled = { enabled ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(enabled = enabled)
+                )
+            },
+            onSetScreeningRejectUnknown = { rejectUnknown ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(
+                        rejectUnknown = rejectUnknown
+                    )
+                )
+            },
+            onSetScreeningRejectWithheld = { rejectWithheld ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(
+                        rejectWithheld = rejectWithheld
+                    )
+                )
+            },
+            onSetScreeningRules = { deny, allow ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(
+                        explicitDeny = deny,
+                        explicitAllow = allow
+                    )
+                )
+            },
             onRenameSim = { id, newName ->
                 app.simRepository.setCustomName(id, newName)
                 app.callLogRepository.refreshAll()
@@ -1050,6 +1119,7 @@ private fun EvenStevenMainScreen(
             onResetCustomRingback = { CustomRingbackManager.clearRingback(app.settingsRepository) },
             onSetAutoStartSip = { app.settingsRepository.setAutoStartSipOnBoot(it) },
             onSetGlyphEnabled = { app.settingsRepository.setNothingGlyphEnabled(it) },
+            onSetRecordingConsentEnabled = { app.settingsRepository.setRecordingConsentEnabled(it) }, // #60
             featureReadModelFlow = app.featureReadModel,
             onFeatureAction = { feature, action ->
                 // Issue #13: manager ops return via its serial executor; the
@@ -1377,6 +1447,8 @@ private fun RecentsTab(
     onCall: (UnifiedCallRecord) -> Unit,
     onOpenDetails: (UnifiedCallRecord) -> Unit,
     onAddFavorite: (UnifiedCallRecord) -> Unit,
+    onSetLabel: (UnifiedCallRecord, String) -> Unit,
+    onClearLabel: (UnifiedCallRecord) -> Unit,
     onClearSip: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
@@ -1500,7 +1572,9 @@ private fun RecentsTab(
                         onToggleSelect = { onToggleSelect(rec.uniqueKey) },
                         onCall = onCall,
                         onOpenDetails = onOpenDetails,
-                        onAddFavorite = onAddFavorite
+                        onAddFavorite = onAddFavorite,
+                        onSetLabel = onSetLabel,
+                        onClearLabel = onClearLabel
                     )
                 }
             }
@@ -1518,19 +1592,25 @@ private fun RecentRowItem(
     onToggleSelect: () -> Unit,
     onCall: (UnifiedCallRecord) -> Unit,
     onOpenDetails: (UnifiedCallRecord) -> Unit,
-    onAddFavorite: (UnifiedCallRecord) -> Unit
+    onAddFavorite: (UnifiedCallRecord) -> Unit,
+    onSetLabel: (UnifiedCallRecord, String) -> Unit,
+    onClearLabel: (UnifiedCallRecord) -> Unit
 ) {
     val view = LocalView.current
+    var showLabelDialog by remember(rec.uniqueKey) { mutableStateOf(false) }
+    val labelEligible = personalLabelEligible(rec)
+    val personalLabel = recentPersonalLabel(rec)
     val sourceLabel = recentNameSourceLabel(rec.nameSource)
     val sourceWord = sourceLabel?.let { stringResource(it.labelRes) }
     val numberAppend = remember(rec) { recentNumberToAppend(rec) }
-    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend) {
+    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend, personalLabel) {
         buildRecentSubtitle(
             lineLabel = rec.lineLabel,
             timeText = dateFormat.format(Date(rec.timestampMs)),
             durationSec = rec.durationSec,
             sourceLabelWord = sourceWord,
-            numberAppend = numberAppend
+            numberAppend = numberAppend,
+            personalLabelWord = personalLabel
         )
     }
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
@@ -1636,6 +1716,23 @@ private fun RecentRowItem(
             }
         }
         if (!inSelectionMode) {
+            // Personal-label affordance (#37): only for an eligible visible
+            // number (blank-number rows never offer it).
+            if (labelEligible) {
+                IconButton(onClick = { showLabelDialog = true }) {
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = stringResource(
+                            if (personalLabel != null) {
+                                R.string.caller_label_edit_title
+                            } else {
+                                R.string.caller_label_add_title
+                            }
+                        ),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             IconButton(onClick = { onOpenDetails(rec) }) {
                 Icon(
                     Icons.Rounded.Info,
@@ -1659,6 +1756,77 @@ private fun RecentRowItem(
             }
         }
     }
+    if (showLabelDialog && labelEligible) {
+        CallerLabelDialog(
+            record = rec,
+            onSave = { label ->
+                onSetLabel(rec, label)
+                showLabelDialog = false
+            },
+            onRemove = {
+                onClearLabel(rec)
+                showLabelDialog = false
+            },
+            onDismiss = { showLabelDialog = false }
+        )
+    }
+}
+
+/**
+ * Add/edit/remove a personal caller label for one Recents row's visible
+ * number (issue #37), following [FavoriteEditorDialog]'s shape. The label is
+ * a local annotation only: saving/removing never changes the row's name,
+ * source, screening, or blocking behaviour, and nothing is uploaded.
+ */
+@Composable
+private fun CallerLabelDialog(
+    record: UnifiedCallRecord,
+    onSave: (String) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var label by remember(record.uniqueKey) { mutableStateOf(record.personalLabel.orEmpty()) }
+    val hasLabel = !record.personalLabel.isNullOrBlank()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (hasLabel) R.string.caller_label_edit_title else R.string.caller_label_add_title
+                )
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = label,
+                onValueChange = { label = it },
+                label = { Text(stringResource(R.string.caller_label_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(
+                enabled = label.isNotBlank(),
+                onClick = { onSave(label.trim()) }
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            Row {
+                if (hasLabel) {
+                    TextButton(onClick = onRemove) {
+                        Text(stringResource(R.string.caller_label_remove))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        }
+    )
 }
 
 @Composable

@@ -4,14 +4,13 @@ import org.evensteven.smspersistence.CompletedMarker
 import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.SmsStore
 import org.evensteven.smspersistence.StoredMessage
-import org.evensteven.smsprovider.ContactResult
 import org.evensteven.smsprovider.ProviderIdentityException
 import org.evensteven.smsprovider.ProviderInsert
 import org.evensteven.smsprovider.SmsProviderGateway
 import org.evensteven.smsprovider.SmsRoleGate
 import org.evensteven.smsinbound.InboundAlertMode
-import org.evensteven.smsinbound.SenderContactOutcome
 import org.evensteven.smsinbound.decideInboundAlert
+import org.evensteven.smsinbound.toSenderContactOutcome
 
 internal enum class DeliveryStatus { STORED, DUPLICATE, HELD_UNCERTAIN, ROLE_LOST }
 internal data class DurableDeliveryResult(val status: DeliveryStatus, val alerted: Boolean = false)
@@ -149,11 +148,7 @@ internal class DurableSmsDelivery(
         if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.DUPLICATE)
             return DurableDeliveryResult(DeliveryStatus.DUPLICATE)
 
-        val contactOutcome = when (complete.contact) {
-            is ContactResult.Found -> SenderContactOutcome.SAVED
-            is ContactResult.Missing -> SenderContactOutcome.UNSAVED
-            is ContactResult.TimedOut, is ContactResult.AccessRevoked -> SenderContactOutcome.LOOKUP_FAILED
-        }
+        val contactOutcome = complete.contact.toSenderContactOutcome()
         val allowedByPolicy = complete.alertAllowed && decideInboundAlert(alertMode, contactOutcome)
         if (acknowledgment == SqliteDeliveryJournal.Acknowledgment.EVALUATE_ALERT && !allowedByPolicy) {
             log.logSafely("inbound_alert_suppressed mode=$alertMode outcome=$contactOutcome")

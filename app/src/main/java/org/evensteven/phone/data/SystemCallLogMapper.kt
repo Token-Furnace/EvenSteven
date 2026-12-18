@@ -22,14 +22,19 @@ internal data class SystemCallLogRow(
     val timestampMs: Long,
     val durationSec: Long,
     val lineId: CallLineId?,
-    val lineLabel: String
+    val lineLabel: String,
+    /** Raw CallLog.Calls.NUMBER_PRESENTATION; defaults to ALLOWED for legacy/test rows. */
+    val numberPresentation: Int = SystemCallLogMapper.Presentation.ALLOWED
 )
 
 /**
  * Plain projection of one persisted sip_call_logs row.
  *
- * The SIP schema stores only [storedDirection]; [CallOutcome] is never
- * serialized, so legacy SIP history decodes with the outcome defaulted.
+ * The SIP schema stores [storedDirection] and, since DB v3, [nameSource];
+ * [CallOutcome] is never serialized, so legacy SIP history decodes with the
+ * outcome defaulted. [nameSource] is appended last with an UNKNOWN default
+ * so existing constructions (including positional ones) keep compiling, and
+ * pre-v3 rows decode as UNKNOWN rather than inventing provenance.
  */
 internal data class SipCallLogRow(
     val id: Long,
@@ -38,7 +43,8 @@ internal data class SipCallLogRow(
     val accountId: String,
     val storedDirection: String,
     val timestampMs: Long,
-    val durationSec: Long
+    val durationSec: Long,
+    val nameSource: CallerNameSource = CallerNameSource.UNKNOWN
 )
 
 /**
@@ -50,6 +56,41 @@ internal data class SipCallLogRow(
  * is ever invented here, and duration never reclassifies a provider row.
  */
 internal object SystemCallLogMapper {
+
+    /** android.provider.CallLog.Calls.NUMBER_PRESENTATION values (issue #37). */
+    internal object Presentation {
+        const val ALLOWED = 1
+        const val RESTRICTED = 2
+        const val UNKNOWN = 3
+        // CallLog.Calls values (verified against android-35): PAYPHONE=4,
+        // UNAVAILABLE=5 — note this differs from TelecomManager ordering.
+        const val PAYPHONE = 4
+        const val UNAVAILABLE = 5
+
+        /** Presentations under which the provider number must not be shown or labelled. */
+        internal fun hidesNumber(presentation: Int): Boolean =
+            presentation == RESTRICTED || presentation == UNAVAILABLE || presentation == PAYPHONE
+    }
+
+    /**
+     * Sentinel numbers some providers write for withheld calls ("-1" unknown,
+     * "-2"/"-3" restricted/private on various OEMs). They are not dialable
+     * numbers: many withheld rows would otherwise share one canonical label
+     * bucket ("1") and get a label affordance.
+     */
+    internal fun isHiddenNumber(number: String): Boolean =
+        number.trim() in HIDDEN_NUMBER_SENTINELS
+
+    /**
+     * Whether [number] may carry a personal caller label (issue #37): a
+     * visible, non-sentinel number. Single gate shared by the label join
+     * ([UnifiedCallLogRepository.applyPersonalLabel]) and the Recents
+     * affordance, so withheld rows are excluded at both layers.
+     */
+    internal fun isEligibleLabelNumber(number: String): Boolean =
+        number.isNotBlank() && !isHiddenNumber(number)
+
+    private val HIDDEN_NUMBER_SENTINELS = setOf("-1", "-2", "-3")
 
     /** android.provider.CallLog.Calls.TYPE values understood by the mapper. */
     internal object ProviderType {
@@ -92,30 +133,44 @@ internal object SystemCallLogMapper {
         else -> CallOutcome.UNKNOWN
     }
 
-    fun mapSystemRow(row: SystemCallLogRow): UnifiedCallRecord = UnifiedCallRecord(
+    fun mapSystemRow(row: SystemCallLogRow): UnifiedCallRecord {
+        // Presentation-aware (issue #37 follow-up): under a hiding
+        // presentation the provider number (even if populated) and any
+        // cached name are identity the caller withheld — never surface
+        // them, and the blank result keeps the row label-ineligible.
+        // Sentinel numbers are hidden the same way. UNKNOWN/unrecognized
+        // presentations fail open (number shown) as before.
+        val presentationHides = Presentation.hidesNumber(row.numberPresentation)
+        val visibleNumber = if (presentationHides || isHiddenNumber(row.number)) "" else row.number
+        return UnifiedCallRecord(
         uniqueKey = "cell_${row.systemCallLogId}",
         systemCallLogId = row.systemCallLogId,
         transportType = CallTransportType.CELLULAR,
         lineId = row.lineId,
         lineLabel = row.lineLabel,
-        remoteNumber = row.number,
-        remoteName = row.cachedName.ifBlank { row.number.ifBlank { "Unknown" } },
+        remoteNumber = visibleNumber,
+        remoteName = if (presentationHides) "Unknown"
+            else row.cachedName.ifBlank { visibleNumber.ifBlank { "Unknown" } },
         nameSource = when {
+            presentationHides -> CallerNameSource.UNKNOWN
             row.cachedName.isNotBlank() -> CallerNameSource.SYSTEM_CACHED
-            row.number.isNotBlank() -> CallerNameSource.NUMBER
+            visibleNumber.isNotBlank() -> CallerNameSource.NUMBER
             else -> CallerNameSource.UNKNOWN
         },
         direction = directionFor(row.providerType),
         outcome = outcomeFor(row.providerType),
         timestampMs = row.timestampMs,
         durationSec = row.durationSec
-    )
+        )
+    }
 
     /**
-     * Decodes a persisted SIP row. Only [SipCallLogRow.storedDirection] is
-     * serialized, so an unreadable or legacy direction falls back to
-     * [CallDirection.UNKNOWN] exactly as before, and [UnifiedCallRecord.outcome]
-     * keeps its default.
+     * Decodes a persisted SIP row. Direction and name source are serialized
+     * (name_source since schema v3), so an unreadable or legacy direction
+     * falls back to [CallDirection.UNKNOWN] exactly as before, a pre-v3 or
+     * unreadable name source stays [CallerNameSource.UNKNOWN] (already
+     * decoded by the reader), and [UnifiedCallRecord.outcome] keeps its
+     * default because it is never serialized.
      */
     fun mapSipRow(row: SipCallLogRow, lineLabel: String): UnifiedCallRecord = UnifiedCallRecord(
         uniqueKey = "sip_${row.id}",
@@ -125,6 +180,7 @@ internal object SystemCallLogMapper {
         lineLabel = lineLabel,
         remoteNumber = row.remoteNumber,
         remoteName = row.remoteName.ifBlank { row.remoteNumber },
+        nameSource = row.nameSource,
         direction = runCatching { CallDirection.valueOf(row.storedDirection) }
             .getOrDefault(CallDirection.UNKNOWN),
         timestampMs = row.timestampMs,

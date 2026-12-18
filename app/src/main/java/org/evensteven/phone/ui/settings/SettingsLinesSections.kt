@@ -34,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,7 +135,7 @@ internal fun SipSectionHeader(
             modifier = Modifier.weight(1f)
         )
         IconButton(onClick = onReconnectAll) {
-            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.reconnect_all_button), modifier = Modifier.size(20.dp))
         }
         FilledTonalButton(onClick = onAddClick) {
             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -186,6 +188,9 @@ internal fun SipAccountCard(
                         .background(statusColor)
                 )
                 Spacer(Modifier.width(10.dp))
+                // Hoisted above Column: also the Switch's contentDescription below.
+                val accountTitle = if (acc.requiresPolicyReview) stringResource(R.string.edit_account_title)
+                else "${acc.username}@${acc.domain}:${acc.port} (${acc.transport.label})"
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -226,8 +231,7 @@ internal fun SipAccountCard(
                         }
                     }
                     Text(
-                        text = if (acc.requiresPolicyReview) stringResource(R.string.edit_account_title)
-                        else "${acc.username}@${acc.domain}:${acc.port} (${acc.transport.label})",
+                        text = accountTitle,
                         style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -237,7 +241,8 @@ internal fun SipAccountCard(
                 Switch(
                     checked = acc.enabled,
                     enabled = !acc.requiresPolicyReview,
-                    onCheckedChange = { onToggle(acc, it) }
+                    onCheckedChange = { onToggle(acc, it) },
+                    modifier = Modifier.semantics { contentDescription = accountTitle }
                 )
             }
 

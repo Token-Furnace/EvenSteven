@@ -44,7 +44,8 @@ class UnifiedCallComposerTest {
     private fun cellCall(
         callId: String = "cell-1",
         phase: CallPhase = CallPhase.ACTIVE,
-        isIncoming: Boolean = false
+        isIncoming: Boolean = false,
+        callerNameAllowsName: Boolean = true
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = callId,
         transportType = CallTransportType.CELLULAR,
@@ -53,7 +54,8 @@ class UnifiedCallComposerTest {
         remoteNumber = "+1555000102",
         remoteName = "Cell Remote",
         isIncoming = isIncoming,
-        phase = phase
+        phase = phase,
+        callerNameAllowsName = callerNameAllowsName
     )
 
     private fun secondaryOf(
@@ -242,6 +244,18 @@ class UnifiedCallComposerTest {
         assertEquals("+1555000102", secondary.remoteNumber)
         assertEquals(CallPhase.RINGING, secondary.phase)
         assertEquals("Personal SIM", secondary.lineLabel)
+        assertTrue(secondary.callerNameAllowsName)
+    }
+
+    @Test
+    fun cellularAsSecondary_propagatesCallerNamePresentationGate() {
+        // Issue #29/#30: a restricted caller-name presentation on the
+        // cellular primary must survive demotion to the secondary slot.
+        val cell = cellCall(callId = "cell-10", callerNameAllowsName = false)
+
+        val secondary = UnifiedCallComposer.cellularAsSecondary(cell)
+
+        assertFalse(secondary.callerNameAllowsName)
     }
 
     // =========================================================================

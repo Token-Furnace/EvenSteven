@@ -51,6 +51,19 @@ Rules (static, lexical; no Gradle invocation, read-only):
   base-closure declaration that resolves through it is (that is what pulls
   the artifact into the base APK).
 
+Covered indirection (#12 audit): string-form catalog entries
+(`alias = "g:n:v"`), `libs.findLibrary("alias")`, .aar via `fileTree(...)`,
+simple `val NAME = <dep expression>` bindings (an unresolvable bare
+identifier in a shipping configuration is an error, exit 2), payload-
+bearing unknown/custom configurations (fail closed via classify_config),
+Groovy space-form declarations, root `subprojects{}`/`allprojects{}`
+dependencies (applied to the base, so shipping engine payloads there are
+violations; a plain root `dependencies{}` stays a NOTE), and engine-
+module names by prefix/suffix (`engine*`, `*engine`). Constructs the
+parser cannot follow -- a settings `projectDir` remap or a build file's
+`apply(from ...)` local script -- are input errors (exit 2), never a
+silent pass.
+
 Limitations: lexical parse of settings.gradle.kts, every included module's
 build.gradle.kts/build.gradle and gradle/libs.versions.toml. No Gradle
 variant/configuration resolution, platform()/BOM expansion, dependency
@@ -166,8 +179,7 @@ def is_engine_module(path):
         low = part.lower()
         if any(w in low for w in STRONG_ENGINE_WORDS):
             return True
-        if low == "engine" or low.startswith("engine-") or \
-                low.endswith("-engine"):
+        if low.startswith("engine") or low.endswith("engine"):
             return True
     return False
 
@@ -233,6 +245,12 @@ def parse_catalog(path):
         try:
             data = tomllib.loads(raw)
             for alias, spec in (data.get("libraries") or {}).items():
+                if isinstance(spec, str):
+                    parts = spec.split(":")
+                    if len(parts) >= 2:
+                        result[_norm_key(alias)] = (parts[0], parts[1],
+                                                    lines_of.get(_norm_key(alias)))
+                    continue
                 if not isinstance(spec, dict):
                     continue
                 group, name = spec.get("group", ""), spec.get("name", "")
@@ -250,6 +268,12 @@ def parse_catalog(path):
             section = s.strip("[]")
             continue
         if section != "libraries":
+            continue
+        sm = re.match(r'([A-Za-z0-9_.\-]+)\s*=\s*"([^"]+)"', s)
+        if sm and ":" in sm.group(2):
+            gname = sm.group(2).split(":")
+            result[_norm_key(sm.group(1))] = (gname[0], gname[1],
+                                              lines_of.get(_norm_key(sm.group(1))))
             continue
         m = re.match(r"([A-Za-z0-9_.\-]+)\s*=\s*\{(.*)\}", s)
         if not m:
@@ -271,7 +295,8 @@ def parse_catalog(path):
 
 class Decl:
     __slots__ = ("config", "line", "text", "projects", "aliases", "files",
-                 "strings", "engine_reasons", "triple")
+                 "strings", "engine_reasons", "triple", "applied_all",
+                 "unresolved")
 
     def __init__(self, config, line, text):
         self.config, self.line, self.text = config, line, text
@@ -287,12 +312,55 @@ class Decl:
         for fm in re.finditer(r"\bfiles?\s*\(([^)]*)\)", text):
             self.files += re.findall(r"""["']([^"']+)["']""", fm.group(1))
         self.strings = re.findall(r"""["']([^"']+)["']""", text)
+        # libs.findLibrary("alias") indirection means the same as libs.alias.
+        for a in re.findall(r'findLibrary\s*\(\s*["\']([^"\']+)["\']', text):
+            self.aliases.append(a)
+        # An .aar pulled in through fileTree(...) is an opaque carrier
+        # even though no files(...) call appears.
+        if "fileTree" in text:
+            for s in self.strings:
+                if s.lower().endswith(".aar") and s not in self.files:
+                    self.files.append(s)
         self.engine_reasons = []
         self.triple = ""  # resolved coordinates, filled by caller
+        self.applied_all = False  # inside root subprojects{}/allprojects{}
+        self.unresolved = False  # bare-identifier arg with no val binding
+
+
+def _block_spans(clean_text, keyword):
+    """(start, end) spans of each `keyword { ... }` block in clean_text."""
+    spans = []
+    for m in re.finditer(rf"\b{keyword}\s*\{{", clean_text):
+        i = m.end()
+        depth, quote = 1, None
+        while i < len(clean_text) and depth:
+            c = clean_text[i]
+            if quote:
+                if c == "\\":
+                    i += 1
+                elif c == quote:
+                    quote = None
+            elif c in ("'", '"'):
+                quote = c
+            elif c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        spans.append((m.start(), i))
+    return spans
 
 
 def dependencies_blocks(clean_text):
-    """Yield list[(lineno, line)] for each dependencies { ... } block."""
+    """Yield (applied_all, list[(lineno, line)]) per dependencies block.
+
+    applied_all marks blocks nested in a root `subprojects {}` /
+    `allprojects {}` wrapper: their declarations apply to EVERY module,
+    including the base, so they must not be treated as root-only."""
+    wrapper_spans = _block_spans(clean_text, "subprojects") + \
+        _block_spans(clean_text, "allprojects")
     blocks = []
     for m in re.finditer(r"\bdependencies\s*\{", clean_text):
         i = m.end()  # just past '{'
@@ -315,15 +383,32 @@ def dependencies_blocks(clean_text):
             i += 1
         body = clean_text[start:i]
         first_line = clean_text.count("\n", 0, start) + 1
-        blocks.append([(first_line + n, ln)
-                       for n, ln in enumerate(body.splitlines())])
+        applied_all = any(s <= m.start() <= e for s, e in wrapper_spans)
+        blocks.append((applied_all, [(first_line + n, ln)
+                                     for n, ln in enumerate(body.splitlines())]))
     return blocks
+
+
+def _has_dep_payload(rest):
+    return ("libs." in rest or "project(" in rest or "files(" in rest
+            or "fileTree(" in rest
+            or bool(re.search(r"""["'][^"']*:[^"']*["']""", rest)))
 
 
 def parse_build_file(path, catalog):
     text = strip_comments(path.read_text(errors="replace"))
+    # Simple `val NAME = <dependency expression>` bindings, file-wide:
+    # a declaration through a bare variable must resolve to the same
+    # payload it would have had inline.
+    bindings = {}
+    for ln in text.splitlines():
+        bm = re.match(
+            r"\s*(?:val|var|def)\s+([A-Za-z_]\w*)"
+            r"(?:\s*:\s*[\w.<>?,\s]+?)?\s*=\s*(.+)$", ln)
+        if bm:
+            bindings[bm.group(1)] = bm.group(2).strip()
     decls = []
-    for block in dependencies_blocks(text):
+    for applied_all, block in dependencies_blocks(text):
         idx = 0
         while idx < len(block):
             lineno, line = block[idx]
@@ -334,8 +419,17 @@ def parse_build_file(path, catalog):
                 config, rest = m.group(1), m.group(2)
             else:
                 m = re.match(r"([A-Za-z_]\w*)\s*\((.*)$", s) or \
-                    re.match(r'([A-Za-z_]\w*)\s+(["\'(].*)$', s)
-                if m and is_decl_config(m.group(1)):
+                    re.match(r"([A-Za-z_]\w*)\s+(.+)$", s)
+                if m and (is_decl_config(m.group(1))
+                          or (m.group(1).lower() not in KEYWORDS
+                              and m.group(1).lower()
+                              not in ("val", "var", "def", "const")
+                              and _has_dep_payload(m.group(2)))):
+                    # Known configurations, plus unknown/custom configs
+                    # carrying a recognizable dependency payload (their
+                    # shipping fate is classify_config's fail-closed job).
+                    # The space form also covers Groovy declarations
+                    # without parentheses.
                     config, rest = m.group(1), m.group(2)
             if config is None:
                 idx += 1
@@ -344,7 +438,16 @@ def parse_build_file(path, catalog):
             while paren_depth_delta(seg) > 0 and idx + 1 < len(block):
                 idx += 1
                 seg += " " + block[idx][1].strip()
-            decl = Decl(config, lineno, " ".join(seg.split()))
+            expanded = seg
+            for bname, rhs in bindings.items():
+                if re.search(rf"\b{re.escape(bname)}\b", seg):
+                    expanded += " " + rhs
+            decl = Decl(config, lineno, " ".join(expanded.split()))
+            decl.applied_all = applied_all
+            um = re.match(r"^\w+\s*\(\s*([A-Za-z_]\w*)\s*\)\s*$", seg.strip()) \
+                or re.match(r"^\w+\s+([A-Za-z_]\w*)\s*$", seg.strip())
+            if um and um.group(1) not in bindings:
+                decl.unresolved = True
             # engine reasons: projects, resolved aliases, file/string coords
             coords = []
             for a in decl.aliases:
@@ -435,6 +538,24 @@ def check_tree(root, bases):
         rel = bf.relative_to(root).as_posix()
         result["records"][mod] = (rel, parse_build_file(bf, catalog))
 
+    # Fail-closed scans for constructs this lexical parser cannot follow:
+    # a settings projectDir remap or an applied local script can point a
+    # module at declarations the checker never reads. Never a fake pass.
+    if re.search(r"\.projectDir\s*=", settings_text):
+        result["errors"].append(
+            "settings.gradle.kts: projectDir remap present; module "
+            "directories cannot be determined lexically (not inspected)")
+    for mod in all_modules:
+        rel0, _decls0 = result["records"].get(mod, (None, []))
+        if not rel0:
+            continue
+        body = strip_comments((root / rel0).read_text(errors="replace"))
+        if re.search(r"apply\s*\(\s*from\s*=", body) or \
+                re.search(r"apply\s+from\s*:", body):
+            result["errors"].append(
+                f"{rel0}: apply(from ...) local script present; its "
+                f"declarations are not inspected")
+
     for base in bases:
         if base not in module_set:
             result["errors"].append(
@@ -488,6 +609,11 @@ def check_tree(root, bases):
                             f"unknown project {p} (not in "
                             f"settings.gradle.kts; cannot verify clean)")
             where = f"{rel}:{d.line}" if rel else f"{mod} (no build file)"
+            if ships and d.unresolved:
+                result["errors"].append(
+                    f"{where}: unresolved bare-identifier dependency "
+                    f"argument in shipping configuration {d.config}; "
+                    f"cannot verify clean: {d.text}")
             if reasons:
                 entry = (f"VIOLATION {mod} {d.config}: {d.text} "
                          f"[{where}; {label}; base chain: "
@@ -513,6 +639,34 @@ def check_tree(root, bases):
                         chains[p] = f"{chains.get(mod, mod)} -> {p}"
                         queue.append(p)
     result["closure"] = closure
+
+    # Root subprojects{}/allprojects{} declarations apply to every
+    # module, the base included: shipping ones with engine/unknown
+    # payloads are violations, not root-only notes.
+    root_rel, root_decls = result["records"].get(":", (None, []))
+    for d in root_decls:
+        if not d.applied_all:
+            continue
+        ships, label = classify_config(d.config)
+        if not ships:
+            continue
+        reasons = list(d.engine_reasons)
+        for f in d.files:
+            if f.lower().endswith(".aar"):
+                reasons.append(f"opaque .aar carrier {f!r}")
+        for p in d.projects:
+            if is_engine_module(p):
+                continue  # already an engine reason
+            if p not in module_set:
+                reasons.append(
+                    f"unknown project {p} (not in "
+                    f"settings.gradle.kts; cannot verify clean)")
+        if reasons:
+            result["violations"].append(
+                f"VIOLATION : {d.config}: {d.text} "
+                f"[{root_rel}:{d.line}; {label}; applied via root "
+                f"subprojects/allprojects to base closure] -- "
+                + "; ".join(sorted(set(reasons))))
 
     closure_set = set(closure)
     for mod in all_modules:

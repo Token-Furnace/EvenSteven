@@ -15,8 +15,8 @@ import org.evensteven.smsinbound.InboundAssembly
 import org.evensteven.smsinbound.InboundConfig
 import org.evensteven.smsinbound.PartOutcome
 import org.evensteven.smsinbound.InboundAlertMode
-import org.evensteven.smsinbound.SenderContactOutcome
 import org.evensteven.smsinbound.decideInboundAlert
+import org.evensteven.smsinbound.toSenderContactOutcome
 import org.evensteven.smsprovider.ContactLookup
 import org.evensteven.smsprovider.ContactResult
 import org.evensteven.smsprovider.SmsRoleGate
@@ -132,11 +132,7 @@ internal class SmsCompleteMessageIntake(
         } else if (!durable) {
             multipart = state
         }
-        val contactOutcome = when (contact) {
-            is ContactResult.Found -> SenderContactOutcome.SAVED
-            is ContactResult.Missing -> SenderContactOutcome.UNSAVED
-            is ContactResult.TimedOut, is ContactResult.AccessRevoked -> SenderContactOutcome.LOOKUP_FAILED
-        }
+        val contactOutcome = contact.toSenderContactOutcome()
         val alertAllowed = decideInboundAlert(alertMode, contactOutcome)
         if (!alertAllowed) {
             log.logSafely("inbound_alert_suppressed mode=$alertMode outcome=$contactOutcome")
@@ -239,7 +235,13 @@ class SmsDeliveryEligibilityReceiver internal constructor(
         checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
-        val sharedIntake = SmsCompleteMessageIntake(log = smsRoleLogger)
+        // Preserve the proof demo's saved-only alerting explicitly: it
+        // was saved-only in effect while ALL meant "resolved saved", and
+        // ALL now alerts regardless of contact outcome (issue #39).
+        val sharedIntake = SmsCompleteMessageIntake(
+            alertMode = InboundAlertMode.SAVED_SENDERS_ONLY,
+            log = smsRoleLogger,
+        )
         val contactWorker = Executors.newSingleThreadExecutor()
         val deliveryWorker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(8))
     }

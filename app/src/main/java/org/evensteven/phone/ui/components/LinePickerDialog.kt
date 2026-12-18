@@ -41,6 +41,7 @@ import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.ui.isolateLtr
 
 @Composable
 fun LinePickerDialog(
@@ -61,7 +62,9 @@ fun LinePickerDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.choose_line_for_number, targetDisplay),
+                    // Isolate: the (LTR) number/URI must not swap with the
+                    // localized sentence's trailing punctuation in RTL (#9).
+                    text = stringResource(R.string.choose_line_for_number, isolateLtr(targetDisplay)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -119,7 +122,7 @@ fun LinePickerDialog(
                                     )
                                     val sub = listOfNotNull(
                                         sim.systemLabel.takeIf { it != sim.effectiveLabel && it.isNotBlank() },
-                                        sim.phoneNumber.takeIf { it.isNotBlank() }
+                                        sim.phoneNumber.takeIf { it.isNotBlank() }?.let { isolateLtr(it) }
                                     ).joinToString(" • ")
                                     if (sub.isNotBlank()) {
                                         Text(
@@ -178,7 +181,7 @@ fun LinePickerDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${sip.username}@${sip.domain} • ${stringResource(sip.registrationState.labelRes)}",
+                                        text = "${isolateLtr("${sip.username}@${sip.domain}")} • ${stringResource(sip.registrationState.labelRes)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,

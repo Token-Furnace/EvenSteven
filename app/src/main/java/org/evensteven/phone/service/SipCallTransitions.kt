@@ -162,6 +162,13 @@ object SipCallTransitions {
         hold: Boolean
     ): UnifiedCallInfo? {
         if (current == null || current.callId != callId) return null
+        // #57: mirror remoteHold's ended-phase guard — a late local signal
+        // for an ended/disconnecting call must not resurrect it to ACTIVE.
+        if (current.phase == CallPhase.ENDED || current.phase == CallPhase.IDLE ||
+            current.phase == CallPhase.DISCONNECTING
+        ) {
+            return null
+        }
         return current.copy(
             localHold = if (hold) LocalHoldState.HELD else LocalHoldState.IDLE,
             phase = if (hold || current.remoteHold) CallPhase.ON_HOLD else CallPhase.ACTIVE
@@ -274,6 +281,28 @@ object SipCallTransitions {
         return consentGiven && engineSupports && recordAudioGranted
     }
 
+    /**
+     * Issue #58 residual: SIP DTMF may only be transmitted to the intended
+     * call while it is ACTIVE (primary or secondary leg), mirroring the
+     * cellular path's STATE_ACTIVE gate. Identity alone (ringing, dialing,
+     * incoming, held, ended-but-still-current snapshots) is not enough;
+     * held-ness is additionally refused inside the engines. Returns the
+     * matching call, or null when transmission must be refused.
+     */
+    fun dtmfTargetCall(
+        primary: UnifiedCallInfo?,
+        secondary: UnifiedCallInfo?,
+        callId: String
+    ): UnifiedCallInfo? {
+        if (callId.isBlank()) return null
+        val match = when (callId) {
+            primary?.callId -> primary
+            secondary?.callId -> secondary
+            else -> return null
+        }
+        return match.takeIf { it.phase == CallPhase.ACTIVE }
+    }
+
     fun recordingStarted(current: UnifiedCallInfo?, callId: String?): UnifiedCallInfo? {
         if (current == null || current.callId != callId) return null
         return current.copy(recordState = RecordState.RECORDING)
@@ -304,7 +333,16 @@ object SipCallTransitions {
                 confirmedCaptureAudioRoute = null
             )
         } else {
-            current.copy(audioRoute = audioRoute, availableRoutes = availableRoutes)
+            // #178 residual: even when the headline route is unchanged, a
+            // confirmed side on a route that just left the available set
+            // (e.g. Bluetooth disconnected) must not stay confirmed.
+            current.copy(
+                audioRoute = audioRoute,
+                availableRoutes = availableRoutes,
+                confirmedAudioRoute = current.confirmedAudioRoute?.takeIf { it in availableRoutes },
+                confirmedCaptureAudioRoute =
+                    current.confirmedCaptureAudioRoute?.takeIf { it in availableRoutes }
+            )
         }
     }
 
@@ -312,7 +350,31 @@ object SipCallTransitions {
         current: UnifiedCallInfo?,
         currentRoute: AudioRoute,
         availableRoutes: Set<AudioRoute>
-    ): UnifiedCallInfo? = current?.copy(audioRoute = currentRoute, availableRoutes = availableRoutes)
+    ): UnifiedCallInfo? {
+        if (current == null) return null
+        // #178 residual (second site): this Telecom-driven apply must follow
+        // the same confirmed-route discipline as audioDevicesUpdated. A
+        // changed route invalidates both confirmations, and an unchanged
+        // route keeps only confirmations still in the available set, so a
+        // framework BT->earpiece change cannot leave confirmed=BLUETOOTH.
+        val routeChanged = current.audioRoute != currentRoute
+        return if (routeChanged) {
+            current.copy(
+                audioRoute = currentRoute,
+                availableRoutes = availableRoutes,
+                confirmedAudioRoute = null,
+                confirmedCaptureAudioRoute = null
+            )
+        } else {
+            current.copy(
+                audioRoute = currentRoute,
+                availableRoutes = availableRoutes,
+                confirmedAudioRoute = current.confirmedAudioRoute?.takeIf { it in availableRoutes },
+                confirmedCaptureAudioRoute =
+                    current.confirmedCaptureAudioRoute?.takeIf { it in availableRoutes }
+            )
+        }
+    }
 
     /**
      * Records a route request: the same optimistic [UnifiedCallInfo.audioRoute]
@@ -454,16 +516,23 @@ object SipCallTransitions {
         return current.phase == CallPhase.INCOMING
     }
 
-    /** Mirrors the coordinator's incoming-attach validation; [alreadyBound] is a live binding to another connection. */
+    /**
+     * Mirrors the coordinator's incoming-attach validation; [alreadyBound] is
+     * a live binding to another connection. [engineLive] is the engine's own
+     * live-incoming verdict (#55): the snapshot checks alone cannot see a
+     * remote cancel/answer-elsewhere whose callback has not been processed
+     * into the snapshot yet, so attach/ring requires it.
+     */
     fun canAttachIncoming(
         current: UnifiedCallInfo?,
         callId: String,
         connectionCallId: String?,
         connectionAccountId: String,
         connectionIsIncoming: Boolean,
-        alreadyBound: Boolean
+        alreadyBound: Boolean,
+        engineLive: Boolean
     ): Boolean {
-        if (callId.isBlank() || alreadyBound || current == null) return false
+        if (callId.isBlank() || alreadyBound || current == null || !engineLive) return false
         if (current.callId != callId || current.phase != CallPhase.INCOMING) return false
         if (connectionCallId != callId || !connectionIsIncoming) return false
         return current.lineId == CallLineId.Sip(connectionAccountId)
@@ -509,7 +578,14 @@ data class PendingHold(
     var lastIssued: Boolean?,
     var inFlight: Boolean,
     val baseline: HoldBaseline,
-    val startedAtMs: Long
+    /** Per-attempt timeout clock (#57): reset by every follow-up issue. */
+    var startedAtMs: Long,
+    /**
+     * First local-hold signal received while [inFlight] (#57): engines may
+     * confirm reentrantly inside the synchronous setHold call, before
+     * [lastIssued] is tagged. Buffered so the confirmation is not lost.
+     */
+    var bufferedSignal: Boolean? = null
 )
 
 /** One engine operation issued for a [PendingHold]. */
@@ -521,6 +597,9 @@ sealed interface HoldOutcome {
     data class FollowUp(val issue: HoldIssue) : HoldOutcome
     data class Expired(val expiry: HoldExpiry) : HoldOutcome
     data object Dropped : HoldOutcome
+
+    /** The engine confirmed reentrantly while the op was in flight (#57). */
+    data class ConfirmedWhileInFlight(val hold: Boolean) : HoldOutcome
 }
 
 /**
@@ -612,6 +691,14 @@ internal class PendingHoldRequests(private val elapsedMs: () -> Long) {
         request.inFlight = false
         if (!accepted) return HoldOutcome.Expired(expire(request))
         request.lastIssued = issue.hold
+        // #57: a confirmation that arrived reentrantly while in flight was
+        // buffered by onLocalSignal; if it matches this attempt and the
+        // target has not moved on, the request is already confirmed.
+        if (request.bufferedSignal == issue.hold && request.targetHold == issue.hold) {
+            pending.remove(issue.callId)
+            return HoldOutcome.ConfirmedWhileInFlight(issue.hold)
+        }
+        request.bufferedSignal = null
         if (request.targetHold != issue.hold) {
             return HoldOutcome.FollowUp(nextIssue(request, request.targetHold))
         }
@@ -626,7 +713,14 @@ internal class PendingHoldRequests(private val elapsedMs: () -> Long) {
     fun onLocalSignal(callId: String, hold: Boolean): HoldSignalResult {
         val request = pending[callId]
         if (request != null) {
-            if (request.inFlight || request.lastIssued != hold) return HoldSignalResult.Dropped
+            if (request.inFlight) {
+                // #57: reentrant confirmation during the synchronous engine
+                // call. Buffer the first signal; onEngineResult resolves it
+                // once lastIssued is tagged (previously dropped → UNCERTAIN).
+                if (request.bufferedSignal == null) request.bufferedSignal = hold
+                return HoldSignalResult.Dropped
+            }
+            if (request.lastIssued != hold) return HoldSignalResult.Dropped
             pending.remove(callId)
             return HoldSignalResult.Confirmed(callId, hold, late = false)
         }
@@ -652,6 +746,10 @@ internal class PendingHoldRequests(private val elapsedMs: () -> Long) {
     private fun nextIssue(request: PendingHold, hold: Boolean): HoldIssue {
         request.attempt += 1L
         request.inFlight = true
+        // #57: the confirm timeout is per attempt, not per token — a
+        // follow-up issued near the deadline gets its own full window.
+        request.startedAtMs = elapsedMs()
+        request.bufferedSignal = null
         return HoldIssue(request.callId, request.token, request.attempt, hold)
     }
 

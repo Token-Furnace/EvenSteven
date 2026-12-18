@@ -41,13 +41,16 @@ jobs:
         run: python3 scripts/check_dep_guard.py .
 
       - name: Check locale parity and RTL rules
-        run: python3 scripts/check_locale_parity.py --root .
+        run: python3 scripts/check_locale_parity.py --root . --strict
 
       - name: Check accessibility rules
         run: python3 scripts/check_a11y.py --root .
 
       - name: Check routing boundary
         run: python3 scripts/check_routing_boundary.py --root .
+
+      - name: Check sip-api boundary
+        run: python3 scripts/check_sip_api.py --root .
 
       - name: Check foreground service types
         run: python3 scripts/check_foreground_service_types.py --root .
@@ -101,9 +104,9 @@ jobs:
         run: |
           bash .github/ci/stage-json.sh
           gradle -I .github/ci/json.init.gradle -I .github/ci/sms-jdbc.init.gradle \
-            testDebugUnitTest :screening-core:test :sms-persistence:test \
+            testDebugUnitTest :data:test :screening-core:test :core-routing:test :sms-persistence:test \
             :sms-provider:test :sms-inbound:test :feature-api:test \
-            --no-daemon --console=plain
+            :core-messaging:test :telecom-sim:test :sip-api:test :feature-push:test --no-daemon --console=plain
 
       - name: Upload Android unit test results
         if: always() && steps.unit.outcome != 'skipped'
@@ -134,6 +137,14 @@ jobs:
           curl -fL --retry 3 -o "$RUNNER_TEMP/bundletool.jar" "$BUNDLETOOL_URL"
           echo "$BUNDLETOOL_SHA256  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
           test -f app/build/outputs/bundle/release/app-release.aab
+          # Bind this verification to its exact inputs: record the bundle,
+          # device-spec and bundletool jar hashes, and (below) the .apks
+          # hash plus the verifier output, into dist/ via the Preserve
+          # step so the uploaded evidence joins the graded AAB digest to
+          # the splits that were actually checked (issue #5).
+          sha256sum app/build/outputs/bundle/release/app-release.aab \
+            scripts/device-spec-arm64.json "$RUNNER_TEMP/bundletool.jar" \
+            > "$RUNNER_TEMP/bundle-inputs.sha256"
           # Throwaway CI-only signing key, generated fresh per run into
           # RUNNER_TEMP (never committed, never uploaded): the release
           # build above is unsigned in CI, and bundletool needs a key
@@ -151,12 +162,16 @@ jobs:
             --ks-pass=pass:ci-test-only \
             --ks-key-alias=ci-test \
             --key-pass=pass:ci-test-only
+          sha256sum "$RUNNER_TEMP/arm64.apks" >> "$RUNNER_TEMP/bundle-inputs.sha256"
           export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
           test -n "$ZIPALIGN"
+          code=0
           python3 scripts/verify-bundle-splits.py --require-zipalign \
             --zipalign "$ZIPALIGN" \
-            --require-lib libmsamr.so --require-lib libgojni.so \
-            "$RUNNER_TEMP/arm64.apks"
+            --require-lib arm64-v8a/libmsamr.so --require-lib arm64-v8a/libgojni.so \
+            "$RUNNER_TEMP/arm64.apks" > "$RUNNER_TEMP/bundle-splits.txt" 2>&1 || code=$?
+          cat "$RUNNER_TEMP/bundle-splits.txt"
+          test "$code" -eq 0
 
       - name: Verify the standalone shell
         run: |
@@ -192,6 +207,7 @@ jobs:
           mkdir dist
           cp app/build/outputs/apk/release/app-release-unsigned.apk dist/
           cp app/build/outputs/bundle/release/app-release.aab dist/app-release-unsigned.aab
+          cp "$RUNNER_TEMP/bundle-splits.txt" "$RUNNER_TEMP/bundle-inputs.sha256" dist/
           git rev-parse HEAD > dist/commit.txt
 
       - name: Smoke-test the draft F-Droid variant with AMR removed
@@ -201,7 +217,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release-unsigned.apk dist/no-amr-smoke-unsigned.apk
           bash scripts/check-distribution.sh dist/no-amr-smoke-unsigned.apk fdroid
           cd dist
-          sha256sum *.apk *.aab commit.txt > SHA256SUMS
+          sha256sum *.apk *.aab commit.txt bundle-splits.txt bundle-inputs.sha256 > SHA256SUMS
           sha256sum -c SHA256SUMS
 
       - name: Snapshot build toolchain for evidence
@@ -381,6 +397,7 @@ jobs:
             --workflow-run "$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT" \
             --gate "build-and-test=pass" \
             --gate "verify-release-16k=pass" \
+            --gate "verify-arm64-bundle-splits=pass" \
             --variant release \
             --out dist/release-evidence.json
           python3 scripts/release-evidence.py verify \

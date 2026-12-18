@@ -11,11 +11,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.ConnectivityManager
+import android.net.Uri
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -51,37 +51,32 @@ class SipForegroundService : Service() {
     private var initialNetworkSeen = false
     private var pendingNetworkRefresh: Runnable? = null
 
+    // Greppable device-proof surface (issue #2): the last mask this service
+    // successfully asserted via startForeground, and the last intended-mask
+    // failure (state/mask/cause-category only, never exception payloads).
+    // Mirrored in logcat `fgs_type` / `fgs_start_failed` lines and in dumpsys.
+    @Volatile
+    var activeFgsType: Int = 0
+
+    @Volatile
+    var lastFgsFailure: String? = null
+
     override fun onCreate() {
         super.onCreate()
         activeInstance = this
         createNotificationChannels()
         val statusNotif = buildStatusNotification(this)
-        val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val phoneCallAttempt = runCatching {
-                ServiceCompat.startForeground(
-                    this,
-                    STATUS_NOTIFICATION_ID,
-                    statusNotif,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
-                )
-            }
-            if (phoneCallAttempt.isSuccess) {
-                true
-            } else {
-                Log.w(TAG, "onCreate: phoneCall startForeground failed, retrying with dataSync", phoneCallAttempt.exceptionOrNull())
-                runCatching {
-                    ServiceCompat.startForeground(
-                        this,
-                        STATUS_NOTIFICATION_ID,
-                        statusNotif,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                    )
-                }.isSuccess
-            }
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            FgsTypePolicy.stateMask(FgsTypePolicy.State.REGISTRATION_IDLE, isVideoCall = false, hasCameraPermission = false) ?: 0
+        } else 0
+        val attempt = runCatching {
+            ServiceCompat.startForeground(this, STATUS_NOTIFICATION_ID, statusNotif, fgsType)
+        }
+        val started = attempt.isSuccess
+        if (started) {
+            recordFgsType(this, FgsTypePolicy.State.REGISTRATION_IDLE, fgsType)
         } else {
-            runCatching {
-                ServiceCompat.startForeground(this, STATUS_NOTIFICATION_ID, statusNotif, 0)
-            }.isSuccess
+            recordFgsFailure(this, FgsTypePolicy.State.REGISTRATION_IDLE, fgsType, attempt.exceptionOrNull())
         }
         if (!started) {
             // Avoid Android 14+ ForegroundServiceDidNotStartInTimeException crash
@@ -280,12 +275,41 @@ class SipForegroundService : Service() {
         private const val ONGOING_FOREGROUND_NOTIFICATION_ID = 1004
         private const val MESSAGE_NOTIFICATION_BASE_ID = 2000
 
-        fun start(context: Context) {
+        // One structured greppable line per successful transition; the same
+        // values are recorded on the service instance (activeFgsType).
+        private fun recordFgsType(service: SipForegroundService, state: FgsTypePolicy.State, mask: Int) {
+            service.activeFgsType = mask
+            service.lastFgsFailure = null
+            Log.i(TAG, "fgs_type state=$state mask=$mask")
+        }
+
+        // Category only (exception simple name): no message/stack payload.
+        // Callers degrade after this (stopSelf / plain notification / no
+        // restore) and never retry with a different mask.
+        private fun recordFgsFailure(
+            service: SipForegroundService,
+            state: FgsTypePolicy.State,
+            mask: Int,
+            error: Throwable?
+        ) {
+            val cause = error?.javaClass?.simpleName ?: "Unknown"
+            service.lastFgsFailure = "state=$state mask=$mask cause=$cause"
+            Log.w(TAG, "fgs_start_failed state=$state mask=$mask cause=$cause")
+        }
+
+        /**
+         * @return true if `startForegroundService` was dispatched without an
+         * exception. Callers that need to react (boot, incoming SIP) log
+         * `fgs_start_denied` on false; other callers may ignore the result.
+         */
+        fun start(context: Context): Boolean {
             val intent = Intent(context, SipForegroundService::class.java)
             val result = runCatching { context.startForegroundService(intent) }
             if (result.isFailure) {
-                Log.w(TAG, "start: startForegroundService failed", result.exceptionOrNull())
+                val cause = result.exceptionOrNull()?.javaClass?.simpleName ?: "Unknown"
+                Log.w(TAG, "fgs_start_denied state=service_start cause=$cause")
             }
+            return result.isSuccess
         }
 
         fun updateStatusNotification(context: Context) {
@@ -313,14 +337,19 @@ class SipForegroundService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val answerIntent = PendingIntent.getActivity(
+            // Broadcast answer, mirroring decline: CallActionReceiver routes
+            // to answerCurrentOrById, whose SIP transition (exact id +
+            // INCOMING phase) is once-only, and answerSipCall launches the
+            // in-call UI after a successful transition. The per-call data
+            // URI makes PendingIntent identity call-specific.
+            val answerIntent = PendingIntent.getBroadcast(
                 context,
                 1,
-                Intent(context, InCallActivity::class.java).apply {
+                Intent(context, CallActionReceiver::class.java).apply {
                     action = CallActionReceiver.ACTION_ANSWER
+                    data = Uri.parse(sipActionUri(call.callId))
                     putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
                     putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -330,6 +359,7 @@ class SipForegroundService : Service() {
                 2,
                 Intent(context, CallActionReceiver::class.java).apply {
                     action = CallActionReceiver.ACTION_DECLINE
+                    data = Uri.parse(sipActionUri(call.callId))
                     putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
                     putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
                 },
@@ -404,6 +434,7 @@ class SipForegroundService : Service() {
                 3,
                 Intent(context, CallActionReceiver::class.java).apply {
                     action = CallActionReceiver.ACTION_HANGUP
+                    data = Uri.parse(sipActionUri(call.callId))
                     putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
                     putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
                 },
@@ -427,32 +458,30 @@ class SipForegroundService : Service() {
                     context,
                     Manifest.permission.CAMERA
                 ) == PackageManager.PERMISSION_GRANTED
+                val fgsState = if (call.isVideoCall) {
+                    FgsTypePolicy.State.ACTIVE_VIDEO
+                } else {
+                    FgsTypePolicy.State.ACTIVE_AUDIO
+                }
                 val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    if (call.isVideoCall && hasCameraPerm) {
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-                    } else {
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
-                    }
+                    FgsTypePolicy.stateMask(fgsState, isVideoCall = call.isVideoCall, hasCameraPermission = hasCameraPerm) ?: 0
                 } else 0
-                var attempt = runCatching {
+                if (call.isVideoCall && !hasCameraPerm) {
+                    // Not a failure: the policy excluded the camera bit upfront.
+                    Log.i(TAG, "camera_type_not_asserted state=$fgsState mask=$fgsType")
+                }
+                val attempt = runCatching {
                     ServiceCompat.startForeground(service, ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
                 }
-                if (attempt.isFailure && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    Log.w(TAG, "showOngoingCallNotification: startForeground failed, retrying phoneCall-only", attempt.exceptionOrNull())
-                    attempt = runCatching {
-                        ServiceCompat.startForeground(
-                            service,
-                            ONGOING_FOREGROUND_NOTIFICATION_ID,
-                            callStyleNotif,
-                            ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
-                        )
-                    }
+                if (attempt.isSuccess) {
+                    recordFgsType(service, fgsState, fgsType)
+                    return
                 }
-                if (attempt.isSuccess) return
-                // Falls through to the plain CALL_NOTIFICATION_ID notification below; make the
-                // reason visible instead of swallowing it, so a stale notification can be
-                // attributed to the right id.
-                Log.w(TAG, "showOngoingCallNotification: startForeground failed, using fallback", attempt.exceptionOrNull())
+                // No silent retry with a different mask: record the intended-mask
+                // failure, then fall through to the plain CALL_NOTIFICATION_ID
+                // notification below so a stale notification can be attributed
+                // to the right id.
+                recordFgsFailure(service, fgsState, fgsType, attempt.exceptionOrNull())
             } else if (service == null) {
                 Log.w(TAG, "showOngoingCallNotification: activeInstance is null, using plain notification fallback")
             }
@@ -535,16 +564,17 @@ class SipForegroundService : Service() {
                 return
             }
             val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+                FgsTypePolicy.stateMask(FgsTypePolicy.State.TEARDOWN_RESTORE, isVideoCall = false, hasCameraPermission = false) ?: 0
             } else 0
             val restored = runCatching {
                 ServiceCompat.startForeground(service, STATUS_NOTIFICATION_ID, statusNotif, fgsType)
             }
             if (restored.isSuccess) {
+                recordFgsType(service, FgsTypePolicy.State.TEARDOWN_RESTORE, fgsType)
                 // The service owns the idle notification again. The call banner can now be removed.
                 nm.cancel(ONGOING_FOREGROUND_NOTIFICATION_ID)
             } else {
-                Log.w(TAG, "Could not restore SIP status notification", restored.exceptionOrNull())
+                recordFgsFailure(service, FgsTypePolicy.State.TEARDOWN_RESTORE, fgsType, restored.exceptionOrNull())
             }
         }
 

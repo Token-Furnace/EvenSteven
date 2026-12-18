@@ -1,5 +1,6 @@
 package org.evensteven.phone.sip
 
+import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipAccount
 import org.junit.Assert.assertEquals
@@ -84,6 +85,66 @@ class LinphoneRegistrationFieldsTest {
         assertNotEquals(
             withProxy.fields(),
             withProxy.copy(signalingProxyPort = null).fields(),
+        )
+    }
+
+    @Test fun turnRelayEndpointChangesRequireRegistration() {
+        val withTurn = account.copy(
+            mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY,
+            turnRelayHost = "turn.example", turnRelayPort = 3478,
+            turnRelayUsername = "turn-user", turnRelayPassword = "turn-secret",
+            turnRelayRealm = "turn-realm",
+        )
+        assertNotEquals(account.fields(), withTurn.fields())
+        assertNotEquals(withTurn.fields(), withTurn.copy(turnRelayPassword = "rotated").fields())
+        assertNotEquals(withTurn.fields(), withTurn.copy(turnRelayHost = "other.example").fields())
+        assertNotEquals(withTurn.fields(), withTurn.copy(turnRelayPort = null).fields())
+    }
+
+    @Test fun equivalentRouteSpellingsCompareEqualAndRealChangesDiffer() {
+        // Issue #51: fields come from the resolved descriptor, so scheme /
+        // embedded-port spellings of the same route keep the registration,
+        // while an actual host or port change forces a new one.
+        val base = account.copy(domain = "example.org", port = 5060)
+        assertEquals(
+            base.fields(),
+            base.copy(domain = "sip:example.org").fields(),
+        )
+        assertEquals(
+            base.fields(),
+            base.copy(domain = "example.org:5060").fields(),
+        )
+        assertNotEquals(base.fields(), base.copy(domain = "example.org:5061", port = 5061).fields())
+        assertNotEquals(base.fields(), base.copy(domain = "other.example.org", port = 5060).fields())
+        // Proxy spelled with its embedded port vs bare + field port: same route.
+        val viaProxyEmbedded = base.copy(outboundProxy = "proxy.example:5090", port = 5090)
+        val viaProxyBare = base.copy(outboundProxy = "proxy.example", port = 5090)
+        assertEquals(viaProxyEmbedded.fields(), viaProxyBare.fields())
+        assertNotEquals(viaProxyEmbedded.fields(), viaProxyBare.copy(port = 5091).fields())
+    }
+
+    @Test fun identityUriUsesDescriptorHostStrippingSchemePortAndBracketingIpv6() {
+        // Issue #51: addAccount builds the identity from the descriptor, so a
+        // stored domain with scheme/port or a bracketed IPv6 literal cannot
+        // leak into the identity URI (and auth realm uses identityHost).
+        fun identityOf(acc: SipAccount): String {
+            val spec = SignalingRoute.resolve(acc) as SignalingRoute.Spec
+            assertEquals(spec.identityHostBracketed.removeSurrounding("[", "]"), spec.identityHost)
+            return linphoneIdentityUri(acc.cleanUser, spec)
+        }
+        assertEquals("sip:alice@example.org", identityOf(account))
+        assertEquals(
+            "sip:alice@example.org",
+            identityOf(account.copy(domain = "sip:example.org:5060", port = 5060)),
+        )
+        assertEquals(
+            "sip:alice@[2001:db8::1]",
+            identityOf(account.copy(domain = "[2001:db8::1]:5061", port = 5061)),
+        )
+        // Outbound proxy changes the route, never the identity.
+        assertEquals(
+            "sip:alice@example.org",
+            identityOf(account.copy(outboundProxy = "proxy.example:5090", port = 5090)),
         )
     }
 }

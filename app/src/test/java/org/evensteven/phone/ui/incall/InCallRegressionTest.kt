@@ -11,6 +11,7 @@ import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.UnifiedCallState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -188,6 +189,14 @@ class InCallRegressionTest {
         assertEquals("", buffer.text)
         assertTrue(buffer.isEmpty)
         assertEquals(0, buffer.length)
+    }
+
+    @Test
+    fun bufferToStringNeverContainsDialedDigits() {
+        // #58 residual: toString must stay safe to log.
+        val buffer = DtmfBuffer(callId = "call-1", initialText = "5#5")
+        assertFalse(buffer.toString().contains("5#5"))
+        assertFalse(buffer.toString().contains("55"))
     }
 
     @Test
@@ -717,6 +726,18 @@ class InCallRegressionTest {
                 presentationAllowsName = bothRestricted.showName
             )
         )
+    }
+
+    @Test
+    fun callerNameAllowsNameForReadsTheCarriedPresentationGate() {
+        // Issue #29/#30: the carried showName decision defaults true (SIP /
+        // legacy constructions), respects an explicit false (restricted
+        // cellular name presentation), and fails closed for a null call.
+        assertTrue(callerNameAllowsNameFor(unifiedCall()))
+        assertFalse(callerNameAllowsNameFor(unifiedCall().copy(callerNameAllowsName = false)))
+        assertFalse(callerNameAllowsNameFor(null))
+        assertTrue(InCallLogic.callerNameAllowsNameFor(unifiedCall()))
+        assertFalse(InCallLogic.callerNameAllowsNameFor(null))
     }
 
     // ---------------------------------------------------------------- audio route cycle

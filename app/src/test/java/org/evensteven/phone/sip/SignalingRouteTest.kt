@@ -1,9 +1,11 @@
 package org.evensteven.phone.sip
 
+import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipTransport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,6 +74,32 @@ class SignalingRouteTest {
         )
         assertEquals("example.com", sips.routeHostBare)
         assertEquals(5061, sips.routePort)
+    }
+
+    @Test fun identityHostBracketedStripsSchemeAndPortAndBracketsIpv6() {
+        val hostPort = spec(
+            SignalingRouteInput(domain = "sip:example.com:5070", port = 5070, transport = SipTransport.UDP)
+        )
+        assertEquals("example.com", hostPort.identityHost)
+        assertEquals("example.com", hostPort.identityHostBracketed)
+
+        val ipv6 = spec(
+            SignalingRouteInput(domain = "[2001:db8::1]:5061", port = 5061, transport = SipTransport.TLS)
+        )
+        assertEquals("2001:db8::1", ipv6.identityHost)
+        assertEquals("[2001:db8::1]", ipv6.identityHostBracketed)
+
+        // IPv6 identity with a hostname outbound proxy: identity stays the
+        // bracketed literal, route/TLS name stay the proxy host.
+        val viaProxy = spec(
+            SignalingRouteInput(
+                domain = "[2001:db8::9]", port = 5090, outboundProxy = "proxy.example:5090",
+                transport = SipTransport.UDP,
+            )
+        )
+        assertEquals("[2001:db8::9]", viaProxy.identityHostBracketed)
+        assertEquals("proxy.example", viaProxy.routeHostBare)
+        assertEquals("proxy.example", viaProxy.tlsServerName)
     }
 
     @Test fun outboundProxyOverridesRouteButNotIdentity() {
@@ -447,6 +475,33 @@ class SignalingRouteTest {
         )
         assertFalse(spec.proxy.toString().contains("PROXY_PASS_SENTINEL"))
         assertEquals("registrar.example", spec.tlsServerName)
+    }
+
+    @Test fun linphoneGateSeesProxyRequiredAccountSpec() {
+        // LinphoneEngine.syncAccounts refuses exactly when Spec.proxy != null
+        // ("account signaling proxy refused: fields=signalingProxyType");
+        // the engine itself needs a native Linphone Core, so this pins the
+        // shared predicate and the verbatim route fields it sees. The
+        // Baresip engine-level sync refusal is covered in its own suite.
+        val account = SipAccount(
+            displayName = "Alice", username = "alice", password = "secret",
+            domain = "registrar.example", port = 5061,
+            signalingProxyType = SignalingProxyType.SOCKS5,
+            signalingProxyHost = "socks.example:1081",
+            signalingProxyPort = null,
+            signalingProxyUsername = "socks-user",
+            signalingProxyPassword = "PROXY_PASS_SENTINEL",
+            signalingProxyAuthRequired = true,
+            transport = SipTransport.TLS,
+        )
+        val spec = spec(account.toSignalingRouteInput())
+        assertNotNull(spec.proxy)
+        assertEquals("socks.example", spec.proxy?.hostBare)
+        assertEquals(1081, spec.proxy?.port)
+        assertEquals("registrar.example", spec.identityHost)
+        assertEquals("registrar.example", spec.routeHostBare)
+        assertEquals("registrar.example", spec.tlsServerName)
+        assertFalse(spec.proxy.toString().contains("PROXY_PASS_SENTINEL"))
     }
 
     @Test fun hostClassClassifiesWithoutReturningTheHost() {

@@ -22,7 +22,8 @@ class RecentRowPresentationTest {
     private fun record(
         name: String,
         number: String = "+15550100",
-        source: CallerNameSource = CallerNameSource.UNKNOWN
+        source: CallerNameSource = CallerNameSource.UNKNOWN,
+        personalLabel: String? = null
     ) = UnifiedCallRecord(
         uniqueKey = "cell_1",
         transportType = CallTransportType.CELLULAR,
@@ -31,6 +32,7 @@ class RecentRowPresentationTest {
         remoteNumber = number,
         remoteName = name,
         nameSource = source,
+        personalLabel = personalLabel,
         direction = CallDirection.INCOMING,
         timestampMs = 1_700_000_000_000L,
         durationSec = 32L
@@ -109,6 +111,92 @@ class RecentRowPresentationTest {
             "SIM 1 • 10:00",
             buildRecentSubtitle("SIM 1", "10:00", 0L, null, null)
         )
+    }
+
+    // ------------------------------------------------- personal label (#37)
+
+    @Test
+    fun personalLabelEligibleOnlyForVisibleNumber() {
+        assertTrue(personalLabelEligible(record("Alice")))
+        assertTrue(personalLabelEligible(record("Alice", personalLabel = "Spam?")))
+        // Blank-number rows never get the label affordance, even with a label set.
+        assertFalse(personalLabelEligible(record("Alice", number = "")))
+        assertFalse(personalLabelEligible(record("Alice", number = "", personalLabel = "Spam?")))
+        assertFalse(personalLabelEligible(record("Alice", number = "   ")))
+        // Withheld-number sentinels from any producer are not visible numbers.
+        assertFalse(personalLabelEligible(record("Alice", number = "-1")))
+        assertFalse(personalLabelEligible(record("Alice", number = "-2", personalLabel = "Spam?")))
+        assertNull(recentPersonalLabel(record("Alice", number = "-1", personalLabel = "Spam?")))
+    }
+
+    @Test
+    fun recentPersonalLabelGatesBlankNumberAndBlankLabel() {
+        assertEquals("Spam?", recentPersonalLabel(record("Alice", personalLabel = "Spam?")))
+        assertEquals("Spam?", recentPersonalLabel(record("Alice", personalLabel = "  Spam?  ")))
+        assertNull(recentPersonalLabel(record("Alice", personalLabel = null)))
+        assertNull(recentPersonalLabel(record("Alice", personalLabel = "")))
+        assertNull(recentPersonalLabel(record("Alice", personalLabel = "   ")))
+        // A stored label on a blank-number row must not surface.
+        assertNull(recentPersonalLabel(record("Alice", number = "", personalLabel = "Spam?")))
+    }
+
+    @Test
+    fun subtitlePutsPersonalLabelBeforeSourceAndSourceStillWinsOverNumber() {
+        assertEquals(
+            "SIM 1 • Spam? • Contact • 10:00 • 32s",
+            buildRecentSubtitle(
+                lineLabel = "SIM 1",
+                timeText = "10:00",
+                durationSec = 32L,
+                sourceLabelWord = "Contact",
+                numberAppend = "+15550100",
+                personalLabelWord = "Spam?"
+            )
+        )
+        // Label without source: label leads, appended number still shows.
+        assertEquals(
+            "SIM 1 • Spam? • +15550100 • 10:00 • 32s",
+            buildRecentSubtitle(
+                lineLabel = "SIM 1",
+                timeText = "10:00",
+                durationSec = 32L,
+                sourceLabelWord = null,
+                numberAppend = "+15550100",
+                personalLabelWord = "Spam?"
+            )
+        )
+        // No label: previous segment order unchanged.
+        assertEquals(
+            "SIM 1 • Contact • 10:00 • 32s",
+            buildRecentSubtitle(
+                lineLabel = "SIM 1",
+                timeText = "10:00",
+                durationSec = 32L,
+                sourceLabelWord = "Contact",
+                numberAppend = "+15550100",
+                personalLabelWord = null
+            )
+        )
+    }
+
+    @Test
+    fun personalLabelStaysAnnotationNeverTitle() {
+        val labeled = record("Alice", source = CallerNameSource.CONTACT, personalLabel = "Spam?")
+        // The label is annotation only: name/source data are untouched.
+        assertEquals("Alice", labeled.remoteName)
+        assertEquals(CallerNameSource.CONTACT, labeled.nameSource)
+        assertEquals("Spam?", recentPersonalLabel(labeled))
+        // And it reaches TalkBack via the subtitle, not via the title.
+        val subtitle = buildRecentSubtitle(
+            lineLabel = "SIM 1",
+            timeText = "10:00",
+            durationSec = 32L,
+            sourceLabelWord = "Contact",
+            numberAppend = null,
+            personalLabelWord = recentPersonalLabel(labeled)
+        )
+        val description = recentRowContentDescription("Alice", subtitle, "Contact")
+        assertEquals("Alice, SIM 1 • Spam? • Contact • 10:00 • 32s", description)
     }
 
     @Test

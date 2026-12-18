@@ -1,0 +1,102 @@
+package org.evensteven.phone.push
+
+import java.net.URI
+import java.net.URLEncoder
+import java.security.SecureRandom
+
+enum class PushMode {
+    UNIFIED_PUSH,
+    DIRECT_NTFY
+}
+
+data class PushDistributorInfo(
+    val packageName: String,
+    val label: String
+)
+
+data class PushRuntimeState(
+    val active: Boolean = false,
+    val connected: Boolean = false,
+    val endpointUrl: String = "",
+    val statusDetail: String = "",
+    val lastWakeAtMs: Long = 0L
+)
+
+object PushConfigHelper {
+
+    private val secureRandom = SecureRandom()
+    private val topicRegex = Regex("[^A-Za-z0-9._-]")
+
+    /**
+     * Normalizes a user-provided ntfy server URL to `https://host[:port][/basePath]` (no trailing slash).
+     * Returns empty string if the URL is blank or invalid.
+     */
+    fun normalizeNtfyServerUrl(raw: String): String {
+        val trimmed = raw.trim().trimEnd('/')
+        if (trimmed.isEmpty()) return ""
+        val withScheme = when {
+            trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+            trimmed.contains("://") -> return ""
+            else -> "https://$trimmed"
+        }
+        val uri = runCatching { URI(withScheme) }.getOrNull() ?: return ""
+        val scheme = uri.scheme?.lowercase() ?: return ""
+        if (scheme != "http" && scheme != "https") return ""
+        val host = uri.host?.trim().orEmpty()
+        if (host.isEmpty()) return ""
+        val portPart = if (uri.port > 0) ":${uri.port}" else ""
+        val pathPart = uri.rawPath.orEmpty().trimEnd('/')
+        return "$scheme://$host$portPart$pathPart"
+    }
+
+    /**
+     * Keeps only URL-safe topic characters `[A-Za-z0-9._-]`.
+     */
+    fun sanitizeNtfyTopic(raw: String): String =
+        raw.trim()
+            .substringBefore('?')
+            .substringBefore('#')
+            .replace(topicRegex, "")
+            .take(64)
+
+    /**
+     * Generates a high-entropy random ntfy topic name (e.g. `evensteven-a1b2c3d4e5f67890`).
+     */
+    fun generateRandomTopic(): String {
+        val bytes = ByteArray(8)
+        secureRandom.nextBytes(bytes)
+        val hex = bytes.joinToString("") { "%02x".format(it) }
+        return "evensteven-$hex"
+    }
+
+    /**
+     * Builds the HTTP POST publish URL that a SIP PBX (Asterisk/Kamailio) should call to wake this device.
+     */
+    fun buildDirectNtfyEndpoint(serverUrl: String, topic: String): String {
+        val normServer = normalizeNtfyServerUrl(serverUrl)
+        val cleanTopic = sanitizeNtfyTopic(topic)
+        if (normServer.isEmpty() || cleanTopic.isEmpty()) return ""
+        return "$normServer/$cleanTopic"
+    }
+
+    /**
+     * Builds the SSE subscription URL (`<server>/<topic>/sse`) used by DirectNtfyClient.
+     */
+    fun buildDirectNtfySseUrl(serverUrl: String, topic: String): String {
+        val endpoint = buildDirectNtfyEndpoint(serverUrl, topic)
+        return if (endpoint.isEmpty()) "" else "$endpoint/sse"
+    }
+
+    /**
+     * Builds RFC 8599 SIP Contact URI parameters (`pn-provider=unifiedpush;pn-prid=<encoded>`)
+     * so compatible SIP registrars / proxies (Kamailio, Flexisip, Asterisk scripts) can extract
+     * the push endpoint directly from the SIP REGISTER Contact header.
+     */
+    fun buildRfc8599ContactUriParams(endpointUrl: String): String {
+        val clean = endpointUrl.trim()
+        if (clean.isEmpty()) return ""
+        val encoded = URLEncoder.encode(clean, "UTF-8").replace("+", "%20")
+        return "pn-provider=unifiedpush;pn-prid=$encoded"
+    }
+}

@@ -188,16 +188,55 @@ class OutgoingMmsDispatchTest {
     }
 
     @Test
-    fun senderExceptionIsRecordedAsACategoryOnly() {
+    fun senderExceptionBecomesUnknownCategoryOnly() {
         val sender = sender()
         sender.error = IllegalStateException("carrier exploded at +15550001")
         val queued = dispatcher.queue(message())
 
         val step = dispatcher.dispatch(queued.id)
 
-        assertEquals(OutgoingMmsDispatchOutcome.FAILED, step.outcome)
-        assertEquals(MmsFailure.SENDER_ERROR, current(queued.id).failure)
+        // A throw is ambiguous (the carrier may have accepted it), so the
+        // message is UNKNOWN/SENDER_UNCERTAIN, never a definitive FAILED.
+        assertEquals(OutgoingMmsDispatchOutcome.UNKNOWN, step.outcome)
+        assertEquals(OutgoingMmsMessageState.UNKNOWN, current(queued.id).state)
+        assertEquals(MmsFailure.SENDER_UNCERTAIN, current(queued.id).failure)
         assertFalse(current(queued.id).toString().contains("carrier exploded"))
+        // And it is never resent.
+        assertEquals(OutgoingMmsDispatchOutcome.ALREADY_DISPATCHED,
+            dispatcher.dispatch(queued.id).outcome)
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun uncertainSenderResultBecomesUnknown() {
+        val sender = sender()
+        sender.results += MmsSendResult.Uncertain
+        val queued = dispatcher.queue(message())
+
+        val step = dispatcher.dispatch(queued.id)
+
+        assertEquals(OutgoingMmsDispatchOutcome.UNKNOWN, step.outcome)
+        assertEquals(OutgoingMmsMessageState.UNKNOWN, current(queued.id).state)
+        assertEquals(MmsFailure.SENDER_UNCERTAIN, current(queued.id).failure)
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun restoredSendingMessageBecomesUnknownAndIsNeverResent() {
+        val sender = sender()
+        val base = message()
+        val sending = base.copy(state = OutgoingMmsMessageState.SENDING)
+        val restoredState = OutgoingMmsState(
+            mapOf(1 to mapOf(base.id to sending)))
+
+        val restarted =
+            OutgoingMmsDispatcher(resolver, eligibility, limits, restoredState)
+
+        assertEquals(OutgoingMmsMessageState.UNKNOWN, restarted.message(base.id)?.state)
+        assertEquals(MmsFailure.SENDER_UNCERTAIN, restarted.message(base.id)?.failure)
+        assertEquals(OutgoingMmsDispatchOutcome.ALREADY_DISPATCHED,
+            restarted.dispatch(base.id).outcome)
+        assertTrue(sender.sent.isEmpty())
     }
 
     @Test

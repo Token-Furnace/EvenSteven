@@ -61,3 +61,22 @@ enum class CallOutcome {
     ANSWERED,
     UNKNOWN
 }
+
+enum class CallPhase {
+    IDLE,
+    DIALING,
+    RINGING,
+    INCOMING,
+    CONNECTING,
+    ACTIVE,
+    ON_HOLD,
+    DISCONNECTING,
+    ENDED
+}
+
+enum class AudioRoute {
+    EARPIECE,
+    SPEAKER,
+    BLUETOOTH,
+    WIRED_HEADSET
+}

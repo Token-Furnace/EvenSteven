@@ -193,4 +193,51 @@ class CellularAudioAssertPolicyTest {
         assertFalse(d.resetRouteToEarpiece)
         assertTrue(d.consumeAssert)
     }
+
+    // #177 residual: raw ROUTE_STREAMING (16) and ROUTE_WIRED_OR_EARPIECE (5)
+    // are real routes; previously both classified as UNKNOWN and were
+    // reset-eligible. They must keep their route like speaker/wired/BT.
+    @Test
+    fun streamingAndWiredOrEarpieceNeverReset() {
+        for (route in listOf(RouteClass.STREAMING, RouteClass.WIRED_OR_EARPIECE)) {
+            val d = decide(route = route, isMuted = false, bluetoothSupported = false)
+            assertFalse("resetRoute $route", d.resetRouteToEarpiece)
+            assertFalse("needsRepair $route", d.needsRepair)
+            assertFalse("consumeAssert $route", d.consumeAssert)
+        }
+    }
+
+    @Test
+    fun exhaustiveDecisionMatrixMatchesContract() {
+        for (route in RouteClass.entries) {
+            for (isMuted in listOf(false, true)) {
+                for (bluetoothSupported in listOf(false, true)) {
+                    for (userMuteToggled in listOf(false, true)) {
+                        for (alreadyRepaired in listOf(false, true)) {
+                            val d = decide(
+                                route = route,
+                                isMuted = isMuted,
+                                bluetoothSupported = bluetoothSupported,
+                                userMuteToggled = userMuteToggled,
+                                alreadyRepaired = alreadyRepaired
+                            )
+                            val expectedClear =
+                                !alreadyRepaired && isMuted && !userMuteToggled
+                            val expectedReset = !alreadyRepaired &&
+                                route == RouteClass.UNKNOWN && !bluetoothSupported
+                            val label = "$route muted=$isMuted bt=$bluetoothSupported " +
+                                "userToggled=$userMuteToggled already=$alreadyRepaired"
+                            assertEquals("clearMute $label", expectedClear, d.clearMute)
+                            assertEquals("resetRoute $label", expectedReset, d.resetRouteToEarpiece)
+                            assertEquals(
+                                "consumeAssert $label",
+                                expectedClear || expectedReset,
+                                d.consumeAssert
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

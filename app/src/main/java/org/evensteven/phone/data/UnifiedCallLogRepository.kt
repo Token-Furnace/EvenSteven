@@ -77,7 +77,8 @@ class UnifiedCallLogRepository(
                 account_label TEXT NOT NULL,
                 direction TEXT NOT NULL,
                 timestamp_ms INTEGER NOT NULL,
-                duration_sec INTEGER NOT NULL
+                duration_sec INTEGER NOT NULL,
+                name_source TEXT NOT NULL DEFAULT 'UNKNOWN'
             )
             """.trimIndent()
         )
@@ -166,7 +167,12 @@ class UnifiedCallLogRepository(
         accountLabel: String,
         direction: CallDirection,
         timestampMs: Long,
-        durationSec: Long
+        durationSec: Long,
+        // #37 slice C: provenance of the stored display name, as the live
+        // call's enum name only (no new personal data). Callers with a live
+        // UnifiedCallInfo pass its nameSource explicitly; the default keeps
+        // any other caller on the pre-v3 UNKNOWN behaviour.
+        nameSource: CallerNameSource = CallerNameSource.UNKNOWN
     ) {
         ioScope.launch {
             val values = ContentValues().apply {
@@ -177,6 +183,7 @@ class UnifiedCallLogRepository(
                 put("direction", direction.name)
                 put("timestamp_ms", timestampMs)
                 put("duration_sec", durationSec)
+                put("name_source", nameSource.name)
             }
             writableDatabase.insert("sip_call_logs", null, values)
             refreshAll()
@@ -285,8 +292,10 @@ class UnifiedCallLogRepository(
 
     /**
      * Stores a personal caller label for [number], or deletes it when [label]
-     * is blank. Writes happen on [ioScope]; the label is joined into call
-     * records by the next [refreshAll].
+     * is blank. Writes happen on [ioScope], followed by [refreshAll] (same
+     * pattern as [addSipCallRecord]) so the joined label is republished
+     * without waiting for an unrelated refresh. Labels are presentation-only
+     * local data: they are never read by screening and never leave the device.
      */
     fun setLabel(number: String, label: String) {
         val key = callerLabelKey(number)
@@ -308,6 +317,7 @@ class UnifiedCallLogRepository(
                     SQLiteDatabase.CONFLICT_REPLACE
                 )
             }
+            refreshAll()
         }
     }
 
@@ -316,6 +326,7 @@ class UnifiedCallLogRepository(
         if (key.isEmpty()) return
         ioScope.launch {
             writableDatabase.delete("caller_labels", "number_key = ?", arrayOf(key))
+            refreshAll()
         }
     }
 
@@ -373,24 +384,6 @@ class UnifiedCallLogRepository(
     }
 
     /**
-     * Attaches the user's own label without touching [UnifiedCallRecord.remoteName].
-     *
-     * Eligibility is a non-blank remote number: the live-call presentation gate
-     * (CellularCallManager / CallerPresentation `showNumber`) does not apply
-     * here. History rows are post-call records (local SIP rows and the system
-     * CallLog projection, which carries no presentation), and this join has no
-     * presentation input, so a blank remote number is the only no-lookup signal.
-     */
-    private fun applyPersonalLabel(
-        record: UnifiedCallRecord,
-        callerLabels: Map<String, String>
-    ): UnifiedCallRecord {
-        if (callerLabels.isEmpty() || record.remoteNumber.isBlank()) return record
-        val label = callerLabels[callerLabelKey(record.remoteNumber)]
-        return if (!label.isNullOrBlank()) record.copy(personalLabel = label) else record
-    }
-
-    /**
      * Null means the local read itself failed — distinct from "no SIP rows",
      * so publication never treats it as an authoritative empty history
      * (#34 step 4). One unreadable row is skipped without discarding the
@@ -402,7 +395,7 @@ class UnifiedCallLogRepository(
         val list = mutableListOf<UnifiedCallRecord>()
         try {
             readableDatabase.rawQuery(
-                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec " +
+                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source " +
                     "FROM sip_call_logs ORDER BY timestamp_ms DESC LIMIT 200",
                 null
             ).use { cursor ->
@@ -424,7 +417,14 @@ class UnifiedCallLogRepository(
                                 accountId = accountId,
                                 storedDirection = cursor.getString(5).orEmpty(),
                                 timestampMs = cursor.getLong(6),
-                                durationSec = cursor.getLong(7)
+                                durationSec = cursor.getLong(7),
+                                // Legacy-safe decode, mirroring storedDirection:
+                                // pre-v3 rows carry the column default, and any
+                                // unreadable value falls back to UNKNOWN rather
+                                // than inventing provenance.
+                                nameSource = runCatching {
+                                    CallerNameSource.valueOf(cursor.getString(8).orEmpty())
+                                }.getOrDefault(CallerNameSource.UNKNOWN)
                             ),
                             lineLabel = liveLabel
                         )
@@ -456,7 +456,8 @@ class UnifiedCallLogRepository(
             CallLog.Calls.DATE,
             CallLog.Calls.DURATION,
             CallLog.Calls.PHONE_ACCOUNT_COMPONENT_NAME,
-            CallLog.Calls.PHONE_ACCOUNT_ID
+            CallLog.Calls.PHONE_ACCOUNT_ID,
+            CallLog.Calls.NUMBER_PRESENTATION
         )
 
         runCatching {
@@ -477,6 +478,7 @@ class UnifiedCallLogRepository(
                     val durationSec = cursor.getLong(5)
                     val compName = cursor.getString(6)
                     val phoneAccId = cursor.getString(7)
+                    val numberPresentation = cursor.getInt(8)
 
                     // Avoid duplicating our own SIP account entries if Android ever logs them
                     if (compName?.contains(appContext.packageName) == true) continue
@@ -493,7 +495,8 @@ class UnifiedCallLogRepository(
                                 timestampMs = dateMs,
                                 durationSec = durationSec,
                                 lineId = simLineId,
-                                lineLabel = simLabel
+                                lineLabel = simLabel,
+                                numberPresentation = numberPresentation
                             )
                         )
                     )
@@ -545,7 +548,7 @@ class UnifiedCallLogRepository(
 
     companion object {
         private const val DB_NAME = "evensteven.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
 
         private val CALLER_LABELS_SCHEMA = """
             CREATE TABLE caller_labels (
@@ -555,12 +558,21 @@ class UnifiedCallLogRepository(
             )
         """.trimIndent()
 
+        // #37 slice C: caller-name provenance for SIP history rows, stored as
+        // the CallerNameSource enum name only (no new personal data). The
+        // UNKNOWN default is what pre-v3 rows decode with: their provenance
+        // was never recorded, so it is never invented.
+        private val SIP_NAME_SOURCE_ALTER =
+            "ALTER TABLE sip_call_logs ADD COLUMN name_source TEXT NOT NULL DEFAULT 'UNKNOWN'"
+
         /**
-         * Each key upgrades that version to the next. Version 1 is the original
-         * schema, so the caller-label table is keyed at 1 (v1 -> v2), never 2.
+         * Each key upgrades that version to the next: 1 -> 2 creates the
+         * caller-label table (version 1 is the original schema, so that step
+         * is keyed at 1, never 2), and 2 -> 3 adds sip_call_logs.name_source.
          */
         internal val CALL_LOG_MIGRATIONS: Map<Int, List<String>> = mapOf(
-            1 to listOf(CALLER_LABELS_SCHEMA)
+            1 to listOf(CALLER_LABELS_SCHEMA),
+            2 to listOf(SIP_NAME_SOURCE_ALTER)
         )
 
         /**
@@ -594,6 +606,28 @@ class UnifiedCallLogRepository(
          * only and must never drive identity or authorization decisions.
          */
         internal fun callerLabelKey(raw: String): String = canonicalFavoriteNumber(raw)
+
+        /**
+         * Attaches the user's own label without touching [UnifiedCallRecord.remoteName]
+         * or [UnifiedCallRecord.nameSource]: a personal label annotates a row, it
+         * never becomes the row's name or provenance.
+         *
+         * Eligibility is an eligible visible number
+         * ([SystemCallLogMapper.isEligibleLabelNumber]): system rows already
+         * have withheld/sentinel numbers blanked by the mapper's
+         * presentation-aware projection, and the sentinel check here keeps
+         * any other producer's withheld rows out of the label join too.
+         */
+        internal fun applyPersonalLabel(
+            record: UnifiedCallRecord,
+            callerLabels: Map<String, String>
+        ): UnifiedCallRecord {
+            if (callerLabels.isEmpty() ||
+                !SystemCallLogMapper.isEligibleLabelNumber(record.remoteNumber)
+            ) return record
+            val label = callerLabels[callerLabelKey(record.remoteNumber)]
+            return if (!label.isNullOrBlank()) record.copy(personalLabel = label) else record
+        }
 
         /**
          * Contact-name upgrade for a history row (issue #37 step 1).

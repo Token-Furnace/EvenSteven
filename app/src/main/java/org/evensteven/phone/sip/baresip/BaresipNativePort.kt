@@ -8,7 +8,7 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
-import org.evensteven.phone.sip.SignalingProxyType
+import org.evensteven.phone.model.SignalingProxyType
 
 /**
  * Testable seam between [BaresipSipEngine] and a baresip build.
@@ -61,6 +61,11 @@ interface BaresipNativePort {
         // True only when this build can restrict media to a TURN relay
         // (issue #53). Default false: RELAY_ONLY accounts are refused.
         val turnRelay: Boolean = false,
+        // True only when this build can dial signaling through the
+        // required SOCKS5 proxy (issue #52, e.g. via Socks5TlsDialer-shaped
+        // socket injection). Default false: SOCKS5-required accounts are
+        // refused before the port, never registered direct.
+        val socks5: Boolean = false,
     )
 
     data class Config(
@@ -89,10 +94,10 @@ interface BaresipNativePort {
      *
      * The `signalingProxy*` fields carry the descriptor's required network
      * proxy spec (issue #52) when a future port can dial it; today the
-     * engine refuses proxy-required accounts before the port, so they are
-     * NONE/empty at this boundary, mirroring [requiresRelay]. The proxy
-     * password is deliberately not carried into this contract in this PR.
-     * [tlsServerName] comes from the route spec and is never the proxy host.
+     * engine refuses proxy-required accounts before the port unless the
+     * build reports [Capabilities.socks5], so they are NONE/empty at this
+     * boundary today, mirroring [requiresRelay]. [tlsServerName] comes from
+     * the route spec and is never the proxy host.
      *
      * The `mediaRelayPolicy` field (issue #53) is staged/unconsumed beyond
      * validation: the engine refuses RELAY_ONLY accounts before the port
@@ -122,7 +127,20 @@ interface BaresipNativePort {
         val signalingProxyPort: Int? = null,
         val signalingProxyUsername: String = "",
         val signalingProxyAuthRequired: Boolean = false,
+        // SOCKS5 password (issue #52): carried only when the engine has
+        // validated Capabilities.socks5; the engine refuses proxy-required
+        // accounts before the port otherwise, so this stays empty at this
+        // boundary today. [toString] above stays fully redacted.
+        val signalingProxyPassword: String = "",
         val mediaRelayPolicy: MediaRelayPolicy = MediaRelayPolicy.OFF,
+        // Selected TURN endpoint (issue #53), resolved by MediaRelayGuard
+        // (password-free spec) plus the stored password, carried only when
+        // validation saw Capabilities.turnRelay (mirrors the SOCKS fields).
+        val turnRelayHost: String = "",
+        val turnRelayPort: Int? = null,
+        val turnRelayUsername: String = "",
+        val turnRelayPassword: String = "",
+        val turnRelayRealm: String = "",
     ) {
         override fun toString() = "Account(redacted)"
     }
@@ -208,6 +226,15 @@ interface BaresipNativePort {
         data class CallConnected(val callId: String, val epoch: Long, val codecName: String) : Event
         data class CallEnded(val callId: String, val epoch: Long, val reason: String) : Event
         data class RemoteHold(val callId: String, val epoch: Long, val onHold: Boolean) : Event
+
+        /**
+         * Issue #57: the native side confirms OUR hold/resume took effect
+         * (local suspension/resumption). Distinct from [RemoteHold]: the
+         * coordinator must never confirm local UI state from acceptance
+         * alone, only from this event. A port that cannot report it simply
+         * never emits it, and holds expire to UNCERTAIN as before.
+         */
+        data class LocalHold(val callId: String, val epoch: Long, val onHold: Boolean) : Event
 
         data class Encryption(
             val callId: String,

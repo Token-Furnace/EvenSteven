@@ -3,8 +3,9 @@
 > **DOCUMENTATION ONLY — no behavior change, no role request path added.**
 > This file records what a future default-SMS enablement would have to prove.
 > It does not enable anything: the release build still declares no SMS
-> permissions or components (see §1), and the pure eligibility predicate in
-> `feature-api` added alongside this document is not consumed by any caller.
+> permissions or components (see §1). The pure eligibility snapshot in
+> `feature-api` is consumed by the proof flavour's snapshot gate only
+> (§5); nothing in the release build consumes it.
 
 Every row below cites `file:line` in the tree this document was written
 against. "Duty" means what the platform expects of the default SMS app;
@@ -74,24 +75,53 @@ permission at all.
 | The proof gate does **not** use `RoleManager`; it compares `Telephony.Sms.getDefaultSmsPackage(context)` to the app package — an API that works pre-29 but cannot answer `isRoleAvailable` or build a request intent. | `app/src/smsRoleProof/java/org/evensteven/phone/sms/AndroidSmsProviderGateway.kt:23-26` |
 | Consequence: below API 29 the eligibility snapshot's `roleSupported`/`roleAvailable` cannot come from `RoleManager` and must be decided explicitly (e.g. UNSUPPORTED) rather than silently defaulted — this decision is deferred with the Android snapshot adapter. | `feature-api/src/main/kotlin/org/evensteven/smsprovider/SmsProviderContracts.kt:23-26` (current boolean gate carries no availability/support dimension) |
 
-## 5. Eligibility model added with this document (pure, unconsumed)
+## 5. Eligibility model (pure; consumed by the proof gate only, not release)
 
 `feature-api/src/main/kotlin/org/evensteven/smsprovider/SmsEligibility.kt`
 adds a pure, Android-free snapshot + predicate staging the five issue #38
 states (`UNAVAILABLE`, `NOT_HELD`, `MISSING_PERMISSION`, `READY`, `REVOKED`).
-It is **not wired into** the existing boolean `SmsRoleGate`
-(`feature-api/src/main/kotlin/org/evensteven/smsprovider/SmsProviderContracts.kt:23-26`),
-which is unchanged, so release behavior is identical: the predicate has no
+The snapshot half is now consumed in the proof flavour only:
+`AndroidSmsRoleSnapshotProducer` (proof-only `RoleManager` observation,
+§4) builds `SmsRoleSnapshot` via `smsRoleSnapshotOf`, and
+`SnapshotSmsRoleGate` adapts it back to the existing boolean `SmsRoleGate`
+(`feature-api/src/main/kotlin/org/evensteven/smsprovider/SmsProviderContracts.kt:23-26`,
+unchanged) by reading `roleHeld`/`observationFailed` directly
+(`app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/AndroidSmsRoleSnapshotProducer.kt:34-71,94-99`).
+The `eligibilityOf` predicate itself still has no production caller — only
+its tests exercise it — so release behavior is identical: no release
 caller, no manifest or permission is touched, and no role request exists.
 Exceptions are deliberately not modeled by the predicate — collapsing a
-platform failure into a snapshot is the future adapter's job (§2, entry-shape
-row). Per-operation readiness (receive vs provider-write vs send) is likewise
-not modeled yet (§3).
+platform failure into a snapshot is the producer's job. Per-operation
+readiness (receive vs provider-write vs send) is likewise not modeled
+yet (§3).
+
+Inbound alert preference (issue #39): `decideInboundAlert`
+(`sms-inbound/src/main/kotlin/org/evensteven/smsinbound/InboundAlertPolicy.kt`)
+is the single alert-decision source. Its semantics are explicit:
+`ALL` alerts regardless of contact outcome; `SAVED_SENDERS_ONLY` alerts
+only a resolved saved contact. `LOOKUP_FAILED` (timeout, revoked
+contacts access, lookup exception) never counts as saved — under `ALL`
+it alerts because the mode is `ALL`, not because failure counts as
+saved. `RoleGatedSmsProvider` takes this mode as a constructor parameter
+(default `ALL`) and applies the same function at delivery and at
+notification-retry; the proof constructions (`SmsCompleteMessageIntake`
+shared instance, `DurableSmsDelivery` via `AndroidSmsDeliveryRuntime`)
+pass `SAVED_SENDERS_ONLY` explicitly to preserve the proof demo's
+saved-only alerting, which was `ALL`'s effective behavior before the
+semantics fix. Pure `CarrierInboundIntake`
+(`sms-inbound/src/main/kotlin/org/evensteven/smsinbound/CarrierInboundIntake.kt`)
+orchestrates assembly → durable unread store → alert decision → notify
+and reports row/alert/unread counts separately. The persisted boolean
+preference `sms_saved_senders_only` (default `false` = `ALL`) lives in
+`SettingsRepository`/`SettingsSnapshotMapper`/`SettingsValueEncoder`
+with no release runtime consumer; its wiring point is the proof/pure
+intake constructors' `alertMode` parameter via
+`inboundAlertMode(savedSendersOnly)`.
 
 Deferred follow-ups, in order, none of which this document performs:
 
-1. Android `RoleManager` snapshot adapter producing `SmsRoleSnapshot`
-   (including the pre-29 `roleSupported` decision in §4).
-2. Category-only role-loss attribution logging at the silent intake sites
-   cited in §2.
+1. Adopt `eligibilityOf` in a production caller (per-operation readiness,
+   including the pre-29 `roleSupported` decision in §4).
+2. Category-only role-loss attribution logging at the remaining silent
+   receiver sites cited in §2.
 3. UI gating and any role-request flow — a maintainer decision, last.

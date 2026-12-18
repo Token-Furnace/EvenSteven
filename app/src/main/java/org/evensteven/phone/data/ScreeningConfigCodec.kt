@@ -11,6 +11,7 @@ import org.evensteven.phone.screening.ScreeningConfig
  * - screening_reject_withheld (Boolean, default false)
  * - screening_foreign_prefixes (String, comma-joined trimmed non-blank, default empty)
  * - screening_explicit_deny (String, comma-joined trimmed non-blank, default empty)
+ * - screening_explicit_allow (String, comma-joined trimmed non-blank, default empty)
  *
  * Wrong-type values fall back to defaults (no cross-type coercion), matching
  * neighboring settings tolerance. The feature is fail-open by default: disabled
@@ -23,6 +24,7 @@ object ScreeningConfigCodec {
     const val KEY_REJECT_WITHHELD = "screening_reject_withheld"
     const val KEY_FOREIGN_PREFIXES = "screening_foreign_prefixes"
     const val KEY_EXPLICIT_DENY = "screening_explicit_deny"
+    const val KEY_EXPLICIT_ALLOW = "screening_explicit_allow"
 
     fun decode(map: Map<String, Any?>): ScreeningConfig {
         return ScreeningConfig(
@@ -31,6 +33,7 @@ object ScreeningConfigCodec {
             rejectWithheld = map[KEY_REJECT_WITHHELD] as? Boolean ?: false,
             foreignPrefixes = decodeStringSet(map[KEY_FOREIGN_PREFIXES]),
             explicitDeny = decodeStringSet(map[KEY_EXPLICIT_DENY]),
+            explicitAllow = decodeStringSet(map[KEY_EXPLICIT_ALLOW]),
         )
     }
 
@@ -41,6 +44,7 @@ object ScreeningConfigCodec {
             KEY_REJECT_WITHHELD to config.rejectWithheld,
             KEY_FOREIGN_PREFIXES to encodeStringSet(config.foreignPrefixes),
             KEY_EXPLICIT_DENY to encodeStringSet(config.explicitDeny),
+            KEY_EXPLICIT_ALLOW to encodeStringSet(config.explicitAllow),
         )
     }
 

@@ -62,7 +62,9 @@ object SettingsSnapshotMapper {
         pushRfc8599Enabled = values.boolean(KEY_PUSH_RFC8599, false),
         pushWebPushEncrypted = values.boolean(KEY_PUSH_WEBPUSH, false),
         recordingConsentEnabled = values.boolean(KEY_RECORDING_CONSENT, false),
-        sipEngineChoiceRaw = values.stringOrNull(KEY_SIP_ENGINE_CHOICE)
+        smsSavedSendersOnly = values.boolean(KEY_SMS_SAVED_SENDERS_ONLY, false),
+        sipEngineChoiceRaw = values.stringOrNull(KEY_SIP_ENGINE_CHOICE),
+        fsiExplainerDismissed = values.boolean(KEY_FSI_EXPLAINER_DISMISSED, false)
     )
 
     private fun Map<String, Any?>.boolean(key: String, default: Boolean): Boolean =
@@ -110,5 +112,7 @@ object SettingsSnapshotMapper {
     internal const val KEY_PUSH_RFC8599 = "push_rfc8599_enabled"
     internal const val KEY_PUSH_WEBPUSH = "push_webpush_encrypted"
     internal const val KEY_RECORDING_CONSENT = "recording_consent_enabled"
+    internal const val KEY_SMS_SAVED_SENDERS_ONLY = "sms_saved_senders_only"
     internal const val KEY_SIP_ENGINE_CHOICE = "sip_engine_choice"
+    internal const val KEY_FSI_EXPLAINER_DISMISSED = "fsi_explainer_dismissed"
 }
