@@ -1233,6 +1233,9 @@ class BaresipSipEngine(
         reportPortResult(port.setAudioRoute(route), "setAudioRoute")
     }
 
+    // #178 F12: availableCaptureRoutes() intentionally not overridden — the
+    // native port exposes no separate capture-device list, so the SipEngine
+    // default (mirror availableRoutes()) applies.
     override fun availableRoutes(): Set<AudioRoute> {
         if (closed) {
             listener.onSipLog("evensteven: availableRoutes refused: engine closed")

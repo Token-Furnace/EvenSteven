@@ -66,7 +66,11 @@ import org.evensteven.phone.model.SignalingProxyType
 internal fun SipAccountEditorDialog(
     existing: SipAccount?,
     onSave: (SipAccount) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    // Issue #365: trailing default keeps unattached call sites compiling; the
+    // settings screen should pass its built-in-Tailscale enabled flag so a new
+    // account on a tailnet-only PBX is created with the relay switch ON.
+    embeddedTailscaleEnabled: Boolean = false
 ) {
     var preset by remember(existing) { mutableStateOf(existing?.preset ?: ProviderPreset.LOCAL_PBX) }
     var displayName by remember(existing) { mutableStateOf(existing?.displayName ?: "") }
@@ -97,7 +101,11 @@ internal fun SipAccountEditorDialog(
         mutableStateOf(existing?.signalingProxyAuthRequired ?: false)
     }
     var showSignalingProxyPassword by remember { mutableStateOf(false) }
-    var useEmbeddedTailscale by remember(existing) { mutableStateOf(existing?.useEmbeddedTailscale ?: false) }
+    var useEmbeddedTailscale by remember(existing, embeddedTailscaleEnabled) {
+        mutableStateOf(
+            defaultUseEmbeddedTailscale(existing?.useEmbeddedTailscale, embeddedTailscaleEnabled)
+        )
+    }
     var mediaEncryption by remember(existing) {
         mutableStateOf<SipMediaEncryption?>(if (review) null else existing?.mediaEncryption ?: SipMediaEncryption.NONE)
     }
@@ -176,7 +184,7 @@ internal fun SipAccountEditorDialog(
                                         domain = applied.domain
                                         port = applied.portText
                                         if (!review) transport = applied.transport
-                                        useEmbeddedTailscale = applied.useEmbeddedTailscale
+                                        useEmbeddedTailscale = applied.useEmbeddedTailscale || embeddedTailscaleEnabled
                                         displayName = applied.displayName
                                         providerMenuExpanded = false
                                     }
@@ -383,10 +391,23 @@ internal fun SipAccountEditorDialog(
                 }
                 SettingsSwitchRow(
                     title = stringResource(R.string.sip_use_embedded_ts_title),
-                    subtitle = stringResource(R.string.sip_use_embedded_ts_subtitle),
+                    subtitle = stringResource(
+                        if (embeddedTailscaleEnabled) {
+                            R.string.sip_use_embedded_ts_subtitle_active
+                        } else {
+                            R.string.sip_use_embedded_ts_subtitle
+                        }
+                    ),
                     checked = useEmbeddedTailscale,
                     onCheckedChange = { useEmbeddedTailscale = it }
                 )
+                if (embeddedTailscaleEnabled && !useEmbeddedTailscale) {
+                    Text(
+                        text = stringResource(R.string.sip_use_embedded_ts_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         },
         confirmButton = {
@@ -440,6 +461,17 @@ internal fun SipAccountEditorDialog(
         }
     )
 }
+
+/**
+ * Issue #365: initial value of the per-account relay switch. A new account
+ * (no saved choice) starts ON when the built-in Tailscale node is enabled; an
+ * existing account keeps its explicit saved choice, so a working direct
+ * account is never silently re-routed by opening the editor.
+ */
+internal fun defaultUseEmbeddedTailscale(
+    saved: Boolean?,
+    embeddedTailscaleEnabled: Boolean
+): Boolean = saved ?: embeddedTailscaleEnabled
 
 // ---------- SIP audio codecs ----------
 

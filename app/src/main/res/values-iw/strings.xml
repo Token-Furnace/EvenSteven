@@ -227,6 +227,8 @@
     <string name="ts_embedded_logout">התנתק</string>
     <string name="sip_use_embedded_ts_title">נתב דרך Tailscale מובנה</string>
     <string name="sip_use_embedded_ts_subtitle">התחבר ל-PBX ב-Tailnet מבלי לתפוס את משבצת ה-VPN באנדרואיד</string>
+    <string name="sip_use_embedded_ts_subtitle_active">Tailscale המובנה פעיל: נתב חשבון זה דרך Tailnet כאשר ה-PBX נגיש רק שם</string>
+    <string name="sip_use_embedded_ts_hint">מומלץ בזמן ש-Tailscale המובנה פעיל. חיוג ישיר ל-PBX הזמין רק ב-Tailnet נכשל עם SIP 503 מעורפל.</string>
     <string name="call_via_sim">חיוג דרך SIM</string>
     <string name="call_via_sip">חיוג דרך SIP</string>
     <string name="dialpad_button_mode_title">כפתורי חיוג בלוח המקשים</string>

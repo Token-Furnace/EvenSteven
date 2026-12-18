@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip
 
 import org.evensteven.phone.model.SignalingProxyType
+import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipTransport
 
 /**
@@ -307,3 +308,48 @@ object SignalingRoute {
         return value.takeIf { it in 1..65535 }
     }
 }
+
+/**
+ * Stored-account adapters (#21 slice 2): account-facing overloads over the
+ * pure descriptor above. Moved from :app's SignalingRoute.kt (where they
+ * were internal) now that SipAccount lives in :core-model, so engine
+ * modules (:engine-baresip) can consume them; the password field is
+ * deliberately not passed (issue #52).
+ */
+fun SignalingRoute.resolve(account: SipAccount): SignalingRoute.Result =
+    resolve(account.toSignalingRouteInput())
+
+fun SignalingRoute.droppedOrClampedFields(
+    account: SipAccount,
+    engineKind: SipEngineKind,
+): Set<String> = droppedOrClampedFields(account.toSignalingRouteInput(), engineKind)
+
+/**
+ * Descriptor identity host in URI form for target expansion and display
+ * (issue #51): bracketed for IPv6 literals, scheme/port stripped from the
+ * stored domain. Falls back to the raw trimmed domain for refused routes
+ * (which engine gates reject before use) so display paths never crash.
+ */
+fun SipAccount.identityHostBracketedOrRaw(): String =
+    (SignalingRoute.resolve(this) as? SignalingRoute.Spec)?.identityHostBracketed ?: domain.trim()
+
+/**
+ * Stored-account adapter: always carries the stored `port` field value.
+ * The stored signaling-proxy password is deliberately not passed: passwords
+ * stay out of the pure descriptor (issue #52).
+ */
+fun SipAccount.toSignalingRouteInput() = SignalingRouteInput(
+    domain = domain,
+    port = port,
+    outboundProxy = outboundProxy,
+    signalingProxyType = signalingProxyType,
+    signalingProxyHost = signalingProxyHost,
+    signalingProxyPort = signalingProxyPort,
+    signalingProxyUsername = signalingProxyUsername,
+    signalingProxyAuthRequired = signalingProxyAuthRequired,
+    transport = transport,
+    useEmbeddedTailscale = useEmbeddedTailscale,
+    registerExpirySec = registerExpirySec,
+    keepAliveIntervalSec = keepAliveIntervalSec,
+    displayName = displayName,
+)

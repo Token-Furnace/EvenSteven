@@ -232,6 +232,8 @@
     <string name="ts_embedded_logout">Sign out</string>
     <string name="sip_use_embedded_ts_title">Route via built-in Tailscale</string>
     <string name="sip_use_embedded_ts_subtitle">Connect to Tailnet PBX without using Android VPN slot</string>
+    <string name="sip_use_embedded_ts_subtitle_active">Built-in Tailscale is on: route this account through the Tailnet when the PBX is only reachable there</string>
+    <string name="sip_use_embedded_ts_hint">Recommended while built-in Tailscale is on. Dialing a tailnet-only PBX directly fails with an opaque SIP 503.</string>
     <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
     <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
