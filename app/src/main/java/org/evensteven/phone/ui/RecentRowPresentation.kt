@@ -2,6 +2,7 @@ package org.evensteven.phone.ui
 
 import androidx.annotation.StringRes
 import org.evensteven.phone.R
+import org.evensteven.phone.data.SystemCallLogMapper
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.UnifiedCallRecord
 
@@ -35,14 +36,15 @@ fun recentNameSourceLabel(record: UnifiedCallRecord): RecentNameSourceLabel? =
 
 /**
  * Whether the user may add/edit a personal label on this row (issue #37):
- * only for an eligible visible number. History rows carry no Telecom
- * presentation, so a non-blank [UnifiedCallRecord.remoteNumber] -- the same
- * signal [org.evensteven.phone.data.UnifiedCallLogRepository.applyPersonalLabel]
- * joins on -- is the whole gate; a blank-number row never gets the affordance
- * and never displays a label.
+ * only for an eligible visible number. The gate is
+ * [SystemCallLogMapper.isEligibleLabelNumber] -- the same predicate
+ * [org.evensteven.phone.data.UnifiedCallLogRepository.applyPersonalLabel]
+ * joins on -- so withheld rows (blanked by the mapper's presentation-aware
+ * projection, or carrying a "-1"/"-2" sentinel from any producer) never
+ * get the affordance and never display a label.
  */
 fun personalLabelEligible(record: UnifiedCallRecord): Boolean =
-    record.remoteNumber.isNotBlank()
+    SystemCallLogMapper.isEligibleLabelNumber(record.remoteNumber)
 
 /**
  * The personal-label annotation to show for a row, or null. The label is

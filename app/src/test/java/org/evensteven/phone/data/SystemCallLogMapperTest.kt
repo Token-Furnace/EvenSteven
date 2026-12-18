@@ -6,6 +6,7 @@ import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallTransportType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -23,16 +24,19 @@ class SystemCallLogMapperTest {
         id: Long,
         type: Int,
         durationSec: Long = 30L,
-        cachedName: String = ""
+        cachedName: String = "",
+        number: String = "+15550100",
+        numberPresentation: Int = SystemCallLogMapper.Presentation.ALLOWED
     ) = SystemCallLogRow(
         systemCallLogId = id,
-        number = "+15550100",
+        number = number,
         cachedName = cachedName,
         providerType = type,
         timestampMs = 1_700_000_000_000L + id,
         durationSec = durationSec,
         lineId = null,
-        lineLabel = "SIM 1"
+        lineLabel = "SIM 1",
+        numberPresentation = numberPresentation
     )
 
     private fun mapped(type: Int, durationSec: Long = 30L) =
@@ -231,6 +235,52 @@ class SystemCallLogMapperTest {
         assertEquals(CallDirection.UNKNOWN, record.direction)
         assertEquals(CallOutcome.UNKNOWN, record.outcome)
         assertNull(record.lineId)
+    }
+
+    @Test
+    fun withheldPresentationAndSentinelsHideNumberAndBlockLabelEligibility() {
+        // Restricted presentation with a populated provider number: the
+        // number and cached name are withheld identity — never surfaced.
+        val restricted = SystemCallLogMapper.mapSystemRow(
+            systemRow(
+                10L, SystemCallLogMapper.ProviderType.INCOMING,
+                cachedName = "Hidden Name",
+                numberPresentation = SystemCallLogMapper.Presentation.RESTRICTED
+            )
+        )
+        assertEquals("", restricted.remoteNumber)
+        assertEquals("Unknown", restricted.remoteName)
+        assertEquals(CallerNameSource.UNKNOWN, restricted.nameSource)
+
+        // Sentinel withheld numbers are hidden even under ALLOWED presentation.
+        for (sentinel in listOf("-1", "-2", "-3", " -1 ")) {
+            val mapped = SystemCallLogMapper.mapSystemRow(
+                systemRow(11L, SystemCallLogMapper.ProviderType.MISSED, number = sentinel)
+            )
+            assertEquals("", mapped.remoteNumber)
+            assertEquals("Unknown", mapped.remoteName)
+        }
+
+        // UNKNOWN presentation fails open: provider number stays visible.
+        val unknownPresentation = SystemCallLogMapper.mapSystemRow(
+            systemRow(
+                12L, SystemCallLogMapper.ProviderType.INCOMING,
+                numberPresentation = SystemCallLogMapper.Presentation.UNKNOWN
+            )
+        )
+        assertEquals("+15550100", unknownPresentation.remoteNumber)
+        assertEquals(CallerNameSource.NUMBER, unknownPresentation.nameSource)
+    }
+
+    @Test
+    fun labelEligibilityRejectsBlankSentinelAndWithheldNumbers() {
+        assertTrue(SystemCallLogMapper.isEligibleLabelNumber("+15550100"))
+        assertTrue(SystemCallLogMapper.isEligibleLabelNumber("sip:200@pbx.example"))
+        assertFalse(SystemCallLogMapper.isEligibleLabelNumber(""))
+        assertFalse(SystemCallLogMapper.isEligibleLabelNumber("   "))
+        assertFalse(SystemCallLogMapper.isEligibleLabelNumber("-1"))
+        assertFalse(SystemCallLogMapper.isEligibleLabelNumber("-2"))
+        assertFalse(SystemCallLogMapper.isEligibleLabelNumber("-3"))
     }
 
     @Test

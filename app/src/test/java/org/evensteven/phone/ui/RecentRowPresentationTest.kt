@@ -123,6 +123,10 @@ class RecentRowPresentationTest {
         assertFalse(personalLabelEligible(record("Alice", number = "")))
         assertFalse(personalLabelEligible(record("Alice", number = "", personalLabel = "Spam?")))
         assertFalse(personalLabelEligible(record("Alice", number = "   ")))
+        // Withheld-number sentinels from any producer are not visible numbers.
+        assertFalse(personalLabelEligible(record("Alice", number = "-1")))
+        assertFalse(personalLabelEligible(record("Alice", number = "-2", personalLabel = "Spam?")))
+        assertNull(recentPersonalLabel(record("Alice", number = "-1", personalLabel = "Spam?")))
     }
 
     @Test

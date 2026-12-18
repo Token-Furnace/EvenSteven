@@ -442,7 +442,8 @@ class UnifiedCallLogRepository(
             CallLog.Calls.DATE,
             CallLog.Calls.DURATION,
             CallLog.Calls.PHONE_ACCOUNT_COMPONENT_NAME,
-            CallLog.Calls.PHONE_ACCOUNT_ID
+            CallLog.Calls.PHONE_ACCOUNT_ID,
+            CallLog.Calls.NUMBER_PRESENTATION
         )
 
         runCatching {
@@ -463,6 +464,7 @@ class UnifiedCallLogRepository(
                     val durationSec = cursor.getLong(5)
                     val compName = cursor.getString(6)
                     val phoneAccId = cursor.getString(7)
+                    val numberPresentation = cursor.getInt(8)
 
                     // Avoid duplicating our own SIP account entries if Android ever logs them
                     if (compName?.contains(appContext.packageName) == true) continue
@@ -479,7 +481,8 @@ class UnifiedCallLogRepository(
                                 timestampMs = dateMs,
                                 durationSec = durationSec,
                                 lineId = simLineId,
-                                lineLabel = simLabel
+                                lineLabel = simLabel,
+                                numberPresentation = numberPresentation
                             )
                         )
                     )
@@ -586,17 +589,19 @@ class UnifiedCallLogRepository(
          * or [UnifiedCallRecord.nameSource]: a personal label annotates a row, it
          * never becomes the row's name or provenance.
          *
-         * Eligibility is a non-blank remote number: the live-call presentation gate
-         * (CellularCallManager / CallerPresentation `showNumber`) does not apply
-         * here. History rows are post-call records (local SIP rows and the system
-         * CallLog projection, which carries no presentation), and this join has no
-         * presentation input, so a blank remote number is the only no-lookup signal.
+         * Eligibility is an eligible visible number
+         * ([SystemCallLogMapper.isEligibleLabelNumber]): system rows already
+         * have withheld/sentinel numbers blanked by the mapper's
+         * presentation-aware projection, and the sentinel check here keeps
+         * any other producer's withheld rows out of the label join too.
          */
         internal fun applyPersonalLabel(
             record: UnifiedCallRecord,
             callerLabels: Map<String, String>
         ): UnifiedCallRecord {
-            if (callerLabels.isEmpty() || record.remoteNumber.isBlank()) return record
+            if (callerLabels.isEmpty() ||
+                !SystemCallLogMapper.isEligibleLabelNumber(record.remoteNumber)
+            ) return record
             val label = callerLabels[callerLabelKey(record.remoteNumber)]
             return if (!label.isNullOrBlank()) record.copy(personalLabel = label) else record
         }
