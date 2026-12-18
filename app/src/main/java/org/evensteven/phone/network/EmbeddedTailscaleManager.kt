@@ -8,6 +8,7 @@ import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
+import android.util.Log
 import android.os.Looper
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CoroutineScope
@@ -200,6 +201,11 @@ class EmbeddedTailscaleManager(
 
         override fun onLog(line: String?) {
             if (!line.isNullOrBlank()) {
+                // Mirror to logcat as well as the UI panel: the coordinator
+                // sip-log sink is memory-only (last 60, UI), so bridge
+                // diagnostics (relay ready/failed, SDP rewrite skips,
+                // #377) were invisible in device logcat captures.
+                Log.i("EvenStevenSip", "[tsnet] $line")
                 mainHandler.post { logSink("[tsnet] $line") }
             }
         }
