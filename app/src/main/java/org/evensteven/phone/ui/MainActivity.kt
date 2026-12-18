@@ -247,6 +247,8 @@ private fun EvenStevenMainScreen(
     val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
     val strictError by app.callCoordinator.lastStrictError.collectAsState()
+    // #489 W4: REMOTE CONTROL banner state (visible only during a session).
+    val remoteControlState by app.remoteControlSessionManager.state.collectAsState()
     val conversations by app.voipMessageRepository.conversations.collectAsState()
     val totalUnreadMessages by app.voipMessageRepository.totalUnreadCount.collectAsState()
     val messagesVersion by app.voipMessageRepository.messagesVersion.collectAsState()
@@ -671,6 +673,12 @@ private fun EvenStevenMainScreen(
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
+                // #489 W4: REMOTE CONTROL banner — first child so it is above
+                // search/banners; renders nothing unless a session is active.
+                org.evensteven.phone.remote.RemoteControlIndicatorBanner(
+                    state = remoteControlState,
+                    onTapToEnd = { app.remoteControlSessionManager.stopAll() }
+                )
                 // Compact search row (#8 slice 6): threshold on the Surface width;
                 // 308dp here == 340dp screen width (topBar Column pads 16dp/side),
                 // so <340dp screens compact and >=360dp phones are unchanged.

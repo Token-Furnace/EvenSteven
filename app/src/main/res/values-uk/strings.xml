@@ -414,4 +414,12 @@
     <string name="generate_topic_button">Згенерувати випадковий топік</string>
     <string name="reconnect_all_button">Перепідключити все</string>
     <string name="retry_button">Повторити спробу</string>
+    <!-- #489 remote control (W4, machine-translated, review welcome) -->
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">Керування через %1$s</string>
+    <string name="remote_control_banner_tap_to_end">Торкніться, щоб завершити сеанс</string>
+    <string name="remote_control_banner_cd">Дистанційне керування активне. Торкніться, щоб завершити сеанс.</string>
+    <string name="remote_control_settings_title">Дистанційне керування (#489)</string>
+    <string name="remote_control_settings_subtitle">Коли увімкнено, сполучений контролер може читати та керувати цим застосунком. Сеанси завершуються після 5 хвилин бездіяльності. Вимкнення завершує будь-який активний сеанс.</string>
+    <string name="remote_control_paired_keys">Сполучені ключі контролера: %1$d</string>
 </resources>

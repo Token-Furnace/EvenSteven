@@ -396,4 +396,12 @@
     <string name="generate_topic_button">生成随机主题</string>
     <string name="reconnect_all_button">全部重新连接</string>
     <string name="retry_button">重试</string>
+    <!-- #489 remote control (W4, machine-translated, review welcome) -->
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">通过 %1$s 控制</string>
+    <string name="remote_control_banner_tap_to_end">点按结束会话</string>
+    <string name="remote_control_banner_cd">远程控制已激活。点按以结束会话。</string>
+    <string name="remote_control_settings_title">远程控制 (#489)</string>
+    <string name="remote_control_settings_subtitle">开启后，已配对的控制器可以读取并操作此应用。会话在空闲 5 分钟后超时。关闭将结束任何活动会话。</string>
+    <string name="remote_control_paired_keys">已配对的控制器密钥: %1$d</string>
 </resources>

@@ -396,4 +396,12 @@
     <string name="generate_topic_button">ランダムなトピックを生成</string>
     <string name="reconnect_all_button">すべて再接続</string>
     <string name="retry_button">再試行</string>
+    <!-- #489 remote control (W4, machine-translated, review welcome) -->
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">%1$s 経由で制御中</string>
+    <string name="remote_control_banner_tap_to_end">タップしてセッションを終了</string>
+    <string name="remote_control_banner_cd">リモートコントロールが有効です。タップしてセッションを終了します。</string>
+    <string name="remote_control_settings_title">リモートコントロール (#489)</string>
+    <string name="remote_control_settings_subtitle">オンにすると、ペアリング済みコントローラーでこのアプリを読み取り、操作できます。セッションは5分間のアイドルでタイムアウトします。オフにするとアクティブなセッションがすべて終了します。</string>
+    <string name="remote_control_paired_keys">ペアリング済みコントローラーキー: %1$d</string>
 </resources>

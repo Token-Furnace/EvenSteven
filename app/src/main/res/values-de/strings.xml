@@ -402,4 +402,12 @@
     <string name="generate_topic_button">Zufälliges Thema generieren</string>
     <string name="reconnect_all_button">Alle erneut verbinden</string>
     <string name="retry_button">Erneut versuchen</string>
+    <!-- #489 remote control (W4, machine-translated, review welcome) -->
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">Gesteuert über %1$s</string>
+    <string name="remote_control_banner_tap_to_end">Tippen, um Sitzung zu beenden</string>
+    <string name="remote_control_banner_cd">Fernsteuerung ist aktiv. Tippen, um die Sitzung zu beenden.</string>
+    <string name="remote_control_settings_title">Fernsteuerung (#489)</string>
+    <string name="remote_control_settings_subtitle">Wenn aktiviert, kann ein gekoppelter Controller diese App lesen und steuern. Sitzungen enden nach 5 Minuten Inaktivität. Ausschalten beendet jede aktive Sitzung.</string>
+    <string name="remote_control_paired_keys">Gekoppelte Controller-Schlüssel: %1$d</string>
 </resources>

@@ -414,4 +414,12 @@
     <string name="generate_topic_button">צור נושא אקראי</string>
     <string name="reconnect_all_button">חבר את הכול מחדש</string>
     <string name="retry_button">נסה שוב</string>
+    <!-- #489 remote control (W4, machine-translated, review welcome) -->
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">נשלט דרך %1$s</string>
+    <string name="remote_control_banner_tap_to_end">הקש כדי לסיים את ההפעלה</string>
+    <string name="remote_control_banner_cd">השליטה מרחוק פעילה. הקש כדי לסיים את ההפעלה.</string>
+    <string name="remote_control_settings_title">שליטה מרחוק (#489)</string>
+    <string name="remote_control_settings_subtitle">כשמופעל, בקר מותאם יכול לקרוא ולשלוט באפליקציה זו. ההפעלות פגות לאחר 5 דקות של חוסר פעילות. כיבוי מסיים כל הפעלה פעילה.</string>
+    <string name="remote_control_paired_keys">מפתחות בקר מותאמים: %1$d</string>
 </resources>

@@ -468,6 +468,40 @@ fun LinesAndSettingsSheet(
                 FeatureSettingsSection(model = featureModel, onAction = onFeatureAction)
             }
 
+            // #489 W4: remote-control kill switch. Off ends any active
+            // session immediately (banner tap does the same). Pairing is
+            // via adb-provisioned keys in debug (RemoteControlKeyStore).
+            item(key = "remote_control", contentType = "settings_block") {
+                val rcState by app.remoteControlSessionManager.state.collectAsState()
+                val pairedKeyCount = remember {
+                    runCatching { app.remoteControlKeyStore.listKeys().size }
+                        .getOrDefault(0)
+                }
+                Column {
+                    SettingsSectionHeader(
+                        title = stringResource(R.string.remote_control_settings_title)
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.remote_control_settings_title),
+                        subtitle = stringResource(R.string.remote_control_settings_subtitle),
+                        checked = rcState.isEnabled,
+                        onCheckedChange = { enabled ->
+                            if (enabled) {
+                                app.remoteControlSessionManager.enable()
+                            } else {
+                                app.remoteControlSessionManager.stopAll()
+                            }
+                        },
+                        testTag = "remote_control_enabled"
+                    )
+                    Text(
+                        text = stringResource(R.string.remote_control_paired_keys, pairedKeyCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             if (showSipLogs) {
                 item(key = "sip_log_panel", contentType = "sip_logs") {
                     SipLogPanel(

@@ -62,6 +62,14 @@ class EvenStevenApp : Application() {
     lateinit var featureManager: FeatureManager
         private set
 
+    /** #489 W4: remote-control session lifecycle (indicator/idle/kill). */
+    lateinit var remoteControlSessionManager: org.evensteven.phone.remote.RemoteControlSessionManager
+        private set
+
+    /** #489 W4: paired Ed25519 controller keys (adb-provisioned in debug). */
+    lateinit var remoteControlKeyStore: org.evensteven.phone.remote.RemoteControlKeyStore
+        private set
+
     /** Latest committed feature read model (issue #13 activation wiring). */
     val featureReadModel = MutableStateFlow(FeatureReadModel(emptyList()))
 
@@ -72,6 +80,21 @@ class EvenStevenApp : Application() {
         super.onCreate()
         instance = this
         settingsRepository = SettingsRepository(this)
+        // #489 W4: session manager + pairing store. Transport (W1/W5) sets
+        // remoteControlSessionManager.onStopRequested and drives
+        // onSessionOpened/onRequestObserved; nothing listens until then.
+        remoteControlSessionManager =
+            org.evensteven.phone.remote.RemoteControlSessionManager()
+        remoteControlKeyStore = org.evensteven.phone.remote.RemoteControlKeyStore(
+            java.io.File(
+                java.io.File(filesDir, org.evensteven.phone.remote.RemoteControlKeyStore.DIR_NAME),
+                org.evensteven.phone.remote.RemoteControlKeyStore.JSON_FILE_NAME
+            ),
+            java.io.File(
+                java.io.File(filesDir, org.evensteven.phone.remote.RemoteControlKeyStore.DIR_NAME),
+                org.evensteven.phone.remote.RemoteControlKeyStore.TXT_FILE_NAME
+            )
+        )
         screeningCoordinator = ScreeningCoordinator(
             snapshots = ScreeningRoleSnapshotSource(this),
             configProvider = { settingsRepository.current.screeningConfig },

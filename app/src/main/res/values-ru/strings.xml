@@ -427,4 +427,12 @@
     <string name="generate_topic_button">Сгенерировать случайный топик</string>
     <string name="reconnect_all_button">Переподключить все</string>
     <string name="retry_button">Повторить</string>
+    <!-- #489 remote control (W4, machine-translated, review welcome) -->
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">Управление через %1$s</string>
+    <string name="remote_control_banner_tap_to_end">Нажмите, чтобы завершить сеанс</string>
+    <string name="remote_control_banner_cd">Дистанционное управление активно. Нажмите, чтобы завершить сеанс.</string>
+    <string name="remote_control_settings_title">Дистанционное управление (#489)</string>
+    <string name="remote_control_settings_subtitle">Когда включено, сопряжённый контроллер может читать и управлять этим приложением. Сеансы завершаются после 5 минут простоя. Отключение завершает любой активный сеанс.</string>
+    <string name="remote_control_paired_keys">Сопряжённые ключи контроллера: %1$d</string>
 </resources>
