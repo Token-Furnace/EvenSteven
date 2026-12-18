@@ -103,8 +103,11 @@ class FakeBaresipPort(
 
     override fun capabilities() = caps
 
+    var lastConfig: BaresipNativePort.Config? = null
+
     override fun initialize(config: BaresipNativePort.Config): BaresipNativePort.Result {
         initCount++
+        lastConfig = config
         return initResult
     }
 
