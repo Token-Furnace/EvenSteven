@@ -1,6 +1,9 @@
 package org.evensteven.phone
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.data.SimRepository
@@ -36,6 +39,13 @@ import java.io.File
  *     DIALER role, and asserts the baseline status is recovered.
  * On OEMs where the process survives the revoke, `deny` also asserts
  * RESTRICTED inline before returning.
+ *
+ * SIM-less devices (e.g. S20 FE): the inline deny assert is gated on the
+ * permission *actually* being denied in-process (checkSelfPermission). If
+ * the OEM re-grants despite role-drop+revoke, the phase assumes-skips
+ * instead of failing on an unmet environmental precondition; if the
+ * permission really is denied, RESTRICTED is asserted strictly (a
+ * SIM-less baseline of EMPTY does not excuse a wrong status here).
  */
 @RunWith(AndroidJUnit4::class)
 class SimRepositoryPermissionTest {
@@ -82,6 +92,24 @@ class SimRepositoryPermissionTest {
         // OEMs that do not kill the process on revoke/role-loss reach here:
         // denial must already be observable in-process. On S25 the process
         // dies at the revoke above and `verify` phase completes the proof.
+        // Gate on the permission ACTUALLY being denied in-process: on
+        // SIM-less/other OEMs the shell revoke may not stick (measured on
+        // S20: status stayed EMPTY, i.e. permission still granted), which
+        // is an unmet environmental precondition, not a product failure.
+        val deniedNow = ContextCompat.checkSelfPermission(
+            ctx, Manifest.permission.READ_PHONE_STATE
+        ) != PackageManager.PERMISSION_GRANTED
+        if (!deniedNow) {
+            // Restore before skipping so a lone deny run leaves no debris.
+            setReadPhoneState(granted = true)
+            setDialerRoleHeld(held = true)
+            markerFile().delete()
+        }
+        assumeTrue(
+            "READ_PHONE_STATE not actually denied in-process on this device; " +
+                "denial precondition unmet (see class KDoc)",
+            deniedNow
+        )
         val revoked = repository.refreshSims()
         assertEquals(SimStatus.RESTRICTED, revoked.status)
         assertTrue("revoked inventory must expose no lines", revoked.lines.isEmpty())
@@ -96,6 +124,21 @@ class SimRepositoryPermissionTest {
         assumeTrue("phase=verify run", phase() == "verify")
         val ctx = context
         val baseline = markerFile().readText().trim()
+        val deniedNow = ContextCompat.checkSelfPermission(
+            ctx, Manifest.permission.READ_PHONE_STATE
+        ) != PackageManager.PERMISSION_GRANTED
+        if (!deniedNow) {
+            // Restore before skipping so a verify run leaves no debris.
+            setReadPhoneState(granted = true)
+            setDialerRoleHeld(held = true)
+            shell("appops set ${context.packageName} READ_PHONE_STATE allow")
+            markerFile().delete()
+        }
+        assumeTrue(
+            "READ_PHONE_STATE not actually denied in-process on this device; " +
+                "denial precondition unmet (see class KDoc)",
+            deniedNow
+        )
         val repository = SimRepository(ctx.applicationContext)
         val revoked = repository.refreshSims()
         assertEquals(
