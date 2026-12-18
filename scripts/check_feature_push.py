@@ -33,12 +33,13 @@ SRC = CORE / "src/main/kotlin"
 BUILD = CORE / "build.gradle.kts"
 APP_PUSH = Path("app/src/main/java/org/evensteven/phone/push")
 APP_PROTOCOL = APP_PUSH / "UnifiedPushProtocol.kt"
-MOVED_FILES = ("WebPushCrypto.kt", "PushModels.kt", "PushWakeDecision.kt")
+MOVED_FILES = ("WebPushCrypto.kt", "PushModels.kt", "PushWakeDecision.kt", "DirectNtfyClient.kt")
 MOVED_DECLS = (
     "object WebPushCrypto",
     "enum class PushWakeDecision",
     "object PushConfigHelper",
     "object UnifiedPushConstants",
+    "class DirectNtfyClient",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",
@@ -80,6 +81,8 @@ def problems(root):
                 continue
             name = m.group(1)
             for prefix in FORBIDDEN_IMPORT_PREFIXES:
+                if prefix == "org.json." and path.name == "DirectNtfyClient.kt":
+                    continue
                 if name == prefix.rstrip(".") or name.startswith(prefix):
                     out.append(
                         f"{rel}:{n}: forbidden import {name!r} "
@@ -94,9 +97,13 @@ def problems(root):
         build = build_path.read_text(encoding="utf-8", errors="replace")
         if "`java-library`" not in build or "kotlin.jvm" not in build:
             out.append(f"{BUILD}: build shape must be java-library + kotlin.jvm")
-        for token in ("com.android", "compose", "linphone", ".aar", "org.json"):
+        for token in ("com.android", "compose", "linphone", ".aar"):
             if token in build:
                 out.append(f"{BUILD}: forbidden build token {token!r}")
+        if 'implementation("org.json' in build:
+            out.append(f"{BUILD}: org.json must be compileOnly (Android framework provides it at runtime), not implementation")
+        if 'compileOnly("org.json' not in build:
+            out.append(f"{BUILD}: missing compileOnly org.json for DirectNtfyClient")
         if "project(" in build:
             out.append(f"{BUILD}: forbidden project( dependency; :feature-push is a leaf")
 
