@@ -194,6 +194,11 @@ The release manager (Steve, or the lane Steve names) opens one issue,
 - [ ] Merged by the merge coordinator; Android CI on `main` is green,
       including "Require 16K-aligned release APK" and "Assemble release
       evidence".
+- [ ] SIP TLS trust gate: the Android CI job "SIP TLS trust (Mozilla
+      freshness + providers)" is green for the release commit (or run
+      `python3 -I scripts/check_ca_bundle.py --online` and
+      `python3 -I scripts/sip_tls_provider_check.py` locally and confirm
+      every provider verifies against a fresh bundle).
 
 **Tag** (after Steve says go). The tag cannot be undone, so check first:
 
