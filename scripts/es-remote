@@ -298,6 +298,9 @@ def request(serial, seed, key_id, action, payload_json, target_number=None,
 
 
 def emit_response(request_id, resp):
+    if globals().get("_ENVELOPE"):
+        print(json.dumps(resp, ensure_ascii=False))
+        return 1 if ("error" in resp and resp["error"] is not None) else 0
     if "error" in resp and resp["error"] is not None:
         err = resp["error"]
         print(f"error code={err.get('code')} requestId={resp.get('requestId')} "
@@ -447,6 +450,8 @@ def main():
     p.add_argument("--key-id", default=os.environ.get("ES_REMOTE_KEY_ID", ""))
     p.add_argument("--key-file", type=Path, default=DEFAULT_KEY_FILE)
     p.add_argument("--port", type=int, default=DEVICE_PORT)
+    p.add_argument("--envelope", action="store_true",
+                   help="print full wireResponse envelope (conformance validators)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     # pair/enable/disable/launch take the serial as a positional in the
@@ -462,6 +467,8 @@ def main():
     # Accept the global options after the subcommand as well
     # (e.g. `es-remote pair SERIAL --key-id X`).
     for sp in sub.choices.values():
+        sp.add_argument("--envelope", dest="envelope", action="store_true",
+                        default=argparse.SUPPRESS)
         sp.add_argument("--serial", dest="serial", default=argparse.SUPPRESS)
         sp.add_argument("--key-id", dest="key_id", default=argparse.SUPPRESS)
         sp.add_argument("--key-file", dest="key_file", type=Path,
@@ -480,6 +487,7 @@ def main():
     sp = sub.add_parser("kat-check"); sp.set_defaults(fn=cmd_kat_check)
 
     args = p.parse_args()
+    globals()["_ENVELOPE"] = bool(getattr(args, "envelope", False))
     if not args.serial and args.cmd != "kat-check":
         print("error: --serial <adb-serial> (or ANDROID_SERIAL) required",
               file=sys.stderr)
