@@ -80,13 +80,14 @@ struct account_entry {
     struct ua *ua;
     int enc_ordinal; /* SipMediaEncryption: NONE=0 SRTP=1 DTLS=2 ZRTP=3 */
     char enc_name[16];
-    /* Registration attemptIds in request order. baresip registration
-     * responses arrive in transaction order per UA, so terminal
-     * registration events consume the oldest outstanding attempt and
-     * REGISTERING echoes the newest. (Contract deviation documented in
-     * NativeBaresipPort.kt: bevents carry no per-transaction token.) */
-    long long attempts[8];
-    int attempt_count;
+    /* Latest registration attemptId. baresip bevents carry no
+     * per-transaction token (and one attempt can abort/retry/expire into
+     * many bevents), so the shim echoes the newest attempt on every
+     * registration callback. FIFO attribution desyncs permanently after
+     * the first aborted/retried transaction; latest-echo can attribute
+     * one stale terminal to the current attempt (bounded, self-corrects
+     * next expiry cycle). Documented deviation: see port KDoc. */
+    long long latest_attempt_id;
     struct account_entry *next;
 };
 
@@ -325,15 +326,7 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
         if (acc) {
             found = 1;
             snprintf(acc_id, sizeof(acc_id), "%s", acc->id ? acc->id : "");
-            if ((ev == BEVENT_REGISTER_OK || ev == BEVENT_REGISTER_FAIL) &&
-                acc->attempt_count > 0) {
-                attempt = acc->attempts[0];
-                memmove(&acc->attempts[0], &acc->attempts[1],
-                        (size_t)(acc->attempt_count - 1) * sizeof(long long));
-                acc->attempt_count--;
-            } else if (acc->attempt_count > 0) {
-                attempt = acc->attempts[acc->attempt_count - 1];
-            }
+            attempt = acc->latest_attempt_id;
         }
         pthread_mutex_unlock(&g_lock);
         if (found) {
@@ -492,6 +485,18 @@ static const char *const k_modules[] = {
     "aaudio",  "auconv", "auresamp", "plc",
 };
 
+/* Full teardown in baresip main.c order; safe to call after any partial
+ * init stage (every closer tolerates never-initialized state), which is
+ * what makes single-exit unwinding correct on every fail path. */
+static void shim_teardown_all(void)
+{
+    ua_close();
+    module_app_unload();
+    conf_close();
+    baresip_close();
+    libre_close();
+}
+
 static int shim_init(const char *user_agent)
 {
     int err;
@@ -499,18 +504,20 @@ static int shim_init(const char *user_agent)
     err = libre_init();
     if (err)
         return err;
+    /* Mirror baresip main.c: a conf_configure failure only warns (defaults
+     * remain usable); later stages fail closed through teardown. */
     err = conf_configure();
     if (err)
-        goto fail_libre;
+        goto fail_all;
     err = baresip_init(conf_config());
     if (err)
-        goto fail_conf;
+        goto fail_all;
     err = ua_init(user_agent ? user_agent : "EvenSteven", true, true, true);
     if (err)
-        goto fail_baresip;
+        goto fail_all;
     err = bevent_register(on_bevent, NULL);
     if (err)
-        goto fail_ua;
+        goto fail_all;
     for (size_t i = 0; i < sizeof(k_modules) / sizeof(k_modules[0]); i++) {
         int merr = module_load(NULL, k_modules[i]);
         if (merr == 0 || merr == EALREADY || merr == EEXIST) {
@@ -526,19 +533,12 @@ static int shim_init(const char *user_agent)
     }
     err = pthread_create(&g_loop_thread, NULL, loop_thread_main, NULL);
     if (err)
-        goto fail_ua;
+        goto fail_all;
     g_loop_running = 1;
     return 0;
 
-fail_ua:
-    ua_close();
-    module_app_unload();
-fail_baresip:
-    baresip_close();
-fail_conf:
-    conf_close();
-fail_libre:
-    libre_close();
+fail_all:
+    shim_teardown_all();
     return err;
 }
 
@@ -578,11 +578,7 @@ static void shim_shutdown(void)
         free(accounts);
         accounts = next;
     }
-    ua_close();
-    module_app_unload();
-    conf_close();
-    baresip_close();
-    libre_close();
+    shim_teardown_all();
     g_initialized = 0;
 }
 
@@ -886,16 +882,8 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeRegisterOp(
     pthread_mutex_lock(&g_lock);
     struct account_entry *acc = find_account_locked(v_id);
     struct ua *ua = acc ? acc->ua : NULL;
-    if (acc) {
-        if (acc->attempt_count == 8) {
-            /* Drop oldest outstanding (engine serializes per account in
-             * practice; cap is a safety bound, never hit normally). */
-            memmove(&acc->attempts[0], &acc->attempts[1],
-                    7 * sizeof(long long));
-            acc->attempt_count = 7;
-        }
-        acc->attempts[acc->attempt_count++] = (long long)attempt_id;
-    }
+    if (acc)
+        acc->latest_attempt_id = (long long)attempt_id;
     pthread_mutex_unlock(&g_lock);
     if (!ua)
         return (jint)ENOENT;
@@ -968,13 +956,18 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeMakeCallOp(
     if (already_terminated) {
         /* Peer rejected before our entry existed: the bevent found no
          * entry and emitted nothing. Synthesize the one terminal event
-         * now that the entry (and its epoch-checked identity) exists. */
+         * now that the entry (and its epoch-checked identity) exists,
+         * then release our creation ref (no CLOSED will come for it). */
         struct call_entry snap = *ce;
         snap.call_id = xstrdup(ce->call_id);
         snap.account_id = xstrdup(ce->account_id);
         emit_call_event(&snap, 2, "rejected", NULL, 0);
         free(snap.call_id);
         free(snap.account_id);
+        pthread_mutex_lock(&g_lock);
+        mem_deref(ce->call);
+        ce->call = NULL;
+        pthread_mutex_unlock(&g_lock);
     }
     return (*env)->NewStringUTF(env, cid);
 }
