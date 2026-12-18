@@ -84,6 +84,7 @@
     <string name="merge">統合</string>
     <string name="audio">音声</string>
     <string name="audio_route_title">音声出力を選択</string>
+    <string name="audio_route_microphone">マイク: %1$s</string>
     <string name="audio_earpiece">受話口</string>
     <string name="audio_speaker">スピーカー</string>
     <string name="audio_bluetooth">Bluetooth</string>
