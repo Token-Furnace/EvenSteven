@@ -250,11 +250,13 @@ internal fun TailscaleSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
+                // Hoisted: stringResource cannot run inside Modifier.semantics.
+                val embeddedTitle = stringResource(R.string.ts_embedded_title)
                 Switch(
                     checked = state.embeddedEnabled,
                     onCheckedChange = onToggleEmbedded,
                     modifier = Modifier.semantics {
-                        contentDescription = stringResource(R.string.ts_embedded_title)
+                        contentDescription = embeddedTitle
                     }
                 )
             }
@@ -370,11 +372,13 @@ internal fun PushSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
+                // Hoisted: stringResource cannot run inside Modifier.semantics.
+                val pushTitle = stringResource(R.string.push_card_title)
                 Switch(
                     checked = state.pushEnabled,
                     onCheckedChange = onTogglePush,
                     modifier = Modifier.semantics {
-                        contentDescription = stringResource(R.string.push_card_title)
+                        contentDescription = pushTitle
                     }
                 )
             }

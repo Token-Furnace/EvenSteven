@@ -188,6 +188,9 @@ internal fun SipAccountCard(
                         .background(statusColor)
                 )
                 Spacer(Modifier.width(10.dp))
+                // Hoisted above Column: also the Switch's contentDescription below.
+                val accountTitle = if (acc.requiresPolicyReview) stringResource(R.string.edit_account_title)
+                else "${acc.username}@${acc.domain}:${acc.port} (${acc.transport.label})"
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -227,8 +230,6 @@ internal fun SipAccountCard(
                             }
                         }
                     }
-                    val accountTitle = if (acc.requiresPolicyReview) stringResource(R.string.edit_account_title)
-                    else "${acc.username}@${acc.domain}:${acc.port} (${acc.transport.label})"
                     Text(
                         text = accountTitle,
                         style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),

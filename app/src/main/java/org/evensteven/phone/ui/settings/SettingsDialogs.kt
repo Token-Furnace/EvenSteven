@@ -545,8 +545,11 @@ internal fun SipLogPanel(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Hoisted: stringResource is @Composable and cannot run
+                    // inside the (non-inline) Modifier.semantics lambda.
+                    val sipLogTitle = stringResource(R.string.sip_log_toggle)
                     Text(
-                        text = stringResource(R.string.sip_log_toggle),
+                        text = sipLogTitle,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -555,7 +558,7 @@ internal fun SipLogPanel(
                         checked = loggingEnabled,
                         onCheckedChange = onSetSipLoggingEnabled,
                         modifier = Modifier.semantics {
-                            contentDescription = stringResource(R.string.sip_log_toggle)
+                            contentDescription = sipLogTitle
                         }
                     )
                 }
