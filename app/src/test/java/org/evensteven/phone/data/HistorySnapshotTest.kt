@@ -28,6 +28,95 @@ class HistorySnapshotTest {
     @Test fun roleLossLeavesOnlySipEvenWhenMergedListWasTruncated() {
         val truncated = HistorySnapshot(listOf(sip), listOf(cell)) { it.copy(remoteName = "Contact") }
         assertEquals(listOf(sip.copy(remoteName = "Contact")), truncated.visible(false, true))
+        assertEquals(listOf(sip), truncated.visible(false, false))
         assertEquals(listOf(cell.copy(remoteName = "Contact")), truncated.visible(true, true))
+    }
+
+    // #34 step 4 preserve-half matrix over HistoryPublication: `previous` models
+    // the UI state a refresh publishes over — empty on cold start, the
+    // synchronously SIP-filtered list on warm role loss, full history while
+    // access is held. SIP rows must stay visible without READ_CALL_LOG in
+    // every state; cellular rows must not.
+
+    @Test fun noPermissionColdStartShowsSipRows() {
+        assertEquals(
+            listOf(sip),
+            HistoryPublication.visible(emptyList(), listOf(sip), listOf(sip), false, false) { it }
+        )
+        assertEquals(
+            listOf(sip.copy(remoteName = "From contacts")),
+            HistoryPublication.visible(emptyList(), listOf(sip), listOf(sip), false, true) {
+                it.copy(remoteName = "From contacts")
+            }
+        )
+    }
+
+    @Test fun noPermissionWarmRoleLossKeepsSipRows() {
+        // onRoleOrPermissionChanged has already filtered previous to SIP-only.
+        assertEquals(
+            listOf(sip),
+            HistoryPublication.visible(listOf(sip), listOf(sip), listOf(sip), false, false) { it }
+        )
+    }
+
+    @Test fun noPermissionOrphanSipRowsSurviveAbsentAccount() {
+        // Rows outlive account deletion: no account matches this row, yet it
+        // must remain visible without call-log access.
+        val orphan = sip.copy(uniqueKey = "sip_orphan", lineId = null, lineLabel = "SIP")
+        assertEquals(
+            listOf(orphan),
+            HistoryPublication.visible(emptyList(), listOf(orphan), listOf(orphan), false, true) { it }
+        )
+    }
+
+    @Test fun noPermissionWithNoSipRowsStaysEmpty() {
+        assertEquals(
+            emptyList<UnifiedCallRecord>(),
+            HistoryPublication.visible(emptyList(), emptyList(), emptyList(), false, false) { it }
+        )
+        // Warm previous holding only cellular rows + a genuinely empty local
+        // store: cellular drops with the permission, nothing replaces it.
+        assertEquals(
+            emptyList<UnifiedCallRecord>(),
+            HistoryPublication.visible(listOf(cell), emptyList(), emptyList(), false, false) { it }
+        )
+    }
+
+    @Test fun failedSipReadNeverPublishesEmptyOverVisibleSipRows() {
+        // Warm role loss: previous is the SIP-filtered list; a failed read
+        // (null) retains it instead of publishing "Call history is empty".
+        assertEquals(
+            listOf(sip),
+            HistoryPublication.visible(listOf(sip), null, emptyList(), false, false) { it }
+        )
+        // Even an unfiltered warm previous drops cellular without access.
+        assertEquals(
+            listOf(sip),
+            HistoryPublication.visible(listOf(cell, sip), null, emptyList(), false, true) { it }
+        )
+        // With access held, a failed read leaves the last history untouched.
+        assertEquals(
+            listOf(cell, sip),
+            HistoryPublication.visible(listOf(cell, sip), null, emptyList(), true, false) { it }
+        )
+        // Cold start with a failed read: nothing known yet, stays empty and
+        // the next refresh trigger retries.
+        assertEquals(
+            emptyList<UnifiedCallRecord>(),
+            HistoryPublication.visible(emptyList(), null, emptyList(), false, false) { it }
+        )
+    }
+
+    @Test fun permissionRestoredPublishesMergedAgain() {
+        assertEquals(
+            listOf(cell, sip),
+            HistoryPublication.visible(listOf(sip), listOf(sip), listOf(cell, sip), true, false) { it }
+        )
+        assertEquals(
+            listOf(cell.copy(remoteName = "From contacts"), sip.copy(remoteName = "From contacts")),
+            HistoryPublication.visible(listOf(sip), listOf(sip), listOf(cell, sip), true, true) {
+                it.copy(remoteName = "From contacts")
+            }
+        )
     }
 }
