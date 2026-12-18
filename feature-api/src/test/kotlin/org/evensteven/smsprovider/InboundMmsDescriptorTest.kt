@@ -2,6 +2,7 @@ package org.evensteven.smsprovider
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +20,9 @@ class InboundMmsDescriptorTest {
         messageId: String? = "msg-1",
         deliveryReport: String? = null,
         readReport: String? = null,
+        from: String? = null,
+        to: String? = null,
+        subscriptionId: String? = null,
     ): Map<String, String> {
         val headers = mutableMapOf<String, String>()
         if (contentType != null) headers["content-type"] = contentType
@@ -26,6 +30,9 @@ class InboundMmsDescriptorTest {
         if (messageId != null) headers["message-id"] = messageId
         if (deliveryReport != null) headers["delivery-report"] = deliveryReport
         if (readReport != null) headers["read-report"] = readReport
+        if (from != null) headers["from"] = from
+        if (to != null) headers["to"] = to
+        if (subscriptionId != null) headers["subscription-id"] = subscriptionId
         return headers
     }
 
@@ -72,6 +79,84 @@ class InboundMmsDescriptorTest {
         assertEquals(parts.map { it.type },
             descriptor.parts.map { it.type })
         assertEquals("msg-1", descriptor.messageId)
+    }
+
+    @Test
+    fun senderRecipientsAndSubscriptionArePopulatedFromHeaders() {
+        val descriptor = parsed(InboundMmsDescriptorParser.parse(
+            baseHeaders(
+                from = " sender-1 ",
+                to = "recipient-1, recipient-2,, recipient-3 ",
+                subscriptionId = "7",
+            ),
+            listOf(textPart()),
+        ))
+
+        assertEquals("sender-1", descriptor.senderId)
+        assertEquals(
+            listOf("recipient-1", "recipient-2", "recipient-3"),
+            descriptor.headers.recipientIds,
+        )
+        assertEquals(7, descriptor.subscriptionId)
+    }
+
+    @Test
+    fun absentSenderRecipientsAndSubscriptionStayLegacyCompatible() {
+        val descriptor = parsed(InboundMmsDescriptorParser.parse(
+            baseHeaders(), listOf(textPart())))
+
+        assertNull(descriptor.senderId)
+        assertNull(descriptor.subscriptionId)
+        assertEquals(emptyList<String>(), descriptor.headers.recipientIds)
+    }
+
+    @Test
+    fun invalidSubscriptionIdIsACategoryOnlyFailure() {
+        assertEquals(
+            InboundMmsParseResult.InvalidSubscriptionId,
+            InboundMmsDescriptorParser.parse(
+                baseHeaders(subscriptionId = "secret-subscription"), emptyList()),
+        )
+        assertEquals(
+            InboundMmsParseResult.InvalidSubscriptionId,
+            InboundMmsDescriptorParser.parse(
+                baseHeaders(subscriptionId = "-1"), emptyList()),
+        )
+        val failure = InboundMmsDescriptorParser.parse(
+            baseHeaders(subscriptionId = "secret-subscription"), emptyList())
+        assertFalse(failure.toString().contains("secret-subscription"))
+    }
+
+    @Test
+    fun unsupportedPartContentIsRefusedAfterPartValidation() {
+        val smil = MmsPart(
+            MmsPartType.APPLICATION, "application/smil", 10,
+            location = "content://mms/part/smil")
+        val html = MmsPart(
+            MmsPartType.TEXT, "text/html", 10, text = "secret html")
+
+        assertEquals(
+            InboundMmsParseResult.UnsupportedPartContent,
+            InboundMmsDescriptorParser.parse(baseHeaders(), listOf(smil)),
+        )
+        assertEquals(
+            InboundMmsParseResult.UnsupportedPartContent,
+            InboundMmsDescriptorParser.parse(baseHeaders(), listOf(html)),
+        )
+    }
+
+    @Test
+    fun supportedPartContentTypesAreAccepted() {
+        val audio = MmsPart(
+            MmsPartType.AUDIO, "audio/mpeg", 10,
+            location = "content://mms/part/audio")
+        val video = MmsPart(
+            MmsPartType.VIDEO, "Video/MP4; codecs=avc1", 10,
+            location = "content://mms/part/video")
+
+        val descriptor = parsed(InboundMmsDescriptorParser.parse(
+            baseHeaders(), listOf(audio, video)))
+        assertEquals(2, descriptor.parts.size)
     }
 
     @Test
@@ -271,10 +356,16 @@ class InboundMmsDescriptorTest {
                 subject = "secret subject",
             ),
             parts = listOf(textPart()),
+            senderId = "secret-sender",
+            subscriptionId = 3,
         )
 
         val rendered = descriptor.toString()
         assertFalse(rendered.contains("secret subject"))
         assertFalse(rendered.contains("secret body"))
+        assertFalse(rendered.contains("secret-sender"))
+        assertFalse(rendered.contains("recipient-1"))
+        assertFalse(rendered.contains("body.txt"))
+        assertFalse(rendered.contains("content://mms/part/1"))
     }
 }
