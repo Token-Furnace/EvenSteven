@@ -1876,10 +1876,14 @@ class UnifiedCallCoordinator(
     ) {
         // Per-call by identity: a report for an ended/replaced call is dropped
         // by the same callId check used by the other listener transitions.
+        // #56 residual: route reports for the secondary leg land on the
+        // secondary call, not the primary (same dispatch as other transitions).
+        val isSecondary = _sipSecondaryLeg.value?.callId == callKey
+        val target = if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value
         val updated = SipCallTransitions.audioRouteReported(
-            _sipActiveCall.value, callKey, requested, playback, capture
+            target, callKey, requested, playback, capture
         ) ?: return
-        _sipActiveCall.value = updated
+        if (isSecondary) _sipSecondaryLeg.value = updated else _sipActiveCall.value = updated
     }
 
     override fun onSipLog(line: String) {

@@ -1544,6 +1544,10 @@ class LinphoneEngine(
         selection: SipAudioDevicePolicy.Selection<AudioDevice>
     ) {
         if (callKey == null) return
+        // #56/#178 residual: never publish for a call that ended or was
+        // replaced during device selection (mirrors the Baresip publish
+        // guards); a stale confirmed route must not resurrect.
+        if (callKey in endedKeys || calls[callKey] == null) return
         val classes = SipAudioDevicePolicy.routeClasses(route, selection) { toAudioDeviceKind(it.type) }
         listener.onAudioRouteReported(callKey, classes.requested, classes.playback, classes.capture)
     }
