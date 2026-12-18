@@ -86,7 +86,7 @@ private class RegistryRequestHandler(
                 }.start()
                 RemoteControlHandlerResult.Result("{\"stopped\":true}")
             }
-            "seen.get", "seen" -> seen()
+            "seen.get", "seen" -> seen(context)
             "action.tap", "action.text", "action.key", "act" -> act(context)
             else -> RemoteControlHandlerResult.Error(
                 code = "UNSUPPORTED_ACTION",
@@ -108,13 +108,145 @@ private class RegistryRequestHandler(
         )
     }
 
-    private fun seen(): RemoteControlHandlerResult {
+    private fun seen(context: RemoteControlRequestContext): RemoteControlHandlerResult {
         val snapshot = RemoteControlRegistry.captureSeenOnMain()
             ?: return RemoteControlHandlerResult.Error(
                 code = "INTERNAL",
                 message = "no host registered or semantics root unavailable"
             )
-        return RemoteControlHandlerResult.Result(snapshot.toCanonicalJson())
+        return RemoteControlHandlerResult.Result(seenWireJson(snapshot, context.transport))
+    }
+
+    /**
+     * W6 wire adapter: translates the W2 SeenScreenSnapshot DTO into the
+     * PR #502 api-schema `seenTree` shape (Steve 22:15Z: every response
+     * validates against docs/remote-api/api-schema.json). Extra DTO
+     * fields ride along under additionalProperties:true positions and
+     * the telemetry extension so no W2 data is lost at the boundary.
+     */
+    private fun seenWireJson(
+        snapshot: org.evensteven.remotecontrol.SeenScreenSnapshot,
+        transport: RemoteControlTransport,
+    ): String {
+        fun q(v: String?): String = if (v == null) "null" else "\"${escapeJson(v)}\""
+        fun nodeJson(node: org.evensteven.remotecontrol.SeenNode): String {
+            val sb = StringBuilder()
+            sb.append('{')
+            sb.append("\"ref\":").append(q(node.testTag ?: node.nodeId))
+            sb.append(",\"role\":").append(q(node.role ?: "unknown"))
+            sb.append(",\"kind\":").append(q(node.testTag ?: node.nodeId))
+            sb.append(",\"text\":").append(q(node.text))
+            sb.append(",\"value\":").append(q(node.value))
+            sb.append(",\"contentDescription\":").append(q(node.contentDescription))
+            sb.append(",\"enabled\":").append(node.enabled)
+            sb.append(",\"checked\":").append(node.checked?.toString() ?: "null")
+            sb.append(",\"selected\":").append(node.selected?.toString() ?: "null")
+            sb.append(",\"focused\":").append(node.focused)
+            sb.append(",\"nodeId\":").append(q(node.nodeId))
+            sb.append(",\"testTag\":").append(q(node.testTag))
+            sb.append(",\"clickable\":").append(node.clickable)
+            sb.append(",\"editable\":").append(node.editable)
+            sb.append(",\"stateDescription\":").append(q(node.stateDescription))
+            val actions = ArrayList<String>()
+            if (node.clickable) actions.add("\"tap\"")
+            if (node.editable) actions.add("\"text_input\"")
+            sb.append(",\"availableActions\":[")
+                .append(actions.joinToString(",")).append(']')
+            node.bounds?.let { b ->
+                sb.append(",\"bounds\":{\"left\":").append(b.left)
+                    .append(",\"top\":").append(b.top)
+                    .append(",\"right\":").append(b.right)
+                    .append(",\"bottom\":").append(b.bottom).append('}')
+            }
+            sb.append(",\"children\":[")
+                .append(node.children.joinToString(",") { nodeJson(it) })
+                .append("]}")
+            return sb.toString()
+        }
+
+        val call = snapshot.callState
+        val callJson = if (call == null) {
+            "{\"state\":\"idle\",\"direction\":null,\"remoteNumber\":null," +
+                "\"remoteName\":null,\"lineLabel\":null,\"engine\":null," +
+                "\"isVideo\":false,\"muted\":false,\"speaker\":false," +
+                "\"held\":false,\"dtmfBuffer\":\"\",\"durationSec\":null}"
+        } else {
+            "{\"state\":${q(mapCallState(call.state))}," +
+                "\"direction\":${q(mapDirection(call.state))}," +
+                "\"remoteNumber\":${q(call.peerLabel)}," +
+                "\"remoteName\":${q(call.peerLabel)}," +
+                "\"lineLabel\":${q(call.lineLabel)}," +
+                "\"engine\":${q(call.transport)}," +
+                "\"isVideo\":${call.isVideo},\"muted\":${call.muted}," +
+                "\"speaker\":${call.speaker},\"held\":${call.held}," +
+                "\"dtmfBuffer\":\"\",\"durationSec\":null," +
+                "\"activeCallCount\":${call.activeCallCount}," +
+                "\"audioRoute\":${q(call.audioRoute)}," +
+                "\"confirmedAudioRoute\":${q(call.confirmedAudioRoute)}}"
+        }
+        val accountsJson = snapshot.accounts.joinToString(",", "[", "]") { a ->
+            "{\"id\":${q(a.id)},\"label\":${q(a.label)}," +
+                "\"engine\":${q(a.signalingProxyType)}," +
+                "\"registration\":${q(mapRegistration(a))}," +
+                "\"lastRegisterError\":${q(a.detail)}," +
+                "\"enabled\":${a.enabled},\"transport\":${q(a.transport)}," +
+                "\"useEmbeddedTailscale\":${a.useEmbeddedTailscale}}"
+        }
+        val transportName = when (transport) {
+            RemoteControlTransport.TSNET -> "tsnet"
+            RemoteControlTransport.ADB_LOOPBACK -> "loopback"
+        }
+        return "{\"v\":1,\"revision\":\"${snapshot.capturedAtMs}\"," +
+            "\"screen\":${q(snapshot.activityName)}," +
+            "\"tab\":${q(snapshot.activeTab)}," +
+            "\"dialogStack\":[" +
+            snapshot.openDialogs.joinToString(",") { q(it) } + "]," +
+            "\"nodes\":[" + nodeJson(snapshot.root) + "]," +
+            "\"call\":" + callJson + "," +
+            "\"accounts\":" + accountsJson + "," +
+            "\"session\":{\"active\":${snapshot.remoteControlActive}," +
+            "\"transport\":\"$transportName\"}," +
+            "\"telemetry\":{\"capturedAtMs\":${snapshot.capturedAtMs}," +
+            "\"selectedLineId\":${q(snapshot.selectedLineId)}," +
+            "\"pathProfile\":{\"embeddedTailscaleEnabled\":" +
+            "${snapshot.pathProfile?.embeddedTailscaleEnabled ?: false}," +
+            "\"embeddedTailscaleState\":${q(snapshot.pathProfile?.embeddedTailscaleState)}," +
+            "\"forceEmergencyViaSim\":${snapshot.pathProfile?.forceEmergencyViaSim ?: true}}," +
+            "\"sipEngineChoice\":${q(snapshot.sipEngineChoice)}," +
+            "\"linesCount\":${snapshot.lines.size}}}"
+    }
+
+    private fun mapCallState(raw: String): String = when (raw.uppercase()) {
+        "INCOMING" -> "incoming"
+        "RINGING" -> "ringing"
+        "DIALING", "CONNECTING", "OUTGOING", "CALLING" -> "outgoing"
+        "ACTIVE", "CONNECTED" -> "active"
+        "HELD", "HOLDING" -> "held"
+        "ENDED", "DISCONNECTED", "DISCONNECTING", "COMPLETED" -> "ended"
+        "ERROR", "FAILED" -> "error"
+        "IDLE" -> "idle"
+        else -> "error"
+    }
+
+    private fun mapDirection(raw: String): String? = when (raw.uppercase()) {
+        "INCOMING", "RINGING" -> "incoming"
+        "DIALING", "CONNECTING", "OUTGOING", "CALLING" -> "outgoing"
+        else -> null
+    }
+
+    private fun mapRegistration(a: org.evensteven.remotecontrol.SeenAccountSummary): String =
+        when (a.registrationState.uppercase()) {
+            "REGISTERED", "ONLINE", "OK" -> "registered"
+            "REGISTERING", "REFRESHING" -> "registering"
+            "ERROR", "FAILED", "FAILURE" -> "failed"
+            "DISABLED" -> "disabled"
+            else -> if (a.enabled) "unregistered" else "disabled"
+        }
+
+    private fun actionResultJson(performed: String, extra: String): String {
+        val revision = RemoteControlRegistry.captureSeenOnMain()?.capturedAtMs ?: 0L
+        return "{\"ok\":true,\"revision\":\"$revision\",\"emergencyBlocked\":false," +
+            "\"performed\":\"$performed\"$extra}"
     }
 
     private fun act(context: RemoteControlRequestContext): RemoteControlHandlerResult {
@@ -131,22 +263,24 @@ private class RegistryRequestHandler(
         )
         return when (val exec = RemoteControlRegistry.executeOnMain(request)) {
             is RemoteControlExecution.SeenCaptured ->
-                RemoteControlHandlerResult.Result(exec.snapshot.toCanonicalJson())
+                RemoteControlHandlerResult.Result(
+                    seenWireJson(exec.snapshot, context.transport)
+                )
             is RemoteControlExecution.TapPerformed ->
                 RemoteControlHandlerResult.Result(
-                    "{\"performed\":\"tap\",\"nodeId\":\"${escapeJson(exec.nodeId)}\"}"
+                    actionResultJson("tap", ",\"nodeId\":\"${escapeJson(exec.nodeId)}\"")
                 )
             is RemoteControlExecution.TextPerformed ->
                 RemoteControlHandlerResult.Result(
-                    "{\"performed\":\"text\",\"nodeId\":\"${escapeJson(exec.nodeId)}\"}"
+                    actionResultJson("text", ",\"nodeId\":\"${escapeJson(exec.nodeId)}\"")
                 )
             is RemoteControlExecution.KeyPerformed ->
                 RemoteControlHandlerResult.Result(
-                    "{\"performed\":\"key\",\"key\":\"${escapeJson(exec.key)}\"}"
+                    actionResultJson("key", ",\"key\":\"${escapeJson(exec.key)}\"")
                 )
             is RemoteControlExecution.DtmfPerformed ->
                 RemoteControlHandlerResult.Result(
-                    "{\"performed\":\"dtmf\",\"nodeId\":\"${escapeJson(exec.nodeId)}\"}"
+                    actionResultJson("dtmf", ",\"nodeId\":\"${escapeJson(exec.nodeId)}\"")
                 )
             is RemoteControlExecution.Rejected -> RemoteControlHandlerResult.Error(
                 code = errorCodeFor(exec.reason),
