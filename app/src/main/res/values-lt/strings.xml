@@ -93,6 +93,7 @@
     <plurals name="conference_call">
         <item quantity="one">Konferencija (%1$d)</item>
         <item quantity="few">Konferencija (%1$d)</item>
+                <item quantity="many">Konferencija (%1$d)</item>
         <item quantity="other">Konferencija (%1$d)</item>
     </plurals>
 
@@ -171,11 +172,13 @@
     <plurals name="notif_all_online">
         <item quantity="one">SIP prisijungęs (%1$d/%2$d)</item>
         <item quantity="few">SIP prisijungęs (%1$d/%2$d)</item>
+                <item quantity="many">SIP prisijungęs (%1$d/%2$d)</item>
         <item quantity="other">SIP prisijungęs (%1$d/%2$d)</item>
     </plurals>
     <plurals name="notif_partial_online">
         <item quantity="one">SIP prijungta: %1$d iš %2$d</item>
         <item quantity="few">SIP prijungta: %1$d iš %2$d</item>
+                <item quantity="many">SIP prijungta: %1$d iš %2$d</item>
         <item quantity="other">SIP prijungta: %1$d iš %2$d</item>
     </plurals>
     <string name="notif_missed_call">Praleistas (%1$s): %2$s</string>
@@ -199,6 +202,7 @@
     <plurals name="recents_selected_count">
         <item quantity="one">Pasirinkta: %1$d</item>
         <item quantity="few">Pasirinkta: %1$d</item>
+                <item quantity="many">Pasirinkta: %1$d</item>
         <item quantity="other">Pasirinkta: %1$d</item>
     </plurals>
     <string name="select_all">Pasirinkti visus</string>
@@ -318,11 +322,13 @@
     <plurals name="notif_connecting">
         <item quantity="one">SIP jungiamasi&#8230; (0/%1$d)</item>
         <item quantity="few">SIP jungiamasi&#8230; (0/%1$d)</item>
+                <item quantity="many">SIP jungiamasi&#8230; (0/%1$d)</item>
         <item quantity="other">SIP jungiamasi&#8230; (0/%1$d)</item>
     </plurals>
     <plurals name="notif_offline">
         <item quantity="one">SIP neprisijungta (0/%1$d)</item>
         <item quantity="few">SIP neprisijungta (0/%1$d)</item>
+                <item quantity="many">SIP neprisijungta (0/%1$d)</item>
         <item quantity="other">SIP neprisijungta (0/%1$d)</item>
     </plurals>
     <string name="sip_log_toggle">Įrašyti žurnalą</string>
