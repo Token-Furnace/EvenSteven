@@ -58,8 +58,10 @@ interface BaresipNativePort {
         val audioRoute: Boolean = false,
         val recording: Boolean = false,
         val conf: Boolean = false,
-        // True only when this build can restrict media to a TURN relay
-        // (issue #53). Default false: RELAY_ONLY accounts are refused.
+        // Native capability reporting only (issue #53): SOCKS5+TURN media
+        // relaying is provided by our network plugin below both engines, so
+        // SOCKS5+RELAY_ONLY accounts do not gate on this bit. Retained for
+        // non-SOCKS native TURN builds; default false refuses standalone RELAY_ONLY.
         val turnRelay: Boolean = false,
         // Native capability reporting only (issue #52 Slice A): SOCKS5
         // dialing is our network plugin below both engines, so account
@@ -93,17 +95,17 @@ interface BaresipNativePort {
      * (see validateAccount) until a relay-aware port exists.
      *
      * The `signalingProxy*` fields carry the descriptor's required network
-     * proxy spec (issue #52). Since Slice A the SOCKS plugin below the
+     * proxy spec (issue #52). Since Slice A the SOCKS(+TURN) plugin below the
      * engines consumes that spec, so at this boundary proxy-required
-     * accounts arrive as loopback routes with these fields cleared
-     * (NONE/empty); they are never dialed direct. [tlsServerName] comes
-     * from the route spec and is never the proxy host.
+     * accounts arrive as loopback routes (`127.0.0.1:<loopbackPort>`, TCP)
+     * with proxy and TURN fields cleared (NONE/OFF/empty); they are never
+     * dialed direct. [tlsServerName] comes from the route spec and is never
+     * the proxy host.
      *
-     * The `mediaRelayPolicy` field (issue #53) is staged/unconsumed beyond
-     * validation: the engine refuses RELAY_ONLY accounts before the port
-     * while [Capabilities.turnRelay] is false, so a RELAY_ONLY value never
-     * actually reaches a port today. It is carried explicitly so the
-     * requirement cannot be silently dropped at this seam again.
+     * The `mediaRelayPolicy` field (issue #53) is cleared to OFF on the
+     * SOCKS5+TURN plugin loopback path (the plugin owns TURN media relaying
+     * below the port); for standalone non-SOCKS RELAY_ONLY accounts, the
+     * engine refuses before the port while [Capabilities.turnRelay] is false.
      */
     data class Account(
         val id: String,
@@ -198,6 +200,7 @@ interface BaresipNativePort {
         RECORDING,
         CONFERENCE,
         TURN_RELAY,
+        REINVITE,
     }
 
     /** Explicit native outcome. Call creation carries the minted dialog epoch. */
@@ -343,6 +346,12 @@ interface BaresipNativePort {
     fun dialogState(callId: String, epoch: Long): DialogState = DialogState.Unknown
 
     fun hold(callId: String, hold: Boolean): Result
+    /**
+     * Trigger an in-dialog SIP re-INVITE on [callId] to refresh SDP/media
+     * endpoints (e.g. after a SOCKS5+TURN plugin relay rebinds on network
+     * change). Default fails closed with explicit [Result.Unsupported].
+     */
+    fun reinviteCall(callId: String): Result = Result.Unsupported(Feature.REINVITE)
     fun setMute(muted: Boolean): Result
     fun sendDtmf(callId: String, digit: Char): Result
 

@@ -40,6 +40,17 @@ enum class MediaRelayPolicy {
 }
 
 /**
+ * Transport used by the SOCKS5+TURN network plugin to connect to the
+ * configured TURN relay server (issue #53). [TLS] is the default
+ * (TURN-over-TLS on 443/5349 for firewall traversal).
+ */
+enum class TurnRelayTransport {
+    TLS,
+    TCP,
+    UDP
+}
+
+/**
  * Curated global catalog of popular VoIP / SIP providers across regions.
  * Brand names are universal proper nouns; LOCAL_PBX and CUSTOM carry localized
  * names via the app-side `ProviderPreset.nameRes` extension in :app.

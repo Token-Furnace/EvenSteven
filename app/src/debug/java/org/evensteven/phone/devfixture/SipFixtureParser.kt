@@ -6,6 +6,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.SignalingProxyType
+import org.evensteven.phone.model.TurnRelayTransport
 import java.net.URI
 
 /**
@@ -33,6 +34,7 @@ internal data class SipFixtureAccount(
     val signalingProxyUsername: String,
     val signalingProxyPassword: String,
     val signalingProxyAuthRequired: Boolean,
+    val signalingProxyTls: Boolean,
     val useEmbeddedTailscale: Boolean,
     val mediaRelayPolicy: MediaRelayPolicy,
     val turnRelayHost: String,
@@ -40,6 +42,7 @@ internal data class SipFixtureAccount(
     val turnRelayUsername: String,
     val turnRelayPassword: String,
     val turnRelayRealm: String,
+    val turnRelayTransport: TurnRelayTransport,
     val transport: SipTransport,
     val enabled: Boolean,
     val mediaEncryption: SipMediaEncryption,
@@ -63,6 +66,7 @@ internal fun SipFixtureAccount.toSipAccount(): SipAccount = SipAccount(
     signalingProxyUsername = signalingProxyUsername,
     signalingProxyPassword = signalingProxyPassword,
     signalingProxyAuthRequired = signalingProxyAuthRequired,
+    signalingProxyTls = signalingProxyTls,
     useEmbeddedTailscale = useEmbeddedTailscale,
     mediaRelayPolicy = mediaRelayPolicy,
     turnRelayHost = turnRelayHost,
@@ -70,6 +74,7 @@ internal fun SipFixtureAccount.toSipAccount(): SipAccount = SipAccount(
     turnRelayUsername = turnRelayUsername,
     turnRelayPassword = turnRelayPassword,
     turnRelayRealm = turnRelayRealm,
+    turnRelayTransport = turnRelayTransport,
     transport = transport,
     enabled = enabled,
     mediaEncryption = mediaEncryption,
@@ -94,6 +99,7 @@ internal object SipFixtureParser {
     const val MAX_ACCOUNTS = 32
     const val MAX_USERNAME_LENGTH = 64
     const val MAX_PASSWORD_LENGTH = 256
+    const val MAX_TURN_CREDENTIAL_LENGTH = 512
     const val MAX_DISPLAY_NAME_LENGTH = 64
     const val MAX_HOST_LENGTH = 253
     const val MIN_PORT = 1
@@ -168,6 +174,7 @@ internal object SipFixtureParser {
         var signalingProxyUsername: String? = null
         var signalingProxyPassword: String? = null
         var signalingProxyAuthRequired: Boolean? = null
+        var signalingProxyTls: Boolean? = null
         var useEmbeddedTailscale: Boolean? = null
         var mediaRelayPolicy: String? = null
         var turnRelayHost: String? = null
@@ -175,6 +182,7 @@ internal object SipFixtureParser {
         var turnRelayUsername: String? = null
         var turnRelayPassword: String? = null
         var turnRelayRealm: String? = null
+        var turnRelayTransport: String? = null
         var transport: String? = null
         var enabled: Boolean? = null
         var mediaEncryption: String? = null
@@ -201,6 +209,8 @@ internal object SipFixtureParser {
                     signalingProxyPassword = requireString(value, "$path.signalingProxyPassword")
                 "signalingProxyAuthRequired" ->
                     signalingProxyAuthRequired = requireBool(value, "$path.signalingProxyAuthRequired")
+                "signalingProxyTls" ->
+                    signalingProxyTls = requireBool(value, "$path.signalingProxyTls")
                 "useEmbeddedTailscale" ->
                     useEmbeddedTailscale = requireBool(value, "$path.useEmbeddedTailscale")
                 "mediaRelayPolicy" ->
@@ -215,6 +225,8 @@ internal object SipFixtureParser {
                     turnRelayPassword = requireString(value, "$path.turnRelayPassword")
                 "turnRelayRealm" ->
                     turnRelayRealm = requireString(value, "$path.turnRelayRealm")
+                "turnRelayTransport" ->
+                    turnRelayTransport = requireString(value, "$path.turnRelayTransport")
                 "transport" -> transport = requireString(value, "$path.transport")
                 "enabled" -> enabled = requireBool(value, "$path.enabled")
                 "mediaEncryption" -> mediaEncryption = requireString(value, "$path.mediaEncryption")
@@ -260,6 +272,21 @@ internal object SipFixtureParser {
             turnRelayUsername = validateOptionalIdentifier(turnRelayUsername, "$path.turnRelayUsername"),
             turnRelayPassword = validateOptionalSecret(turnRelayPassword, "$path.turnRelayPassword"),
             turnRelayRealm = validateOptionalIdentifier(turnRelayRealm, "$path.turnRelayRealm"),
+            signalingProxyTls = signalingProxyTls ?: false,
+                    ?: throw SipFixtureFormatException(
+                        "$path.mediaRelayPolicy must be one of OFF, RELAY_PREFERRED, RELAY_ONLY"
+                    )
+            turnRelayUsername = validateTurnRelayUsername(
+                turnRelayUsername, "$path.turnRelayUsername"
+            ),
+            turnRelayPassword = validateTurnRelayPassword(
+                turnRelayPassword, "$path.turnRelayPassword"
+            turnRelayRealm = validateTurnRelayRealm(
+                turnRelayRealm, "$path.turnRelayRealm"
+            turnRelayTransport = turnRelayTransport?.let { raw ->
+                TurnRelayTransport.entries.firstOrNull { it.name == raw }
+                    ?: throw SipFixtureFormatException("$path.turnRelayTransport must be one of TLS, TCP, UDP")
+            } ?: TurnRelayTransport.TLS,
             transport = transportValue,
             enabled = enabled ?: true,
             mediaEncryption = mediaEncryption?.let { raw ->
@@ -360,6 +387,44 @@ internal object SipFixtureParser {
             throw SipFixtureFormatException("$path must not contain control characters")
         }
         return raw
+    }
+
+    /** TURN username: may carry long minted tokens (e.g. Cloudflare/Metered), trimmed, no control/whitespace. */
+    internal fun validateTurnRelayUsername(raw: String?, path: String): String {
+        raw ?: return ""
+        val trimmed = raw.trim()
+        if (trimmed.length > MAX_TURN_CREDENTIAL_LENGTH) {
+            throw SipFixtureFormatException("$path must be at most $MAX_TURN_CREDENTIAL_LENGTH characters")
+        }
+        if (trimmed.any { it.code <= 0x20 || it.code == 0x7F }) {
+            throw SipFixtureFormatException("$path must not contain whitespace or control characters")
+        }
+        return trimmed
+    }
+
+    /** TURN password: kept verbatim (never trimmed), may be empty or a long minted credential. */
+    internal fun validateTurnRelayPassword(raw: String?, path: String): String {
+        raw ?: return ""
+        if (raw.length > MAX_TURN_CREDENTIAL_LENGTH) {
+            throw SipFixtureFormatException("$path must be at most $MAX_TURN_CREDENTIAL_LENGTH characters")
+        }
+        if (raw.any { it.code < 0x20 || it.code == 0x7F }) {
+            throw SipFixtureFormatException("$path must not contain control characters")
+        }
+        return raw
+    }
+
+    /** TURN realm: optional, trimmed, no whitespace/control characters. */
+    internal fun validateTurnRelayRealm(raw: String?, path: String): String {
+        raw ?: return ""
+        val trimmed = raw.trim()
+        if (trimmed.length > MAX_HOST_LENGTH) {
+            throw SipFixtureFormatException("$path must be at most $MAX_HOST_LENGTH characters")
+        }
+        if (trimmed.any { it.code <= 0x20 || it.code == 0x7F }) {
+            throw SipFixtureFormatException("$path must not contain whitespace or control characters")
+        }
+        return trimmed
     }
 
     private fun validateDisplayName(raw: String?, path: String): String {

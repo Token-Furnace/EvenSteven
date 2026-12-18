@@ -3,6 +3,7 @@ package org.evensteven.phone.sip
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.TurnRelayTransport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -86,6 +87,10 @@ class LinphoneRegistrationFieldsTest {
             withProxy.fields(),
             withProxy.copy(signalingProxyPort = null).fields(),
         )
+        assertNotEquals(
+            withProxy.fields(),
+            withProxy.copy(signalingProxyTls = true).fields(),
+        )
     }
 
     @Test fun turnRelayEndpointChangesRequireRegistration() {
@@ -99,6 +104,10 @@ class LinphoneRegistrationFieldsTest {
         assertNotEquals(withTurn.fields(), withTurn.copy(turnRelayPassword = "rotated").fields())
         assertNotEquals(withTurn.fields(), withTurn.copy(turnRelayHost = "other.example").fields())
         assertNotEquals(withTurn.fields(), withTurn.copy(turnRelayPort = null).fields())
+        assertNotEquals(
+            withTurn.fields(),
+            withTurn.copy(turnRelayTransport = TurnRelayTransport.TCP).fields(),
+        )
     }
 
     @Test fun equivalentRouteSpellingsCompareEqualAndRealChangesDiffer() {

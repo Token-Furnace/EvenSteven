@@ -2,6 +2,7 @@ package org.evensteven.phone.sip
 
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.TurnRelayTransport
 
 /**
  * Pure media-relay policy predicate (issue #53).
@@ -82,6 +83,7 @@ object MediaRelayGuard {
         val port: Int,
         val username: String,
         val realm: String,
+        val transport: TurnRelayTransport = TurnRelayTransport.TLS,
     ) {
         val hostIsIpv6Literal: Boolean get() = hostBare.contains(':')
     }
@@ -99,6 +101,7 @@ object MediaRelayGuard {
         val port: Int? = null,
         val username: String = "",
         val realm: String = "",
+        val transport: TurnRelayTransport = TurnRelayTransport.TLS,
     )
 
     /**
@@ -128,6 +131,7 @@ object MediaRelayGuard {
                     port = route.routePort ?: DEFAULT_TURN_PORT,
                     username = input.username,
                     realm = input.realm,
+                    transport = input.transport,
                 )
             )
             is SignalingRoute.Refused -> TurnResult.Refused(
@@ -152,5 +156,6 @@ fun MediaRelayGuard.resolveTurn(account: SipAccount): MediaRelayGuard.TurnResult
             port = account.turnRelayPort,
             username = account.turnRelayUsername,
             realm = account.turnRelayRealm,
+            transport = account.turnRelayTransport,
         )
     )

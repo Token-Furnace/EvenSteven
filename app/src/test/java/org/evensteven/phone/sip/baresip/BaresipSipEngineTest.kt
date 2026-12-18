@@ -11,7 +11,13 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.SignalingProxyType
+import org.evensteven.phone.model.TurnRelayTransport
+import org.evensteven.phone.sip.SignalingRoute
+import org.evensteven.phone.sip.MediaRelayGuard
 import org.evensteven.phone.sip.SipEngine
+import org.evensteven.phone.sip.SocksTurnRelayPolicy
+import org.evensteven.phone.sip.resolve
+import org.evensteven.phone.sip.resolveTurn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -404,9 +410,6 @@ class BaresipSipEngineTest {
 
     @Test
     fun socks5OverNonTlsIsRefusedEvenWithPluginProvider() {
-        // Slice A plugin leg is TLS-over-SOCKS only: a UDP/TCP proxy
-        // account refuses (naming transport) and the provider is never
-        // consulted — fail-closed, port never called.
         var providerCalls = 0
         val pluginEngine = BaresipSipEngine(
             port,
@@ -439,10 +442,6 @@ class BaresipSipEngineTest {
 
     @Test
     fun socksBoundAccountWithEmbeddedRelayFlagUsesPluginLeg() {
-        // Per-account binding mirrors LinphoneEngine: an account with
-        // BOTH a SOCKS proxy and useEmbeddedTailscale uses the plugin
-        // loopback leg (valid provider port) instead of the embedded
-        // relay refusal.
         val pluginEngine = BaresipSipEngine(
             port,
             listener,
@@ -463,12 +462,12 @@ class BaresipSipEngineTest {
         val native = port.added.single()
         assertEquals("127.0.0.1", native.routeHostBare)
         assertEquals(5099, native.routePort)
+        assertFalse(native.requiresRelay)
+        assertFalse(native.useEmbeddedTailscale)
     }
 
     @Test
     fun socksLoopbackPortChangeUpdatesExistingAccount() {
-        // Provider port change on an unchanged stored account must flow
-        // to the port (updateAccount with the new loopback route).
         var providerPort: Int? = 5099
         val pluginEngine = BaresipSipEngine(
             port,
@@ -661,6 +660,236 @@ class BaresipSipEngineTest {
         )
         assertTrue(port.added.isEmpty())
         assertTrue(listener.registrations.last().detail.contains("turnRelayPort"))
+    }
+
+    // ----------------------------------------- SOCKS5+TURN plugin (#52/#53)
+
+    private fun socksTurnAccount(
+        id: String = "acc-st-1",
+        transport: SipTransport = SipTransport.TLS,
+        proxyHost: String = "socks-sentinel.example",
+        proxyPort: Int? = 443,
+        proxyUser: String = "SOCKS_USER_SENTINEL",
+        proxyPass: String = "SOCKS_PASS_SENTINEL",
+        proxyTls: Boolean = true,
+        turnHost: String = "turn-sentinel.example",
+        turnPort: Int? = 443,
+        turnUser: String = "TURN_USER_SENTINEL",
+        turnPass: String = "TURN_PASS_SENTINEL",
+        turnRealm: String = "turn-realm.example",
+        turnTransport: TurnRelayTransport = TurnRelayTransport.TLS,
+    ) = account(id = id, transport = transport).copy(
+        signalingProxyType = SignalingProxyType.SOCKS5,
+        signalingProxyHost = proxyHost,
+        signalingProxyPort = proxyPort,
+        signalingProxyUsername = proxyUser,
+        signalingProxyPassword = proxyPass,
+        signalingProxyAuthRequired = proxyUser.isNotEmpty(),
+        signalingProxyTls = proxyTls,
+        mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY,
+        turnRelayHost = turnHost,
+        turnRelayPort = turnPort,
+        turnRelayUsername = turnUser,
+        turnRelayPassword = turnPass,
+        turnRelayRealm = turnRealm,
+        turnRelayTransport = turnTransport,
+    )
+
+    @Test
+    fun socksTurnPluginAdmitsWithoutTurnRelayCapabilityAndClearsSecretsAtPort() {
+        // Strict engine-neutral plugin contract: SOCKS5 + RELAY_ONLY admits via
+        // socksTurnRelayProvider WITHOUT requiring Capabilities.turnRelay or
+        // native TLS, routing solely to plaintext TCP 127.0.0.1:<port> with
+        // proxy & TURN specs/passwords cleared at the port boundary.
+        port.caps = port.caps.copy(turnRelay = false, socks5 = false, tls = false)
+        var socksCalls = 0
+        var socksTurnCalls = 0
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksRelayProvider = { socksCalls++; 5001 },
+            socksTurnRelayProvider = { acc ->
+                socksTurnCalls++
+                assertEquals(SignalingProxyType.SOCKS5, acc.signalingProxyType)
+                assertEquals(MediaRelayPolicy.RELAY_ONLY, acc.mediaRelayPolicy)
+                assertTrue(acc.signalingProxyTls)
+                5123
+            },
+        )
+        pluginEngine.syncAccounts(listOf(socksTurnAccount()))
+
+        assertEquals(0, socksCalls)
+        assertEquals(1, socksTurnCalls)
+        val native = port.added.single()
+        assertEquals("127.0.0.1", native.routeHostBare)
+        assertEquals(5123, native.routePort)
+        assertEquals(5123, native.port)
+        assertEquals(SipTransport.TCP, native.transport)
+        assertNull(native.outboundProxy)
+        assertEquals("example.com", native.tlsServerName)
+        // Proxy AND TURN specs/passwords cleared at the port boundary (STUN/ICE/native TURN off).
+        assertEquals(SignalingProxyType.NONE, native.signalingProxyType)
+        assertEquals("", native.signalingProxyHost)
+        assertNull(native.signalingProxyPort)
+        assertEquals("", native.signalingProxyUsername)
+        assertEquals("", native.signalingProxyPassword)
+        assertFalse(native.signalingProxyAuthRequired)
+        assertEquals(MediaRelayPolicy.OFF, native.mediaRelayPolicy)
+        assertEquals("", native.turnRelayHost)
+        assertNull(native.turnRelayPort)
+        assertEquals("", native.turnRelayUsername)
+        assertEquals("", native.turnRelayPassword)
+        assertEquals("", native.turnRelayRealm)
+        // Zero secret leaks in Account.toString() or logs.
+        assertFalse(native.toString().contains("SOCKS_PASS_SENTINEL"))
+        assertFalse(native.toString().contains("TURN_PASS_SENTINEL"))
+        assertTrue(
+            listener.logs.none {
+                it.contains("SOCKS_PASS_SENTINEL") ||
+                    it.contains("TURN_PASS_SENTINEL") ||
+                    it.contains("socks-sentinel") ||
+                    it.contains("turn-sentinel") ||
+                    it.contains("SOCKS_USER_SENTINEL") ||
+                    it.contains("TURN_USER_SENTINEL")
+            }
+        )
+    }
+
+    @Test
+    fun socksTurnInvalidTurnRefusesBeforeConsultingProvider() {
+        var providerCalls = 0
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksTurnRelayProvider = { providerCalls++; 5123 },
+        )
+        pluginEngine.syncAccounts(listOf(socksTurnAccount(turnHost = "")))
+        assertEquals(0, providerCalls)
+        assertTrue(port.added.isEmpty())
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+        assertTrue(listener.registrations.last().detail.contains("turnRelayHost"))
+
+        listener.registrations.clear()
+        pluginEngine.syncAccounts(listOf(socksTurnAccount(turnPort = 0)))
+        assertEquals(0, providerCalls)
+        assertTrue(port.added.isEmpty())
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+        assertTrue(listener.registrations.last().detail.contains("turnRelayPort"))
+        assertTrue(
+            listener.logs.none {
+                it.contains("SOCKS_PASS_SENTINEL") || it.contains("TURN_PASS_SENTINEL")
+            }
+        )
+    }
+
+    @Test
+    fun socksTurnMissingPluginRefusesFailClosedAndRemovesExistingAccount() {
+        var portValue: Int? = 5123
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksTurnRelayProvider = { portValue },
+        )
+        val acc = socksTurnAccount()
+        pluginEngine.syncAccounts(listOf(acc))
+        assertEquals(1, port.added.size)
+
+        // Plugin disappears (returns null): must remove account fail-closed, never direct.
+        portValue = null
+        pluginEngine.syncAccounts(listOf(acc))
+        assertEquals(listOf(acc.id), port.removed)
+        assertEquals(1, port.added.size)
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+        assertTrue(listener.registrations.last().detail.contains("mediaRelayPolicy"))
+        assertTrue(
+            listener.logs.none {
+                it.contains("SOCKS_PASS_SENTINEL") || it.contains("TURN_PASS_SENTINEL")
+            }
+        )
+    }
+
+    @Test
+    fun socksTurnRebindTriggersReinviteOnlyForMatchingActiveRelayCall() {
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksTurnRelayProvider = { 5123 },
+        )
+        val directAcc = account(id = "acc-direct")
+        val stAcc = socksTurnAccount(id = "acc-st-1", proxyUser = "alice")
+        val otherStAcc = socksTurnAccount(
+            id = "acc-st-2",
+            proxyHost = "other-socks.example",
+            proxyUser = "bob",
+        )
+        pluginEngine.syncAccounts(listOf(directAcc, stAcc, otherStAcc))
+
+        port.nextCallId = "call-direct"
+        val directCall = pluginEngine.makeCall("acc-direct", "sip:bob@example.com")!!
+        port.nextCallId = "call-st-1"
+        val stCall = pluginEngine.makeCall("acc-st-1", "sip:carol@example.com")!!
+        port.nextCallId = "call-st-2"
+        val otherStCall = pluginEngine.makeCall("acc-st-2", "sip:dave@example.com")!!
+
+        val route = SignalingRoute.resolve(stAcc) as SignalingRoute.Spec
+        val turn = (MediaRelayGuard.resolveTurn(stAcc) as MediaRelayGuard.TurnResult.Spec).turn
+        val goKey = SocksTurnRelayPolicy.canonicalRelayKey(route, turn)
+
+        pluginEngine.reinviteActiveRelayCalls(goKey)
+        assertEquals(listOf("call-st-1"), port.reinvited)
+        assertTrue(pluginEngine.hasCall(directCall))
+        assertTrue(pluginEngine.hasCall(stCall))
+        assertTrue(pluginEngine.hasCall(otherStCall))
+        assertTrue(
+            listener.logs.none {
+                it.contains("socks-sentinel") || it.contains("turn-sentinel") || it.contains("SOCKS_PASS_SENTINEL")
+            }
+        )
+
+        // Blank key broadcasts re-INVITE to all SOCKS+TURN calls (never direct).
+        port.reinvited.clear()
+        pluginEngine.reinviteActiveRelayCalls("")
+        assertEquals(setOf("call-st-1", "call-st-2"), port.reinvited.toSet())
+    }
+
+    @Test
+    fun socksTurnMediaFailureTerminatesMatchingCallFailClosedWithoutLeakingSecrets() {
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksTurnRelayProvider = { 5123 },
+        )
+        val directAcc = account(id = "acc-direct")
+        val stAcc = socksTurnAccount(id = "acc-st-1", proxyUser = "alice")
+        pluginEngine.syncAccounts(listOf(directAcc, stAcc))
+
+        port.nextCallId = "call-direct"
+        val directCall = pluginEngine.makeCall("acc-direct", "sip:bob@example.com")!!
+        port.nextCallId = "call-st-1"
+        val stCall = pluginEngine.makeCall("acc-st-1", "sip:carol@example.com")!!
+
+        val route = SignalingRoute.resolve(stAcc) as SignalingRoute.Spec
+        val turn = (MediaRelayGuard.resolveTurn(stAcc) as MediaRelayGuard.TurnResult.Spec).turn
+        val goKey = SocksTurnRelayPolicy.canonicalRelayKey(route, turn)
+
+        // Also verify synchronous native CallEnded inside hangup still emits exactly once.
+        port.hangupReentersEnd = true
+        listener.logs.clear()
+        pluginEngine.terminateRelayCallsOnFailure(goKey, "refresh-401-TURN_PASS_SENTINEL")
+
+        assertFalse(pluginEngine.hasCall(stCall))
+        assertTrue("direct call must be unaffected", pluginEngine.hasCall(directCall))
+        assertEquals(listOf("call-st-1"), port.hungUp)
+        assertEquals(listOf("call-st-1:TURN media relay lost"), listener.ended)
+        assertTrue(
+            listener.logs.none {
+                it.contains("TURN_PASS_SENTINEL") ||
+                    it.contains("SOCKS_PASS_SENTINEL") ||
+                    it.contains("socks-sentinel") ||
+                    it.contains("turn-sentinel") ||
+                    it.contains("call-st-1")
+            }
+        )
     }
 
     @Test
