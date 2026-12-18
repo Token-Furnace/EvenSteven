@@ -40,7 +40,7 @@ class ScreeningRegressionTest {
         config: ScreeningConfig = enabled,
         clock: () -> Long = { 0L },
         budget: Long = 500,
-    ) = ScreeningCoordinator(snapshots, config, clock, budgetMs = budget)
+    ) = ScreeningCoordinator(snapshots, { config }, clock, budgetMs = budget)
 
     // ---------- 1. policy changes ----------
     @Test
