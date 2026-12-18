@@ -91,6 +91,13 @@ class BaresipSipEngine(
     private val port: BaresipNativePort,
     private val listener: VoipEngineListener,
     private val eventPoster: (Runnable) -> Unit = { it.run() },
+    // Issue #50: delayed-task seam for the pending-connected encryption
+    // timeout. Default is a shared daemon scheduler; JVM tests inject a
+    // capturing fake. Stale firings are harmless (identity/epoch guards).
+    private val delayedScheduler: (Runnable, Long) -> Unit = { runnable, delayMs ->
+        sharedDelayedExecutor.schedule(runnable, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        Unit
+    },
 ) : SipEngine {
 
     private class AccountEntry(val account: SipAccount, var attemptId: Long? = null)
@@ -98,6 +105,14 @@ class BaresipSipEngine(
     private companion object {
         // A native port can outlive an engine instance. Never reuse its old attempt IDs.
         val registrationIds = AtomicLong()
+
+        /** #50: a mandatory connect held pending encryption times out after this grace. */
+        const val ENCRYPTION_PENDING_TIMEOUT_MS = 3_000L
+
+        private val sharedDelayedExecutor =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor { runnable ->
+                Thread(runnable, "baresip-enc-timeout").apply { isDaemon = true }
+            }
     }
 
     private class CallBinding(val logicalKey: String, val epoch: Long)
@@ -833,7 +848,10 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: video enable unsupported by this baresip build")
             return
         }
-        reportPortResult(port.setVideoEnabled(nativeId, enabled), "setVideoEnabled")
+        val result = port.setVideoEnabled(nativeId, enabled)
+        reportPortResult(result, "setVideoEnabled")
+        // Issue #50: video renegotiation re-proves protection.
+        if (result is BaresipNativePort.Result.Ok) calls[key]?.encryptionConfirmed = false
     }
 
     override fun respondToRemoteVideoUpgrade(key: String, accept: Boolean) {
@@ -847,7 +865,10 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: video upgrade unsupported by this baresip build")
             return
         }
-        reportPortResult(port.respondToVideoUpgrade(nativeId, accept), "respondToRemoteVideoUpgrade")
+        val result = port.respondToVideoUpgrade(nativeId, accept)
+        reportPortResult(result, "respondToRemoteVideoUpgrade")
+        // Issue #50: video renegotiation re-proves protection.
+        if (result is BaresipNativePort.Result.Ok) calls[key]?.encryptionConfirmed = false
     }
 
     override fun switchCamera(): Boolean {
@@ -1007,6 +1028,10 @@ class BaresipSipEngine(
         reportPortResult(result, "setHold")
         return if (result is BaresipNativePort.Result.Ok && calls[key] === entry) {
             entry.held = hold
+            // Issue #50: a resume is a fresh negotiation — drop the stale
+            // confirmation so post-resume media must re-prove protection
+            // (a repeat connect is gated again, a downgrade terminates).
+            if (!hold) entry.encryptionConfirmed = false
             true
         } else {
             false
@@ -1270,8 +1295,12 @@ class BaresipSipEngine(
                     // Hold the connect until a mandatory call has negotiated its
                     // pinned mode; a matching Encryption event then connects it.
                     if (call.requiredEncryptionAtBinding != null && !call.encryptionConfirmed) {
+                        val wasPending = call.pendingConnected
                         call.pendingConnected = true
                         call.pendingConnectedCodec = event.codecName
+                        // #50: a held mandatory connect must not wait forever
+                        // for an Encryption event that never comes.
+                        if (!wasPending) scheduleEncryptionPendingTimeout(call)
                     } else {
                         listener.onCallConnected(call.key, event.codecName)
                     }
@@ -1313,6 +1342,8 @@ class BaresipSipEngine(
                 val entry = translatedLiveEntry(event.callId, event.epoch)
                 if (entry != null) {
                     entry.held = event.onHold
+                    // Issue #50: remote resume is also a renegotiation.
+                    if (!event.onHold) entry.encryptionConfirmed = false
                     listener.onRemoteHoldChanged(entry.key, event.onHold)
                 } else {
                     listener.onSipLog("evensteven: late remote-hold for ended call suppressed")
@@ -1379,32 +1410,7 @@ class BaresipSipEngine(
             } else {
                 "unexpected media encryption"
             }
-            listener.onSipLog("evensteven: call " + reason + "; terminating (no fallback) enc=" + encName + " required=" + reqName)
-            // Remove BEFORE the port hangup: the native side may re-enter
-            // synchronously with CallEnded, which must then be recognised as
-            // the duplicate it is (exactly one onCallEnded overall). The
-            // synthetic end below is emitted only if the call is still ours
-            // to end — i.e. remove() returned the entry. Removal also discards
-            // any deferred connect: the listener never sees this call connected.
-            val removed = calls.remove(entry.key)
-            if (removed != null) {
-                removeBinding(removed)
-                markEnded(removed.nativeId, removed.epoch)
-            }
-            // Same teardown window as hangup/decline: a recycled incoming for
-            // this native id is deferred, never bound underneath the port
-            // call. The synthetic reason below is the security-relevant one;
-            // a synchronous native end is stashed and discarded exactly once
-            // so it can never leak into a later teardown.
-            val pair = entry.nativeId to entry.epoch
-            teardownInProgress += pair
-            port.hangup(entry.nativeId, entry.epoch)
-            teardownInProgress -= pair
-            teardownEndReasons.remove(pair)
-            deliverDeferredIncoming(entry.nativeId)
-            if (removed != null) {
-                listener.onCallEnded(entry.key, reason)
-            }
+            terminateForEncryption(entry, reason, encName, reqName)
             return
         }
         entry.encryptionConfirmed = true
@@ -1420,6 +1426,61 @@ class BaresipSipEngine(
         listener.onCallEncryptionChanged(
             entry.key, event.encryption, event.verified, event.sasToken,
         )
+    }
+
+    /**
+     * Issue #50: the single mandatory-encryption termination path (explicit
+     * mismatch, and the pending-connected timeout). Terminates exactly once
+     * with no fallback route.
+     */
+    private fun terminateForEncryption(entry: CallEntry, reason: String, encName: String, reqName: String) {
+        listener.onSipLog("evensteven: call " + reason + "; terminating (no fallback) enc=" + encName + " required=" + reqName)
+        // Remove BEFORE the port hangup: the native side may re-enter
+        // synchronously with CallEnded, which must then be recognised as
+        // the duplicate it is (exactly one onCallEnded overall). The
+        // synthetic end below is emitted only if the call is still ours
+        // to end — i.e. remove() returned the entry. Removal also discards
+        // any deferred connect: the listener never sees this call connected.
+        val removed = calls.remove(entry.key)
+        if (removed != null) {
+            removeBinding(removed)
+            markEnded(removed.nativeId, removed.epoch)
+        }
+        // Same teardown window as hangup/decline: a recycled incoming for
+        // this native id is deferred, never bound underneath the port
+        // call. The synthetic reason below is the security-relevant one;
+        // a synchronous native end is stashed and discarded exactly once
+        // so it can never leak into a later teardown.
+        val pair = entry.nativeId to entry.epoch
+        teardownInProgress += pair
+        port.hangup(entry.nativeId, entry.epoch)
+        teardownInProgress -= pair
+        teardownEndReasons.remove(pair)
+        deliverDeferredIncoming(entry.nativeId)
+        if (removed != null) {
+            listener.onCallEnded(entry.key, reason)
+        }
+    }
+
+    /**
+     * Issue #50: if a mandatory connect is still held pending its Encryption
+     * event when the grace elapses, terminate once (no fallback) instead of
+     * sitting in CONNECTING forever. Delivered through [eventPoster] with
+     * the epoch captured now; identity + pending guards make stale firings
+     * (confirmed, ended, or replaced meanwhile) no-ops.
+     */
+    private fun scheduleEncryptionPendingTimeout(entry: CallEntry) {
+        val capturedEpoch = engineEpoch.get()
+        val requiredName = entry.requiredEncryptionAtBinding?.name ?: SipMediaEncryption.NONE.name
+        delayedScheduler({
+            eventPoster {
+                if (closed || capturedEpoch != engineEpoch.get()) return@eventPoster
+                val current = calls[entry.key]
+                if (current === entry && current.pendingConnected && !current.terminating) {
+                    terminateForEncryption(entry, "unencrypted media rejected", SipMediaEncryption.NONE.name, requiredName)
+                }
+            }
+        }, ENCRYPTION_PENDING_TIMEOUT_MS)
     }
 
     private fun knownCall(key: String): Boolean {

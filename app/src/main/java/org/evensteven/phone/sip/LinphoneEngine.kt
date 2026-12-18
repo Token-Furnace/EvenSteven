@@ -486,6 +486,28 @@ class LinphoneEngine(
                 log("account media relay refused: fields=mediaRelayPolicy mode=" + modeName)
                 return@forEach
             }
+            // Issue #50: mandatory media encryption is a setup refusal, not a
+            // per-call hope. Mirrors BaresipSipEngine.validateAccount:
+            // mandatory+NONE or mandatory over non-TLS signalling is refused
+            // here (removeAccount + ERROR + field-name log) so such an
+            // account can never be registered and never pin a null
+            // requirement that would let clear media flow.
+            if (acc.mediaEncryptionMandatory && acc.mediaEncryption == SipMediaEncryption.NONE) {
+                removeAccount(acc.id)
+                listener.onRegistrationChanged(
+                    AccountStatus(acc.id, RegistrationState.ERROR, "mandatory encryption unavailable")
+                )
+                log("account mandatory encryption refused: fields=mediaEncryptionMandatory,mediaEncryption")
+                return@forEach
+            }
+            if (acc.mediaEncryptionMandatory && acc.transport != SipTransport.TLS) {
+                removeAccount(acc.id)
+                listener.onRegistrationChanged(
+                    AccountStatus(acc.id, RegistrationState.ERROR, "mandatory encryption unavailable")
+                )
+                log("account mandatory encryption refused: fields=mediaEncryptionMandatory,transport")
+                return@forEach
+            }
             val relayPort = if (acc.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(acc.domain)) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
@@ -891,6 +913,14 @@ class LinphoneEngine(
             log("Call blocked: SIP account not registered/loaded in engine")
             return null
         }
+        // Issue #50 defense in depth (syncAccounts already refuses these):
+        // never place a mandatory call the engine cannot protect.
+        if (meta.mediaEncryptionMandatory &&
+            (meta.mediaEncryption == SipMediaEncryption.NONE || meta.transport != SipTransport.TLS)
+        ) {
+            log("Call blocked: mandatory encryption cannot be enforced for this account")
+            return null
+        }
         val uri = targetUriOf(target, meta.domain.trim()) ?: return null
         val address = factory.createAddress(uri)
         if (address == null) {
@@ -956,6 +986,14 @@ class LinphoneEngine(
             log("Answer failed: incoming identity not pinned")
             return
         }
+        // Issue #50 defense in depth: a mandatory pin (requiredByKey, set at
+        // INVITE from the same meta read) must match the pinned mode; any
+        // divergence refuses the answer instead of flowing unprotected.
+        val requiredPin = requiredByKey[key]
+        if (requiredPin != null && pinnedEncryption != requiredPin) {
+            log("Answer failed: mandatory encryption pin mismatch")
+            return
+        }
         runCatching {
             // Issue #49 residual: mode and mandatory bit both come from the
             // INVITE-time pin, never from current account meta. requiredByKey
@@ -994,6 +1032,9 @@ class LinphoneEngine(
         val call = calls[key] ?: return
         runCatching {
             val params = core.createCallParams(call) ?: return
+            // Issue #50: re-pin the mandatory mode on every renegotiation;
+            // createCallParams must never silently drop protection.
+            requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
             val remoteHasVideo = call.remoteParams?.isVideoEnabled == true
             params.isVideoEnabled = enabled || remoteHasVideo
             params.videoDirection = when {
@@ -1003,6 +1044,7 @@ class LinphoneEngine(
             }
             call.isCameraEnabled = enabled
             call.update(params)
+            emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             log("Video ${if (enabled) "enabled" else "disabled"} (re-INVITE)")
             emitVideoState(key, call, incomingVideoOffer = false)
         }.onFailure { err ->
@@ -1014,10 +1056,13 @@ class LinphoneEngine(
         val call = calls[key] ?: return
         runCatching {
             val params = core.createCallParams(call) ?: return
+            // Issue #50: re-pin the mandatory mode on renegotiation.
+            requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
             params.isVideoEnabled = accept
             params.videoDirection = if (accept) MediaDirection.SendRecv else MediaDirection.Inactive
             call.isCameraEnabled = accept
             call.acceptUpdate(params)
+            emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
             emitVideoState(key, call, incomingVideoOffer = false)
         }.onFailure { err ->
@@ -1078,13 +1123,18 @@ class LinphoneEngine(
         else -> SipMediaEncryption.NONE
     }
 
+    /**
+     * Returns true only when the encryption state was Forwarded to the
+     * listener as confirmed (#50): callers must not publish Connected (or
+     * confirm a resume) on a Hold/Terminate observation.
+     */
     private fun emitEncryptionState(
         key: String,
         call: Call,
         tokenOverride: String? = null,
         settled: Boolean = false,
-    ) {
-        if (key in endedKeys) return
+    ): Boolean {
+        if (key in endedKeys) return false
         val enc = fromLinphoneEncryption(call.currentParams?.mediaEncryption)
         val required = requiredByKey[key]
         val encName = enc.name
@@ -1114,7 +1164,7 @@ class LinphoneEngine(
                 // forward and no encryption-confirmed event while held.
                 log("Media encryption unconfirmed enc=$encName required=$reqName (awaiting settled negotiation)")
                 scheduleEncryptionSettle(key, call)
-                return
+                return false
             }
             EncryptionConfirmationPolicy.Decision.Terminate -> {
                 val endText = if (enc == SipMediaEncryption.NONE) {
@@ -1152,7 +1202,7 @@ class LinphoneEngine(
                 )
                 encryptionTerminateRunnables[key] = termination
                 mainHandler.post(termination)
-                return
+                return false
             }
             EncryptionConfirmationPolicy.Decision.Forward -> cancelEncryptionHold(key)
         }
@@ -1180,7 +1230,7 @@ class LinphoneEngine(
                     log("Media relay not established")
                     finishCall(key, "Media relay not established")
                     hangup(key)
-                    return
+                    return false
                 }
             }
         }
@@ -1191,6 +1241,7 @@ class LinphoneEngine(
             SipMediaEncryption.NONE -> false
         }
         listener.onCallEncryptionChanged(key, enc, verified, sas)
+        return true
     }
 
     // Bounded settle re-check (RelayTerminationPolicy discipline): if no
@@ -1651,23 +1702,33 @@ class LinphoneEngine(
 
             Call.State.Connected, Call.State.StreamsRunning -> {
                 val key = keyOf(call) ?: return
-                if (connectedKeys.add(key)) {
-                    val audioCodec = call.currentParams?.usedAudioPayloadType?.mimeType ?: "SIP"
-                    val videoCodec = call.currentParams?.usedVideoPayloadType?.mimeType
-                    val badge = if (call.currentParams?.isVideoEnabled == true && !videoCodec.isNullOrBlank()) {
-                        "$audioCodec / $videoCodec"
+                // Issue #50: connected state is distinct from confirmed
+                // protection. The encryption verdict runs FIRST; only a
+                // Forward may publish first-connect or confirm a resume.
+                // On Hold the once-token (connectedKeys) is not burned — a
+                // later settled Forward fires the connect. On Terminate a
+                // deferred hangup is already posted; nothing is published.
+                // Connected is pre-settlement (params may lag);
+                // StreamsRunning is the settled observation.
+                val forwarded = emitEncryptionState(
+                    key, call, settled = state == Call.State.StreamsRunning
+                )
+                if (forwarded) {
+                    if (connectedKeys.add(key)) {
+                        val audioCodec = call.currentParams?.usedAudioPayloadType?.mimeType ?: "SIP"
+                        val videoCodec = call.currentParams?.usedVideoPayloadType?.mimeType
+                        val badge = if (call.currentParams?.isVideoEnabled == true && !videoCodec.isNullOrBlank()) {
+                            "$audioCodec / $videoCodec"
+                        } else {
+                            audioCodec
+                        }
+                        log("SIP connected ($badge)")
+                        listener.onCallConnected(key, badge)
                     } else {
-                        audioCodec
+                        if (remoteHeldKeys.remove(key)) listener.onRemoteHoldChanged(key, false)
+                        if (locallyPausedKeys.remove(key)) listener.onSipLocalHoldChanged(key, false)
                     }
-                    log("SIP connected ($badge)")
-                    listener.onCallConnected(key, badge)
-                } else {
-                    if (remoteHeldKeys.remove(key)) listener.onRemoteHoldChanged(key, false)
-                    if (locallyPausedKeys.remove(key)) listener.onSipLocalHoldChanged(key, false)
                 }
-                // Connected is pre-settlement (params may lag); StreamsRunning
-                // is the settled observation that confirms or terminates.
-                emitEncryptionState(key, call, settled = state == Call.State.StreamsRunning)
                 emitVideoState(key, call, incomingVideoOffer = false)
             }
 
@@ -1682,6 +1743,10 @@ class LinphoneEngine(
                 } else {
                     // Accept Asterisk/PBX mid-call codec renegotiation (e.g. G722 -> PCMA) or media updates
                     runCatching { call.acceptUpdate(null) }
+                    // Issue #50: a renegotiation is a fresh encryption
+                    // observation; a downgrade here terminates (deferred)
+                    // instead of waiting for a later StreamsRunning.
+                    emitEncryptionState(key, call, settled = true)
                     emitVideoState(key, call, incomingVideoOffer = false)
                 }
             }
