@@ -15,8 +15,8 @@ with what would resolve them (see §9). Nothing here invents an endpoint.
 - HTTP(S) hosts: case-insensitive regex
   `https?://([A-Za-z0-9.\-]+)(?::\d+)?` over text files in `app/src/main`
   plus `scripts/*.sh` (the method encoded in
-  `scripts/test_data_flow_inventory.py`). That finds **6** hosts:
-  `host`, `ntfy.example.com`, `ntfy.sh`, `schemas.android.com`,
+  `scripts/test_data_flow_inventory.py`). That finds **7** hosts:
+  `github.com`, `host`, `ntfy.example.com`, `ntfy.sh`, `schemas.android.com`,
   `unifiedpush.org`, `www.aitokenfurnace.com`. `scripts/*.sh` contributes
   **0** hosts. A supplemental crude scan that also reads binary `.so` files
   finds one more string, `android.googlesource.com`, in
@@ -115,6 +115,7 @@ requires every manifest component to be mentioned here):
 | HTTP host found by grep but **not** an endpoint | `ntfy.example.com` | Example placeholder in a settings hint string (all locales) | No | `app/src/main/res/values/strings.xml:287` |
 | HTTP host found by grep but **not** an endpoint | `unifiedpush.org` | Documentation comment link to the UnifiedPush Android spec | No | `app/src/main/java/org/evensteven/phone/push/RaiseToForegroundService.kt:13` |
 | HTTP host found by grep but **not** an endpoint | `host` (literal `https://host[:port][/basePath]`) | Generic format description in a code comment; the code accepts any user-entered host (direct-ntfy row above) | No | `app/src/main/java/org/evensteven/phone/push/PushModels.kt:34` |
+| HTTP host found by grep but **not** an endpoint | `github.com` | Upstream source-attribution constant for the baresip native port (`https://github.com/baresip/baresip`); a compile-time provenance string, never fetched at runtime | No | `app/src/main/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:162` |
 | Binary-only string (outside the text test scope) | `android.googlesource.com` | String embedded in `app/src/main/jniLibs/arm64-v8a/libmsamr.so` and `armeabi-v7a/libmsamr.so` (AMR plugin); no source-text reference | **UNKNOWN** — resolve by native-library string audit / runtime capture (U5) | `app/src/main/jniLibs/arm64-v8a/libmsamr.so` (binary string); crude binary grep only |
 
 ## 3. On-device storage
