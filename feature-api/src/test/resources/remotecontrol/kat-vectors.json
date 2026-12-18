@@ -1,0 +1,61 @@
+{
+  "format": "RemoteControlEnvelope.canonicalSigningPayload (feature-api RemoteControlEnvelopeGuard.kt): BE32 field-count=7, then BE32 byte-length+UTF8 per field [requestId, timestampMs, nonce, keyId, action, targetNumber|\"\", payloadCanonicalJson]; Ed25519 signature, standard base64.",
+  "decision": "2026-12-18 arch-core (#489 lead): #496 guard format is NORMATIVE. The ESRC1 text format in contract amendment v2 is superseded.",
+  "testKey": {
+    "note": "TEST ONLY — RFC 8032 TEST 1 seed. Never enroll this key on a device.",
+    "seedHex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+    "publicKeyRawHex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    "publicKeyX509Base64": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+    "keyId": "kat-key-1"
+  },
+  "vectors": [
+    {
+      "requestId": "req-kat-1",
+      "timestampMs": 1735689600000,
+      "nonce": "kat-nonce-1",
+      "keyId": "kat-key-1",
+      "action": "call.answer",
+      "targetNumber": null,
+      "payloadCanonicalJson": "{\"callKey\":\"abc\"}",
+      "canonicalPayloadHex": "00000007000000097265712d6b61742d310000000d313733353638393630303030300000000b6b61742d6e6f6e63652d31000000096b61742d6b65792d310000000b63616c6c2e616e7377657200000000000000117b2263616c6c4b6579223a22616263227d",
+      "signatureBase64": "7wUjizydCqn3GUyboKto8Nn9BpUEl5KRHJxcljUdnooPEV3dbHPyyRba531ImK6l4CVHIDf2ko2WrblT6e9wDw==",
+      "expectedValid": true
+    },
+    {
+      "requestId": "req-kat-2",
+      "timestampMs": 1735689601000,
+      "nonce": "kat-nonce-2",
+      "keyId": "kat-key-1",
+      "action": "call.place",
+      "targetNumber": "+15551234567",
+      "payloadCanonicalJson": "{\"number\":\"+15551234567\"}",
+      "canonicalPayloadHex": "00000007000000097265712d6b61742d320000000d313733353638393630313030300000000b6b61742d6e6f6e63652d32000000096b61742d6b65792d310000000a63616c6c2e706c6163650000000c2b3135353531323334353637000000197b226e756d626572223a222b3135353531323334353637227d",
+      "signatureBase64": "st77VJG9g9SQRKJKTijiElcn4r0Kj5YMb1CS5EKo7FnMY4t+pXWtzz2Kl0RoXcijJortbe7/0x4ewQWFWXx4DA==",
+      "expectedValid": true
+    },
+    {
+      "requestId": "req-kat-3",
+      "timestampMs": 1735689602000,
+      "nonce": "kat-nonce-3",
+      "keyId": "kat-key-1",
+      "action": "state.get",
+      "targetNumber": null,
+      "payloadCanonicalJson": "{\"query\":\"café\"}",
+      "canonicalPayloadHex": "00000007000000097265712d6b61742d330000000d313733353638393630323030300000000b6b61742d6e6f6e63652d33000000096b61742d6b65792d310000000973746174652e67657400000000000000117b227175657279223a22636166c3a9227d",
+      "signatureBase64": "H0RC+dhKTN3U0Fgm/h3uJ19c0KY6y6Bc+SyEo10uf2IodNRERvv0YPmpPaIyowx1QwCOZQWunH0Uhecp/6/BBg==",
+      "expectedValid": true
+    },
+    {
+      "requestId": "req-kat-1",
+      "timestampMs": 1735689600000,
+      "nonce": "kat-nonce-1",
+      "keyId": "kat-key-1",
+      "action": "call.answer",
+      "targetNumber": null,
+      "payloadCanonicalJson": "{\"callKey\":\"abc\"}",
+      "canonicalPayloadHex": "00000007000000097265712d6b61742d310000000d313733353638393630303030300000000b6b61742d6e6f6e63652d31000000096b61742d6b65792d310000000b63616c6c2e616e7377657200000000000000117b2263616c6c4b6579223a22616263227d",
+      "signatureBase64": "7wUjizydCqn3GU2boKto8Nn9BpUEl5KRHJxcljUdnooPEV3dbHPyyRba531ImK6l4CVHIDf2ko2WrblT6e9wDw==",
+      "expectedValid": false
+    }
+  ]
+}
