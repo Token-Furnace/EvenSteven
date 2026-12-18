@@ -255,6 +255,21 @@ class EmuNetAndRunnerTest(unittest.TestCase):
         )
         self.assertEqual(status, "BLOCKED", reason)
 
+        status_refused, _, _, _, reason_refused = evaluate_cell_evidence(
+            cell,
+            log_text="LinphoneEngine: account signaling proxy refused: fields=signalingProxyType",
+            fault_exercised=False,
+        )
+        self.assertEqual(status_refused, "BLOCKED", reason_refused)
+
+        turn_cell = get_cell("linphone__socks-turn-only__turn-refused")
+        status_media_refused, _, _, _, reason_media_refused = evaluate_cell_evidence(
+            turn_cell,
+            log_text="LinphoneEngine: account media relay refused: fields=mediaRelayPolicy",
+            fault_exercised=False,
+        )
+        self.assertEqual(status_media_refused, "BLOCKED", reason_media_refused)
+
         status_real, _, _, _, _ = evaluate_cell_evidence(
             cell,
             log_text="SOCKS auth failed: account offline",
