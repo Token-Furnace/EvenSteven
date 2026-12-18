@@ -366,6 +366,10 @@
     <string name="screening_role_subtitle">Opcional. Tu aplicación de teléfono predeterminada no cambia.</string>
     <string name="screening_role_active">El rol de filtrado de llamadas está activo</string>
     <string name="screening_role_action">Configurar filtrado</string>
+    <string name="sms_role_title">Mensajes de texto con EvenSteven</string>
+    <string name="sms_role_subtitle">Opcional. Tu app de mensajes predeterminada no cambia.</string>
+    <string name="sms_role_active">Rol de app de SMS predeterminada activo</string>
+    <string name="sms_role_action">Configurar mensajes</string>
     <string name="screening_section_title">Filtrado de llamadas</string>
     <string name="screening_enable_title">Filtrar llamadas entrantes</string>
     <string name="screening_enable_subtitle">Ayuda a decidir qué llamadas móviles entrantes suenan.</string>

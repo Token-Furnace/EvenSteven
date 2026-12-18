@@ -385,6 +385,10 @@
     <string name="screening_role_subtitle">Optional. Your default phone app stays unchanged.</string>
     <string name="screening_role_active">Call screening role is active</string>
     <string name="screening_role_action">Set up screening</string>
+    <string name="sms_role_title">Text messages with EvenSteven</string>
+    <string name="sms_role_subtitle">Optional. Your default messages app stays unchanged.</string>
+    <string name="sms_role_active">Default SMS app role is active</string>
+    <string name="sms_role_action">Set up texting</string>
     <string name="screening_section_title">Call screening</string>
     <string name="screening_enable_title">Screen incoming calls</string>
     <string name="screening_enable_subtitle">Help decide which incoming cellular calls ring.</string>

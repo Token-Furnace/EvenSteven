@@ -378,6 +378,10 @@
     <string name="screening_role_subtitle">Neprivaloma. Numatytoji telefono programa nesikeičia.</string>
     <string name="screening_role_active">Skambučių filtravimo vaidmuo aktyvus</string>
     <string name="screening_role_action">Nustatyti filtravimą</string>
+    <string name="sms_role_title">Tekstiniai pranešimai su EvenSteven</string>
+    <string name="sms_role_subtitle">Pasirinktinai. Numatytoji žinučių programa lieka nepakitusi.</string>
+    <string name="sms_role_active">Numatytojo SMS programos vaidmuo aktyvus</string>
+    <string name="sms_role_action">Nustatyti žinutes</string>
     <string name="screening_section_title">Skambučių filtravimas</string>
     <string name="screening_enable_title">Filtruoti gaunamus skambučius</string>
     <string name="screening_enable_subtitle">Padeda nuspręsti, kurie gaunami mobilieji skambučiai skambės.</string>

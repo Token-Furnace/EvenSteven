@@ -360,6 +360,10 @@
     <string name="screening_role_subtitle">可選。您的預設電話應用程式不會變更。</string>
     <string name="screening_role_active">通話篩選角色已啟用</string>
     <string name="screening_role_action">設定篩選</string>
+    <string name="sms_role_title">使用 EvenSteven 傳送簡訊</string>
+    <string name="sms_role_subtitle">可選。您的預設簡訊應用程式不會變更。</string>
+    <string name="sms_role_active">預設簡訊應用程式角色已啟用</string>
+    <string name="sms_role_action">設定簡訊</string>
     <string name="screening_section_title">通話篩選</string>
     <string name="screening_enable_title">篩選來電</string>
     <string name="screening_enable_subtitle">協助決定哪些來電會響鈴。</string>
