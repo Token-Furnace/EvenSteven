@@ -46,6 +46,7 @@ class SettingsSnapshotMapperTest {
         assertEquals("", settings.pushNtfyTopic)
         assertFalse(settings.pushRfc8599Enabled)
         assertFalse(settings.pushWebPushEncrypted)
+        assertFalse(settings.smsSavedSendersOnly)
         assertNull(settings.sipEngineChoiceRaw)
     }
 
@@ -96,6 +97,7 @@ class SettingsSnapshotMapperTest {
             "push_ntfy_topic" to "my-topic",
             "push_rfc8599_enabled" to true,
             "push_webpush_encrypted" to true,
+            "sms_saved_senders_only" to true,
             "sip_engine_choice" to "PJSIP"
         )
 
@@ -133,6 +135,7 @@ class SettingsSnapshotMapperTest {
         assertEquals("my-topic", settings.pushNtfyTopic)
         assertTrue(settings.pushRfc8599Enabled)
         assertTrue(settings.pushWebPushEncrypted)
+        assertTrue(settings.smsSavedSendersOnly)
         assertEquals("PJSIP", settings.sipEngineChoiceRaw)
     }
 
@@ -165,6 +168,7 @@ class SettingsSnapshotMapperTest {
             "push_ntfy_topic" to 13,
             "push_rfc8599_enabled" to "false",
             "push_webpush_encrypted" to "false",
+            "sms_saved_senders_only" to "true",
             "sip_engine_choice" to 14
         )
 

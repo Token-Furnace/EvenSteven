@@ -16,5 +16,8 @@ kotlin {
 
 dependencies {
     api(project(":feature-api"))
+    // InboundAlertMode/decideInboundAlert are the single alert-policy
+    // source of truth and appear in RoleGatedSmsProvider's public API.
+    api(project(":sms-inbound"))
     testImplementation(libs.junit)
 }
