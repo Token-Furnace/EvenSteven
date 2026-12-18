@@ -63,12 +63,17 @@ SMS modules are linked only by the debug-only `smsRoleProof` flavor
 `:shell` -> `:shell-ui` -> `:shell-settings` with no permissions, roles or
 services in its manifest (`shell/build.gradle.kts`,
 `shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
-`-PshellOnly` drops `:app`, `:feature-api`, `:screening-core` and `:sms-*`
-in `settings.gradle.kts`.
+`-PshellOnly` drops `:app`, `:feature-api`, `:screening-core`, `:data` and
+`:sms-*` in `settings.gradle.kts`.
 
 Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 `:app` -> `:feature-api` directly); the `:sms-*` modules also declare
 `api(project(":feature-api"))`; `:shell` is independent of `:feature-api`.
+For call history (#15 first slice): `:app` -> `:data` -> `:core-model`,
+where `:data` is a pure-JVM module holding the Android-free
+`HistorySnapshot` publication policy and `:core-model` holds
+`UnifiedCallRecord`; settings, accounts and the SQLite adapters stay in
+`:app` behind their existing storage contracts.
 Bundled-vs-omitted capability reporting
 at runtime is not implemented yet — the Gradle flags (`fdroidWithoutAmr`,
 `smsRoleProof`, `shellOnly`) stay at build time — and is blocked on #13
