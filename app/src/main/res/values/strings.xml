@@ -306,6 +306,8 @@
     <string name="battery_opt_title">Battery optimization active</string>
     <string name="battery_opt_subtitle">Exclude EvenSteven from battery optimization for reliable incoming SIP calls</string>
     <string name="battery_opt_action">Settings</string>
+    <string name="fsi_explainer_title">Full-screen calls are not allowed</string>
+    <string name="fsi_explainer_subtitle">Allow full-screen incoming calls so the call screen can appear over the lock screen. Without this, answer from the notification.</string>
     <string name="sip_log_copy">Copy log</string>
     <string name="sip_log_copied">SIP log copied to clipboard</string>
     <string name="notif_connecting">SIP Connecting&#8230; (0/%1$d)</string>

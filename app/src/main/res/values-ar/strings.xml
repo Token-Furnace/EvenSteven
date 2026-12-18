@@ -293,6 +293,8 @@
     <string name="battery_opt_title">تحسين البطارية نشط</string>
     <string name="battery_opt_subtitle">استثنِ EvenSteven من تحسين البطارية لمكالمات SIP الواردة الموثوقة</string>
     <string name="battery_opt_action">الإعدادات</string>
+    <string name="fsi_explainer_title">لا يمكن للمكالمات الواردة استخدام الشاشة الكاملة</string>
+    <string name="fsi_explainer_subtitle">اسمح للمكالمات الواردة باستخدام الشاشة الكاملة حتى تتمكن شاشة المكالمة من الظهور فوق شاشة القفل. بدون هذا الإذن، أجب من الإشعار.</string>
     <string name="sip_log_copy">نسخ السجل</string>
     <string name="sip_log_copied">تم نسخ سجل SIP</string>
     <string name="notif_connecting">جاري اتصال SIP&#8230; (0/%1$d)</string>

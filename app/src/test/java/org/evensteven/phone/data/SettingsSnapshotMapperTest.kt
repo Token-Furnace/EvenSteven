@@ -48,6 +48,7 @@ class SettingsSnapshotMapperTest {
         assertFalse(settings.pushWebPushEncrypted)
         assertFalse(settings.smsSavedSendersOnly)
         assertNull(settings.sipEngineChoiceRaw)
+        assertFalse(settings.fsiExplainerDismissed)
     }
 
     @Test
@@ -98,7 +99,8 @@ class SettingsSnapshotMapperTest {
             "push_rfc8599_enabled" to true,
             "push_webpush_encrypted" to true,
             "sms_saved_senders_only" to true,
-            "sip_engine_choice" to "PJSIP"
+            "sip_engine_choice" to "PJSIP",
+            "fsi_explainer_dismissed" to true
         )
 
         val settings = SettingsSnapshotMapper.map(values, ThemeMode.DARK)
@@ -137,6 +139,7 @@ class SettingsSnapshotMapperTest {
         assertTrue(settings.pushWebPushEncrypted)
         assertTrue(settings.smsSavedSendersOnly)
         assertEquals("PJSIP", settings.sipEngineChoiceRaw)
+        assertTrue(settings.fsiExplainerDismissed)
     }
 
     @Test
@@ -169,7 +172,8 @@ class SettingsSnapshotMapperTest {
             "push_rfc8599_enabled" to "false",
             "push_webpush_encrypted" to "false",
             "sms_saved_senders_only" to "true",
-            "sip_engine_choice" to 14
+            "sip_engine_choice" to 14,
+            "fsi_explainer_dismissed" to "true"
         )
 
         assertEquals(AppSettings(), SettingsSnapshotMapper.map(wrongTypes))

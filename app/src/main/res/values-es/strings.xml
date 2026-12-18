@@ -293,6 +293,8 @@
     <string name="battery_opt_title">Optimización de batería activa</string>
     <string name="battery_opt_subtitle">Excluye EvenSteven de la optimización para recibir llamadas SIP de forma fiable</string>
     <string name="battery_opt_action">Ajustes</string>
+    <string name="fsi_explainer_title">Las llamadas no pueden usar la pantalla completa</string>
+    <string name="fsi_explainer_subtitle">Permite las llamadas entrantes a pantalla completa para que la pantalla de llamada pueda aparecer sobre la pantalla de bloqueo. Sin este permiso, responde desde la notificación.</string>
     <string name="sip_log_copy">Copiar registro</string>
     <string name="sip_log_copied">Registro SIP copiado</string>
     <string name="notif_connecting">SIP conectando&#8230; (0/%1$d)</string>

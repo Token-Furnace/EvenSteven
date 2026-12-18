@@ -293,6 +293,8 @@
     <string name="battery_opt_title">バッテリー最適化が有効です</string>
     <string name="battery_opt_subtitle">SIP着信を安定させるため EvenSteven をバッテリー最適化の対象外にしてください</string>
     <string name="battery_opt_action">設定</string>
+    <string name="fsi_explainer_title">着信で全画面表示が許可されていません</string>
+    <string name="fsi_explainer_subtitle">ロック画面の上に通話画面を表示できるように、着信の全画面表示を許可してください。許可しない場合は通知から応答してください。</string>
     <string name="sip_log_copy">ログをコピー</string>
     <string name="sip_log_copied">SIPログをコピーしました</string>
     <string name="notif_connecting">SIP 接続中&#8230; (0/%1$d)</string>
