@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.evensteven.phone.model.SignalingProxyType
 
 /**
  * Loopback proof for [Socks5TlsDialer] (issue #52): a fake SOCKS5 proxy in

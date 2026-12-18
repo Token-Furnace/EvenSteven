@@ -50,7 +50,9 @@ import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.IncomingPresentation
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
+import org.evensteven.phone.service.fsiLaunchSuppressionReason
 import org.evensteven.phone.service.incomingPresentation
+import org.evensteven.phone.service.shouldLaunchDirectActivity
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.ui.incall.InCallActivity
@@ -798,17 +800,28 @@ class CellularCallManager(
     private fun launchInCallScreenIfNeeded(isIncoming: Boolean) {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        val locked = pm?.isInteractive == false || km?.isDeviceLocked == true
+        val isScreenOff = pm?.isInteractive == false
+        val isLocked = km?.isDeviceLocked == true
         val canFsi = canUseFullScreenIntentCompat(context)
 
-        if (!isIncoming || !locked || !canFsi) {
-            runCatching {
-                context.startActivity(
-                    Intent(context, InCallActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    }
-                )
-            }
+        // The predicate governs the incoming (FSI-equivalent) presentation
+        // only. Non-incoming calls keep launching as before: this is the
+        // sole path to the in-call UI for outgoing/active added calls.
+        val shouldLaunch = !isIncoming ||
+            shouldLaunchDirectActivity(isIncoming, canFsi, isLocked, isScreenOff)
+        if (!shouldLaunch) {
+            Log.i(
+                TAG,
+                "fgs_launch_suppressed reason=${fsiLaunchSuppressionReason(isLocked, isScreenOff)} canFsi=$canFsi"
+            )
+            return
+        }
+        runCatching {
+            context.startActivity(
+                Intent(context, InCallActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                }
+            )
         }
     }
 

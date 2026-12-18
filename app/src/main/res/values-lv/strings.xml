@@ -155,6 +155,8 @@
     <string name="show_password">Rādīt paroli</string>
     <string name="hide_password">Slēpt paroli</string>
     <string name="refresh_button">Atsvaidzināt</string>
+    <string name="access_state_on">Ieslēgts</string>
+    <string name="access_state_off">Izslēgts</string>
     <string name="server_hint">Serveris / IP</string>
     <string name="port_hint">Ports</string>
     <string name="transport_label">Transports</string>
@@ -293,6 +295,8 @@
     <string name="battery_opt_title">Akumulatora optimizācija aktīva</string>
     <string name="battery_opt_subtitle">Izslēdziet EvenSteven optimizāciju uzticamiem ienākošajiem SIP zvaniem</string>
     <string name="battery_opt_action">Iestatījumi</string>
+    <string name="fsi_explainer_title">Ienākošie zvani nevar izmantot pilnekrānu</string>
+    <string name="fsi_explainer_subtitle">Atļaujiet ienākošajiem zvaniem pilnekrānu, lai zvana ekrāns varētu parādīties virs bloķēšanas ekrāna. Pretējā gadījumā atbildiet uz zvanu no paziņojuma.</string>
     <string name="sip_log_copy">Kopēt žurnālu</string>
     <string name="sip_log_copied">SIP žurnāls nokopēts</string>
     <string name="notif_connecting">SIP savienojas&#8230; (0/%1$d)</string>
@@ -318,6 +322,12 @@
     <string name="history_unknown">Nezināms</string>
     <string name="history_name_source_contact">Kontakts</string>
     <string name="history_name_source_cached">Kešatmiņas vārds</string>
+    <string name="caller_label_add_title">Pievienot etiķeti</string>
+    <string name="caller_label_edit_title">Rediģēt etiķeti</string>
+    <string name="caller_label_hint">Personīgā etiķete</string>
+    <string name="caller_label_remove">Noņemt etiķeti</string>
+    <string name="caller_source_contact">Saglabātais kontakts</string>
+    <string name="caller_source_network">Tīkla sniegtais vārds</string>
     <string name="recording_start">Ierakstīt zvanu</string>
     <string name="recording_stop">Apturēt ierakstu</string>
     <string name="recording_active">Ierakstīšana</string>

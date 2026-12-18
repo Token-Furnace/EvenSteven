@@ -155,6 +155,8 @@
     <string name="show_password">הצג סיסמה</string>
     <string name="hide_password">הסתר סיסמה</string>
     <string name="refresh_button">רענן</string>
+    <string name="access_state_on">פעיל</string>
+    <string name="access_state_off">לא פעיל</string>
     <string name="server_hint">שרת / IP</string>
     <string name="port_hint">פורט</string>
     <string name="transport_label">פרוטוקול</string>
@@ -293,6 +295,8 @@
     <string name="battery_opt_title">אופטימיזציית סוללה פעילה</string>
     <string name="battery_opt_subtitle">החרג את EvenSteven מאופטימיזציית סוללה לשיחות SIP נכנסות אמינות</string>
     <string name="battery_opt_action">הגדרות</string>
+    <string name="fsi_explainer_title">שיחות נכנסות אינן יכולות להשתמש במסך מלא</string>
+    <string name="fsi_explainer_subtitle">אפשרו לשיחות נכנסות להשתמש במסך מלא כדי שמסך השיחה יוכל להופיע מעל מסך הנעילה. בלי אישור זה, ענו מההתראה.</string>
     <string name="sip_log_copy">העתק יומן</string>
     <string name="sip_log_copied">יומן SIP הועתק</string>
     <string name="notif_connecting">מתחבר ל-SIP&#8230; (0/%1$d)</string>
@@ -318,6 +322,12 @@
     <string name="history_unknown">לא ידוע</string>
     <string name="history_name_source_contact">איש קשר</string>
     <string name="history_name_source_cached">שם שמור</string>
+    <string name="caller_label_add_title">הוספת תווית</string>
+    <string name="caller_label_edit_title">עריכת תווית</string>
+    <string name="caller_label_hint">תווית אישית</string>
+    <string name="caller_label_remove">הסרת תווית</string>
+    <string name="caller_source_contact">איש קשר שמור</string>
+    <string name="caller_source_network">שם שסופק על ידי הרשת</string>
     <string name="recording_start">הקלט שיחה</string>
     <string name="recording_stop">עצור הקלטה</string>
     <string name="recording_active">מקליט</string>

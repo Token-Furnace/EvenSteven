@@ -10,6 +10,7 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLParameters
 import javax.net.ssl.SSLSocket
+import org.evensteven.phone.model.SignalingProxyType
 
 /**
  * Blocking SOCKS5 (+ optional TLS) dialer for required signaling proxy

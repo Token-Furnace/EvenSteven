@@ -12,22 +12,24 @@ import android.os.Build
  */
 object UnifiedPushProtocol {
 
-    const val ACTION_REGISTER = "org.unifiedpush.android.distributor.REGISTER"
-    const val ACTION_UNREGISTER = "org.unifiedpush.android.distributor.UNREGISTER"
+    // Wire constants live in :feature-push (#19 slice 2); aliased here so
+    // existing UnifiedPushProtocol.* callers are unchanged.
+    const val ACTION_REGISTER = UnifiedPushConstants.ACTION_REGISTER
+    const val ACTION_UNREGISTER = UnifiedPushConstants.ACTION_UNREGISTER
 
-    const val ACTION_NEW_ENDPOINT = "org.unifiedpush.android.connector.NEW_ENDPOINT"
-    const val ACTION_REGISTRATION_FAILED = "org.unifiedpush.android.connector.REGISTRATION_FAILED"
-    const val ACTION_UNREGISTERED = "org.unifiedpush.android.connector.UNREGISTERED"
-    const val ACTION_MESSAGE = "org.unifiedpush.android.connector.MESSAGE"
+    const val ACTION_NEW_ENDPOINT = UnifiedPushConstants.ACTION_NEW_ENDPOINT
+    const val ACTION_REGISTRATION_FAILED = UnifiedPushConstants.ACTION_REGISTRATION_FAILED
+    const val ACTION_UNREGISTERED = UnifiedPushConstants.ACTION_UNREGISTERED
+    const val ACTION_MESSAGE = UnifiedPushConstants.ACTION_MESSAGE
 
-    const val EXTRA_APPLICATION = "application"
-    const val EXTRA_TOKEN = "token"
-    const val EXTRA_ENDPOINT = "endpoint"
-    const val EXTRA_MESSAGE = "message"
-    const val EXTRA_BYTES_MESSAGE = "bytesMessage"
-    const val EXTRA_PI = "pi"
-    const val EXTRA_FEATURES = "features"
-    const val EXTRA_MESSAGE_FOR_DISTRIB = "message"
+    const val EXTRA_APPLICATION = UnifiedPushConstants.EXTRA_APPLICATION
+    const val EXTRA_TOKEN = UnifiedPushConstants.EXTRA_TOKEN
+    const val EXTRA_ENDPOINT = UnifiedPushConstants.EXTRA_ENDPOINT
+    const val EXTRA_MESSAGE = UnifiedPushConstants.EXTRA_MESSAGE
+    const val EXTRA_BYTES_MESSAGE = UnifiedPushConstants.EXTRA_BYTES_MESSAGE
+    const val EXTRA_PI = UnifiedPushConstants.EXTRA_PI
+    const val EXTRA_FEATURES = UnifiedPushConstants.EXTRA_FEATURES
+    const val EXTRA_MESSAGE_FOR_DISTRIB = UnifiedPushConstants.EXTRA_MESSAGE_FOR_DISTRIB
 
     fun discoverDistributors(context: Context): List<PushDistributorInfo> {
         val pm = context.packageManager
