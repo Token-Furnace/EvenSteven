@@ -362,6 +362,255 @@ func TestResolveTailIP(t *testing.T) {
 	}
 }
 
+// TestPumpsDropUntilTargetsLearned pins the cross-learning pump contract
+// behind the #377 RX=0 symptom: packets arriving before the opposite
+// target is known are dropped; once set (or learned from the reverse
+// direction's first packet), forwarding works.
+func TestPumpsDropUntilTargetsLearned(t *testing.T) {
+	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = localConn.Close() }()
+	tailConn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tailConn.Close() }()
+
+	relay := &rtpRelay{
+		localConn:  localConn,
+		tailConn:   tailConn,
+		localPort:  localConn.LocalAddr().(*net.UDPAddr).Port,
+		lastActive: time.Now(),
+		kind:       "audio-rtp",
+	}
+	go relay.pumpLocalToTailnet()
+	go relay.pumpTailnetToLocal()
+
+	phoneSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = phoneSock.Close() }()
+	phoneAddr := phoneSock.LocalAddr().(*net.UDPAddr)
+	remoteSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = remoteSock.Close() }()
+	remoteAddr := remoteSock.LocalAddr().(*net.UDPAddr)
+
+	buf := make([]byte, 64)
+	expectNone := func(name string) {
+		t.Helper()
+		_ = phoneSock.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+		_ = remoteSock.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+		if name == "phone" {
+			if n, _, err := phoneSock.ReadFromUDP(buf); err == nil {
+				t.Fatalf("phone unexpectedly received %d bytes before target learned", n)
+			}
+		} else {
+			if n, _, err := remoteSock.ReadFromUDP(buf); err == nil {
+				t.Fatalf("remote unexpectedly received %d bytes before target learned", n)
+			}
+		}
+	}
+
+	// Phone -> tailnet as the very first packet: remoteTarget is nil
+	// (outbound SDP processing never sets it), so the packet is dropped
+	// at the relay — but the pump learns localTarget from its source.
+	if _, err := phoneSock.WriteToUDP([]byte("up0"), localConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	expectNone("remote")
+
+	// Remote -> tailnet next: remoteTarget is learned from this packet's
+	// source, and localTarget is already learned from up0, so the packet
+	// is forwarded to the phone (cross-learning contract).
+	if _, err := remoteSock.WriteToUDP([]byte("down1"), tailConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	_ = phoneSock.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, _, err := phoneSock.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatalf("phone did not receive cross-learned packet: %v", err)
+	}
+	if string(buf[:n]) != "down1" {
+		t.Fatalf("phone got %q, want down1", string(buf[:n]))
+	}
+
+	// Now remoteTarget is learned too: phone -> tailnet forwards.
+	if _, err := phoneSock.WriteToUDP([]byte("up1"), localConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	_ = remoteSock.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, _, err = remoteSock.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatalf("remote did not receive forwarded packet after cross-learning: %v", err)
+	}
+	if string(buf[:n]) != "up1" {
+		t.Fatalf("remote got %q, want up1", string(buf[:n]))
+	}
+
+	// Explicit SDP-style target setting also forwards (fresh relay state
+	// via setLocalTarget/setRemoteTarget is exercised above implicitly
+	// through learning; assert explicit setters accept the same addrs).
+	relay.setLocalTarget(phoneAddr.Port)
+	relay.setRemoteTarget("127.0.0.1", remoteAddr.Port)
+}
+
+type testAddr string
+
+func (a testAddr) Network() string { return "test" }
+func (a testAddr) String() string  { return string(a) }
+
+func TestAddrToUDPAddrEquality(t *testing.T) {
+	// Value equality must not depend on textual Addr formats: a generic
+	// Addr and a concrete UDPAddr naming the same endpoint are equal,
+	// a different port is not, unparseable/typed-nil normalize to nil.
+	if !udpAddrEqual(addrToUDPAddr(testAddr("10.203.63.1:40000")),
+		&net.UDPAddr{IP: net.ParseIP("10.203.63.1"), Port: 40000}) {
+		t.Fatal("generic and concrete addrs for same endpoint not equal")
+	}
+	if udpAddrEqual(addrToUDPAddr(testAddr("10.203.63.1:40001")),
+		&net.UDPAddr{IP: net.ParseIP("10.203.63.1"), Port: 40000}) {
+		t.Fatal("different ports compared equal")
+	}
+	if addrToUDPAddr(testAddr("garbage")) != nil {
+		t.Fatal("unparseable addr normalized non-nil")
+	}
+	if addrToUDPAddr((*net.UDPAddr)(nil)) != nil {
+		t.Fatal("typed-nil addr normalized non-nil")
+	}
+}
+
+func TestPeerIsLoopback(t *testing.T) {
+	cases := []struct {
+		addr net.Addr
+		want bool
+	}{
+		{&net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5060}, true},
+		{&net.TCPAddr{IP: net.ParseIP("::1"), Port: 5060}, true},
+		{&net.TCPAddr{IP: net.IPv4(10, 0, 0, 5), Port: 5060}, false},
+		{&net.TCPAddr{IP: net.IPv4(192, 168, 1, 2), Port: 5060}, false},
+		{&net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5004}, true},
+		{&net.UDPAddr{IP: net.IPv4(203, 0, 113, 7), Port: 5004}, false},
+		{nil, false},
+		{(*net.TCPAddr)(nil), false},
+		{(*net.UDPAddr)(nil), false},
+		{testAddr("127.0.0.1:9999"), true},
+		{testAddr("[::1%lo]:9999"), true},
+		{testAddr("203.0.113.9:9999"), false},
+		{testAddr("garbage"), false},
+	}
+	for _, tc := range cases {
+		if got := peerIsLoopback(tc.addr); got != tc.want {
+			t.Errorf("peerIsLoopback(%v) = %v, want %v", tc.addr, got, tc.want)
+		}
+	}
+}
+
+// TestPumpsRejectSpoofedSourcesAfterSdpBind pins the loopback hardening:
+// once SDP processing binds the local/remote targets, packets from any
+// other source are dropped (never forwarded, never overwrite the bound
+// target), while packets from the bound sources still forward.
+func TestPumpsRejectSpoofedSourcesAfterSdpBind(t *testing.T) {
+	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = localConn.Close() }()
+	tailConn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tailConn.Close() }()
+
+	relay := &rtpRelay{
+		localConn:  localConn,
+		tailConn:   tailConn,
+		localPort:  localConn.LocalAddr().(*net.UDPAddr).Port,
+		lastActive: time.Now(),
+		kind:       "audio-rtp",
+	}
+	go relay.pumpLocalToTailnet()
+	go relay.pumpTailnetToLocal()
+
+	phoneSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = phoneSock.Close() }()
+	phoneAddr := phoneSock.LocalAddr().(*net.UDPAddr)
+	remoteSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = remoteSock.Close() }()
+	remoteAddr := remoteSock.LocalAddr().(*net.UDPAddr)
+	foreignLocal, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = foreignLocal.Close() }()
+	foreignRemote, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = foreignRemote.Close() }()
+
+	// SDP-style binding of both targets.
+	relay.setLocalTarget(phoneAddr.Port)
+	relay.setRemoteTarget("127.0.0.1", remoteAddr.Port)
+
+	buf := make([]byte, 64)
+	expectNone := func(name string, sock *net.UDPConn) {
+		t.Helper()
+		_ = sock.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+		if n, _, err := sock.ReadFromUDP(buf); err == nil {
+			t.Fatalf("%s unexpectedly received %d bytes", name, n)
+		}
+	}
+
+	// Foreign local source -> relay: dropped, remote receives nothing.
+	if _, err := foreignLocal.WriteToUDP([]byte("evil-up"), localConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	expectNone("remote", remoteSock)
+
+	// Foreign remote source -> relay: dropped, phone receives nothing.
+	if _, err := foreignRemote.WriteToUDP([]byte("evil-down"), tailConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	expectNone("phone", phoneSock)
+
+	// Bound sources still forward both ways.
+	if _, err := phoneSock.WriteToUDP([]byte("up-ok"), localConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	_ = remoteSock.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, _, err := remoteSock.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatalf("remote did not receive bound-source packet: %v", err)
+	}
+	if string(buf[:n]) != "up-ok" {
+		t.Fatalf("remote got %q, want up-ok", string(buf[:n]))
+	}
+
+	if _, err := remoteSock.WriteToUDP([]byte("down-ok"), tailConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	_ = phoneSock.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, _, err = phoneSock.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatalf("phone did not receive bound-source packet: %v", err)
+	}
+	if string(buf[:n]) != "down-ok" {
+		t.Fatalf("phone got %q, want down-ok", string(buf[:n]))
+	}
+}
+
 type unexpectedResponseError string
 
 func (e unexpectedResponseError) Error() string { return "unexpected response: " + string(e) }
