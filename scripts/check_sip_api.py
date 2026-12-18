@@ -57,6 +57,10 @@ MOVED_TYPES = (
     "SignalingRouteInput",
     "SignalingRoute",
     "AudioDeviceKind",
+    "IncomingAccountSnapshot",
+    "VoipEngineListener",
+    "SipEngine",
+    "EngineBinding",
 )
 
 ENGINE_TOKENS = ("org.linphone", "LinphoneEngine", "BaresipEngine", "com.tutpro")
@@ -136,7 +140,7 @@ def problems(root):
         else ""
     )
     for name in MOVED_TYPES:
-        decl = rf"(?m)^(?:enum class|sealed class|data class|class|object) {name}\b"
+        decl = rf"(?m)^(?:enum class|sealed class|data class|interface|class|object) {name}\b"
         if not re.search(decl, core_text):
             out.append(f"sip-api no longer declares {name}")
         if re.search(decl, app_text):
