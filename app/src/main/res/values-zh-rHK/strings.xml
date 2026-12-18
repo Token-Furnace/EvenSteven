@@ -90,7 +90,9 @@
     <string name="audio_speaker">免提</string>
     <string name="audio_bluetooth">藍牙</string>
     <string name="audio_headset">耳機</string>
-    <string name="conference_call">會議通話（%1$d）</string>
+    <plurals name="conference_call">
+        <item quantity="other">會議通話（%1$d）</item>
+    </plurals>
 
     <string name="phase_dialing">撥號中…</string>
     <string name="phase_ringing">響鈴中…</string>
@@ -164,8 +166,12 @@
     <string name="outbound_proxy_hint">外撥代理（選填）</string>
 
     <string name="notif_no_accounts">沒有啟用中的 SIP 帳戶</string>
-    <string name="notif_all_online">SIP 在線（%1$d/%2$d）</string>
-    <string name="notif_partial_online">SIP 已連線：%1$d / %2$d</string>
+    <plurals name="notif_all_online">
+        <item quantity="other">SIP 在線（%1$d/%2$d）</item>
+    </plurals>
+    <plurals name="notif_partial_online">
+        <item quantity="other">SIP 已連線：%1$d / %2$d</item>
+    </plurals>
     <string name="notif_missed_call">未接來電（%1$s）：%2$s</string>
     <string name="notif_answer">接聽</string>
     <string name="notif_decline">拒接</string>
@@ -184,7 +190,9 @@
     <string name="faq_a5">自訂接駁鈴聲在撥號時播放本機音訊；Nothing Glyph 免外部 SDK 即可在 Nothing Phone 觸發燈效；OLED 純黑採用真 #000000 背景並保留 Material You 主題色。</string>
     <string name="faq_q6">EvenSteven 使用了哪些開源組件及技術？</string>
     <string name="faq_a6">EvenSteven 使用 Kotlin、Jetpack Compose、Android Telecom 和 Linphone 進行網絡通話。其設計參考了 Fossify Phone 和 LibreDial。</string>
-    <string name="recents_selected_count">已選取：%1$d</string>
+    <plurals name="recents_selected_count">
+        <item quantity="other">已選取：%1$d</item>
+    </plurals>
     <string name="select_all">全選</string>
     <string name="contact_action_sms">訊息</string>
     <string name="contact_action_copy">複製</string>
@@ -299,8 +307,12 @@
     <string name="fsi_explainer_subtitle">允許來電全屏顯示，讓通話畫面可以出現在鎖定畫面之上。否則請從通知接聽。</string>
     <string name="sip_log_copy">複製日誌</string>
     <string name="sip_log_copied">已複製 SIP 日誌</string>
-    <string name="notif_connecting">SIP 正在連線&#8230; (0/%1$d)</string>
-    <string name="notif_offline">SIP 離線 (0/%1$d)</string>
+    <plurals name="notif_connecting">
+        <item quantity="other">SIP 正在連線&#8230; (0/%1$d)</item>
+    </plurals>
+    <plurals name="notif_offline">
+        <item quantity="other">SIP 離線 (0/%1$d)</item>
+    </plurals>
     <string name="sip_log_toggle">記錄日誌</string>
     <string name="sip_log_clear">清除</string>
     <string name="call_stats_title">通話統計</string>

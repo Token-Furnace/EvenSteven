@@ -90,7 +90,10 @@
     <string name="audio_speaker">Valjuhääldi</string>
     <string name="audio_bluetooth">Bluetooth</string>
     <string name="audio_headset">Peakomplekt</string>
-    <string name="conference_call">Konverents (%1$d)</string>
+    <plurals name="conference_call">
+        <item quantity="one">Konverents (%1$d)</item>
+        <item quantity="other">Konverents (%1$d)</item>
+    </plurals>
 
     <string name="phase_dialing">Helistamine…</string>
     <string name="phase_ringing">Kutsub…</string>
@@ -164,8 +167,14 @@
     <string name="outbound_proxy_hint">Outbound Proxy (valikuline)</string>
 
     <string name="notif_no_accounts">Aktiivseid SIP-kontosid pole</string>
-    <string name="notif_all_online">SIP võrgus (%1$d/%2$d)</string>
-    <string name="notif_partial_online">SIP ühendatud: %1$d / %2$d</string>
+    <plurals name="notif_all_online">
+        <item quantity="one">SIP võrgus (%1$d/%2$d)</item>
+        <item quantity="other">SIP võrgus (%1$d/%2$d)</item>
+    </plurals>
+    <plurals name="notif_partial_online">
+        <item quantity="one">SIP ühendatud: %1$d / %2$d</item>
+        <item quantity="other">SIP ühendatud: %1$d / %2$d</item>
+    </plurals>
     <string name="notif_missed_call">Vastamata (%1$s): %2$s</string>
     <string name="notif_answer">Vasta</string>
     <string name="notif_decline">Keeldu</string>
@@ -184,7 +193,10 @@
     <string name="faq_a5">Oma kutsetoon mängib valimisel kohalikku helifaili. Nothing Glyph töötab Nothing Phone seadmetel ilma väliste SDK-deta. OLED Süsimust kasutab ehtsat #000000 tausta koos Material You aktsentidega.</string>
     <string name="faq_q6">Milliseid avatud lähtekoodiga komponente EvenSteven kasutab?</string>
     <string name="faq_a6">EvenSteven kasutab internetikõnede jaoks Kotlin, Jetpack Compose, Android Telecom ja Linphone. Selle disain tugineb Fossify Phone ja LibreDial teostusele.</string>
-    <string name="recents_selected_count">Valitud: %1$d</string>
+    <plurals name="recents_selected_count">
+        <item quantity="one">Valitud: %1$d</item>
+        <item quantity="other">Valitud: %1$d</item>
+    </plurals>
     <string name="select_all">Vali kõik</string>
     <string name="contact_action_sms">Sõnum</string>
     <string name="contact_action_copy">Kopeeri</string>
@@ -299,8 +311,14 @@
     <string name="fsi_explainer_subtitle">Luba sissetulevate kõnede täisekraan, et kõnekuva saaks ilmuda lukustuskuva kohale. Ilma selleta vasta kõnele teavituse kaudu.</string>
     <string name="sip_log_copy">Kopeeri logi</string>
     <string name="sip_log_copied">SIP-logi kopeeritud</string>
-    <string name="notif_connecting">SIP ühendamine&#8230; (0/%1$d)</string>
-    <string name="notif_offline">SIP võrguühenduseta (0/%1$d)</string>
+    <plurals name="notif_connecting">
+        <item quantity="one">SIP ühendamine&#8230; (0/%1$d)</item>
+        <item quantity="other">SIP ühendamine&#8230; (0/%1$d)</item>
+    </plurals>
+    <plurals name="notif_offline">
+        <item quantity="one">SIP võrguühenduseta (0/%1$d)</item>
+        <item quantity="other">SIP võrguühenduseta (0/%1$d)</item>
+    </plurals>
     <string name="sip_log_toggle">Salvesta logid</string>
     <string name="sip_log_clear">Tühjenda</string>
     <string name="call_stats_title">Kõne statistika</string>
