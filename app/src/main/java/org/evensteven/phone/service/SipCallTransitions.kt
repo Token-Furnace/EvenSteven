@@ -274,6 +274,28 @@ object SipCallTransitions {
         return consentGiven && engineSupports && recordAudioGranted
     }
 
+    /**
+     * Issue #58 residual: SIP DTMF may only be transmitted to the intended
+     * call while it is ACTIVE (primary or secondary leg), mirroring the
+     * cellular path's STATE_ACTIVE gate. Identity alone (ringing, dialing,
+     * incoming, held, ended-but-still-current snapshots) is not enough;
+     * held-ness is additionally refused inside the engines. Returns the
+     * matching call, or null when transmission must be refused.
+     */
+    fun dtmfTargetCall(
+        primary: UnifiedCallInfo?,
+        secondary: UnifiedCallInfo?,
+        callId: String
+    ): UnifiedCallInfo? {
+        if (callId.isBlank()) return null
+        val match = when (callId) {
+            primary?.callId -> primary
+            secondary?.callId -> secondary
+            else -> return null
+        }
+        return match.takeIf { it.phase == CallPhase.ACTIVE }
+    }
+
     fun recordingStarted(current: UnifiedCallInfo?, callId: String?): UnifiedCallInfo? {
         if (current == null || current.callId != callId) return null
         return current.copy(recordState = RecordState.RECORDING)
