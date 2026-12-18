@@ -54,16 +54,57 @@ func peerIsLoopback(addr net.Addr) bool {
 	}
 	switch a := addr.(type) {
 	case *net.TCPAddr:
-		return a.IP != nil && a.IP.IsLoopback()
+		return a != nil && a.IP != nil && a.IP.IsLoopback()
 	case *net.UDPAddr:
-		return a.IP != nil && a.IP.IsLoopback()
+		return a != nil && a.IP != nil && a.IP.IsLoopback()
 	}
 	host, _, err := net.SplitHostPort(addr.String())
 	if err != nil {
 		return false
 	}
-	ip := net.ParseIP(host)
+	ip := net.ParseIP(stripAddrZone(host))
 	return ip != nil && ip.IsLoopback()
+}
+
+func stripAddrZone(host string) string {
+	if i := strings.Index(host, "%"); i > 0 {
+		return host[:i]
+	}
+	return host
+}
+
+// addrToUDPAddr normalizes any host:port address (TCP/UDP concrete
+// types or a generic net.Addr) to a *net.UDPAddr for value equality
+// checks; nil when unparseable. Typed-nil addrs normalize to nil.
+func addrToUDPAddr(addr net.Addr) *net.UDPAddr {
+	if addr == nil {
+		return nil
+	}
+	switch a := addr.(type) {
+	case *net.UDPAddr:
+		if a == nil {
+			return nil
+		}
+		return a
+	case *net.TCPAddr:
+		if a == nil {
+			return nil
+		}
+		return &net.UDPAddr{IP: a.IP, Port: a.Port, Zone: a.Zone}
+	}
+	host, portStr, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return nil
+	}
+	ip := net.ParseIP(stripAddrZone(host))
+	if ip == nil {
+		return nil
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		return nil
+	}
+	return &net.UDPAddr{IP: ip, Port: port}
 }
 
 func udpAddrEqual(a *net.UDPAddr, b *net.UDPAddr) bool {
@@ -224,7 +265,8 @@ func (r *rtpRelay) pumpTailnetToLocal() {
 		// drop+log (one-shot) and never overwrite the bound target.
 		// Unbound relays keep first-packet learning (needed where SDP
 		// processing sets no remote target, e.g. outbound calls).
-		if r.remoteBound && r.remoteTarget != nil && src.String() != r.remoteTarget.String() {
+		if r.remoteBound && r.remoteTarget != nil &&
+			!udpAddrEqual(addrToUDPAddr(src), addrToUDPAddr(r.remoteTarget)) {
 			logLine := ""
 			if !r.loggedSpoofRx {
 				r.loggedSpoofRx = true

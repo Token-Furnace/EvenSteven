@@ -460,6 +460,31 @@ func TestPumpsDropUntilTargetsLearned(t *testing.T) {
 	relay.setRemoteTarget("127.0.0.1", remoteAddr.Port)
 }
 
+type testAddr string
+
+func (a testAddr) Network() string { return "test" }
+func (a testAddr) String() string  { return string(a) }
+
+func TestAddrToUDPAddrEquality(t *testing.T) {
+	// Value equality must not depend on textual Addr formats: a generic
+	// Addr and a concrete UDPAddr naming the same endpoint are equal,
+	// a different port is not, unparseable/typed-nil normalize to nil.
+	if !udpAddrEqual(addrToUDPAddr(testAddr("10.203.63.1:40000")),
+		&net.UDPAddr{IP: net.ParseIP("10.203.63.1"), Port: 40000}) {
+		t.Fatal("generic and concrete addrs for same endpoint not equal")
+	}
+	if udpAddrEqual(addrToUDPAddr(testAddr("10.203.63.1:40001")),
+		&net.UDPAddr{IP: net.ParseIP("10.203.63.1"), Port: 40000}) {
+		t.Fatal("different ports compared equal")
+	}
+	if addrToUDPAddr(testAddr("garbage")) != nil {
+		t.Fatal("unparseable addr normalized non-nil")
+	}
+	if addrToUDPAddr((*net.UDPAddr)(nil)) != nil {
+		t.Fatal("typed-nil addr normalized non-nil")
+	}
+}
+
 func TestPeerIsLoopback(t *testing.T) {
 	cases := []struct {
 		addr net.Addr
@@ -472,6 +497,12 @@ func TestPeerIsLoopback(t *testing.T) {
 		{&net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 5004}, true},
 		{&net.UDPAddr{IP: net.IPv4(203, 0, 113, 7), Port: 5004}, false},
 		{nil, false},
+		{(*net.TCPAddr)(nil), false},
+		{(*net.UDPAddr)(nil), false},
+		{testAddr("127.0.0.1:9999"), true},
+		{testAddr("[::1%lo]:9999"), true},
+		{testAddr("203.0.113.9:9999"), false},
+		{testAddr("garbage"), false},
 	}
 	for _, tc := range cases {
 		if got := peerIsLoopback(tc.addr); got != tc.want {
