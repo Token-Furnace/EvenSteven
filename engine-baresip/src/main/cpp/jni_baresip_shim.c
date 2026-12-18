@@ -494,6 +494,7 @@ static void shim_teardown_all(void)
     module_app_unload();
     conf_close();
     baresip_close();
+    mod_close();
     libre_close();
 }
 
@@ -503,9 +504,9 @@ static int shim_init(const char *user_agent)
     g_mod_srtp = g_mod_dtls = g_mod_aaudio = 0;
     err = libre_init();
     if (err)
-        return err;
-    /* Mirror baresip main.c: a conf_configure failure only warns (defaults
-     * remain usable); later stages fail closed through teardown. */
+        goto fail_all;
+    /* Mirror baresip main.c: conf_configure runs first and its failure
+     * exits through the same teardown path (defaults only on success). */
     err = conf_configure();
     if (err)
         goto fail_all;
