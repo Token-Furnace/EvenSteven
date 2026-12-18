@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import org.evensteven.remotecontrol.SeenScreenSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -16,17 +17,14 @@ import org.junit.Test
 
 /**
  * Slice A capture proof (#489): a live Compose semantics tree converts
- * to seen-export JSON carrying stable refs, text and toggle state.
- * Emulator execution is the VM136 leg; this file compiles into
- * assembleDebugAndroidTest and runs there.
+ * to the canonical seen DTO (feature-api SeenScreenJsonModel) carrying
+ * stable refs, text and toggle state. Emulator execution is the VM136
+ * leg; this file compiles into assembleDebugAndroidTest and runs there.
  */
 class SeenSemanticsCaptureTest {
 
     @get:Rule
     val composeRule = createComposeRule()
-
-    private fun SeenNode.findByRef(ref: String): SeenNode? =
-        if (this.ref == ref) this else children.firstNotNullOfOrNull { it.findByRef(ref) }
 
     @Test
     fun taggedTreeExportsStableRefsTextAndToggleState() {
@@ -46,27 +44,23 @@ class SeenSemanticsCaptureTest {
 
         val root = composeRule.onRoot(useUnmergedTree = true)
             .fetchSemanticsNode()
-            .toRawSeenNode()
             .toSeenNode()
-        val snapshot = SeenSnapshot(
-            screen = "probe",
-            route = null,
-            dialogStack = emptyList(),
-            callState = null,
-            registrations = emptyMap(),
-            exportedAtMs = 1L,
+        val snapshot = SeenScreenSnapshot(
+            capturedAtMs = 1L,
+            activityName = "probe",
+            remoteControlActive = false,
             root = root,
         )
-        val json = snapshot.toJson()
+        val json = snapshot.toCanonicalJson()
 
-        val button = root.findByRef("probe_button")
+        val button = snapshot.findByTestTag("probe_button")
         assertNotNull("probe_button exported", button)
+        assertEquals("probe_button", button?.nodeId)
         assertEquals("button", button?.role)
         assertEquals(true, button?.clickable)
 
-        val toggle = root.findByRef("probe_switch")
+        val toggle = snapshot.findByTestTag("probe_switch")
         assertNotNull("probe_switch exported", toggle)
-        assertEquals(true, toggle?.toggleState)
         assertEquals(true, toggle?.checked)
 
         assertTrue(json.contains("probe_button"))
