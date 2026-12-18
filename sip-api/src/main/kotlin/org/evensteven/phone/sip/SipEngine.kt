@@ -216,5 +216,13 @@ interface SipEngine {
     fun sendDtmf(key: String, digit: Char): Boolean
     fun setAudioRoute(key: String?, route: AudioRoute)
     fun availableRoutes(): Set<AudioRoute>
+
+    /**
+     * Routes whose capture (microphone) device is currently available.
+     * Default mirrors [availableRoutes] for engines that do not expose a
+     * separate record-capable enumeration (playback-only ports); engines
+     * with distinct record-capable devices override (#178 F12).
+     */
+    fun availableCaptureRoutes(): Set<AudioRoute> = availableRoutes()
     fun currentRoute(key: String?): AudioRoute?
 }

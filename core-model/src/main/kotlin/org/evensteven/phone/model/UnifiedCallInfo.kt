@@ -26,6 +26,12 @@ data class UnifiedCallInfo(
     val conferenceLegs: List<ConferenceLeg> = emptyList(),
     val audioRoute: AudioRoute = AudioRoute.EARPIECE,
     val availableRoutes: Set<AudioRoute> = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
+    /**
+     * Capture-side route availability, parallel to [availableRoutes]
+     * (playback). Defaults to the playback set for engines/models that do
+     * not expose record-capable enumeration separately (#178 F12).
+     */
+    val availableCaptureRoutes: Set<AudioRoute> = availableRoutes,
     val detailBadge: String = "",
     val mediaEncryption: SipMediaEncryption = SipMediaEncryption.NONE,
     val encryptionVerified: Boolean = false,

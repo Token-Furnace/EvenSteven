@@ -29,27 +29,76 @@ class ScreeningCallResponseTest {
     }
 
     @Test
-    fun reject_blocksButKeepsLogAndNotification() {
+    fun reject_blocksSilentlyButKeepsLog() {
+        // Steve's S25 rule: complete silence AND a visible history entry.
         val response = map(ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY))
         assertEquals(ScreeningCallResponse.REJECT, response)
         assertTrue(response.respond)
         assertTrue(response.disallowCall)
         assertTrue(response.rejectCall)
-        assertFalse(response.silenceCall)
+        assertTrue(response.silenceCall)
         assertFalse(response.skipCallLog)
-        assertFalse(response.skipNotification)
+        assertTrue(response.skipNotification)
     }
 
     @Test
-    fun silentReject_blocksWithoutRingLogOrNotification() {
+    fun silentReject_blocksSilentlyButKeepsLog() {
         val response = map(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN))
         assertEquals(ScreeningCallResponse.SILENT_REJECT, response)
         assertTrue(response.respond)
         assertTrue(response.disallowCall)
         assertTrue(response.rejectCall)
         assertTrue(response.silenceCall)
-        assertTrue(response.skipCallLog)
+        assertFalse(response.skipCallLog)
         assertTrue(response.skipNotification)
+    }
+
+    @Test
+    fun everyBlockingResponseIsSilentAndLogged() {
+        // P0 regression pin (#36): EVERY blocking outcome — explicit deny,
+        // foreign prefix, contacts-only, withheld — must be silent, must
+        // suppress notifications, and must NEVER skip the call log.
+        val blocking = listOf(
+            ScreeningCallResponse.REJECT,
+            ScreeningCallResponse.SILENT_REJECT,
+        )
+        for (response in blocking) {
+            assertTrue("action=$response", response.respond)
+            assertTrue("action=$response", response.disallowCall)
+            assertTrue("action=$response", response.rejectCall)
+            assertTrue("action=$response", response.silenceCall)
+            assertFalse("action=$response", response.skipCallLog)
+            assertTrue("action=$response", response.skipNotification)
+        }
+        for (reason in RejectReason.entries) {
+            for (response in listOf(
+                map(ScreeningOutcome.Reject(reason)),
+                map(ScreeningOutcome.SilentReject(reason)),
+            )) {
+                assertTrue("reason=$reason", response.silenceCall)
+                assertFalse("reason=$reason", response.skipCallLog)
+                assertTrue("reason=$reason", response.skipNotification)
+            }
+        }
+    }
+
+    @Test
+    fun noOutcomeEverSkipsCallLog() {
+        for (action in ScreeningCallResponse.entries) {
+            assertFalse("action=$action", action.skipCallLog)
+        }
+        val outcomes = listOf<ScreeningOutcome?>(
+            null,
+            ScreeningOutcome.Allow,
+            ScreeningOutcome.NoResponse,
+            ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
+            ScreeningOutcome.Reject(RejectReason.FOREIGN),
+            ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
+            ScreeningOutcome.SilentReject(RejectReason.WITHHELD),
+        )
+        for (outcome in outcomes) {
+            assertFalse("outcome=$outcome", map(outcome).skipCallLog)
+        }
     }
 
     @Test

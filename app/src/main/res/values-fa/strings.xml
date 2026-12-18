@@ -219,6 +219,8 @@
     <string name="ts_embedded_logout">خروج</string>
     <string name="sip_use_embedded_ts_title">مسیریابی از طریق Tailscale داخلی</string>
     <string name="sip_use_embedded_ts_subtitle">اتصال به PBX در Tailnet بدون اشغال VPN اندروید</string>
+    <string name="sip_use_embedded_ts_subtitle_active">Tailscale داخلی روشن است: این حساب را وقتی PBX فقط از طریق Tailnet در دسترس است، از طریق Tailnet مسیریابی کنید</string>
+    <string name="sip_use_embedded_ts_hint">وقتی Tailscale داخلی روشن است توصیه می‌شود. شماره‌گیری مستقیم PBX فقط-Tailnet با SIP 503 نامفهوم شکست می‌خورد.</string>
     <string name="call_via_sim">تماس با SIM</string>
     <string name="call_via_sip">تماس با SIP</string>
     <string name="dialpad_button_mode_title">دکمه‌های تماس در شماره‌گیر</string>

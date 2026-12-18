@@ -46,7 +46,11 @@ class LinphoneEngine(
     private val listener: VoipEngineListener,
     private val embeddedTailscaleRelayProvider: (SipAccount) -> Int? = { null },
     private val onTransportRecovery: (SipAccount) -> Unit = {},
-    private val pushContactParamsProvider: () -> String? = { null }
+    private val pushContactParamsProvider: () -> String? = { null },
+    // Issue #365: whether the embedded Tailscale node is RUNNING right now.
+    // Default false keeps the remedy hint silent until the coordinator wires
+    // it to EmbeddedTailscaleManager.status.value.isRunning.
+    private val embeddedTailscaleRunningProvider: () -> Boolean = { false }
 ) : SipEngine {
 
     private val factory: Factory = Factory.instance()
@@ -63,6 +67,10 @@ class LinphoneEngine(
     private val calls = HashMap<String, Call>()
     private val requiredByKey = HashMap<String, SipMediaEncryption>()
     private val relayRequiredByKey = HashSet<String>()
+    // Issue #365: accounts whose liblinphone route went through the embedded
+    // tsnet relay (127.0.0.1:<port>), so a later I/O failure can tell a direct
+    // account (remedy: enable the relay) from a relayed one (no remedy hint).
+    private val relayedAccountIds = HashSet<String>()
     private val relayFirstNonRelayAtMsByKey = HashMap<String, Long>()
     // Issue #46/#50 settle hold: first unsettled NONE observation per key
     // (elapsedRealtime) plus its bounded re-check runnable. Cleared when
@@ -801,6 +809,11 @@ class LinphoneEngine(
         accounts[acc.id] = linAccount
         accountMeta[acc.id] = acc
         registrationFields[acc.id] = fields
+        if (embeddedRelayPort != null && embeddedRelayPort > 0) {
+            relayedAccountIds.add(acc.id)
+        } else {
+            relayedAccountIds.remove(acc.id)
+        }
 
         // Staging attribution only (issue #52): syncAccounts refuses proxy
         // accounts before addAccount today, so this suffix is inert until a
@@ -819,6 +832,7 @@ class LinphoneEngine(
     private fun removeAccount(id: String) {
         cancelRecovery(id)
         consecutive503Failures.remove(id)
+        relayedAccountIds.remove(id)
         val linAccount = accounts.remove(id) ?: return
         val prevMeta = accountMeta.remove(id)
         registrationFields.remove(id)
@@ -922,10 +936,18 @@ class LinphoneEngine(
             state.name == "Refreshing" -> mapped = RegistrationState.REGISTERED
             state == LinRegState.Failed -> {
                 mapped = RegistrationState.ERROR
-                detail = buildString {
-                    if (code > 0) append("SIP $code ")
-                    append(phrase.ifBlank { message }.ifBlank { "Registration failed" })
-                }.trim()
+                // Issue #365: a direct account failing with io/503 while the
+                // embedded node is RUNNING gets the remedy in the detail. This is
+                // a hint only, never a route change: the relay-required refusal
+                // in syncAccounts stays fail-closed and untouched.
+                detail = registrationFailureDetail(
+                    code = code,
+                    phrase = phrase,
+                    message = message,
+                    relayActive = id in relayedAccountIds,
+                    relayRequested = accountMeta[id]?.useEmbeddedTailscale == true,
+                    embeddedTailscaleRunning = embeddedTailscaleRunningProvider(),
+                )
                 val text = "$phrase $message".lowercase()
                 val isRecoverable = code == 503 || code == 408 || code == 0 ||
                     text.contains("io error") || text.contains("unavailable") || text.contains("timeout")
@@ -1734,6 +1756,18 @@ class LinphoneEngine(
             .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
     }
 
+    // #178 F12: capture availability is record-capability based, mirroring
+    // availableRoutes() on the capture domain via SipAudioDevicePolicy.inputTypes.
+    override fun availableCaptureRoutes(): Set<AudioRoute> {
+        val types = core.extendedAudioDevices
+            .filter { it.hasCapability(AudioDevice.Capabilities.CapabilityRecord) }
+            .map { toAudioDeviceKind(it.type) }.toSet()
+        return AudioRoute.entries
+            .filter { route -> SipAudioDevicePolicy.inputTypes(route).any { it in types } }
+            .toSet()
+            .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
+    }
+
     override fun currentRoute(key: String?): AudioRoute? {
         // #178 residual F7: an explicit unknown key must not fall back to the
         // global current call (mirrors Baresip unknown-call refusal); only a
@@ -2050,6 +2084,33 @@ class LinphoneEngine(
  */
 internal fun linphoneIdentityUri(user: String, spec: SignalingRoute.Spec): String =
     "sip:$user@${spec.identityHostBracketed}"
+
+/**
+ * Issue #365: registration-failure detail published in AccountStatus. Keeps
+ * the existing "SIP <code> <phrase>" rendering and appends the remedy only
+ * when a direct account (no relay active, none requested) fails with io/503
+ * while the embedded Tailscale node is RUNNING. Pure so the mapping is
+ * table-testable without a liblinphone Core.
+ */
+internal fun registrationFailureDetail(
+    code: Int,
+    phrase: String,
+    message: String,
+    relayActive: Boolean,
+    relayRequested: Boolean,
+    embeddedTailscaleRunning: Boolean
+): String {
+    val base = buildString {
+        if (code > 0) append("SIP $code ")
+        append(phrase.ifBlank { message }.ifBlank { "Registration failed" })
+    }.trim()
+    val ioLike = code == 503 || "$phrase $message".lowercase().contains("io error")
+    return if (ioLike && !relayActive && !relayRequested && embeddedTailscaleRunning) {
+        "$base (Enable Route via built-in Tailscale for this account)"
+    } else {
+        base
+    }
+}
 
 // Compare fields separately because a delimiter can occur in account values.
 // Host/port elements come from the resolved descriptor (issue #51) so
