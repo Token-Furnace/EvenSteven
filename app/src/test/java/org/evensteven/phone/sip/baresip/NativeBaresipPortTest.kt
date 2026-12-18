@@ -28,6 +28,7 @@ class NativeBaresipPortTest {
         var revision: String? = "baresip-fake-revision-1",
         var initCode: Int = 0,
         var addCode: Int = 0,
+        var updateCode: Int = 0,
         var registerCode: Int = 0,
         var removeCode: Int = 0,
         var throwLinkErrorOnInit: Boolean = false,
@@ -54,7 +55,7 @@ class NativeBaresipPortTest {
         }
         override fun nativeUpdateAccount(account: BaresipNativePort.Account): Int {
             updateCount++
-            return 0
+            return updateCode
         }
         override fun nativeRemoveAccount(accountId: String): Int {
             removeCount++
@@ -173,6 +174,46 @@ class NativeBaresipPortTest {
         // After removal the account is unknown: explicit error, no bridge call.
         assertTrue(port.register("acc-1", false, 13) is BaresipNativePort.Result.Error)
         assertEquals(2, bridge.registerCount)
+    }
+
+    // Issue #44 soak bug (product-lead): a FAILED native update must leave
+    // port/native state consistent. The shim's update is atomic-in-effect
+    // (alloc-new-then-swap: old account intact on failure), so keeping the
+    // id in accountIds on error is correct — register/remove after a
+    // failed update must behave exactly as if the update never happened.
+    @Test
+    fun failedUpdateLeavesAccountLiveAndConsistent() {
+        val bridge = FakeBridge()
+        val port = loadedPort(bridge)
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(account()))
+        assertEquals(BaresipNativePort.Result.Ok(), port.register("acc-1", false, 11))
+
+        bridge.updateCode = 22 // EINVAL: shim-side create failure, old intact
+        val failed = port.updateAccount(account())
+        assertEquals(22, (failed as BaresipNativePort.Result.Error).code)
+
+        // Account still tracked and operable after the failed update.
+        assertEquals(BaresipNativePort.Result.Ok(), port.register("acc-1", true, 12))
+        bridge.updateCode = 0
+        assertEquals(BaresipNativePort.Result.Ok(), port.updateAccount(account()))
+        assertEquals(BaresipNativePort.Result.Ok(), port.removeAccount("acc-1"))
+        assertTrue(port.register("acc-1", false, 13) is BaresipNativePort.Result.Error)
+    }
+
+    // ENOENT from the shim means "no such native account" (concurrent
+    // removal): the port must heal by forgetting the id, not keep it.
+    @Test
+    fun enoentUpdateForgetsId() {
+        val bridge = FakeBridge()
+        val port = loadedPort(bridge)
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(account()))
+        bridge.updateCode = 2 // ENOENT
+        val failed = port.updateAccount(account())
+        assertEquals(2, (failed as BaresipNativePort.Result.Error).code)
+        // Id forgotten: register/remove now fail as unknown, no bridge call.
+        val registersBefore = bridge.registerCount
+        assertTrue(port.register("acc-1", false, 11) is BaresipNativePort.Result.Error)
+        assertEquals(registersBefore, bridge.registerCount)
     }
 
     @Test
