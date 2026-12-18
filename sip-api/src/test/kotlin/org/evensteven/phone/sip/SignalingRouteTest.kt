@@ -3,8 +3,6 @@ package org.evensteven.phone.sip
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipTransport
-import org.evensteven.phone.sip.resolve
-import org.evensteven.phone.sip.toSignalingRouteInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

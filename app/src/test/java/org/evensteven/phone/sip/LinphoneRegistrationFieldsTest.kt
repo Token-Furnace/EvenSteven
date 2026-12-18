@@ -3,7 +3,6 @@ package org.evensteven.phone.sip
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipAccount
-import org.evensteven.phone.sip.resolve
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -129,7 +128,9 @@ class LinphoneRegistrationFieldsTest {
         // stored domain with scheme/port or a bracketed IPv6 literal cannot
         // leak into the identity URI (and auth realm uses identityHost).
         fun identityOf(acc: SipAccount): String {
-            val spec = SignalingRoute.resolve(acc) as SignalingRoute.Spec
+            val spec = SignalingRoute.resolve(
+                SignalingRouteInput(domain = acc.domain, port = acc.port, transport = acc.transport)
+            ) as SignalingRoute.Spec
             assertEquals(spec.identityHostBracketed.removeSurrounding("[", "]"), spec.identityHost)
             return linphoneIdentityUri(acc.cleanUser, spec)
         }
