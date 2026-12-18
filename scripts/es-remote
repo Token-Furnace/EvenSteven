@@ -234,7 +234,9 @@ def load_or_create_seed(key_file: Path) -> bytes:
 def pubkey_b64url(seed: bytes) -> str:
     raw = ed25519_pubkey(seed)
     der = bytes.fromhex("302a300506032b6570032100") + raw
-    return base64.urlsafe_b64encode(der).decode().rstrip("=")
+    # Keep padding: Android's java.util.Base64 UrlDecoder on some API
+    # levels rejects unpadded input (found on emulator-5570 API36 smoke).
+    return base64.urlsafe_b64encode(der).decode()
 
 
 # --- transport ---
