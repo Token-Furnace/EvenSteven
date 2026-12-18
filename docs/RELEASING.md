@@ -6,7 +6,8 @@ merge. Everyday test builds come from CI artifacts
 published as releases. Steve (the owner) approves and publishes every release.
 
 Related documents: [CHANGELOG.md](../CHANGELOG.md),
-[SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md) (non-Play SMS asset),
+[SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md) (non-Play SMS asset,
+added by #471),
 [FDROID-RECIPE.md](FDROID-RECIPE.md),
 [PLAY-READINESS.md](../PLAY-READINESS.md) (Play is on hold) and
 [PRIVACY.md](../PRIVACY.md).
@@ -21,10 +22,29 @@ Related documents: [CHANGELOG.md](../CHANGELOG.md),
 | A milestone: new user-facing capability or a set of them | MINOR | `v1.2.0` |
 | Important fixes only, no new features | PATCH | `v1.2.1` |
 
-- The tag is `v` + `versionName`, for example `v1.2.0`. Android CI already
-  fails a tag that does not match `versionName` in `app/build.gradle.kts`.
+- The tag is `v` + `versionName`, for example `v1.2.0`. Android CI and the
+  release-draft workflow both fail a tag that does not match `versionName`
+  in `app/build.gradle.kts` on the tagged commit.
 - Tags are annotated (`git tag -a`), or signed (`git tag -s`) when the owner's
-  key is available. The release-draft workflow refuses lightweight tags.
+  key is available. The release-draft workflow warns in the draft about a
+  lightweight tag but does not fail (the tag could not be replaced anyway).
+- **Version tags are permanent.** Repository ruleset
+  [29933655](https://github.com/WikiSteve/EvenSteven/rules/29933655)
+  "Release tags are immutable (v*)" blocks deleting, moving and
+  force-updating any tag matching `refs/tags/v*`. Creating a tag is allowed.
+  It has **no bypass actors, by design**: agents work with Steve's account,
+  so an admin bypass would also let agents move a release tag. Only Steve,
+  in the GitHub UI (Settings, Rules, Rulesets), can switch it off, and only
+  for the case in "Recovery" below. Consequences:
+  - A mistyped or misplaced `v*` tag stays forever. Its version number is
+    burned; release the next one (see "Recovery").
+  - Only Steve, or the lane Steve names in the release issue, pushes `v*`
+    tags. Agents never create `v*` tags, not even for tests: use another
+    prefix (`lab/...`) for anything that is not a release.
+  - Push exactly one tag by name (`git push origin vX.Y.Z`). Never
+    `git push --tags` or `--follow-tags`: a stale local `v*` tag would become
+    permanent, and GitHub starts no workflows when more than three tags are
+    pushed at once.
 - Pre-releases: `v1.2.0-beta.N` while the milestone is still open,
   `v1.2.0-rc.N` once every milestone issue is closed and only device proof
   and daily use remain. GitHub marks them as pre-releases.
@@ -35,32 +55,74 @@ Related documents: [CHANGELOG.md](../CHANGELOG.md),
 
 ### versionCode
 
-`defaultConfig.versionCode` is the base code `B`. It only ever goes up.
+`defaultConfig.versionCode` in `app/build.gradle.kts` is the base code `B`.
+It only ever goes up, and a code is never reused for different bits.
+Android refuses to install an APK over one with a higher code
+(`INSTALL_FAILED_VERSION_DOWNGRADE`) or a different signer
+(`INSTALL_FAILED_UPDATE_INCOMPATIBLE`), and a downgrade needs an uninstall,
+which loses the user's data.
 
 - The release PR of every published version, pre-releases included,
-  raises `B` by one. A code is never reused for different bits. Lab and CI
-  builds between releases keep the last code and stay test builds.
+  raises `B` by one. Lab and CI builds between releases keep the last code
+  and stay test builds; they are never published.
 - Published APKs are built with `-PabiSplits=true`. Each output then gets
-  `B * 10 + offset`: universal `+0`, `armeabi-v7a` `+1`, `arm64-v8a` `+2`
-  (`app/build.gradle.kts`). For `B = 13`: 130, 131 and 132.
+  `B * 10 + offset` (`app/build.gradle.kts`).
 - Never publish an APK built without `-PabiSplits=true`. Its code is `B`
-  (13), which is lower than every earlier split code (122 and so on), so
-  Android would refuse it as an upgrade.
-- Flavours do not change the code. The non-Play SMS asset from
-  [SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md) installs as
-  `org.evensteven.phone` with the same signer, so it must follow the same
-  rule: build it with `-PabiSplits=true` too and publish its universal
-  output (`B * 10`). Otherwise a phone on a split APK could not move to it.
-- If one ABI ever needs a respin without a new version, raise `B` anyway.
-  The offsets leave no room for a second build of the same version.
-- `v1.2.0` takes `B = 13`. 12 was used by the last lab builds (fastlane
-  `changelogs/12.txt` and `122.txt`).
+  (13), lower than every earlier split code (122 and so on), so Android
+  refuses it as an upgrade.
+- If one asset ever needs a respin without a new version, raise `B`
+  anyway. The offsets leave no room for a second build of the same version.
+- History: lab builds used 9 to 12 and the split codes 102, 112 and 122
+  (fastlane `changelogs/`). The first published version takes `B = 13`,
+  whether it is `v1.2.0-beta.1` or `v1.2.0`.
+
+| Build | Package | versionName | versionCode | Status |
+|---|---|---|---|---|
+| Standard universal APK | `org.evensteven.phone` | `X.Y.Z` | `B*10` | published |
+| Standard `armeabi-v7a` APK | `org.evensteven.phone` | `X.Y.Z` | `B*10+1` | published |
+| Standard `arm64-v8a` APK | `org.evensteven.phone` | `X.Y.Z` | `B*10+2` | published |
+| Beta or rc | as above | `X.Y.Z-beta.N`, `X.Y.Z-rc.N` | own `B`, same offsets | published as pre-release |
+| Non-Play SMS universal (#471) | `org.evensteven.phone` | `X.Y.Z-smsproof` | needs `B*10+5`, see below | not yet shippable |
+| Build without `-PabiSplits=true` (CI, lab, F-Droid recipe) | `org.evensteven.phone` | `X.Y.Z` | `B` | never published by us |
+| Debug SMS proof build | `org.evensteven.phone.smsroleproof` | `X.Y.Z-smsproof` | `B` | test phones only |
+| F-Droid build (F-Droid's key) | `org.evensteven.phone` | `X.Y.Z` | `B` | F-Droid only (section 10) |
+| Play AAB (on hold) | `org.evensteven.phone` | `X.Y.Z` | `B*10` with `-PabiSplits=true` | Play only, Play App Signing |
+
+Worked example: `v1.2.0-beta.1` is `B = 13` (130, 131, 132),
+`v1.2.0-rc.1` is `B = 14` (140 to 142), `v1.2.0` is `B = 15` (150 to 152).
+Every step upgrades in place. A hotfix `v1.2.1` cut while `main` already
+holds `v1.3.0-beta.1` at `B = 16` takes `B = 17`, and `main` then moves to
+`B = 18` or higher for its next published build.
+
+**SMS asset (open problem, #471).** The non-Play SMS asset installs as the
+same package with the same signer. As #471 stands it publishes a universal
+APK with the same codes as the standard build: built without splits it is
+`B` (refused over any split install), and built with splits it is `B*10`,
+still lower than the standard arm64 `B*10+2` that most phones have, and
+the same code as the standard universal with different bits. Before any
+SMS asset is published, the SMS flavour needs its own offsets, for example
+`B*10+5` (universal), `+6` (`armeabi-v7a`), `+7` (`arm64-v8a`). A phone can
+then move from the standard build to the SMS build of the same version;
+moving back needs the next version. Do not publish an SMS asset until
+`aapt2 dump badging` shows such a code.
 
 ## 2. Branches
 
 - Release from `main`. The release PR is an ordinary PR: one issue, merged
   by the merge coordinator, CI and the VM132 preflight green on its exact
   head. The tag goes on its merge commit.
+- **Merge freeze.** `main` requires branches to be up to date with the
+  required checks "build-and-test" and "Require 16K-aligned release APK"
+  green (branch protection, admins included). From the moment the release
+  PR is opened until its tag is pushed, the merge coordinator merges nothing
+  else to `main`. Otherwise the release PR goes stale after every merge, and
+  code that never had device proof ends up in the tagged commit.
+- For a final after an rc, the release commit may differ from the tested
+  rc only in the version, CHANGELOG and fastlane changelogs:
+  `git diff --stat vX.Y.Z-rc.N <release merge commit>` must list only
+  `app/build.gradle.kts`, `CHANGELOG.md` and
+  `fastlane/metadata/android/en-US/changelogs/*`. If anything else changed,
+  cut another rc or release from `release/X.Y`.
 - `release/X.Y` exists only for a hotfix to a published `vX.Y.*` while
   `main` already holds work that must not ship (section 6).
 - No long-lived develop or release branches.
@@ -73,11 +135,22 @@ Related documents: [CHANGELOG.md](../CHANGELOG.md),
   Anything not assigned does not block the release.
 - `release gate` marks an issue that blocks the release by itself. Use it
   sparingly: the release goals and the safety checks, not every bug.
-- Close the milestone when its release is published. Move leftovers to the
-  next milestone first, with a one-line reason.
+- Close the milestone when its release is published. GitHub never closes a
+  milestone by itself, even at 100%. Move leftovers to the next milestone
+  first, with a one-line reason.
 - Label PRs with an `area: *` label plus `bug` where it fits.
   [.github/release.yml](../.github/release.yml) groups the generated release
-  notes by those labels; unlabelled PRs land under "Other changes".
+  notes by those labels; unlabelled PRs land under "Other changes" (they
+  are still listed). The merge coordinator adds the label before merging.
+  Labels named in `release.yml` must exist: rename or delete a label only
+  together with `release.yml`.
+- **Feature PRs do not edit `CHANGELOG.md`.** Many lanes merge in parallel
+  and a shared "Unreleased" list would conflict on almost every PR. The
+  release manager writes the CHANGELOG section in the release PR, from the
+  milestone's closed issues and the generated notes. To preview those notes
+  without creating anything:
+  `gh api -X POST repos/WikiSteve/EvenSteven/releases/generate-notes -f tag_name=vX.Y.Z -f target_commitish=main --jq .body`
+  (add `-f previous_tag_name=<last final tag>` after the first release).
 
 ### v1.2.0 — Daily driver
 
@@ -112,8 +185,9 @@ The release manager (Steve, or the lane Steve names) opens one issue,
 
 - [ ] `app/build.gradle.kts`: `versionName = "X.Y.Z"` and `versionCode`
       raised by one.
-- [ ] `CHANGELOG.md`: move "Unreleased" into `## [X.Y.Z] - YYYY-MM-DD`,
-      add a fresh empty "Unreleased" and update the compare links.
+- [ ] `CHANGELOG.md`: move "Unreleased" into `## [X.Y.Z] - YYYY-MM-DD`
+      (written from the generated notes, section 3), add a fresh empty
+      "Unreleased" and update the compare links.
 - [ ] `fastlane/metadata/android/en-US/changelogs/<code>.txt` for `B` and
       for each published code (`B*10`, `B*10+1`, `B*10+2`), the same text,
       at most 500 characters, users' language.
@@ -121,18 +195,30 @@ The release manager (Steve, or the lane Steve names) opens one issue,
       including "Require 16K-aligned release APK" and "Assemble release
       evidence".
 
-**Tag** (after Steve says go)
+**Tag** (after Steve says go). The tag cannot be undone, so check first:
 
 ```sh
 git fetch origin && git switch --detach <release PR merge commit>
-git tag -a vX.Y.Z -m "EvenSteven X.Y.Z"   # or -s when signing tags
-git push origin vX.Y.Z
+git log -1 --format='%H %s'                  # the release PR's merge commit
+git merge-base --is-ancestor HEAD origin/main && echo on-main
+grep -E '^ *version(Name|Code) =' app/build.gradle.kts   # X.Y.Z and the new B
+git ls-remote --tags origin 'v*'             # the new tag is not there yet
+git tag -a vX.Y.Z -m "EvenSteven X.Y.Z"      # or -s when signing tags
+git push origin vX.Y.Z                       # this one tag, never --tags
 ```
 
 The tag push runs Android CI on the tag (it rechecks tag = `versionName`)
 and [release-draft.yml](../.github/workflows/release-draft.yml), which
-creates a DRAFT release with the CHANGELOG section and generated notes.
+creates a DRAFT release with the CHANGELOG section and generated notes
+(for a final release, all PRs since the previous final release). Problems
+it can survive (lightweight tag, no CHANGELOG section, commit not on
+`main` or `release/X.Y`) appear as warnings at the top of the draft.
+Branch protection does not apply to tags, so nothing blocks the draft when
+Android CI fails on the tag: check it yourself.
 GitHub never builds or signs the published APKs.
+
+- [ ] Android CI on the tag is green, including "Assemble release evidence".
+- [ ] The draft exists, as a pre-release for `-beta`/`-rc` tags.
 
 **Sign on the lab builder (VM132)**, from the exact tagged commit, with
 `keystore.properties` and the release keystore present only there:
@@ -140,7 +226,8 @@ GitHub never builds or signs the published APKs.
 ```sh
 git checkout --detach vX.Y.Z && git status --porcelain   # must be empty
 gradle clean :app:assembleRelease -PabiSplits=true --no-daemon --console=plain
-# non-Play SMS asset, only when its ship gates pass:
+# non-Play SMS asset, only when its ship gates pass AND its versionCode
+# offsets are fixed (section 1, "SMS asset"):
 gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true --no-daemon --console=plain
 ```
 
@@ -150,11 +237,15 @@ gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true 
       on the signed universal and arm64 APKs.
 - [ ] `apksigner verify --verbose --print-certs <apk>` on every APK. The
       signer SHA-256 must equal the release certificate digest (section 9).
+      Without `keystore.properties` Gradle silently builds an unsigned
+      `app-*-release-unsigned.apk`; that is never a release asset.
 - [ ] `aapt2 dump badging <apk> | head -1` shows the expected package,
       `versionCode` and `versionName`.
 - [ ] `sha256sum evensteven-*.apk > SHA256SUMS` and `sha256sum -c SHA256SUMS`.
 - [ ] Install over the previous release on the S25 and the S20 (upgrade
       in place, settings and history kept) and make one SIP and one SIM call.
+      `adb install -r` must succeed without `-d`; needing `-d` means a code
+      problem (Recovery).
 
 **Publish**
 
@@ -188,8 +279,12 @@ security problem, or a broken upgrade.
    `-x`, open the release PR against `release/X.Y` and run Android CI on
    that branch with "Run workflow" (it does not run on PRs to other
    branches). The tag push runs it again.
-4. `versionCode` is the next unused base code across all branches.
-5. Delete `release/X.Y` when the next minor ships.
+4. `versionCode` is the next unused base code across all branches, and
+   `main` must then go above it (worked example in section 1).
+5. `release/X.Y` has no branch protection and no PR CI: get Steve's review
+   and a green manual Android CI run on the exact head before merging.
+6. Forward-port the CHANGELOG section of the hotfix to `main`.
+7. Delete `release/X.Y` when the next minor ships.
 
 ## 7. Release notes
 
@@ -206,16 +301,36 @@ Before publishing, make sure it has:
   the Android CI run link and the release-evidence manifest.
 - No personal data: no phone numbers, account names, hostnames or logs.
 
-## 8. Rollback
+## 8. Recovery: if something goes wrong
 
-- Never delete or move a published tag or release. Users, F-Droid and
-  checksums depend on it.
-- Android cannot downgrade in place without uninstalling, which loses data.
-  Fix forward: ship `vX.Y.Z+1`.
-- If a release is harmful, edit its notes with a clear warning at the top
-  and link the fix. Keep the assets so the checksums stay verifiable.
-- A draft or a tag that never left the lab can be deleted and redone with
-  a new `versionCode`.
+General rules: never delete or move a published tag or release (users,
+F-Droid and checksums depend on them, and ruleset 29933655 blocks tag
+changes anyway). Android cannot downgrade in place without uninstalling,
+which loses data, so fix forward with a new version. Write down what
+happened in the release issue.
+
+| What went wrong | What to do |
+|---|---|
+| Tag name mistyped (`v1.2`, `v1.2.O`, `V1.2.0`, `1.2.0`) | It stays. The release-draft workflow fails on a malformed `v*` name and makes no draft; tags without `v` trigger nothing. Note it in the release issue and push the right tag. |
+| Well-formed tag on the wrong commit, versionName differs | Android CI and release-draft fail; no draft. That version number is burned: skip it, release the next patch (or next `-rc.N`) with a new release PR and `B + 1`. |
+| Well-formed tag on the wrong commit, versionName matches (for example the PR head instead of the merge commit, or an older commit) | If `git diff --stat <tag> <intended commit>` is empty the bits are the same: go ahead. Otherwise do not publish; delete the draft (deleting a draft does not touch the tag); burned, release the next version. |
+| Tag pushed before the release PR merged or before Steve said go | Same as above: if the tagged commit is not the approved one, burned. |
+| Stray `v*` tag pushed by an agent or by `git push --tags` | Stays. If a draft was made, delete the draft. If its name is a future version, that version is burned. |
+| A tag that never produced anything must truly go (exceptional) | Steve alone, in the UI: set ruleset 29933655 to Disabled, delete the tag, set it back to Active at once, and record it in the release issue. Never for a tag that has a published release or that anyone downloaded. |
+| Lightweight tag | Warning in the draft only. Go ahead. |
+| release-draft failed for a transient reason (API, runner) | "Re-run failed jobs" on the run. |
+| release-draft failed because of a bug in the workflow | Fix the workflow on `main` (normal PR), then Actions, Release draft, "Run workflow" on `main` with the tag. It checks out the tag and uses the fixed workflow. Or make the draft by hand: `gh release create vX.Y.Z --draft --verify-tag --generate-notes --title "EvenSteven X.Y.Z" -R WikiSteve/EvenSteven` (add `--prerelease` for `-beta`/`-rc`). |
+| Draft missing, deleted or wrong | Delete the wrong draft, then "Run workflow" with the tag. The workflow never changes an existing release or draft. |
+| CHANGELOG section missing on the tagged commit | The draft carries a warning; write the notes in the draft, and add the section to `CHANGELOG.md` on `main` in the next PR. No new tag needed. |
+| Android CI failed on the tag | Flaky: re-run. Real failure: do not publish; fix on `main` and release the next version. |
+| Wrong asset uploaded to the draft | Before publishing: `gh release delete-asset` and upload again, then regenerate `SHA256SUMS`. After publishing: never replace an asset; publish a new version. |
+| Upgrade refused on a phone (`INSTALL_FAILED_VERSION_DOWNGRADE`) | A code was not higher than the installed one (no `-PabiSplits=true`, SMS asset offsets, or a reused `B`). Do not publish; rebuild correctly, which needs a new version if the code must change. |
+| Upgrade refused (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`) | Different signer: the phone has a lab or F-Droid build signed with another key, or the wrong key was used. Check the certificate digest. Users moving between F-Droid's build and ours must uninstall. |
+| Published release is harmful | Keep it and its assets (checksums stay verifiable). Put a clear warning at the top of its notes linking the fix, mark the previous good release as "Latest" if needed, and ship `vX.Y.Z+1` fast. |
+| Signing key lost | Stop releasing and tell Steve. Restore from the offline backups (section 9). Without a backup, existing installs can never be upgraded: a new key means a new release line that every user must uninstall to get, announced loudly. |
+| Signing key exposed | Stop releasing and tell Steve. Rotate with APK Signature Scheme v3 lineage (`apksigner rotate`) while the old key is still available, publish the new certificate digest and say so in the notes. |
+| F-Droid build or check fails | Fix the recipe in the fdroiddata merge request; it is pinned to the tag's commit. If our source must change, that is a new version and tag. |
+| F-Droid version mismatch (name or code it reads differs from the tag) | F-Droid reads `versionName`/`versionCode` from `app/build.gradle.kts` at the tag, so this only happens with a wrong tag commit (see above) or a recipe regex problem. Fix the recipe, never the tag. |
 
 ## 9. Signing key safety
 
@@ -227,6 +342,10 @@ Before publishing, make sure it has:
   or CI, never in task packets or logs.
 - Keep at least two encrypted offline backups of the keystore and its
   passwords in different places. Test a restore before the first release.
+- Before the first release, Steve confirms that the key in VM132's
+  `keystore.properties` is the release key, and records its certificate
+  SHA-256 here and in the release issue. Phones holding lab builds signed
+  with any other key must uninstall once to move to the release line.
 - Publish the release certificate SHA-256 in the first release notes and
   keep it the same afterwards. Users and tools such as AppVerifier and
   Obtainium compare against it.
@@ -247,8 +366,14 @@ Before publishing, make sure it has:
 - The F-Droid recipe stays disabled until the rehearsal in
   [FDROID-RECIPE.md](FDROID-RECIPE.md) passes. Pinning a release commit
   happens after the tag.
-- When it is enabled, use `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$`
-  so F-Droid ignores `-beta` and `-rc` tags.
+- When it is enabled, change `UpdateCheckMode: Tags` in
+  `fdroid/org.evensteven.phone.yml` to
+  `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$` so F-Droid ignores
+  `-beta` and `-rc` tags. The draft recipe today has plain `Tags`, which
+  would pick up pre-releases.
+- F-Droid shows `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`
+  for the code it builds (`B`), so that file must exist in the tagged
+  commit; the release PR adds it (section 4).
 - The recipe builds without ABI splits, so F-Droid's code is `B`. That is
   fine while F-Droid signs with its own key (a separate install). Before
   asking F-Droid to ship our signature (reproducible builds), make the
