@@ -70,6 +70,8 @@ MOVED_TYPES = (
     "EncryptionGuard",
     "MediaRelayGuard",
     "RelayTerminationPolicy",
+    "EncryptionConfirmationPolicy",
+    "DeferredEncryptionTermination",
 )
 
 ENGINE_TOKENS = ("org.linphone", "LinphoneEngine", "BaresipEngine", "com.tutpro")
