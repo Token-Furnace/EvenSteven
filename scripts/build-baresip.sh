@@ -193,6 +193,14 @@ build_shim() { # abi triple
   "$LLVM_BIN/llvm-readelf" -lW "$out_dir/libbaresip.so" | grep -E 'LOAD' | head -4
 }
 
+# Host-side classifier test (issue #44 HOLD(c)): configured vs negotiated
+# must stay distinguishable. Compiled with the host C compiler; a failure
+# here fails the whole build before any ABI work.
+echo "== menc classifier host test"
+cc -Wall -Wextra -o "$WORK/test_menc_classify" \
+  "$ROOT_DIR/engine-baresip/src/test/cpp/test_menc_classify.c"
+"$WORK/test_menc_classify"
+
 for abi in $ABIS; do
   case "$abi" in
     arm64-v8a)   triple=aarch64-linux-android26;      ssl_target=android-arm64 ;;

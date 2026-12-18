@@ -40,6 +40,7 @@
 
 #include <re.h>
 #include <baresip.h>
+#include "menc_classify.h"
 
 /* ------------------------------------------------------------------ */
 /* Small utilities                                                     */
@@ -442,10 +443,15 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
         if (enc_ordinal == 0)
             emit_call_event(&snap, 5, NULL, NULL, 0);
         break;
-    case BEVENT_CALL_MENC:
-        if (enc_ordinal != 0)
-            emit_call_event(&snap, 5, NULL, "", enc_ordinal);
+    case BEVENT_CALL_MENC: {
+        /* Negotiated mode from the event itself (see classifier above),
+         * never from account config: a downgrade to plain negotiated
+         * media reports NONE here and the engine terminates on it for
+         * mandatory accounts instead of being silently upgraded. */
+        int negotiated = negotiated_mode_from_menc_text(text);
+        emit_call_event(&snap, 5, NULL, "", negotiated);
         break;
+    }
     case BEVENT_CALL_CLOSED:
         emit_call_event(&snap, 2, text && text[0] ? text : "closed", NULL, 0);
         break;
