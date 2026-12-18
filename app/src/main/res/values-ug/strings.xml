@@ -366,6 +366,10 @@
     <string name="screening_role_subtitle">ئىختىيارىي. كۈندىلىك تېلېفون ئەپىڭىز ئۆزگەرمەيدۇ.</string>
     <string name="screening_role_active">تېلېفون سۈزۈش رولى ئاكتىپ</string>
     <string name="screening_role_action">سۈزۈشنى تەڭشەش</string>
+    <string name="sms_role_title">EvenSteven بىلەن تېكىست ئۇچۇرلىرى</string>
+    <string name="sms_role_subtitle">ئىختىيارىي. سىزنىڭ سۈكۈتتىكى ئۇچۇر ئەپىڭىز ئۆزگەرمەيدۇ.</string>
+    <string name="sms_role_active">سۈكۈتتىكى SMS ئەپ رولى ئاكتىپ</string>
+    <string name="sms_role_action">ئۇچۇرلارنى تەڭشەش</string>
     <string name="screening_section_title">تېلېفون سۈزۈش</string>
     <string name="screening_enable_title">كىرىش تېلېفونلىرىنى سۈزۈش</string>
     <string name="screening_enable_subtitle">قايسى كىرىش ئۇيال تېلېفونلىرىنىڭ جاراڭلاشلىقىنى بېكىتىشكە ياردەم بېرىدۇ.</string>

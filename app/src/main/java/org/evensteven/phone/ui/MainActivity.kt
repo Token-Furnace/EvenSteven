@@ -150,6 +150,8 @@ import org.evensteven.phone.service.CallPlacementResult
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.sms.SmsRoleAction
+import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.telecom.decideScreeningRoleAction
 import org.evensteven.phone.ui.components.LinePickerDialog
@@ -295,6 +297,10 @@ private fun EvenStevenMainScreen(
             decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
         )
     }
+    // SMS role (proof flavor only; UNAVAILABLE in release builds).
+    var smsRoleAction by remember {
+        mutableStateOf(SmsRoleSupportHolder.actionFor(context))
+    }
     var dismissDefaultBanner by remember { mutableStateOf(false) }
 
     // Hoisted scroll states preserve smooth scroll position across tab switches
@@ -389,6 +395,14 @@ private fun EvenStevenMainScreen(
             decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
     }
 
+    // SMS role return: re-read only (snapshot also syncs component
+    // enablement in the proof flavor; no-op in release).
+    val smsRoleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        smsRoleAction = SmsRoleSupportHolder.actionFor(context)
+    }
+
     // Camera permission is requested on demand when the user places a SIP video call
     var pendingCameraAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -456,6 +470,7 @@ private fun EvenStevenMainScreen(
                 isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
                 screeningRoleAction =
                     decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
+                smsRoleAction = SmsRoleSupportHolder.actionFor(context)
                 refreshContactsPermission()
                 hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
                 app.simRepository.refreshSims()
@@ -527,6 +542,22 @@ private fun EvenStevenMainScreen(
                     }
                 ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS ->
                     screeningRoleLauncher.launch(DefaultDialerHelper.createDefaultAppsSettingsIntent())
+                else -> Unit
+            }
+        }
+    }
+
+    val requestSmsRole: () -> Unit = remember(context) {
+        {
+            // Fresh gate at tap time; proof flavor only (action is
+            // UNAVAILABLE in release, so this never launches there).
+            when (SmsRoleSupportHolder.actionFor(context)) {
+                SmsRoleAction.REQUEST_SMS ->
+                    SmsRoleSupportHolder.requestIntent(context)?.let { intent ->
+                        smsRoleLauncher.launch(intent)
+                    }
+                SmsRoleAction.OPEN_DEFAULT_APPS_SETTINGS ->
+                    smsRoleLauncher.launch(SmsRoleSupportHolder.defaultAppsSettingsIntent())
                 else -> Unit
             }
         }
@@ -1190,6 +1221,8 @@ private fun EvenStevenMainScreen(
             onRequestDefaultDialer = requestDefaultDialer,
             screeningRoleAction = screeningRoleAction,
             onRequestScreeningRole = requestScreeningRole,
+            smsRoleAction = smsRoleAction,
+            onRequestSmsRole = requestSmsRole,
             onSetScreeningEnabled = { enabled ->
                 app.settingsRepository.setScreeningConfig(
                     app.settingsRepository.current.screeningConfig.copy(enabled = enabled)

@@ -391,6 +391,10 @@
     <string name="screening_role_subtitle">Необязательно. Ваше приложение телефона по умолчанию не изменится.</string>
     <string name="screening_role_active">Роль фильтрации звонков активна</string>
     <string name="screening_role_action">Настроить фильтрацию</string>
+    <string name="sms_role_title">Текстовые сообщения с EvenSteven</string>
+    <string name="sms_role_subtitle">Необязательно. Ваше приложение сообщений по умолчанию не изменится.</string>
+    <string name="sms_role_active">Роль приложения SMS по умолчанию активна</string>
+    <string name="sms_role_action">Настроить сообщения</string>
     <string name="screening_section_title">Фильтрация звонков</string>
     <string name="screening_enable_title">Фильтровать входящие звонки</string>
     <string name="screening_enable_subtitle">Помогает решить, какие входящие мобильные звонки будут звонить.</string>

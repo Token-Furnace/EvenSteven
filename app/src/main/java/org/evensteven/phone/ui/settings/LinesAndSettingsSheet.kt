@@ -69,6 +69,7 @@ import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.WebPushCrypto
+import org.evensteven.phone.sms.SmsRoleAction
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
@@ -115,6 +116,8 @@ fun LinesAndSettingsSheet(
     onRequestDefaultDialer: () -> Unit,
     screeningRoleAction: ScreeningRoleAction,
     onRequestScreeningRole: () -> Unit,
+    smsRoleAction: SmsRoleAction,
+    onRequestSmsRole: () -> Unit,
     onSetScreeningEnabled: (Boolean) -> Unit,
     onSetScreeningRejectUnknown: (Boolean) -> Unit,
     onSetScreeningRejectWithheld: (Boolean) -> Unit,
@@ -256,6 +259,13 @@ fun LinesAndSettingsSheet(
                 CallScreeningBanner(
                     action = screeningRoleAction,
                     onRequestScreeningRole = onRequestScreeningRole
+                )
+            }
+
+            item(key = "sms_role", contentType = "banner") {
+                SmsRoleBanner(
+                    action = smsRoleAction,
+                    onRequestSmsRole = onRequestSmsRole
                 )
             }
 
