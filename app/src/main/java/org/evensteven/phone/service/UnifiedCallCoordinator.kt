@@ -1657,6 +1657,16 @@ class UnifiedCallCoordinator(
             engine?.decline(callKey)
             return
         }
+        // #55 live gate at publication: never publish/ring a call the
+        // engine no longer holds live (cancelled/answered-elsewhere race).
+        // Both production engines insert their live entry before invoking
+        // this callback, so a genuine INVITE passes; an engine present but
+        // unable to prove liveness fails closed.
+        val eng = engine
+        if (eng != null && !eng.isLiveIncomingCall(callKey)) {
+            engine?.decline(callKey)
+            return
+        }
         // #59 fix-4: incoming second call stays busy-declined (byte-identical behavior).
         if (SipCallGuards.isBusyForIncoming(sipActiveExists = _sipActiveCall.value != null || _sipSecondaryLeg.value != null)) {
             engine?.decline(callKey, busy = true)
