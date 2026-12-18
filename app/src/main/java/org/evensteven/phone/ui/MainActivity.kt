@@ -23,6 +23,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -1617,141 +1618,154 @@ private fun RecentRowItem(
         recentRowContentDescription(rowTitle, subtitleText, sourceWord)
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
-                else Color.Transparent
-            )
-            .combinedClickable(
-                onClick = {
-                    if (inSelectionMode) onToggleSelect() else onCall(rec)
-                },
-                onLongClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    onToggleSelect()
-                }
-            )
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
+    // Compact density at narrow widths (#8): at ~274dp available the fixed
+    // siblings (44dp avatar + 14dp spacer + up to four 48dp actions + 40dp
+    // padding) left the weighted text column ~0dp and title/subtitle vanished
+    // from the hierarchy. Every change below is gated on [compact]; the
+    // >=340dp layout is structurally identical to before.
+    BoxWithConstraints {
+        val compact = maxWidth < 340.dp
+        Row(
             modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
+                .fillMaxWidth()
                 .background(
-                    when {
-                        isSelected -> MaterialTheme.colorScheme.primary
-                        rec.transportType == CallTransportType.CELLULAR -> MaterialTheme.colorScheme.primaryContainer
-                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                    }
+                    if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                    else Color.Transparent
                 )
-        ) {
-            if (isSelected) {
-                Icon(
-                    Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(22.dp)
-                )
-            } else {
-                Text(
-                    text = rec.initialChar,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (rec.transportType == CallTransportType.CELLULAR) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
-                )
-            }
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            val isNumericTitle = rec.remoteName.isBlank() || rec.remoteName == rec.remoteNumber
-            Text(
-                text = rowTitle,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    textDirection = if (isNumericTitle) TextDirection.Ltr else TextDirection.Content
-                ),
-                fontWeight = FontWeight.Medium,
-                color = if (rec.direction == CallDirection.MISSED) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(2.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.semantics(mergeDescendants = true) {
-                    contentDescription = talkBackDescription
-                }
-            ) {
-                CallHistoryIndicator(rec.direction, Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    imageVector = if (rec.transportType == CallTransportType.CELLULAR) {
-                        Icons.Rounded.SimCard
-                    } else {
-                        Icons.Rounded.AlternateEmail
+                .combinedClickable(
+                    onClick = {
+                        if (inSelectionMode) onToggleSelect() else onCall(rec)
                     },
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
+                    onLongClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        onToggleSelect()
+                    }
                 )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = subtitleText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        if (!inSelectionMode) {
-            // Personal-label affordance (#37): only for an eligible visible
-            // number (blank-number rows never offer it).
-            if (labelEligible) {
-                IconButton(onClick = { showLabelDialog = true }) {
+                .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(if (compact) 36.dp else 44.dp)
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            isSelected -> MaterialTheme.colorScheme.primary
+                            rec.transportType == CallTransportType.CELLULAR -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        }
+                    )
+            ) {
+                if (isSelected) {
                     Icon(
-                        Icons.Rounded.Edit,
-                        contentDescription = stringResource(
-                            if (personalLabel != null) {
-                                R.string.caller_label_edit_title
-                            } else {
-                                R.string.caller_label_add_title
-                            }
-                        ),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                } else {
+                    Text(
+                        text = rec.initialChar,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (rec.transportType == CallTransportType.CELLULAR) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
                     )
                 }
             }
-            IconButton(onClick = { onOpenDetails(rec) }) {
-                Icon(
-                    Icons.Rounded.Info,
-                    contentDescription = stringResource(R.string.contact_action_add),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+            Spacer(Modifier.width(if (compact) 10.dp else 14.dp))
+            Column(Modifier.weight(1f)) {
+                val isNumericTitle = rec.remoteName.isBlank() || rec.remoteName == rec.remoteNumber
+                Text(
+                    text = rowTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        textDirection = if (isNumericTitle) TextDirection.Ltr else TextDirection.Content
+                    ),
+                    fontWeight = FontWeight.Medium,
+                    color = if (rec.direction == CallDirection.MISSED) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = if (compact) 2 else 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(2.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.semantics(mergeDescendants = true) {
+                        contentDescription = talkBackDescription
+                    }
+                ) {
+                    CallHistoryIndicator(rec.direction, Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = if (rec.transportType == CallTransportType.CELLULAR) {
+                            Icons.Rounded.SimCard
+                        } else {
+                            Icons.Rounded.AlternateEmail
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (compact) 2 else 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            IconButton(onClick = { onAddFavorite(rec) }) {
-                Icon(
-                    Icons.Rounded.StarBorder,
-                    contentDescription = stringResource(R.string.add_to_favorites),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = { onCall(rec) }) {
-                Icon(
-                    Icons.Rounded.Call,
-                    contentDescription = stringResource(R.string.call),
-                    tint = MaterialTheme.colorScheme.primary
-                )
+            if (!inSelectionMode) {
+                // Personal-label affordance (#37): only for an eligible visible
+                // number (blank-number rows never offer it).
+                if (labelEligible) {
+                    IconButton(onClick = { showLabelDialog = true }) {
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = stringResource(
+                                if (personalLabel != null) {
+                                    R.string.caller_label_edit_title
+                                } else {
+                                    R.string.caller_label_add_title
+                                }
+                            ),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                IconButton(onClick = { onOpenDetails(rec) }) {
+                    Icon(
+                        Icons.Rounded.Info,
+                        contentDescription = stringResource(R.string.contact_action_add),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                // At compact width the star yields to title/subtitle: add-favorite
+                // stays reachable via Info -> ContactCardSheet Favorite action,
+                // while the Edit-label affordance exists only on this row (#8).
+                if (!compact) {
+                    IconButton(onClick = { onAddFavorite(rec) }) {
+                        Icon(
+                            Icons.Rounded.StarBorder,
+                            contentDescription = stringResource(R.string.add_to_favorites),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                IconButton(onClick = { onCall(rec) }) {
+                    Icon(
+                        Icons.Rounded.Call,
+                        contentDescription = stringResource(R.string.call),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }
