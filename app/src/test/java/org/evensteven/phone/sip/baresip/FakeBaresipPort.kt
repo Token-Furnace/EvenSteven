@@ -430,6 +430,10 @@ class FakeBaresipPort(
     fun emitRemoteHold(callId: String, epoch: Long, onHold: Boolean) =
         emit(BaresipNativePort.Event.RemoteHold(callId, epoch, onHold))
 
+    /** #57: native confirmation of our own hold/resume. */
+    fun emitLocalHold(callId: String, epoch: Long, onHold: Boolean) =
+        emit(BaresipNativePort.Event.LocalHold(callId, epoch, onHold))
+
     fun emitEncryption(
         callId: String,
         epoch: Long,
