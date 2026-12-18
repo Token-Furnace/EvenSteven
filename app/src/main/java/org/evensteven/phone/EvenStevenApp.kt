@@ -1,6 +1,7 @@
 package org.evensteven.phone
 
 import android.app.Application
+import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -28,6 +29,7 @@ import org.evensteven.phone.telecom.CellularCallManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.evensteven.feature.FeatureManager
 import org.evensteven.feature.FeatureReadModel
+import org.evensteven.feature.MapFeatureStateStore
 import org.evensteven.phone.feature.createAppFeatureManager
 
 class EvenStevenApp : Application() {
@@ -192,17 +194,32 @@ class EvenStevenApp : Application() {
         }
         // Issue #13: construct the feature manager (restart reconciliation
         // runs on its serial executor) and publish its read model to settings.
-        featureManager = createAppFeatureManager(
-            context = this,
-            fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-            smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
-            listener = { model -> featureReadModel.value = model },
-        )
+        // Durable-store construction must never block app launch: fall back
+        // to the in-memory store (state re-derives from the probe on restart).
+        featureManager = try {
+            createAppFeatureManager(
+                context = this,
+                fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
+                smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
+                listener = { model -> featureReadModel.value = model },
+            )
+        } catch (t: Throwable) {
+            Log.e(TAG, "feature manager durable init failed; in-memory store fallback", t)
+            createAppFeatureManager(
+                context = this,
+                fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
+                smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
+                listener = { model -> featureReadModel.value = model },
+                store = MapFeatureStateStore(),
+            )
+        }
         featureReadModel.value = featureManager.snapshot()
         callCoordinator.sipTelecomHelper.registerPhoneAccount()
     }
 
     companion object {
+        private const val TAG = "EvenStevenApp"
+
         lateinit var instance: EvenStevenApp
             private set
     }
