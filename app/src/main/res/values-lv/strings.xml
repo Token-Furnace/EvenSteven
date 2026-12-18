@@ -324,4 +324,21 @@
     <string name="feature_enable">Iespējot</string>
     <string name="feature_disable">Atspējot</string>
     <string name="feature_uninstall">Atinstalēt</string>
+    <string name="screening_role_title">Filtrēt zvanus ar EvenSteven</string>
+    <string name="screening_role_subtitle">Neobligāti. Noklusējuma tālruņa lietotne netiek mainīta.</string>
+    <string name="screening_role_active">Zvanu filtrēšanas loma ir aktīva</string>
+    <string name="screening_role_action">Iestatīt filtrēšanu</string>
+    <string name="screening_section_title">Zvanu filtrēšana</string>
+    <string name="screening_enable_title">Filtrēt ienākošos zvanus</string>
+    <string name="screening_enable_subtitle">Palīdz izlemt, kuri ienākošie mobilie zvani zvanīs.</string>
+    <string name="screening_contacts_only_title">Tik kontakti</string>
+    <string name="screening_contacts_only_subtitle">Klusi noraidīt zvanus no nesaglabātajiem kontaktiem.</string>
+    <string name="screening_reject_withheld_title">Noraidīt slēptos numurus</string>
+    <string name="screening_reject_withheld_subtitle">Klusi noraidīt zvanus bez parādīta numura.</string>
+    <string name="screening_number_hint">Tālruņa numurs</string>
+    <string name="screening_block_number">Bloķēt numuru</string>
+    <string name="screening_allow_number">Atļaut numuru</string>
+    <string name="screening_blocked_title">Bloķētie numuri</string>
+    <string name="screening_allowed_title">Atļautie numuri</string>
+    <string name="screening_disclaimer">Filtrē ienākošos mobilos zvanus, ko Android piegādā EvenSteven. Zvani joprojām var zvanīt, ja nav piekļuves kontaktiem, filtrēšanas lomas vai zvanītāja informācijas. SIP un izejošie zvani netiek filtrēti.</string>
 </resources>

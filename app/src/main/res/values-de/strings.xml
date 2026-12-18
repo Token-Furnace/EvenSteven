@@ -324,4 +324,21 @@
     <string name="feature_enable">Aktivieren</string>
     <string name="feature_disable">Deaktivieren</string>
     <string name="feature_uninstall">Deinstallieren</string>
+    <string name="screening_role_title">Anrufe mit EvenSteven filtern</string>
+    <string name="screening_role_subtitle">Optional. Die Standard-Telefon-App bleibt unverändert.</string>
+    <string name="screening_role_active">Rolle für Anrufprüfung ist aktiv</string>
+    <string name="screening_role_action">Prüfung einrichten</string>
+    <string name="screening_section_title">Anrufprüfung</string>
+    <string name="screening_enable_title">Eingehende Anrufe prüfen</string>
+    <string name="screening_enable_subtitle">Entscheiden, welche eingehenden Mobilanrufe klingeln.</string>
+    <string name="screening_contacts_only_title">Nur Kontakte</string>
+    <string name="screening_contacts_only_subtitle">Anrufer ohne gespeicherten Kontakt still ablehnen.</string>
+    <string name="screening_reject_withheld_title">Unterdrückte Nummern ablehnen</string>
+    <string name="screening_reject_withheld_subtitle">Anrufe ohne angezeigte Nummer still ablehnen.</string>
+    <string name="screening_number_hint">Telefonnummer</string>
+    <string name="screening_block_number">Nummer blockieren</string>
+    <string name="screening_allow_number">Nummer zulassen</string>
+    <string name="screening_blocked_title">Blockierte Nummern</string>
+    <string name="screening_allowed_title">Zugelassene Nummern</string>
+    <string name="screening_disclaimer">Prüft eingehende Mobilanrufe, die Android an EvenSteven liefert. Anrufe können weiterhin klingeln, wenn Kontaktzugriff, Prüfungsrolle oder Anruferdetails nicht verfügbar sind. SIP- und ausgehende Anrufe werden nicht geprüft.</string>
 </resources>

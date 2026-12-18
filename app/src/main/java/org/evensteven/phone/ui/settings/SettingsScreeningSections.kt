@@ -1,0 +1,205 @@
+package org.evensteven.phone.ui.settings
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.evensteven.phone.R
+
+/**
+ * Immutable inputs for the call-screening settings block (#36). Mirrors the
+ * persisted screening config fields this UI edits; foreignPrefixes stay
+ * storage/logic-only and are never shown here.
+ */
+internal data class ScreeningSectionState(
+    val enabled: Boolean,
+    val rejectUnknown: Boolean,
+    val rejectWithheld: Boolean,
+    val explicitDeny: Set<String>,
+    val explicitAllow: Set<String>
+)
+
+/** Digits-only identity for mutual exclusion, matching the rules matcher. */
+private fun screeningNumberKey(entry: String): String = entry.filter { it.isDigit() }
+
+/**
+ * Call-screening policy block (#36). All writes go through the sheet
+ * callbacks, which copy them onto the current persisted config
+ * (replace-all); this composable never builds a config itself. Per-number
+ * allow/block lists are mutually exclusive: adding an entry removes any
+ * digits-equal entry from the other list. Sub-toggles and the editor are
+ * shown only while screening is enabled; the disclaimer always shows.
+ */
+@Composable
+internal fun ScreeningSettingsSection(
+    state: ScreeningSectionState,
+    onSetScreeningEnabled: (Boolean) -> Unit,
+    onSetScreeningRejectUnknown: (Boolean) -> Unit,
+    onSetScreeningRejectWithheld: (Boolean) -> Unit,
+    onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit
+) {
+    var numberText by remember { mutableStateOf("") }
+
+    fun submit(block: Boolean) {
+        // Entries are stored trimmed as entered; commas are dropped because
+        // the persisted form is comma-joined. Entries without digits can
+        // never match a caller, so they are ignored.
+        val entry = numberText.trim().replace(",", "")
+        val key = screeningNumberKey(entry)
+        if (key.isEmpty()) return
+        if (block) {
+            onSetScreeningRules(
+                deny = state.explicitDeny + entry,
+                allow = state.explicitAllow.filterNot { screeningNumberKey(it) == key }.toSet()
+            )
+        } else {
+            onSetScreeningRules(
+                deny = state.explicitDeny.filterNot { screeningNumberKey(it) == key }.toSet(),
+                allow = state.explicitAllow + entry
+            )
+        }
+        numberText = ""
+    }
+
+    Spacer(Modifier.height(16.dp))
+    HorizontalDivider()
+    Spacer(Modifier.height(14.dp))
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            Icons.Rounded.Security,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        SettingsSectionHeader(title = stringResource(R.string.screening_section_title))
+    }
+    Spacer(Modifier.height(8.dp))
+
+    SettingsSwitchRow(
+        title = stringResource(R.string.screening_enable_title),
+        subtitle = stringResource(R.string.screening_enable_subtitle),
+        checked = state.enabled,
+        onCheckedChange = onSetScreeningEnabled
+    )
+
+    Text(
+        text = stringResource(R.string.screening_disclaimer),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    if (state.enabled) {
+        Spacer(Modifier.height(6.dp))
+        SettingsSwitchRow(
+            title = stringResource(R.string.screening_contacts_only_title),
+            subtitle = stringResource(R.string.screening_contacts_only_subtitle),
+            checked = state.rejectUnknown,
+            onCheckedChange = onSetScreeningRejectUnknown
+        )
+        SettingsSwitchRow(
+            title = stringResource(R.string.screening_reject_withheld_title),
+            subtitle = stringResource(R.string.screening_reject_withheld_subtitle),
+            checked = state.rejectWithheld,
+            onCheckedChange = onSetScreeningRejectWithheld
+        )
+
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = numberText,
+            onValueChange = { numberText = it },
+            label = { Text(stringResource(R.string.screening_number_hint)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(
+                onClick = { submit(block = true) },
+                enabled = numberText.isNotBlank()
+            ) {
+                Text(stringResource(R.string.screening_block_number))
+            }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = { submit(block = false) },
+                enabled = numberText.isNotBlank()
+            ) {
+                Text(stringResource(R.string.screening_allow_number))
+            }
+        }
+
+        ScreeningNumberList(
+            title = stringResource(R.string.screening_blocked_title),
+            entries = state.explicitDeny.sorted(),
+            onRemove = { entry ->
+                onSetScreeningRules(deny = state.explicitDeny - entry, allow = state.explicitAllow)
+            }
+        )
+        ScreeningNumberList(
+            title = stringResource(R.string.screening_allowed_title),
+            entries = state.explicitAllow.sorted(),
+            onRemove = { entry ->
+                onSetScreeningRules(deny = state.explicitDeny, allow = state.explicitAllow - entry)
+            }
+        )
+    }
+}
+
+@Composable
+private fun ScreeningNumberList(title: String, entries: List<String>, onRemove: (String) -> Unit) {
+    if (entries.isEmpty()) return
+    Spacer(Modifier.height(12.dp))
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Medium
+    )
+    Spacer(Modifier.height(4.dp))
+    Column {
+        entries.forEach { entry ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = entry,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { onRemove(entry) }) {
+                    Text(stringResource(R.string.remove))
+                }
+            }
+        }
+    }
+}

@@ -324,4 +324,21 @@
     <string name="feature_enable">قۇزغىتىش</string>
     <string name="feature_disable">چەكلەش</string>
     <string name="feature_uninstall">ئورنىتىشنى چىقىرىش</string>
+    <string name="screening_role_title">EvenSteven بىلەن تېلېفوننى سۈزۈش</string>
+    <string name="screening_role_subtitle">ئىختىيارىي. كۈندىلىك تېلېفون ئەپىڭىز ئۆزگەرمەيدۇ.</string>
+    <string name="screening_role_active">تېلېفون سۈزۈش رولى ئاكتىپ</string>
+    <string name="screening_role_action">سۈزۈشنى تەڭشەش</string>
+    <string name="screening_section_title">تېلېفون سۈزۈش</string>
+    <string name="screening_enable_title">كىرىش تېلېفونلىرىنى سۈزۈش</string>
+    <string name="screening_enable_subtitle">قايسى كىرىش ئۇيال تېلېفونلىرىنىڭ جاراڭلاشلىقىنى بېكىتىشكە ياردەم بېرىدۇ.</string>
+    <string name="screening_contacts_only_title">ئالاقىچىلارلا</string>
+    <string name="screening_contacts_only_subtitle">ساقلانمغان ئالاقىچىلاردىن كەلگەن تېلېفونلارنى جىمجىت رەت قىلىڭ.</string>
+    <string name="screening_reject_withheld_title">يوشۇرۇن نومۇرلارنى رەت قىلىش</string>
+    <string name="screening_reject_withheld_subtitle">نومۇر كۆرۈنمەيدىغان تېلېفونلارنى جىمجىت رەت قىلىڭ.</string>
+    <string name="screening_number_hint">تېلېفون نومۇرى</string>
+    <string name="screening_block_number">نومۇرنى توسۇش</string>
+    <string name="screening_allow_number">نومۇرغا يول قويۇش</string>
+    <string name="screening_blocked_title">توسۇلغان نومۇرلار</string>
+    <string name="screening_allowed_title">يول قويۇلغان نومۇرلار</string>
+    <string name="screening_disclaimer">Android نىڭ EvenSteven غا يەتكۈزگەن كىرىش ئۇيال تېلېفونلىرىنى سۈزۈيدۇ. ئالاقىچىلارغا ئېرىشەلمىسە، سۈزۈش رولى بولمىسا ياكى چاقىرغۇچى ئۇچۇرلىرى يوق بولسا تېلېفونلار يەنىلا جاراڭلاپ قېلىشى مۇمكىن. SIP ۋە چىقىش تېلېفونلىرى سۈزۈلمەيدۇ.</string>
 </resources>

@@ -324,4 +324,21 @@
     <string name="feature_enable">فعال</string>
     <string name="feature_disable">غیرفعال</string>
     <string name="feature_uninstall">حذف نصب</string>
+    <string name="screening_role_title">غربال تماس‌ها با EvenSteven</string>
+    <string name="screening_role_subtitle">اختیاری. برنامه تلفن پیش‌فرض شما بدون تغییر می‌ماند.</string>
+    <string name="screening_role_active">نقش غربال تماس‌ها فعال است</string>
+    <string name="screening_role_action">راه‌اندازی غربال</string>
+    <string name="screening_section_title">غربال تماس‌ها</string>
+    <string name="screening_enable_title">غربال تماس‌های ورودی</string>
+    <string name="screening_enable_subtitle">کمک می‌کند تصمیم بگیرید کدام تماس‌های سلولی ورودی زنگ بخورند.</string>
+    <string name="screening_contacts_only_title">فقط مخاطبین</string>
+    <string name="screening_contacts_only_subtitle">تماس‌های مخاطبین ذخیره‌نشده را بی‌صدا رد کنید.</string>
+    <string name="screening_reject_withheld_title">رد شماره‌های پنهان</string>
+    <string name="screening_reject_withheld_subtitle">تماس‌های بدون شماره نمایش‌داده‌شده را بی‌صدا رد کنید.</string>
+    <string name="screening_number_hint">شماره تلفن</string>
+    <string name="screening_block_number">مسدود کردن شماره</string>
+    <string name="screening_allow_number">مجاز کردن شماره</string>
+    <string name="screening_blocked_title">شماره‌های مسدودشده</string>
+    <string name="screening_allowed_title">شماره‌های مجاز</string>
+    <string name="screening_disclaimer">تماس‌های سلولی ورودی را که Android به EvenSteven تحویل می‌دهد غربال می‌کند. اگر دسترسی به مخاطبین، نقش غربال یا جزئیات تماس‌گیرنده در دسترس نباشد، تماس‌ها همچنان ممکن است زنگ بخورند. تماس‌های SIP و خروجی غربال نمی‌شوند.</string>
 </resources>

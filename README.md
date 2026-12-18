@@ -43,7 +43,7 @@ tree ships today:
 | Push (UnifiedPush/ntfy) | UnifiedPush distributor + direct ntfy | Same as standard `:app` | None |
 | Firebase/GMS | Excluded (Gradle + manifest) | Excluded; also stripped from source Linphone | Absent |
 | SMS/carrier | Cellular calls via Telecom; carrier-SMS modules only in the debug `smsRoleProof` flavor | Same as standard `:app` | None shipped (designated base module only) |
-| Screening | Service declared; policy settings and role UI pending | Same as standard `:app` | Not included (`-PshellOnly` excludes it) |
+| Screening | Opt-in `CALL_SCREENING` role + in-app policy settings (see below) | Same as standard `:app` | Not included (`-PshellOnly` excludes it) |
 
 Evidence: Linphone `org.linphone:linphone-sdk-android:5.4.129`
 (`gradle/libs.versions.toml`, `app/build.gradle.kts`, Maven repository in
@@ -69,6 +69,23 @@ in `settings.gradle.kts`.
 Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 `:app` -> `:feature-api` directly); the `:sms-*` modules also declare
 `api(project(":feature-api"))`; `:shell` is independent of `:feature-api`.
+
+### Call screening (cellular/Telecom incoming only)
+
+Settings offers the independent Android `CALL_SCREENING` role (explicit
+opt-in; granting it leaves the default Phone, SMS and dialer roles
+unchanged) and local policy toggles: screen incoming calls, contacts-only
+(silently reject unsaved callers), reject withheld numbers, plus per-number
+block/allow lists (mutually exclusive; removing an entry reverses it).
+Evaluation order: explicit block > explicit allow > saved contact >
+contacts-only reject for unsaved callers > foreign-prefix reject > allow
+(withheld-number rejection, when enabled, is decided before the number
+rules). Uncertainty fails open: missing role/contacts/caller details, a
+stale or revoked role, or a reached deadline lets the call ring instead of
+rejecting it. Screening covers only incoming cellular calls Android
+delivers to EvenSteven — SIP and outgoing calls are not screened.
+
+Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.
 Bundled-vs-omitted capability reporting
 at runtime is not implemented yet — the Gradle flags (`fdroidWithoutAmr`,
 `smsRoleProof`, `shellOnly`) stay at build time — and is blocked on #13
