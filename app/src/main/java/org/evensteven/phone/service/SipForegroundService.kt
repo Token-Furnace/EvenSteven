@@ -131,6 +131,11 @@ class SipForegroundService : Service() {
         app.pushNotificationManager.startOrUpdate()
         scope.launch {
             app.sipAccountRepository.accounts.collectLatest { accounts ->
+                // Pre-unlock CE reads can spuriously emit empty: never sync
+                // (which would deregister) or stopSelf on locked evidence.
+                val unlockedNow =
+                    (getSystemService(Context.USER_SERVICE) as? UserManager)?.isUserUnlocked != false
+                if (!unlockedNow) return@collectLatest
                 app.callCoordinator.syncSipAccounts(accounts)
                 val cfg = app.settingsRepository.current
                 val tsEnabled = cfg.embeddedTailscaleEnabled
