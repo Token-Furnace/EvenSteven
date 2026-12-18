@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">SIPアカウント「%1$s」はオフラインです（%2$s）。SIMへは切り替えず発信を中止しました。</string>
     <string name="route_err_sip_busy">別のSIP通話がすでに進行中です。</string>
     <string name="route_err_sip_engine">SIPエンジンが発信を開始できませんでした。SIMへフォールバックしません。</string>
+    <string name="route_err_sip_engine_unavailable">選択したSIPエンジンはこのビルドでは利用できません。SIP通話はキャンセルされ、別のエンジンやSIMにフォールバックしません。</string>
     <string name="route_err_cellular_failed">Android Telecom経由のSIM発信に失敗しました。</string>
 
     <string name="decline">拒否</string>
