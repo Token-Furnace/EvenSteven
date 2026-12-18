@@ -18,7 +18,7 @@ package org.evensteven.phone.sip
  * Everything else (including non-ASCII digits such as fullwidth `５`) returns null.
  * Logs nothing; callers own log wording.
  */
-internal fun normalizeSipDtmf(digit: Char): Char? = DtmfPolicy.normalize(digit)
+fun normalizeSipDtmf(digit: Char): Char? = DtmfPolicy.normalize(digit)
 
 /**
  * Pure held-call DTMF guard (issue #58 step 3).
@@ -30,7 +30,7 @@ internal fun normalizeSipDtmf(digit: Char): Char? = DtmfPolicy.normalize(digit)
  * yet transmits nothing, so the refusal must happen before any SDK/port
  * call — never rely on the send result to surface a held press.
  */
-internal object DtmfHoldGuard {
+object DtmfHoldGuard {
 
     enum class Decision {
         Send,
@@ -50,7 +50,7 @@ internal object DtmfHoldGuard {
  * press and a false (not-sent) result, even if the underlying SDK would
  * report acceptance while paused.
  */
-internal fun VoipEngineListener.sendDtmfOnce(
+fun VoipEngineListener.sendDtmfOnce(
     digit: Char,
     held: Boolean = false,
     send: (Char) -> Boolean,

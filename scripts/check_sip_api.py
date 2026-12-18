@@ -65,6 +65,14 @@ MOVED_TYPES = (
     "Socks5Handshake",
     "Socks5Target",
     "Socks5Credentials",
+    "DtmfPolicy",
+    "DtmfHoldGuard",
+    "EncryptionGuard",
+    "MediaRelayGuard",
+    "RelayTerminationPolicy",
+    "EncryptionConfirmationPolicy",
+    "DeferredEncryptionTermination",
+    "IncomingAccountBinder",
 )
 
 ENGINE_TOKENS = ("org.linphone", "LinphoneEngine", "BaresipEngine", "com.tutpro")

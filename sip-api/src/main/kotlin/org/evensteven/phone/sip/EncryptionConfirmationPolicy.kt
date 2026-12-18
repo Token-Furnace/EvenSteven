@@ -29,7 +29,7 @@ import org.evensteven.phone.model.SipMediaEncryption
  *   mismatch is younger than [graceMs], [Decision.Terminate] once it
  *   has been sustained for at least [graceMs].
  */
-internal object EncryptionConfirmationPolicy {
+object EncryptionConfirmationPolicy {
 
     enum class Decision {
         Forward,
