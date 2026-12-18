@@ -388,7 +388,7 @@ func TestPumpsDropUntilTargetsLearned(t *testing.T) {
 		kind:       "audio-rtp",
 	}
 	go relay.pumpLocalToTailnet()
-	go relay.pumpTailnetToLocal()
+	go relay.pumpTailnetToLocal(tailConn, 0)
 
 	phoneSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
@@ -537,7 +537,7 @@ func TestPumpsRejectSpoofedSourcesAfterSdpBind(t *testing.T) {
 		kind:       "audio-rtp",
 	}
 	go relay.pumpLocalToTailnet()
-	go relay.pumpTailnetToLocal()
+	go relay.pumpTailnetToLocal(tailConn, 0)
 
 	phoneSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
@@ -629,7 +629,24 @@ func startFakeSocksServer(t *testing.T, upstream, mode string) (*fakeSocksServer
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &fakeSocksServer{ln: ln, upstream: upstream, mode: mode, gotTarget: make(chan string, 1)}
+	return serveFakeSocksListener(t, ln, upstream, mode)
+}
+
+func startFakeSocksTlsServer(t *testing.T, cert tls.Certificate, upstream, mode string) (*fakeSocksServer, string) {
+	t.Helper()
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS12,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return serveFakeSocksListener(t, ln, upstream, mode)
+}
+
+func serveFakeSocksListener(t *testing.T, ln net.Listener, upstream, mode string) (*fakeSocksServer, string) {
+	t.Helper()
+	s := &fakeSocksServer{ln: ln, upstream: upstream, mode: mode, gotTarget: make(chan string, 16)}
 	go func() {
 		for {
 			conn, err := ln.Accept()
