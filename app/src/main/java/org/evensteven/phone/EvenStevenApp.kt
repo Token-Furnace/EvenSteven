@@ -6,6 +6,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import org.evensteven.phone.sip.LinphoneEngine
+import org.evensteven.phone.sip.baresip.BaresipSipEngine
+import org.evensteven.phone.sip.baresip.NativeBaresipDialogPort
+import org.evensteven.phone.sip.baresip.NativeBaresipPort
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.resolve
 import org.evensteven.phone.sip.SipEngineKind
@@ -139,15 +142,33 @@ class EvenStevenApp : Application() {
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,
             /**
-             * SIP engine factory map (issue #47): this build bundles only
-             * Linphone, so only its factory is registered. There is no
-             * Baresip native-port implementation in this build yet, hence
-             * no BARESIP entry: a persisted BARESIP choice is unavailable
-             * (localized error, no fallback, no cellular reroute) until a
-             * real port + factory joins this map. Absent choice keeps the
+             * SIP engine factory map (issues #47/#44): Linphone is the
+             * bundled default. The BARESIP factory is registered
+             * fail-closed: its native library loads lazily at initialize,
+             * so a persisted BARESIP choice on a build without the staged
+             * pinned libbaresip surfaces the localized unavailable error
+             * (no fallback, no cellular reroute) until the library joins
+             * the build via its feature path. Absent choice keeps the
              * Linphone default, so existing installations are unchanged.
              */
             sipEngineFactories = mapOf(
+                // Issue #44: BARESIP factory registered fail-closed. The
+                // native library loads lazily at engine initialize(); while
+                // no pinned libbaresip is staged in this build, selection
+                // surfaces the localized unavailable error and NEVER falls
+                // back to Linphone or another route (registry contract).
+                SipEngineKind.BARESIP to { listener: VoipEngineListener ->
+                    BaresipSipEngine(
+                        NativeBaresipDialogPort(NativeBaresipPort()),
+                        listener,
+                        // Issue #45 F2 delivery confinement: native events
+                        // must land on the main thread via this poster,
+                        // never inline on the baresip loop thread.
+                        eventPoster = { runnable ->
+                            Handler(Looper.getMainLooper()).post(runnable)
+                        },
+                    )
+                },
                 SipEngineKind.LINPHONE to { listener: VoipEngineListener ->
                 LinphoneEngine(
                     context = this,

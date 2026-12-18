@@ -307,6 +307,28 @@ class EmbeddedTailscaleManager(
         return arr.toString()
     }
 
+    /**
+     * Single control path for the embedded tailnet (#13 consolidation):
+     * persist the enabled preference first (every start gate re-reads it),
+     * then start. Callers must not set the preference separately.
+     */
+    fun enable() {
+        settingsRepository.setEmbeddedTailscaleEnabled(true)
+        start()
+    }
+
+    /** Persist disabled, then stop. Mirrors the former toggle-off path. */
+    fun disable() {
+        settingsRepository.setEmbeddedTailscaleEnabled(false)
+        stop()
+    }
+
+    /** Persist disabled, then log out (former logout call-site order). */
+    fun disableAndLogout() {
+        settingsRepository.setEmbeddedTailscaleEnabled(false)
+        logout()
+    }
+
     fun startIfEnabled() {
         when (TailscaleDeliveryGate.decide(
             bridgePresent = bridgeDelivered,

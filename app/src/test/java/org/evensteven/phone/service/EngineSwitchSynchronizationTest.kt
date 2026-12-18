@@ -92,16 +92,23 @@ class EngineSwitchSynchronizationTest {
     }
 
     @Test
-    fun appWiresOnlyBundledLinphoneFactory() {
+    fun appWiresLinphoneAndFailClosedBaresipFactories() {
         val app = listOf(
             File("src/main/java/org/evensteven/phone/EvenStevenApp.kt"),
             File("app/src/main/java/org/evensteven/phone/EvenStevenApp.kt"),
         ).first { it.exists() }.readText()
         assertTrue(app.contains("sipEngineFactories = mapOf("))
         assertTrue(app.contains("SipEngineKind.LINPHONE to"))
+        // Issue #44: BARESIP factory is registered fail-closed — the native
+        // library loads lazily at initialize(); without the staged pinned
+        // build the selection surfaces Unavailable with no fallback.
+        assertTrue(app.contains("SipEngineKind.BARESIP to"))
+        assertTrue(app.contains("NativeBaresipDialogPort(NativeBaresipPort())"))
+        // Delivery confinement (issue #45 F2): production factory MUST
+        // inject the main-looper poster, never the inline default.
         assertTrue(
-            "no BARESIP factory may be claimed without a native port",
-            !app.contains("SipEngineKind.BARESIP to"),
+            "BARESIP factory must inject the main-looper eventPoster",
+            app.contains("eventPoster"),
         )
     }
 

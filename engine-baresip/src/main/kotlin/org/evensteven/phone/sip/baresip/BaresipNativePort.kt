@@ -282,6 +282,17 @@ interface BaresipNativePort {
     /**
      * Capture [attemptId] with the native request and echo it on every Registration
      * callback, including inline callbacks. Never look it up by account at delivery.
+     *
+     * Documented shim deviation (issue #44): baresip bevents carry no
+     * per-transaction token, and one attempt can abort, retry, or fan
+     * out to several registration clients, so FIFO attribution desyncs
+     * permanently after the first such sequence. The JNI shim instead
+     * echoes the LATEST attemptId for the account on every registration
+     * callback: a stale terminal can be attributed to the current
+     * attempt (bounded; the next expiry/refresh cycle self-corrects),
+     * but attribution never sticks on a dead attempt. A future baresip
+     * version exposing a transaction token should replace latest-echo
+     * with true capture-at-request.
      */
     fun register(accountId: String, refresh: Boolean, attemptId: Long): Result
 

@@ -15,5 +15,7 @@ captures/
 *.aab
 app/libs/*.aar
 app/libs/*.jar
+# Staged by scripts/build-baresip.sh; never commit native payloads to base.
+engine-baresip/src/main/jniLibs/
 .DS_Store
 Thumbs.db
