@@ -32,7 +32,6 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.network.TailscaleMonitor
 import org.evensteven.phone.routing.SipTarget
-import java.io.File
 import java.util.UUID
 import org.linphone.core.RegistrationState as LinRegState
 
@@ -174,14 +173,11 @@ class LinphoneEngine(
             runCatching { factory.mspluginsDir = nativeLibDir }
         }
         core = factory.createCore(null, null, context.applicationContext)
-        if (BuildConfig.DEBUG) {
-            val labCaFile = File(context.applicationContext.filesDir, "sip-lab-ca.pem")
-            if (labCaFile.isFile) {
-                core.setRootCa(labCaFile.absolutePath)
-                core.verifyServerCertificates(true)
-                core.verifyServerCn(true)
-            }
-        }
+        // System store + bundled Mozilla roots + supplement (+ lab CA in debug), never
+        // the lab CA alone: replacing the list broke every public TLS provider.
+        core.setRootCa(SipTrustStore.ensure(context, includeLabCa = BuildConfig.DEBUG))
+        core.verifyServerCertificates(true)
+        core.verifyServerCn(true)
         core.setUserAgent("EvenSteven", "1.0")
         core.setIpv6Enabled(false)
         core.setVideoCaptureEnabled(true)

@@ -25,6 +25,7 @@ import org.json.JSONObject
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SipAccountRepository
+import org.evensteven.phone.sip.SipTrustStore
 import org.evensteven.feature.TailnetBridge
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -484,11 +485,10 @@ class EmbeddedTailscaleManager(
         relayPorts[key]?.let { if (it > 0) return it }
         if (st != EmbeddedTailscaleState.RUNNING) return null
 
-        // Lab CA staged by provisioning (same file LinphoneEngine trusts):
-        // the bridge verifies the remote TLS leg against it (#377). Empty
-        // when absent -> bridge uses system roots. Never insecure.
-        val caCertPath = File(appContext.filesDir, "sip-lab-ca.pem")
-            .takeIf { it.isFile }?.absolutePath.orEmpty()
+        // Same root list LinphoneEngine trusts (#499): system store + bundled
+        // Mozilla roots + supplement, plus the lab CA in debug builds. The
+        // bridge verifies the remote TLS leg against it (#377). Never insecure.
+        val caCertPath = SipTrustStore.ensure(appContext, includeLabCa = BuildConfig.DEBUG)
         val port = runCatching {
             nativeBridge.ensureSipRelay(host, remotePort.toLong(), normalizedTransport, caCertPath).toInt()
         }.getOrDefault(-1)
@@ -525,8 +525,9 @@ class EmbeddedTailscaleManager(
         // is honored on every call and concurrent callers converge on
         // the single relay. (The tsnet relayPorts cache above keeps its
         // existing semantics.)
-        val caCertPath = File(appContext.filesDir, "sip-lab-ca.pem")
-            .takeIf { it.isFile }?.absolutePath.orEmpty()
+        // Full trust list, not the lab CA alone: a lab-only pool made every
+        // public provider fail verification over SOCKS too (#499).
+        val caCertPath = SipTrustStore.ensure(appContext, includeLabCa = BuildConfig.DEBUG)
         val port = runCatching {
             nativeBridge.ensureSocksSipRelay(
                 proxy, proxyPort.toLong(), proxyUser, proxyPass,
