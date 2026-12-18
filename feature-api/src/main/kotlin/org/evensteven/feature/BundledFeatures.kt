@@ -2,8 +2,8 @@ package org.evensteven.feature
 
 /**
  * Optional features whose presence is decided by the build variant
- * (issue #24), as opposed to runtime install state (#13 FeatureManager,
- * not implemented). This reports only the build-time half: bundled in
+ * (issue #24), as opposed to runtime install state, which the #13
+ * FeatureManager owns. This reports only the build-time half: bundled in
  * this APK or omitted from it.
  *
  * Pure mapping from the `:app` BuildConfig capability flags to the
