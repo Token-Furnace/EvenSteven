@@ -111,6 +111,14 @@ class SipApiBoundary(unittest.TestCase):
         )
         self.assert_problem("moved type still declared in app")
 
+    def test_resurrected_socks5_codec_in_app_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/sip/Socks5Codec.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.sip\n\nobject Socks5Codec\n"
+        )
+        self.assert_problem("moved type still declared in app")
+
     def test_missing_moved_type_in_sip_api_fails(self):
         p = self.root / SELECTION
         p.write_text(p.read_text().replace(
