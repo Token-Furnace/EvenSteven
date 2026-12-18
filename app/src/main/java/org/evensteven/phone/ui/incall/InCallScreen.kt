@@ -157,6 +157,10 @@ internal fun PixelInCallScreen(
         confirmedCapture = call.confirmedCaptureAudioRoute,
         legacyFallback = call.audioRoute
     )
+    // Issue #29/#30: the keypad (and its compact layout) is effective only
+    // while this call can send DTMF (ACTIVE). A keypad requested during
+    // RINGING/CONNECTING, or left open across hold/swap, renders nothing.
+    val keypadVisible = showKeypad && call.canSendDtmf
 
     LaunchedEffect(showStatsDialog, call.callId) {
         if (showStatsDialog && call.transportType == CallTransportType.SIP) {
@@ -493,7 +497,7 @@ internal fun PixelInCallScreen(
                 }
             }
 
-            Spacer(Modifier.height(if (showKeypad) 8.dp else 28.dp))
+            Spacer(Modifier.height(if (keypadVisible) 8.dp else 28.dp))
 
             // Caller Identity (compacts cleanly when DTMF keypad is open on small screens)
             val callerBadge = InCallLogic.callerSourceBadge(call, presentationAllowsName)
@@ -504,10 +508,10 @@ internal fun PixelInCallScreen(
             ) {
                 Text(
                     text = call.remoteName.ifBlank { call.remoteNumber },
-                    style = if (showKeypad) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
+                    style = if (keypadVisible) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Normal,
                     textAlign = TextAlign.Center,
-                    maxLines = if (showKeypad) 1 else 2,
+                    maxLines = if (keypadVisible) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f, fill = false)
@@ -528,7 +532,7 @@ internal fun PixelInCallScreen(
                             }
                         ),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(if (showKeypad) 20.dp else 24.dp)
+                        modifier = Modifier.size(if (keypadVisible) 20.dp else 24.dp)
                     )
                 }
             }
@@ -609,7 +613,7 @@ internal fun PixelInCallScreen(
                 }
             }
 
-            if (!showKeypad && call.remoteNumber.isNotBlank() && call.remoteNumber != call.remoteName) {
+            if (!keypadVisible && call.remoteNumber.isNotBlank() && call.remoteNumber != call.remoteName) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = call.remoteNumber,
@@ -620,7 +624,7 @@ internal fun PixelInCallScreen(
                 )
             }
 
-            Spacer(Modifier.height(if (showKeypad) 4.dp else 8.dp))
+            Spacer(Modifier.height(if (keypadVisible) 4.dp else 8.dp))
 
             // Isolated timer composable so 500ms ticks don't recompose avatar/controls
             CallStatusTimerText(
@@ -629,7 +633,7 @@ internal fun PixelInCallScreen(
                 connectedAtMs = call.connectedAtMs
             )
 
-            if (!showKeypad) {
+            if (!keypadVisible) {
                 if (showVideoStage) {
                     Spacer(Modifier.weight(1f))
                 } else {
@@ -829,9 +833,12 @@ internal fun PixelInCallScreen(
                             PixelControlTile(
                                 icon = Icons.Rounded.Dialpad,
                                 label = stringResource(R.string.keypad),
-                                active = showKeypad,
+                                active = keypadVisible,
+                                // Issue #29/#30: no dead keys — the keypad opens
+                                // only while the call can send DTMF (ACTIVE).
+                                enabled = call.canSendDtmf,
                                 stateDescription = stringResource(
-                                    if (showKeypad) R.string.access_state_on else R.string.access_state_off
+                                    if (keypadVisible) R.string.access_state_on else R.string.access_state_off
                                 ),
                                 onClick = onToggleKeypad
                             )
@@ -856,6 +863,10 @@ internal fun PixelInCallScreen(
                                     }
                                 }
                             )
+                            // Issue #29/#30: hold/resume and merge are independent
+                            // controls. Mergeable calls must still offer hold
+                            // (previously the merge tile replaced it); tiles
+                            // share the row by weight, so both fit.
                             if (call.canMerge) {
                                 PixelControlTile(
                                     icon = Icons.AutoMirrored.Rounded.CallMerge,
@@ -863,15 +874,14 @@ internal fun PixelInCallScreen(
                                     active = false,
                                     onClick = onMerge
                                 )
-                            } else {
-                                PixelControlTile(
-                                    icon = if (call.isOnHold) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                                    label = stringResource(if (call.isOnHold) R.string.resume else R.string.hold),
-                                    active = call.isOnHold,
-                                    enabled = call.canToggleHold,
-                                    onClick = onToggleHold
-                                )
                             }
+                            PixelControlTile(
+                                icon = if (call.isOnHold) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                label = stringResource(if (call.isOnHold) R.string.resume else R.string.hold),
+                                active = call.isOnHold,
+                                enabled = call.canToggleHold,
+                                onClick = onToggleHold
+                            )
                         }
 
                         if (call.transportType == CallTransportType.SIP) {

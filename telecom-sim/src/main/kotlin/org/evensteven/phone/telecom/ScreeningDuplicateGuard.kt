@@ -43,3 +43,16 @@ class ScreeningDuplicateGuard(
         const val DEFAULT_MAX_RETAINED_CALL_IDS: Int = 64
     }
 }
+
+/**
+ * Stable identity of one Telecom call for the exactly-once respond gate
+ * (#17 slice 10, moved from :app's ScreeningCallKey.kt): the public
+ * `Call.Details` surface exposes no stable call id, so identity is the
+ * handle plus the call's creation time: simultaneous calls from the same
+ * number differ in creation time, and a duplicate delivery of the same
+ * call repeats both fields. A missing handle is named "unknown" rather
+ * than left empty so the key is never blank. The Android
+ * `Call.Details` overload stays in :app.
+ */
+fun screeningCallKey(handle: String?, creationTimeMillis: Long): String =
+    "${handle ?: "unknown"}@$creationTimeMillis"
