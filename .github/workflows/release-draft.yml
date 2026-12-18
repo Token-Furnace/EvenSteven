@@ -5,15 +5,29 @@ name: Release draft
 # Nothing is built or signed here: signed APKs and SHA256SUMS come from
 # the lab builder and are uploaded to the draft before Steve publishes it
 # (docs/RELEASING.md). Android CI runs separately on the same tag.
+#
+# v* tags cannot be deleted or moved (repository ruleset 29933655, no
+# bypass). This workflow therefore fails only when the tag itself is wrong
+# (bad name, or versionName on the tagged commit differs): that version is
+# burned and the fix is the next version. Everything a human can repair in
+# the draft (missing CHANGELOG section, lightweight tag, commit not on
+# main) becomes a loud warning in the draft instead of a failure.
+# "Run workflow" with a tag re-creates a draft that was deleted or never made.
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to (re)create the draft for, e.g. v1.2.0
+        required: true
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: release-draft-${{ github.ref }}
+  group: release-draft-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -23,41 +37,79 @@ jobs:
     permissions:
       contents: write
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ inputs.tag || github.ref_name }}
       REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Check the tag name
+        run: |
+          semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(beta|rc)\.[1-9][0-9]*)?$'
+          if ! [[ "$TAG" =~ $semver ]]; then
+            echo "::error::$TAG is not vMAJOR.MINOR.PATCH[-beta.N|-rc.N]. Tags cannot be deleted; see docs/RELEASING.md 'Recovery'."
+            exit 1
+          fi
+
       - name: Checkout the tagged commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
 
       - name: Check the tag
         id: tag
         run: |
-          semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(beta|rc)\.[1-9][0-9]*)?$'
-          if ! [[ "$TAG" =~ $semver ]]; then
-            echo "::error::$TAG is not vMAJOR.MINOR.PATCH[-beta.N|-rc.N]"; exit 1
+          : > "$RUNNER_TEMP/warnings.md"
+          warn() {
+            echo "::warning::$1"
+            echo "> **Warning:** $1" >> "$RUNNER_TEMP/warnings.md"
+            echo ">" >> "$RUNNER_TEMP/warnings.md"
+          }
+          version=$(sed -n 's/^ *versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::$TAG does not match versionName '$version' on the tagged commit. Wrong commit or missing release PR: this version is burned, release the next one (docs/RELEASING.md 'Recovery')."
+            exit 1
           fi
           type=$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.type)
           if [ "$type" != "tag" ]; then
-            echo "::error::$TAG is a lightweight tag; push an annotated tag (git tag -a)"; exit 1
+            warn "$TAG is a lightweight tag (docs/RELEASING.md asks for git tag -a). It cannot be replaced; the release can still go ahead."
           fi
-          version=$(sed -n 's/^ *versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
-          if [ "$TAG" != "v$version" ]; then
-            echo "::error::$TAG does not match versionName $version"; exit 1
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          on_branch=""
+          minor=$(echo "${TAG#v}" | cut -d. -f1,2)
+          for branch in main "release/$minor"; do
+            status=$(gh api "repos/$REPO/compare/$sha...$branch" --jq .status 2>/dev/null || true)
+            if [ "$status" = "ahead" ] || [ "$status" = "identical" ]; then
+              on_branch="$branch"; break
+            fi
+          done
+          if [ -z "$on_branch" ]; then
+            warn "The tagged commit $sha is not on main or release/$minor. Check it is the merged release PR before publishing."
           fi
           if [[ "$TAG" == *-* ]]; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
           else
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            # Final releases list every PR since the previous FINAL release,
+            # not just since the last beta or rc.
+            prev=$(gh api "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref' \
+              | sed 's|^refs/tags/||' \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+              | grep -vxF "$TAG" \
+              | { cat; echo "$TAG"; } | sort -V \
+              | grep -B1 -xF "$TAG" | grep -vxF "$TAG" || true)
+            echo "notes_start=$prev" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Extract the CHANGELOG section
+        env:
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+          SHA: ${{ steps.tag.outputs.sha }}
         run: |
           version="${TAG#v}"
           extract() {
             awk -v v="$1" '
+              { sub(/\r$/, "") }
               index($0, "## [" v "]") == 1 { on = 1; next }
               on && /^## \[/ { exit }
               on && /^\[[^]]+\]: / { exit }
@@ -66,30 +118,46 @@ jobs:
           }
           extract "$version" > "$RUNNER_TEMP/section.md"
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/section.md"; then
-            if [ "${{ steps.tag.outputs.prerelease }}" = "true" ]; then
+            if [ "$PRERELEASE" = "true" ]; then
               extract "Unreleased" > "$RUNNER_TEMP/section.md"
-            else
-              echo "::error::CHANGELOG.md has no section for [$version]"; exit 1
             fi
+          fi
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/section.md"; then
+            echo "::warning::CHANGELOG.md on the tagged commit has no section for [$version]. Write the notes in the draft by hand."
+            {
+              echo "> **Warning:** CHANGELOG.md on the tagged commit has no \`[$version]\` section."
+              echo "> Write the user-facing notes here by hand before publishing, and add the"
+              echo "> section to CHANGELOG.md on main in the next PR."
+              echo ">"
+            } >> "$RUNNER_TEMP/warnings.md"
           fi
           {
             echo "<!-- Draft: add highlights, known issues, upgrade notes and the signer"
-            echo "     certificate SHA-256, upload signed APKs + SHA256SUMS (docs/RELEASING.md). -->"
+            echo "     certificate SHA-256, upload signed APKs + SHA256SUMS (docs/RELEASING.md)."
+            echo "     Before publishing: Android CI on this tag must be green. Remove this comment"
+            echo "     and any warnings below once handled. Tagged commit: $SHA -->"
             echo
+            cat "$RUNNER_TEMP/warnings.md"
             cat "$RUNNER_TEMP/section.md"
             echo
           } > "$RUNNER_TEMP/notes.md"
 
       - name: Create the draft release
+        env:
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+          NOTES_START: ${{ steps.tag.outputs.notes_start }}
         run: |
-          # Drafts are invisible to "gh release view <tag>", so list them all.
+          # List every release including drafts and match on the tag name.
           existing=$(gh api --paginate "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id")
           if [ -n "$existing" ]; then
-            echo "A release or draft for $TAG already exists; leaving it unchanged."
+            echo "::notice::A release or draft for $TAG already exists (id $existing); leaving it unchanged."
             exit 0
           fi
           args=(--draft --verify-tag --title "EvenSteven ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes)
-          if [ "${{ steps.tag.outputs.prerelease }}" = "true" ]; then
+          if [ "$PRERELEASE" = "true" ]; then
             args+=(--prerelease)
+          fi
+          if [ -n "$NOTES_START" ]; then
+            args+=(--notes-start-tag "$NOTES_START")
           fi
           gh release create "$TAG" -R "$REPO" "${args[@]}"
