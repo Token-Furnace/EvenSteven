@@ -207,6 +207,8 @@
     <string name="ts_embedded_connected">接続済み (%1$s) • VPN枠未使用</string>
     <string name="ts_embedded_error">エラー: %1$s</string>
     <string name="ts_embedded_sign_in">ログイン</string>
+    <string name="ts_embedded_login_explainer">Tailnet にサインインするには、ブラウザーを開くか下のリンクをコピーしてください。デバイス名とコントロール URL は設定で指定します。</string>
+    <string name="ts_embedded_copy">コピー</string>
     <string name="ts_embedded_configure">設定</string>
     <string name="ts_embedded_config_title">内蔵 Tailscale の設定</string>
     <string name="ts_embedded_hostname_hint">ホスト名 (例: evensteven)</string>

@@ -219,6 +219,8 @@
     <string name="ts_embedded_connected">Падключана (%1$s) • VPN-слот вольны</string>
     <string name="ts_embedded_error">Памылка: %1$s</string>
     <string name="ts_embedded_sign_in">Увайсці</string>
+    <string name="ts_embedded_login_explainer">Каб увайсці ў свой Tailnet, адкрыйце браўзер або скапіруйце спасылку ніжэй. Імя прылады і URL кіравання задаюцца ў наладах.</string>
+    <string name="ts_embedded_copy">Капіяваць</string>
     <string name="ts_embedded_configure">Наладзіць</string>
     <string name="ts_embedded_config_title">Налады ўбудаванага Tailscale</string>
     <string name="ts_embedded_hostname_hint">Імя вузла (напр. evensteven)</string>
