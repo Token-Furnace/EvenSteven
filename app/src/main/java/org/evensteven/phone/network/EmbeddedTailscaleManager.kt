@@ -520,8 +520,11 @@ class EmbeddedTailscaleManager(
         val host = remoteHost.trim()
         if (proxy.isEmpty() || host.isEmpty()) return null
         if (proxyPort !in 1..65535 || remotePort !in 1..65535) return null
-        val key = "socks:$proxy:$proxyPort:$proxyUser->$host:$remotePort"
-        relayPorts[key]?.let { if (it > 0) return it }
+        // No app-layer port cache for SOCKS: the bridge dedups by
+        // relay key + credential fingerprint, so password/CA rotation
+        // is honored on every call and concurrent callers converge on
+        // the single relay. (The tsnet relayPorts cache above keeps its
+        // existing semantics.)
         val caCertPath = File(appContext.filesDir, "sip-lab-ca.pem")
             .takeIf { it.isFile }?.absolutePath.orEmpty()
         val port = runCatching {
@@ -531,7 +534,6 @@ class EmbeddedTailscaleManager(
             ).toInt()
         }.getOrDefault(-1)
         if (port > 0) {
-            relayPorts[key] = port
             return port
         }
         return null

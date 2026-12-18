@@ -492,7 +492,13 @@ class BaresipSipEngine(
                     routeResult.fields.sorted().joinToString(",") + proxyToken
             }
             is SignalingRoute.Spec -> {
-                if (routeResult.requiresRelay) {
+                // Per-account path binding mirrors LinphoneEngine: a
+                // SOCKS-bound account with a valid plugin loopback port
+                // uses the plugin leg; the embedded-relay requirement
+                // then does not apply to it.
+                val socksBound = routeResult.proxy != null &&
+                    socksLoopbackPort != null && socksLoopbackPort > 0
+                if (routeResult.requiresRelay && !socksBound) {
                     return "embedded relay required but unavailable in this engine: useEmbeddedTailscale"
                 }
                 routeResult.proxy?.let { proxy ->
@@ -504,7 +510,7 @@ class BaresipSipEngine(
                     // never a direct registration. (Capabilities.socks5 is
                     // retained as native capability reporting only.)
                     if (routeResult.transport != SipTransport.TLS) {
-                        return "signaling proxy requires TLS signalling in this engine: " +
+                        return "signaling proxy unavailable in this engine: " +
                             proxy.type.name + " signalingProxyType,transport"
                     }
                     if (socksLoopbackPort == null || socksLoopbackPort <= 0) {

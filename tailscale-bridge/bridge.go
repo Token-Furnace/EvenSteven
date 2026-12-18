@@ -2,7 +2,9 @@ package tsbridge
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -540,20 +542,33 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 	}
 	// Username is part of the key (never the password): two accounts
 	// sharing proxy+remote but with different credentials get distinct
-	// relays, matching per-account profile binding (#52).
+	// relays, matching per-account profile binding (#52). A cred
+	// fingerprint (hash only, never logged) additionally makes password
+	// or CA rotation replace the relay instead of silently reusing the
+	// old credentials.
 	key := fmt.Sprintf("socks:%s:%d:%s->%s:%d", proxyHost, proxyPort, proxyUser, remoteHost, remotePort)
+	sum := sha256.Sum256([]byte(proxyUser + "\x00" + proxyPass + "\x00" + strings.TrimSpace(caCertPath)))
+	credHash := hex.EncodeToString(sum[:8])
 
-	mu.Lock()
-	if existing, ok := relays[key]; ok {
-		port := existing.localPort
-		mu.Unlock()
-		return port
-	}
-	mu.Unlock()
-
+	// CA pool load may emitLog (takes mu), so it runs before locking.
 	tlsRootCAs, err := loadSipRelayCAPool(caCertPath, true, key)
 	if err != nil {
 		return -1
+	}
+
+	// Creation is serialized under mu: concurrent callers for the same
+	// key get the one relay (no untracked duplicate listeners), and a
+	// concurrent StopAllRelays either runs entirely before creation
+	// or closes the inserted relay.
+	mu.Lock()
+	if existing, ok := relays[key]; ok {
+		if existing.socksCredHash == credHash {
+			port := existing.localPort
+			mu.Unlock()
+			return port
+		}
+		existing.close()
+		delete(relays, key)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -568,15 +583,15 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 		socksProxy:    net.JoinHostPort(proxyHost, fmt.Sprintf("%d", proxyPort)),
 		socksUser:     proxyUser,
 		socksPassword: proxyPass,
+		socksCredHash: credHash,
 	}
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
+		mu.Unlock()
 		emitLog("SOCKS SIP relay error for " + key + ": " + err.Error())
 		return -1
 	}
 	go inst.cleanupLoop(ctx)
-
-	mu.Lock()
 	relays[key] = inst
 	port := inst.localPort
 	mu.Unlock()

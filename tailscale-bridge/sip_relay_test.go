@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -806,21 +807,31 @@ func TestServeFramedOverSocksForwardsSipFrames(t *testing.T) {
 	defer func() { _ = relaySide.Close() }()
 	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
 
-	register := "REGISTER sip:127.0.0.1 SIP/2.0\r\n" +
+	// INVITE with an SDP body: Slice A is byte-identical passthrough -
+	// the registrar must receive exactly what the engine emitted (no
+	// header/SDP rewrite in SOCKS mode, unlike the tsnet path).
+	sdp := "v=0\r\n" +
+		"o=- 1 1 IN IP4 127.0.0.1\r\n" +
+		"s=-\r\n" +
+		"c=IN IP4 127.0.0.1\r\n" +
+		"t=0 0\r\n" +
+		"m=audio 40000 RTP/AVP 0\r\n"
+	invite := "INVITE sip:102@127.0.0.1 SIP/2.0\r\n" +
 		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1;rport\r\n" +
 		"From: <sip:101@127.0.0.1>;tag=1\r\n" +
-		"To: <sip:101@127.0.0.1>\r\n" +
+		"To: <sip:102@127.0.0.1>\r\n" +
 		"Call-ID: t1\r\n" +
-		"CSeq: 1 REGISTER\r\n" +
+		"CSeq: 1 INVITE\r\n" +
 		"Contact: <sip:101@127.0.0.1:5060;transport=tcp>\r\n" +
-		"Content-Length: 0\r\n\r\n"
+		"Content-Type: application/sdp\r\n" +
+		"Content-Length: " + itoa(len(sdp)) + "\r\n\r\n" + sdp
 
-	go func() { _, _ = clientSide.Write([]byte(register)) }()
+	go func() { _, _ = clientSide.Write([]byte(invite)) }()
 
 	select {
 	case got := <-received:
-		if !strings.Contains(got, "REGISTER") {
-			t.Fatalf("registrar did not receive REGISTER via SOCKS:\n%s", got)
+		if got != invite {
+			t.Fatalf("SOCKS passthrough not byte-identical:\ngot:  %q\nwant: %q", got, invite)
 		}
 	case <-time.After(6 * time.Second):
 		t.Fatal("timeout waiting for registrar frame via SOCKS")
@@ -897,6 +908,60 @@ func TestSocksAuthDeniedFailsClosed(t *testing.T) {
 	case <-accepted:
 		t.Fatal("registrar received a connection despite SOCKS auth denial")
 	default:
+	}
+}
+
+// TestEnsureSocksRelayConcurrentAndRotation: concurrent ensures for the
+// same key converge on one relay/port; a password change replaces the
+// relay (new instance carries the new credentials) instead of reusing
+// the stale one.
+func TestEnsureSocksRelayConcurrentAndRotation(t *testing.T) {
+	const proxyPort = 19080
+	args := func(pass string) (string, int, string, string, string, int, string) {
+		return "127.0.0.1", proxyPort, "socks-user", pass, "127.0.0.1", 5061, ""
+	}
+	ports := make(chan int, 8)
+	for i := 0; i < 8; i++ {
+		go func() {
+			ph, pp, pu, pw, rh, rp, ca := args("pass-a")
+			ports <- EnsureSocksRelay(ph, pp, pu, pw, rh, rp, ca)
+		}()
+	}
+	first := <-ports
+	if first <= 0 {
+		t.Fatalf("EnsureSocksRelay returned %d", first)
+	}
+	for i := 1; i < 8; i++ {
+		if p := <-ports; p != first {
+			t.Fatalf("concurrent ensure returned %d, want shared %d", p, first)
+		}
+	}
+
+	ph, pp, pu, _, rh, rp, ca := args("pass-b")
+	rotated := EnsureSocksRelay(ph, pp, pu, "pass-b", rh, rp, ca)
+	if rotated <= 0 {
+		t.Fatalf("rotated EnsureSocksRelay returned %d", rotated)
+	}
+	key := fmt.Sprintf("socks:%s:%d:%s->%s:%d", ph, pp, pu, rh, rp)
+	mu.Lock()
+	inst, ok := relays[key]
+	mu.Unlock()
+	if !ok {
+		t.Fatalf("relay %q missing after rotation", key)
+	}
+	if inst.socksPassword != "pass-b" {
+		t.Fatalf("relay still carries old credentials after rotation")
+	}
+	if inst.localPort != rotated {
+		t.Fatalf("map relay port %d != returned %d", inst.localPort, rotated)
+	}
+
+	StopAllRelays()
+	// After stop, the shared port must refuse new loopback connections.
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", rotated), 500*time.Millisecond)
+	if err == nil {
+		_ = conn.Close()
+		t.Fatal("loopback listener still accepting after StopAllRelays")
 	}
 }
 

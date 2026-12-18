@@ -395,6 +395,9 @@ type sipRelayInstance struct {
 	socksProxy    string
 	socksUser     string
 	socksPassword string
+	// Hash of user+password+CA path (#52): reuse is allowed only on an
+	// exact fingerprint match, so credential rotation rebuilds the relay.
+	socksCredHash string
 
 	mu              sync.Mutex
 	udpLocal        *net.UDPConn
@@ -1011,21 +1014,24 @@ func (s *sipRelayInstance) serveFramedConnection(ctx context.Context, clientConn
 		defer wg.Done()
 		reader := bufio.NewReader(clientConn)
 		tailAddr := remoteConn.LocalAddr().String()
-		if s.socksMode {
-			// SOCKS slice A: signaling-only passthrough. Headers/SDP stay
-			// as the engine emitted them (media direct) until the TURN
-			// slice lands; relay-only accounts are refused above us.
-			tailAddr = ""
-		}
 		for {
 			frame, err := readSipTcpFrame(reader)
 			if err != nil {
 				return
 			}
-			tailIP := ""
-			if !s.socksMode {
-				tailIP = s.resolveTailIP(ctx)
+			if s.socksMode {
+				// SOCKS slice A: true signaling-only passthrough.
+				// Headers/SDP stay byte-identical to what the engine
+				// emitted (media direct) until the TURN slice lands;
+				// relay-only accounts are refused above us. (Running
+				// processOutboundSip with empty tail values would
+				// still rewrite headers - bypass it entirely.)
+				if _, err := remoteConn.Write(frame); err != nil {
+					return
+				}
+				continue
 			}
+			tailIP := s.resolveTailIP(ctx)
 			rewritten := s.processOutboundSip(frame, clientConn.RemoteAddr().String(), localProxyAddr, tailAddr, tailIP)
 			if _, err := remoteConn.Write(rewritten); err != nil {
 				return

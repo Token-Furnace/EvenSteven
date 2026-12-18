@@ -819,9 +819,11 @@ class LinphoneEngine(
             params.contactUriParameters = contactUriParams
         }
 
-        val isTailnet = routeSpec.requiresRelay ||
+        // SOCKS-bound accounts (viaSocks) are not tailnet accounts even
+        // if a host looks tailnet-shaped: per-account path binding.
+        val isTailnet = !viaSocks && (routeSpec.requiresRelay ||
             TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
-            TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
+            TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost))
         // SOCKS Slice A (#52) is signaling-only: media stays direct here
         // (STUN as for any non-tailnet account) until the TURN slice
         // rewrites media endpoints. RELAY_ONLY accounts refuse earlier.

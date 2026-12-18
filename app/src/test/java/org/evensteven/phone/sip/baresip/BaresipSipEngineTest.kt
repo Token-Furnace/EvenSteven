@@ -423,6 +423,58 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun socksBoundAccountWithEmbeddedRelayFlagUsesPluginLeg() {
+        // Per-account binding mirrors LinphoneEngine: an account with
+        // BOTH a SOCKS proxy and useEmbeddedTailscale uses the plugin
+        // loopback leg (valid provider port) instead of the embedded
+        // relay refusal.
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksRelayProvider = { 5099 },
+        )
+        pluginEngine.syncAccounts(
+            listOf(
+                account().copy(
+                    useEmbeddedTailscale = true,
+                    signalingProxyType = SignalingProxyType.SOCKS5,
+                    signalingProxyHost = "socks.example",
+                    signalingProxyUsername = "socks-user",
+                    signalingProxyPassword = "SOCKS_PASS_SENTINEL",
+                    signalingProxyAuthRequired = true,
+                )
+            ),
+        )
+        val native = port.added.single()
+        assertEquals("127.0.0.1", native.routeHostBare)
+        assertEquals(5099, native.routePort)
+    }
+
+    @Test
+    fun socksLoopbackPortChangeUpdatesExistingAccount() {
+        // Provider port change on an unchanged stored account must flow
+        // to the port (updateAccount with the new loopback route).
+        var providerPort: Int? = 5099
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksRelayProvider = { providerPort },
+        )
+        val acc = account().copy(
+            signalingProxyType = SignalingProxyType.SOCKS5,
+            signalingProxyHost = "socks.example",
+            signalingProxyUsername = "socks-user",
+            signalingProxyPassword = "SOCKS_PASS_SENTINEL",
+            signalingProxyAuthRequired = true,
+        )
+        pluginEngine.syncAccounts(listOf(acc))
+        assertEquals(5099, port.added.single().routePort)
+        providerPort = 5100
+        pluginEngine.syncAccounts(listOf(acc))
+        assertEquals(5100, port.updated.single().routePort)
+    }
+
+    @Test
     fun socks5RequirementAppearingOnUpdateRemovesExistingAccount() {
         engine.syncAccounts(listOf(account()))
         assertEquals(1, port.added.size)
