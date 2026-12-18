@@ -58,6 +58,7 @@ MOVED_TYPES = (
     "SignalingRouteInput",
     "SignalingRoute",
     "AudioDeviceKind",
+    "SipAudioDevicePolicy",
     "IncomingAccountSnapshot",
     "VoipEngineListener",
     "SipEngine",
