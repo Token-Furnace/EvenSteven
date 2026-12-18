@@ -326,4 +326,10 @@
     <string name="feature_enable">Iespējot</string>
     <string name="feature_disable">Atspējot</string>
     <string name="feature_uninstall">Atinstalēt</string>
+    <string name="recording_title">Zvanu ierakstīšana</string>
+    <string name="recording_subtitle">Pēc noklusējuma izslēgts. Ja ieslēgts, katram ierakstam joprojām nepieciešams jūsu apstiprinājums zvanā.</string>
+    <string name="recording_consent_title">Ierakstīt šo zvanu?</string>
+    <string name="recording_consent_body">Ieraksts paliek tikai šajā ierīcē. Abas sarunas puses būs dzirdamas ierakstā. Jūs varat apturēt jebkurā laikā.</string>
+    <string name="recording_consent_confirm">Sākt ierakstīšanu</string>
+    <string name="recording_consent_cancel">Ne tagad</string>
 </resources>

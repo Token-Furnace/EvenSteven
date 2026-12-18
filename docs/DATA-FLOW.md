@@ -187,6 +187,15 @@ Maintainers must confirm the shipped variant actually wires this feature
 before the privacy notice's recording bullet is treated as shipped
 behaviour (U6/U13).
 
+Call recording (issue #60, opt-in, default off) exists in the source:
+it requires the persisted Settings opt-in plus an explicit per-call
+consent dialog plus `RECORD_AUDIO`, writes a `.partial.wav` file inside
+private app storage (`filesDir/recordings/`, backups disabled in the
+manifest), publishes it atomically on engine-confirmed stop, and stops
+on hold/call-end/permission-loss/merge. See `docs/RECORDING.md` for the
+gate table and the remaining device-proof items; maintainers should
+confirm against the shipped variant (folded into U6).
+
 ## 6. Analytics, crash reporting and telemetry — presence or absence
 
 **Absent in the searched source.** Evidence:
