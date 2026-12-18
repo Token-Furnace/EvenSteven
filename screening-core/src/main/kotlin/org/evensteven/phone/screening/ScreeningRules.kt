@@ -77,8 +77,9 @@ object ScreeningRules {
      * 10-digit `5199144202`, and the match must still fire). NANP country
      * code `1` is dropped from 11-digit numbers so national and
      * international forms equate. Foreign-prefix matching deliberately
-     * does NOT use this (it compares raw digits), and non-NANP numbers
-     * are unchanged.
+     * does NOT use this (it compares raw digits). Any other length or
+     * leading digit is unchanged; note any 11-digit leading-`1` number
+     * folds the same way (NANP is the only country bloc with that shape).
      */
     fun canonicalNumber(normalized: String): String {
         val digits = normalized.removePrefix("+")
