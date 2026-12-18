@@ -12,6 +12,7 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.sip.EncryptionGuard
+import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.MediaRelayGuard
 import org.evensteven.phone.sip.SignalingProxyType
 import org.evensteven.phone.sip.SignalingRoute
@@ -1189,6 +1190,10 @@ class BaresipSipEngine(
     private fun acceptIncoming(event: BaresipNativePort.Event.IncomingCall) {
         val account = accounts[event.accountId]?.account
         if (account == null) {
+            // #49: visible refusal parity with the Linphone binder path.
+            listener.onIncomingRejected(
+                event.callId, event.number, event.name, tier = "unresolved", candidates = 0
+            )
             port.hangup(event.callId, event.epoch)
             return
         }
@@ -1199,9 +1204,18 @@ class BaresipSipEngine(
             incoming = true, pinnedRequiredEncryption = account.requiredEncryption,
         )
         // Native event carries name and number separately; name == number is the folded username.
+        // #49: pin displayed identity/policy from the captured account (the
+        // same snapshot the per-call encryption pin was taken from).
+        val snapshot = IncomingAccountSnapshot(
+            lineLabel = account.effectiveLabel,
+            transportLabel = account.transport.label,
+            mediaEncryption = account.mediaEncryption,
+            enabledAtPin = account.enabled,
+        )
         listener.onIncomingCall(
             logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,
             hasDisplayName = event.name.isNotBlank() && event.name != event.number,
+            accountSnapshot = snapshot,
         )
     }
 

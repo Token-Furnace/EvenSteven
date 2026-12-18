@@ -44,9 +44,24 @@ class EngineBinding(
         name: String,
         hasVideoOffer: Boolean,
         hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?,
     ) {
         if (isCurrent()) {
-            delegate.onIncomingCall(callKey, accountId, number, name, hasVideoOffer, hasDisplayName)
+            delegate.onIncomingCall(
+                callKey, accountId, number, name, hasVideoOffer, hasDisplayName, accountSnapshot
+            )
+        }
+    }
+
+    override fun onIncomingRejected(
+        callKey: String,
+        number: String,
+        name: String,
+        tier: String,
+        candidates: Int,
+    ) {
+        if (isCurrent()) {
+            delegate.onIncomingRejected(callKey, number, name, tier, candidates)
         }
     }
 

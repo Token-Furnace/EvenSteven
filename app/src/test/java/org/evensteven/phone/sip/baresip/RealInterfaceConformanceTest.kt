@@ -21,6 +21,7 @@ class RealInterfaceConformanceTest {
         "setAudioRoute", "availableRoutes", "currentRoute",
         "canRecordCall", "startRecording", "stopRecording",
         "mergeIntoConference", "removeParticipant",
+        "isLiveIncomingCall", // #55 live gate
     )
 
     private val callbacks = setOf(
@@ -28,6 +29,7 @@ class RealInterfaceConformanceTest {
         "onCallEnded", "onRemoteHoldChanged", "onSipLocalHoldChanged", "onCallEncryptionChanged",
         "onCallVideoStateChanged", "onAudioDevicesChanged", "onAudioRouteReported", "onSipLog",
         "onSipMessageReceived", "onSipMessageStateChanged",
+        "onIncomingRejected", // #49 visible refusal
     )
 
     private fun names(type: Class<*>): Set<String> {
@@ -54,13 +56,15 @@ class RealInterfaceConformanceTest {
 
     @Test
     fun realEngineSurfaceIsExactlyThe34Operations() {
-        assertEquals(34, operations.size)
+        // 34 original operations + isLiveIncomingCall (#55) = 35.
+        assertEquals(35, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 
     @Test
     fun realListenerSurfaceIsExactlyThe14Callbacks() {
-        assertEquals(14, callbacks.size)
+        // 14 original callbacks + onIncomingRejected (#49) = 15.
+        assertEquals(15, callbacks.size)
         assertEquals(callbacks, names(VoipEngineListener::class.java))
     }
 }
