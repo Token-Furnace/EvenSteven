@@ -1089,6 +1089,64 @@ class SipCallTransitionsTest {
         assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedCaptureAudioRoute)
     }
 
+    // #178 residual: headline route unchanged but the confirmed route left
+    // the available set (BT disconnect before currentRoute catches up) —
+    // the confirmation must not survive as a lie.
+    @Test
+    fun audioDevicesUpdated_routeUnchanged_filtersUnavailableConfirmation() {
+        val confirmed = sipCall(phase = CallPhase.ACTIVE, audioRoute = AudioRoute.BLUETOOTH).copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.BLUETOOTH
+        )
+
+        val updated = SipCallTransitions.audioDevicesUpdated(
+            confirmed, AudioRoute.BLUETOOTH, setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.audioRoute)
+        assertEquals(AudioRoute.BLUETOOTH, updated?.requestedAudioRoute)
+        assertNull(updated?.confirmedAudioRoute)
+        assertNull(updated?.confirmedCaptureAudioRoute)
+    }
+
+    // #178 residual second site: the Telecom-driven audioRouteUpdated apply
+    // previously copied confirmed routes unchanged, so a framework route
+    // change (BT disconnect -> earpiece) left confirmed=BLUETOOTH behind.
+    @Test
+    fun audioRouteUpdated_routeChanged_clearsStaleConfirmation() {
+        val confirmed = sipCall(phase = CallPhase.ACTIVE, audioRoute = AudioRoute.BLUETOOTH).copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.BLUETOOTH
+        )
+
+        val updated = SipCallTransitions.audioRouteUpdated(
+            confirmed, AudioRoute.EARPIECE, setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+        )
+
+        assertEquals(AudioRoute.EARPIECE, updated?.audioRoute)
+        assertEquals(AudioRoute.BLUETOOTH, updated?.requestedAudioRoute)
+        assertNull(updated?.confirmedAudioRoute)
+        assertNull(updated?.confirmedCaptureAudioRoute)
+    }
+
+    @Test
+    fun audioRouteUpdated_routeUnchanged_filtersUnavailableConfirmation() {
+        val confirmed = sipCall(phase = CallPhase.ACTIVE, audioRoute = AudioRoute.BLUETOOTH).copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.EARPIECE
+        )
+
+        val updated = SipCallTransitions.audioRouteUpdated(
+            confirmed, AudioRoute.BLUETOOTH, setOf(AudioRoute.BLUETOOTH, AudioRoute.SPEAKER)
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedAudioRoute)
+        assertNull(updated?.confirmedCaptureAudioRoute)
+    }
+
     // =========================================================================
     // audioRouteRequested / audioRouteReported (#56)
     // Requested is what we asked for; confirmed stays null (unknown) until an

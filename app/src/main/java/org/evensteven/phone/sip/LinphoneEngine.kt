@@ -1611,6 +1611,10 @@ class LinphoneEngine(
         selection: SipAudioDevicePolicy.Selection<AudioDevice>
     ) {
         if (callKey == null) return
+        // #56/#178 residual: never publish for a call that ended or was
+        // replaced during device selection (mirrors the Baresip publish
+        // guards); a stale confirmed route must not resurrect.
+        if (callKey in endedKeys || calls[callKey] == null) return
         val classes = SipAudioDevicePolicy.routeClasses(route, selection) { toAudioDeviceKind(it.type) }
         listener.onAudioRouteReported(callKey, classes.requested, classes.playback, classes.capture)
     }
@@ -1637,6 +1641,10 @@ class LinphoneEngine(
     }
 
     override fun currentRoute(key: String?): AudioRoute? {
+        // #178 residual F7: an explicit unknown key must not fall back to the
+        // global current call (mirrors Baresip unknown-call refusal); only a
+        // null key means "the current call".
+        if (key != null && calls[key] == null) return null
         val call = key?.let { calls[it] } ?: core.currentCall ?: return null
         val type = toAudioDeviceKind(call.outputAudioDevice?.type ?: return null)
         return AudioRoute.entries.firstOrNull { type in typesOf(it) }
