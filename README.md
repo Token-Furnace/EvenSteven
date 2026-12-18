@@ -73,7 +73,9 @@ For call history (#15 first slice): `:app` -> `:data` -> `:core-model`,
 where `:data` is a pure-JVM module holding the Android-free
 `HistorySnapshot` publication policy and `:core-model` holds
 `UnifiedCallRecord`; settings, accounts and the SQLite adapters stay in
-`:app` behind their existing storage contracts.
+`:app` behind their existing storage contracts. `:core-model` is the
+pure-JVM shared-models module consumed by `:app`, `:core-routing`,
+`:core-messaging`, and `:data` (see `docs/CORE-MODEL.md`).
 Bundled-vs-omitted capability reporting
 at runtime is not implemented yet — the Gradle flags (`fdroidWithoutAmr`,
 `smsRoleProof`, `shellOnly`) stay at build time — and is blocked on #13
