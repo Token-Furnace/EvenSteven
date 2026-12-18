@@ -26,6 +26,49 @@ data class IncomingAccountSnapshot(
     val enabledAtPin: Boolean,
 )
 
+/**
+ * Callbacks from one [SipEngine] instance to its owner.
+ *
+ * Ordering and ownership contract (issue #16):
+ * - Threading: callbacks are delivered on the main thread. An
+ *   adapter must marshal native events through its event poster
+ *   before invoking these; the owner is not safe against concurrent
+ *   callbacks from one instance.
+ * - Scope: every `callKey` is scoped to this engine instance. The
+ *   same string reported by a replacement engine is a different
+ *   call and must never be merged with the old instance's state.
+ * - Registration: [onRegistrationChanged] reports follow
+ *   `syncAccounts`/`refreshRegistrations` for accounts the engine
+ *   accepted. A refused or removed account reports a
+ *   non-registered status instead of silently vanishing; which
+ *   non-registered status applies is adapter policy, not part of
+ *   this contract.
+ * - Incoming: the adapter inserts its live-call entry (and any
+ *   encryption/relay pins) BEFORE [onIncomingCall], so the owner
+ *   can prove liveness via [SipEngine.isLiveIncomingCall] during
+ *   the callback. A call refused before binding reports
+ *   [onIncomingRejected] instead and never reaches [onIncomingCall].
+ * - Per call: ringing, connected, hold, encryption and video
+ *   events for one key arrive in call-state order and stop at the
+ *   terminal event. Each adapter emits [onCallEnded] at most once
+ *   per `callKey` per instance (ended keys are tombstoned in the
+ *   adapter, and the owner tombstones delayed duplicates), and no
+ *   callback for a key follows its end from the same instance.
+ *   Production disposal refuses to shut an engine down while the
+ *   coordinator holds a live or pending call, so shutdown-time
+ *   event suppression is unreachable for a published call through
+ *   that path; an adapter-internal call unknown to the coordinator
+ *   remains a residual asymmetry (recorded at the disposal site).
+ * - Ownership and removal: the listener is fixed at construction
+ *   (factory-injected, normally an [EngineBinding] wrapping the
+ *   real owner); there is no unregister call. The owner
+ *   invalidates the binding only AFTER [SipEngine.shutdown] has
+ *   returned true, so legitimate final ends emitted during
+ *   shutdown still flow; callbacks arriving afterwards from a
+ *   replaced instance are dropped silently by the binding, never
+ *   forwarded into replacement state. Engines therefore keep
+ *   forwarding until closed and emit no call callbacks afterwards.
+ */
 interface VoipEngineListener {
     fun onRegistrationChanged(status: AccountStatus)
     fun onIncomingCall(
@@ -102,7 +145,21 @@ interface VoipEngineListener {
     ) = Unit
 }
 
-/** Main-thread SIP contract. Call keys remain scoped to one engine instance. */
+/**
+ * Main-thread SIP contract. Call keys remain scoped to one engine
+ * instance; see [VoipEngineListener] for the callback ordering and
+ * ownership contract every adapter must follow.
+ *
+ * Lifecycle (see [EngineLifecycle]): the instance is CREATED at
+ * construction, moves to RUNNING on the first [syncAccounts], and
+ * [shutdown] closes it terminally and idempotently — a closed
+ * instance is never restarted; starting fresh means constructing a
+ * new instance through the factory. The listener is supplied once
+ * at construction by the caller that owns the instance. Engines
+ * never construct, switch to, or register accounts on another
+ * engine or line, and commands addressed to unknown or ended keys
+ * fail closed instead of reviving the call.
+ */
 interface SipEngine {
     fun getAudioCodecs(): List<AudioCodecInfo>
     fun applyAudioCodecPreferences(preferences: List<AudioCodecPreference>)
