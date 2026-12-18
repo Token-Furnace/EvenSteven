@@ -207,6 +207,8 @@
     <string name="ts_embedded_connected">已连接 (%1$s) • 未占用 VPN 槽位</string>
     <string name="ts_embedded_error">错误：%1$s</string>
     <string name="ts_embedded_sign_in">登录</string>
+    <string name="ts_embedded_login_explainer">要登录您的 Tailnet，请打开浏览器或复制下方链接。设备主机名和控制 URL 在配置中设置。</string>
+    <string name="ts_embedded_copy">复制</string>
     <string name="ts_embedded_configure">配置</string>
     <string name="ts_embedded_config_title">内置 Tailscale 设置</string>
     <string name="ts_embedded_hostname_hint">设备主机名（例如 evensteven）</string>

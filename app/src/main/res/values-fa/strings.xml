@@ -211,6 +211,8 @@
     <string name="ts_embedded_connected">متصل (%1$s) • بدون اشغال اسلات VPN</string>
     <string name="ts_embedded_error">خطا: %1$s</string>
     <string name="ts_embedded_sign_in">ورود</string>
+    <string name="ts_embedded_login_explainer">برای ورود به Tailnet خود، مرورگر را باز کنید یا پیوند زیر را کپی کنید. نام میزبان دستگاه و URL کنترل در تنظیمات تعیین می‌شوند.</string>
+    <string name="ts_embedded_copy">کپی</string>
     <string name="ts_embedded_configure">پیکربندی</string>
     <string name="ts_embedded_config_title">تنظیمات Tailscale داخلی</string>
     <string name="ts_embedded_hostname_hint">نام دستگاه (مثلاً evensteven)</string>

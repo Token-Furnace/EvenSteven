@@ -227,6 +227,8 @@
     <string name="ts_embedded_connected">متصل (%1$s) • بدون حجز VPN</string>
     <string name="ts_embedded_error">خطأ: %1$s</string>
     <string name="ts_embedded_sign_in">تسجيل الدخول</string>
+    <string name="ts_embedded_login_explainer">لتسجيل الدخول إلى Tailnet، افتح المتصفح أو انسخ الرابط أدناه. يتم تعيين اسم الجهاز ورابط التحكم في التكوين.</string>
+    <string name="ts_embedded_copy">نسخ</string>
     <string name="ts_embedded_configure">إعداد</string>
     <string name="ts_embedded_config_title">إعدادات Tailscale المدمج</string>
     <string name="ts_embedded_hostname_hint">اسم الجهاز (مثل evensteven)</string>
