@@ -144,6 +144,15 @@ class InCallActivity : ComponentActivity() {
                 if (shouldLockProximity) acquireProximityLock() else releaseProximityLock()
             }
 
+            // Issue #29/#30: a keypad left open across a phase exit (hold,
+            // swap, disconnecting) would show dead keys; close it as soon
+            // as the current call can no longer send DTMF.
+            LaunchedEffect(primary?.phase) {
+                if (primary != null && !InCallLogic.canSendDtmf(primary.phase)) {
+                    showKeypad = false
+                }
+            }
+
             EvenStevenTheme(
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
@@ -154,7 +163,10 @@ class InCallActivity : ComponentActivity() {
                         secondary = callState.secondaryCall,
                         isOled = settings.themeMode == ThemeMode.OLED_BLACK,
                         showKeypad = showKeypad,
-                        onToggleKeypad = { showKeypad = !showKeypad },
+                        onToggleKeypad = {
+                            // Issue #29/#30: open only while DTMF can be sent.
+                            if (InCallLogic.canSendDtmf(primary.phase)) showKeypad = !showKeypad
+                        },
                         onAnswer = {
                             val current = currentPrimary
                             if (current != null && InCallLogic.isCurrentCall(
@@ -198,8 +210,29 @@ class InCallActivity : ComponentActivity() {
                                 app.callCoordinator.hangupCurrentOrById(current.callId, current.transportType)
                             }
                         },
-                        onToggleMute = { if (currentPrimary != null) app.callCoordinator.toggleMute() },
-                        onToggleHold = { if (currentPrimary != null) app.callCoordinator.toggleHold() },
+                        // Issue #29/#30: mute/hold are callId-scoped like
+                        // answer/decline — a primary swap between render and
+                        // tap must never retarget them onto the new call.
+                        onToggleMute = {
+                            val current = currentPrimary
+                            if (current != null && InCallLogic.isCurrentCall(
+                                    primary.callId, primary.transportType,
+                                    current.callId, current.transportType
+                                )
+                            ) {
+                                app.callCoordinator.toggleMute()
+                            }
+                        },
+                        onToggleHold = {
+                            val current = currentPrimary
+                            if (current != null && InCallLogic.isCurrentCall(
+                                    primary.callId, primary.transportType,
+                                    current.callId, current.transportType
+                                )
+                            ) {
+                                app.callCoordinator.toggleHold()
+                            }
+                        },
                         onToggleVideo = {
                             if (primary.localVideoEnabled) {
                                 if (currentPrimary != null) app.callCoordinator.toggleSipVideo()
@@ -236,8 +269,26 @@ class InCallActivity : ComponentActivity() {
                                 null
                             }
                         },
-                        onSwap = { if (currentPrimary != null) app.callCoordinator.swapCalls() },
-                        onMerge = { if (currentPrimary != null) app.callCoordinator.mergeConference() },
+                        onSwap = {
+                            val current = currentPrimary
+                            if (current != null && InCallLogic.isCurrentCall(
+                                    primary.callId, primary.transportType,
+                                    current.callId, current.transportType
+                                )
+                            ) {
+                                app.callCoordinator.swapCalls()
+                            }
+                        },
+                        onMerge = {
+                            val current = currentPrimary
+                            if (current != null && InCallLogic.isCurrentCall(
+                                    primary.callId, primary.transportType,
+                                    current.callId, current.transportType
+                                )
+                            ) {
+                                app.callCoordinator.mergeConference()
+                            }
+                        },
                         onEndParticipant = { legId -> app.callCoordinator.endConferenceParticipant(legId) },
                         recordingEnabled = recordingEnabled,
                         recordingActive = sipRecordingActive,
@@ -252,12 +303,23 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onSelectAudioRoute = { route ->
-                            if (currentPrimary != null) app.callCoordinator.selectAudioRoute(route)
+                            val current = currentPrimary
+                            if (current != null && InCallLogic.isCurrentCall(
+                                    primary.callId, primary.transportType,
+                                    current.callId, current.transportType
+                                )
+                            ) {
+                                app.callCoordinator.selectAudioRoute(route)
+                            }
                         },
                         dtmfTyped = dtmfText,
                         onDtmfDigit = { ch ->
                             val current = currentPrimary
-                            if (current != null && InCallLogic.isCurrentCall(
+                            // Issue #29/#30: digits count only on the rendered
+                            // call while it can send DTMF (ACTIVE); otherwise
+                            // neither the buffer nor the tone moves.
+                            if (current != null && InCallLogic.canSendDtmf(current.phase) &&
+                                InCallLogic.isCurrentCall(
                                     primary.callId, primary.transportType,
                                     current.callId, current.transportType
                                 )

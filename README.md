@@ -129,20 +129,33 @@ flowchart TD
     A --> C["SipEngine · shared Kotlin API"]
     A -.-> D["SIM screening and SMS · planned"]
     C --> E["LinphoneEngine · current"]
-    C -.-> F["BaresipEngine · in development"]
+    C -.-> F["BaresipSipEngine · in :engine-baresip"]
     E -.-> G["Shared transport policy · SOCKS5 for SIP TLS, TURN for SRTP"]
     F -.-> G
     G -.-> H["Same device and call tests for both engines"]
 ```
 
-Solid lines show the current implementation. Dashed lines show planned integration. **Only Linphone is wired in today.** SIM calls stay with Android Telecom. Carrier SMS is separate from the SIP messaging already in the app.
+Solid lines show the current implementation. Dashed lines show planned integration. **Linphone is the wired engine today; the BARESIP factory is registered fail-closed** (its native library is build-staged; unavailable builds surface an explicit error and never fall back). SIM calls stay with Android Telecom. Carrier SMS is separate from the SIP messaging already in the app.
 
 | Milestone | What counts as done |
 |---|---|
-| [Shared SIP API](app/src/main/java/org/evensteven/phone/sip/SipEngine.kt) | The [call coordinator](app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt) uses one contract for accounts, calls, media, messaging and events. The current implementation is [LinphoneEngine](app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt). |
-| Second engine | The [baresip adapter](app/src/main/java/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt) implements the same API in JVM tests. The native binding is still missing, so the app still uses Linphone for every SIP call. Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
+| [Shared SIP API](sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt) | The [call coordinator](app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt) uses one contract for accounts, calls, media, messaging and events. The current implementation is [LinphoneEngine](app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt). |
+| Second engine | The [baresip adapter](engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt) implements the same API in JVM tests. Its native binding is build-staged (pinned baresip 4.14.0, #419), so the app still uses Linphone for every SIP call until the staged build is selected. Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
 | Shared routing | Prove authenticated SOCKS5 carries SIP over TLS and the selected TURN relay carries two-way SRTP **on the same call**. Reject direct fallback when that route is required. |
 | Side-by-side results | Run each build in turn on the same devices. Publish results tied to exact builds for incoming and outgoing calls, idle ringing, Bluetooth, keypad tones, caller identity, recording, three-way audio and cleanup. |
+
+The #16 slices landed in
+[#351](https://github.com/WikiSteve/EvenSteven/pull/351),
+[#378](https://github.com/WikiSteve/EvenSteven/pull/378),
+[#393](https://github.com/WikiSteve/EvenSteven/pull/393),
+[#399](https://github.com/WikiSteve/EvenSteven/pull/399),
+[#402](https://github.com/WikiSteve/EvenSteven/pull/402),
+[#405](https://github.com/WikiSteve/EvenSteven/pull/405),
+[#373](https://github.com/WikiSteve/EvenSteven/pull/373) and
+[#234](https://github.com/WikiSteve/EvenSteven/pull/234);
+the `:engine-baresip` moves landed in
+[#400](https://github.com/WikiSteve/EvenSteven/pull/400) and
+[#418](https://github.com/WikiSteve/EvenSteven/pull/418) (issue #21).
 
 **Development status** · [Android CI](https://github.com/WikiSteve/EvenSteven/actions/workflows/android-ci.yml) · [Google Play readiness](PLAY-READINESS.md) · [Report an issue](https://github.com/WikiSteve/EvenSteven/issues)
 
