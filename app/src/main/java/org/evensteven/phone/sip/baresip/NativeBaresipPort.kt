@@ -55,8 +55,8 @@ internal interface BaresipNativeBridge {
  * JNI bridge to a pinned libbaresip build (issue #43).
  *
  * No pinned build is vendored in this tree yet, and none is added to the
- * base payload here: the library named [LIBRARY_NAME] is loaded lazily and
- * only when this port initializes, and every operation fails closed with an
+ * base payload here: the library named [LIBRARY_NAME] is loaded lazily at
+ * first attach/initialize, and every operation fails closed with an
  * explicit error while the library (or its JNI entry points) is absent.
  * The `external` functions below declare the exact symbols a future
  * VM132-built, attributed libbaresip shim must export; until such a build
@@ -326,7 +326,7 @@ class NativeBaresipPort internal constructor(
         )
     }
 
-    // Load-failure cause logging (issue #44 #44 peer proof): throwable
+    // Load-failure cause logging (issue #44 peer proof): throwable
     // simple-name + message only (library paths/reasons, no secrets);
     // guarded so JVM tests (android.util.Log stub) cannot throw here.
     private fun logLoadFailure(t: Throwable) {
