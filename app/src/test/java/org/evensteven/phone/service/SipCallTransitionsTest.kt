@@ -1026,7 +1026,14 @@ class SipCallTransitionsTest {
 
         assertEquals(AudioRoute.SPEAKER, updated?.audioRoute)
         assertEquals(routes, updated?.availableRoutes)
-        assertEquals(current.copy(audioRoute = AudioRoute.SPEAKER, availableRoutes = routes), updated)
+        assertEquals(
+            current.copy(
+                audioRoute = AudioRoute.SPEAKER,
+                availableRoutes = routes,
+                availableCaptureRoutes = routes
+            ),
+            updated
+        )
     }
 
     @Test
@@ -1145,6 +1152,68 @@ class SipCallTransitionsTest {
 
         assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedAudioRoute)
         assertNull(updated?.confirmedCaptureAudioRoute)
+    }
+
+    // #178 F12: capture confirmation filters against the capture-availability
+    // set, not the playback set. A capture route present only in the capture
+    // set (e.g. built-in mic classified EARPIECE while earpiece playback is
+    // absent from the playback set) must survive confirmation.
+    @Test
+    fun audioRouteReported_captureConfirmedFromCaptureSetNotPlaybackSet() {
+        val requested = sipCall().copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            availableRoutes = setOf(AudioRoute.BLUETOOTH, AudioRoute.SPEAKER),
+            availableCaptureRoutes = setOf(AudioRoute.BLUETOOTH, AudioRoute.EARPIECE)
+        )
+
+        val updated = SipCallTransitions.audioRouteReported(
+            requested, callId, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, AudioRoute.EARPIECE
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedAudioRoute)
+        assertEquals(AudioRoute.EARPIECE, updated?.confirmedCaptureAudioRoute)
+    }
+
+    // Negative control: capture on a route absent from the CAPTURE set is
+    // nulled even when that route is in the playback set.
+    @Test
+    fun audioRouteReported_captureFilteredWhenNotInCaptureSet() {
+        val requested = sipCall().copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            availableRoutes = setOf(AudioRoute.BLUETOOTH, AudioRoute.SPEAKER),
+            availableCaptureRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+        )
+
+        val updated = SipCallTransitions.audioRouteReported(
+            requested, callId, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH
+        )
+
+        assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedAudioRoute)
+        assertNull(updated?.confirmedCaptureAudioRoute)
+    }
+
+    // audioDevicesUpdated unchanged-route branch: capture filters against
+    // the capture set independently of the playback set.
+    @Test
+    fun audioDevicesUpdated_routeUnchanged_filtersCaptureAgainstCaptureSet() {
+        val confirmed = sipCall(phase = CallPhase.ACTIVE, audioRoute = AudioRoute.BLUETOOTH).copy(
+            requestedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedAudioRoute = AudioRoute.BLUETOOTH,
+            confirmedCaptureAudioRoute = AudioRoute.BLUETOOTH
+        )
+
+        val updated = SipCallTransitions.audioDevicesUpdated(
+            confirmed, AudioRoute.BLUETOOTH,
+            availableRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
+            availableCaptureRoutes = setOf(AudioRoute.BLUETOOTH, AudioRoute.EARPIECE)
+        )
+
+        assertNull(updated?.confirmedAudioRoute)
+        assertEquals(AudioRoute.BLUETOOTH, updated?.confirmedCaptureAudioRoute)
+        assertEquals(
+            setOf(AudioRoute.BLUETOOTH, AudioRoute.EARPIECE),
+            updated?.availableCaptureRoutes
+        )
     }
 
     // =========================================================================

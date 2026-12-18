@@ -1734,6 +1734,18 @@ class LinphoneEngine(
             .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
     }
 
+    // #178 F12: capture availability is record-capability based, mirroring
+    // availableRoutes() on the capture domain via SipAudioDevicePolicy.inputTypes.
+    override fun availableCaptureRoutes(): Set<AudioRoute> {
+        val types = core.extendedAudioDevices
+            .filter { it.hasCapability(AudioDevice.Capabilities.CapabilityRecord) }
+            .map { toAudioDeviceKind(it.type) }.toSet()
+        return AudioRoute.entries
+            .filter { route -> SipAudioDevicePolicy.inputTypes(route).any { it in types } }
+            .toSet()
+            .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
+    }
+
     override fun currentRoute(key: String?): AudioRoute? {
         // #178 residual F7: an explicit unknown key must not fall back to the
         // global current call (mirrors Baresip unknown-call refusal); only a

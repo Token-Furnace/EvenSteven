@@ -1403,6 +1403,7 @@ class UnifiedCallCoordinator(
                 phase = CallPhase.DIALING,
                 audioRoute = eng.currentRoute(id) ?: AudioRoute.EARPIECE,
                 availableRoutes = eng.availableRoutes(),
+                availableCaptureRoutes = eng.availableCaptureRoutes(),
                 detailBadge = account.transport.label,
                 // #50: seed negotiated-unknown (NONE), never the desired
                 // config; only an engine Forward overwrites this.
@@ -1854,7 +1855,12 @@ class UnifiedCallCoordinator(
         val engRoutes = engine?.availableRoutes().orEmpty()
         val after = _sipActiveCall.value
         if (after?.callId == info.callId) {
-            SipCallTransitions.audioRouteUpdated(after, current, available + engRoutes)?.let {
+            // #178 F12: capture set is engine truth — Telecom `available` is
+            // playback-only info and must not be merged into capture availability.
+            SipCallTransitions.audioRouteUpdated(
+                after, current, available + engRoutes,
+                availableCaptureRoutes = engine?.availableCaptureRoutes() ?: after.availableCaptureRoutes
+            )?.let {
                 _sipActiveCall.value = it
             }
         }
@@ -1933,6 +1939,7 @@ class UnifiedCallCoordinator(
             isIncoming = true,
             phase = CallPhase.INCOMING,
             availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
+            availableCaptureRoutes = engine?.availableCaptureRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             detailBadge = accountSnapshot?.transportLabel ?: account?.transport?.label ?: "SIP",
             // #50: seed negotiated-unknown (NONE), never desired config
             // (the #49 snapshot carries the pinned DESIRED mode for policy;
@@ -2003,7 +2010,8 @@ class UnifiedCallCoordinator(
             codecName = codecName,
             nowMs = System.currentTimeMillis(),
             audioRoute = engine?.currentRoute(callKey) ?: info.audioRoute,
-            availableRoutes = engine?.availableRoutes() ?: info.availableRoutes
+            availableRoutes = engine?.availableRoutes() ?: info.availableRoutes,
+            availableCaptureRoutes = engine?.availableCaptureRoutes() ?: info.availableCaptureRoutes
         ) ?: return
         CustomRingbackManager.stop()
         if (info.connectedAtMs <= 0L && !updated.isOnHold && !updated.holdPending) {
@@ -2190,7 +2198,8 @@ class UnifiedCallCoordinator(
         val updated = SipCallTransitions.audioDevicesUpdated(
             current = info,
             audioRoute = engine?.currentRoute(info.callId) ?: info.audioRoute,
-            availableRoutes = engine?.availableRoutes() ?: info.availableRoutes
+            availableRoutes = engine?.availableRoutes() ?: info.availableRoutes,
+            availableCaptureRoutes = engine?.availableCaptureRoutes() ?: info.availableCaptureRoutes
         ) ?: return
         _sipActiveCall.value = updated
     }
