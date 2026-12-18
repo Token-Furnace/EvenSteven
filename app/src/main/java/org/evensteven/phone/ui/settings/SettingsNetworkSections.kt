@@ -276,7 +276,7 @@ internal fun TailscaleSettingsCard(
                 Spacer(Modifier.weight(1f))
                 if (state.systemInstalled && !state.embeddedEnabled) {
                     IconButton(onClick = onRefreshSystem, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.refresh_button), modifier = Modifier.size(18.dp))
                     }
                     TextButton(onClick = onOpenSystem) {
                         Text(stringResource(R.string.tailscale_open))

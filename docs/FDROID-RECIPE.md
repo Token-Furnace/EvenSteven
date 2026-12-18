@@ -1,0 +1,112 @@
+# F-Droid recipe — pinning, toolchain and rehearsal checklist (issue #6)
+
+Status at the pin recorded below: **draft and disabled**
+(`disable: Awaiting first EvenSteven release` in
+`fdroid/org.evensteven.phone.yml`). `scripts/fdroid_checks.py` verdict
+`READY` means "the texts in this tree are mutually consistent with the
+recipe's stated intentions" — it does **not** mean submittable. The full
+source build in F-Droid's build environment is still unproven (see
+README), no source-scanner run is recorded anywhere in this repo, and
+the recipe must not lose its `disable:` field until the rehearsal in
+§3 has actually been run and its receipts recorded in §4.
+
+## 1. The pin
+
+- `commit:` in the recipe is an immutable 40-hex EvenSteven revision:
+  `c266ecae7431416f1d52123d28fe2e7364b8737b` (main at the time of the
+  pinning PR), with `versionName: 1.1.9-dev` / `versionCode: 12`
+  matching `app/build.gradle.kts` `defaultConfig` at that revision.
+- Bumping the pin is a release act, not churn: bump `versionCode` /
+  `versionName`, tag the release upstream, pin the tagged commit,
+  update every mention of the old SHA (`fdroid_checks.py` cannot see
+  doc mentions), re-run §3, and only then remove `disable:`.
+  `AutoUpdateMode: Version` / `UpdateCheckMode: Tags` expect that tag
+  to exist.
+- Why this revision and not the older `b247930…` pin it replaced: every
+  recipe sed/grep/property assumption was re-verified against this
+  tree (exact `settings.gradle.kts` maven two-line pattern the redirect
+  sed expects, `fdroidWithoutAmr` handling, bridge script, gomobile /
+  gobind pins) and `fdroid_checks.py` passes on it; the older pin
+  predated the `FDROID_WITHOUT_AMR` runtime mirror and the stronger
+  checker. Any pin goes stale as main moves — that is expected, and
+  the release procedure above is the fix, not repeated bare bumps.
+
+## 2. Toolchain and caches
+
+| Component | Pin | Verified by |
+|---|---|---|
+| EvenSteven source | recipe `commit:` (above) | `recipe_commit_immutable_sha` (format only) + this rehearsal for existence |
+| NDK | `ndk: 27.2.12479018` | recipe text; bridge script fail-closes NDK < 27 |
+| Go (built) | srclib `go@go1.27.4`, `VERSION` + `GOVERSION` tests in recipe | recipe build steps |
+| Linphone SDK | srclib `linphone-sdk@5.4.129` + HEAD test `8121d3ba…` | recipe prebuild |
+| gomobile / gobind | identical pseudo-version in recipe, CI and bridge script | `gomobile_pin_consistent` in `fdroid_checks.py` |
+| Gradle / AGP / Kotlin | wrapper + catalog pins with `distributionSha256Sum` | repo files |
+| fdroidserver (lint) | `fdroidserver==2.4.6` in CI | `.github/workflows/android-ci.yml` |
+| JDK | **not pinned in the recipe** — buildserver default assumed; bridge header requires JDK 17 but does not enforce it | **gap: pin or assert before submission** |
+| apt bootstrap (`golang-go`, cmake, meson, …) | **unpinned**, from `trixie-backports` at build time | **gap: record snapshot/versions from the rehearsal** |
+| Module downloads | Gradle `google()`/`mavenCentral()` and Go proxy fetches are version-pinned, not content-hash-pinned; no cache directory is declared | record fetch behaviour in rehearsal |
+
+Caches: the recipe assumes a clean `$HOME` (it creates
+`$HOME/.m2/repository` for the locally built Linphone artifacts) and
+hardcodes `--parallel 6` / `GOMAXPROCS=6`. A rehearsal must confirm
+both assumptions on the target buildserver image size.
+
+## 3. Rehearsal checklist (all steps required before `disable:` goes)
+
+1. **Metadata lint** — `bash scripts/lint-fdroid.sh` with
+   fdroidserver 2.4.6 (as CI does); record output.
+2. **Source scanner** — run the F-Droid submission source scanner over
+   the pinned tree and record tool version + output. No scanner run is
+   recorded in this repo today; in particular confirm how the tracked
+   prebuilt `libmsamr.so` files (deleted in recipe prebuild) are
+   treated, since the scanner has never been exercised against them.
+3. **Clean buildserver build** — build the recipe end-to-end in an
+   F-Droid buildserver image from the pinned commit: Linphone SDK
+   cmake build for `arm64,armv7`, the `mavenLocal()` redirect, the
+   Firebase strips in the external srclib, Go bootstrap build, both
+   gomobile installs, `scripts/build-tailscale-bridge.sh`. CI smoke
+   does **not** cover this (it reuses the prebuilt Maven SDK on a
+   GitHub runner); record the buildserver image, full log and duration.
+4. **AMR policy** — F-Droid variant omits AMR (`rm` in prebuild +
+   `fdroidWithoutAmr=true`); confirm the *source-built* Linphone AARs
+   do not reintroduce `libmsamr.so`, and record the functional loss
+   (no AMR codec in the F-Droid build) where fdroiddata reviewers and
+   users will see it.
+5. **Both ARM inventories** — grade the resulting APK with
+   `scripts/check-distribution.sh <apk> fdroid` (exactly one
+   `libgojni.so` + `liblinphone.so` per ABI, zero `libmsamr.so`
+   anywhere, tsbridge dex present) and record the inventory.
+6. **Play independence** — Gradle excludes Firebase/GMS groups, the
+   manifest removes Linphone's Firebase service, and the recipe strips
+   Firebase from the source-built SDK. CI smoke admittedly still
+   contains GMS/Firebase dex refs from the *prebuilt* AAR it reuses;
+   the rehearsal build must dex-scan its own output for
+   `com.google.firebase` / `com.google.android.gms` references and
+   record the result — text excludes alone are not the proof.
+7. **16 KiB** — `scripts/verify-16k-apk.py --abi arm64-v8a
+   --require-lib libgojni.so --require-zipalign <apk>` on the
+   rehearsal artifact (the recipe reaches the check only indirectly,
+   via the Gradle `preBuild` gate; grade the bytes directly).
+8. **Startup** — install the rehearsal APK without Play services,
+   cold-start, and confirm capability reporting / no Play dependency
+   at runtime (issue #24 territory; record the check, don't assume it).
+
+## 4. Receipts to record for a submission
+
+Pinned commit + tags; buildserver image identifier; fdroidserver and
+scanner versions and outputs; full build log location; the §3.5 native
+inventory; artifact SHA-256 for every ABI artifact; source-tree hash
+of the pinned checkout; toolchain snapshot (JDK actually used, NDK
+`Pkg.Revision`, Go version, gomobile/gobind `go version -m` output);
+and who ran the rehearsal and when. Without these, the recipe stays
+disabled regardless of checker verdicts.
+
+## 5. How to check this doc differently
+
+`python3 scripts/fdroid_checks.py .` (expect `READY` with only the
+`disable:` warning), `python3 scripts/test_fdroid_checks.py`, and
+`git show <pinned>:app/build.gradle.kts` version fields against the
+recipe's. The checker is a text-needle validator over the working
+tree: it never executes the recipe, looks at the pinned tree, or
+inspects the external srclibs — §3 exists precisely because those
+proofs cannot be faked by a checker pass.

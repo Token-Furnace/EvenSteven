@@ -55,6 +55,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.nameRes
 
 // ---------- SIP account editor ----------
 
@@ -133,8 +134,9 @@ internal fun SipAccountEditorDialog(
                             onDismissRequest = { providerMenuExpanded = false }
                         ) {
                             ProviderPreset.entries.forEach { p ->
-                                val itemLabel = if (p.nameRes != null) {
-                                    stringResource(p.nameRes)
+                                val pNameRes = p.nameRes
+                                val itemLabel = if (pNameRes != null) {
+                                    stringResource(pNameRes)
                                 } else if (p.regionTag.isNotEmpty()) {
                                     "${p.brandName} (${p.regionTag})"
                                 } else {
@@ -188,7 +190,7 @@ internal fun SipAccountEditorDialog(
                         IconButton(onClick = { showPassword = !showPassword }) {
                             Icon(
                                 imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = null
+                                contentDescription = stringResource(if (showPassword) R.string.hide_password else R.string.show_password)
                             )
                         }
                     },

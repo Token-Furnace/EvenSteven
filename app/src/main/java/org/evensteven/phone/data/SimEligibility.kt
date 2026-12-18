@@ -3,7 +3,8 @@ package org.evensteven.phone.data
 /**
  * Pure eligibility evidence for one cellular PhoneAccountHandle candidate.
  * No Android types: the SimDiscovery adapter populates every field from
- * public APIs, or (API>=30 metadata failure) builds no descriptor at all.
+ * public APIs; when PhoneAccount metadata is absent/unreadable the adapter
+ * sets [metadataPresent] false (other fields are then placeholders).
  */
 internal data class SimDescriptor(
     val subscriptionId: Int?,
@@ -12,6 +13,7 @@ internal data class SimDescriptor(
     val enabled: Boolean,
     val supportsTel: Boolean,
     val ownPackage: Boolean,
+    val metadataPresent: Boolean = true,
 )
 
 internal enum class SimEligibilityDecision {
@@ -22,6 +24,7 @@ internal enum class SimEligibilityDecision {
     REJECT_DISABLED,
     REJECT_NON_TEL,
     REJECT_SENTINEL,
+    REJECT_METADATA_UNAVAILABLE,
 }
 
 // Mirrors of android.telecom.PhoneAccount capability bits. Symbolic constants
@@ -39,10 +42,16 @@ private const val CAPABILITY_SELF_MANAGED = 2048
  *
  * Modern (API>=30): subscription mapping is authoritative positive evidence,
  * so SIM_SUBSCRIPTION is NOT required; capabilities are used only negatively
- * (self-managed). Metadata-absent handles never reach here — the adapter
- * fail-opens them before building a descriptor.
+ * (self-managed). Metadata-absent handles are rejected outright
+ * ([SimEligibilityDecision.REJECT_METADATA_UNAVAILABLE], checked first on
+ * both paths): the mapping proves a voice subscription, not that the
+ * account is enabled, tel-capable, or not self-managed, so without metadata
+ * none of those exclusions can be shown to pass. The adapter re-reads on
+ * every resume/dial refresh, so a transient metadata failure self-heals
+ * instead of leaving an unverifiable line selectable.
  */
 internal fun eligibilityOf(d: SimDescriptor, legacyApi: Boolean): SimEligibilityDecision {
+    if (!d.metadataPresent) return SimEligibilityDecision.REJECT_METADATA_UNAVAILABLE
     val selfManaged = d.selfManaged || (d.capabilities and CAPABILITY_SELF_MANAGED) != 0
     if (legacyApi) {
         if (d.ownPackage) return SimEligibilityDecision.REJECT_OWN_PACKAGE
