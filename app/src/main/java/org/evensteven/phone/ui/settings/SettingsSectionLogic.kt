@@ -10,7 +10,7 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
-import org.evensteven.phone.sip.SignalingProxyType
+import org.evensteven.phone.model.SignalingProxyType
 
 /**
  * Pure, Compose-free derivations extracted from `LinesAndSettingsSheet.kt`.

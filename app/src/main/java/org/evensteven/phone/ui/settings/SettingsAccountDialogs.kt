@@ -58,7 +58,7 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.nameRes
-import org.evensteven.phone.sip.SignalingProxyType
+import org.evensteven.phone.model.SignalingProxyType
 
 // ---------- SIP account editor ----------
 

@@ -12,7 +12,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.sip.sipUri
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
-import org.evensteven.phone.sip.SignalingProxyType
+import org.evensteven.phone.model.SignalingProxyType
 import java.io.File
 
 /**

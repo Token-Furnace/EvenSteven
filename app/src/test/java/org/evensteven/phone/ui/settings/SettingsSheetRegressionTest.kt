@@ -16,7 +16,7 @@ import org.evensteven.phone.network.TailscaleMonitor
 import org.evensteven.phone.sip.sipUri
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
-import org.evensteven.phone.sip.SignalingProxyType
+import org.evensteven.phone.model.SignalingProxyType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
