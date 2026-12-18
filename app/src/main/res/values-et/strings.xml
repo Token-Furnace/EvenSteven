@@ -366,6 +366,10 @@
     <string name="screening_role_subtitle">Valikuline. Vaiketelefonirakendus jääb muutmata.</string>
     <string name="screening_role_active">Kõnesõelumise roll on aktiivne</string>
     <string name="screening_role_action">Seadista sõelumine</string>
+    <string name="sms_role_title">Tekstisõnumid EvenSteveniga</string>
+    <string name="sms_role_subtitle">Valikuline. Teie vaikimisi sõnumirakendus jääb muutmata.</string>
+    <string name="sms_role_active">Vaikimisi SMS-rakenduse roll on aktiivne</string>
+    <string name="sms_role_action">Seadista sõnumid</string>
     <string name="screening_section_title">Kõnesõelumine</string>
     <string name="screening_enable_title">Sõeluda sissetulevaid kõnesid</string>
     <string name="screening_enable_subtitle">Aitab otsustada, millised sissetulevad mobiilikõned helisevad.</string>

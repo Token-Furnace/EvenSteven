@@ -378,6 +378,10 @@
     <string name="screening_role_subtitle">Неабавязкова. Стандартная тэлефонная праграма не зменіцца.</string>
     <string name="screening_role_active">Роля фільтрацыі званкоў актыўная</string>
     <string name="screening_role_action">Наладзіць фільтрацыю</string>
+    <string name="sms_role_title">Тэкставыя паведамленні з EvenSteven</string>
+    <string name="sms_role_subtitle">Неабавязкова. Ваша праграма паведамленняў па змаўчанні не зменіцца.</string>
+    <string name="sms_role_active">Роля праграмы SMS па змаўчанні актыўная</string>
+    <string name="sms_role_action">Наладзіць паведамленні</string>
     <string name="screening_section_title">Фільтрацыя званкоў</string>
     <string name="screening_enable_title">Фільтраваць уваходныя званкі</string>
     <string name="screening_enable_subtitle">Дапамагае вырашаць, якія ўваходныя мабільныя званкі павінны званіць.</string>

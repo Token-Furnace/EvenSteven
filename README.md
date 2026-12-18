@@ -96,6 +96,12 @@ and the label/contact join (`CallHistoryJoin`); `:core-model` holds
 stay in `:app` behind their existing storage contracts. `:core-model` is the
 pure-JVM shared-models module consumed by `:app`, `:core-routing`,
 `:core-messaging`, and `:data` (see `docs/CORE-MODEL.md`).
+The #15 slices landed in
+[#211](https://github.com/WikiSteve/EvenSteven/pull/211),
+[#303](https://github.com/WikiSteve/EvenSteven/pull/303)
+(train #371), [#387](https://github.com/WikiSteve/EvenSteven/pull/387),
+[#390](https://github.com/WikiSteve/EvenSteven/pull/390) and
+[#410](https://github.com/WikiSteve/EvenSteven/pull/410).
 Bundled-vs-omitted capability reporting
 at runtime is not implemented yet — the Gradle flags (`fdroidWithoutAmr`,
 `smsRoleProof`, `shellOnly`) stay at build time — and is blocked on #13

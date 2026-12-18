@@ -378,6 +378,10 @@
     <string name="screening_role_subtitle">אופציונלי. אפליקציית הטלפון המוגדרת כברירת מחדל לא תשתנה.</string>
     <string name="screening_role_active">תפקיד סינון השיחות פעיל</string>
     <string name="screening_role_action">הגדר סינון</string>
+    <string name="sms_role_title">הודעות טקסט עם EvenSteven</string>
+    <string name="sms_role_subtitle">אופציונלי. אפליקציית ההודעות המוגדרת כברירת מחדל נשארת ללא שינוי.</string>
+    <string name="sms_role_active">תפקיד אפליקציית ה-SMS המוגדרת כברירת מחדל פעיל</string>
+    <string name="sms_role_action">הגדרת הודעות טקסט</string>
     <string name="screening_section_title">סינון שיחות</string>
     <string name="screening_enable_title">סינון שיחות נכנסות</string>
     <string name="screening_enable_subtitle">עוזר להחליט אילו שיחות סלולריות נכנסות יצלצלו.</string>
