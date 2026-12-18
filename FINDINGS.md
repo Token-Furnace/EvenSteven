@@ -1081,3 +1081,24 @@ Job `helper44-issue18-reopen-r2`, tree staged from the branch worktree, AAR diag
   device/emulator (the part this host cannot do) and confirms no real VoIP database file
   changes.
 - Re-runs the full `:app:testDebugUnitTest` and compares the 1539-test baseline.
+
+### Rebase onto current main (2026-12-18, helper-44)
+
+- Branch rebased from `14d5043b` (base `7d2e4ce3`) onto `origin/main`
+  `087bc745` (merge of #462). Only conflict: this FINDINGS file (EOF append
+  vs main's appended sections) — union-resolved, main sections kept plus the
+  #18 section above. Rebased head `2767868c`; diff vs main is only the new
+  androidTest file + this section. No production code touched.
+- VM132 discriminator (identical tree, two AARs): job `es-h44-493a` with the
+  shared runner's diag377v3 override **FAILED** at `:app:compileDebugKotlin`
+  (`BundledTailnetBridge.kt:31 Unresolved reference 'ensureSocksRelay'` —
+  current main calls a symbol diag377v3 lacks; infra staging, not this PR).
+  Rerun `es-h44-493b` with the merge lane's main472 AAR (`42f69610…`, swapped
+  in 21:35Z) preferring runner: **BUILD SUCCESSFUL** —
+  `:app:assembleDebugAndroidTest` produced `app-debug-androidTest.apk`
+  (`sha256 1e9a55b6…`), `:app:testDebugUnitTest` XML **tests=1596
+  failures=0 errors=0 skipped=0 suites=89**.
+- This note is a FINDINGS-only commit on top of the discriminated head.
+  Prior checker AGREE was at the pre-rebase head; fresh CLEAR at the new
+  head is owed (merge/review lane).
+- Still owed: instrumented execution on a device/emulator (unchanged).
