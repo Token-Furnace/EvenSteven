@@ -180,7 +180,8 @@ internal data class AppearanceSectionState(
     val customRingbackHasPath: Boolean,
     val customRingbackName: String?,
     val autoStartSipOnBoot: Boolean,
-    val nothingGlyphEnabled: Boolean
+    val nothingGlyphEnabled: Boolean,
+    val recordingConsentEnabled: Boolean = false // #60 persisted opt-in (producer)
 )
 
 @Composable
@@ -195,6 +196,7 @@ internal fun AppearanceSettingsSection(
     onOpenAudioCodecs: () -> Unit,
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
+    onSetRecordingConsentEnabled: (Boolean) -> Unit,
     onShowFaq: () -> Unit,
     onShowPrivacyNotice: () -> Unit,
     showSipLogs: Boolean,
@@ -335,6 +337,15 @@ internal fun AppearanceSettingsSection(
         subtitle = stringResource(R.string.glyph_subtitle),
         checked = state.nothingGlyphEnabled,
         onCheckedChange = onSetGlyphEnabled
+    )
+
+    // Issue #60: persisted recording opt-in producer. Default off; per-call
+    // recording additionally requires the in-call consent dialog.
+    SettingsSwitchRow(
+        title = stringResource(R.string.recording_title),
+        subtitle = stringResource(R.string.recording_subtitle),
+        checked = state.recordingConsentEnabled,
+        onCheckedChange = onSetRecordingConsentEnabled
     )
 
     Spacer(Modifier.height(10.dp))
