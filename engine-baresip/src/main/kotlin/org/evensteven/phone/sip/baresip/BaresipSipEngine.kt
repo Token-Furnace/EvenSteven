@@ -97,6 +97,13 @@ class BaresipSipEngine(
     private val port: BaresipNativePort,
     private val listener: VoipEngineListener,
     private val eventPoster: (Runnable) -> Unit = { it.run() },
+    // Issue #52 Slice A: SOCKS5 plugin loopback provider (our network
+    // plugin below the engines, identical contract to LinphoneEngine).
+    // Returns the loopback relay port for a proxy-required account, or
+    // null when unavailable (fail-closed refusal, never direct).
+    // NOTE: must not be the last parameter - existing trailing-lambda
+    // callsites bind delayedScheduler below.
+    private val socksRelayProvider: (SipAccount) -> Int? = { null },
     // Issue #50: delayed-task seam for the pending-connected encryption
     // timeout. Default is a shared daemon scheduler; JVM tests inject a
     // capturing fake. Stale firings are harmless (identity/epoch guards).
@@ -104,11 +111,6 @@ class BaresipSipEngine(
         sharedDelayedExecutor.schedule(runnable, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
         Unit
     },
-    // Issue #52 Slice A: SOCKS5 plugin loopback provider (our network
-    // plugin below the engines, identical contract to LinphoneEngine).
-    // Returns the loopback relay port for a proxy-required account, or
-    // null when unavailable (fail-closed refusal, never direct).
-    private val socksRelayProvider: (SipAccount) -> Int? = { null },
 ) : SipEngine {
 
     private class AccountEntry(
