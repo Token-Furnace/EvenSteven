@@ -43,8 +43,14 @@ internal data class ScreeningSectionState(
     val explicitAllow: Set<String>
 )
 
-/** Digits-only identity for mutual exclusion, matching the rules matcher. */
-private fun screeningNumberKey(entry: String): String = entry.filter { it.isDigit() }
+/**
+ * Digits-only identity for mutual exclusion, matching the rules matcher.
+ * ASCII `'0'..'9'` ONLY, mirroring `ScreeningRules.normalize()`: Unicode
+ * digits (Persian/Arabic-Indic/fullwidth) never match caller digits, so
+ * counting them (Kotlin `Char.isDigit()`) would admit dead entries that
+ * look blocked/allowed but can never fire.
+ */
+private fun screeningNumberKey(entry: String): String = entry.filter { it in '0'..'9' }
 
 /**
  * Call-screening policy block (#36). All writes go through the sheet
@@ -66,11 +72,13 @@ internal fun ScreeningSettingsSection(
 
     fun submit(block: Boolean) {
         // Entries are stored trimmed as entered; commas are dropped because
-        // the persisted form is comma-joined. Entries without digits can
-        // never match a caller, so they are ignored.
+        // the persisted form is comma-joined. Entries without ASCII digits
+        // can never match a caller, so they are ignored; SIP-shaped text
+        // ('@') is ignored too — this editor is for cellular numbers, and
+        // collapsing a URI to digits would silently block the wrong number.
         val entry = numberText.trim().replace(",", "")
         val key = screeningNumberKey(entry)
-        if (key.isEmpty()) return
+        if (key.isEmpty() || entry.contains('@')) return
         if (block) {
             onSetScreeningRules(
                 deny = state.explicitDeny + entry,
@@ -138,17 +146,20 @@ internal fun ScreeningSettingsSection(
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(8.dp))
+        // Enabled exactly when submit() would accept the entry (no dead clicks).
+        val canSubmitNumber = screeningNumberKey(numberText.replace(",", "")).isNotEmpty() &&
+            !numberText.contains('@')
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 onClick = { submit(block = true) },
-                enabled = numberText.isNotBlank()
+                enabled = canSubmitNumber
             ) {
                 Text(stringResource(R.string.screening_block_number))
             }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(
                 onClick = { submit(block = false) },
-                enabled = numberText.isNotBlank()
+                enabled = canSubmitNumber
             ) {
                 Text(stringResource(R.string.screening_allow_number))
             }

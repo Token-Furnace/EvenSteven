@@ -340,5 +340,5 @@
     <string name="screening_allow_number">Nummer zulassen</string>
     <string name="screening_blocked_title">Blockierte Nummern</string>
     <string name="screening_allowed_title">Zugelassene Nummern</string>
-    <string name="screening_disclaimer">Prüft eingehende Mobilanrufe, die Android an EvenSteven liefert. Anrufe können weiterhin klingeln, wenn Kontaktzugriff, Prüfungsrolle oder Anruferdetails nicht verfügbar sind. SIP- und ausgehende Anrufe werden nicht geprüft.</string>
+    <string name="screening_disclaimer">Prüft eingehende Mobilanrufe, die Android an EvenSteven liefert. Anrufe können weiterhin klingeln, wenn Kontaktzugriff, die Screening-Rolle oder Anruferdetails nicht verfügbar sind. SIP- und ausgehende Anrufe werden nicht geprüft.</string>
 </resources>

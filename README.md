@@ -86,6 +86,7 @@ rejecting it. Screening covers only incoming cellular calls Android
 delivers to EvenSteven — SIP and outgoing calls are not screened.
 
 Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.
+
 Bundled-vs-omitted capability reporting
 at runtime is not implemented yet — the Gradle flags (`fdroidWithoutAmr`,
 `smsRoleProof`, `shellOnly`) stay at build time — and is blocked on #13
