@@ -10,6 +10,8 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"strings"
@@ -608,6 +610,369 @@ func TestPumpsRejectSpoofedSourcesAfterSdpBind(t *testing.T) {
 	}
 	if string(buf[:n]) != "down-ok" {
 		t.Fatalf("phone got %q, want down-ok", string(buf[:n]))
+	}
+}
+
+// fakeSocksServer is a minimal RFC1928/1929 server for tests: it records
+// the CONNECT target, optionally verifies credentials, then relays bytes
+// to a fixed loopback upstream. Mode decides auth/connect outcomes.
+type fakeSocksServer struct {
+	ln        net.Listener
+	upstream  string
+	mode      string // "accept", "deny-auth", "refuse-connect"
+	gotTarget chan string
+}
+
+func startFakeSocksServer(t *testing.T, upstream, mode string) (*fakeSocksServer, string) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &fakeSocksServer{ln: ln, upstream: upstream, mode: mode, gotTarget: make(chan string, 1)}
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go s.serve(conn)
+		}
+	}()
+	t.Cleanup(func() { _ = ln.Close() })
+	return s, ln.Addr().String()
+}
+
+func (s *fakeSocksServer) serve(conn net.Conn) {
+	defer func() { _ = conn.Close() }()
+	// Greeting: VER NMETHODS METHODS
+	hdr := make([]byte, 2)
+	if _, err := io.ReadFull(conn, hdr); err != nil {
+		return
+	}
+	methods := make([]byte, int(hdr[1]))
+	if _, err := io.ReadFull(conn, methods); err != nil {
+		return
+	}
+	if s.mode == "deny-auth" {
+		_, _ = conn.Write([]byte{0x05, 0x02})
+		authHead := make([]byte, 2)
+		if _, err := io.ReadFull(conn, authHead); err != nil {
+			return
+		}
+		ulen := int(authHead[1])
+		uname := make([]byte, ulen)
+		if _, err := io.ReadFull(conn, uname); err != nil {
+			return
+		}
+		plenB := make([]byte, 1)
+		if _, err := io.ReadFull(conn, plenB); err != nil {
+			return
+		}
+		pass := make([]byte, int(plenB[0]))
+		if _, err := io.ReadFull(conn, pass); err != nil {
+			return
+		}
+		_, _ = conn.Write([]byte{0x01, 0x01}) // auth failure
+		return
+	}
+	_, _ = conn.Write([]byte{0x05, 0x02})
+	authHead := make([]byte, 2)
+	if _, err := io.ReadFull(conn, authHead); err != nil {
+		return
+	}
+	ulen := int(authHead[1])
+	uname := make([]byte, ulen)
+	if _, err := io.ReadFull(conn, uname); err != nil {
+		return
+	}
+	plenB := make([]byte, 1)
+	if _, err := io.ReadFull(conn, plenB); err != nil {
+		return
+	}
+	pass := make([]byte, int(plenB[0]))
+	if _, err := io.ReadFull(conn, pass); err != nil {
+		return
+	}
+	if string(uname) != "socks-user" || string(pass) != "socks-pass" {
+		_, _ = conn.Write([]byte{0x01, 0x01})
+		return
+	}
+	_, _ = conn.Write([]byte{0x01, 0x00})
+	// CONNECT request: VER CMD RSV ATYP ...
+	req := make([]byte, 4)
+	if _, err := io.ReadFull(conn, req); err != nil {
+		return
+	}
+	var target string
+	switch req[3] {
+	case 0x01:
+		b := make([]byte, 4)
+		if _, err := io.ReadFull(conn, b); err != nil {
+			return
+		}
+		target = net.IP(b).String()
+	case 0x03:
+		lb := make([]byte, 1)
+		if _, err := io.ReadFull(conn, lb); err != nil {
+			return
+		}
+		b := make([]byte, int(lb[0]))
+		if _, err := io.ReadFull(conn, b); err != nil {
+			return
+		}
+		target = string(b)
+	default:
+		return
+	}
+	pb := make([]byte, 2)
+	if _, err := io.ReadFull(conn, pb); err != nil {
+		return
+	}
+	port := int(pb[0])<<8 | int(pb[1])
+	s.gotTarget <- target + ":" + itoa(port)
+	if s.mode == "refuse-connect" {
+		_, _ = conn.Write([]byte{0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
+		return
+	}
+	up, err := net.DialTimeout("tcp", s.upstream, 3*time.Second)
+	if err != nil {
+		_, _ = conn.Write([]byte{0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
+		return
+	}
+	defer func() { _ = up.Close() }()
+	_, _ = conn.Write([]byte{0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
+	go func() { _, _ = io.Copy(up, conn) }()
+	_, _ = io.Copy(conn, up)
+}
+
+func itoa(v int) string {
+	if v == 0 {
+		return "0"
+	}
+	digits := ""
+	for v > 0 {
+		digits = string(rune('0'+v%10)) + digits
+		v /= 10
+	}
+	return digits
+}
+
+func TestServeFramedOverSocksForwardsSipFrames(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	tlsAddr, accept, closeFn := startTestTlsServer(t, cert)
+	defer closeFn()
+
+	// Fake TLS SIP registrar: read one frame, reply 200.
+	received := make(chan string, 1)
+	go func() {
+		conn, err := accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		frame, err := readSipTcpFrame(bufio.NewReader(conn))
+		if err != nil {
+			return
+		}
+		received <- string(frame)
+		resp := "SIP/2.0 200 OK\r\n" +
+			"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1\r\n" +
+			"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+			"To: <sip:101@127.0.0.1>\r\n" +
+			"Call-ID: t1\r\n" +
+			"CSeq: 1 REGISTER\r\n" +
+			"Content-Length: 0\r\n\r\n"
+		_, _ = conn.Write([]byte(resp))
+	}()
+
+	socks, socksAddr := startFakeSocksServer(t, tlsAddr, "accept")
+
+	inst := &sipRelayInstance{
+		transport:     "SOCKS5TLS",
+		remoteHost:    "127.0.0.1",
+		remotePort:    5061,
+		localPort:     5060,
+		tlsRootCAs:    pool,
+		socksMode:     true,
+		socksProxy:    socksAddr,
+		socksUser:     "socks-user",
+		socksPassword: "socks-pass",
+		key:           "socks-test",
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	defer func() { _ = relaySide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+	// INVITE with an SDP body: Slice A is byte-identical passthrough -
+	// the registrar must receive exactly what the engine emitted (no
+	// header/SDP rewrite in SOCKS mode, unlike the tsnet path).
+	sdp := "v=0\r\n" +
+		"o=- 1 1 IN IP4 127.0.0.1\r\n" +
+		"s=-\r\n" +
+		"c=IN IP4 127.0.0.1\r\n" +
+		"t=0 0\r\n" +
+		"m=audio 40000 RTP/AVP 0\r\n"
+	invite := "INVITE sip:102@127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1;rport\r\n" +
+		"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+		"To: <sip:102@127.0.0.1>\r\n" +
+		"Call-ID: t1\r\n" +
+		"CSeq: 1 INVITE\r\n" +
+		"Contact: <sip:101@127.0.0.1:5060;transport=tcp>\r\n" +
+		"Content-Type: application/sdp\r\n" +
+		"Content-Length: " + itoa(len(sdp)) + "\r\n\r\n" + sdp
+
+	go func() { _, _ = clientSide.Write([]byte(invite)) }()
+
+	select {
+	case got := <-received:
+		if got != invite {
+			t.Fatalf("SOCKS passthrough not byte-identical:\ngot:  %q\nwant: %q", got, invite)
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatal("timeout waiting for registrar frame via SOCKS")
+	}
+
+	select {
+	case target := <-socks.gotTarget:
+		if target != "127.0.0.1:5061" {
+			t.Fatalf("SOCKS CONNECT target = %s, want 127.0.0.1:5061", target)
+		}
+	default:
+		t.Fatal("SOCKS server never recorded CONNECT")
+	}
+
+	_ = clientSide.SetReadDeadline(time.Now().Add(5 * time.Second))
+	buf := make([]byte, 4096)
+	n, err := clientSide.Read(buf)
+	if err != nil {
+		t.Fatalf("client read response via SOCKS relay: %v", err)
+	}
+	if !strings.Contains(string(buf[:n]), "200 OK") {
+		t.Fatalf("unexpected response: %q", string(buf[:n]))
+	}
+}
+
+func TestSocksAuthDeniedFailsClosed(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	tlsAddr, accept, closeFn := startTestTlsServer(t, cert)
+	defer closeFn()
+	accepted := make(chan struct{}, 1)
+	go func() {
+		if conn, err := accept(); err == nil {
+			accepted <- struct{}{}
+			_ = conn.Close()
+		}
+	}()
+
+	_, socksAddr := startFakeSocksServer(t, tlsAddr, "deny-auth")
+	inst := &sipRelayInstance{
+		transport:     "SOCKS5TLS",
+		remoteHost:    "127.0.0.1",
+		remotePort:    5061,
+		localPort:     5060,
+		tlsRootCAs:    pool,
+		socksMode:     true,
+		socksProxy:    socksAddr,
+		socksUser:     "socks-user",
+		socksPassword: "wrong-pass",
+		key:           "socks-test-deny",
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+	}()
+
+	// Handler must fail closed (close client) without reaching the registrar.
+	_ = clientSide.SetReadDeadline(time.Now().Add(5 * time.Second))
+	buf := make([]byte, 16)
+	if _, err := clientSide.Read(buf); err == nil {
+		t.Fatal("expected handler to close client connection on auth denial")
+	}
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler did not exit after auth denial")
+	}
+	select {
+	case <-accepted:
+		t.Fatal("registrar received a connection despite SOCKS auth denial")
+	default:
+	}
+}
+
+// TestEnsureSocksRelayConcurrentAndRotation: concurrent ensures for the
+// same key converge on one relay/port; a password change replaces the
+// relay (new instance carries the new credentials) instead of reusing
+// the stale one.
+func TestEnsureSocksRelayConcurrentAndRotation(t *testing.T) {
+	const proxyPort = 19080
+	args := func(pass string) (string, int, string, string, string, int, string) {
+		return "127.0.0.1", proxyPort, "socks-user", pass, "127.0.0.1", 5061, ""
+	}
+	ports := make(chan int, 8)
+	for i := 0; i < 8; i++ {
+		go func() {
+			ph, pp, pu, pw, rh, rp, ca := args("pass-a")
+			ports <- EnsureSocksRelay(ph, pp, pu, pw, rh, rp, ca)
+		}()
+	}
+	first := <-ports
+	if first <= 0 {
+		t.Fatalf("EnsureSocksRelay returned %d", first)
+	}
+	for i := 1; i < 8; i++ {
+		if p := <-ports; p != first {
+			t.Fatalf("concurrent ensure returned %d, want shared %d", p, first)
+		}
+	}
+
+	ph, pp, pu, _, rh, rp, ca := args("pass-b")
+	rotated := EnsureSocksRelay(ph, pp, pu, "pass-b", rh, rp, ca)
+	if rotated <= 0 {
+		t.Fatalf("rotated EnsureSocksRelay returned %d", rotated)
+	}
+	key := fmt.Sprintf("socks:%s:%d:%s->%s:%d", ph, pp, pu, rh, rp)
+	mu.Lock()
+	inst, ok := relays[key]
+	mu.Unlock()
+	if !ok {
+		t.Fatalf("relay %q missing after rotation", key)
+	}
+	if inst.socksPassword != "pass-b" {
+		t.Fatalf("relay still carries old credentials after rotation")
+	}
+	if inst.localPort != rotated {
+		t.Fatalf("map relay port %d != returned %d", inst.localPort, rotated)
+	}
+
+	StopAllRelays()
+	// After stop, the shared port must refuse new loopback connections.
+	// Listener close happens on the instance ctx goroutine, so poll
+	// briefly instead of asserting on the first dial.
+	refused := false
+	for i := 0; i < 50 && !refused; i++ {
+		conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", rotated), 100*time.Millisecond)
+		if err != nil {
+			refused = true
+			break
+		}
+		_ = conn.Close()
+		time.Sleep(40 * time.Millisecond)
+	}
+	if !refused {
+		t.Fatal("loopback listener still accepting after StopAllRelays")
 	}
 }
 

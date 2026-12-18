@@ -97,6 +97,13 @@ class BaresipSipEngine(
     private val port: BaresipNativePort,
     private val listener: VoipEngineListener,
     private val eventPoster: (Runnable) -> Unit = { it.run() },
+    // Issue #52 Slice A: SOCKS5 plugin loopback provider (our network
+    // plugin below the engines, identical contract to LinphoneEngine).
+    // Returns the loopback relay port for a proxy-required account, or
+    // null when unavailable (fail-closed refusal, never direct).
+    // NOTE: must not be the last parameter - existing trailing-lambda
+    // callsites bind delayedScheduler below.
+    private val socksRelayProvider: (SipAccount) -> Int? = { null },
     // Issue #50: delayed-task seam for the pending-connected encryption
     // timeout. Default is a shared daemon scheduler; JVM tests inject a
     // capturing fake. Stale firings are harmless (identity/epoch guards).
@@ -106,7 +113,13 @@ class BaresipSipEngine(
     },
 ) : SipEngine {
 
-    private class AccountEntry(val account: SipAccount, var attemptId: Long? = null)
+    private class AccountEntry(
+        val account: SipAccount,
+        var attemptId: Long? = null,
+        // Plugin loopback port bound at add time (#52); a change forces
+        // re-add even when the stored account is unchanged.
+        val socksLoopbackPort: Int? = null,
+    )
 
     companion object { // public: tests pin ENCRYPTION_PENDING_TIMEOUT_MS (#50)
         // A native port can outlive an engine instance. Never reuse its old attempt IDs.
@@ -394,9 +407,21 @@ class BaresipSipEngine(
 
         for ((id, account) in desired) {
             val existing = accounts[id]
-            if (existing != null && existing.account == account) continue
             val routeResult = SignalingRoute.resolve(account)
-            val rejection = validateAccount(account, routeResult)
+            // SOCKS plugin loopback (#52 Slice A): resolved above the
+            // port, identically for both engines. Only called for a
+            // Spec route with a required proxy over TLS (the plugin's
+            // Slice A leg is TLS-over-SOCKS); everything else refuses
+            // in validateAccount without touching the plugin.
+            val socksLoopbackPort = (routeResult as? SignalingRoute.Spec)
+                ?.takeIf { it.proxy != null && it.transport == SipTransport.TLS }
+                ?.let { socksRelayProvider(account) }
+            if (existing != null && existing.account == account &&
+                existing.socksLoopbackPort == socksLoopbackPort
+            ) {
+                continue
+            }
+            val rejection = validateAccount(account, routeResult, socksLoopbackPort)
             if (rejection != null) {
                 if (existing != null) {
                     removeAccount(id)
@@ -419,10 +444,10 @@ class BaresipSipEngine(
             accounts.remove(id)
             // validateAccount above refused every non-Spec route, so this cast holds.
             val routeSpec = (routeResult as SignalingRoute.Spec)
-            val native = account.toNative(routeSpec)
+            val native = account.toNative(routeSpec, socksLoopbackPort)
             val result = if (existing == null) port.addAccount(native) else port.updateAccount(native)
             if (result is BaresipNativePort.Result.Ok) {
-                accounts[id] = AccountEntry(account)
+                accounts[id] = AccountEntry(account, socksLoopbackPort = socksLoopbackPort)
                 val droppedOrClampedFields =
                     SignalingRoute.droppedOrClampedFields(account, SipEngineKind.BARESIP)
                 if (droppedOrClampedFields.isNotEmpty()) {
@@ -451,7 +476,11 @@ class BaresipSipEngine(
      * this check unchanged today (PREFERRED is advisory only until TURN
      * exists).
      */
-    private fun validateAccount(account: SipAccount, routeResult: SignalingRoute.Result): String? {
+    private fun validateAccount(
+        account: SipAccount,
+        routeResult: SignalingRoute.Result,
+        socksLoopbackPort: Int? = null,
+    ): String? {
         when (routeResult) {
             is SignalingRoute.Refused -> {
                 val proxyToken = if (account.signalingProxyType != SignalingProxyType.NONE) {
@@ -463,15 +492,28 @@ class BaresipSipEngine(
                     routeResult.fields.sorted().joinToString(",") + proxyToken
             }
             is SignalingRoute.Spec -> {
-                if (routeResult.requiresRelay) {
+                // Per-account path binding mirrors LinphoneEngine: a
+                // SOCKS-bound account with a valid plugin loopback port
+                // uses the plugin leg; the embedded-relay requirement
+                // then does not apply to it.
+                val socksBound = routeResult.proxy != null &&
+                    socksLoopbackPort != null && socksLoopbackPort > 0
+                if (routeResult.requiresRelay && !socksBound) {
                     return "embedded relay required but unavailable in this engine: useEmbeddedTailscale"
                 }
                 routeResult.proxy?.let { proxy ->
-                    // Capability gate (issue #52): a build that can dial
-                    // the required SOCKS5 path (Capabilities.socks5) may
-                    // receive the spec + password at the port; every other
-                    // build refuses here, never a direct registration.
-                    if (!port.capabilities().socks5) {
+                    // Plugin gate (issue #52 Slice A, owner decision):
+                    // SOCKS5 is our network plugin below both engines, so
+                    // admission depends on the loopback relay port, not on
+                    // a native socks5 capability. Slice A is TLS-over-SOCKS
+                    // only. Unavailable plugin / non-TLS refuses here,
+                    // never a direct registration. (Capabilities.socks5 is
+                    // retained as native capability reporting only.)
+                    if (routeResult.transport != SipTransport.TLS) {
+                        return "signaling proxy unavailable in this engine: " +
+                            proxy.type.name + " signalingProxyType,transport"
+                    }
+                    if (socksLoopbackPort == null || socksLoopbackPort <= 0) {
                         return "signaling proxy unavailable in this engine: " + proxy.type.name +
                             " signalingProxyType"
                     }
@@ -1590,7 +1632,16 @@ class BaresipSipEngine(
         }
     }
 
-    private fun SipAccount.toNative(spec: SignalingRoute.Spec): BaresipNativePort.Account {
+    private fun SipAccount.toNative(
+        spec: SignalingRoute.Spec,
+        socksLoopbackPort: Int? = null,
+    ): BaresipNativePort.Account {
+        // Issue #52 Slice A: when the SOCKS plugin supplied a loopback
+        // leg, the native account routes plaintext TCP to 127.0.0.1:<port>
+        // (exactly Linphone's loopback consumption) and carries NO proxy
+        // spec/password — the plugin owns SOCKS auth + TLS. The TLS server
+        // name stays the registrar route host. Identity/auth unchanged.
+        val viaSocksLoopback = socksLoopbackPort != null && socksLoopbackPort > 0
         // Issue #53: endpoint carried only on the validated RELAY_ONLY path
         // (validateAccount already refused invalid endpoint / no turnRelay).
         val turn = if (MediaRelayGuard.requiredRelay(mediaRelayPolicy)) {
@@ -1606,32 +1657,34 @@ class BaresipSipEngine(
         uri = "sip:$cleanUser@${spec.identityHostBracketed}",
         authUser = effectiveAuthUser,
         password = password,
-        transport = spec.transport,
+        transport = if (viaSocksLoopback) SipTransport.TCP else spec.transport,
         mediaEncryption = mediaEncryption,
         mediaEncryptionMandatory = mediaEncryptionMandatory,
-        outboundProxy = outboundProxy.trim().ifBlank { null },
+        outboundProxy = if (viaSocksLoopback) null else outboundProxy.trim().ifBlank { null },
         registerExpirySec = registerExpirySec,
         keepAliveIntervalSec = keepAliveIntervalSec,
         // Resolved route port from the descriptor; the stored field port is
-        // only a fallback for a spec with no port anywhere.
-        port = spec.routePort ?: spec.transport.defaultPort,
-        routeHostBare = spec.routeHostBare,
-        routePort = spec.routePort,
+        // only a fallback for a spec with no port anywhere. Via the SOCKS
+        // loopback both carry the loopback relay port.
+        port = if (viaSocksLoopback) socksLoopbackPort!! else spec.routePort ?: spec.transport.defaultPort,
+        routeHostBare = if (viaSocksLoopback) "127.0.0.1" else spec.routeHostBare,
+        routePort = if (viaSocksLoopback) socksLoopbackPort else spec.routePort,
         tlsServerName = spec.tlsServerName,
         requiresRelay = spec.requiresRelay,
         // Mirror the account's own flag for observability / future relay-capable
         // ports. validateAccount still refuses relay-required accounts before
         // registration until a relay-aware port exists (refusal unchanged).
         useEmbeddedTailscale = useEmbeddedTailscale,
-        // Filled from the descriptor spec; reachable for proxy accounts only
-        // when validateAccount saw Capabilities.socks5 (issue #52). The
-        // password is carried only on that validated path.
-        signalingProxyType = spec.proxy?.type ?: SignalingProxyType.NONE,
-        signalingProxyHost = spec.proxy?.hostBare ?: "",
-        signalingProxyPort = spec.proxy?.port,
-        signalingProxyUsername = spec.proxy?.username ?: "",
-        signalingProxyAuthRequired = spec.proxy?.authRequired ?: false,
-        signalingProxyPassword = if (spec.proxy != null) signalingProxyPassword else "",
+        // Cleared on the plugin-loopback path (plugin owns the proxy;
+        // the engine must not re-dial). The non-loopback values are
+        // unreachable for proxy accounts (validateAccount refuses them
+        // first) and stay only as the descriptor mirror for NONE routes.
+        signalingProxyType = if (viaSocksLoopback) SignalingProxyType.NONE else spec.proxy?.type ?: SignalingProxyType.NONE,
+        signalingProxyHost = if (viaSocksLoopback) "" else spec.proxy?.hostBare ?: "",
+        signalingProxyPort = if (viaSocksLoopback) null else spec.proxy?.port,
+        signalingProxyUsername = if (viaSocksLoopback) "" else spec.proxy?.username ?: "",
+        signalingProxyAuthRequired = if (viaSocksLoopback) false else spec.proxy?.authRequired ?: false,
+        signalingProxyPassword = if (viaSocksLoopback || spec.proxy == null) "" else signalingProxyPassword,
         // Staged (issue #53): RELAY_ONLY reaches the port only when
         // validateAccount saw a valid endpoint + Capabilities.turnRelay;
         // the endpoint fields below are that validated selection.
