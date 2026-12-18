@@ -219,6 +219,8 @@
     <string name="ts_embedded_connected">מחובר (%1$s) • ללא שימוש ב-VPN</string>
     <string name="ts_embedded_error">שגיאה: %1$s</string>
     <string name="ts_embedded_sign_in">התחבר</string>
+    <string name="ts_embedded_login_explainer">כדי להתחבר ל-Tailnet שלך, פתח את הדפדפן או העתק את הקישור שלמטה. שם המארח של המכשיר וכתובת ה-control מוגדרים בהגדרות.</string>
+    <string name="ts_embedded_copy">העתק</string>
     <string name="ts_embedded_configure">הגדרות</string>
     <string name="ts_embedded_config_title">הגדרות Tailscale מובנה</string>
     <string name="ts_embedded_hostname_hint">שם מארח (למשל evensteven)</string>

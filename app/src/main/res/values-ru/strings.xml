@@ -232,6 +232,8 @@
     <string name="ts_embedded_connected">Подключено (%1$s) • VPN-слот свободен</string>
     <string name="ts_embedded_error">Ошибка: %1$s</string>
     <string name="ts_embedded_sign_in">Войти</string>
+    <string name="ts_embedded_login_explainer">Чтобы войти в свой Tailnet, откройте браузер или скопируйте ссылку ниже. Имя хоста устройства и URL контроллера задаются в настройках.</string>
+    <string name="ts_embedded_copy">Копировать</string>
     <string name="ts_embedded_configure">Настроить</string>
     <string name="ts_embedded_config_title">Настройки встроенного Tailscale</string>
     <string name="ts_embedded_hostname_hint">Имя узла (напр. evensteven)</string>
