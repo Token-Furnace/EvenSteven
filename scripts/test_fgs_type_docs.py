@@ -34,6 +34,9 @@ ENTRY_POINTS = (
     "showOngoingCallNotification",
     "showIncomingCallNotification",
     "clearCallNotification",
+    "onDestroy",
+    "onTaskRemoved",
+    "start",
 )
 
 
