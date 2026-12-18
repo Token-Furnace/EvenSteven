@@ -30,7 +30,7 @@ enum class PushWakeDecision {
             event: String? = null,
             messageClass: String? = null
         ): PushWakeDecision {
-            if (action != UnifiedPushProtocol.ACTION_MESSAGE) return IGNORE
+            if (action != UnifiedPushConstants.ACTION_MESSAGE) return IGNORE
             val kind = normalized(messageClass) ?: normalized(event)
             return when (kind) {
                 null, "", KIND_MESSAGE -> WAKE_MESSAGE

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Boundary check for :feature-push (#19 slice).
+"""Boundary check for :feature-push (#19 slices 1-2).
 
-Web Push crypto is a plain JVM module: JDK crypto only, never Android,
-org.json, a SIP engine or app-layer packages. Registration, receivers and
-credential storage stay in `:app` (Android adapters over protected
-storage); this slice moves only the crypto leaf.
+Push crypto, models, wake decision and wire constants are a plain JVM
+module: JDK only, never Android, org.json, a SIP engine or app-layer
+packages. Registration, receivers and credential storage stay in `:app`
+(Android adapters over protected storage).
 
 Checks:
   1. source purity: no forbidden imports (android.*, androidx.*,
@@ -14,8 +14,10 @@ Checks:
      all, no com.android/compose/linphone/.aar
   3. wiring: settings.gradle.kts includes :feature-push;
      app/build.gradle.kts depends on it
-  4. anti-resurrection: WebPushCrypto.kt is gone from app's push package
-     and `object WebPushCrypto` is declared in :feature-push
+  4. anti-resurrection: moved files are gone from app's push package and
+     their declarations exist in :feature-push
+  5. const delegation: app UnifiedPushProtocol aliases
+     UnifiedPushConstants (single source of wire-constant truth)
 
 Usage: python3 scripts/check_feature_push.py [ROOT]
 Exit: 0 = PASS, 1 = VIOLATION(s).
@@ -30,8 +32,14 @@ CORE = Path("feature-push")
 SRC = CORE / "src/main/kotlin"
 BUILD = CORE / "build.gradle.kts"
 APP_PUSH = Path("app/src/main/java/org/evensteven/phone/push")
-MOVED_FILES = ("WebPushCrypto.kt",)
-MOVED_DECLS = ("object WebPushCrypto",)
+APP_PROTOCOL = APP_PUSH / "UnifiedPushProtocol.kt"
+MOVED_FILES = ("WebPushCrypto.kt", "PushModels.kt", "PushWakeDecision.kt")
+MOVED_DECLS = (
+    "object WebPushCrypto",
+    "enum class PushWakeDecision",
+    "object PushConfigHelper",
+    "object UnifiedPushConstants",
+)
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",
     "androidx.",
@@ -106,6 +114,12 @@ def problems(root):
     for decl in MOVED_DECLS:
         if decl not in joined:
             out.append(f"{SRC}: missing declaration {decl!r}")
+
+    protocol_path = root / APP_PROTOCOL
+    if not protocol_path.is_file():
+        out.append(f"missing {APP_PROTOCOL}")
+    elif "UnifiedPushConstants.ACTION_MESSAGE" not in protocol_path.read_text(encoding="utf-8", errors="replace"):
+        out.append(f"{APP_PROTOCOL}: const delegation pin missing (UnifiedPushConstants.ACTION_MESSAGE)")
 
     return out
 
