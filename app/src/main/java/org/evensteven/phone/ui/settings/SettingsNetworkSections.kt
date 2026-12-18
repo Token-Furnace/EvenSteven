@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -41,11 +42,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.network.EmbeddedTailscaleState
+import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.push.PushMode
 
 // ---------- Default dialer / battery banners ----------
@@ -96,6 +100,69 @@ internal fun DefaultDialerBanner(isDefaultDialer: Boolean, onRequestDefaultDiale
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = onRequestDefaultDialer) {
                     Text(stringResource(R.string.set_default))
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
+/**
+ * Independent CALL_SCREENING role banner (#35). Hidden when the role is
+ * UNAVAILABLE (unsupported SDK or role not offered); shows a request button
+ * only for REQUEST_SCREENING. Separate from the default-dialer banner:
+ * granting screening never changes the Phone, SMS or dialer defaults.
+ */
+@Composable
+internal fun CallScreeningBanner(
+    action: ScreeningRoleAction,
+    onRequestScreeningRole: () -> Unit
+) {
+    if (action == ScreeningRoleAction.UNAVAILABLE) return
+    val held = action == ScreeningRoleAction.ALREADY_HELD
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (held) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.primaryContainer
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (held) Icons.Rounded.CheckCircle else Icons.Rounded.Security,
+                contentDescription = null,
+                tint = if (held) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                }
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(
+                        if (held) R.string.screening_role_active else R.string.screening_role_title
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium
+                )
+                if (!held) {
+                    Text(
+                        text = stringResource(R.string.screening_role_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
+                }
+            }
+            if (!held) {
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = onRequestScreeningRole) {
+                    Text(stringResource(R.string.screening_role_action))
                 }
             }
         }
@@ -299,9 +366,14 @@ internal fun TailscaleSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
+                // Hoisted: stringResource cannot run inside Modifier.semantics.
+                val embeddedTitle = stringResource(R.string.ts_embedded_title)
                 Switch(
                     checked = state.embeddedEnabled,
-                    onCheckedChange = onToggleEmbedded
+                    onCheckedChange = onToggleEmbedded,
+                    modifier = Modifier.semantics {
+                        contentDescription = embeddedTitle
+                    }
                 )
             }
 
@@ -416,7 +488,15 @@ internal fun PushSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Switch(checked = state.pushEnabled, onCheckedChange = onTogglePush)
+                // Hoisted: stringResource cannot run inside Modifier.semantics.
+                val pushTitle = stringResource(R.string.push_card_title)
+                Switch(
+                    checked = state.pushEnabled,
+                    onCheckedChange = onTogglePush,
+                    modifier = Modifier.semantics {
+                        contentDescription = pushTitle
+                    }
+                )
             }
 
             Row(

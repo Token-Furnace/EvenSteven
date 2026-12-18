@@ -1,0 +1,131 @@
+"""Issue #35/#36 screening UI wiring guardrails.
+
+Pins the role-offer separation (screening launcher re-reads only the
+screening role; no dialer/call-log side effects), the resume recheck, and
+the replace-all settings writes (copy from the current persisted config,
+never a fresh ScreeningConfig built in UI code).
+"""
+from pathlib import Path
+import re
+import subprocess
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "app/src/main/java/org/evensteven/phone"
+MAIN = (SRC / "ui/MainActivity.kt").read_text()
+SHEET = (SRC / "ui/settings/LinesAndSettingsSheet.kt").read_text()
+NETWORK = (SRC / "ui/settings/SettingsNetworkSections.kt").read_text()
+SCREENING_UI = (SRC / "ui/settings/SettingsScreeningSections.kt").read_text()
+UI_FILES = {
+    "MainActivity.kt": MAIN,
+    "LinesAndSettingsSheet.kt": SHEET,
+    "SettingsNetworkSections.kt": NETWORK,
+    "SettingsScreeningSections.kt": SCREENING_UI,
+}
+BASE = "1a34cee"  # stacked #36 base this UI branch builds on
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+DISCLAIMER = (
+    "Screens incoming cellular calls Android delivers to EvenSteven. "
+    "Calls may still ring when contacts access, the screening role, or "
+    "caller details are unavailable. SIP and outgoing calls are not screened."
+)
+
+
+class ScreeningUiWiring(unittest.TestCase):
+    def test_screening_launcher_only_rechecks_role_state(self):
+        block = MAIN.split("val screeningRoleLauncher =", 1)[1].split(
+            "// Camera permission", 1)[0]
+        self.assertIn("decideScreeningRoleAction", block)
+        self.assertIn("DefaultDialerHelper.callScreeningRoleState(context)", block)
+        for forbidden in ("_CALL_LOG", "createRequestDefaultDialerIntent",
+                          "permissionsLauncher", "refreshAll", "isDefaultDialer"):
+            self.assertNotIn(forbidden, block)
+
+    def test_resume_and_request_recheck_screening_role(self):
+        resume = MAIN.split("Lifecycle.Event.ON_RESUME", 1)[1].split(
+            "onAppForeground", 1)[0]
+        self.assertIn("DefaultDialerHelper.callScreeningRoleState(context)", resume)
+        self.assertIn("decideScreeningRoleAction", resume)
+        request = MAIN.split("val requestScreeningRole", 1)[1].split(
+            "val handleListTap", 1)[0]
+        self.assertIn("decideScreeningRoleAction", request)
+        self.assertIn("ScreeningRoleAction.REQUEST_SCREENING", request)
+        self.assertIn("createRequestCallScreeningRoleIntent", request)
+        self.assertIn("screeningRoleLauncher.launch", request)
+        self.assertNotIn("createRequestDefaultDialerIntent", request)
+
+    def test_role_offer_banner_gating(self):
+        self.assertIn("fun CallScreeningBanner", NETWORK)
+        self.assertIn("ScreeningRoleAction.UNAVAILABLE", NETWORK)
+        self.assertIn("ScreeningRoleAction.ALREADY_HELD", NETWORK)
+        self.assertIn("screeningRoleAction = screeningRoleAction", MAIN)
+        self.assertIn("CallScreeningBanner(", SHEET)
+
+    def test_settings_writes_copy_from_current_config(self):
+        writes = re.findall(
+            r"setScreeningConfig\(\s*app\.settingsRepository\.current\.screeningConfig\.copy\(",
+            MAIN)
+        self.assertGreaterEqual(len(writes), 4)
+        self.assertIn("copy(enabled = enabled)", MAIN)
+        self.assertIn("rejectUnknown = rejectUnknown", MAIN)
+        self.assertIn("rejectWithheld = rejectWithheld", MAIN)
+        self.assertIn("explicitDeny = deny", MAIN)
+        self.assertIn("explicitAllow = allow", MAIN)
+
+    def test_no_fresh_screening_config_in_ui(self):
+        # A fresh construction is "ScreeningConfig(" not preceded by the
+        # "set" of setScreeningConfig( and not the lowercase property.
+        for name, text in UI_FILES.items():
+            with self.subTest(file=name):
+                self.assertIsNone(
+                    re.search(r"(?<![A-Za-z])ScreeningConfig\(", text), name)
+
+    def test_policy_section_wiring(self):
+        self.assertIn("ScreeningSettingsSection(", SHEET)
+        self.assertIn("settings.screeningEnabled", SHEET)
+        self.assertIn("settings.screeningRejectUnknown", SHEET)
+        self.assertIn("settings.screeningRejectWithheld", SHEET)
+        self.assertIn("settings.screeningExplicitDeny", SHEET)
+        self.assertIn("settings.screeningExplicitAllow", SHEET)
+        self.assertIn("R.string.screening_disclaimer", SCREENING_UI)
+        # Mutual exclusion on add, in both directions.
+        self.assertEqual(
+            2, SCREENING_UI.count("filterNot { screeningNumberKey(it) == key }"))
+        # Foreign prefixes stay storage/logic-only: no field/access in UI code
+        # (the word may appear in the section's explanatory comment only).
+        self.assertNotIn("val foreignPrefixes", SCREENING_UI)
+        self.assertNotIn(".foreignPrefixes", SCREENING_UI)
+        self.assertNotIn("screeningForeignPrefixes", SHEET)
+
+    def test_disclaimer_verbatim_in_base_values(self):
+        strings = ET.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
+        values = {s.get("name"): s.text for s in strings.findall("string")}
+        self.assertEqual(DISCLAIMER, values["screening_disclaimer"])
+
+    def test_manifest_unchanged_from_base(self):
+        manifest = ROOT / "app/src/main/AndroidManifest.xml"
+        base = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", BASE + "^{commit}"],
+            cwd=ROOT, capture_output=True)
+        if base.returncode == 0:
+            diff = subprocess.run(
+                ["git", "diff", BASE, "--", "app/src/main/AndroidManifest.xml"],
+                cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual("", diff.stdout)
+        # Hermetic shape check independent of git history.
+        root = ET.parse(manifest).getroot()
+        screening = [
+            s for s in root.iter("service")
+            if s.get(ANDROID + "permission") == "android.permission.BIND_SCREENING_SERVICE"
+        ]
+        self.assertEqual(1, len(screening))
+        service = screening[0]
+        self.assertEqual("true", service.get(ANDROID + "exported"))
+        actions = [a.get(ANDROID + "name")
+                   for a in service.iter("action")]
+        self.assertIn("android.telecom.CallScreeningService", actions)
+
+
+if __name__ == "__main__":
+    unittest.main()

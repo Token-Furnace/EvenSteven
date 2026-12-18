@@ -30,9 +30,9 @@ state, as a primitive predicate plus a `UnifiedCallInfo` overload
 (`app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:264-295`).
 Call state carries the outcome, not the request: `recordState` defaults
 to `OFF` and `canRecord` defaults to `false`
-(`app/src/main/java/org/evensteven/phone/model/UnifiedCall.kt:89-90`),
+(`core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:54-55`),
 with `RecordState { OFF, RECORDING, FAILED }` beside `CallPhase`
-(`app/src/main/java/org/evensteven/phone/model/UnifiedCall.kt:35-40`).
+(`core-model/src/main/kotlin/org/evensteven/phone/model/CallEnums.kt:30-34`).
 Pure copy helpers move only that state on an identity match —
 `recordingStarted` / `recordingStopped` / `recordingFailed`
 (`app/src/main/java/org/evensteven/phone/service/SipCallTransitions.kt:135-148`) —

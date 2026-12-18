@@ -192,5 +192,14 @@ class CoreModelBoundary(unittest.TestCase):
         self.assert_problem("app sip package")
 
 
+    def test_resurrected_unified_call_info_in_app_fails(self):
+        # UnifiedCallInfo & friends moved to :core-model
+        # (UnifiedCallInfo.kt); redeclaring one in app UnifiedCall.kt
+        # must fail. The labelRes extensions + resolveCallerName stay.
+        p = self.root / "app/src/main/java/org/evensteven/phone/model/UnifiedCall.kt"
+        p.write_text(p.read_text() + "\ndata class UnifiedCallInfo(val callId: String)\n")
+        self.assert_problem("moved type still declared in app")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

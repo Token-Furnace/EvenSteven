@@ -145,6 +145,8 @@ import org.evensteven.phone.service.CallPlacementResult
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.telecom.DefaultDialerHelper
+import org.evensteven.phone.telecom.ScreeningRoleAction
+import org.evensteven.phone.telecom.decideScreeningRoleAction
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.components.StrictRouteErrorDialog
 import org.evensteven.phone.ui.contacts.ContactCardSheet
@@ -263,6 +265,11 @@ private fun EvenStevenMainScreen(
     var showNewMessageDialog by remember { mutableStateOf(false) }
     var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
     var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
+    var screeningRoleAction by remember {
+        mutableStateOf(
+            decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
+        )
+    }
     var dismissDefaultBanner by remember { mutableStateOf(false) }
 
     // Hoisted scroll states preserve smooth scroll position across tab switches
@@ -347,6 +354,16 @@ private fun EvenStevenMainScreen(
         app.callLogRepository.refreshAll()
     }
 
+    // Independent CALL_SCREENING role (#35): on return ONLY re-read the
+    // screening role state. Never request call-log permissions and never
+    // refresh dialer/SIM state here - those belong to the dialer launcher.
+    val screeningRoleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        screeningRoleAction =
+            decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
+    }
+
     // Camera permission is requested on demand when the user places a SIP video call
     var pendingCameraAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -412,6 +429,8 @@ private fun EvenStevenMainScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 isDefaultDialer = DefaultDialerHelper.isDefaultDialer(context)
+                screeningRoleAction =
+                    decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
                 refreshContactsPermission()
                 hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
                 app.simRepository.refreshSims()
@@ -466,6 +485,18 @@ private fun EvenStevenMainScreen(
         {
             DefaultDialerHelper.createRequestDefaultDialerIntent(context)?.let { intent ->
                 defaultDialerLauncher.launch(intent)
+            }
+        }
+    }
+
+    val requestScreeningRole: () -> Unit = remember(context) {
+        {
+            if (decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context)) ==
+                ScreeningRoleAction.REQUEST_SCREENING
+            ) {
+                DefaultDialerHelper.createRequestCallScreeningRoleIntent(context)?.let { intent ->
+                    screeningRoleLauncher.launch(intent)
+                }
             }
         }
     }
@@ -1018,6 +1049,35 @@ private fun EvenStevenMainScreen(
             settings = settings,
             isDefaultDialer = isDefaultDialer,
             onRequestDefaultDialer = requestDefaultDialer,
+            screeningRoleAction = screeningRoleAction,
+            onRequestScreeningRole = requestScreeningRole,
+            onSetScreeningEnabled = { enabled ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(enabled = enabled)
+                )
+            },
+            onSetScreeningRejectUnknown = { rejectUnknown ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(
+                        rejectUnknown = rejectUnknown
+                    )
+                )
+            },
+            onSetScreeningRejectWithheld = { rejectWithheld ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(
+                        rejectWithheld = rejectWithheld
+                    )
+                )
+            },
+            onSetScreeningRules = { deny, allow ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(
+                        explicitDeny = deny,
+                        explicitAllow = allow
+                    )
+                )
+            },
             onRenameSim = { id, newName ->
                 app.simRepository.setCustomName(id, newName)
                 app.callLogRepository.refreshAll()
