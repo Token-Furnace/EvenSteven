@@ -69,6 +69,7 @@ import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.WebPushCrypto
+import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
 import org.evensteven.phone.service.shouldShowFsiExplainer
@@ -84,6 +85,7 @@ import org.evensteven.phone.service.shouldShowFsiExplainer
  * - [SimSectionHeader]/[SimLineCard]/[SipSectionHeader]/[SipAccountCard] (SettingsLinesSections.kt)
  * - [DefaultDialerBanner]/[BatteryOptimizationBanner]/[TailscaleSettingsCard]/[PushSettingsCard] (SettingsNetworkSections.kt)
  * - [RoutingSettingsSection]/[AppearanceSettingsSection] (SettingsAppearanceSections.kt)
+ * - [CallScreeningBanner] (SettingsNetworkSections.kt), [ScreeningSettingsSection] (SettingsScreeningSections.kt)
  *   Theme choice is shared with the shell through the existing
  *   onSetThemeMode -> SettingsRepository -> ShellPreferences path and
  *   shell-ui theme strings; no shell edits required.
@@ -111,6 +113,12 @@ fun LinesAndSettingsSheet(
     settings: AppSettings,
     isDefaultDialer: Boolean,
     onRequestDefaultDialer: () -> Unit,
+    screeningRoleAction: ScreeningRoleAction,
+    onRequestScreeningRole: () -> Unit,
+    onSetScreeningEnabled: (Boolean) -> Unit,
+    onSetScreeningRejectUnknown: (Boolean) -> Unit,
+    onSetScreeningRejectWithheld: (Boolean) -> Unit,
+    onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
     onRenameSim: (CallLineId.Sim, String) -> Unit,
     onSaveSipAccount: (SipAccount) -> Unit,
     onDeleteSipAccount: (String) -> Unit,
@@ -241,6 +249,13 @@ fun LinesAndSettingsSheet(
                 DefaultDialerBanner(
                     isDefaultDialer = isDefaultDialer,
                     onRequestDefaultDialer = onRequestDefaultDialer
+                )
+            }
+
+            item(key = "call_screening_role", contentType = "banner") {
+                CallScreeningBanner(
+                    action = screeningRoleAction,
+                    onRequestScreeningRole = onRequestScreeningRole
                 )
             }
 
@@ -383,6 +398,22 @@ fun LinesAndSettingsSheet(
                     onSetListTapBehavior = onSetListTapBehavior,
                     onSetDialpadCallButtonMode = onSetDialpadCallButtonMode,
                     onSetOpenDialpadOnStart = onSetOpenDialpadOnStart
+                )
+            }
+
+            item(key = "call_screening", contentType = "settings_block") {
+                ScreeningSettingsSection(
+                    state = ScreeningSectionState(
+                        enabled = settings.screeningEnabled,
+                        rejectUnknown = settings.screeningRejectUnknown,
+                        rejectWithheld = settings.screeningRejectWithheld,
+                        explicitDeny = settings.screeningExplicitDeny,
+                        explicitAllow = settings.screeningExplicitAllow
+                    ),
+                    onSetScreeningEnabled = onSetScreeningEnabled,
+                    onSetScreeningRejectUnknown = onSetScreeningRejectUnknown,
+                    onSetScreeningRejectWithheld = onSetScreeningRejectWithheld,
+                    onSetScreeningRules = onSetScreeningRules
                 )
             }
 
