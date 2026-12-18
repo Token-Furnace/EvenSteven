@@ -56,13 +56,24 @@ def generate_synthetic_ca(out_dir: str | Path, san_hosts: list[str] | None = Non
     for h in hosts:
         is_ip = bool(re.match(r"^[0-9.]+$", h) or ":" in h)
         sans.append(f"IP:{h}" if is_ip else f"DNS:{h}")
-    ext.write_text(f"subjectAltName={','.join(sans)}\nbasicConstraints=CA:FALSE\n", encoding="utf-8")
+    ext.write_text(
+        f"subjectAltName={','.join(sans)}\n"
+        "basicConstraints=critical,CA:FALSE\n"
+        "keyUsage=critical,digitalSignature,keyEncipherment\n"
+        "extendedKeyUsage=serverAuth\n"
+        "subjectKeyIdentifier=hash\n"
+        "authorityKeyIdentifier=keyid,issuer\n",
+        encoding="utf-8",
+    )
 
     subprocess.run(
         [
             "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
             "-keyout", str(ca_key), "-out", str(ca_crt), "-days", "2",
             "-subj", "/CN=EvenSteven-Synthetic-Test-CA",
+            "-addext", "basicConstraints=critical,CA:TRUE",
+            "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+            "-addext", "subjectKeyIdentifier=hash",
         ],
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
