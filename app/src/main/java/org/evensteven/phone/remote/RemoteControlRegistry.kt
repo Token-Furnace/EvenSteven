@@ -10,6 +10,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsOwner
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.remotecontrol.RemoteControlActionPlanner
+import org.evensteven.remotecontrol.RemoteControlActionPlan
+import org.evensteven.remotecontrol.RemoteControlActionRequest
+import org.evensteven.remotecontrol.RemoteControlAuditOutcome
+import org.evensteven.remotecontrol.RemoteControlActionKind
 import org.evensteven.remotecontrol.SeenScreenSnapshot
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -29,15 +34,37 @@ class RemoteControlHost(
     val keyView: () -> View?,
 )
 
+/** Outcome of [RemoteControlRegistry.execute] (main-thread entry points). */
+sealed class RemoteControlExecution {
+    data class SeenCaptured(val snapshot: SeenScreenSnapshot) : RemoteControlExecution()
+    data class TapPerformed(val nodeId: String) : RemoteControlExecution()
+    data class TextPerformed(val nodeId: String) : RemoteControlExecution()
+    data class KeyPerformed(val key: String) : RemoteControlExecution()
+    data class DtmfPerformed(val nodeId: String, val digit: Char) : RemoteControlExecution()
+
+    /** Plan or executor refused; [reason] is stable wire vocabulary. */
+    data class Rejected(val reason: String) : RemoteControlExecution() {
+        fun auditOutcome(): RemoteControlAuditOutcome =
+            if (reason == RemoteControlActionPlan.Reason.EMERGENCY_NUMBER.name) {
+                RemoteControlAuditOutcome.REJECTED_EMERGENCY
+            } else {
+                RemoteControlAuditOutcome.REJECTED_MALFORMED
+            }
+    }
+
+    /** No host registered, semantics root unavailable, or main-thread hop timed out. */
+    data object Unavailable : RemoteControlExecution()
+}
+
 /**
  * Process-wide registry decoupling the transport (W1/W5, any thread)
  * from the foreground Compose host (#489 MVP): `seen` capture and
  * `act` dispatch are offered here as typed entries the loopback/tsnet
  * servers call, with main-thread hops built in.
  *
- * Threading contract: [captureSeen] runs on the main thread
- * (semantics tree reads). Transport threads must use
- * [captureSeenOnMain], which hops to the main
+ * Threading contract: [captureSeen] / [execute] run on the main thread
+ * (semantics tree reads + KeyEvent dispatch). Transport threads must
+ * use [captureSeenOnMain] / [executeOnMain], which hop to the main
  * looper and wait up to a timeout; a timeout is reported as
  * [RemoteControlExecution.Unavailable] / null, never a partial action.
  *
@@ -106,11 +133,100 @@ object RemoteControlRegistry {
         )
     }
 
+    fun execute(request: RemoteControlActionRequest): RemoteControlExecution {
+        if (request.kind == RemoteControlActionKind.SEEN) {
+            val snapshot = captureSeen() ?: return RemoteControlExecution.Unavailable
+            return RemoteControlExecution.SeenCaptured(snapshot)
+        }
+        val current = currentHost() ?: return RemoteControlExecution.Unavailable
+        val snapshot = captureSeen() ?: return RemoteControlExecution.Unavailable
+        val root = current.semanticsRoot() ?: return RemoteControlExecution.Unavailable
+        return when (val plan = RemoteControlActionPlanner.plan(snapshot, request)) {
+            is RemoteControlActionPlan.Seen ->
+                RemoteControlExecution.SeenCaptured(snapshot)
+            is RemoteControlActionPlan.Rejected ->
+                RemoteControlExecution.Rejected(plan.reason.name)
+            is RemoteControlActionPlan.Tap ->
+                when (RemoteControlSemanticsExecutor.dispatchTap(root, plan.nodeId)) {
+                    RemoteControlSemanticsExecutor.TapOutcome.PERFORMED ->
+                        RemoteControlExecution.TapPerformed(plan.nodeId)
+                    RemoteControlSemanticsExecutor.TapOutcome.NOT_FOUND ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_FOUND.name,
+                        )
+                    RemoteControlSemanticsExecutor.TapOutcome.NOT_CLICKABLE ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_CLICKABLE.name,
+                        )
+                    RemoteControlSemanticsExecutor.TapOutcome.ACTION_RETURNED_FALSE ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_CLICKABLE.name,
+                        )
+                }
+            is RemoteControlActionPlan.SetText ->
+                when (
+                    RemoteControlSemanticsExecutor.dispatchSetText(
+                        root,
+                        plan.nodeId,
+                        plan.text,
+                    )
+                ) {
+                    RemoteControlSemanticsExecutor.TextOutcome.PERFORMED ->
+                        RemoteControlExecution.TextPerformed(plan.nodeId)
+                    RemoteControlSemanticsExecutor.TextOutcome.NOT_FOUND ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_FOUND.name,
+                        )
+                    RemoteControlSemanticsExecutor.TextOutcome.NOT_EDITABLE ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_EDITABLE.name,
+                        )
+                    RemoteControlSemanticsExecutor.TextOutcome.ACTION_RETURNED_FALSE ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_EDITABLE.name,
+                        )
+                }
+            is RemoteControlActionPlan.KeyPress -> {
+                val view = current.keyView() ?: return RemoteControlExecution.Unavailable
+                if (RemoteControlSemanticsExecutor.dispatchKey(view, plan.key)) {
+                    RemoteControlExecution.KeyPerformed(plan.key)
+                } else {
+                    RemoteControlExecution.Rejected(
+                        RemoteControlActionPlan.Reason.INVALID_REQUEST.name,
+                    )
+                }
+            }
+            is RemoteControlActionPlan.Dtmf ->
+                when (RemoteControlSemanticsExecutor.dispatchTap(root, plan.nodeId)) {
+                    RemoteControlSemanticsExecutor.TapOutcome.PERFORMED ->
+                        RemoteControlExecution.DtmfPerformed(plan.nodeId, plan.digit)
+                    RemoteControlSemanticsExecutor.TapOutcome.NOT_FOUND ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_FOUND.name,
+                        )
+                    RemoteControlSemanticsExecutor.TapOutcome.NOT_CLICKABLE,
+                    RemoteControlSemanticsExecutor.TapOutcome.ACTION_RETURNED_FALSE ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_CLICKABLE.name,
+                        )
+                }
+        }
+    }
+
     // ---- any-thread entry points (main-looper hop) ----
 
     fun captureSeenOnMain(timeoutMs: Long = 2_000L): SeenScreenSnapshot? {
         if (Looper.myLooper() == Looper.getMainLooper()) return captureSeen()
         return hopToMain(timeoutMs) { captureSeen() }
+    }
+
+    fun executeOnMain(
+        request: RemoteControlActionRequest,
+        timeoutMs: Long = 2_000L,
+    ): RemoteControlExecution {
+        if (Looper.myLooper() == Looper.getMainLooper()) return execute(request)
+        return hopToMain(timeoutMs) { execute(request) }
+            ?: RemoteControlExecution.Unavailable
     }
 
     private fun <T> hopToMain(timeoutMs: Long, block: () -> T): T? {
