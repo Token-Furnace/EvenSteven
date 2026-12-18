@@ -374,7 +374,7 @@
       "conditions": "Visible with the secondary banner.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:491",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:491-495",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:662-684"
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:755-828"
     },
     {
       "id": "incall_caller_name",
@@ -622,7 +622,7 @@
       "conditions": "Visible per participant row; enabled only when control.canEnd (!leg.ended).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:581",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:581-586",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:478; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:685-703"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:478; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:829-847"
     },
     {
       "id": "incall_recording_status",
@@ -643,7 +643,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.recording.status",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:595",
       "dataSource": "sipRecordingActive (CallCoordinator StateFlow) + recordingEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:704",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:848",
       "enginePaths": {
         "baresip": "never shown: baresip canRecordCall() is false (no recording port op)",
         "linphone": "shown while the SDK recording is confirmed active (on-device unverified)",
@@ -653,7 +653,7 @@
       "conditions": "recordingActive || recordingEnabled; the status text only while recordingActive.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:592",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:592-614",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:720-737"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:864-881"
     },
     {
       "id": "incall_recording_button",
@@ -677,7 +677,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.recording.toggle",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:602",
       "dataSource": "recordingActive + recordingEnabled (coordinator.recordingTileNow(RECORD_AUDIO granted))",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:722",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:866",
       "enginePaths": {
         "baresip": "always disabled: the engine reports no recording support",
         "linphone": "enabled when the SDK supports recording, RECORD_AUDIO is granted and the persisted opt-in is set",
@@ -687,7 +687,7 @@
       "conditions": "Visible when recordingActive || recordingEnabled; enabled when either is true.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:592",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:592-614; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:295-304,342-367",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:722-736"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:866-880"
     },
     {
       "id": "incall_remote_number",
@@ -923,7 +923,7 @@
         "parity": "identical",
         "parityNote": "same for cellular; the phase model is shared"
       },
-      "conditions": "phase == ENDED (IDLE also maps to phase_ended, UnifiedCall.kt:10)",
+      "conditions": "phase == ENDED (IDLE also maps to phase_ended, app/src/main/java/org/evensteven/phone/model/UnifiedCall.kt:10)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1187-1192; app/src/main/java/org/evensteven/phone/model/UnifiedCall.kt:18"
     },
     {
@@ -1736,7 +1736,7 @@
       "conditions": "call.canMerge.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:870",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:870-877; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:282-291",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:23; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:261-275"
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:23; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:267-281"
     },
     {
       "id": "incall_hold_tile",
@@ -1868,7 +1868,7 @@
       },
       "conditions": "Always shown in the control deck (phase != INCOMING).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:921",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:921-940; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:203-212; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:622-638",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:921-940; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:203-212; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:715-731",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4-5"
     },
     {
@@ -2767,7 +2767,7 @@
       "conditions": "Visible inside the consent dialog.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:348",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:348-359",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:350-356; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:738"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:350-356; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:882"
     },
     {
       "id": "incall_recording_consent_cancel",
@@ -3238,7 +3238,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.empty_number",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:575",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:668",
       "dataSource": "RouteError.EmptyNumber",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:54",
       "enginePaths": {
@@ -3248,7 +3248,7 @@
         "parityNote": "shared strict routing; rejects before any transport"
       },
       "conditions": "The dialed text is empty: routing rejects before any line is chosen.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:575; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:668; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
     },
     {
       "id": "route_error_no_line",
@@ -3267,7 +3267,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.no_line",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:576",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:669",
       "dataSource": "RouteError.NoLineSelected",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:55",
       "enginePaths": {
@@ -3277,7 +3277,7 @@
         "parityNote": "shared strict routing; rejects before any transport"
       },
       "conditions": "No SIM or SIP line is selected and no default resolves.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:576; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:669; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
     },
     {
       "id": "route_error_invalid_number_for_sim",
@@ -3296,7 +3296,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.invalid_number_for_sim",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:578",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:671",
       "dataSource": "RouteError.InvalidNumberForSim(number)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:56",
       "enginePaths": {
@@ -3306,7 +3306,7 @@
         "parityNote": "cellular target validation; SIP targets use route_err_invalid_sip_target"
       },
       "conditions": "The dialed text is not a valid number for a SIM call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:578; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:671; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
     },
     {
       "id": "route_error_sim_unavailable",
@@ -3325,7 +3325,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sim_unavailable",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:580",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:673",
       "dataSource": "RouteError.SimUnavailable(requestedHandleId)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:57",
       "enginePaths": {
@@ -3335,7 +3335,7 @@
         "parityNote": "never falls back to another SIM or to SIP"
       },
       "conditions": "The explicit SIM handle no longer matches the refreshed inventory.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:580; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:673; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
     },
     {
       "id": "route_error_sim_permission",
@@ -3354,9 +3354,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sim_permission",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:432",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:463",
       "dataSource": "CALL_PHONE permission check",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:429",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:460",
       "enginePaths": {
         "baresip": "n/a",
         "linphone": "n/a",
@@ -3364,7 +3364,7 @@
         "parityNote": "cellular placement gate"
       },
       "conditions": "Cellular placement requested without CALL_PHONE.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:432; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:463; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
     },
     {
       "id": "route_error_cellular_failed",
@@ -3383,9 +3383,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.cellular_failed",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:460",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:543",
       "dataSource": "TelecomManager.placeCall result",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:448",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:508",
       "enginePaths": {
         "baresip": "n/a",
         "linphone": "n/a",
@@ -3393,7 +3393,7 @@
         "parityNote": "cellular placement only"
       },
       "conditions": "TelecomManager.placeCall failed for the SIM call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:460; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:543; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
     },
     {
       "id": "route_error_sip_busy",
@@ -3412,9 +3412,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_busy",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:506",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:568",
       "dataSource": "active SIP call / pending outgoing SIP call / secondary SIP leg",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:505",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:567",
       "enginePaths": {
         "baresip": "baresip already has an active/held/secondary SIP call",
         "linphone": "Linphone same",
@@ -3422,7 +3422,7 @@
         "parityNote": "SIP-only; cellular call-state conflicts are handled by Telecom"
       },
       "conditions": "Another SIP call is already active, pending, or held as a secondary leg (also used when merge hold staging is refused).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:506; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:568; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
     },
     {
       "id": "route_error_sip_engine",
@@ -3441,9 +3441,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_engine",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:547",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:635",
       "dataSource": "SIP engine start/place failure",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:546",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:634",
       "enginePaths": {
         "baresip": "baresip engine failed to start/place",
         "linphone": "Linphone engine failed to start/place",
@@ -3451,7 +3451,7 @@
         "parityNote": "SIP-only; never falls back to SIM"
       },
       "conditions": "The SIP engine failed to start or place the call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:547; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:635; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
     },
     {
       "id": "route_error_sip_engine_unavailable",
@@ -3470,9 +3470,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_engine_unavailable",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1069",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1213",
       "dataSource": "SipEngineFactoryRegistry CreateResult.Unavailable/Failed",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1068",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1212",
       "enginePaths": {
         "baresip": "selected baresip engine unavailable",
         "linphone": "selected Linphone engine unavailable",
@@ -3480,7 +3480,7 @@
         "parityNote": "SIP-only; no fallback to another engine or SIM"
       },
       "conditions": "The selected SIP engine is unavailable in this build or failed to initialise.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1069; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1213; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
     },
     {
       "id": "route_error_sip_missing",
@@ -3499,7 +3499,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_missing",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:582",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:675",
       "dataSource": "RouteError.SipAccountNotFound(accountId)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:58",
       "enginePaths": {
@@ -3509,7 +3509,7 @@
         "parityNote": "SIP-only"
       },
       "conditions": "The selected SIP account no longer exists.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:582; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:675; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
     },
     {
       "id": "route_error_sip_disabled",
@@ -3528,7 +3528,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_disabled",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:584",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:677",
       "dataSource": "RouteError.SipAccountDisabled(accountLabel)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:59",
       "enginePaths": {
@@ -3538,7 +3538,7 @@
         "parityNote": "SIP-only"
       },
       "conditions": "The selected SIP account is disabled.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:584; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:677; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
     },
     {
       "id": "route_error_invalid_sip_target",
@@ -3557,7 +3557,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.invalid_sip_target",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:591",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:684",
       "dataSource": "RouteError.InvalidSipTarget(input)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:67",
       "enginePaths": {
@@ -3567,7 +3567,7 @@
         "parityNote": "SIP-only; SIM numbers use route_err_invalid_number_for_sim"
       },
       "conditions": "The dialed text cannot be turned into a valid SIP request URI.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:591; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:684; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:261-284"
     },
     {
       "id": "route_error_close",

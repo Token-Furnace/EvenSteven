@@ -121,7 +121,7 @@
         "sim_only",
         "no_lines",
         "hidden_when_compact",
-        "composite badgeLabel (MainActivity.kt:642-647 hardcoded format): '<n> SIM • SIP' when SIMs and enabled SIPs exist, '<n> SIM' SIM-only, else R.string.sip_badge / R.string.lines_badge; device-verified on S25, S20 (no SIM) shows 'SIP'"
+        "composite badgeLabel (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:642-647 hardcoded format): '<n> SIM • SIP' when SIMs and enabled SIPs exist, '<n> SIM' SIM-only, else R.string.sip_badge / R.string.lines_badge; device-verified on S25, S20 (no SIM) shows 'SIP'"
       ],
       "actions": [],
       "codePath": "Text(badgeLabel) inside the lines/settings pill",
@@ -643,7 +643,7 @@
       ],
       "actions": [],
       "codePath": "FavoriteEditorDialog(existing, availableLines, onSave → addFavorite/updateFavorite, onDismiss → clear flags)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1579",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1471",
       "dataSource": "showAddFavoriteDialog, editingFavorite",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1413",
       "enginePaths": {
@@ -652,7 +652,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showFavoriteEditor; title is add_favorite_title or edit_favorite_title",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1563"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1455"
     },
     {
       "id": "strict_route_error_dialog",
@@ -736,16 +736,16 @@
         "text_input"
       ],
       "codePath": "OutlinedTextField onValueChange { name = it }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1593",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1485",
       "dataSource": "name",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1569",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1461",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Favorite editor dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1593"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1485"
     },
     {
       "id": "favorite_number_field",
@@ -766,16 +766,16 @@
         "text_input"
       ],
       "codePath": "OutlinedTextField onValueChange { number = it }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1600",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1492",
       "dataSource": "number",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1570",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1462",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Favorite editor dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1600"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1492"
     },
     {
       "id": "favorite_line_optional_label",
@@ -793,16 +793,16 @@
       ],
       "actions": [],
       "codePath": "Text shown when allLineOptions.size > 1",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1608",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1500",
       "dataSource": "allLineOptions (null + sims + enabledSips)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1607",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1499",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "More than one selectable line",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1608"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1500"
     },
     {
       "id": "favorite_line_option",
@@ -824,16 +824,16 @@
         "tap"
       ],
       "codePath": "Surface clickable { pinnedLine = id }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1624",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1516",
       "dataSource": "allLineOptions: null to line_any_default, sim.id to \"SIM • effectiveLabel\", sip.id to \"SIP • effectiveLabel\"",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1573",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1465",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Favorite editor dialog with more than one line option",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1613"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1505"
     },
     {
       "id": "favorite_save_button",
@@ -856,16 +856,16 @@
         "tap"
       ],
       "codePath": "Button onClick → onSave(name.trim().ifBlank { cleanNum }, cleanNum, pinnedLine) → callLogRepository.addFavorite/updateFavorite",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1637",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1529",
       "dataSource": "number.isNotBlank(); existing != null",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1638",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1530",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Favorite editor dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1637"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1529"
     },
     {
       "id": "favorite_cancel_button",
@@ -885,16 +885,16 @@
         "tap"
       ],
       "codePath": "TextButton onClick = onDismiss → clears showAddFavoriteDialog/editingFavorite",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1648",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1540",
       "dataSource": "none",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1648",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1540",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Favorite editor dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1648"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1540"
     },
     {
       "id": "dialpad_sheet",
@@ -917,7 +917,7 @@
         "skin_outline_oled",
         "selected_line_mode",
         "sim_and_sip_mode",
-        "ModalBottomSheet framework affordances: drag handle ('Drag handle' semantics), swipe-down dismiss, scrim tap dismiss ('Close sheet'); DialpadSheet.kt:205"
+        "ModalBottomSheet framework affordances: drag handle ('Drag handle' semantics), swipe-down dismiss, scrim tap dismiss ('Close sheet'); app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:205"
       ],
       "actions": [
         "swipe"

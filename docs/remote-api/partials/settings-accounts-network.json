@@ -178,7 +178,7 @@
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt:7",
       "enginePaths": {
         "baresip": "dropped: toNative carries no display-name field (named by SignalingRoute.droppedOrClampedFields)",
-        "linphone": "applied via identity.setDisplayName (LinphoneEngine.kt:798)",
+        "linphone": "applied via identity.setDisplayName (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:798)",
         "parity": "linphone-only"
       },
       "conditions": "Optional label. Saved trimmed; blank is replaced by the trimmed domain via effectiveSipDisplayName. effectiveLabel falls back displayName -> domain -> cleanUser.",
@@ -365,7 +365,7 @@
       "dataSource": "SipTransport",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:10",
       "enginePaths": {
-        "baresip": "TLS requires build caps.tls or refuses (BaresipSipEngine.kt:549)",
+        "baresip": "TLS requires build caps.tls or refuses (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:549)",
         "linphone": "TLS supported by liblinphone",
         "parity": "identical"
       },
@@ -455,7 +455,7 @@
       "dataSource": "SipTransport.TLS",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:13",
       "enginePaths": {
-        "baresip": "requires caps.tls or refuses (BaresipSipEngine.kt:549-551)",
+        "baresip": "requires caps.tls or refuses (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:549-551)",
         "linphone": "supported by liblinphone",
         "parity": "identical"
       },
@@ -488,8 +488,8 @@
       "dataSource": "SipMediaEncryption",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:3",
       "enginePaths": {
-        "baresip": "mapped per build caps (srtp/dtls/zrtp); unsupported selection refuses (BaresipSipEngine.kt:546-563)",
-        "linphone": "all four mapped to liblinphone MediaEncryption (LinphoneEngine.kt:1216-1227)",
+        "baresip": "mapped per build caps (srtp/dtls/zrtp); unsupported selection refuses (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:546-563)",
+        "linphone": "all four mapped to liblinphone MediaEncryption (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:1216-1227)",
         "parity": "identical"
       },
       "conditions": "Read-only value with dropdown overlay; empty when mediaEncryption is null (requiresPolicyReview). Save disabled while null. Default NONE.",
@@ -552,7 +552,7 @@
         "baresip": "SRTP/DTLS/ZRTP depend on caps",
         "linphone": "SRTP/DTLS/ZRTP supported",
         "parity": "identical",
-        "parityNote": "ZRTP caveat (h-check C3 N3): baresip native shim never sets the ZRTP capability bit (jni_baresip_shim.c:799-811 sets TLS/SRTP/DTLS/AUDIO only); Linphone maps ZRTP (LinphoneEngine.kt:1216-1221). Parity identical for NONE/SRTP/DTLS offerings."
+        "parityNote": "ZRTP caveat (h-check C3 N3): baresip native shim never sets the ZRTP capability bit (jni_baresip_shim.c:799-811 sets TLS/SRTP/DTLS/AUDIO only); Linphone maps ZRTP (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:1216-1221). Parity identical for NONE/SRTP/DTLS offerings."
       },
       "conditions": "One item per entry (NONE, SRTP, DTLS, ZRTP). Selecting NONE clears the mandatory switch flag; other selections keep it.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:231"
@@ -581,8 +581,8 @@
       "dataSource": "SipAccount.mediaEncryptionMandatory",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt:44",
       "enginePaths": {
-        "baresip": "requires TLS signalling and encryption != NONE (BaresipSipEngine.kt:538-545)",
-        "linphone": "same requirements (LinphoneEngine.kt:541-556)",
+        "baresip": "requires TLS signalling and encryption != NONE (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:538-545)",
+        "linphone": "same requirements (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:541-556)",
         "parity": "identical"
       },
       "conditions": "Shown only when mediaEncryption != null && != NONE. Subtitle media_encryption_mandatory_subtitle. Saved as mandatory && encryption != NONE.",
@@ -673,8 +673,8 @@
       "dataSource": "SipAccount.signalingProxyType",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt:18",
       "enginePaths": {
-        "baresip": "TLS-over-SOCKS plugin leg only; refused without loopback port (BaresipSipEngine.kt:504-520)",
-        "linphone": "same plugin gate (LinphoneEngine.kt:485-506)",
+        "baresip": "TLS-over-SOCKS plugin leg only; refused without loopback port (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:504-520)",
+        "linphone": "same plugin gate (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:485-506)",
         "parity": "identical"
       },
       "conditions": "Off saves SignalingProxyType.NONE; on saves SOCKS5 and reveals host/port/username/password/auth fields. Subtitle sip_signaling_proxy_subtitle says the path is not yet available and never falls back to direct. Fields are preserved when toggled off.",
@@ -894,8 +894,8 @@
       "dataSource": "SipAccount.useEmbeddedTailscale",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt:42",
       "enginePaths": {
-        "baresip": "refused when required: 'embedded relay required but unavailable in this engine: useEmbeddedTailscale' (BaresipSipEngine.kt:502)",
-        "linphone": "relay provided via embeddedTailscaleRelayProvider (LinphoneEngine.kt:565-584)",
+        "baresip": "refused when required: 'embedded relay required but unavailable in this engine: useEmbeddedTailscale' (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:502)",
+        "linphone": "relay provided via embeddedTailscaleRelayProvider (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:565-584)",
         "parity": "linphone-only"
       },
       "conditions": "Initial value defaultUseEmbeddedTailscale(saved, global embeddedTailscaleEnabled) (saved choice wins for existing accounts). Subtitle active variant when global tsnet is on. Preset apply can force it on (TAILSCALE_PBX or global on).",
@@ -986,7 +986,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Discards edits and closes the dialog. No account delete action exists in this editor (delete lives on the account card).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:457"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:458"
     },
     {
       "id": "audio_codecs_dialog",
@@ -1011,11 +1011,11 @@
       "dataSource": "List<AudioCodecInfo>",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/AudioCodec.kt:15",
       "enginePaths": {
-        "baresip": "get/applyAudioCodecPreferences implemented (BaresipSipEngine.kt:705)",
-        "linphone": "get/applyAudioCodecPreferences implemented (LinphoneEngine.kt:259)",
+        "baresip": "get/applyAudioCodecPreferences implemented (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:705)",
+        "linphone": "get/applyAudioCodecPreferences implemented (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:259)",
         "parity": "identical"
       },
-      "conditions": "Opened from the Appearance settings SIP-audio-codecs action (LinesAndSettingsSheet.kt:456); preferences are global and applied by whichever engine is active.",
+      "conditions": "Opened from the Appearance settings SIP-audio-codecs action (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:456); preferences are global and applied by whichever engine is active.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:574"
     },
     {
@@ -1334,7 +1334,7 @@
       "dataSource": "TailscaleCardState",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:451",
       "enginePaths": {
-        "baresip": "global tsnet node is engine-independent; per-account relay use is refused by baresip (BaresipSipEngine.kt:502)",
+        "baresip": "global tsnet node is engine-independent; per-account relay use is refused by baresip (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:502)",
         "linphone": "global tsnet node is engine-independent; per-account relay supported",
         "parity": "engine-neutral"
       },
@@ -1455,7 +1455,7 @@
       "dataSource": "Settings.embeddedTailscaleEnabled",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:151",
       "enginePaths": {
-        "baresip": "global node is engine-independent; baresip refuses per-account relay (BaresipSipEngine.kt:502)",
+        "baresip": "global node is engine-independent; baresip refuses per-account relay (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:502)",
         "linphone": "global node is engine-independent; per-account relay supported",
         "parity": "engine-neutral"
       },

@@ -1,19 +1,19 @@
-# testTag baseline for #489 slice A. One entry per distinct untagged source-line token at fb3000b7 (identical repeated lines share an entry; delete it when the last such site is tagged).
+# testTag baseline for #489 slice A. One entry per distinct untagged source-line token (identical repeated lines share an entry; delete it when the last such site is tagged). Baseline created at fb3000b7 and regenerated after #476 moved ContactsTab sites MainActivity.kt -> ContactsTab.kt (2026-12-18).
 # Tag the site with the id from docs/remote-api/ui-catalog.json, then delete its entry. Stale entries fail check_testtags.py, so this file only shrinks.
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:Button(onClick=onRequestPermission){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:IconButton(onClick={onQuickCall(contact)}){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:.clickable{onOpenContactCard(contact)} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:TextButton(onClick=onAddClick){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:IconButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:.clickable{onCall(fav)} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:IconButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:TextButton(onClick=requestDefaultDialer){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:FloatingActionButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:Button(onClick=onRequestPermission){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:IconButton(onClick={onQuickCall(contact)}){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:OutlinedTextField( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:Button( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:TextButton(onClick=onDismiss){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:.clickable{showSettingsSheet=true} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:.clickable{ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
-untagged-interactive app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:.clickable{onOpenContactCard(contact)} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:.clickable{pinnedLine=id} # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:IconButton(onClick=onClearSelection){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:IconButton(onClick=onSelectAll){ # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
