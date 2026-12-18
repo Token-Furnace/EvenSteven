@@ -98,6 +98,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -246,8 +247,22 @@ private fun EvenStevenMainScreen(
     val totalUnreadMessages by app.voipMessageRepository.totalUnreadCount.collectAsState()
     val messagesVersion by app.voipMessageRepository.messagesVersion.collectAsState()
 
-    var selectedTab by remember { mutableIntStateOf(MainNavigationDefaults.DEFAULT_TAB.index) }
-    var recentsFilter by remember { mutableStateOf(RecentsFilter.ALL) }
+    // #9: Int is natively Bundle-saveable, so a locale/config change keeps the
+    // selected tab. A stale out-of-range index still clamps: snapshotNav() goes
+    // through MainTab.fromIndex (RECENTS fallback) and the LaunchedEffect below
+    // writes the corrected index back via applyNav().
+    var selectedTab by rememberSaveable {
+        mutableIntStateOf(MainNavigationDefaults.DEFAULT_TAB.index)
+    }
+    // #9: enums need an explicit saver; name()/valueOf mirrors the persisted
+    // settings pattern (SettingsSnapshotMapper.enum). Unknown names fall back
+    // to ALL instead of throwing.
+    var recentsFilter by rememberSaveable(
+        stateSaver = Saver(
+            save = { it.name },
+            restore = { runCatching { RecentsFilter.valueOf(it) }.getOrDefault(RecentsFilter.ALL) }
+        )
+    ) { mutableStateOf(RecentsFilter.ALL) }
     var selectedRecentKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedContactForCard by remember { mutableStateOf<DeviceContact?>(null) }
     // Saveable like showDialpad/dialpadNumber below: a locale/config change
@@ -262,11 +277,15 @@ private fun EvenStevenMainScreen(
         )
     }
     var dialpadNumber by rememberSaveable { mutableStateOf("") }
-    var showSettingsSheet by remember { mutableStateOf(false) }
+    // #9: the Lines/Settings sheet is a main surface; keep it open across a
+    // locale/config change (its LazyColumn scroll state is Saveable internally).
+    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
     var showAddFavoriteDialog by remember { mutableStateOf(false) }
     var editingFavorite by remember { mutableStateOf<FavoriteContact?>(null) }
     var contactsRefreshTick by remember { mutableIntStateOf(0) }
-    var activeMessageThreadKey by remember { mutableStateOf<String?>(null) }
+    // #9: String? is Bundle-saveable, so the open thread survives recreation.
+    // The draft text itself (MessagesTab threadState) is still lost; deferred.
+    var activeMessageThreadKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showNewMessageDialog by remember { mutableStateOf(false) }
     var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
     var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
