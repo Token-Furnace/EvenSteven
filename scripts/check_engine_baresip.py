@@ -9,7 +9,7 @@ seam, against :core-model types only.
 
 Checks:
   1. source purity: no android./androidx. imports, no app-layer imports
-     (telecom/service/data/ui/push/network/messaging/routing/sip) in
+     (telecom/service/data/ui/push/network/messaging) in
      engine-baresip/src/main/kotlin/**/*.kt; :core-model imports allowed
   2. engine/native absence: no org.linphone, LinphoneEngine, com.tutpro
      tokens and no loadLibrary/System.loadLibrary native loading
@@ -34,13 +34,21 @@ SRC = MODULE / "src/main/kotlin"
 BUILD = MODULE / "build.gradle.kts"
 APP_PORT_DIR = Path("app/src/main/java/org/evensteven/phone/sip/baresip")
 
-FORBIDDEN_TOKENS = ("org.linphone", "LinphoneEngine", "com.tutpro", "loadLibrary")
+# "LinphoneEngine" deliberately not a token: engine KDoc legitimately
+# references the other engine in comments; SDK dependence is banned via
+# the org.linphone token + import purity below.
+FORBIDDEN_TOKENS = ("org.linphone", "com.tutpro", "loadLibrary")
 APP_LAYER_IMPORT = re.compile(
-    r"^import\s+org\.evensteven\.phone\.(telecom|service|data|ui|push|network|messaging|routing|sip)\b",
+    r"^import\s+org\.evensteven\.phone\.(telecom|service|data|ui|push|network|messaging)\b",
     re.M,
 )
-ALLOWED_PROJECT = 'project(":core-model")'
+ALLOWED_PROJECTS = {
+    'project(":core-model")',
+    'project(":sip-api")',
+    'project(":core-routing")',
+}
 DECL = re.compile(r"(?m)^interface BaresipNativePort\b")
+ENGINE_DECL = re.compile(r"(?m)^class BaresipSipEngine\b")
 
 
 def source_files(root):
@@ -89,7 +97,7 @@ def problems(root):
             if bad in build:
                 out.append(f"engine-baresip build contains forbidden {bad!r}")
         for dep in re.findall(r'project\("[^"]+"\)', build):
-            if dep != ALLOWED_PROJECT:
+            if dep not in ALLOWED_PROJECTS:
                 out.append(f"engine-baresip build project dependency not whitelisted: {dep}")
 
     settings = root / "settings.gradle.kts"
@@ -102,6 +110,8 @@ def problems(root):
     core_text = "\n".join(texts)
     if not DECL.search(core_text):
         out.append("engine-baresip no longer declares interface BaresipNativePort")
+    if not ENGINE_DECL.search(core_text):
+        out.append("engine-baresip no longer declares class BaresipSipEngine")
     app_dir = root / APP_PORT_DIR
     if app_dir.is_dir():
         app_text = "\n".join(
@@ -110,6 +120,8 @@ def problems(root):
         )
         if DECL.search(app_text):
             out.append("moved type still declared in app: BaresipNativePort")
+        if ENGINE_DECL.search(app_text):
+            out.append("moved type still declared in app: BaresipSipEngine")
 
     return out
 

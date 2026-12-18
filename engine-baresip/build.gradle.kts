@@ -16,5 +16,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core-model"))
+    implementation(project(":sip-api"))
+    implementation(project(":core-routing"))
     testImplementation(libs.junit)
 }

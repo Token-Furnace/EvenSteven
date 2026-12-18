@@ -32,7 +32,7 @@ de-resourced enums (`CallPhase`, `AudioRoute`, `ProviderPreset`,
 `MediaRelayPolicy`, `SignalingProxyType`) — all live in `:core-model`
 with `@Immutable`/`@StringRes` dropped at the boundary. `SipAccount`
 carries no `sipUri` member: that derivation needs the signaling-route
-descriptor, so it is an app-side extension (`sip/SignalingRoute.kt`,
+descriptor, so it is an app-side extension (`sip/SipAccountDisplay.kt`,
 #362).
 
 Data/upgrade path: `CallLineId` storage keys are versioned (`sim2:`)
