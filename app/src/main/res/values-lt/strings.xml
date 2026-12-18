@@ -404,4 +404,5 @@
     <string name="move_codec_down_button">Perkelti žemyn</string>
     <string name="generate_topic_button">Sugeneruoti atsitiktinę temą</string>
     <string name="reconnect_all_button">Vėl prisijungti prie visų</string>
+    <string name="retry_button">Bandyti dar kartą</string>
 </resources>

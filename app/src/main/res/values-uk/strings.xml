@@ -404,4 +404,5 @@
     <string name="move_codec_down_button">Перемістити вниз</string>
     <string name="generate_topic_button">Згенерувати випадковий топік</string>
     <string name="reconnect_all_button">Перепідключити все</string>
+    <string name="retry_button">Повторити спробу</string>
 </resources>

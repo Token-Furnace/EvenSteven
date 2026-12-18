@@ -398,4 +398,5 @@
     <string name="move_codec_down_button">Pārvietot uz leju</string>
     <string name="generate_topic_button">Ģenerēt nejaušu tēmu</string>
     <string name="reconnect_all_button">Atkārtoti savienot visus</string>
+    <string name="retry_button">Mēģināt vēlreiz</string>
 </resources>
