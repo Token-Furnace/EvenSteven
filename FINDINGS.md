@@ -606,3 +606,112 @@ build when it is staged (unchanged by this PR).
 - Replay: point the fake bridge at scripted `CallEnded` reason strings
   (`486`, `487`, `200 OK`, transport error) and confirm the listener
   sees exactly one terminal per call id across reciprocal teardown.
+
+---
+
+# Issue #27 host-side residual — unavailable-line error display slice (2026-12-18)
+
+Branch: `fix/issue27-unavailable-line-error` off `origin/main` d06a403c
+(recorded base SHA d06a403cbd97f9a09332602bed3aa20d568a73bb).
+No device/emulator actions in this slice; device placement proof stays with the
+device lanes. No push/PR/merge (lead does after verification).
+
+## What I did
+
+1. **Audit first** (see next section): the routing/eligibility half of #27 is
+   already on main. The remaining host-side gap was display-level coverage.
+2. **Pure extraction in `LinePickerDialog.kt`** (no behavior change):
+   - `LinePickerContent` / `linePickerContent(lines, filterKind)` now own the
+     picker's visible-SIM, enabled-SIP and empty-state-message decisions. The
+     composable consumes them; before, the same expressions were inline and only
+     device/androidTest could observe them.
+   - `StrictRouteErrorDisplay` / `strictRouteErrorDisplay(message)` now own the
+     strict-error dialog's title/message/confirm-action selection. The dialog
+     consumes it; the `RouteError` → message mapping still lives in
+     `UnifiedCallCoordinator.formatRouteError` (Android Context bound).
+3. **New host tests** (JVM, no Robolectric):
+   - `app/src/test/.../ui/LinePickerDialogContentTest.kt` (10 tests): two active
+     SIMs offered and selectable; disabled SIP never offered nor selectable;
+     picker-offered set == router-selectable set; SIM/SIP filters and both
+     empty-state messages; a picked line disappearing before placement rejects
+     with `SimUnavailable` and leaves the other SIM/SIP lines routable;
+     emergency still proceeds.
+   - `app/src/test/.../ui/StrictRouteErrorDisplayTest.kt` (3 tests): the
+     unavailable-line message is shown under `route_error_title` with the exact
+     coordinator text and `close` action; title and message are distinct,
+     non-blank resources; every `RouteError` variant has its English message
+     resource with the expected positional placeholders.
+   - `core-routing` `CallRouterTest` (4 added tests): selected SIM removed
+     before placement → `Rejected(SimUnavailable(handleId))`, no placement
+     decision, other lines still route exactly, force-on emergency still
+     proceeds; selected SIP removed → `SipAccountNotFound`, force-on emergency
+     proceeds, local-PBX (force-off) emergency blocks without SIM fallback;
+     `validateSelectedLine` resets a removed SIP to null while an intact line
+     validates unchanged; two active SIMs, selected one removed → null, other
+     SIM still validates.
+
+No string resources changed → no locale parity work (English default remains
+the only added text, and it is test-only).
+
+## Evidence I ran
+
+VM132 (fleet-android-compiler-02) via `~/.local/bin/vm132-verify.sh`, flock
+serialized. Note: the guest's cached `app/libs/tailscale-bridge.aar` is stale for
+current main (3-arg `ensureSipRelay`); I staged the 4-arg AAR already present in
+another local worktree (`sha256 1f947bea…`, gitignored, never committed) so the
+app could compile against main's source.
+
+- Compile: `:core-routing:compileTestKotlin`, `:app:compileDebugUnitTestKotlin`
+  → both BUILD SUCCESSFUL (job issue27-compile2).
+- Tests (full suites, since the runner cannot pass `--tests` through):
+  `:core-routing:test` and `:app:testDebugUnitTest` →
+  `TOTAL app tests=1569 failures=0 errors=0 skipped=0`,
+  `TOTAL core-routing tests=59 failures=0 errors=0 skipped=0`;
+  `CallRouterTest tests=39 failures=0`,
+  `LinePickerDialogContentTest tests=10 failures=0`,
+  `StrictRouteErrorDisplayTest tests=3 failures=0` (job issue27-full, verdict PASS).
+
+## Already-on-main audit (verified on d06a403c, not re-done here)
+
+- Positive subscription evidence and exclusions (self-managed, disabled,
+  non-telephone, own package, sentinels, metadata-unavailable fail-closed):
+  `data/src/main/kotlin/.../SimEligibility.kt`, tested by
+  `data/src/test/.../SimEligibilityTest.kt` (generic managed calling account,
+  disabled account, two active SIMs, metadata absent).
+- Permission denial: `SimRepository.load()` returns `RESTRICTED` without
+  READ_PHONE_STATE or on SecurityException; device proof is the androidTest
+  `SimRepositoryPermissionTest` (device lane, phones unplugged now).
+- Strict explicit-handle error: `CallIntentActivity` reports
+  `RouteError.SimUnavailable` through the same `lastStrictError` channel;
+  device half in androidTest `CallIntentRoutingTest`.
+- unique-only `findSim`: `AvailableLinesSnapshot.findSim` / `RoutingSnapshot.findSim`
+  use `singleOrNull`; legacy resolution via `resolveLegacy` (SimHandleKeyTest).
+- Snapshot-level unavailable routing: `AmbiguousLineTest`, and
+  `CallRouterPureExtractionRegressionTest` (unknown SIM → `SimUnavailable`,
+  emergency preserved).
+
+## What I am unsure of
+
+- The `RouteError` → string-resource **mapping** is inside
+  `UnifiedCallCoordinator.formatRouteError`, outside this slice's file
+  ownership. I verified the dialog contract and the resource contents, but no
+  host test executes that mapping (it needs a real Android Context; this repo
+  has no Robolectric and Compose UI tests are instrumentation-only).
+- Whether a `--tests`-filtered run is expected to work through
+  `vm132-verify.sh`; it does not (spaces break its log filename), so I ran the
+  full module suites.
+- The stale guest AAR situation: I did not rebuild the Go bridge; I used the
+  already-built matching AAR from a sibling worktree.
+
+## How to check it differently
+
+- Device/instrumentation: run `CallIntentRoutingTest` and
+  `SimRepositoryPermissionTest` on the S20/S25 lanes when plugged in; that
+  exercises `formatRouteError` → `StrictRouteErrorDialog` end to end.
+- Rebuild `tailscale-bridge.aar` from `tailscale-bridge/` Go sources and verify
+  the guest cache instead of borrowing a sibling artifact.
+
+## Teammate verification
+
+_Pending: lead arranges a different free model's AGREE/DISAGREE/UNSURE check
+after this branch is pushed; helper-44 runs host-test verification on VM132._
