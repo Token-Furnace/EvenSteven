@@ -32,7 +32,7 @@ CORE = Path("telecom-sim")
 SRC = CORE / "src/main/kotlin"
 BUILD = CORE / "build.gradle.kts"
 APP_TELECOM = Path("app/src/main/java/org/evensteven/phone/telecom")
-MOVED_FILES = ("CallerIdentityLookupGuard.kt", "CallScreeningDecision.kt", "CellularSnapshotComposer.kt", "CellularDtmf.kt", "CellularActionTarget.kt", "InCallBinding.kt", "CallContacts.kt", "ScreeningDuplicateGuard.kt")
+MOVED_FILES = ("CallerIdentityLookupGuard.kt", "CallScreeningDecision.kt", "CellularSnapshotComposer.kt", "CellularDtmf.kt", "CellularActionTarget.kt", "InCallBinding.kt", "CallContacts.kt", "ScreeningDuplicateGuard.kt", "ScreeningRespondOnce.kt")
 MOVED_DECLS = (
     "class CallerIdentityLookupGuard",
     "enum class CallScreeningDecision",
@@ -46,6 +46,7 @@ MOVED_DECLS = (
     "class InCallBinding",
     "class CallContacts",
     "class ScreeningDuplicateGuard",
+    "screenAndRespondOnce(",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",
@@ -105,8 +106,8 @@ def problems(root):
             if token in build:
                 out.append(f"{BUILD}: forbidden build token {token!r}")
         for dep in re.findall(r'project\("([^"]+)"\)', build):
-            if dep != ":core-model":
-                out.append(f"{BUILD}: forbidden project({dep!r}); only :core-model is allowed")
+            if dep not in (":core-model", ":screening-core"):
+                out.append(f"{BUILD}: forbidden project({dep!r}); only :core-model and :screening-core are allowed")
 
     settings = root / "settings.gradle.kts"
     if not settings.is_file() or ":telecom-sim" not in settings.read_text(encoding="utf-8", errors="replace"):

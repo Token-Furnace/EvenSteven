@@ -31,7 +31,7 @@ import org.evensteven.phone.screening.ScreeningOutcome
  *   outside the catch-covered block so a throwing platform respond is never
  *   retried into a second response.
  */
-internal fun <R> screenAndRespondOnce(
+fun <R> screenAndRespondOnce(
     direction: CallScreeningDirection,
     callerAvailability: () -> CallerAvailability,
     incomingCall: () -> IncomingCall,
