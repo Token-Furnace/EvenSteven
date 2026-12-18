@@ -27,6 +27,7 @@ import org.evensteven.smsprovider.SmsEligibilityProvider
 import org.evensteven.smsprovider.SmsRoleGate
 import org.evensteven.smsprovider.SmsSubscriptionCandidate
 import org.evensteven.smsprovider.SmsSubscriptionEligibility
+import org.evensteven.smsprovider.SmsSubscriptionEligibilityDecision
 import org.evensteven.smsprovider.SmsSubscriptionResolver
 
 /** This flavor proves entry shape only. No result authorizes handling a payload. */
@@ -144,35 +145,51 @@ class ComposeEligibilityActivity : Activity() {
 }
 
 /**
- * One proof compose attempt through the #41 carrier stack: explicit
- * selected subscription only, gate-before-queue, never another SIM/SIP.
+ * One proof compose attempt through the #41 carrier stack: subscription
+ * resolved by the #41 uniqueness policy (explicit selection, or the single
+ * eligible candidate), gate-before-queue, never another SIM/SIP.
  * Returns a category string only (no recipient/body ever logged).
  */
 private fun runComposeSend(context: Context, recipient: String, body: String): String {
     val app = context.applicationContext as? org.evensteven.phone.EvenStevenApp
         ?: return "no_app"
     val gate = AndroidSmsRoleGate(context)
-    val bindings = app.simRepository.inventory.value.bindings
-    // Enabled means actually active right now (not merely discovered):
-    // a disabled SIM must never pass the uniqueness gate as eligible.
-    val activeSubIds = runCatching {
-        SubscriptionManager.from(context).activeSubscriptionInfoList
-            ?.map { it.subscriptionId }?.toSet()
-    }.getOrNull().orEmpty()
-    val candidates = bindings.mapNotNull { binding ->
-        binding.subscriptionId?.takeIf { it >= 0 }?.let { subId ->
-            SmsSubscriptionCandidate(
-                subId, binding.descriptor.slotIndex,
-                // Bindings only exist for discovered voice SIMs; capability
-                // is still derived live so an inactive SIM is never eligible.
-                smsCapable = subId in activeSubIds, enabled = subId in activeSubIds,
-            )
-        }
-    }.distinctBy { it.subscriptionId }
-    val chosen = bindings.firstOrNull { it.descriptor.id == app.settingsRepository.current.selectedLineId }
-        ?: return "no_subscription"
-    val chosenSub = chosen.subscriptionId?.takeIf { it >= 0 } ?: return "no_subscription"
-    val ref = SubscriptionRef(chosenSub, chosen.descriptor.slotIndex)
+    // Candidates are rebuilt fresh at each gate reading: bindings from the
+    // inventory snapshot, enabled/smsCapable derived from the LIVE active
+    // subscription set (a disabled SIM must never pass as eligible; a lookup
+    // failure fails closed to an empty set).
+    fun candidatesNow(): List<SmsSubscriptionCandidate> {
+        val activeSubIds = runCatching {
+            SubscriptionManager.from(context).activeSubscriptionInfoList
+                ?.map { it.subscriptionId }?.toSet()
+        }.getOrNull().orEmpty()
+        return app.simRepository.inventory.value.bindings.mapNotNull { binding ->
+            binding.subscriptionId?.takeIf { it >= 0 }?.let { subId ->
+                SmsSubscriptionCandidate(
+                    subId, binding.descriptor.slotIndex,
+                    smsCapable = subId in activeSubIds, enabled = subId in activeSubIds,
+                )
+            }
+        }.distinctBy { it.subscriptionId }
+    }
+    // Resolution follows the #41 policy decide() exactly: an explicit
+    // selection must still match (stale selection retained, never moved),
+    // while no selection with exactly one eligible candidate is usable.
+    val selectedSubId = app.simRepository.inventory.value.bindings
+        .firstOrNull { it.descriptor.id == app.settingsRepository.current.selectedLineId }
+        ?.subscriptionId?.takeIf { it >= 0 }
+    val chosen = when (val decision = SmsSubscriptionEligibility.decide(
+        candidatesNow(), selectedSubId, gate.isSmsRoleHeld(),
+    )) {
+        is SmsSubscriptionEligibilityDecision.UniqueEligible -> decision.candidate
+        SmsSubscriptionEligibilityDecision.NoneEligible -> return "no_subscription"
+        is SmsSubscriptionEligibilityDecision.AmbiguousRequiresChoice ->
+            return "ambiguous_requires_choice"
+        is SmsSubscriptionEligibilityDecision.SelectionStale -> return "selection_stale"
+        is SmsSubscriptionEligibilityDecision.NotReady -> return "not_ready"
+    }
+    val chosenSub = chosen.subscriptionId
+    val ref = SubscriptionRef(chosenSub, chosen.slotIndex)
     val dispatcherRef = AtomicReference<OutgoingSmsDispatcher?>(null)
     val sender = AndroidSmsSender(
         context, chosenSub, recipient,
@@ -187,7 +204,7 @@ private fun runComposeSend(context: Context, recipient: String, body: String): S
         dispatcher,
         resolveSubscriptionId = { it.subscriptionId },
         selectionGate = { gated ->
-            SmsSubscriptionEligibility.decide(candidates, gated.subscriptionId, gate.isSmsRoleHeld())
+            SmsSubscriptionEligibility.decide(candidatesNow(), gated.subscriptionId, gate.isSmsRoleHeld())
         },
     )
     val manager = AndroidSmsSender.smsManagerFor(context, chosenSub)
