@@ -1218,7 +1218,8 @@ class UnifiedCallCoordinator(
                 mediaEncryption = account.mediaEncryption,
                 isVideoCall = canVideo,
                 localVideoEnabled = canVideo,
-                canSwitchCamera = eng.canSwitchCamera()
+                canSwitchCamera = eng.canSwitchCamera(),
+                engineCanHold = eng.canHold() // #57: capability pre-gate
             )
             if (asSecondaryLeg && _sipActiveCall.value != null && _sipSecondaryLeg.value == null) {
                 _sipSecondaryLeg.value = outgoingInfo
@@ -1457,6 +1458,12 @@ class UnifiedCallCoordinator(
         }
         return when (outcome) {
             HoldOutcome.Accepted -> true
+            // #57: engine confirmed reentrantly inside setHold; publish the
+            // confirmed state now instead of waiting for a second signal.
+            is HoldOutcome.ConfirmedWhileInFlight -> {
+                publishConfirmedLocalHold(issue.callId, outcome.hold, late = false)
+                true
+            }
             is HoldOutcome.Expired -> {
                 resolveHoldExpiry(outcome.expiry)
                 onSipLog("SIP ${if (issue.hold) "hold" else "resume"} failed: not accepted")
@@ -1477,13 +1484,21 @@ class UnifiedCallCoordinator(
 
     private fun scheduleHoldTimeout(callId: String, token: Long) {
         scope.launch {
-            delay(PendingHoldRequests.CONFIRM_TIMEOUT_MS)
-            val expiry = pendingHolds.expireIfTimedOut(
-                callId,
-                token,
-                SystemClock.elapsedRealtime()
-            ) ?: return@launch
-            resolveHoldExpiry(expiry)
+            // #57: timeout is per attempt; a follow-up resets the attempt
+            // clock, so re-arm while the same token is still pending.
+            while (true) {
+                delay(PendingHoldRequests.CONFIRM_TIMEOUT_MS)
+                val expiry = pendingHolds.expireIfTimedOut(
+                    callId,
+                    token,
+                    SystemClock.elapsedRealtime()
+                )
+                if (expiry != null) {
+                    resolveHoldExpiry(expiry)
+                    return@launch
+                }
+                if (pendingHolds.pendingFor(callId)?.token != token) return@launch
+            }
         }
     }
 
@@ -1518,16 +1533,25 @@ class UnifiedCallCoordinator(
 
     override fun onSipLocalHoldChanged(callKey: String, onHold: Boolean) {
         when (val signal = pendingHolds.onLocalSignal(callKey, onHold)) {
-            is HoldSignalResult.Confirmed -> {
-                updateSipCallById(callKey) { current ->
-                    SipCallTransitions.confirmedLocalHold(current, callKey, signal.hold)
-                }
-                val connection = sipConnections[callKey]
-                if (signal.hold) connection?.setOnHold() else connection?.setActive()
-                if (signal.late) onSipLog("SIP hold/resume confirmed after expiry")
-            }
+            is HoldSignalResult.Confirmed ->
+                publishConfirmedLocalHold(callKey, signal.hold, late = signal.late)
             HoldSignalResult.Dropped -> Unit
         }
+    }
+
+    /**
+     * Publishes a confirmed local hold/resume (#57). Telecom follows only
+     * when the snapshot actually accepted the transition (ended-phase and
+     * identity guards in [SipCallTransitions.confirmedLocalHold]).
+     */
+    private fun publishConfirmedLocalHold(callKey: String, hold: Boolean, late: Boolean) {
+        val published = updateSipCallById(callKey) { current ->
+            SipCallTransitions.confirmedLocalHold(current, callKey, hold)
+        }
+        if (!published) return
+        val connection = sipConnections[callKey]
+        if (hold) connection?.setOnHold() else connection?.setActive()
+        if (late) onSipLog("SIP hold/resume confirmed after expiry")
     }
 
     private fun sipCallById(callId: String): UnifiedCallInfo? {
@@ -1653,7 +1677,8 @@ class UnifiedCallCoordinator(
             mediaEncryption = account?.mediaEncryption ?: SipMediaEncryption.NONE,
             isVideoCall = hasVideoOffer,
             incomingVideoOffer = hasVideoOffer,
-            canSwitchCamera = engine?.canSwitchCamera() ?: false
+            canSwitchCamera = engine?.canSwitchCamera() ?: false,
+            engineCanHold = engine?.canHold() ?: false // #57: capability pre-gate
         )
         _sipActiveCall.value = callInfo
         SipForegroundService.start(appContext)

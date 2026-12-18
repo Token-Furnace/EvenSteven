@@ -17,7 +17,7 @@ class RealInterfaceConformanceTest {
         "refreshRegistrations", "onAppForeground", "onNetworkAvailable", "onPushWake",
         "removeAll", "shutdown", "makeCall", "answer", "setVideoWindows", "setVideoEnabled",
         "respondToRemoteVideoUpgrade", "switchCamera", "canSwitchCamera", "verifyZrtpSas",
-        "decline", "hangup", "hasCall", "reconcileEnd", "getCallStats", "setMute", "setHold", "sendDtmf",
+        "decline", "hangup", "hasCall", "reconcileEnd", "getCallStats", "setMute", "setHold", "canHold", "sendDtmf",
         "setAudioRoute", "availableRoutes", "currentRoute",
         "canRecordCall", "startRecording", "stopRecording",
         "mergeIntoConference", "removeParticipant",
@@ -54,7 +54,8 @@ class RealInterfaceConformanceTest {
 
     @Test
     fun realEngineSurfaceIsExactlyThe34Operations() {
-        assertEquals(34, operations.size)
+        // 34 original operations + canHold (#57) = 35.
+        assertEquals(35, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 

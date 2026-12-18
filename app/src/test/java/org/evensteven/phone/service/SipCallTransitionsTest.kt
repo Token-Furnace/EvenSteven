@@ -754,6 +754,17 @@ class SipCallTransitionsTest {
         assertEquals(CallPhase.ON_HOLD, confirmed?.phase)
     }
 
+    // #57: a late local signal for an ended/disconnecting call must not
+    // resurrect it (mirror of remoteHold's ended-phase guard).
+    @Test
+    fun confirmedLocalHoldEndedPhasesAreRefused() {
+        for (phase in listOf(CallPhase.ENDED, CallPhase.IDLE, CallPhase.DISCONNECTING)) {
+            val ended = sipCall(phase = phase, localHold = LocalHoldState.PENDING_HOLD)
+            assertNull(phase.name, SipCallTransitions.confirmedLocalHold(ended, callId, true))
+            assertNull(phase.name, SipCallTransitions.confirmedLocalHold(ended, callId, false))
+        }
+    }
+
     @Test
     fun restoreHoldBaselineRollsBackLocalOnly() {
         val pending = sipCall(
