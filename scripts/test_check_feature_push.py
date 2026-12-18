@@ -18,6 +18,8 @@ sys.path.insert(0, str(HERE))
 import check_feature_push as core  # noqa: E402
 
 CRYPTO = "feature-push/src/main/kotlin/org/evensteven/phone/push/WebPushCrypto.kt"
+MODELS = "feature-push/src/main/kotlin/org/evensteven/phone/push/PushModels.kt"
+PROTOCOL = "app/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt"
 
 
 def copy_tree(dest):
@@ -106,6 +108,25 @@ class FeaturePushBoundary(unittest.TestCase):
         p = self.root / "app/src/main/java/org/evensteven/phone/push/WebPushCrypto.kt"
         p.write_text("package org.evensteven.phone.push\n")
         self.assert_problem("moved file still in app")
+
+    def test_androidx_import_in_models_fails(self):
+        self.append(MODELS, "\nimport androidx.compose.runtime.Immutable\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_models_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/push/PushModels.kt"
+        p.write_text("package org.evensteven.phone.push\n")
+        self.assert_problem("moved file still in app")
+
+    def test_const_delegation_pin_fails(self):
+        p = self.root / PROTOCOL
+        p.write_text(
+            p.read_text().replace(
+                "UnifiedPushConstants.ACTION_MESSAGE",
+                '"org.unifiedpush.android.connector.MESSAGE"',
+            )
+        )
+        self.assert_problem("const delegation pin")
 
 
 if __name__ == "__main__":

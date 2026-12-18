@@ -9,7 +9,7 @@ class PushWakeDecisionTest {
     fun messageAction_withoutHints_wakesMessage() {
         assertEquals(
             PushWakeDecision.WAKE_MESSAGE,
-            PushWakeDecision.decide(action = UnifiedPushProtocol.ACTION_MESSAGE)
+            PushWakeDecision.decide(action = UnifiedPushConstants.ACTION_MESSAGE)
         )
     }
 
@@ -18,14 +18,14 @@ class PushWakeDecisionTest {
         assertEquals(
             PushWakeDecision.WAKE_MESSAGE,
             PushWakeDecision.decide(
-                action = UnifiedPushProtocol.ACTION_MESSAGE,
+                action = UnifiedPushConstants.ACTION_MESSAGE,
                 event = "message"
             )
         )
         assertEquals(
             PushWakeDecision.WAKE_MESSAGE,
             PushWakeDecision.decide(
-                action = UnifiedPushProtocol.ACTION_MESSAGE,
+                action = UnifiedPushConstants.ACTION_MESSAGE,
                 messageClass = " MESSAGE "
             )
         )
@@ -36,14 +36,14 @@ class PushWakeDecisionTest {
         assertEquals(
             PushWakeDecision.WAKE_CALL,
             PushWakeDecision.decide(
-                action = UnifiedPushProtocol.ACTION_MESSAGE,
+                action = UnifiedPushConstants.ACTION_MESSAGE,
                 event = "call"
             )
         )
         assertEquals(
             PushWakeDecision.WAKE_CALL,
             PushWakeDecision.decide(
-                action = UnifiedPushProtocol.ACTION_MESSAGE,
+                action = UnifiedPushConstants.ACTION_MESSAGE,
                 messageClass = "CALL"
             )
         )
@@ -51,7 +51,7 @@ class PushWakeDecisionTest {
         assertEquals(
             PushWakeDecision.WAKE_CALL,
             PushWakeDecision.decide(
-                action = UnifiedPushProtocol.ACTION_MESSAGE,
+                action = UnifiedPushConstants.ACTION_MESSAGE,
                 event = "message",
                 messageClass = "call"
             )
@@ -60,9 +60,9 @@ class PushWakeDecisionTest {
 
     @Test
     fun lifecycleActions_areIgnored() {
-        assertEquals(PushWakeDecision.IGNORE, PushWakeDecision.decide(UnifiedPushProtocol.ACTION_NEW_ENDPOINT))
-        assertEquals(PushWakeDecision.IGNORE, PushWakeDecision.decide(UnifiedPushProtocol.ACTION_REGISTRATION_FAILED))
-        assertEquals(PushWakeDecision.IGNORE, PushWakeDecision.decide(UnifiedPushProtocol.ACTION_UNREGISTERED))
+        assertEquals(PushWakeDecision.IGNORE, PushWakeDecision.decide(UnifiedPushConstants.ACTION_NEW_ENDPOINT))
+        assertEquals(PushWakeDecision.IGNORE, PushWakeDecision.decide(UnifiedPushConstants.ACTION_REGISTRATION_FAILED))
+        assertEquals(PushWakeDecision.IGNORE, PushWakeDecision.decide(UnifiedPushConstants.ACTION_UNREGISTERED))
     }
 
     @Test
@@ -79,21 +79,21 @@ class PushWakeDecisionTest {
         assertEquals(
             PushWakeDecision.WAKE_MESSAGE,
             PushWakeDecision.decide(
-                action = UnifiedPushProtocol.ACTION_MESSAGE,
+                action = UnifiedPushConstants.ACTION_MESSAGE,
                 messageClass = "unknown-kind"
             )
         )
         assertEquals(
             PushWakeDecision.WAKE_MESSAGE,
             PushWakeDecision.decide(
-                action = UnifiedPushProtocol.ACTION_MESSAGE,
+                action = UnifiedPushConstants.ACTION_MESSAGE,
                 event = "unknown-event"
             )
         )
         assertEquals(
             PushWakeDecision.WAKE_MESSAGE,
             PushWakeDecision.decide(
-                action = UnifiedPushProtocol.ACTION_MESSAGE,
+                action = UnifiedPushConstants.ACTION_MESSAGE,
                 event = "   ",
                 messageClass = ""
             )
