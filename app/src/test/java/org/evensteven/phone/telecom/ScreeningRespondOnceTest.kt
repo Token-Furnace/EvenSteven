@@ -176,6 +176,54 @@ class ScreeningRespondOnceTest {
     }
 
     @Test
+    fun `identity lookup failure at the production boundary responds allow exactly once`() {
+        // #36 boundary pin: in production the incomingCall thunk is the
+        // service-side mapping (permission check + Call.Details reads +
+        // callerIdentity). A lookup-style SecurityException escaping that
+        // thunk must fail open to exactly one ALLOW — never a rejection,
+        // never a crash, never a hung callback — and the coordinator must
+        // not run on an identity we could not read.
+        val recorder = runScreen(
+            coordinator = { ScreeningOutcome.Allow },
+            incomingCall = { throw SecurityException("contacts lookup denied") },
+        )
+        assertEquals(listOf(ScreeningCallResponse.ALLOW), recorder.responded)
+        assertTrue(recorder.coordinated.isEmpty())
+    }
+
+    @Test
+    fun `availability lookup failure after coordinator still responds allow exactly once`() {
+        // Pins evaluation order: the coordinator runs first (availability is
+        // read afterwards, inside the same catch-covered block), so its
+        // failure mode still yields exactly one ALLOW and never a rejection
+        // derived from a half-read call.
+        val recorder = runScreen(
+            coordinator = { ScreeningOutcome.Allow },
+            callerAvailability = { throw SecurityException("bad details") },
+        )
+        assertEquals(listOf(ScreeningCallResponse.ALLOW), recorder.responded)
+        assertEquals(1, recorder.coordinated.size)
+    }
+
+    @Test
+    fun `both input thunks failing still responds allow exactly once`() {
+        // incomingCall is evaluated first: when it throws, the availability
+        // thunk must not be evaluated at all, and the sink still sees one ALLOW.
+        var availabilityReads = 0
+        val recorder = runScreen(
+            coordinator = { ScreeningOutcome.Allow },
+            incomingCall = { throw SecurityException("contacts lookup denied") },
+            callerAvailability = {
+                availabilityReads++
+                CallerAvailability.AVAILABLE
+            },
+        )
+        assertEquals(listOf(ScreeningCallResponse.ALLOW), recorder.responded)
+        assertTrue(recorder.coordinated.isEmpty())
+        assertEquals(0, availabilityReads)
+    }
+
+    @Test
     fun `response conversion failure still responds allow exactly once`() {
         val recorder = runScreen(
             coordinator = { ScreeningOutcome.Reject(RejectReason.UNKNOWN) },

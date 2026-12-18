@@ -189,6 +189,26 @@ class ScreeningCoordinatorTest {
     }
 
     @Test
+    fun deadline_expiry_maps_to_exact_allow_flags() {
+        // #36 integrated pin: a fake-clock deadline expiry must fail open
+        // through the WHOLE chain (coordinator outcome AND mapped response
+        // flags), even when policy would otherwise reject this exact caller.
+        val times = ArrayDeque(listOf(0L, 600L, 600L))
+        val cfg = enabled.copy(explicitDeny = setOf("+12045550199"))
+        val c = coordinator(config = cfg, clock = { times.removeFirst() }, budget = 500)
+        val outcome = c.onIncomingCall(call(number = "+12045550199"))
+        assertEquals(ScreeningOutcome.Allow, outcome)
+        val mapped = ScreeningCallResponseMapper.map(outcome)
+        assertEquals(ScreeningCallResponse.ALLOW, mapped)
+        assertTrue(mapped.respond)
+        assertFalse(mapped.disallowCall)
+        assertFalse(mapped.rejectCall)
+        assertFalse(mapped.silenceCall)
+        assertFalse(mapped.skipCallLog)
+        assertFalse(mapped.skipNotification)
+    }
+
+    @Test
     fun below_deadline_keeps_policy() {
         val times = ArrayDeque(listOf(0L, 99L, 99L))
         val c = coordinator(config = enabled.copy(rejectUnknown = true), clock = { times.removeFirst() }, budget = 100)
