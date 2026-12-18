@@ -1,6 +1,6 @@
-# EvenSteven privacy notice — draft for in-app use
+# EvenSteven privacy notice
 
-> Draft only — maintainer review needed before use.
+> The full policy is published at https://www.aitokenfurnace.com/projects/evensteven/privacy/. This in-app text mirrors it.
 
 ## What's collected
 
@@ -16,7 +16,9 @@ Settings, selected line, SIM nicknames, SIP history, favourites and SIP messages
 
 ## Optional features
 
-Local call-screening rules, when the screening role is granted, are evaluated on this device from caller presentation details; the rules you set are stored in the app's local settings. If you configure a SOCKS5 signaling proxy or a media-relay policy on a SIP account, those settings are saved with the account (proxy credentials encrypted like the SIP password). Call recording is off unless you turn on recording consent and start it during a call; recordings are written to the app's private storage on this device.
+If you give EvenSteven the call-screening role, which is separate from your phone and SMS apps, it looks at each incoming cellular call: the number, whether caller ID is shown or withheld, and the contact name Android has already looked up. It applies your on-device rules, such as contacts-only, rejecting withheld numbers, or your own blocked and allowed numbers, and can silently reject a call. Decisions happen on your phone; the app sends no call details anywhere and keeps no screening history. A rejected call is silenced and gets no notification, but still appears in your call log. If you remove the role or access, calls simply ring.
+
+If you choose EvenSteven as your default SMS app (in builds that offer that role), EvenSteven receives your text messages from Android, reassembles messages that arrive in several parts, and saves each complete message in its own private database. It also writes the message into your phone's standard SMS inbox so it appears in your messages, and it may show a notification. To decide whether to notify you, it checks your contacts, only if you have given contacts access. Messages you send go from the SIM you chose to your mobile carrier. The SMS feature sends them nowhere else, and app backup is off. The private copy stays until you clear the app's data; the inbox copy stays until you delete it. In this proof, MMS is only checked, not saved or shown. If you configure a SOCKS5 signaling proxy or a media-relay policy on a SIP account, those settings are saved with the account (proxy credentials encrypted like the SIP password). Call recording is off unless you turn on recording consent and start it during a call; recordings are written to the app's private storage on this device.
 
 ## Permissions rationale
 
@@ -28,4 +30,4 @@ You can remove a SIP account, delete messages or conversations or selected call 
 
 ## Contact
 
-Privacy questions: [MAINTAINER TO INSERT checked contact route — do not publish this placeholder]. Never send passwords, keys, messages or call records.
+Privacy questions: use the Contact Us form at https://www.aitokenfurnace.com/contact/. Include the app version and a brief description. Never send passwords, authentication keys, private messages or call records.

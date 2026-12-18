@@ -2,12 +2,10 @@ package org.evensteven.phone.sms.eligibility
 
 import android.Manifest
 import android.app.role.RoleManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 import org.evensteven.smsprovider.SmsRoleGate
 import org.evensteven.smsprovider.SmsRoleSnapshot
 import org.evensteven.smsprovider.smsRoleSnapshotOf
@@ -35,8 +33,7 @@ import org.evensteven.smsprovider.smsRoleSnapshotOf
  */
 class AndroidSmsRoleSnapshotProducer(private val context: Context) {
 
-    fun snapshot(): SmsRoleSnapshot =
-        snapshotProof().also { syncComponents(it.roleHeld) }
+    fun snapshot(): SmsRoleSnapshot = snapshotProof()
 
     private fun snapshotProof(): SmsRoleSnapshot {
         // Null means the permission check itself failed to answer.
@@ -75,34 +72,13 @@ class AndroidSmsRoleSnapshotProducer(private val context: Context) {
         )
     }
 
-    /**
-     * Component enablement switch (#38 model): carrier components are
-     * enabled only while the SMS role is held. Change-detected so steady
-     * state performs no PackageManager IPC; first snapshot always syncs
-     * (initial value null). Failures are category-only and never break
-     * the snapshot answer.
-     */
-    private fun syncComponents(held: Boolean) {
-        if (lastSynced.getAndSet(held) == held) return
-        val state = if (held) {
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        } else {
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        }
-        for (name in CARRIER_COMPONENTS) {
-            runCatching {
-                context.packageManager.setComponentEnabledSetting(
-                    ComponentName(context.packageName, name),
-                    state,
-                    PackageManager.DONT_KILL_APP,
-                )
-            }.onFailure {
-                // Category-only; mirror smsRoleLogger (proof flavor) without
-                // depending on it from this now-main source set.
-                runCatching { android.util.Log.w("SmsRoleProof", "COMPONENT_SYNC_FAILED category=sms_role") }
-            }
-        }
-    }
+    // NOTE: no component enable/disable sync here. Device L1 evidence
+    // (2026-12-18) showed disabling components on not-held snapshots breaks
+    // post-launch role grants (RoleManager eligibility re-checks component
+    // state). Manifest enabled=true + per-entry role gates (receivers,
+    // compose, respond all check held before any side effect) carry the
+    // #38 posture instead; delivery broadcasts only reach the default
+    // holder, and the offer/activity paths refuse when not held.
 
     private fun observationFailedSnapshot(): SmsRoleSnapshot = smsRoleSnapshotOf(
         roleSupported = true,
@@ -115,13 +91,6 @@ class AndroidSmsRoleSnapshotProducer(private val context: Context) {
 
     private companion object {
         val lastHeld = AtomicBoolean(false)
-        val lastSynced = AtomicReference<Boolean?>(null)
-        val CARRIER_COMPONENTS = listOf(
-            "org.evensteven.phone.sms.eligibility.SmsDeliveryEligibilityReceiver",
-            "org.evensteven.phone.sms.eligibility.MmsDeliveryEligibilityReceiver",
-            "org.evensteven.phone.sms.eligibility.ComposeEligibilityActivity",
-            "org.evensteven.phone.sms.eligibility.RespondEligibilityService",
-        )
     }
 }
 

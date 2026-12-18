@@ -29,6 +29,89 @@ type rtpRelay struct {
 	remoteTarget net.Addr
 	lastActive   time.Time
 	closed       bool
+	// kind labels pump diagnostics (e.g. "audio-rtp"); loggedRx/loggedTx
+	// make first-packet and first-drop logs one-shot per relay (#377).
+	kind     string
+	loggedRx bool
+	loggedTx bool
+	// SDP-bound target flags (loopback hardening): once SDP processing
+	// sets a target, pumps only accept packets from that exact source
+	// and drop+log (one-shot) mismatches instead of blindly (re)learning
+	// return addresses from packet sources.
+	localBound  bool
+	remoteBound bool
+	loggedSpoofTx bool
+	loggedSpoofRx bool
+}
+
+// peerIsLoopback reports whether addr is a loopback peer. Loopback
+// listeners only ever serve the in-process engine leg, so every
+// accepted connection and every local-leg packet source must be
+// loopback; anything else is rejected before handling.
+func peerIsLoopback(addr net.Addr) bool {
+	if addr == nil {
+		return false
+	}
+	switch a := addr.(type) {
+	case *net.TCPAddr:
+		return a != nil && a.IP != nil && a.IP.IsLoopback()
+	case *net.UDPAddr:
+		return a != nil && a.IP != nil && a.IP.IsLoopback()
+	}
+	host, _, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(stripAddrZone(host))
+	return ip != nil && ip.IsLoopback()
+}
+
+func stripAddrZone(host string) string {
+	if i := strings.Index(host, "%"); i > 0 {
+		return host[:i]
+	}
+	return host
+}
+
+// addrToUDPAddr normalizes any host:port address (TCP/UDP concrete
+// types or a generic net.Addr) to a *net.UDPAddr for value equality
+// checks; nil when unparseable. Typed-nil addrs normalize to nil.
+func addrToUDPAddr(addr net.Addr) *net.UDPAddr {
+	if addr == nil {
+		return nil
+	}
+	switch a := addr.(type) {
+	case *net.UDPAddr:
+		if a == nil {
+			return nil
+		}
+		return a
+	case *net.TCPAddr:
+		if a == nil {
+			return nil
+		}
+		return &net.UDPAddr{IP: a.IP, Port: a.Port, Zone: a.Zone}
+	}
+	host, portStr, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return nil
+	}
+	ip := net.ParseIP(stripAddrZone(host))
+	if ip == nil {
+		return nil
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		return nil
+	}
+	return &net.UDPAddr{IP: ip, Port: port}
+}
+
+func udpAddrEqual(a *net.UDPAddr, b *net.UDPAddr) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	return a.Port == b.Port && a.IP.Equal(b.IP)
 }
 
 func tailnetUdpBindAddr(tailIP string) (string, error) {
@@ -57,7 +140,7 @@ func listenTailnetUdp(srv *tsnet.Server, getIP func() string) (net.PacketConn, e
 	return srv.ListenPacket("udp4", bindAddr)
 }
 
-func newRtpRelay(srv *tsnet.Server, getIP func() string) (*rtpRelay, error) {
+func newRtpRelay(srv *tsnet.Server, getIP func() string, kind string) (*rtpRelay, error) {
 	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
 	if err != nil {
 		return nil, fmt.Errorf("listen local rtp: %w", err)
@@ -87,6 +170,7 @@ func newRtpRelay(srv *tsnet.Server, getIP func() string) (*rtpRelay, error) {
 		localPort:  localPort,
 		tailPort:   tailPort,
 		lastActive: time.Now(),
+		kind:       kind,
 	}
 
 	go r.pumpLocalToTailnet()
@@ -100,6 +184,7 @@ func (r *rtpRelay) setLocalTarget(port int) {
 	}
 	r.mu.Lock()
 	r.localTarget = &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port}
+	r.localBound = true
 	r.lastActive = time.Now()
 	r.mu.Unlock()
 }
@@ -111,6 +196,7 @@ func (r *rtpRelay) setRemoteTarget(ip string, port int) {
 	}
 	r.mu.Lock()
 	r.remoteTarget = &net.UDPAddr{IP: parsed, Port: port}
+	r.remoteBound = true
 	r.lastActive = time.Now()
 	r.mu.Unlock()
 }
@@ -124,10 +210,41 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 			return
 		}
 		r.mu.Lock()
-		r.localTarget = src
+		// Loopback hardening: the local leg only ever carries the
+		// in-process engine. Non-loopback sources drop; once SDP bound
+		// the local target, only that exact source is accepted (no
+		// blind re-learning from packet sources).
+		if !peerIsLoopback(src) ||
+			(r.localBound && !udpAddrEqual(src, r.localTarget)) {
+			logLine := ""
+			if !r.loggedSpoofTx {
+				r.loggedSpoofTx = true
+				logLine = fmt.Sprintf("SIP relay TX drop kind=%s spoofed-source src=%s", r.kind, src)
+			}
+			r.mu.Unlock()
+			if logLine != "" {
+				emitLog(logLine)
+			}
+			continue
+		}
+		if !r.localBound {
+			r.localTarget = src
+		}
 		dst := r.remoteTarget
 		r.lastActive = time.Now()
+		logLine := ""
+		if n > 0 && !r.loggedTx {
+			r.loggedTx = true
+			if dst == nil {
+				logLine = "SIP relay TX drop kind=" + r.kind + " remoteTarget=nil"
+			} else {
+				logLine = fmt.Sprintf("SIP relay TX first kind=%s dst=%s src=%s", r.kind, dst, src)
+			}
+		}
 		r.mu.Unlock()
+		if logLine != "" {
+			emitLog(logLine)
+		}
 		if dst != nil && n > 0 {
 			_, _ = r.tailConn.WriteTo(buf[:n], dst)
 		}
@@ -143,12 +260,42 @@ func (r *rtpRelay) pumpTailnetToLocal() {
 			return
 		}
 		r.mu.Lock()
+		// Loopback hardening: once SDP bound the remote target, only
+		// packets from that exact source are forwarded; mismatches
+		// drop+log (one-shot) and never overwrite the bound target.
+		// Unbound relays keep first-packet learning (needed where SDP
+		// processing sets no remote target, e.g. outbound calls).
+		if r.remoteBound && r.remoteTarget != nil &&
+			!udpAddrEqual(addrToUDPAddr(src), addrToUDPAddr(r.remoteTarget)) {
+			logLine := ""
+			if !r.loggedSpoofRx {
+				r.loggedSpoofRx = true
+				logLine = fmt.Sprintf("SIP relay RX drop kind=%s spoofed-source src=%s bound=%s", r.kind, src, r.remoteTarget)
+			}
+			r.mu.Unlock()
+			if logLine != "" {
+				emitLog(logLine)
+			}
+			continue
+		}
 		if r.remoteTarget == nil {
 			r.remoteTarget = src
 		}
 		dst := r.localTarget
 		r.lastActive = time.Now()
+		logLine := ""
+		if n > 0 && !r.loggedRx {
+			r.loggedRx = true
+			if dst == nil {
+				logLine = fmt.Sprintf("SIP relay RX drop kind=%s localTarget=nil src=%s", r.kind, src)
+			} else {
+				logLine = fmt.Sprintf("SIP relay RX first kind=%s src=%s dst=%s", r.kind, src, dst)
+			}
+		}
 		r.mu.Unlock()
+		if logLine != "" {
+			emitLog(logLine)
+		}
 		if dst != nil && n > 0 {
 			_, _ = r.localConn.WriteToUDP(buf[:n], dst)
 		}
@@ -179,12 +326,16 @@ type mediaRelayPair struct {
 	rtcp *rtpRelay
 }
 
-func newMediaRelayPair(srv *tsnet.Server, getIP func() string) (*mediaRelayPair, error) {
-	rtp, err := newRtpRelay(srv, getIP)
+func newMediaRelayPair(srv *tsnet.Server, getIP func() string, isVideo bool) (*mediaRelayPair, error) {
+	base := "audio"
+	if isVideo {
+		base = "video"
+	}
+	rtp, err := newRtpRelay(srv, getIP, base+"-rtp")
 	if err != nil {
 		return nil, err
 	}
-	rtcp, err := newRtpRelay(srv, getIP)
+	rtcp, err := newRtpRelay(srv, getIP, base+"-rtcp")
 	if err != nil {
 		rtp.close()
 		return nil, err
@@ -323,6 +474,10 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 			n, src, err := localConn.ReadFromUDP(buf)
 			if err != nil {
 				return
+			}
+			if !peerIsLoopback(src) {
+				emitLog("SIP relay rejected non-loopback UDP peer: " + src.String())
+				continue
 			}
 			s.mu.Lock()
 			s.lastClient = src
@@ -466,6 +621,11 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 			if err != nil {
 				return
 			}
+			if !peerIsLoopback(clientConn.RemoteAddr()) {
+				emitLog("SIP relay rejected non-loopback peer: " + clientConn.RemoteAddr().String())
+				_ = clientConn.Close()
+				continue
+			}
 			go s.handleTcpConnection(ctx, clientConn, localProxyAddr)
 		}
 	}()
@@ -500,6 +660,11 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 			clientConn, err := ln.Accept()
 			if err != nil {
 				return
+			}
+			if !peerIsLoopback(clientConn.RemoteAddr()) {
+				emitLog("SIP relay rejected non-loopback peer: " + clientConn.RemoteAddr().String())
+				_ = clientConn.Close()
+				continue
 			}
 			go s.handleTlsConnection(ctx, clientConn, localProxyAddr)
 		}
@@ -842,7 +1007,7 @@ func (s *sipRelayInstance) getOrCreateActiveMediaRelay(isVideo bool) *mediaRelay
 			return last
 		}
 	}
-	pair, err := newMediaRelayPair(s.srv, s.getIP)
+	pair, err := newMediaRelayPair(s.srv, s.getIP, isVideo)
 	kind := "audio"
 	if isVideo {
 		kind = "video"

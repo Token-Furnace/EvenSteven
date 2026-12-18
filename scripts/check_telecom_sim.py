@@ -47,6 +47,7 @@ MOVED_DECLS = (
     "class CallContacts",
     "class ScreeningDuplicateGuard",
     "screenAndRespondOnce(",
+    "fun screeningCallKey(",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",

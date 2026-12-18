@@ -182,6 +182,11 @@ class TelecomSimBoundary(unittest.TestCase):
         p.write_text("package org.evensteven.phone.telecom\n")
         self.assert_problem("moved file still in app")
 
+    def test_missing_screening_call_key_fails(self):
+        p = self.root / DUPLICATE_GUARD
+        p.write_text(p.read_text().replace("fun screeningCallKey(", "fun screeningCallKeyRemoved("))
+        self.assert_problem("missing declaration")
+
     def test_resurrected_screening_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CallScreeningDecision.kt"
         p.write_text("package org.evensteven.phone.telecom\n")
