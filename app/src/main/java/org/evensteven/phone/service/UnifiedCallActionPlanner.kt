@@ -98,7 +98,14 @@ object UnifiedCallActionPlanner {
             /** Issue the SIP hold; do not touch cellular yet. */
             HOLD_SIP_FIRST,
 
-            /** SIP is held (or hold pending): flip the cellular leg. */
+            /**
+             * A SIP hold/resume is already in flight but UNCONFIRMED: wait for
+             * its confirmation signal, do not touch cellular. Acting on a
+             * pending hold violates never-act-before-confirmed (#462 review).
+             */
+            WAIT_SIP_HOLD,
+
+            /** SIP hold is CONFIRMED held: flip the cellular leg. */
             TOGGLE_CELLULAR,
 
             /** Cellular is held: resume SIP. */
@@ -111,9 +118,17 @@ object UnifiedCallActionPlanner {
             ABORT
         }
 
-        /** First step when the SIP leg is primary and the cellular leg is secondary. */
-        fun sipPrimaryStep(sipIsOnHold: Boolean, sipHoldPending: Boolean): Step =
-            if (sipIsOnHold || sipHoldPending) Step.TOGGLE_CELLULAR else Step.HOLD_SIP_FIRST
+        /**
+         * First step when the SIP leg is primary and the cellular leg is secondary.
+         * Cellular is flipped ONLY on a confirmed SIP hold: `sipHoldPending`
+         * means a hold/resume is in flight and unconfirmed, so the coordinator
+         * must wait for the confirmation signal (or its expiry), never toggle.
+         */
+        fun sipPrimaryStep(sipIsOnHold: Boolean, sipHoldPending: Boolean): Step = when {
+            sipHoldPending -> Step.WAIT_SIP_HOLD
+            sipIsOnHold -> Step.TOGGLE_CELLULAR
+            else -> Step.HOLD_SIP_FIRST
+        }
 
         /** Continuation after the SIP hold signal: only a confirmed hold flips cellular. */
         fun afterSipHoldSignal(holdConfirmed: Boolean): Step =

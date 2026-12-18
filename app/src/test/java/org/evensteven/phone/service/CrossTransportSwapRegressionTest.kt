@@ -35,11 +35,23 @@ class CrossTransportSwapRegressionTest {
         )
     }
 
+    // #462 review: a pending hold is UNCONFIRMED — toggling cellular on it
+    // violates never-act-before-confirmed. Wait for the confirmation signal.
     @Test
-    fun sipPrimary_holdPending_doesNotIssueASecondHold() {
+    fun sipPrimary_holdPending_waitsForConfirmation() {
         assertEquals(
-            CrossTransportSwapPolicy.Step.TOGGLE_CELLULAR,
+            CrossTransportSwapPolicy.Step.WAIT_SIP_HOLD,
             CrossTransportSwapPolicy.sipPrimaryStep(sipIsOnHold = false, sipHoldPending = true)
+        )
+    }
+
+    // Even a confirmed-held leg with a resume in flight must not toggle yet:
+    // the pending resolution (hold vs resume) decides, via the tracker signal.
+    @Test
+    fun sipPrimary_heldButPending_waitsForConfirmation() {
+        assertEquals(
+            CrossTransportSwapPolicy.Step.WAIT_SIP_HOLD,
+            CrossTransportSwapPolicy.sipPrimaryStep(sipIsOnHold = true, sipHoldPending = true)
         )
     }
 
