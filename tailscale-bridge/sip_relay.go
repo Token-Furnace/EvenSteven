@@ -227,6 +227,14 @@ type sipRelayInstance struct {
 	// TLS-terminating handler without a tsnet server.
 	dialTCP func(ctx context.Context, remoteTarget string) (net.Conn, error)
 
+	// resolveTailIP memoizes fetch results briefly so an empty cache does
+	// not turn every outbound frame into a blocking status lookup
+	// (checker concern on #420). Guarded by resolveMu.
+	resolveMu        sync.Mutex
+	lastResolvedIP   string
+	lastResolveAt    time.Time
+	lastResolveEmpty bool
+
 	mu              sync.Mutex
 	udpLocal        *net.UDPConn
 	udpTail         net.PacketConn
@@ -588,9 +596,34 @@ func (s *sipRelayInstance) resolveTailIP(ctx context.Context) string {
 	if s.srv == nil {
 		return ""
 	}
+	// Negative-cache the fetch: while the cache is empty, at most one
+	// status lookup per 2s window (checker concern: per-frame blocking
+	// fetches would stall outbound SIP/RTP forwarding). Positive results
+	// are reused for 30s (curIP updates via getIP above take precedence
+	// as soon as the status callback repopulates the cache).
+	s.resolveMu.Lock()
+	now := time.Now()
+	if s.lastResolvedIP != "" && now.Sub(s.lastResolveAt) < 30*time.Second {
+		ip := s.lastResolvedIP
+		s.resolveMu.Unlock()
+		return ip
+	}
+	if s.lastResolveEmpty && now.Sub(s.lastResolveAt) < 2*time.Second {
+		s.resolveMu.Unlock()
+		return ""
+	}
+	s.resolveMu.Unlock()
+
 	fetchCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	return fetchTailscaleIPv4(fetchCtx, s.srv)
+	ip := fetchTailscaleIPv4(fetchCtx, s.srv)
+
+	s.resolveMu.Lock()
+	s.lastResolveAt = time.Now()
+	s.lastResolvedIP = ip
+	s.lastResolveEmpty = ip == ""
+	s.resolveMu.Unlock()
+	return ip
 }
 
 // serveFramedConnection pumps framed SIP in both directions with outbound/
