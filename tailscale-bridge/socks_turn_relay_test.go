@@ -1,0 +1,1138 @@
+package tsbridge
+
+import (
+	"bufio"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"fmt"
+	"math/big"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+type captureStatusCallback struct {
+	mu   sync.Mutex
+	logs []string
+}
+
+func (c *captureStatusCallback) OnStateChanged(state, ip, loginURL, detail string) {}
+func (c *captureStatusCallback) OnLog(line string) {
+	c.mu.Lock()
+	c.logs = append(c.logs, line)
+	c.mu.Unlock()
+}
+func (c *captureStatusCallback) allLogs() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return strings.Join(c.logs, "\n")
+}
+
+type captureRelayEventCallback struct {
+	reboundCh chan string
+	failedCh  chan string
+}
+
+func newCaptureRelayEventCallback() *captureRelayEventCallback {
+	return &captureRelayEventCallback{
+		reboundCh: make(chan string, 16),
+		failedCh:  make(chan string, 16),
+	}
+}
+
+func (c *captureRelayEventCallback) OnRelayRebound(key string) {
+	select {
+	case c.reboundCh <- key:
+	default:
+	}
+}
+
+func (c *captureRelayEventCallback) OnRelayMediaFailed(key, reason string) {
+	select {
+	case c.failedCh <- key + ":" + reason:
+	default:
+	}
+}
+
+func installTestCallbacks(t *testing.T) (*captureStatusCallback, *captureRelayEventCallback) {
+	t.Helper()
+	sc := &captureStatusCallback{}
+	rc := newCaptureRelayEventCallback()
+	mu.Lock()
+	oldSC := callback
+	oldRC := relayEventCb
+	callback = sc
+	relayEventCb = rc
+	mu.Unlock()
+	t.Cleanup(func() {
+		StopAllRelays()
+		mu.Lock()
+		callback = oldSC
+		relayEventCb = oldRC
+		mu.Unlock()
+	})
+	return sc, rc
+}
+
+func writeTestCAFile(t *testing.T) (tls.Certificate, *x509.CertPool, string) {
+	t.Helper()
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "test-socks-turn-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTpl, caTpl, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafTpl := &x509.Certificate{
+		SerialNumber: big.NewInt(2),
+		Subject:      pkix.Name{CommonName: "127.0.0.1"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leafTpl, caCert, &leafKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafKeyDER, err := x509.MarshalECPrivateKey(leafKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := tls.X509KeyPair(
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER}),
+		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: leafKeyDER}),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(caPEM) {
+		t.Fatal("CA PEM not appended")
+	}
+	caPath := filepath.Join(t.TempDir(), "test-ca.pem")
+	if err := os.WriteFile(caPath, caPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return cert, pool, caPath
+}
+
+func buildTestInvite(callID string, cseq int, localRtpPort, localRtcpPort int, withVideo bool) string {
+	sdpLines := []string{
+		"v=0",
+		"o=101 1 1 IN IP4 127.0.0.1",
+		"s=Call",
+		"c=IN IP4 127.0.0.1",
+		"t=0 0",
+		fmt.Sprintf("m=audio %d RTP/AVP 0", localRtpPort),
+		fmt.Sprintf("a=rtcp:%d", localRtcpPort),
+		"a=candidate:1 1 UDP 2130706431 192.168.1.5 50000 typ host",
+	}
+	if withVideo {
+		sdpLines = append(sdpLines,
+			fmt.Sprintf("m=video %d RTP/AVP 96", localRtpPort+100),
+			fmt.Sprintf("a=rtcp:%d", localRtcpPort+100),
+			"a=candidate:2 1 UDP 2130706431 192.168.1.5 50100 typ host",
+		)
+	}
+	sdp := strings.Join(sdpLines, "\r\n") + "\r\n"
+	return fmt.Sprintf("INVITE sip:200@pbx.example SIP/2.0\r\n"+
+		"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-%s-%d\r\n"+
+		"From: <sip:101@pbx.example>;tag=t1\r\n"+
+		"To: <sip:200@pbx.example>\r\n"+
+		"Call-ID: %s\r\n"+
+		"CSeq: %d INVITE\r\n"+
+		"Contact: <sip:101@127.0.0.1:50612;transport=tcp>\r\n"+
+		"Content-Type: application/sdp\r\n"+
+		"Content-Length: %d\r\n\r\n%s",
+		callID, cseq, callID, cseq, len(sdp), sdp)
+}
+
+func TestEnsureSocksTurnRelayValidation(t *testing.T) {
+	installTestCallbacks(t)
+	if p := EnsureSocksTurnRelay("127.0.0.1", 443, "u", "p", true, "sip.example", 5061, "", 443, "tu", "tp", "", "TLS", ""); p != -1 {
+		t.Fatalf("expected -1 for blank turnHost, got %d", p)
+	}
+	if p := EnsureSocksTurnRelay("127.0.0.1", 443, "u", "p", true, "sip.example", 5061, "turn.example", 0, "tu", "tp", "", "TLS", ""); p != -1 {
+		t.Fatalf("expected -1 for invalid turnPort, got %d", p)
+	}
+	if p := EnsureSocksTurnRelay("127.0.0.1", 443, "u", "p", true, "sip.example", 5061, "turn.example", 443, "tu", "tp", "", "SCTP", ""); p != -1 {
+		t.Fatalf("expected -1 for invalid turnTransport, got %d", p)
+	}
+	if p := EnsureSocksTurnRelay("127.0.0.1", 443, "u", "p", true, "sip.example", 5061, "turn.example", 443, "tu", "tp", "", "TLS", "/nonexistent/ca.pem"); p != -1 {
+		t.Fatalf("expected -1 for unreadable CA file, got %d", p)
+	}
+}
+
+func TestLoadSipRelayCAPoolPreservesSystemRootsAndLabCA(t *testing.T) {
+	installTestCallbacks(t)
+	// Empty path or non-TLS yields nil (default system roots).
+	if pool, err := loadSipRelayCAPool("", true, "test"); err != nil || pool != nil {
+		t.Fatalf("empty CA path: got pool=%v err=%v, want nil,nil", pool, err)
+	}
+	if pool, err := loadSipRelayCAPool("/nonexistent/ca.pem", false, "test"); err != nil || pool != nil {
+		t.Fatalf("non-TLS CA path: got pool=%v err=%v, want nil,nil", pool, err)
+	}
+	// Unreadable and empty PEM files fail closed.
+	if _, err := loadSipRelayCAPool("/nonexistent/ca.pem", true, "test"); err == nil {
+		t.Fatal("expected error for unreadable CA file")
+	}
+	emptyFile := filepath.Join(t.TempDir(), "empty.pem")
+	if err := os.WriteFile(emptyFile, []byte("not a cert"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadSipRelayCAPool(emptyFile, true, "test"); err == nil {
+		t.Fatal("expected error for CA file containing no certificates")
+	}
+
+	// Custom lab CA is appended on top of system roots.
+	labCert, labOnlyPool, caPath := writeTestCAFile(t)
+	caPEM, err := os.ReadFile(caPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := loadSipRelayCAPool(caPath, true, "test")
+	if err != nil || pool == nil {
+		t.Fatalf("loadSipRelayCAPool: pool=%v err=%v", pool, err)
+	}
+
+	sysPool, sysErr := x509.SystemCertPool()
+	if sysErr == nil && sysPool != nil && !sysPool.Equal(x509.NewCertPool()) {
+		expected := sysPool.Clone()
+		expected.AppendCertsFromPEM(caPEM)
+		if !pool.Equal(expected) {
+			t.Fatal("returned pool does not match SystemCertPool + lab CA")
+		}
+		if pool.Equal(labOnlyPool) {
+			t.Fatal("returned pool dropped platform system roots")
+		}
+	}
+
+	// Lab CA leaf succeeds; unrelated untrusted CA leaf is rejected.
+	labAddr, labAccept, labClose := startTestTlsServer(t, labCert)
+	defer labClose()
+	go func() {
+		if c, err := labAccept(); err == nil {
+			defer func() { _ = c.Close() }()
+			buf := make([]byte, 16)
+			_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+			_, _ = c.Read(buf)
+		}
+	}()
+	rawLab, err := net.DialTimeout("tcp", labAddr, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tlsLab, err := dialRemoteTLS(ctx, rawLab, "127.0.0.1", pool)
+	if err != nil {
+		t.Fatalf("dialRemoteTLS failed for custom lab CA leaf: %v", err)
+	}
+	_ = tlsLab.Close()
+
+	untrustedCert, _ := testCAAndLeaf(t)
+	badAddr, badAccept, badClose := startTestTlsServer(t, untrustedCert)
+	defer badClose()
+	go func() {
+		if c, err := badAccept(); err == nil {
+			defer func() { _ = c.Close() }()
+			buf := make([]byte, 16)
+			_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+			_, _ = c.Read(buf)
+		}
+	}()
+	rawBad, err := net.DialTimeout("tcp", badAddr, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tlsBad, err := dialRemoteTLS(ctx, rawBad, "127.0.0.1", pool); err == nil {
+		_ = tlsBad.Close()
+		t.Fatal("expected dialRemoteTLS to reject untrusted CA leaf")
+	}
+}
+
+func TestEnsureSocksTurnRelayConcurrentAndRotation(t *testing.T) {
+	sc, _ := installTestCallbacks(t)
+	_, _, caPath := writeTestCAFile(t)
+
+	ports := make(chan int, 8)
+	for i := 0; i < 8; i++ {
+		go func() {
+			ports <- EnsureSocksTurnRelay(
+				"127.0.0.1", 19443, "PROXY_USER_SENTINEL", "PROXY_PASS_SENTINEL", true,
+				"127.0.0.1", 5061,
+				"127.0.0.1", 19444, "TURN_USER_SENTINEL", "TURN_PASS_SENTINEL", "lab.realm",
+				"", caPath,
+			)
+		}()
+	}
+	first := <-ports
+	if first <= 0 {
+		t.Fatalf("EnsureSocksTurnRelay returned %d", first)
+	}
+	for i := 1; i < 8; i++ {
+		if p := <-ports; p != first {
+			t.Fatalf("concurrent EnsureSocksTurnRelay returned %d, want %d", p, first)
+		}
+	}
+
+	// Rotating TURN credentials must replace the relay instead of reusing stale creds.
+	rotated := EnsureSocksTurnRelay(
+		"127.0.0.1", 19443, "PROXY_USER_SENTINEL", "PROXY_PASS_SENTINEL", true,
+		"127.0.0.1", 5061,
+		"127.0.0.1", 19444, "TURN_USER_ROTATED", "TURN_PASS_ROTATED", "lab.realm",
+		"TLS", caPath,
+	)
+	if rotated <= 0 {
+		t.Fatalf("rotated EnsureSocksTurnRelay returned %d", rotated)
+	}
+	mu.Lock()
+	var count int
+	var rotatedKey string
+	var gotTurnPass string
+	for k, inst := range relays {
+		if inst.turnMode {
+			count++
+			rotatedKey = k
+			gotTurnPass = inst.turnCfg.pass
+		}
+	}
+	mu.Unlock()
+	if count != 1 {
+		t.Fatalf("expected 1 active SOCKS+TURN relay after rotation, got %d", count)
+	}
+	if gotTurnPass != "TURN_PASS_ROTATED" {
+		t.Fatalf("TURN credentials did not rotate")
+	}
+	if strings.Contains(rotatedKey, "PROXY_USER_SENTINEL") || strings.Contains(rotatedKey, "TURN_USER_ROTATED") ||
+		strings.Contains(rotatedKey, "PROXY_PASS_SENTINEL") || strings.Contains(rotatedKey, "TURN_PASS_ROTATED") {
+		t.Fatalf("relay key leaked username or password: %s", rotatedKey)
+	}
+	logs := sc.allLogs()
+	for _, secret := range []string{"PROXY_USER_SENTINEL", "PROXY_PASS_SENTINEL", "TURN_USER_SENTINEL", "TURN_PASS_SENTINEL", "TURN_USER_ROTATED", "TURN_PASS_ROTATED"} {
+		if strings.Contains(logs, secret) {
+			t.Fatalf("emitLog leaked %s: %s", secret, logs)
+		}
+	}
+
+	StopAllRelays()
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", rotated), 400*time.Millisecond)
+	if err == nil {
+		_ = conn.Close()
+		t.Fatal("loopback listener still accepting after StopAllRelays")
+	}
+}
+
+func TestSocksTurnOutboundHeadersPublicProxyHostAndInboundViaRestore(t *testing.T) {
+	inst := &sipRelayInstance{
+		localPort:      5060,
+		socksProxyHost: "socks.example.com",
+	}
+	hdrs := strings.Join([]string{
+		"INVITE sip:200@127.0.0.1 SIP/2.0",
+		"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-hdr-1",
+		"From: <sip:101@pbx.example>;tag=t1",
+		"To: <sip:200@pbx.example>",
+		"Call-ID: hdr-1",
+		"CSeq: 1 INVITE",
+		"Contact: <sip:101@127.0.0.1:50612;transport=tcp>",
+		"Content-Length: 0",
+	}, "\r\n")
+	headerAddr := inst.socksTurnHeaderAddr("")
+	if headerAddr != "socks.example.com:5060" {
+		t.Fatalf("headerAddr = %q, want socks.example.com:5060", headerAddr)
+	}
+	out := rewriteSocksTurnOutboundHeaders(hdrs, "127.0.0.1:50612", "127.0.0.1:5060", headerAddr)
+	if !strings.Contains(out, "Via: SIP/2.0/TLS socks.example.com:5060;branch=z9hG4bK-hdr-1;rport\r\n") {
+		t.Fatalf("unexpected rewritten Via:\n%s", out)
+	}
+	if !strings.Contains(out, "Contact: <sip:101@socks.example.com:5060;transport=tls>\r\n") {
+		t.Fatalf("unexpected rewritten Contact:\n%s", out)
+	}
+	if !strings.Contains(out, "INVITE sip:200@127.0.0.1 SIP/2.0\r\n") {
+		t.Fatalf("Request-URI unexpectedly modified:\n%s", out)
+	}
+
+	resp := strings.Join([]string{
+		"SIP/2.0 200 OK",
+		"Via: SIP/2.0/TLS socks.example.com:5060;branch=z9hG4bK-hdr-1;rport",
+		"Call-ID: hdr-1",
+		"CSeq: 1 INVITE",
+		"Content-Length: 0",
+	}, "\r\n")
+	in := rewriteSocksTurnInboundVia(resp, "127.0.0.1:50612", "TCP", headerAddr)
+	if !strings.Contains(in, "Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-hdr-1;rport\r\n") {
+		t.Fatalf("inbound Via not restored:\n%s", in)
+	}
+}
+
+func TestSocksOverTlsHandshakeAndAuthRefusalFailClosed(t *testing.T) {
+	sc, _ := installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+	sipAccepted := make(chan struct{}, 1)
+	go func() {
+		if c, err := acceptSip(); err == nil {
+			sipAccepted <- struct{}{}
+			_ = c.Close()
+		}
+	}()
+
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "deny-auth")
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "TURN_SECRET_SENTINEL", "lab.realm")
+	sh, spStr, _ := net.SplitHostPort(socksTlsAddr)
+	_ = atoiStrict(t, spStr)
+
+	inst := &sipRelayInstance{
+		key:            "socksturn-deny-test",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "127.0.0.1",
+		remotePort:     5061,
+		localPort:      5060,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: sh,
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "SOCKS_SECRET_SENTINEL",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "TURN_SECRET_SENTINEL",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+		},
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+	}()
+	_ = clientSide.SetReadDeadline(time.Now().Add(3 * time.Second))
+	buf := make([]byte, 16)
+	if _, err := clientSide.Read(buf); err == nil {
+		t.Fatal("expected close on SOCKS5-over-TLS auth refusal")
+	}
+	<-done
+	select {
+	case <-sipAccepted:
+		t.Fatal("SIP server accepted connection despite SOCKS5-over-TLS auth refusal")
+	default:
+	}
+	logs := sc.allLogs()
+	if strings.Contains(logs, "SOCKS_SECRET_SENTINEL") || strings.Contains(logs, "TURN_SECRET_SENTINEL") {
+		t.Fatalf("secret leaked in emitLog: %s", logs)
+	}
+}
+
+func TestSocksTurnEndToEndTwoWayMediaAndCleanup(t *testing.T) {
+	sc, rc := installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "TURN_SECRET_SENTINEL", "lab.realm")
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	phoneRtp, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = phoneRtp.Close() }()
+	phoneRtcp, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = phoneRtcp.Close() }()
+
+	remoteRtp, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = remoteRtp.Close() }()
+	remoteRtcp, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = remoteRtcp.Close() }()
+
+	spoofLocal, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = spoofLocal.Close() }()
+
+	gotInvite := make(chan string, 1)
+	gotBye := make(chan string, 1)
+	go func() {
+		conn, err := acceptSip()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		br := bufio.NewReader(conn)
+		invFrame, err := readSipTcpFrame(br)
+		if err != nil {
+			return
+		}
+		gotInvite <- string(invFrame)
+
+		sdp200 := fmt.Sprintf("v=0\r\no=200 1 1 IN IP4 127.0.0.1\r\ns=Call\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio %d RTP/AVP 0\r\na=rtcp:%d IN IP4 127.0.0.1\r\na=candidate:1 1 UDP 1 10.0.0.9 5555 typ host\r\n",
+			remoteRtp.LocalAddr().(*net.UDPAddr).Port,
+			remoteRtcp.LocalAddr().(*net.UDPAddr).Port)
+		resp := fmt.Sprintf("SIP/2.0 200 OK\r\n"+
+			"Via: SIP/2.0/TLS relay.invalid:5060;branch=z9hG4bK-c1-1;rport\r\n"+
+			"From: <sip:101@pbx.example>;tag=t1\r\n"+
+			"To: <sip:200@pbx.example>;tag=t2\r\n"+
+			"Call-ID: c1\r\n"+
+			"CSeq: 1 INVITE\r\n"+
+			"Content-Type: application/sdp\r\n"+
+			"Content-Length: %d\r\n\r\n%s", len(sdp200), sdp200)
+		_, _ = conn.Write([]byte(resp))
+
+		byeFrame, err := readSipTcpFrame(br)
+		if err == nil {
+			gotBye <- string(byeFrame)
+		}
+	}()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:            "socksturn-e2e",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "127.0.0.1",
+		remotePort:     5061,
+		localPort:      5060,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: "127.0.0.1",
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "TURN_SECRET_SENTINEL",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+		},
+	}
+
+	before := readStats(t)
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+	inv := buildTestInvite("c1", 1, phoneRtp.LocalAddr().(*net.UDPAddr).Port, phoneRtcp.LocalAddr().(*net.UDPAddr).Port, false)
+	go func() { _, _ = clientSide.Write([]byte(inv)) }()
+
+	var invGot string
+	select {
+	case invGot = <-gotInvite:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for rewritten INVITE")
+	}
+	invHeaders, invBody, _ := splitSipMessage([]byte(invGot))
+	if strings.Contains(invHeaders, "127.0.0.1") {
+		t.Fatalf("outbound SIP headers leaked 127.0.0.1:\n%s", invHeaders)
+	}
+	if !strings.Contains(invHeaders, "SIP/2.0/TLS") || !strings.Contains(invHeaders, ";rport") {
+		t.Fatalf("outbound Via missing TLS/rport:\n%s", invHeaders)
+	}
+	if strings.Contains(string(invBody), "a=candidate:") {
+		t.Fatalf("outbound SDP did not strip a=candidate:\n%s", string(invBody))
+	}
+	if parseContentLength(invHeaders) != len(invBody) {
+		t.Fatalf("Content-Length mismatch: header=%d body=%d", parseContentLength(invHeaders), len(invBody))
+	}
+	invEp := extractSdpEndpoints(invBody)
+	if invEp.Audio == nil || invEp.Audio.Port == phoneRtp.LocalAddr().(*net.UDPAddr).Port {
+		t.Fatalf("outbound audio port not rewritten to TURN port: %+v", invEp.Audio)
+	}
+	if !strings.Contains(string(invBody), fmt.Sprintf("a=rtcp:%d IN IP4 %s", invEp.Audio.RtcpPort, invEp.Audio.IP)) {
+		t.Fatalf("outbound SDP missing explicit a=rtcp:<port> IN IP4 <ip>:\n%s", string(invBody))
+	}
+
+	brClient := bufio.NewReader(clientSide)
+	_ = clientSide.SetReadDeadline(time.Now().Add(5 * time.Second))
+	respFrame, err := readSipTcpFrame(brClient)
+	if err != nil {
+		t.Fatalf("client read 200 OK: %v", err)
+	}
+	respHeaders, respBody, _ := splitSipMessage(respFrame)
+	if !strings.Contains(respHeaders, "SIP/2.0/TCP 127.0.0.1:50612") {
+		t.Fatalf("inbound Via not restored to original engine Via:\n%s", respHeaders)
+	}
+	if strings.Contains(string(respBody), "a=candidate:") {
+		t.Fatalf("inbound SDP did not strip a=candidate:\n%s", string(respBody))
+	}
+	respEp := extractSdpEndpoints(respBody)
+	if respEp.Audio == nil || respEp.Audio.IP != "127.0.0.1" {
+		t.Fatalf("inbound SDP not rewritten to 127.0.0.1: %+v", respEp.Audio)
+	}
+
+	relayLocalRtp := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: respEp.Audio.Port}
+	relayLocalRtcp := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: respEp.Audio.RtcpPort}
+	turnRtp := &net.UDPAddr{IP: net.ParseIP(invEp.Audio.IP), Port: invEp.Audio.Port}
+	turnRtcp := &net.UDPAddr{IP: net.ParseIP(invEp.Audio.IP), Port: invEp.Audio.RtcpPort}
+
+	if _, err := phoneRtp.WriteToUDP([]byte("rtp-up-1"), relayLocalRtp); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 128)
+	_ = remoteRtp.SetReadDeadline(time.Now().Add(3 * time.Second))
+	n, _, err := remoteRtp.ReadFromUDP(buf)
+	if err != nil || string(buf[:n]) != "rtp-up-1" {
+		t.Fatalf("remoteRtp got %q err=%v", string(buf[:n]), err)
+	}
+	if _, err := remoteRtp.WriteToUDP([]byte("rtp-down-1"), turnRtp); err != nil {
+		t.Fatal(err)
+	}
+	_ = phoneRtp.SetReadDeadline(time.Now().Add(3 * time.Second))
+	n, _, err = phoneRtp.ReadFromUDP(buf)
+	if err != nil || string(buf[:n]) != "rtp-down-1" {
+		t.Fatalf("phoneRtp got %q err=%v", string(buf[:n]), err)
+	}
+	if _, err := phoneRtcp.WriteToUDP([]byte("rtcp-up-1"), relayLocalRtcp); err != nil {
+		t.Fatal(err)
+	}
+	_ = remoteRtcp.SetReadDeadline(time.Now().Add(3 * time.Second))
+	n, _, err = remoteRtcp.ReadFromUDP(buf)
+	if err != nil || string(buf[:n]) != "rtcp-up-1" {
+		t.Fatalf("remoteRtcp got %q err=%v", string(buf[:n]), err)
+	}
+	if _, err := remoteRtcp.WriteToUDP([]byte("rtcp-down-1"), turnRtcp); err != nil {
+		t.Fatal(err)
+	}
+	_ = phoneRtcp.SetReadDeadline(time.Now().Add(3 * time.Second))
+	n, _, err = phoneRtcp.ReadFromUDP(buf)
+	if err != nil || string(buf[:n]) != "rtcp-down-1" {
+		t.Fatalf("phoneRtcp got %q err=%v", string(buf[:n]), err)
+	}
+
+	if _, err := spoofLocal.WriteToUDP([]byte("spoof-up"), relayLocalRtp); err != nil {
+		t.Fatal(err)
+	}
+	_ = remoteRtp.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
+	if n, _, err := remoteRtp.ReadFromUDP(buf); err == nil {
+		t.Fatalf("spoofed TX leaked %d bytes to remoteRtp", n)
+	}
+
+	bye := "BYE sip:200@pbx.example SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-bye\r\n" +
+		"From: <sip:101@pbx.example>;tag=t1\r\n" +
+		"To: <sip:200@pbx.example>;tag=t2\r\n" +
+		"Call-ID: c1\r\n" +
+		"CSeq: 2 BYE\r\n" +
+		"Content-Length: 0\r\n\r\n"
+	_, _ = clientSide.Write([]byte(bye))
+	select {
+	case <-gotBye:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timeout waiting for BYE on remote")
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		after := readStats(t)
+		if after.AllocationsActive == before.AllocationsActive {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	after := readStats(t)
+	if after.AllocationsTotal-before.AllocationsTotal != 2 {
+		t.Fatalf("expected 2 allocs (RTP+RTCP), got %d", after.AllocationsTotal-before.AllocationsTotal)
+	}
+	if after.WithdrawalsTotal-before.WithdrawalsTotal != 2 {
+		t.Fatalf("expected 2 withdrawals after BYE, got %d", after.WithdrawalsTotal-before.WithdrawalsTotal)
+	}
+	if after.AllocationsActive != before.AllocationsActive {
+		t.Fatalf("allocationsActive leaked after BYE: before=%d after=%d", before.AllocationsActive, after.AllocationsActive)
+	}
+	select {
+	case f := <-rc.failedCh:
+		t.Fatalf("unexpected failure callback during clean BYE: %s", f)
+	default:
+	}
+	logs := sc.allLogs()
+	if strings.Contains(logs, "TURN_SECRET_SENTINEL") || strings.Contains(logs, "socks-pass") {
+		t.Fatalf("secret leaked in emitLog: %s", logs)
+	}
+}
+
+func TestSocksTurnAllocationFailureSynthesizes503FailClosed(t *testing.T) {
+	_, rc := installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+	sipGotFrame := make(chan string, 1)
+	go func() {
+		conn, err := acceptSip()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		if f, err := readSipTcpFrame(bufio.NewReader(conn)); err == nil {
+			sipGotFrame <- string(f)
+		}
+	}()
+
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+	turnSrv.allocateErrCode = 403
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:            "socksturn-503",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "127.0.0.1",
+		remotePort:     5061,
+		localPort:      5060,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: "127.0.0.1",
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "turn-pass",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+		},
+	}
+
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+	inv := buildTestInvite("c-fail", 1, 41000, 41001, false)
+	go func() { _, _ = clientSide.Write([]byte(inv)) }()
+
+	_ = clientSide.SetReadDeadline(time.Now().Add(4 * time.Second))
+	resp, err := readSipTcpFrame(bufio.NewReader(clientSide))
+	if err != nil {
+		t.Fatalf("expected synthesized 503 response, got err: %v", err)
+	}
+	if !strings.HasPrefix(string(resp), "SIP/2.0 503 Service Unavailable") {
+		t.Fatalf("expected 503, got:\n%s", string(resp))
+	}
+	select {
+	case f := <-sipGotFrame:
+		t.Fatalf("unrewritten INVITE leaked to remote SIP server:\n%s", f)
+	case <-time.After(250 * time.Millisecond):
+	}
+	select {
+	case <-rc.failedCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected OnRelayMediaFailed callback on TURN allocate failure")
+	}
+}
+
+func TestSocksTurnMidCallRefreshLossEmitsFailureAndClosesPair(t *testing.T) {
+	_, rc := installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+	go func() {
+		conn, err := acceptSip()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		br := bufio.NewReader(conn)
+		for {
+			if _, err := readSipTcpFrame(br); err != nil {
+				return
+			}
+		}
+	}()
+
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+	turnSrv.lifetimeSec = 1
+	turnSrv.refreshErrCode = 403
+	turnSrv.refreshErrAfter = 0
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:            "socksturn-refresh-loss",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "127.0.0.1",
+		remotePort:     5061,
+		localPort:      5060,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: "127.0.0.1",
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "turn-pass",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+		},
+	}
+
+	before := readStats(t)
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+	_, _ = clientSide.Write([]byte(buildTestInvite("rl-1", 1, 44000, 44001, false)))
+
+	select {
+	case ev := <-rc.failedCh:
+		if !strings.HasPrefix(ev, inst.key+":") {
+			t.Fatalf("unexpected failed event: %q", ev)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("timeout waiting for OnRelayMediaFailed on refresh loss")
+	}
+
+	dl := time.Now().Add(3 * time.Second)
+	for time.Now().Before(dl) && readStats(t).AllocationsActive != before.AllocationsActive {
+		time.Sleep(25 * time.Millisecond)
+	}
+	after := readStats(t)
+	if after.AllocationsTotal-before.AllocationsTotal != 2 ||
+		after.WithdrawalsTotal-before.WithdrawalsTotal != 2 ||
+		after.AllocationsActive != before.AllocationsActive {
+		t.Fatalf("refresh loss cleanup mismatch: alloc=%d wd=%d active=%d->%d",
+			after.AllocationsTotal-before.AllocationsTotal,
+			after.WithdrawalsTotal-before.WithdrawalsTotal,
+			before.AllocationsActive, after.AllocationsActive)
+	}
+	if after.FailuresTotal-before.FailuresTotal < 1 {
+		t.Fatalf("expected failuresTotal increment on refresh loss")
+	}
+	inst.close()
+}
+
+func TestSocksTurnCancelAndErrorResponseReleaseImmediately(t *testing.T) {
+	installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	for _, mode := range []string{"cancel", "invite-486", "video-and-repeat"} {
+		t.Run(mode, func(t *testing.T) {
+			before := readStats(t)
+			go func() {
+				conn, err := acceptSip()
+				if err != nil {
+					return
+				}
+				defer func() { _ = conn.Close() }()
+				br := bufio.NewReader(conn)
+				if _, err := readSipTcpFrame(br); err != nil {
+					return
+				}
+				if mode == "invite-486" {
+					resp := "SIP/2.0 486 Busy Here\r\n" +
+						"Via: SIP/2.0/TLS relay.invalid:5060;branch=z9hG4bK-x-1;rport\r\n" +
+						"From: <sip:101@pbx.example>;tag=t1\r\n" +
+						"To: <sip:200@pbx.example>;tag=t2\r\n" +
+						"Call-ID: x\r\n" +
+						"CSeq: 1 INVITE\r\n" +
+						"Content-Length: 0\r\n\r\n"
+					_, _ = conn.Write([]byte(resp))
+					return
+				}
+				_, _ = readSipTcpFrame(br)
+			}()
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			inst := &sipRelayInstance{
+				key:            "socksturn-" + mode,
+				transport:      "SOCKS5TURN",
+				remoteHost:     "127.0.0.1",
+				remotePort:     5061,
+				localPort:      5060,
+				ctx:            ctx,
+				cancel:         cancel,
+				tlsRootCAs:     pool,
+				socksMode:      true,
+				socksProxyTls:  true,
+				socksProxyHost: "127.0.0.1",
+				socksProxy:     socksTlsAddr,
+				socksUser:      "socks-user",
+				socksPassword:  "socks-pass",
+				turnMode:       true,
+				turnCfg: &turnConfig{
+					host:      turnSrv.host,
+					port:      turnSrv.port,
+					user:      "turn-user",
+					pass:      "turn-pass",
+					realm:     "lab.realm",
+					transport: "TLS",
+					rootCAs:   pool,
+				},
+			}
+			clientSide, relaySide := net.Pipe()
+			defer func() { _ = clientSide.Close() }()
+			go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+			withVideo := mode == "video-and-repeat"
+			inv := buildTestInvite("x", 1, 42000, 42001, withVideo)
+			_, _ = clientSide.Write([]byte(inv))
+
+			wantAllocs := int64(2)
+			if withVideo {
+				wantAllocs = 4
+			}
+			waitFor := func(cond func() bool) {
+				t.Helper()
+				dl := time.Now().Add(3 * time.Second)
+				for time.Now().Before(dl) {
+					if cond() {
+						return
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+			}
+			waitFor(func() bool {
+				return readStats(t).AllocationsTotal-before.AllocationsTotal == wantAllocs
+			})
+
+			switch mode {
+			case "cancel":
+				c := "CANCEL sip:200@pbx.example SIP/2.0\r\n" +
+					"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-x-1\r\n" +
+					"From: <sip:101@pbx.example>;tag=t1\r\n" +
+					"To: <sip:200@pbx.example>\r\n" +
+					"Call-ID: x\r\nCSeq: 1 CANCEL\r\nContent-Length: 0\r\n\r\n"
+				_, _ = clientSide.Write([]byte(c))
+			case "invite-486":
+				_ = clientSide.SetReadDeadline(time.Now().Add(3 * time.Second))
+				_, _ = readSipTcpFrame(bufio.NewReader(clientSide))
+			case "video-and-repeat":
+				b := "BYE sip:200@pbx.example SIP/2.0\r\n" +
+					"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-b\r\n" +
+					"From: <sip:101@pbx.example>;tag=t1\r\n" +
+					"To: <sip:200@pbx.example>;tag=t2\r\n" +
+					"Call-ID: x\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n"
+				_, _ = clientSide.Write([]byte(b))
+			}
+
+			waitFor(func() bool {
+				return readStats(t).AllocationsActive == before.AllocationsActive
+			})
+			after := readStats(t)
+			if after.AllocationsTotal-before.AllocationsTotal != wantAllocs ||
+				after.WithdrawalsTotal-before.WithdrawalsTotal != wantAllocs ||
+				after.AllocationsActive != before.AllocationsActive {
+				t.Fatalf("cleanup mismatch for %s: allocDelta=%d wdDelta=%d active=%d->%d",
+					mode,
+					after.AllocationsTotal-before.AllocationsTotal,
+					after.WithdrawalsTotal-before.WithdrawalsTotal,
+					before.AllocationsActive, after.AllocationsActive)
+			}
+			inst.close()
+		})
+	}
+}
+
+func TestRebindSocksTurnRelaysAllocatesFreshAndRewritesReinvite(t *testing.T) {
+	_, rc := installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+	turnSrv.advertisedIPSequence = []string{"198.51.100.10", "198.51.100.10", "198.51.100.20", "198.51.100.20"}
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	frames := make(chan string, 4)
+	go func() {
+		for {
+			conn, err := acceptSip()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer func() { _ = c.Close() }()
+				br := bufio.NewReader(c)
+				for {
+					f, err := readSipTcpFrame(br)
+					if err != nil {
+						return
+					}
+					frames <- string(f)
+				}
+			}(conn)
+		}
+	}()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:            "socksturn-rebind",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "127.0.0.1",
+		remotePort:     5061,
+		localPort:      5060,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: "127.0.0.1",
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "turn-pass",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+		},
+	}
+	mu.Lock()
+	relays[inst.key] = inst
+	mu.Unlock()
+
+	before := readStats(t)
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+	inv1 := buildTestInvite("rebind-1", 1, 43000, 43001, false)
+	_, _ = clientSide.Write([]byte(inv1))
+
+	var firstGot string
+	select {
+	case firstGot = <-frames:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for initial INVITE")
+	}
+	_, b1, _ := splitSipMessage([]byte(firstGot))
+	ep1 := extractSdpEndpoints(b1)
+	if ep1.Audio == nil || ep1.Audio.IP != "198.51.100.10" {
+		t.Fatalf("expected initial relayed IP 198.51.100.10, got %+v", ep1.Audio)
+	}
+
+	RebindSocksTurnRelays()
+
+	select {
+	case k := <-rc.reboundCh:
+		if k != inst.key {
+			t.Fatalf("OnRelayRebound key = %q, want %q", k, inst.key)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for OnRelayRebound")
+	}
+
+	reinv := buildTestInvite("rebind-1", 2, 43000, 43001, false)
+	_, _ = clientSide.Write([]byte(reinv))
+
+	var secondGot string
+	select {
+	case secondGot = <-frames:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for re-INVITE after rebind")
+	}
+	_, b2, _ := splitSipMessage([]byte(secondGot))
+	ep2 := extractSdpEndpoints(b2)
+	if ep2.Audio == nil || ep2.Audio.IP != "198.51.100.20" {
+		t.Fatalf("expected rebound relayed IP 198.51.100.20, got %+v", ep2.Audio)
+	}
+	if ep2.Audio.Port == ep1.Audio.Port {
+		t.Fatalf("expected fresh relayed port on rebind, got same %d", ep2.Audio.Port)
+	}
+
+	StopAllRelays()
+	after := readStats(t)
+	if after.AllocationsTotal-before.AllocationsTotal != 4 || after.WithdrawalsTotal-before.WithdrawalsTotal != 4 || after.AllocationsActive != before.AllocationsActive {
+		t.Fatalf("expected 4 allocs == 4 withdrawals and active restored: alloc=%d wd=%d active=%d->%d",
+			after.AllocationsTotal-before.AllocationsTotal,
+			after.WithdrawalsTotal-before.WithdrawalsTotal,
+			before.AllocationsActive, after.AllocationsActive)
+	}
+	if atomic.LoadInt64(&turnSrv.zeroRefreshCount) != 4 {
+		t.Fatalf("expected 4 Refresh(0) releases, got %d", atomic.LoadInt64(&turnSrv.zeroRefreshCount))
+	}
+}
+
+func atoiStrict(t *testing.T, s string) int {
+	t.Helper()
+	var n int
+	if _, err := fmt.Sscanf(s, "%d", &n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
