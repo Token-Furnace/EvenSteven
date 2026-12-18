@@ -11,6 +11,7 @@ import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.UnifiedCallState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
