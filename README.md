@@ -48,7 +48,7 @@ tree ships today:
 Evidence: Linphone `org.linphone:linphone-sdk-android:5.4.129`
 (`gradle/libs.versions.toml`, `app/build.gradle.kts`, Maven repository in
 `settings.gradle.kts`); F-Droid recipe pins commit
-`b24793071262b6dac754b6e36a598c82dc471818`, builds Linphone from source and
+`c266ecae7431416f1d52123d28fe2e7364b8737b`, builds Linphone from source and
 redirects its Maven repository to `mavenLocal()`, removes `libmsamr.so`,
 strips Firebase from the source Linphone tree, and builds the Tailscale
 bridge via `scripts/build-tailscale-bridge.sh`

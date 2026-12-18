@@ -209,6 +209,14 @@ class MutationTests(Case):
         )
         self.fails("gomobile_pin_consistent")
 
+    def test_gobind_pin_drift_in_recipe(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "gobind@v0.0.0-20261202152028-1141fba19917",
+            "gobind@v0.0.0-20990101000000000000",
+        )
+        self.fails("gomobile_pin_consistent")
+
     def test_recipe_firebase_rm_missing(self):
         self.mutate(
             "fdroid/org.evensteven.phone.yml",
