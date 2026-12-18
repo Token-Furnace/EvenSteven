@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -364,9 +366,14 @@ internal fun TailscaleSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
+                // Hoisted: stringResource cannot run inside Modifier.semantics.
+                val embeddedTitle = stringResource(R.string.ts_embedded_title)
                 Switch(
                     checked = state.embeddedEnabled,
-                    onCheckedChange = onToggleEmbedded
+                    onCheckedChange = onToggleEmbedded,
+                    modifier = Modifier.semantics {
+                        contentDescription = embeddedTitle
+                    }
                 )
             }
 
@@ -481,7 +488,15 @@ internal fun PushSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Switch(checked = state.pushEnabled, onCheckedChange = onTogglePush)
+                // Hoisted: stringResource cannot run inside Modifier.semantics.
+                val pushTitle = stringResource(R.string.push_card_title)
+                Switch(
+                    checked = state.pushEnabled,
+                    onCheckedChange = onTogglePush,
+                    modifier = Modifier.semantics {
+                        contentDescription = pushTitle
+                    }
+                )
             }
 
             Row(

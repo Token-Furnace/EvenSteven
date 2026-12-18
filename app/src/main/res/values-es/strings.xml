@@ -370,4 +370,8 @@
     <string name="sip_signaling_proxy_auth_subtitle">Refuse to register when no username is set</string>
     <string name="sip_signaling_proxy_password_show">Show SOCKS5 proxy password</string>
     <string name="sip_signaling_proxy_password_hide">Hide SOCKS5 proxy password</string>
+    <string name="move_codec_up_button">Mover hacia arriba</string>
+    <string name="move_codec_down_button">Mover hacia abajo</string>
+    <string name="generate_topic_button">Generar tema aleatorio</string>
+    <string name="reconnect_all_button">Reconectar todo</string>
 </resources>

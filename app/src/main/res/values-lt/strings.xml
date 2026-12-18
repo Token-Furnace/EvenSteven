@@ -370,4 +370,8 @@
     <string name="sip_signaling_proxy_auth_subtitle">Refuse to register when no username is set</string>
     <string name="sip_signaling_proxy_password_show">Show SOCKS5 proxy password</string>
     <string name="sip_signaling_proxy_password_hide">Hide SOCKS5 proxy password</string>
+    <string name="move_codec_up_button">Perkelti aukštyn</string>
+    <string name="move_codec_down_button">Perkelti žemyn</string>
+    <string name="generate_topic_button">Sugeneruoti atsitiktinę temą</string>
+    <string name="reconnect_all_button">Vėl prisijungti prie visų</string>
 </resources>

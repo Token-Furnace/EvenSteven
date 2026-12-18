@@ -48,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -353,7 +355,7 @@ internal fun PushConfigDialog(
                         singleLine = true,
                         trailingIcon = {
                             IconButton(onClick = { ntfyTopic = PushConfigHelper.generateRandomTopic() }) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null)
+                                Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.generate_topic_button))
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -405,7 +407,7 @@ internal fun PushConfigDialog(
                                 },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.push_copy_endpoint), modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -543,15 +545,21 @@ internal fun SipLogPanel(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Hoisted: stringResource is @Composable and cannot run
+                    // inside the (non-inline) Modifier.semantics lambda.
+                    val sipLogTitle = stringResource(R.string.sip_log_toggle)
                     Text(
-                        text = stringResource(R.string.sip_log_toggle),
+                        text = sipLogTitle,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.width(8.dp))
                     Switch(
                         checked = loggingEnabled,
-                        onCheckedChange = onSetSipLoggingEnabled
+                        onCheckedChange = onSetSipLoggingEnabled,
+                        modifier = Modifier.semantics {
+                            contentDescription = sipLogTitle
+                        }
                     )
                 }
                 if (sipLogs.isNotEmpty()) {

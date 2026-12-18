@@ -383,4 +383,8 @@
     <string name="recording_consent_cancel">Not now</string>
     <string name="sip_signaling_proxy_password_show">Show SOCKS5 proxy password</string>
     <string name="sip_signaling_proxy_password_hide">Hide SOCKS5 proxy password</string>
+    <string name="move_codec_up_button">Move up</string>
+    <string name="move_codec_down_button">Move down</string>
+    <string name="generate_topic_button">Generate random topic</string>
+    <string name="reconnect_all_button">Reconnect all</string>
 </resources>
