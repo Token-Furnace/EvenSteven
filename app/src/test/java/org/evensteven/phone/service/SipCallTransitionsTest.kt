@@ -269,6 +269,69 @@ class SipCallTransitionsTest {
     }
 
     // =========================================================================
+    // classifyEnded with an end cause (#34): a local decline of an unanswered
+    // incoming SIP call is REJECTED (the cellular Declined disposition), while
+    // peer-cancel/timeout endings carry no local request and stay MISSED.
+    // =========================================================================
+
+    @Test
+    fun classifyEnded_incomingUnconnectedLocalDecline_rejectedZeroSecondsNotMissed() {
+        val info = sipCall(isIncoming = true, connectedAtMs = 0L)
+
+        val ended = SipCallTransitions.classifyEnded(
+            info, 1_000_000L, SipCallTransitions.EndedCause.LOCAL_DECLINE
+        )
+
+        assertEquals(CallDirection.REJECTED, ended.direction)
+        assertEquals(0L, ended.durationSec)
+        assertFalse(ended.isMissed)
+    }
+
+    @Test
+    fun classifyEnded_incomingUnconnectedOtherEnd_peerCancelStaysMissed() {
+        // Peer cancel (and no-answer timeout) never produce a pending local
+        // decline request, so the coordinator passes OTHER: pinned as MISSED,
+        // mirroring the cellular MISSED_TYPE vs REJECTED_TYPE distinction.
+        val info = sipCall(isIncoming = true, connectedAtMs = 0L)
+
+        val ended = SipCallTransitions.classifyEnded(
+            info, 1_000_000L, SipCallTransitions.EndedCause.OTHER
+        )
+
+        assertEquals(CallDirection.MISSED, ended.direction)
+        assertEquals(0L, ended.durationSec)
+        assertTrue(ended.isMissed)
+    }
+
+    @Test
+    fun classifyEnded_incomingConnectedLocalDeclineCause_answeredIncomingUnchanged() {
+        // A decline cause can only end an unanswered call; a connected call
+        // that ends for any cause keeps its answered incoming classification.
+        val info = sipCall(isIncoming = true, connectedAtMs = 100_000L)
+
+        val ended = SipCallTransitions.classifyEnded(
+            info, 165_900L, SipCallTransitions.EndedCause.LOCAL_DECLINE
+        )
+
+        assertEquals(CallDirection.INCOMING, ended.direction)
+        assertEquals(65L, ended.durationSec)
+        assertFalse(ended.isMissed)
+    }
+
+    @Test
+    fun classifyEnded_outgoingLocalDeclineCause_outgoingUnchanged() {
+        val info = sipCall(isIncoming = false, connectedAtMs = 0L)
+
+        val ended = SipCallTransitions.classifyEnded(
+            info, 1_000_000L, SipCallTransitions.EndedCause.LOCAL_DECLINE
+        )
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertEquals(0L, ended.durationSec)
+        assertFalse(ended.isMissed)
+    }
+
+    // =========================================================================
     // connected(current, callKey, codecName, nowMs, audioRoute, availableRoutes)
     // =========================================================================
 
