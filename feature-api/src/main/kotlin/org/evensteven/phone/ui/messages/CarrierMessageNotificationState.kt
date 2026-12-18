@@ -102,7 +102,9 @@ data class CarrierMessagePreview(
  * and the suppressed message itself never increments [unreadCount] (so
  * it contributes nothing to [CarrierMessageNotificationState.totalUnread]).
  * Unread from earlier allowed messages on the same thread is retained:
- * exclusion is per-message, not per-thread.
+ * exclusion is per-message, not per-thread. The suppressed record also
+ * blanks [lastSender]/[lastTimestampMs] at record time (review HOLD
+ * #490), so no blocked-sender identity or timestamp is retained.
  */
 data class CarrierThreadState(
     val threadKey: String,
@@ -263,8 +265,9 @@ object CarrierMessageNotificationReducer {
      * Merge an inbound thread message into the notification state.
      *
      * A new message whose sender is screened/blocked ([isSuppressed] = true)
-     * is recorded with its body and attachment summary dropped, never counts
-     * towards the badge, and never re-arms a dismissed thread. A new
+     * is recorded with its sender, timestamp, body and attachment summary
+     * blanked, never counts towards the badge, and never re-arms a
+     * dismissed thread. A new
      * non-suppressed message increments the unread count and re-arms a
      * previously-dismissed thread (a fresh notification should appear).
      */
@@ -284,8 +287,11 @@ object CarrierMessageNotificationReducer {
             if (existing != null) {
                 existing.copy(
                     isGroup = isGroup,
-                    lastSender = sender,
-                    lastTimestampMs = timestampMs,
+                    // Suppressed identity is blanked at record time (review
+                    // HOLD #490): neither the blocked sender nor the prior
+                    // allowed sender/timestamp survives on the thread.
+                    lastSender = "",
+                    lastTimestampMs = 0,
                     lastBodyPreview = "",
                     lastAttachmentSummary = "",
                     lastIsSuppressed = true,
@@ -297,8 +303,8 @@ object CarrierMessageNotificationReducer {
                     kind = kind,
                     isGroup = isGroup,
                     unreadCount = 0,
-                    lastSender = sender,
-                    lastTimestampMs = timestampMs,
+                    lastSender = "",
+                    lastTimestampMs = 0,
                     lastBodyPreview = "",
                     lastAttachmentSummary = "",
                     lastIsSuppressed = true,
