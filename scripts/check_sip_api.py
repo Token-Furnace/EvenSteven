@@ -73,6 +73,7 @@ MOVED_TYPES = (
     "EncryptionConfirmationPolicy",
     "DeferredEncryptionTermination",
     "IncomingAccountBinder",
+    "SipAudioDevicePolicy",
 )
 
 ENGINE_TOKENS = ("org.linphone", "LinphoneEngine", "BaresipEngine", "com.tutpro")
