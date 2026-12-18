@@ -10,6 +10,7 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.sip.SignalingProxyType
 
 /**
  * Pure, Compose-free derivations extracted from `LinesAndSettingsSheet.kt`.
@@ -245,6 +246,22 @@ fun effectiveSipDisplayName(displayName: String, domain: String): String =
 /** The editor's Save button is enabled only when both username and domain are non-blank. */
 fun isValidSipAccountForm(username: String, domain: String): Boolean =
     username.isNotBlank() && domain.isNotBlank()
+
+/** Editor switch for the required SOCKS5 signaling proxy (issue #51 surface, #52 dialer). */
+fun signalingProxyTypeForSave(enabled: Boolean): SignalingProxyType =
+    if (enabled) SignalingProxyType.SOCKS5 else SignalingProxyType.NONE
+
+/** Port text shown in the editor for a stored nullable signaling-proxy port. */
+fun signalingProxyPortText(port: Int?): String = port?.toString().orEmpty()
+
+/**
+ * Parses the signaling-proxy port text at save time: blank is null (the route
+ * resolver then defaults to 1080 or an embedded host port). Digits are kept
+ * verbatim, even out of range, so the engine route refusal names
+ * `signalingProxyPort` instead of the editor silently clamping the value.
+ * Text that overflows Int parses to null; the editor field filters digits only.
+ */
+fun parseSignalingProxyPort(portText: String): Int? = portText.trim().toIntOrNull()
 
 // ---------------------------------------------------------------------------------------------
 // Push

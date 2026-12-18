@@ -148,6 +148,42 @@ class SipAccountRecordsTest {
         assertNull(SipAccountRecords.decode(nullPortEncoded).accounts.single().signalingProxyPort)
     }
 
+    @Test fun signalingRouteFieldsPreservedVerbatimThroughUnrelatedSave() {
+        val raw = JSONArray()
+            .put(
+                line("a")
+                    .put("domain", "[2001:db8::1]")
+                    .put("port", 5060)
+                    .put("outboundProxy", "[2001:db8::2]:5060")
+                    .put("signalingProxyType", "SOCKS5")
+                    .put("signalingProxyHost", "socks.example:1081")
+                    .put("signalingProxyPort", JSONObject.NULL)
+                    .put("signalingProxyUsername", "socks-user")
+                    .put("signalingProxyPassword", "PROXY_SECRET_SENTINEL")
+                    .put("signalingProxyAuthRequired", true)
+            )
+            .put(line("b"))
+        val records = SipAccountRecords.decode(raw.toString())
+        // Saving an unrelated account must not rewrite this row's route fields.
+        val encoded = records.save(records.accounts.last().copy(displayName = "Office")).encode()
+        val restored = SipAccountRecords.decode(encoded).accounts.first { it.id == "a" }
+        assertEquals("[2001:db8::1]", restored.domain)
+        assertEquals(5060, restored.port)
+        assertEquals("[2001:db8::2]:5060", restored.outboundProxy)
+        assertEquals(SignalingProxyType.SOCKS5, restored.signalingProxyType)
+        assertEquals("socks.example:1081", restored.signalingProxyHost)
+        assertNull(restored.signalingProxyPort)
+        assertEquals("socks-user", restored.signalingProxyUsername)
+        assertEquals("PROXY_SECRET_SENTINEL", restored.signalingProxyPassword)
+        assertTrue(restored.signalingProxyAuthRequired)
+        // Re-saving the account itself (e.g. an unrelated edit) keeps them too.
+        val resaved = SipAccountRecords.decode(
+            SipAccountRecords.decode(encoded).save(restored.copy(displayName = "Renamed")).encode()
+        ).accounts.first { it.id == "a" }
+        assertEquals("Renamed", resaved.displayName)
+        assertEquals(restored.copy(displayName = "Renamed"), resaved)
+    }
+
     @Test fun mediaRelayPolicyFieldsRoundTrip() {
         val records = SipAccountRecords.decode(JSONArray().put(line("a")).toString())
         for (policy in MediaRelayPolicy.entries) {

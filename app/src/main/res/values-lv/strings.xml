@@ -336,3 +336,9 @@
     <string name="recording_consent_confirm">Sākt ierakstīšanu</string>
     <string name="recording_consent_cancel">Ne tagad</string>
 </resources>
+    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
+    <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
+    <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
+    <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
+    <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
+    <string name="sip_signaling_proxy_auth_subtitle">Refuse to register when no username is set</string>

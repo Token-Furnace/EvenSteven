@@ -4,6 +4,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipTransport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -473,6 +474,33 @@ class SignalingRouteTest {
         )
         assertFalse(spec.proxy.toString().contains("PROXY_PASS_SENTINEL"))
         assertEquals("registrar.example", spec.tlsServerName)
+    }
+
+    @Test fun linphoneGateSeesProxyRequiredAccountSpec() {
+        // LinphoneEngine.syncAccounts refuses exactly when Spec.proxy != null
+        // ("account signaling proxy refused: fields=signalingProxyType");
+        // the engine itself needs a native Linphone Core, so this pins the
+        // shared predicate and the verbatim route fields it sees. The
+        // Baresip engine-level sync refusal is covered in its own suite.
+        val account = SipAccount(
+            displayName = "Alice", username = "alice", password = "secret",
+            domain = "registrar.example", port = 5061,
+            signalingProxyType = SignalingProxyType.SOCKS5,
+            signalingProxyHost = "socks.example:1081",
+            signalingProxyPort = null,
+            signalingProxyUsername = "socks-user",
+            signalingProxyPassword = "PROXY_PASS_SENTINEL",
+            signalingProxyAuthRequired = true,
+            transport = SipTransport.TLS,
+        )
+        val spec = spec(account.toSignalingRouteInput())
+        assertNotNull(spec.proxy)
+        assertEquals("socks.example", spec.proxy?.hostBare)
+        assertEquals(1081, spec.proxy?.port)
+        assertEquals("registrar.example", spec.identityHost)
+        assertEquals("registrar.example", spec.routeHostBare)
+        assertEquals("registrar.example", spec.tlsServerName)
+        assertFalse(spec.proxy.toString().contains("PROXY_PASS_SENTINEL"))
     }
 
     @Test fun hostClassClassifiesWithoutReturningTheHost() {
