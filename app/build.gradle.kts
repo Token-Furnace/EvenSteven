@@ -169,8 +169,10 @@ dependencies {
     implementation(project(":core-messaging"))
     implementation(project(":feature-push"))
     implementation(project(":data"))
+    implementation(project(":telecom-sim"))
     implementation(project(":feature-api"))
     implementation(project(":screening-core"))
+    implementation(project(":sip-api"))
     implementation(project(":shell-ui"))
     if (smsRoleProof) {
         add("smsRoleProofImplementation", project(":sms-inbound"))

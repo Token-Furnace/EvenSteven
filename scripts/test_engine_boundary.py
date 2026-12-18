@@ -2,7 +2,8 @@
 from pathlib import Path
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / "app/src/main/java/org/evensteven/phone"
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "app/src/main/java/org/evensteven/phone"
 
 
 class EngineBoundary(unittest.TestCase):
@@ -25,7 +26,7 @@ class EngineBoundary(unittest.TestCase):
         self.assertNotIn("createSipEngine(this)", coordinator)
 
     def test_engine_attribution_from_single_constant(self):
-        selection = (SRC / "sip/EngineSelection.kt").read_text()
+        selection = (ROOT / "sip-api/src/main/kotlin/org/evensteven/phone/sip/EngineSelection.kt").read_text()
         coordinator = (SRC / "service/UnifiedCallCoordinator.kt").read_text()
         # Today's kind has one home; the log token is derived from the kind.
         self.assertEqual(

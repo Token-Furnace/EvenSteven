@@ -49,6 +49,9 @@ jobs:
       - name: Check routing boundary
         run: python3 scripts/check_routing_boundary.py --root .
 
+      - name: Check sip-api boundary
+        run: python3 scripts/check_sip_api.py --root .
+
       - name: Check foreground service types
         run: python3 scripts/check_foreground_service_types.py --root .
 
@@ -101,9 +104,9 @@ jobs:
         run: |
           bash .github/ci/stage-json.sh
           gradle -I .github/ci/json.init.gradle -I .github/ci/sms-jdbc.init.gradle \
-            testDebugUnitTest :data:test :screening-core:test :sms-persistence:test \
+            testDebugUnitTest :data:test :screening-core:test :core-routing:test :sms-persistence:test \
             :sms-provider:test :sms-inbound:test :feature-api:test \
-            :core-messaging:test :feature-push:test --no-daemon --console=plain
+            :core-messaging:test :telecom-sim:test :sip-api:test :feature-push:test --no-daemon --console=plain
 
       - name: Upload Android unit test results
         if: always() && steps.unit.outcome != 'skipped'
