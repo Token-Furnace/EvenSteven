@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.StatFs
 import android.os.SystemClock
 import android.telecom.DisconnectCause
 import android.telecom.TelecomManager
@@ -30,9 +31,12 @@ import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
 import org.evensteven.phone.data.RECORDINGS_DIR_NAME
+import org.evensteven.phone.data.discardRecordingPartial
+import org.evensteven.phone.data.publishRecording
 import org.evensteven.phone.data.recordingConsentGiven
 import org.evensteven.phone.data.recordingDeleteTarget
 import org.evensteven.phone.data.recordingFileName
+import org.evensteven.phone.data.recordingPartialName
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
@@ -667,29 +671,80 @@ class UnifiedCallCoordinator(
             onSipLog("sip_recording_start_refused")
             return false
         }
-        val name = recordingFileName(info.callId, System.currentTimeMillis())
-        val target = File(recordingsDirectory(), name)
+        // Issue #60: atomic publish + exhaustion preflight. The engine
+        // writes a `.partial.wav`; it becomes a `.wav` only after a
+        // confirmed stop with a non-empty file (publishRecording).
+        val dir = recordingsDirectory()
+        val freeBytes = runCatching { StatFs(dir.path).availableBytes }.getOrDefault(0L)
+        if (freeBytes < RECORDING_MIN_FREE_BYTES) {
+            onSipLog("sip_recording_start_refused_storage")
+            publishRecordingFailed(info.callId)
+            return false
+        }
+        val partialName = recordingPartialName(recordingFileName(info.callId, System.currentTimeMillis()))
+        val target = File(dir, partialName)
         val started = runCatching { eng.startRecording(info.callId, target.absolutePath) }
             .getOrDefault(false)
         if (!started) {
+            discardRecordingPartial(dir, partialName)
             onSipLog("sip_recording_start_failed")
+            publishRecordingFailed(info.callId)
             return false
         }
         recordingCallId = info.callId
-        currentRecordingName = name
+        currentRecordingName = partialName
         _sipRecordingActive.value = true
+        updateSipCallById(info.callId) { current ->
+            SipCallTransitions.recordingStarted(current, info.callId)
+        }
         onSipLog("sip_recording_started")
         return true
     }
 
-    /** User stop (issue #60). Clears state only on engine-confirmed stop. */
+    /** Publishes FAILED record state on the live snapshot (#60 model wiring). */
+    private fun publishRecordingFailed(callId: String) {
+        updateSipCallById(callId) { current ->
+            SipCallTransitions.recordingFailed(current, callId)
+        }
+    }
+
+    /**
+     * Permission-loss lifecycle stop (#60): when RECORD_AUDIO is no longer
+     * granted while recording, stop engine-confirmed and discard the
+     * partial (publishing marketable audio captured without permission
+     * would be worse than discarding it).
+     */
+    fun reconcileRecordingPermission(recordAudioGranted: Boolean) {
+        if (recordAudioGranted || !_sipRecordingActive.value) return
+        val callId = recordingCallId ?: return
+        runCatching { engine?.stopRecording(callId) }
+        currentRecordingName?.let { discardRecordingPartial(recordingsDirectory(), it) }
+        recordingCallId = null
+        currentRecordingName = null
+        _sipRecordingActive.value = false
+        updateSipCallById(callId) { current ->
+            SipCallTransitions.recordingStopped(current, callId)
+        }
+        onSipLog("sip_recording_stopped_permission_lost")
+    }
+
+    /**
+     * User stop (issue #60). Clears state only on engine-confirmed stop.
+     * On confirmed stop the partial is published (rename, non-empty only)
+     * and the FINAL name is retained so explicit deletion stays reachable;
+     * an empty/failed publish discards the partial instead.
+     */
     fun stopSipRecording(): Boolean {
         val callId = recordingCallId ?: return false
         val stopped = runCatching { engine?.stopRecording(callId) == true }.getOrDefault(false)
         if (!stopped && engine != null) return false
+        val dir = recordingsDirectory()
+        currentRecordingName = currentRecordingName?.let { publishRecording(dir, it) }
         recordingCallId = null
-        currentRecordingName = null
         _sipRecordingActive.value = false
+        updateSipCallById(callId) { current ->
+            SipCallTransitions.recordingStopped(current, callId)
+        }
         onSipLog("sip_recording_stopped")
         return true
     }
@@ -703,7 +758,11 @@ class UnifiedCallCoordinator(
         if (recordingCallId != callId) return
         runCatching { engine?.stopRecording(callId) }
         recordingCallId = null
-        currentRecordingName = null
+        // Issue #60: publish best-effort on teardown (non-empty partial
+        // only); the final name is retained for explicit deletion.
+        currentRecordingName = currentRecordingName?.let {
+            publishRecording(recordingsDirectory(), it)
+        }
         _sipRecordingActive.value = false
         onSipLog("sip_recording_stopped_call_ended")
     }
@@ -756,6 +815,8 @@ class UnifiedCallCoordinator(
                 onSipLog("sip_merge_failed reason=engine_rejected")
                 return
             }
+            // Issue #60: recording is not conference-capable; stop before merging.
+            if (_sipRecordingActive.value) stopSipRecording()
             // Engine accepted: record both legs on the primary conference snapshot.
             // Secondary slot retained (no dedicated conference-call-id / per-participant model).
             _sipActiveCall.value = SipCallTransitions.conferenceMerged(
@@ -1547,6 +1608,11 @@ class UnifiedCallCoordinator(
     override fun onSipLocalHoldChanged(callKey: String, onHold: Boolean) {
         when (val signal = pendingHolds.onLocalSignal(callKey, onHold)) {
             is HoldSignalResult.Confirmed -> {
+                // Issue #60: recording is ACTIVE-only; a confirmed hold
+                // stops it before the phase leaves ACTIVE.
+                if (signal.hold && recordingCallId == callKey && _sipRecordingActive.value) {
+                    stopSipRecording()
+                }
                 updateSipCallById(callKey) { current ->
                     SipCallTransitions.confirmedLocalHold(current, callKey, signal.hold)
                 }
@@ -2054,5 +2120,8 @@ class UnifiedCallCoordinator(
 
         /** #55: ended-call tombstones retained (FIFO) to block resurrection. */
         const val ENDED_SIP_CALL_KEY_CAP = 64
+
+        /** Issue #60: refuse recording start below this free-space floor. */
+        const val RECORDING_MIN_FREE_BYTES = 1_000_000L
     }
 }

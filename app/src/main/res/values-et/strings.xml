@@ -325,4 +325,10 @@
     <string name="feature_enable">Luba</string>
     <string name="feature_disable">Keela</string>
     <string name="feature_uninstall">Desinstalli</string>
+    <string name="recording_title">Kõnede salvestamine</string>
+    <string name="recording_subtitle">Vaikimisi väljas. Kui sisse lülitatud, vajab iga salvestus siiski teie kinnitust kõnes.</string>
+    <string name="recording_consent_title">Salvestada see kõne?</string>
+    <string name="recording_consent_body">Salvestus jääb ainult sellesse seadmesse. Vestluse mõlemad pooled on salvestuses kuulda. Saate igal ajal peatada.</string>
+    <string name="recording_consent_confirm">Alusta salvestamist</string>
+    <string name="recording_consent_cancel">Mitte praegu</string>
 </resources>

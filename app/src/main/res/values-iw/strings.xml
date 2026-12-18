@@ -325,4 +325,10 @@
     <string name="feature_enable">הפעל</string>
     <string name="feature_disable">השבת</string>
     <string name="feature_uninstall">הסר התקנה</string>
+    <string name="recording_title">הקלטת שיחות</string>
+    <string name="recording_subtitle">כבוי כברירת מחדל. כשמופעל, כל הקלטה עדיין דורשת את אישורך במהלך השיחה.</string>
+    <string name="recording_consent_title">להקליט שיחה זו?</string>
+    <string name="recording_consent_body">ההקלטה נשארת במכשיר זה בלבד. שני צדי השיחה יישמעו בהקלטה. ניתן לעצור בכל עת.</string>
+    <string name="recording_consent_confirm">התחל הקלטה</string>
+    <string name="recording_consent_cancel">לא עכשיו</string>
 </resources>

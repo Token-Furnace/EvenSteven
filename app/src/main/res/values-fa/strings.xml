@@ -325,4 +325,10 @@
     <string name="feature_enable">فعال</string>
     <string name="feature_disable">غیرفعال</string>
     <string name="feature_uninstall">حذف نصب</string>
+    <string name="recording_title">ضبط تماس</string>
+    <string name="recording_subtitle">به‌طور پیش‌فرض خاموش است. وقتی روشن باشد، هر ضبط همچنان نیازمند تأیید شما در تماس است.</string>
+    <string name="recording_consent_title">این تماس ضبط شود؟</string>
+    <string name="recording_consent_body">ضبط فقط روی این دستگاه می‌ماند. هر دو طرف گفتگو در ضبط شنیده می‌شوند. هر زمان می‌توانید متوقف کنید.</string>
+    <string name="recording_consent_confirm">آغاز ضبط</string>
+    <string name="recording_consent_cancel">حالا نه</string>
 </resources>
