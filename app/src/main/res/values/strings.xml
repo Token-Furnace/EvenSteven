@@ -77,6 +77,7 @@
     <string name="route_err_sip_offline">SIP account “%1$s” is not online (%2$s). Call was cancelled and will NOT fall back to SIM.</string>
     <string name="route_err_sip_busy">Another call is already active on SIP.</string>
     <string name="route_err_sip_engine">SIP engine failed to place the call. Call was cancelled and will NOT fall back to SIM.</string>
+    <string name="route_err_sip_engine_unavailable">Selected SIP engine is unavailable in this build. SIP calls were cancelled and will NOT fall back to another engine or SIM.</string>
     <string name="route_err_cellular_failed">Failed to place SIM call via Android Telecom.</string>
 
     <!-- InCall -->
@@ -91,6 +92,7 @@
     <string name="merge">Merge</string>
     <string name="audio">Audio</string>
     <string name="audio_route_title">Choose audio output</string>
+    <string name="audio_route_microphone">Microphone: %1$s</string>
     <string name="audio_earpiece">Phone</string>
     <string name="audio_speaker">Speaker</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -354,4 +356,10 @@
     <string name="screening_blocked_title">Blocked numbers</string>
     <string name="screening_allowed_title">Allowed numbers</string>
     <string name="screening_disclaimer">Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.</string>
+    <string name="recording_title">Call recording</string>
+    <string name="recording_subtitle">Off by default. When on, each recording still needs your confirmation in the call.</string>
+    <string name="recording_consent_title">Record this call?</string>
+    <string name="recording_consent_body">Recording stays on this device only. Both sides of the conversation will be audible in the recording. You can stop at any time.</string>
+    <string name="recording_consent_confirm">Start recording</string>
+    <string name="recording_consent_cancel">Not now</string>
 </resources>

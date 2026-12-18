@@ -18,6 +18,9 @@ sealed interface ExplicitSimMatch {
  * on the FULL quadruple (package, class, handleId, userId); never a
  * first-match fallback and independent of enumeration order.
  *
+ * Pure JVM (#14): in :core-routing, depends only on :core-model types;
+ * Android `PhoneAccountHandle` conversion stays in the app adapter.
+ *
  * - exactly one full-equal candidate -> [ExplicitSimMatch.Exact]
  * - more than one full-equal candidate -> [ExplicitSimMatch.Ambiguous]
  * - no full-equal candidate, but a candidate shares class+id (so it differs

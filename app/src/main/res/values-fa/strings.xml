@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">حساب SIP «%1$s» آنلاین نیست (%2$s). تماس لغو شد و روی SIM نمی‌رود.</string>
     <string name="route_err_sip_busy">تماس SIP دیگری هم‌اکنون فعال است.</string>
     <string name="route_err_sip_engine">موتور SIP نتوانست تماس را برقرار کند و روی SIM نمی‌رود.</string>
+    <string name="route_err_sip_engine_unavailable">موتور SIP انتخاب‌شده در این بیلد در دسترس نیست. تماس‌های SIP لغو شدند و به موتور یا سیم‌کارت دیگری برنمی‌گردند.</string>
     <string name="route_err_cellular_failed">برقراری تماس سیم‌کارت از طریق Android Telecom ناموفق بود.</string>
 
     <string name="decline">رد تماس</string>
@@ -84,6 +85,7 @@
     <string name="merge">ادغام</string>
     <string name="audio">صدا</string>
     <string name="audio_route_title">انتخاب خروجی صدا</string>
+    <string name="audio_route_microphone">میکروفون: %1$s</string>
     <string name="audio_earpiece">گوشی</string>
     <string name="audio_speaker">بلندگو</string>
     <string name="audio_bluetooth">بلوتوث</string>
@@ -341,4 +343,10 @@
     <string name="screening_blocked_title">شماره‌های مسدودشده</string>
     <string name="screening_allowed_title">شماره‌های مجاز</string>
     <string name="screening_disclaimer">تماس‌های سلولی ورودی را که Android به EvenSteven تحویل می‌دهد غربال می‌کند. اگر دسترسی به مخاطبین، نقش غربال یا جزئیات تماس‌گیرنده در دسترس نباشد، تماس‌ها همچنان ممکن است زنگ بخورند. تماس‌های SIP و خروجی غربال نمی‌شوند.</string>
+    <string name="recording_title">ضبط تماس</string>
+    <string name="recording_subtitle">به‌طور پیش‌فرض خاموش است. وقتی روشن باشد، هر ضبط همچنان نیازمند تأیید شما در تماس است.</string>
+    <string name="recording_consent_title">این تماس ضبط شود؟</string>
+    <string name="recording_consent_body">ضبط فقط روی این دستگاه می‌ماند. هر دو طرف گفتگو در ضبط شنیده می‌شوند. هر زمان می‌توانید متوقف کنید.</string>
+    <string name="recording_consent_confirm">آغاز ضبط</string>
+    <string name="recording_consent_cancel">حالا نه</string>
 </resources>

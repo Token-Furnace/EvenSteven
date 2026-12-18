@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">SIP konts «%1$s» ir bezsaistē (%2$s). Zvans atcelts — NETIKS izmantota SIM.</string>
     <string name="route_err_sip_busy">Jau notiek cits aktīvs SIP zvans.</string>
     <string name="route_err_sip_engine">SIP dzinējam neizdevās sākt zvanu. NETIKS izmantota SIM.</string>
+    <string name="route_err_sip_engine_unavailable">Izvēlētais SIP dzinējs nav pieejams šajā versijā. SIP zvani tika atcelti un netiks novirzīti uz citu dzinēju vai SIM.</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
 
     <string name="decline">Noraidīt</string>
@@ -84,6 +85,7 @@
     <string name="merge">Apvienot</string>
     <string name="audio">Skaņa</string>
     <string name="audio_route_title">Audio izvade</string>
+    <string name="audio_route_microphone">Mikrofons: %1$s</string>
     <string name="audio_earpiece">Tālrunis</string>
     <string name="audio_speaker">Skaļrunis</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -341,4 +343,10 @@
     <string name="screening_blocked_title">Bloķētie numuri</string>
     <string name="screening_allowed_title">Atļautie numuri</string>
     <string name="screening_disclaimer">Filtrē ienākošos mobilos zvanus, ko Android piegādā EvenSteven. Zvani joprojām var zvanīt, ja nav piekļuves kontaktiem, filtrēšanas lomas vai zvanītāja informācijas. SIP un izejošie zvani netiek filtrēti.</string>
+    <string name="recording_title">Zvanu ierakstīšana</string>
+    <string name="recording_subtitle">Pēc noklusējuma izslēgts. Ja ieslēgts, katram ierakstam joprojām nepieciešams jūsu apstiprinājums zvanā.</string>
+    <string name="recording_consent_title">Ierakstīt šo zvanu?</string>
+    <string name="recording_consent_body">Ieraksts paliek tikai šajā ierīcē. Abas sarunas puses būs dzirdamas ierakstā. Jūs varat apturēt jebkurā laikā.</string>
+    <string name="recording_consent_confirm">Sākt ierakstīšanu</string>
+    <string name="recording_consent_cancel">Ne tagad</string>
 </resources>

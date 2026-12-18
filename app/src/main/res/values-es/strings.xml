@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">La cuenta SIP «%1$s» no está en línea (%2$s). Llamada cancelada — NO usará SIM.</string>
     <string name="route_err_sip_busy">Ya hay una llamada SIP activa.</string>
     <string name="route_err_sip_engine">El motor SIP no pudo iniciar la llamada. NO usará SIM.</string>
+    <string name="route_err_sip_engine_unavailable">El motor SIP seleccionado no está disponible en esta compilación. Las llamadas SIP se cancelaron y NO pasarán a otro motor ni a la SIM.</string>
     <string name="route_err_cellular_failed">Error al realizar llamada SIM vía Android Telecom.</string>
 
     <string name="decline">Rechazar</string>
@@ -84,6 +85,7 @@
     <string name="merge">Unir</string>
     <string name="audio">Audio</string>
     <string name="audio_route_title">Salida de audio</string>
+    <string name="audio_route_microphone">Micrófono: %1$s</string>
     <string name="audio_earpiece">Teléfono</string>
     <string name="audio_speaker">Altavoz</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -341,4 +343,10 @@
     <string name="screening_blocked_title">Números bloqueados</string>
     <string name="screening_allowed_title">Números permitidos</string>
     <string name="screening_disclaimer">Filtra las llamadas móviles entrantes que Android entrega a EvenSteven. Las llamadas pueden seguir sonando si no hay acceso a contactos, rol de filtrado o datos del llamante. Las llamadas SIP y salientes no se filtran.</string>
+    <string name="recording_title">Grabación de llamadas</string>
+    <string name="recording_subtitle">Desactivado por defecto. Si está activado, cada grabación sigue necesitando tu confirmación en la llamada.</string>
+    <string name="recording_consent_title">¿Grabar esta llamada?</string>
+    <string name="recording_consent_body">La grabación permanece solo en este dispositivo. Ambos lados de la conversación se oirán en la grabación. Puedes detenerla en cualquier momento.</string>
+    <string name="recording_consent_confirm">Iniciar grabación</string>
+    <string name="recording_consent_cancel">Ahora no</string>
 </resources>

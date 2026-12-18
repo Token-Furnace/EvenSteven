@@ -1,0 +1,608 @@
+# Issue #47 — runtime SIP engine selection: findings
+
+Branch: `fix/issue47-runtime-engine-selection` (off `origin/main` e19cb56).
+No device/emulator used. Implements #47; relates to #13.
+
+## What was already there (verified on this base)
+
+- Pure selection logic already existed: `EngineSelection.resolve/decideSwitch`,
+  `EngineChoiceParser`, `SipEngineKind { LINPHONE, BARESIP }`, and the persisted
+  raw choice `sip_engine_choice` (`SettingsRepository.sipEngineChoiceRaw`,
+  decoded verbatim by `SettingsSnapshotMapper`, absent = null).
+- `UnifiedCallCoordinator.ensureEngine()` already deferred switches while a
+  call/outgoing request was pending and disposed only at the #46 boundary —
+  but availability was hardcoded to `setOf(EngineSelection.currentKind)`
+  (Linphone) and construction went through a single `createSipEngine` lambda
+  that constructs `LinphoneEngine` directly in `EvenStevenApp`. A second
+  engine therefore had no selection path, and no counting-factory regression
+  proof existed. **That is the gap this change closes.**
+
+## Implemented
+
+- New pure-JVM `sip/SipEngineFactoryRegistry.kt`: holds the injected
+  `Map<SipEngineKind, (VoipEngineListener) -> SipEngine>`; map keys are the
+  availability set. `createSelected()` resolves the persisted choice first:
+  unavailable → `Unavailable` with **zero factory calls**; selected factory
+  throws → `Failed(kind, throwableSimpleName)` with **no other factory
+  called** (message text never carried). Absent choice → Linphone default
+  (`EngineSelection.currentKind`), so existing installs are unchanged.
+- `UnifiedCallCoordinator`: constructor seam changed from
+  `createSipEngine: ((VoipEngineListener) -> SipEngine)?` to
+  `sipEngineFactories: Map<...> = emptyMap()`. `ensureEngine()` now derives
+  availability from the registry, delegates switch decisions and creation to
+  it, keeps the #46 `EngineBinding` + `@Synchronized` dispose-before-install
+  sequence, and on `Unavailable` sets `engineInitError` and
+  `_lastStrictError` (existing user-visible strict-error surface) to the new
+  localized string. Failed init now surfaces only the exception simple name
+  (previously `SimpleName: message` could put throwable text into account
+  status detail).
+- `EvenStevenApp`: passes `mapOf(LINPHONE to { LinphoneEngine(...) })`.
+  **No BARESIP entry**: `BaresipSipEngine` exists but there is no concrete
+  `BaresipNativePort` implementation in this build (interface only), so
+  claiming BARESIP availability would be false. A persisted `BARESIP`
+  choice in production today therefore yields the unavailable message with
+  no fallback — exactly the fail-closed behavior; it becomes constructible
+  the moment a real port + factory joins the map.
+- New string `route_err_sip_engine_unavailable` in English and every
+  supported locale (18: ar, be, de, es, et, fa, fi, iw, ja, lt, lv, ru, ug,
+  uk, zh-rCN, zh-rHK, zh-rSG, zh-rTW). **Translations are machine-translated**
+  by the author and were not reviewed by native speakers.
+- Switching choice (documented): **deferred, not rejected**. While a SIP call
+  is active/ringing or an outgoing request is pending, `ensureEngine()` keeps
+  the instance the call is bound to and constructs nothing; the persisted
+  choice is left untouched and applies on a later `ensureEngine()` once idle
+  (then only after the old instance's #46 disposal succeeds). An unavailable
+  selection while an engine is running likewise keeps the running instance;
+  at startup it constructs nothing and shows the unavailable message.
+
+## Evidence run (host, offline Gradle 8.11.1 cached dist, SDK /tmp/android-sdk)
+
+Note: this checkout has no `gradlew` and `app/libs/tailscale-bridge.aar` is
+gitignored/absent locally. For local compilation only, a stub AAR was built
+in the ignored `app/libs/` (org.evensteven.tsbridge signatures + copied jni
+libs); it is **not** part of the commit and CI must use the real gomobile AAR
+(`scripts/build-tailscale-bridge.sh`).
+
+- Narrow:
+  `gradle --offline :app:testDebugUnitTest --tests "...SipEngineFactoryRegistryTest" --tests "...EngineSelectionTest" --tests "...EngineSwitchSynchronizationTest"`
+  → BUILD SUCCESSFUL; 38 tests, 0 failures (Registry 9, Selection 24, Sync 5).
+- Full affected suite: `gradle --offline :app:testDebugUnitTest`
+  → BUILD SUCCESSFUL; 101 suites, 1708 tests, 0 failures/errors/skipped.
+- `python3 scripts/check_locale_parity.py` → failures=0 (24 pre-existing
+  warnings); `python3 -m unittest scripts.test_check_locale_parity scripts.test_language_policy`
+  → 39 tests OK.
+
+Regression coverage added (`SipEngineFactoryRegistryTest`, two counting
+factories): startup default uses Linphone only; persisted BARESIP honored
+after restart (fresh registry over `SettingsSnapshotMapper`-decoded persisted
+map); absent implementation → Unavailable with zero calls to the other
+factory; unknown value → Unavailable, zero calls; empty map → Unavailable;
+failed selected factory → `Failed`, **zero calls to unselected factory** and
+no instance exists to register accounts; switch while ringing → DEFERRED with
+zero BARESIP constructions and call bound to original instance, then applies
+once idle; unavailable-while-running keeps current; created engine receives
+exactly the listener passed for that instance. Coordinator wiring (registry
+delegation, unavailable string surface, no leftover `createSipEngine`, app
+map) is pinned by source assertions in `EngineSwitchSynchronizationTest`
+because `UnifiedCallCoordinator` needs an Android runtime and this module
+ships host JUnit only (existing precedent).
+
+## Unsure / not verified
+
+- No on-device verification (per instructions): Linphone construction through
+  the map, the strict-error UI surfacing of the new string, and real
+  persisted-choice switching on a running coordinator are unverified on
+  device.
+- The switch-while-ringing regression test exercises the registry gate the
+  coordinator applies, not a constructed coordinator; a Robolectric/instrumented
+  coordinator test would be stronger.
+- Machine translations need native-speaker review before release.
+- Policy/data-flow impact (per AGENTS.md/PLAY-READINESS.md): no new
+  permission, SDK, endpoint, store copy, or data flow — the factory map only
+  re-routes which already-bundled engine may construct; default behavior for
+  existing installs is unchanged. No Play submission is implied.
+
+## How a reviewer can check differently
+
+- Re-run the narrow Gradle command above and inspect
+  `app/build/test-results/testDebugUnitTest/TEST-*.xml` counts.
+- Delete the BARESIP counting factory expectation manually: flip a test's
+  persisted value to `LINPHONE` and confirm counts invert.
+- On a device build: set `sip_engine_choice` to `BARESIP` (debug settings
+  store), restart, and confirm SIP is unavailable with the new localized
+  message and no Linphone registration attempt in the SIP log; set it absent
+  and confirm normal Linphone startup.
+---
+
+# Issue #45 — Serialize baresip callbacks and isolate recycled native handles
+
+Worktree: `~/development/tmp/evensteven-handset-goal-20261217/wt45`
+Branch: `fix/issue45-baresip-callback-serialization`
+Base SHA: `e19cb560c173de5b0ba90586ef5c8ee82c9b8cab` (origin/main at fetch)
+Commit SHA: implementation commit recorded in the return to the lead; this
+file is amended into that commit, so `git log -1` on the branch is canonical.
+
+## What I did
+
+Audited every #45 acceptance bullet against `origin/main`, then added a
+queueing-poster regression harness (`CallbackSerializationTest`, 8 tests) and
+fixed the one proven residual production gap it exposed:
+
+- **Prod fix (red-first): off-thread attribution erased by a queueing poster.**
+  `logOffThreadEvent` sampled `Thread.currentThread()` at *delivery*. With the
+  production-style queueing poster, delivery runs on the engine thread, so an
+  event emitted off-thread produced no F1 category log at all (and under the
+  direct test poster it only worked because delivery happened inline on the
+  emitter thread). Fix in `BaresipSipEngine.kt`: the port-listener wrapper now
+  captures `emittedOffThread` (thread identity only, no map access off the
+  engine thread) alongside the existing `engineEpoch` capture and passes it to
+  `onNativeEvent`; the present/absent lookup still runs at delivery on the
+  engine thread, and is now epoch-aware for recycled ids. Format unchanged:
+  `evensteven: off-thread <Event> call=present|absent`.
+
+Everything else tested was already correct on main and is now pinned under a
+queueing poster (see audit table). No change to the deliberate no-locks poster
+confinement, to the constructor's inline default poster, or to
+`BaresipNativePort.kt` (no contract gap proven). No production construction
+sites for `BaresipSipEngine` exist yet (verified by grep across app/core
+modules: only the class declaration matches), so the inline-default decision
+stays with the lead/#43 wiring as instructed — not changed here.
+
+## Evidence I ran
+
+Gradle: cached 8.11.1 (`~/.gradle/wrapper/dists/gradle-8.11.1-bin/*/gradle-8.11.1/bin/gradle`;
+repo has no `gradlew`), `ANDROID_HOME=/tmp/android-sdk`. Gitignored
+`app/libs/tailscale-bridge.aar` copied from sibling worktree `wt178/app/libs`
+(local build only; verified `git check-ignore` matches and it is not committed).
+
+Red run (base prod code + new tests only):
+
+```
+gradle :app:testDebugUnitTest --tests "org.evensteven.phone.sip.baresip.CallbackSerializationTest"
+=> 8 tests, 1 failed: offThreadEmissionDeliveredOnlyAtDrainWithCategoryOnlyLog
+   (NoSuchElementException — no off-thread log line)
+```
+
+Green run (after the fix), targeted suites — XML counts
+(`app/build/test-results/testDebugUnitTest/`):
+
+```
+gradle :app:testDebugUnitTest \
+  --tests "org.evensteven.phone.sip.baresip.CallbackSerializationTest" \
+  --tests "org.evensteven.phone.sip.baresip.BaresipSipEngineTest" \
+  --tests "org.evensteven.phone.sip.baresip.EpochRecycleTest" \
+  --tests "org.evensteven.phone.sip.baresip.LateEventTest" \
+  --tests "org.evensteven.phone.sip.baresip.LateEventExtensionTest"
+=> BaresipSipEngineTest 119, CallbackSerializationTest 8, EpochRecycleTest 20,
+   LateEventExtensionTest 15, LateEventTest 3 — 165 tests, 0 failures/errors.
+```
+
+Full baresip package regression:
+
+```
+gradle :app:testDebugUnitTest --tests "org.evensteven.phone.sip.baresip.*"
+=> 240 tests (11 suites incl. DiagnosticPrivacyTest 17,
+   PerCallMandatoryEncryptionTest 37), 0 failures, 0 errors, 0 skipped.
+```
+
+## Already-on-main audit table
+
+Line numbers are on base `e19cb56` (`BaresipSipEngine.kt` unless noted).
+"New pin" = covered by `CallbackSerializationTest` under a queueing poster.
+
+| Acceptance bullet | Already on main (evidence) | Residual gap / new pin |
+|---|---|---|
+| Capture immutable event data + fresh logical key while native objects valid; never derive delayed identity by lookup of reused pointer | Events are immutable `data class`es carrying `callId`+`epoch` captured by the port (`BaresipNativePort.kt` Event, L190-245; epoch contract L22-29, `mintCallEpoch` L42). Engine freezes `(nativeId, epoch)` in `nativeBindings` (L155, `bind` L211-214, `logicalKeyFor` L208-209 → `nativeId#epoch` on reuse). Delivery resolves via captured epoch: `translatedLiveEntry` L221-225 rejects epoch mismatch. Registration carries captured `attemptId` checked at delivery (L1196-1197). | None found. New pins: delayed old-epoch terminal queued across reuse does not end new incarnation; its own terminal still ends it once under `call-1#<epoch>`. |
+| Deliver on engine main thread after initiating call returns | Port listener wrapped through `eventPoster` with `engineEpoch` capture (L181-188); header L35-48 documents the contract and the deadlock rationale for no locks. Port contract requires queue-until-return (`BaresipNativePort.kt` L16-20). Existing queue-poster tests: `BaresipSipEngineTest.queuedEventDuringMakeCallIsDeliveredAfterEntryInsert`, `synchronousRingingDuringDialIsDeliveredUnderFreshLogicalKey`. | None for call events. New pins: sync ringing+connected during `makeCall` delivered after return, step-by-step order; same with mandatory-encryption gate (ringing → held connect → encryption confirms → one connect); registration event poster-confined + superseded attempt dropped at drain. |
+| Invalidate pending callbacks on close; release native references exactly once | `close()` bumps `engineEpoch` first, sets `closed`, detaches listener, then `removeAll()` hangups (L551-568); double-close guarded by `closed` (L552), `shutdown()` idempotent (L580-592). Existing: `closeInvalidatesQueuedEvent`. | None found. New pin: close with 2 queued events drops all at drain; hangupRequests exactly `[call-2 to epoch2]` (already-ended call not re-hung), one `removeAccount`, one `port.shutdown()`; repeat `close()`+`shutdown()` change no counts; post-close emissions go to detached listener. |
+| Recycled handle isolation / no resurrection | `endedNativeIds` tombstones (L146-148), same-epoch late-incoming suppression (L1222-1226), recycled-while-live refusal (L1216-1221), `makeCall` rebind refusal (L746-749), remove-first teardown (L252-288). Suites: `EpochRecycleTest` (20), `LateEventTest`, `LateEventExtensionTest`. | None found. New pins: queued connected after local hangup does not resurrect; queued ended after hangup = exactly one end, one port hangup. |
+| Off-thread emission: delivered only via poster drain; category-only log, no ids/numbers | F1 logging existed (`logIfOffThread` L308-313, `logOffThreadEvent` L315-332) but sampled the thread at delivery. Direct-poster test `offThreadEventLogsMismatchAndStillDelivers` passed only because delivery was inline on the emitter thread. | **Fixed (red-first).** Capture-time thread sample at the port listener; delivery-time epoch-aware present/absent. New pin: off-thread emission under queue poster delivers nothing before drain, then delivers at drain with one category-only log containing no call id. |
+| Release/hangup exactly-once counts | Fake port records `hangupRequests`/`hungUp`/`staleHangups` (`FakeBaresipPort.kt` L38-44); epoch-mismatched port teardown is a no-op in the fake, mirroring the port contract (`BaresipNativePort.kt` L281-283). | None found. New pins assert counts in close-with-pending, queued-after-hangup, and reuse tests above. Fake needed no extension. |
+| Constructor inline default poster (`{ it.run() }`, L89) | Header L39-43 already restricts it to JVM tests/staging and requires a main-looper poster from the #43 factory. No production construction sites exist (grep: class declaration only). | Left unchanged per instructions. Removing the default is a lead/#43 wiring decision, not proven necessary here — see "unsure". |
+| Native harness regression proof (sync callback during dialing, handle reuse, delayed terminal, close with pending) | Fake port already had `makeCallHook`, `dialEmitsRingingSynchronously`, `recycleCallId`/`mintCallEpoch`, `queue`/`flushQueued` (`FakeBaresipPort.kt` L163-180, L366-399). | New `CallbackSerializationTest` combines all four in one queue-poster harness as the issue asks. Real libbaresip harness remains #43/native work — no native code exists in this seam. |
+
+## What I am unsure of
+
+- The inline default poster: I did not prove a concrete prod-safety bug
+  requiring its removal (no production construction sites exist today), so I
+  left it. If the lead wants it removed, that is a deliberate churn decision
+  at #43 wiring time, not a #45 fix.
+- Present/absent in the off-thread log is sampled at delivery (engine thread).
+  For an event queued during `makeCall` from another thread it will read
+  `present` (entry inserted by drain time) rather than the capture-time
+  `absent`. Category-only diagnostics; no acceptance bullet pins the timing.
+- Delivery-time lookups for non-call events (registration attempt, message
+  account) intentionally re-validate at delivery — fail-closed if state moved
+  on while queued. I treated that as correct, not as "identity by lookup",
+  because the captured attempt/epoch is what is compared.
+- Thread-safety beyond the poster contract (e.g. a port emitting concurrently
+  from multiple native threads into the `LinkedHashMap`s before posting) is
+  the port's queue-until-return obligation; the engine deliberately adds no
+  locks (header rationale). Not changed.
+
+## How to check it differently
+
+- Red/green independently: `git stash` the `BaresipSipEngine.kt` change only
+  (keep `CallbackSerializationTest.kt`), re-run the new suite — expect exactly
+  one failure (`offThreadEmissionDeliveredOnlyAtDrainWithCategoryOnlyLog`);
+  restore and expect 8/8.
+- Read the wrapper at `BaresipSipEngine.kt` init block: confirm the runnable
+  captures epoch + emittedOffThread, and that no `nativeBindings` access
+  happens on the emitting thread in the fix.
+- Drive the fake differently: patch a scratch copy of the test to drain the
+  poster on a separate thread, or emit the delayed terminal *before* the
+  reuse `makeCall` (instead of while queued across it) — outcomes should be
+  identical (old epoch never touches the new logical key).
+- Check release counts without my tests: reuse `FakeBaresipPort.hangupRequests`
+  / `shutdownCount` in `EpochRecycleTest.recycledIdReuseBindsNewIncarnation...`
+  style setups under the direct poster.
+- Confirm scope: `git diff --stat origin/main...HEAD` should list only
+  `BaresipSipEngine.kt`, `CallbackSerializationTest.kt`, and this file;
+  `app/libs/tailscale-bridge.aar` must not appear.
+
+## Teammate verification
+
+**VERDICT: AGREE** — independent verifier on a different free model
+(`opencode-go/beam-contributor`, session `ses_d79634ae0ffeOio2a6OJWkn5m3`),
+verifying a different way than the implementer (full-package green):
+
+- **Independent red:** reverted `BaresipSipEngine.kt` to base `e19cb56` contents
+  (the file matched HEAD, so literal `git stash` had nothing to save; equivalent
+  base-checkout + restore used — procedural note), cleared test results, ran only
+  `CallbackSerializationTest`: **8 tests, exactly 1 failed** —
+  `offThreadEmissionDeliveredOnlyAtDrainWithCategoryOnlyLog`
+  (`NoSuchElementException` at `CallbackSerializationTest.kt:323`, no off-thread
+  log line). Restored fixed file; **8/8 green**; tree clean.
+- **Invariants (line-cited):** listener captures thread identity before posting
+  with no map access (`BaresipSipEngine.kt` init L185–196); queued runnable
+  rechecks `engineEpoch` + `closedFlag` before delivery (L194, getter L179–180);
+  `logOffThreadEvent` epoch-aware present/absent (L341–342) and its emitted
+  string (L344) contains no call id/number/name; diff scope is exactly the 3
+  files (`git diff --name-only e19cb56 HEAD`), `tailscale-bridge.aar`
+  gitignored and uncommitted.
+- **Hand-traces (queue poster):** sync-during-`makeCall` delivery after entry
+  insert (makeCall L738 → bind/insert L764–769 → `translatedLiveEntry` L230–234);
+  recycled id + delayed old-epoch terminal suppressed, new incarnation intact
+  (epoch mismatch L231–233, end handling L1279–1307); `close()` with queued
+  events drops all (epoch bump L567, detach L570–573, `removeAll` hangups,
+  single `shutdown()` L578, idempotent repeats).
+- **Residual doubt:** none beyond "unsure" above; no break found in the fix.
+
+Lead verification (Muse Ember): read FINDINGS + full diff; forced rerun of the
+full baresip package — **240/240 pass, 0 failures** (11 suites, XML-verified).
+
+---
+
+# Issue #43 — bind libbaresip startup/account lifecycle: findings
+
+Branch: `fix/issue43-baresip-native-port` off `origin/main`
+`e19cb560c173de5b0ba90586ef5c8ee82c9b8cab` (fetched this session; PR #296
+for #47 was still open, so it is not in this base). No phone used. No APK
+built (per instructions APKs belong on VM132; host JVM tests only here).
+
+**Honest summary: PARTIAL.** The adapter/capability/error layer against
+`BaresipNativePort` is implemented and proven on the host JVM. A real
+native registration against an isolated registrar was **not** run and is
+**not** claimed: no pinned, attributed libbaresip build matching this
+adapter exists in this repo or in a staged, verified form locally (see
+Inventory). Acceptance bullets are split met/unmet at the end.
+
+## Inventory (verified before coding)
+
+- `BaresipNativePort.kt`: interface + `Capabilities`/`Config`/`Account`/
+  `Result`/`Event` contract. Before this change the only implementation
+  was the test fake `FakeBaresipPort.kt`. `BaresipSipEngine` (1491 lines)
+  already implements the full `SipEngine` contract over the port,
+  including account validation against `port.capabilities()`, and cached
+  the first initialization failure for the engine's lifetime
+  (`initFailure`), which made "repeated startup after failed init"
+  impossible.
+- No `jniLibs` baresip payload, CMake, or NDK build in the repo:
+  `app/src/main/jniLibs/*/libmsamr.so` only. Nothing in
+  `app/build.gradle.kts`, the version catalog, or `scripts/` pins a
+  libbaresip revision; `scripts/check_packaged_classes.py` treats
+  `libbaresip*` as a forbidden base-payload family (ceiling 0), which this
+  change does not alter (no `.so` added anywhere).
+- Outside the repo, scratch builds exist under `~/development/tmp/`
+  (e.g. `fleet-glm-muse-handoff-8sSIDBwD/baresip-vm132-jni/`:
+  arm64/x86_64 `libbaresip.so`, sha256 `ae425818…` / `48eac747…`). Their
+  JNI exports are for `com.tutpro.baresip.Api` (the upstream baresip
+  Android app), **not** for any EvenSteven class, and no exact upstream
+  source revision is recorded with them — so they are neither pinned nor
+  attributable to a revision, and cannot back this adapter without a new
+  JNI shim build. A host `baresip v1.0.0` (distro package) also exists,
+  which is a desktop CLI, not an Android JNI build.
+- Registrar infrastructure: VM123 `sip-test-pbx` (Asterisk 22.12,
+  lab TLS listener `10.203.63.1:5061`, extensions 600/6011–6013) is
+  documented in `~/development/android-worker-lab/SIP-TEST-PLAN-20261216.md`,
+  and `verify-sip-echo.py` proves the PBX side with the desktop baresip
+  CLI. That proves a registrar exists; it does not prove this Android
+  adapter, which has no staged native build to run against it. VM132
+  build route is documented in `android-worker-lab/compiler/README.md`
+  (pinned inputs staged separately; guest signing outside repo).
+
+## Implemented
+
+- `NativeBaresipPort.kt` (new): the first concrete `BaresipNativePort`.
+  - Guarded lazy loading: `System.loadLibrary("baresip")` runs only inside
+    `initialize()` (injectable loader for tests). Missing library or
+    `SecurityException` → explicit
+    `Result.Error(ERROR_LIBRARY_UNAVAILABLE=-4301)`; all-false
+    capabilities; null revision; no crash; account ops return explicit
+    errors. Missing JNI entry points in a staged `.so` →
+    `ERROR_NATIVE_LINK_MISSING=-4305`, also no crash.
+  - Lifecycle over the new internal `BaresipNativeBridge` seam (production
+    `JniBaresipBridge` declares the exact `external` JNI entry points a
+    pinned build must export; JVM tests inject a fake bridge):
+    idempotent `initialize`, repeated-startup retry after failure,
+    `addAccount`/`updateAccount`/`removeAccount` (removal deregisters
+    natively per the bridge contract), `register(refresh, attemptId)`,
+    `shutdown()` + re-initialize, unknown-account errors, native code
+    passthrough for denied registration (e.g. 403).
+  - Capabilities + revision reported **from the loaded implementation**:
+    capability bitmask from the bridge; zeroed capabilities and null
+    revision until the library actually loads. `loadedNativeRevision()`
+    exposes the build's exact self-reported revision string.
+  - Pin metadata (honest): `LIBRARY_NAME="baresip"`,
+    `SOURCE_REPOSITORY="https://github.com/baresip/baresip"`,
+    `PINNED_REVISION=null` — no pinned build is staged yet, so none is
+    claimed. The constants are the single place a future VM132 build
+    must set the exact revision.
+  - Unsupported settings rejected **before** any bridge call (hence
+    before network activity): TLS without build TLS, SRTP/DTLS/ZRTP
+    without the matching capability, mandatory-encryption with NONE or
+    non-TLS, embedded-relay requirement, signaling proxy != NONE, and
+    `RELAY_ONLY` without `turnRelay`. Fixed message strings only; no
+    account values, hosts, or credentials in errors.
+  - Every not-yet-implemented operation returns explicit
+    `Result.Unsupported(feature)` (makeCall/answer/decline/hangup →
+    AUDIO_CALL or VIDEO_CALL, hold, DTMF, audio route, video ops, camera
+    switch, ZRTP SAS, SIP message) or the conservative empty/null/Unknown
+    for queries — never a silent `Ok`.
+  - Deliberately **not wired** into app startup/engine selection in this
+    PR: with no staged `.so`, production construction would only ever
+    fail initialization. Wiring belongs with the VM132 build step below
+    (and PR #296's factory map if it merges first).
+- `BaresipSipEngine.kt`: removed the permanent init-failure cache;
+  `ensureInitialized()` now retries `port.initialize` on each sync after a
+  failure (repeated startup after failed initialization), success still
+  latches. No other engine behavior changed.
+- `NativeBaresipPortTest.kt` (new, 13 tests): missing library (explicit
+  error, zero bridge calls, zero caps), missing JNI symbols, port-level
+  and engine-level retry-after-failed-init, full fake-bridge lifecycle
+  (add → register → refresh → update → remove → register-after-remove
+  error), denied registration (403 passthrough), registration-event
+  forwarding, idempotent init + shutdown/re-init, capability-mask
+  mapping, all pre-network rejection cases with bridge-call counts = 0,
+  and explicit `Unsupported` for unimplemented ops.
+
+## Evidence run (host JVM only — no native registrar proof, labeled as such)
+
+Gradle 8.11.1 cached dist, `ANDROID_HOME=/tmp/android-sdk`, offline; the
+checkout's ignored stub `app/libs/tailscale-bridge.aar` was used as on
+#47's branch (CI must use the real gomobile AAR). No APK built locally.
+
+- Narrow: `:app:testDebugUnitTest --tests NativeBaresipPortTest
+  --tests BaresipSipEngineTest --tests DiagnosticPrivacyTest`
+  → BUILD SUCCESSFUL; 149 tests, 0 failures (NativeBaresipPort 13,
+  BaresipSipEngine 119, DiagnosticPrivacy 17).
+- Full affected module: `:app:testDebugUnitTest` → BUILD SUCCESSFUL;
+  101 suites, 1710 tests, 0 failures/errors/skipped.
+- Guards: `scripts/check_dep_guard.py` PASS (0 violations);
+  `python3 -m unittest scripts.test_engine_boundary
+  scripts.test_dep_guard scripts.test_check_packaged_classes` → 22 OK.
+
+## Acceptance vs #43
+
+- [~] Native init + account create/update/register/remove against a
+  **pinned, attributed** libbaresip build: lifecycle implemented against
+  the bridge seam with guarded loading behind the adapter and out of the
+  base payload (met as adapter code); **unmet as a real pinned native
+  binding** — no pinned `.so`/JNI shim matching EvenSteven exists yet.
+- [x] Capabilities from the loaded implementation (zeroed until loaded;
+  mask-mapped after), unsupported settings rejected pre-network with
+  explicit errors, explicit errors/`Unsupported` for missing operations.
+- [~] Regression proof: host-JVM proof covers missing library, repeated
+  startup after failed init, denied registration (fake bridge 403),
+  refresh/deregistration sequencing at the port seam. **Unmet:** actual
+  binding vs an isolated registrar and its exact native revision — not
+  run, not fabricated. The fake bridge's revision string in tests is a
+  test fixture, not a native revision.
+
+## Exact blocker and the step that completes it
+
+A pinned libbaresip Android build whose JNI exports match
+`JniBaresipBridge`'s declared `external` functions (or a revised shim
+signature), built on VM132 from a recorded upstream revision of
+`https://github.com/baresip/baresip` (+ `libre`), attributed (GPL source
+offer matching `SOURCE_REPOSITORY`/`PINNED_REVISION` constants here),
+staged **outside** the base payload (feature delivery/flavor per
+AGENTS.md modularity rules). Then: set `PINNED_REVISION`, load the `.so`
+in a VM132-built APK, and run the lifecycle (register, refresh,
+deregister, denied 403) against VM123 `sip-test-pbx` or a local isolated
+registrar, recording sanitized counts + `loadedNativeRevision()`. The
+historical tutpro-ABI `.so` files noted above are a starting point for
+the C shim source, but their revision must be pinned first.
+
+## Unsure / not verified
+
+- The JNI signatures in `JniBaresipBridge` are uncompiled against any
+  real build (no NDK build was attempted); a VM132 shim may require
+  signature adjustments, which is precisely why they sit behind the
+  bridge seam.
+- Native event callbacks (registration state incl. denied-registration
+  events) are plumbed through `attachEventListener` but no production
+  callback source exists until the shim lands; registration success is
+  therefore synchronous-`Ok`-only in this slice.
+- `applyCodecPreferences` is a documented no-op (Unit API, no bridge op
+  yet); codec preference application remains unimplemented.
+- Whether PR #296's factory map should gain a BARESIP entry backed by
+  `NativeBaresipPort()` once a build is staged — left to that wiring step.
+
+## Files changed
+
+- `app/src/main/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt` (new)
+- `app/src/main/java/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt`
+  (init-retry only)
+- `app/src/test/java/org/evensteven/phone/sip/baresip/NativeBaresipPortTest.kt` (new)
+- `FINDINGS.md` (new, this file)
+
+## How a reviewer can check differently
+
+- Re-run the narrow/full Gradle commands above and inspect
+  `app/build/test-results/testDebugUnitTest/TEST-*.xml`.
+- Flip `FakeBridge(registerCode = 403)` expectations or the loader lambda
+  in `NativeBaresipPortTest` to confirm counts/errors invert.
+- Confirm no base-payload change: `git diff --stat` shows no `jniLibs`,
+  Gradle, or catalog edits; `check_dep_guard.py` still passes.
+- On VM132: build the pinned shim, stage the `.so` outside the base,
+  point a debug build at VM123, and verify registration/refresh/
+  deregistration + denied registration with `loadedNativeRevision()`
+  printed (sanitized) — the proof this PR explicitly does not claim.
+---
+
+# FINDINGS — issue #44 (baresip native dialogs, host-side slice)
+
+Base: `origin/main@e19cb560c173de5b0ba90586ef5c8ee82c9b8cab` (fetched
+2026-12-17). Branch: `fix/issue44-baresip-dialogs`.
+
+## Dependency status: PR #298 / issue #43 NOT merged
+
+`gh pr view 298` does not resolve on `noizemind/NovaDialer`, and
+`origin/main` does not contain the #43 native-port adapter. The adapter
+exists only on branch `fix/issue43-baresip-native-port`
+(`e76ab50` + docs `461d9ce`): `NativeBaresipPort.kt` implements the
+account/registration lifecycle over a guarded JNI bridge, and **stubs
+every dialog operation** (`makeCall`/`answer`/`decline`/`hangup` →
+`Result.Unsupported(AUDIO_CALL/VIDEO_CALL)`, `dialogState` → `Unknown`).
+
+Because #298 is not merged, this change is stacked by construction, not
+by base branch: it branches off `origin/main` and adds the dialog seam
+in a **new file** (`BaresipDialogPort.kt`) that references only the
+`BaresipNativePort` interface already on main. It does not modify
+`NativeBaresipPort.kt`, so after #43 merges the two compose with no
+file conflict: production wiring is
+`NativeBaresipDialogPort(NativeBaresipPort(...), JniBaresipDialogBridge())`
+— registration side from #43, dialog side from here. **Refs #44, Refs
+#43; do not merge before #298/#43 lands and the composition is wired.**
+This PR is based on `main`, but its dialog operations only become real
+once composed over the #43 adapter and a pinned native build exists.
+
+## Done
+
+- Inventory (main): `BaresipSipEngine.makeCall/answer/decline/hangup`
+  already routed through `BaresipNativePort` with selected-account +
+  `SipTarget`-resolved destination, incoming bound to the event's
+  originating `accountId` (unknown account → port hangup, never
+  announced), progress (`CallRinging(false)`), early media
+  (`CallRinging(true)`), connected (`CallConnected`), and terminal
+  (`CallEnded(reason)`) mapping mirroring `LinphoneEngine` event kinds;
+  one-terminal-per-call already guaranteed by entry removal +
+  tombstones + teardown stash, including synchronous-end-during-hangup.
+  No production `BaresipNativePort` dialog implementation existed.
+- New `BaresipDialogPort.kt`:
+  - `BaresipDialogBridge` — bridge seam for dialog ops with fail-closed
+    Kotlin defaults (null = no native entry point → explicit
+    `Unsupported` at the port layer).
+  - `JniBaresipDialogBridge` — guarded lazy `System.loadLibrary("baresip")`
+    plus the exact JNI externals a pinned shim must export
+    (`nativeMakeCallOp(accountId,target,video,epoch)`,
+    `nativeAnswerOp`, `nativeDeclineOp(callId,epoch,busy)`,
+    `nativeHangupOp(callId,epoch)`, `nativeDialogStateOp`); absent
+    library/symbols → null/`Unknown`, never a crash, never a fabricated
+    success. Same library name and `-43xx`-style error numbering family
+    as the #43 adapter (dialog codes `-4401/-4402`).
+  - `NativeBaresipDialogPort` — a `BaresipNativePort by delegate`
+    delegating port overriding only dialog ops: capability gates first
+    (`audio`/`video` → explicit `Unsupported(Feature)`, bridge
+    untouched), epoch minted via `BaresipNativePort.mintCallEpoch()` and
+    handed to the bridge before dialog creation, native refusal →
+    `Result.Error(code)` (code only), busy flag forwarded on decline,
+    stale-epoch safety delegated to the bridge per the interface
+    contract. **No engine switching, no transport fallback, no silent
+    downgrade anywhere in this seam.**
+- `BaresipSipEngine.answer`: no-dialog paths are now explicit —
+  unknown/ended/cancelled call logs `answer refused: unknown call`,
+  answered-or-connected call logs `answer refused: call not awaiting
+  answer`; both remain port-free no-ops (previously silent).
+- Tests: new `BaresipDialogPortTest` (16 cases) listed under Evidence.
+
+## Evidence
+
+Host JVM only (gradle 8.11.1 from the wrapper dist, SDK
+`cursor-20261206T175939Z-5494dc4b3e7b/sdk`):
+
+- `gradle :app:testDebugUnitTest --tests "*BaresipDialogPortTest" --tests "*BaresipSipEngineTest"`
+  → **135 tests, 0 failures** (16 new + 119 existing engine).
+- `gradle :app:testDebugUnitTest` (full) → **1713 tests, 0 failures,
+  0 errors, 0 skipped** (101 classes).
+
+New coverage, through the real engine over a counting fake bridge:
+outgoing happy path (progress → early media → connected → hangup ack →
+exactly one `local hangup` terminal, late duplicate end suppressed);
+remote busy (`SIP 486 Busy Here`, once); local cancel-before-answer
+ack; synchronous native end during hangup keeps native reason, once;
+incoming bound to originating account, answer → connected → remote
+disconnect once; incoming for unknown account hung up at bridge, never
+announced; remote cancel-before-answer (`487`) then answer is an
+explicit no-dialog no-op; decline(busy=true) forwards flag+epoch;
+unsupported media (link missing, video-capability false, audio-capability
+false) → explicit `Unsupported`/log, bridge untouched where gated, and
+the same engine proceeds once the bridge exists (no engine switch);
+no-dialog answer/hangup/decline → explicit errors, zero bridge calls;
+native refusal (503/500) → `Error`, call survives; `dialogState`
+0/1/other → Alive/Ended/Unknown; non-dialog ops delegate unchanged.
+
+## Unmet — native peer proof (same known blocker, not re-escalated)
+
+**UNMET pending a pinned libbaresip build**, per
+`~/development/tmp/issue43-completion-findings.md` and PR #298 FINDINGS:
+no pinnable build staged; VM132 busy/95% full/no NDK; VM123 unreachable
+from VM132; historical `.so` JNI exports (`Java_com_tutpro_baresip_*`)
+do not match either the #43 externals or the dialog externals declared
+here. Therefore NOT proven: inbound/outbound answer against a real SIP
+peer, bidirectional audio, acknowledged hangup on the wire, busy/
+cancel/remote-disconnect on the wire. The regression proof above is
+the honest host-side slice only. No native library is vendored, loaded
+in production wiring, or added to any payload by this change.
+
+## Play / policy impact
+
+None: no SDK, permission, manifest, role, store-copy, data-flow, or
+delivery change; no new native payload in the base or any split.
+`JniBaresipDialogBridge` only declares externals and loads lazily if a
+future wiring constructs it; nothing constructs it in production code
+yet. baresip attribution/GPL-source duties remain with the #43 pinned
+build when it is staged (unchanged by this PR).
+
+## Unsure
+
+- The exact native reason strings a pinned shim will emit for
+  busy/cancel/remote-disconnect (engine forwards `CallEnded.reason`
+  verbatim, mirroring Linphone's `SIP <code> <phrase>` forwarding; the
+  shim owns the wording). UI display of those strings is unverified
+  against a real dialog.
+- Whether the #43 adapter's capability mask will report `audio=true`
+  only once its bridge gains dialog entry points; until then the
+  composed port correctly stays fail-closed (`Unsupported`), but the
+  exact flag-ownership split between the two adapters is a wiring
+  decision for whoever lands the composition.
+- Production composition point: no factory currently constructs
+  `BaresipSipEngine` at all on main, so where
+  `NativeBaresipDialogPort` gets composed (engine-selection wiring) is
+  out of scope here and should be done with/after #43 + #47.
+- JNI signature choices (`nativeMakeCallOp` returning call-id-or-null)
+  are proposals for the future shim; a native refusal and a missing
+  entry point both surface as unsupported at that seam, distinguished
+  only by the port-level `Error` path when a code is returned.
+
+## How to check differently
+
+- Against a pinned build: run the same `BaresipDialogPortTest`
+  scenarios with `JniBaresipDialogBridge` backed by the staged shim on
+  a device/emulator against VM123 `sip-test-pbx` (or an isolated local
+  registrar), asserting one terminal event and bidirectional audio —
+  that is the acceptance proof this PR explicitly does not claim.
+- Replay: point the fake bridge at scripted `CallEnded` reason strings
+  (`486`, `487`, `200 OK`, transport error) and confirm the listener
+  sees exactly one terminal per call id across reciprocal teardown.

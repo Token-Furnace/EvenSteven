@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">SIP paskyra „%1$s“ neprisijungusi (%2$s). Skambutis atšauktas — NEPERJUNGIAMA į SIM.</string>
     <string name="route_err_sip_busy">Jau vyksta kitas aktyvus SIP skambutis.</string>
     <string name="route_err_sip_engine">SIP varikliui nepavyko pradėti skambučio. NEPERJUNGIAMA į SIM.</string>
+    <string name="route_err_sip_engine_unavailable">Pasirinktas SIP variklis nepasiekiamas šioje versijoje. SIP skambučiai atšaukti ir nebus nukreipti į kitą variklį ar SIM.</string>
     <string name="route_err_cellular_failed">Nepavyko atlikti SIM skambučio per Android Telecom.</string>
 
     <string name="decline">Atmesti</string>
@@ -84,6 +85,7 @@
     <string name="merge">Sujungti</string>
     <string name="audio">Garsas</string>
     <string name="audio_route_title">Garso išvestis</string>
+    <string name="audio_route_microphone">Mikrofonas: %1$s</string>
     <string name="audio_earpiece">Telefonas</string>
     <string name="audio_speaker">Garsiakalbis</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -341,4 +343,10 @@
     <string name="screening_blocked_title">Užblokuoti numeriai</string>
     <string name="screening_allowed_title">Leisti numeriai</string>
     <string name="screening_disclaimer">Filtruojami gaunami mobilieji skambučiai, kuriuos Android perduoda EvenSteven. Skambučiai vis tiek gali skambėti, jei nėra kontaktų prieigos, filtravimo vaidmens arba skambinančiojo duomenų. SIP ir išeinantys skambučiai nefiltruojami.</string>
+    <string name="recording_title">Skambučių įrašymas</string>
+    <string name="recording_subtitle">Pagal numatytuosius išjungta. Įjungus, kiekvienam įrašui vis tiek reikia jūsų patvirtinimo skambučio metu.</string>
+    <string name="recording_consent_title">Įrašyti šį skambutį?</string>
+    <string name="recording_consent_body">Įrašas lieka tik šiame įrenginyje. Abiejų pokalbio pusių bus girdima įraše. Galite sustabdyti bet kada.</string>
+    <string name="recording_consent_confirm">Pradėti įrašymą</string>
+    <string name="recording_consent_cancel">Ne dabar</string>
 </resources>

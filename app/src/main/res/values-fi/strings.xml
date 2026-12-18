@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">SIP-tili ”%1$s” ei ole verkossa (%2$s). Puhelu peruttiin — EI vaihdu SIM-kortille.</string>
     <string name="route_err_sip_busy">Toinen SIP-puhelu on jo käynnissä.</string>
     <string name="route_err_sip_engine">SIP-moottori ei voinut aloittaa puhelua. EI vaihdu SIM-kortille.</string>
+    <string name="route_err_sip_engine_unavailable">Valittu SIP-moottori ei ole saatavilla tässä koontiversiossa. SIP-puhelut peruttiin eikä niitä ohjata toiseen moottoriin tai SIM-korttiin.</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
 
     <string name="decline">Hylkää</string>
@@ -84,6 +85,7 @@
     <string name="merge">Yhdistä</string>
     <string name="audio">Ääni</string>
     <string name="audio_route_title">Valitse äänilähtö</string>
+    <string name="audio_route_microphone">Mikrofoni: %1$s</string>
     <string name="audio_earpiece">Puhelin</string>
     <string name="audio_speaker">Kaiutin</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -341,4 +343,10 @@
     <string name="screening_blocked_title">Estetyt numerot</string>
     <string name="screening_allowed_title">Sallitut numerot</string>
     <string name="screening_disclaimer">Seuloo saapuvat matkapuhelut, jotka Android toimittaa EvenStevenille. Puhelut voivat silti soida, jos yhteystietojen käyttö, seulontarooli tai soittajan tiedot eivät ole käytettävissä. SIP- ja lähteviä puheluita ei seulota.</string>
+    <string name="recording_title">Puhelun tallennus</string>
+    <string name="recording_subtitle">Oletuksena pois päältä. Päällä ollessaan jokainen tallennus vaatii silti vahvistuksesi puhelussa.</string>
+    <string name="recording_consent_title">Tallenntaanko tämä puhelu?</string>
+    <string name="recording_consent_body">Tallennus jää vain tälle laitteelle. Keskustelun molemmat osapuolet kuuluvat tallennukseen. Voit lopettaa milloin tahansa.</string>
+    <string name="recording_consent_confirm">Aloita tallennus</string>
+    <string name="recording_consent_cancel">Ei nyt</string>
 </resources>

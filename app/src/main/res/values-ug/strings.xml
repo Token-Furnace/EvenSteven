@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">SIP ھېساباتى «%1$s» توردا ئەمەس (%2$s). بىكار قىلىندى — SIM غا ئۆتمەيدۇ.</string>
     <string name="route_err_sip_busy">ھازىر باشقا بىر SIP سۆزلىشىش داۋاملىشىۋاتىدۇ.</string>
     <string name="route_err_sip_engine">SIP ماتورى ئۇلىنالمىدى — SIM غا ئۆتمەيدۇ.</string>
+    <string name="route_err_sip_engine_unavailable">تاللانغان SIP ماتورى بۇ بايراقتا بار ئەمەس. SIP تېلېفونلىرى بىكار قىلىندى ۋە باشقا ماتور ياكى SIM غا ئالماشتۇرۇلمايدۇ.</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
 
     <string name="decline">رەت قىلىش</string>
@@ -84,6 +85,7 @@
     <string name="merge">بىرلەشتۈرۈش</string>
     <string name="audio">ئاۋاز</string>
     <string name="audio_route_title">ئاۋاز چىقىش يولى</string>
+    <string name="audio_route_microphone">مىكروفون: %1$s</string>
     <string name="audio_earpiece">تېلېفون</string>
     <string name="audio_speaker">ياڭراتقۇ</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -341,4 +343,10 @@
     <string name="screening_blocked_title">توسۇلغان نومۇرلار</string>
     <string name="screening_allowed_title">يول قويۇلغان نومۇرلار</string>
     <string name="screening_disclaimer">Android نىڭ EvenSteven غا يەتكۈزگەن كىرىش ئۇيال تېلېفونلىرىنى سۈزۈيدۇ. ئالاقىچىلارغا ئېرىشەلمىسە، سۈزۈش رولى بولمىسا ياكى چاقىرغۇچى ئۇچۇرلىرى يوق بولسا تېلېفونلار يەنىلا جاراڭلاپ قېلىشى مۇمكىن. SIP ۋە چىقىش تېلېفونلىرى سۈزۈلمەيدۇ.</string>
+    <string name="recording_title">چاقىرىق خاتىرىلەش</string>
+    <string name="recording_subtitle">ئادەتتە ئۆچۈك. ئۇلانغاندا، ھەر خاتىرىلەش يەنىلا سۆھبەت جەريانىدا جەزملەشتۈرۈشىڭىزنى تەلەپ قىلىدۇ.</string>
+    <string name="recording_consent_title">بۇ چاقىرىقنى خاتىرىلەمكچىمۇ؟</string>
+    <string name="recording_consent_body">خاتىرىلەش پەقەت بۇ ئۈسكۈنىدە ساقلىنىدۇ. سۆھبەتنىڭ ئىككى تەرىپىمۇ خاتىرىدە ئاڭلىنىدۇ. خالىغان ۋاقىتتا توختىتالايسىز.</string>
+    <string name="recording_consent_confirm">خاتىرىلەشنى باشلاڭ</string>
+    <string name="recording_consent_cancel">ھازىر ئەمەس</string>
 </resources>

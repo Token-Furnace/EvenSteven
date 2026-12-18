@@ -29,7 +29,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +38,7 @@ import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.ui.isolateLtr
 
 /**
  * Unified SIM + SIP line-selector pill.
@@ -73,12 +73,14 @@ internal fun DialpadLineSelectorPill(
         shape = CircleShape,
         color = pillContainerColor,
         modifier = modifier
-            .semantics(mergeDescendants = true) {
-                contentDescription = selectorContentDescription
-                role = Role.Button
-            }
             .clip(CircleShape)
             .clickable(role = Role.Button) { onClick() }
+            // Semantics AFTER clickable so descendants merge into the
+            // clickable node itself; before clickable the CD landed on a
+            // parent node and TalkBack focused the clickable node unlabeled (#8).
+            .semantics(mergeDescendants = true) {
+                contentDescription = selectorContentDescription
+            }
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
@@ -176,7 +178,7 @@ internal fun DialpadLineMenu(
                             Text(sim.effectiveLabel, fontWeight = FontWeight.Medium)
                             val sub = listOfNotNull(
                                 sim.systemLabel.takeIf { it != sim.effectiveLabel && it.isNotBlank() },
-                                sim.phoneNumber.takeIf { it.isNotBlank() }
+                                sim.phoneNumber.takeIf { it.isNotBlank() }?.let { isolateLtr(it) }
                             ).joinToString(" • ")
                             if (sub.isNotBlank()) {
                                 Text(
@@ -223,7 +225,7 @@ internal fun DialpadLineMenu(
                         Column {
                             Text(sip.effectiveLabel, fontWeight = FontWeight.Medium)
                             Text(
-                                "${sip.username}@${sip.domain} • ${stringResource(sip.registrationState.labelRes)}",
+                                "${isolateLtr("${sip.username}@${sip.domain}")} • ${stringResource(sip.registrationState.labelRes)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

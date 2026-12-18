@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">SIP 账户“%1$s”未在线（%2$s）。已取消呼叫，绝不回落至 SIM。</string>
     <string name="route_err_sip_busy">当前已有正在进行的 SIP 通话。</string>
     <string name="route_err_sip_engine">SIP 引擎未能发起呼叫，不会回落至 SIM。</string>
+    <string name="route_err_sip_engine_unavailable">所选 SIP 引擎在此版本中不可用。SIP 通话已取消，不会回退到其他引擎或 SIM 卡。</string>
     <string name="route_err_cellular_failed">通过 Android Telecom 发起 SIM 呼叫失败。</string>
 
     <string name="decline">拒接</string>
@@ -84,6 +85,7 @@
     <string name="merge">合并</string>
     <string name="audio">音频</string>
     <string name="audio_route_title">选择音频输出</string>
+    <string name="audio_route_microphone">麦克风：%1$s</string>
     <string name="audio_earpiece">听筒</string>
     <string name="audio_speaker">扬声器</string>
     <string name="audio_bluetooth">蓝牙</string>
@@ -341,4 +343,10 @@
     <string name="screening_blocked_title">已屏蔽号码</string>
     <string name="screening_allowed_title">已允许号码</string>
     <string name="screening_disclaimer">筛选 Android 传递给 EvenSteven 的来电。如果无法访问联系人、筛选角色或来电者信息，来电仍可能响铃。SIP 和拨出通话不进行筛选。</string>
+    <string name="recording_title">通话录音</string>
+    <string name="recording_subtitle">默认关闭。开启后，每次录音仍需在通话中由您确认。</string>
+    <string name="recording_consent_title">录制这通电话？</string>
+    <string name="recording_consent_body">录音仅保存在本设备上。通话双方的声音都会出现在录音中。您可以随时停止。</string>
+    <string name="recording_consent_confirm">开始录音</string>
+    <string name="recording_consent_cancel">暂不</string>
 </resources>

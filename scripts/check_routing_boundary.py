@@ -6,8 +6,10 @@ its own package, but never on Android/AndroidX, a SIP SDK or app-layer
 packages. Android emergency detection is injected through the
 EmergencyNumberDetector contract instead of being imported here.
 
-Scans app/src/main/java/org/evensteven/phone/routing/**/*.kt and emits one
-finding per forbidden import::
+Scans the routing sources in app/src/main/java/org/evensteven/phone/routing/
+(fewer files now that the pure policy moved) and in
+:core-routing (core-routing/src/main/kotlin/org/evensteven/phone/routing/),
+and emits one finding per forbidden import::
 
     path:line: routing-boundary-import: message
 
@@ -27,6 +29,8 @@ import sys
 from pathlib import Path
 
 ROUTING = Path("app/src/main/java/org/evensteven/phone/routing")
+CORE_ROUTING = Path("core-routing/src/main/kotlin/org/evensteven/phone/routing")
+ROUTING_DIRS = (ROUTING, CORE_ROUTING)
 RULE = "routing-boundary-import"
 # Legacy Android adapter pending the #14 extraction (its EmergencyNumberDetector
 # contract replaces the direct Android imports below). Exemption is by exact
@@ -62,11 +66,16 @@ def scan(root):
     is a message when the routing sources are missing.
     """
     root = Path(root)
-    src = root / ROUTING
-    if not src.is_dir():
+    dirs = [root / d for d in ROUTING_DIRS if (root / d).is_dir()]
+    if not dirs:
         return [], 0, f"missing routing sources under {ROUTING}"
 
-    files = [p for p in sorted(src.rglob("*.kt")) if p.name not in EXEMPT_BASENAMES]
+    files = [
+        p
+        for src in dirs
+        for p in sorted(src.rglob("*.kt"))
+        if p.name not in EXEMPT_BASENAMES
+    ]
     findings = []
     for path in files:
         rel = path.relative_to(root).as_posix()

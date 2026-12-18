@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">SIP-акаўнт «%1$s» не ў сетцы (%2$s). Выклік адменены і НЕ пойдзе праз SIM.</string>
     <string name="route_err_sip_busy">Ужо ідзе актыўны SIP-выклік.</string>
     <string name="route_err_sip_engine">SIP-рухавіку не ўдалося пачаць выклік. Выклік адменены і НЕ пойдзе праз SIM.</string>
+    <string name="route_err_sip_engine_unavailable">Абраны SIP-рухавік недаступны ў гэтай зборцы. SIP-выклікі адменены і НЕ будуць пераключацца на іншы рухавік або SIM.</string>
     <string name="route_err_cellular_failed">Не ўдалося здзейсніць выклік праз SIM у Android Telecom.</string>
 
     <string name="decline">Адхіліць</string>
@@ -84,6 +85,7 @@
     <string name="merge">Аб’яднаць</string>
     <string name="audio">Гук</string>
     <string name="audio_route_title">Выбар аўдыявыхаду</string>
+    <string name="audio_route_microphone">Мікрафон: %1$s</string>
     <string name="audio_earpiece">Тэлефон</string>
     <string name="audio_speaker">Дынамік</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -341,4 +343,10 @@
     <string name="screening_blocked_title">Заблакаваныя нумары</string>
     <string name="screening_allowed_title">Дазволеныя нумары</string>
     <string name="screening_disclaimer">Фільтруе ўваходныя мабільныя званкі, якія Android перадае EvenSteven. Званкі ўсё яшчэ могуць званіць, калі недаступны доступ да кантактаў, роля фільтрацыі або звесткі пра выклікаючага. Званкі SIP і зыходныя не фільтруюцца.</string>
+    <string name="recording_title">Запіс размоў</string>
+    <string name="recording_subtitle">Выключана па змаўчанні. Калі ўключана, кожны запіс усё роўна патрабуе вашага пацверджання ў размове.</string>
+    <string name="recording_consent_title">Запісаць гэтую размову?</string>
+    <string name="recording_consent_body">Запіс застаецца толькі на гэтай прыладзе. Абодва бакі размовы будуць чутныя ў запісе. Вы можаце спыніць у любы момант.</string>
+    <string name="recording_consent_confirm">Пачаць запіс</string>
+    <string name="recording_consent_cancel">Не зараз</string>
 </resources>

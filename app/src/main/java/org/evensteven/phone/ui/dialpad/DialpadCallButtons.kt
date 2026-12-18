@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.DialpadSkin
+import org.evensteven.phone.ui.isolateLtr
 
 private val DialpadSimGreen = Color(0xFF1E8E3E)
 private val DialpadEmergencyRed = Color(0xFFD93025)
@@ -61,7 +62,7 @@ internal fun DialpadDualCallButtons(
     }
     val simAccessibilityLabel = when (simButtonLabel) {
         is DialpadSimButtonLabel.Specific ->
-            "${stringResource(R.string.call_via_sim)}: ${simButtonLabel.label}"
+            "${stringResource(R.string.call_via_sim)}: ${isolateLtr(simButtonLabel.label)}"
         DialpadSimButtonLabel.GenericCallViaSim -> simVisibleLabel
         DialpadSimButtonLabel.EmergencyCall -> simVisibleLabel
     }
@@ -103,7 +104,7 @@ internal fun DialpadDualCallButtons(
 
         SipCallActionButton(
             label = stringResource(R.string.audio),
-            accessibilityLabel = "$sipTransportLabel: ${stringResource(R.string.audio)}",
+            accessibilityLabel = "$sipTransportLabel: ${isolateLtr(stringResource(R.string.audio))}",
             icon = Icons.Rounded.Call,
             enabled = state.canCallSip,
             onClick = onSipAudioClick,
@@ -114,7 +115,7 @@ internal fun DialpadDualCallButtons(
 
         SipCallActionButton(
             label = stringResource(R.string.video),
-            accessibilityLabel = "$sipTransportLabel: ${stringResource(R.string.video)}",
+            accessibilityLabel = "$sipTransportLabel: ${isolateLtr(stringResource(R.string.video))}",
             icon = Icons.Rounded.Videocam,
             enabled = state.canCallSip,
             onClick = onSipVideoClick,
@@ -147,13 +148,13 @@ internal fun DialpadSipAudioVideoButtons(
         ) {
             SipCircleActionButton(
                 icon = Icons.Rounded.Call,
-                contentDescription = "$sipTransportLabel: $audioLabel",
+                contentDescription = "$sipTransportLabel: ${isolateLtr(audioLabel)}",
                 enabled = enabled,
                 onClick = onAudioClick
             )
             SipCircleActionButton(
                 icon = Icons.Rounded.Videocam,
-                contentDescription = "$sipTransportLabel: $videoLabel",
+                contentDescription = "$sipTransportLabel: ${isolateLtr(videoLabel)}",
                 enabled = enabled,
                 onClick = onVideoClick
             )
@@ -165,7 +166,7 @@ internal fun DialpadSipAudioVideoButtons(
         ) {
             SipCallActionButton(
                 label = audioLabel,
-                accessibilityLabel = "$sipTransportLabel: $audioLabel",
+                accessibilityLabel = "$sipTransportLabel: ${isolateLtr(audioLabel)}",
                 icon = Icons.Rounded.Call,
                 enabled = enabled,
                 onClick = onAudioClick,
@@ -175,7 +176,7 @@ internal fun DialpadSipAudioVideoButtons(
             )
             SipCallActionButton(
                 label = videoLabel,
-                accessibilityLabel = "$sipTransportLabel: $videoLabel",
+                accessibilityLabel = "$sipTransportLabel: ${isolateLtr(videoLabel)}",
                 icon = Icons.Rounded.Videocam,
                 enabled = enabled,
                 onClick = onVideoClick,
@@ -233,7 +234,7 @@ internal fun DialpadSinglePillCallButton(
                 DialpadSingleButtonFlavor.EMERGENCY -> stringResource(R.string.call)
                 DialpadSingleButtonFlavor.ASK_LINE -> stringResource(R.string.call)
                 DialpadSingleButtonFlavor.SIM_LINE,
-                DialpadSingleButtonFlavor.SIP_LINE -> stringResource(R.string.call_via_line, currentLineLabel)
+                DialpadSingleButtonFlavor.SIP_LINE -> stringResource(R.string.call_via_line, isolateLtr(currentLineLabel))
                 DialpadSingleButtonFlavor.NO_LINE -> stringResource(R.string.select_line)
             },
             style = MaterialTheme.typography.labelLarge,

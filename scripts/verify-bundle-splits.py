@@ -18,7 +18,9 @@ check-16k-native-inputs.py) and aggregates at the device-selected set level:
 
 Usage: verify-bundle-splits.py [--abi arm64-v8a,x86_64]
            [--require-lib NAME]... [--require-zipalign] [--zipalign PATH]
-           APKS...
+           [--bundle FILE] [--device-spec FILE]
+           [--bundletool-version V] [--bundletool-sha256 SHA]
+           [--inventory-json PATH] APKS...
 Exit: 0 at least one graded APK exists, all graded APKs pass, required
 libraries present; 1 gate failure (a graded APK fails, no graded APKs,
 required library absent); 2 usage / I/O (missing or unreadable .apks,
@@ -26,8 +28,10 @@ invalid --abi/--require-lib, --require-zipalign without a zipalign binary).
 """
 
 import argparse
+import hashlib
 import importlib.util
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -115,6 +119,45 @@ def _zipalign_ok(apk_path, zipalign_bin):
     return proc.returncode == 0, None if proc.returncode == 0 else "zipalign -c -P 16 -v 4 failed"
 
 
+def _sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def build_inventory(results, verdict, bundletool=None, device_spec=None,
+                    bundle_sha256=None):
+    """Inventory dict for --inventory-json, from analyze_apks result entries."""
+    apks = []
+    for r in results:
+        apks.append({
+            "name": r["name"],
+            "sha256": r.get("sha256"),
+            "status": r.get("status", "graded" if r["has_graded_libs"] else "skipped_no_libs"),
+            "ok": bool(r["ok"]),
+            "libraries": list(r.get("libraries", ())),
+            "zipalign_ok": r.get("zipalign_ok"),
+        })
+    return {
+        "bundletool": bundletool,
+        "device_spec": device_spec,
+        "bundle_sha256": bundle_sha256,
+        "verdict": "PASS_16K_BUNDLE" if verdict["verdict_ok"] else "FAIL_16K_BUNDLE",
+        "verdict_ok": bool(verdict["verdict_ok"]),
+        "graded_apks": verdict["graded_apks"],
+        "skipped_apks": verdict["skipped_apks"],
+        "failed_apks": list(verdict["failed_apks"]),
+        "missing_required_libs": list(verdict["missing_required_libs"]),
+        "apks": apks,
+    }
+
+
 def analyze_apks(apks_paths, abis, zipalign_bin=None, require_zipalign=False):
     """Grade every inner APK; return (results, io_errors, lines)."""
     results, io_errors, lines = [], [], []
@@ -138,12 +181,18 @@ def analyze_apks(apks_paths, abis, zipalign_bin=None, require_zipalign=False):
                             names = inner.namelist()
                     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as e:
                         results.append({"name": label, "has_graded_libs": True,
-                                        "ok": False, "graded_libs": ()})
+                                        "ok": False, "graded_libs": (),
+                                        "sha256": _sha256_bytes(data),
+                                        "status": "graded", "libraries": (),
+                                        "zipalign_ok": None})
                         lines.append(f"APK {label} FAIL_16K unreadable inner APK: {e}")
                         continue
                     if not classify_apk_entries(names, abis):
                         results.append({"name": label, "has_graded_libs": False,
-                                        "ok": True, "graded_libs": ()})
+                                        "ok": True, "graded_libs": (),
+                                        "sha256": _sha256_bytes(data),
+                                        "status": "skipped_no_libs", "libraries": (),
+                                        "zipalign_ok": None})
                         lines.append(f"APK {label} SKIPPED_NO_LIBS")
                         continue
                     tmp_apk = Path(tmp) / f"{len(results)}.apk"
@@ -152,18 +201,32 @@ def analyze_apks(apks_paths, abis, zipalign_bin=None, require_zipalign=False):
                         result = verify16k.analyze_apk(tmp_apk, set(abis or ()))
                     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as e:
                         results.append({"name": label, "has_graded_libs": True,
-                                        "ok": False, "graded_libs": ()})
+                                        "ok": False, "graded_libs": (),
+                                        "sha256": _sha256_bytes(data),
+                                        "status": "graded", "libraries": (),
+                                        "zipalign_ok": None})
                         lines.append(f"APK {label} FAIL_16K unreadable inner APK: {e}")
                         continue
                     errors = list(result["errors"])
+                    zipalign_ok = None
                     if require_zipalign:
-                        _, error = _zipalign_ok(tmp_apk, zipalign_bin)
+                        zipalign_ok, error = _zipalign_ok(tmp_apk, zipalign_bin)
                         if error:
                             errors.append(error)
                     graded_libs = tuple(l["name"] for l in result["libs"] if l["graded_16k"])
+                    libraries = tuple({
+                        "path": l["name"],
+                        "sha256": l["elf"].get("sha256"),
+                        "zip_data_offset": l["zip_data_offset"],
+                        "elf_ok": l["elf"].get("elf_16k_ok"),
+                        "relro_ok": l["elf"].get("relro_16k_tail_ok"),
+                    } for l in result["libs"] if l["graded_16k"])
                     apk_ok = result["all_ok"] and not errors
                     results.append({"name": label, "has_graded_libs": True,
-                                    "ok": apk_ok, "graded_libs": graded_libs})
+                                    "ok": apk_ok, "graded_libs": graded_libs,
+                                    "sha256": result.get("apk_sha256") or _sha256_bytes(data),
+                                    "status": "graded", "libraries": libraries,
+                                    "zipalign_ok": zipalign_ok})
                     verdict = "PASS_16K" if apk_ok else "FAIL_16K"
                     lines.append(
                         f"APK {label} {verdict} graded_libs={','.join(graded_libs) or '-'} "
@@ -181,6 +244,17 @@ def main(argv) -> int:
     ap.add_argument("--require-zipalign", action="store_true",
                     help="also require `zipalign -c -P 16 -v 4` to pass per graded APK")
     ap.add_argument("--zipalign", default=None, help="path to zipalign (default: $ZIPALIGN or PATH)")
+    ap.add_argument("--bundle", type=Path, default=None, metavar="FILE",
+                    help="source .aab to SHA-256 into the inventory")
+    ap.add_argument("--device-spec", type=Path, default=None, metavar="FILE",
+                    help="device-spec JSON to record (path + SHA-256) in the inventory")
+    ap.add_argument("--bundletool-version", default=None,
+                    help="recorded in the inventory (default: $BUNDLETOOL_VERSION)")
+    ap.add_argument("--bundletool-sha256", default=None,
+                    help="recorded in the inventory (default: $BUNDLETOOL_SHA256)")
+    ap.add_argument("--inventory-json", "--json-out", dest="inventory_json",
+                    type=Path, default=None, metavar="PATH",
+                    help="also write a JSON inventory of the graded splits here")
     args = ap.parse_args(argv[1:])
     abis = {a.strip() for a in args.abi.split(",") if a.strip()} if args.abi else set()
     required_libs = tuple(args.require_lib or ())
@@ -197,6 +271,26 @@ def main(argv) -> int:
         print("error: --require-zipalign given but no zipalign binary found "
               "(set --zipalign or $ZIPALIGN)", file=sys.stderr)
         return 2
+    bundle_sha256 = None
+    if args.bundle is not None:
+        try:
+            bundle_sha256 = _sha256_file(args.bundle)
+        except OSError as e:
+            print(f"error: cannot read --bundle {args.bundle}: {e}", file=sys.stderr)
+            return 2
+    device_spec = None
+    if args.device_spec is not None:
+        try:
+            device_spec = {"path": str(args.device_spec),
+                           "sha256": _sha256_file(args.device_spec)}
+        except OSError as e:
+            print(f"error: cannot read --device-spec {args.device_spec}: {e}",
+                  file=sys.stderr)
+            return 2
+    bundletool_version = args.bundletool_version or os.environ.get("BUNDLETOOL_VERSION")
+    bundletool_sha256 = args.bundletool_sha256 or os.environ.get("BUNDLETOOL_SHA256")
+    bundletool = ({"version": bundletool_version, "sha256": bundletool_sha256}
+                  if bundletool_version or bundletool_sha256 else None)
     results, io_errors, lines = analyze_apks(args.apks, abis, zipalign_bin, args.require_zipalign)
     for line in lines:
         print(line)
@@ -207,6 +301,22 @@ def main(argv) -> int:
     print(f"VERDICT: {'PASS_16K_BUNDLE' if ok else 'FAIL_16K_BUNDLE'} "
           f"graded_apks={verdict['graded_apks']} skipped_apks={verdict['skipped_apks']} "
           f"failed={verdict['failed_apks']} missing_required={verdict['missing_required_libs']}")
+    if args.inventory_json is not None:
+        effective = dict(verdict)
+        effective["verdict_ok"] = bool(verdict["verdict_ok"] and not io_errors)
+        inventory = build_inventory(results, effective, bundletool=bundletool,
+                                    device_spec=device_spec,
+                                    bundle_sha256=bundle_sha256)
+        try:
+            out = Path(args.inventory_json)
+            if str(out.parent):
+                out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(inventory, sort_keys=True, indent=2) + "\n",
+                           encoding="utf-8")
+        except OSError as e:
+            print(f"error: cannot write inventory {args.inventory_json}: {e}",
+                  file=sys.stderr)
+            return 2
     if io_errors:
         return 2
     return 0 if verdict["verdict_ok"] else 1

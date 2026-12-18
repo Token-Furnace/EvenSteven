@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">حساب SIP «%1$s» غير متصل (%2$s). تم إلغاء المكالمة ولن تتحول إلى SIM.</string>
     <string name="route_err_sip_busy">توجد مكالمة SIP نشطة بالفعل.</string>
     <string name="route_err_sip_engine">فشل محرك SIP في بدء المكالمة ولن يتحول إلى SIM.</string>
+    <string name="route_err_sip_engine_unavailable">محرك SIP المحدد غير متوفر في هذا الإصدار. تم إلغاء مكالمات SIP ولن تتراجع إلى محرك آخر أو شريحة SIM.</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
 
     <string name="decline">رفض</string>
@@ -84,6 +85,7 @@
     <string name="merge">دمج</string>
     <string name="audio">الصوت</string>
     <string name="audio_route_title">اختر مخرج الصوت</string>
+    <string name="audio_route_microphone">الميكروفون: %1$s</string>
     <string name="audio_earpiece">الهاتف</string>
     <string name="audio_speaker">مكبر الصوت</string>
     <string name="audio_bluetooth">بلوتوث</string>
@@ -341,4 +343,10 @@
     <string name="screening_blocked_title">الأرقام المحظورة</string>
     <string name="screening_allowed_title">الأرقام المسموحة</string>
     <string name="screening_disclaimer">يفحص المكالمات الخلوية الواردة التي يسلمها Android إلى EvenSteven. قد ترن المكالمات رغم ذلك عند عدم توفر الوصول إلى جهات الاتصال أو دور الفحص أو تفاصيل المتصل. مكالمات SIP والصادرة لا تُفحص.</string>
+    <string name="recording_title">تسجيل المكالمات</string>
+    <string name="recording_subtitle">معطّل افتراضيًا. عند التفعيل، ما زال كل تسجيل يحتاج تأكيدك أثناء المكالمة.</string>
+    <string name="recording_consent_title">تسجيل هذه المكالمة؟</string>
+    <string name="recording_consent_body">يبقى التسجيل على هذا الجهاز فقط. سيُسمَع طرفا المحادثة في التسجيل. يمكنك الإيقاف في أي وقت.</string>
+    <string name="recording_consent_confirm">بدء التسجيل</string>
+    <string name="recording_consent_cancel">ليس الآن</string>
 </resources>

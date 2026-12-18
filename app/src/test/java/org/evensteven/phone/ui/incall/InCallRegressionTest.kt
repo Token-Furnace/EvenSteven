@@ -191,6 +191,14 @@ class InCallRegressionTest {
     }
 
     @Test
+    fun bufferToStringNeverContainsDialedDigits() {
+        // #58 residual: toString must stay safe to log.
+        val buffer = DtmfBuffer(callId = "call-1", initialText = "5#5")
+        assertFalse(buffer.toString().contains("5#5"))
+        assertFalse(buffer.toString().contains("55"))
+    }
+
+    @Test
     fun bufferConstructorSanitizesInitialText() {
         val buffer = DtmfBuffer(callId = "call-1", initialText = "1A2# x")
         assertEquals("call-1", buffer.callId)
@@ -717,6 +725,18 @@ class InCallRegressionTest {
                 presentationAllowsName = bothRestricted.showName
             )
         )
+    }
+
+    @Test
+    fun callerNameAllowsNameForReadsTheCarriedPresentationGate() {
+        // Issue #29/#30: the carried showName decision defaults true (SIP /
+        // legacy constructions), respects an explicit false (restricted
+        // cellular name presentation), and fails closed for a null call.
+        assertTrue(callerNameAllowsNameFor(unifiedCall()))
+        assertFalse(callerNameAllowsNameFor(unifiedCall().copy(callerNameAllowsName = false)))
+        assertFalse(callerNameAllowsNameFor(null))
+        assertTrue(InCallLogic.callerNameAllowsNameFor(unifiedCall()))
+        assertFalse(InCallLogic.callerNameAllowsNameFor(null))
     }
 
     // ---------------------------------------------------------------- audio route cycle

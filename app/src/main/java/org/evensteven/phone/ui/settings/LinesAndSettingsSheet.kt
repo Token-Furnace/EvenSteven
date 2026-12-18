@@ -135,6 +135,7 @@ fun LinesAndSettingsSheet(
     onResetCustomRingback: () -> Unit,
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
+    onSetRecordingConsentEnabled: (Boolean) -> Unit, // #60 persisted opt-in producer
     featureReadModelFlow: StateFlow<FeatureReadModel>,
     onFeatureAction: (OptionalFeature, FeatureAction) -> Unit,
     onDismiss: () -> Unit
@@ -405,7 +406,8 @@ fun LinesAndSettingsSheet(
                         customRingbackHasPath = !settings.customRingbackPath.isNullOrBlank(),
                         customRingbackName = settings.customRingbackName,
                         autoStartSipOnBoot = settings.autoStartSipOnBoot,
-                        nothingGlyphEnabled = settings.nothingGlyphEnabled
+                        nothingGlyphEnabled = settings.nothingGlyphEnabled,
+                        recordingConsentEnabled = settings.recordingConsentEnabled
                     ),
                     onSetThemeMode = onSetThemeMode,
                     onSetDialpadSkin = onSetDialpadSkin,
@@ -422,6 +424,7 @@ fun LinesAndSettingsSheet(
                     onOpenAudioCodecs = { audioCodecsForDialog = onLoadAudioCodecs() },
                     onSetAutoStartSip = onSetAutoStartSip,
                     onSetGlyphEnabled = onSetGlyphEnabled,
+                    onSetRecordingConsentEnabled = onSetRecordingConsentEnabled,
                     onShowFaq = { showFaq = true },
                     onShowPrivacyNotice = { showPrivacyNotice = true },
                     showSipLogs = showSipLogs,

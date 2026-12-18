@@ -24,12 +24,6 @@ enum class AudioRoute(@StringRes val labelRes: Int) {
 }
 
 @Immutable
-data class ConferenceLeg(
-    val callId: String,
-    val ended: Boolean = false
-)
-
-@Immutable
 data class UnifiedCallInfo(
     val callId: String,
     val transportType: CallTransportType,
@@ -82,7 +76,15 @@ data class UnifiedCallInfo(
      */
     val confirmedCaptureAudioRoute: AudioRoute? = null,
     val recordState: RecordState = RecordState.OFF,
-    val canRecord: Boolean = false
+    val canRecord: Boolean = false,
+    /**
+     * Additive and defaulted, last for positional compatibility (issue
+     * #29/#30): whether the caller-name presentation policy allows the name
+     * to show (`presentationAllowsIdentity(...).showName` for cellular).
+     * Defaults true so SIP and legacy constructions keep their behaviour;
+     * the cellular manager sets it from the presentation decision.
+     */
+    val callerNameAllowsName: Boolean = true
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our
@@ -143,7 +145,14 @@ data class SecondaryCallInfo(
     val nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
     val remoteNumber: String,
     val phase: CallPhase,
-    val lineLabel: String
+    val lineLabel: String,
+    /**
+     * Additive and defaulted, last for positional compatibility (issue
+     * #29/#30): mirrors [UnifiedCallInfo.callerNameAllowsName] for the
+     * secondary leg. Defaults true; the cellular manager and
+     * `cellularAsSecondary` set it from the presentation decision.
+     */
+    val callerNameAllowsName: Boolean = true
 )
 
 @Immutable
@@ -152,32 +161,6 @@ data class UnifiedCallState(
     val secondaryCall: SecondaryCallInfo? = null
 ) {
     val hasActiveCall: Boolean get() = primaryCall != null
-}
-
-@Immutable
-data class UnifiedCallRecord(
-    val uniqueKey: String,
-    val localDbId: Long? = null,
-    val systemCallLogId: Long? = null,
-    val transportType: CallTransportType,
-    val lineId: CallLineId?,
-    val lineLabel: String,
-    val remoteNumber: String,
-    val remoteName: String,
-    val nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
-    val direction: CallDirection,
-    val timestampMs: Long,
-    val durationSec: Long,
-    val personalLabel: String? = null,
-    /**
-     * Additive and defaulted, last for positional compatibility: persisted SIP
-     * history stores only direction, so legacy rows decode with
-     * [CallOutcome.UNKNOWN].
-     */
-    val outcome: CallOutcome = CallOutcome.UNKNOWN
-) {
-    val initialChar: String = remoteName.ifBlank { remoteNumber }
-        .firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
 }
 
 /**
@@ -202,59 +185,3 @@ fun resolveCallerName(
     return fallback to CallerNameSource.UNKNOWN
 }
 
-@Immutable
-data class DeviceContact(
-    val id: String,
-    val name: String,
-    val number: String,
-    val photoUri: String? = null,
-    val contactId: Long? = null,
-    val digitsOnly: String = numberIndex(number),
-    val t9Name: String = toT9Key(name),
-    val sourceCall: UnifiedCallRecord? = null
-) {
-    val initialChar: String = name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "?"
-
-    companion object {
-        fun numberIndex(number: String): String =
-            searchDigits(number.substringBefore('@').substringBefore(';').substringBefore('?'))
-
-        // Search indexes only. Never rewrite the stored or dialed address.
-        fun searchDigits(text: String, dialpadOnly: Boolean = false): String = buildString(text.length) {
-            var i = 0
-            while (i < text.length) {
-                val cp = text.codePointAt(i)
-                i += Character.charCount(cp)
-                val digit = Character.digit(cp, 10)
-                if (digit >= 0) append(digit)
-                else if (dialpadOnly && cp !in listOf('+'.code, '*'.code, '#'.code)) return ""
-            }
-        }
-
-        fun toT9Key(text: String): String = buildString(text.length) {
-            val normalized = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
-            var i = 0
-            while (i < normalized.length) {
-                val cp = normalized.codePointAt(i)
-                i += Character.charCount(cp)
-                val digit = Character.digit(cp, 10)
-                when {
-                    digit >= 0 -> append(digit)
-                    cp > Char.MAX_VALUE.code -> if (Character.isLetter(cp)) append('|')
-                    else -> when (val ch = cp.toChar()) {
-                        in 'a'..'c', 'а', 'б', 'в', 'г', 'ґ' -> append('2')
-                        in 'd'..'f', 'д', 'е', 'є', 'ж', 'з' -> append('3')
-                        in 'g'..'i', 'и', 'і', 'к', 'л' -> append('4')
-                        in 'j'..'l', 'м', 'н', 'о', 'п' -> append('5')
-                        in 'm'..'o', 'р', 'с', 'т', 'у' -> append('6')
-                        in 'p'..'s', 'ф', 'х', 'ц', 'ч' -> append('7')
-                        in 't'..'v', 'ш', 'щ', 'ъ', 'ы', 'ь' -> append('8')
-                        in 'w'..'z', 'э', 'ю', 'я' -> append('9')
-                        // Never join keypad matches across an unmapped letter.
-                        else -> if (ch.isLetter()) append('|')
-                    }
-                }
-            }
-        }
-    }
-}

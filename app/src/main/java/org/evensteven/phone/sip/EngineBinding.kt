@@ -15,12 +15,13 @@ import org.evensteven.phone.model.VoipMessageStatus
  * replacement's log stream). [isCurrent] is evaluated per callback,
  * never cached at construction.
  *
- * Wiring point (NOT wired by this change; coordinator disposal is
- * fix D, deferred): `UnifiedCallCoordinator.ensureEngine` captures
- * the constructed engine instance per construction and passes
- * `EngineBinding(this) { engine === owner }` to the factory instead
- * of the coordinator itself, following the identity precedent in
- * `requestSipEnd`.
+ * Wiring (#46 fix D, landed): `UnifiedCallCoordinator.ensureEngine`
+ * captures the constructed engine instance per construction and passes
+ * `EngineBinding(this) { engine === createdInstance }` to the factory
+ * instead of the coordinator itself, following the identity precedent
+ * in `requestSipEnd`. `disposeEngine` nulls the coordinator-held engine
+ * reference only after the old engine's shutdown returned true, which
+ * is what invalidates this binding.
  *
  * Shutdown ordering requirement: a binding must be invalidated only
  * AFTER the old engine's [SipEngine.shutdown] has returned true, so
@@ -44,9 +45,24 @@ class EngineBinding(
         name: String,
         hasVideoOffer: Boolean,
         hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?,
     ) {
         if (isCurrent()) {
-            delegate.onIncomingCall(callKey, accountId, number, name, hasVideoOffer, hasDisplayName)
+            delegate.onIncomingCall(
+                callKey, accountId, number, name, hasVideoOffer, hasDisplayName, accountSnapshot
+            )
+        }
+    }
+
+    override fun onIncomingRejected(
+        callKey: String,
+        number: String,
+        name: String,
+        tier: String,
+        candidates: Int,
+    ) {
+        if (isCurrent()) {
+            delegate.onIncomingRejected(callKey, number, name, tier, candidates)
         }
     }
 

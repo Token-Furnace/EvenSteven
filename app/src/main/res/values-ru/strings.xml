@@ -77,6 +77,7 @@
     <string name="route_err_sip_offline">SIP-аккаунт «%1$s» не в сети (%2$s). Вызов отменён и НЕ пойдёт через SIM.</string>
     <string name="route_err_sip_busy">Уже идёт активный SIP-вызов.</string>
     <string name="route_err_sip_engine">SIP-движку не удалось начать вызов. Вызов отменён и НЕ пойдёт через SIM.</string>
+    <string name="route_err_sip_engine_unavailable">Выбранный SIP-движок недоступен в этой сборке. SIP-вызовы отменены и не будут перенаправлены на другой движок или SIM.</string>
     <string name="route_err_cellular_failed">Не удалось выполнить звонок через SIM в Android Telecom.</string>
 
     <!-- Экран вызова -->
@@ -91,6 +92,7 @@
     <string name="merge">Объединить</string>
     <string name="audio">Звук</string>
     <string name="audio_route_title">Выбор аудиовыхода</string>
+    <string name="audio_route_microphone">Микрофон: %1$s</string>
     <string name="audio_earpiece">Телефон</string>
     <string name="audio_speaker">Динамик</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -354,4 +356,10 @@
     <string name="screening_blocked_title">Заблокированные номера</string>
     <string name="screening_allowed_title">Разрешённые номера</string>
     <string name="screening_disclaimer">Фильтрует входящие мобильные звонки, которые Android передаёт в EvenSteven. Звонки всё равно могут звонить, если недоступны контакты, роль фильтрации или сведения о звонящем. Звонки SIP и исходящие не фильтруются.</string>
+    <string name="recording_title">Запись звонков</string>
+    <string name="recording_subtitle">По умолчанию выключено. Если включено, каждая запись всё равно требует вашего подтверждения в звонке.</string>
+    <string name="recording_consent_title">Записать этот звонок?</string>
+    <string name="recording_consent_body">Запись остаётся только на этом устройстве. Обе стороны разговора будут слышны в записи. Вы можете остановить в любое время.</string>
+    <string name="recording_consent_confirm">Начать запись</string>
+    <string name="recording_consent_cancel">Не сейчас</string>
 </resources>

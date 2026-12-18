@@ -41,7 +41,7 @@ jobs:
         run: python3 scripts/check_dep_guard.py .
 
       - name: Check locale parity and RTL rules
-        run: python3 scripts/check_locale_parity.py --root .
+        run: python3 scripts/check_locale_parity.py --root . --strict
 
       - name: Check accessibility rules
         run: python3 scripts/check_a11y.py --root .
@@ -102,7 +102,8 @@ jobs:
           bash .github/ci/stage-json.sh
           gradle -I .github/ci/json.init.gradle -I .github/ci/sms-jdbc.init.gradle \
             testDebugUnitTest :screening-core:test :sms-persistence:test \
-            :sms-provider:test :sms-inbound:test --no-daemon --console=plain
+            :sms-provider:test :sms-inbound:test :feature-api:test \
+            :core-messaging:test --no-daemon --console=plain
 
       - name: Upload Android unit test results
         if: always() && steps.unit.outcome != 'skipped'
@@ -232,8 +233,11 @@ jobs:
   # Required release gate: this job must succeed before the workflow run is
   # green. It verifies the exact release APK artifact uploaded above, per
   # shipped 64-bit ABI (app/build.gradle.kts: arm64-v8a + armeabi-v7a; only
-  # arm64-v8a is 64-bit graded). The earlier pre-compilation gate runs inside
-  # the build job via Gradle (verify<Variant>16kNativeInputs on preBuild).
+  # arm64-v8a is 64-bit graded), and grades the arm64 device-selected
+  # splits regenerated from the exact AAB artifact (split-inventory.json
+  # is uploaded for release evidence). The earlier pre-compilation gate
+  # runs inside the build job via Gradle (verify<Variant>16kNativeInputs
+  # on preBuild).
   verify-release-16k:
     name: Require 16K-aligned release APK
     needs: build-and-test
@@ -259,6 +263,72 @@ jobs:
             --require-lib libgojni.so --require-lib libmsamr.so \
             --require-zipalign release-apk/app-release-unsigned.apk
 
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Download unsigned distribution (for bundle splits)
+        uses: actions/download-artifact@v8
+        with:
+          name: unsigned-distribution-${{ github.sha }}
+          path: dist
+
+      - name: Verify arm64 bundle splits from the exact AAB artifact
+        # Grade the device-selected splits of the exact AAB bytes the
+        # build job uploaded (dist/app-release-unsigned.aab), not just
+        # the standalone APK, and write split-inventory.json for the
+        # release-evidence job. Fails loudly if that artifact/file is
+        # absent. Mirrors the build job's pinned bundletool block.
+        run: |
+          test -f dist/app-release-unsigned.aab
+          # Pinned bundletool: never float this. The SHA-256 below is
+          # checked with sha256sum before the jar is executed.
+          BUNDLETOOL_VERSION=1.18.3
+          BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
+          BUNDLETOOL_URL="https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/bundletool.jar" "$BUNDLETOOL_URL"
+          echo "$BUNDLETOOL_SHA256  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
+          # Throwaway CI-only signing key, generated fresh per run into
+          # RUNNER_TEMP (never committed, never uploaded): bundletool
+          # needs a key to sign the generated .apks splits.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ci-bundle-test.keystore" \
+            -alias ci-test -keyalg RSA -keysize 2048 -validity 30 \
+            -storepass ci-test-only -keypass ci-test-only \
+            -dname "CN=EvenSteven CI bundle-split 16K check (throwaway)"
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks \
+            --bundle=dist/app-release-unsigned.aab \
+            --output="arm64.apks" \
+            --mode=default \
+            --device-spec=scripts/device-spec-arm64.json \
+            --ks="$RUNNER_TEMP/ci-bundle-test.keystore" \
+            --ks-pass=pass:ci-test-only \
+            --ks-key-alias=ci-test \
+            --key-pass=pass:ci-test-only
+          export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
+          test -n "$ZIPALIGN"
+          python3 scripts/verify-bundle-splits.py --require-zipalign \
+            --zipalign "$ZIPALIGN" \
+            --require-lib arm64-v8a/libmsamr.so \
+            --require-lib arm64-v8a/libgojni.so \
+            --bundle dist/app-release-unsigned.aab \
+            --device-spec scripts/device-spec-arm64.json \
+            --bundletool-version "$BUNDLETOOL_VERSION" \
+            --bundletool-sha256 "$BUNDLETOOL_SHA256" \
+            --inventory-json split-inventory.json \
+            arm64.apks
+          cp split-inventory.json dist/split-inventory.json
+
+      - name: Upload bundle split inventory
+        uses: actions/upload-artifact@v7
+        with:
+          name: bundle-split-inventory-${{ github.sha }}
+          path: |
+            split-inventory.json
+            arm64.apks
+          if-no-files-found: error
+
   # Issue #7: assemble the release-evidence manifest only after both gates
   # above pass (needs). Hashes and JUnit counts are recomputed here from the
   # downloaded bytes and XML, not taken from build-job logs. The toolchain
@@ -283,6 +353,14 @@ jobs:
           name: unsigned-distribution-${{ github.sha }}
           path: dist
 
+      - name: Download bundle split inventory from the final gate
+        # Places the inventory verify-release-16k graded from the exact
+        # AAB bytes at dist/split-inventory.json for the manifest below.
+        uses: actions/download-artifact@v8
+        with:
+          name: bundle-split-inventory-${{ github.sha }}
+          path: dist
+
       - name: Download unit test results
         uses: actions/download-artifact@v8
         with:
@@ -297,6 +375,7 @@ jobs:
           python3 scripts/release-evidence.py generate \
             --dist dist --test-results test-results \
             --toolchain dist/toolchain.json \
+            --bundle-splits dist/split-inventory.json \
             --source-commit "$(git rev-parse HEAD)" \
             --source-ref "$GITHUB_REF" \
             --workflow-run "$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT" \
@@ -305,7 +384,8 @@ jobs:
             --variant release \
             --out dist/release-evidence.json
           python3 scripts/release-evidence.py verify \
-            dist/release-evidence.json --dist dist --test-results test-results
+            dist/release-evidence.json --dist dist --test-results test-results \
+            --bundle-splits dist/split-inventory.json
           (cd dist && sha256sum release-evidence.json > release-evidence.json.sha256)
 
       - name: Upload release evidence

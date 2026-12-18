@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">SIP-konto „%1$s“ pole võrgus (%2$s). Kõne tühistati — EI lülitu SIM-ile.</string>
     <string name="route_err_sip_busy">Teine SIP-kõne on juba aktiivne.</string>
     <string name="route_err_sip_engine">SIP-mootor ei suutnud kõnet alustada. EI lülitu SIM-ile.</string>
+    <string name="route_err_sip_engine_unavailable">Valitud SIP-mootor pole selles järgus saadaval. SIP-kõned tühistati ega suunata teisele mootorile ega SIM-ile ümber.</string>
     <string name="route_err_cellular_failed">SIM-kõne alustamine Android Telecomi kaudu ebaõnnestus.</string>
 
     <string name="decline">Keeldu</string>
@@ -84,6 +85,7 @@
     <string name="merge">Ühenda</string>
     <string name="audio">Heli</string>
     <string name="audio_route_title">Heliväljund</string>
+    <string name="audio_route_microphone">Mikrofon: %1$s</string>
     <string name="audio_earpiece">Telefon</string>
     <string name="audio_speaker">Valjuhääldi</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -341,4 +343,10 @@
     <string name="screening_blocked_title">Blokeeritud numbrid</string>
     <string name="screening_allowed_title">Lubatud numbrid</string>
     <string name="screening_disclaimer">Sõelub sissetulevaid mobiilikõnesid, mille Android EvenStevenile edastab. Kõned võivad siiski heliseda, kui kontaktidele juurdepääs, sõelumisroll või helistaja andmed puuduvad. SIP- ja väljaminevaid kõnesid ei sõeluta.</string>
+    <string name="recording_title">Kõnede salvestamine</string>
+    <string name="recording_subtitle">Vaikimisi väljas. Kui sisse lülitatud, vajab iga salvestus siiski teie kinnitust kõnes.</string>
+    <string name="recording_consent_title">Salvestada see kõne?</string>
+    <string name="recording_consent_body">Salvestus jääb ainult sellesse seadmesse. Vestluse mõlemad pooled on salvestuses kuulda. Saate igal ajal peatada.</string>
+    <string name="recording_consent_confirm">Alusta salvestamist</string>
+    <string name="recording_consent_cancel">Mitte praegu</string>
 </resources>
