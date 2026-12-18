@@ -186,6 +186,14 @@ interface SipEngine {
     /** Staged default-off; see [canRecordCall]. */
     fun stopRecording(key: String): Boolean = false
     /**
+     * Issue #59: explicit conference capability. True only when this engine
+     * build has a device-verified conference implementation; the
+     * coordinator offers merge only then (unsupported combinations stay
+     * unavailable instead of failing on tap). Default off.
+     */
+    fun canConference(): Boolean = false
+
+    /**
      * Issue #59 staging, unconsumed: merge the given live calls into a
      * conference. True only when the engine accepted the request.
      * Default off — an engine without a verified conference
