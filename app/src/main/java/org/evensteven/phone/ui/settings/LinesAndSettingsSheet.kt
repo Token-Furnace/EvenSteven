@@ -492,6 +492,7 @@ fun LinesAndSettingsSheet(
     if (isCreatingSip) {
         SipAccountEditorDialog(
             existing = editingSip,
+            embeddedTailscaleEnabled = settings.embeddedTailscaleEnabled,
             onSave = { account ->
                 onSaveSipAccount(account)
                 isCreatingSip = false
