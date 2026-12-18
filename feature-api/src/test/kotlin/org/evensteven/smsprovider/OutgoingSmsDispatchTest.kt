@@ -135,6 +135,103 @@ class OutgoingSmsDispatchTest {
         val reported = dispatcher.onDeliveryReport(queued.id)
 
         assertEquals(OutgoingSmsPartState.QUEUED, checkNotNull(reported).state)
+        assertFalse(checkNotNull(reported).lateReconciled)
+    }
+
+    // ------------------------------------------------ late reports (#41 gate)
+
+    @Test
+    fun lateSentReportReconcilesUnknownPartWithoutResend() {
+        val sender = sender()
+        sender.results += SmsSendResult.Uncertain
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        assertEquals(OutgoingDispatchOutcome.UNKNOWN,
+            dispatcher.dispatch(queued.id).outcome)
+        assertEquals(OutgoingSmsMessageRollup.HAS_UNKNOWN,
+            dispatcher.messageRollup("m1"))
+
+        // Carrier later confirms acceptance: reconcile, flagged late.
+        val reconciled = checkNotNull(dispatcher.onSentReport(queued.id))
+
+        assertEquals(OutgoingSmsPartState.SENT, reconciled.state)
+        assertEquals(true, reconciled.lateReconciled)
+        assertEquals(null, reconciled.failure)
+        assertEquals(OutgoingSmsMessageRollup.COMPLETE,
+            dispatcher.messageRollup("m1"))
+        assertTrue(dispatcher.messageComplete("m1"))
+        // Reconciliation never resends: the part was dispatched exactly once.
+        assertEquals(OutgoingDispatchOutcome.ALREADY_DISPATCHED,
+            dispatcher.dispatch(queued.id).outcome)
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun lateDeliveryReportReconcilesUnknownPart() {
+        val sender = sender()
+        sender.error = IllegalStateException("carrier exploded")
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        assertEquals(OutgoingDispatchOutcome.UNKNOWN,
+            dispatcher.dispatch(queued.id).outcome)
+
+        val reconciled = checkNotNull(dispatcher.onDeliveryReport(queued.id))
+
+        assertEquals(OutgoingSmsPartState.DELIVERED, reconciled.state)
+        assertEquals(true, reconciled.lateReconciled)
+        assertEquals(null, reconciled.failure)
+        assertEquals(OutgoingSmsMessageRollup.COMPLETE,
+            dispatcher.messageRollup("m1"))
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun duplicateSentAndDeliveredReportsAreNoOps() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        dispatcher.dispatch(queued.id)
+
+        val dupSent = checkNotNull(dispatcher.onSentReport(queued.id))
+        assertEquals(OutgoingSmsPartState.SENT, dupSent.state)
+        assertFalse(dupSent.lateReconciled)
+
+        val delivered = checkNotNull(dispatcher.onDeliveryReport(queued.id))
+        assertEquals(OutgoingSmsPartState.DELIVERED, delivered.state)
+        assertFalse(delivered.lateReconciled)
+
+        val dupDelivered = checkNotNull(dispatcher.onDeliveryReport(queued.id))
+        assertEquals(OutgoingSmsPartState.DELIVERED, dupDelivered.state)
+        assertFalse(dupDelivered.lateReconciled)
+
+        // A SENT report after DELIVERED never downgrades.
+        val lateSent = checkNotNull(dispatcher.onSentReport(queued.id))
+        assertEquals(OutgoingSmsPartState.DELIVERED, lateSent.state)
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun reportsForFailedPartAreIgnored() {
+        val sender = sender()
+        sender.results += SmsSendResult.Failed
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        assertEquals(OutgoingDispatchOutcome.FAILED,
+            dispatcher.dispatch(queued.id).outcome)
+
+        assertEquals(OutgoingSmsPartState.FAILED,
+            checkNotNull(dispatcher.onSentReport(queued.id)).state)
+        assertEquals(OutgoingSmsPartState.FAILED,
+            checkNotNull(dispatcher.onDeliveryReport(queued.id)).state)
+        assertFalse(part(queued.id).lateReconciled)
+        assertEquals(OutgoingSmsFailure.SEND_FAILED, part(queued.id).failure)
+    }
+
+    @Test
+    fun sentReportForQueuedPartIsIgnored() {
+        dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+
+        val reported = checkNotNull(dispatcher.onSentReport(
+            OutgoingSmsPartId("m1", 0)))
+
+        assertEquals(OutgoingSmsPartState.QUEUED, reported.state)
+        assertFalse(reported.lateReconciled)
     }
 
     @Test

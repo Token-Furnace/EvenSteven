@@ -6,15 +6,20 @@ import java.util.Base64
  * Pure snapshot codec for [OutgoingSmsState] across process death
  * (issue #41 restart seam).
  *
- * Format v1 (line-based, deterministic order — subscription id, then
+ * Format v2 (line-based, deterministic order — subscription id, then
  * message id, then part index):
  *
  * ```
- * ESMS1
+ * ESMS2
  * <partCount>
- * <subscriptionId> <partIndex> <partState> <failure|-> <base64 messageId> <base64 body|->
+ * <subscriptionId> <partIndex> <partState> <failure|-> <base64 messageId> <base64 body|-> <lateReconciled 0|1>
  * ...
  * ```
+ *
+ * Format v1 is the same lines without the trailing late flag (and the
+ * `ESMS1` header); decode still accepts it with the flag false, so
+ * snapshots written before the issue #41 late-report gate restore
+ * unchanged. Encode always writes v2.
  *
  * `base64` is standard RFC 4648 with padding (UTF-8); it exists only so
  * arbitrary message ids and bodies survive line framing. It is NOT
@@ -41,7 +46,8 @@ import java.util.Base64
  */
 object OutgoingSmsSnapshotCodec {
 
-    private const val HEADER = "ESMS1"
+    private const val HEADER = "ESMS2"
+    private const val LEGACY_HEADER = "ESMS1"
     private const val EMPTY_FIELD = "-"
 
     fun encode(state: OutgoingSmsState): String {
@@ -63,6 +69,7 @@ object OutgoingSmsSnapshotCodec {
                 part.failure?.name ?: EMPTY_FIELD,
                 encodeField(part.id.messageId),
                 encodeField(part.body),
+                if (part.lateReconciled) "1" else "0",
             ).joinToString(" ")
         }
         return lines.joinToString("\n")
@@ -80,7 +87,10 @@ object OutgoingSmsSnapshotCodec {
     private fun decodeOrThrow(text: String): OutgoingSmsState {
         val lines = text.split("\n")
         require(lines.size >= 2) { "snapshot too short" }
-        require(lines[0] == HEADER) { "bad snapshot header" }
+        // v1 (pre-late-flag) snapshots keep decoding with the flag false.
+        val legacy = lines[0] == LEGACY_HEADER
+        require(legacy || lines[0] == HEADER) { "bad snapshot header" }
+        val expectedFields = if (legacy) 6 else 7
         val count = lines[1].toIntOrNull() ?: throw IllegalArgumentException("bad count")
         require(count >= 0) { "negative count" }
         require(lines.size == count + 2) { "count mismatch" }
@@ -89,7 +99,7 @@ object OutgoingSmsSnapshotCodec {
         val seenIds = mutableSetOf<OutgoingSmsPartId>()
         for (index in 0 until count) {
             val fields = lines[index + 2].split(" ")
-            require(fields.size == 6) { "bad part line" }
+            require(fields.size == expectedFields) { "bad part line" }
             val subscriptionId = fields[0].toIntOrNull()
                 ?: throw IllegalArgumentException("bad subscription id")
             val partIndex = fields[1].toIntOrNull()
@@ -102,6 +112,15 @@ object OutgoingSmsSnapshotCodec {
             }
             val messageId = decodeField(fields[4])
             val body = decodeField(fields[5])
+            val lateReconciled = if (legacy) {
+                false
+            } else {
+                when (fields[6]) {
+                    "0" -> false
+                    "1" -> true
+                    else -> throw IllegalArgumentException("bad late flag")
+                }
+            }
             // SENDING at snapshot time means in flight at death: unknown.
             val restoredState = if (encodedState == OutgoingSmsPartState.SENDING) {
                 OutgoingSmsPartState.UNKNOWN
@@ -119,6 +138,7 @@ object OutgoingSmsSnapshotCodec {
                 body = body,
                 state = restoredState,
                 failure = restoredFailure,
+                lateReconciled = lateReconciled,
             )
             require(seenIds.add(part.id)) { "duplicate part id" }
             val bound = bySubscription.getOrPut(subscriptionId) { mutableMapOf() }
