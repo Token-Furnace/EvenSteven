@@ -4,6 +4,7 @@ import org.evensteven.smsprovider.OutgoingDispatchOutcome
 import org.evensteven.smsprovider.OutgoingSmsDispatcher
 import org.evensteven.smsprovider.OutgoingSmsMessageRollup
 import org.evensteven.smsprovider.OutgoingSmsPart
+import org.evensteven.smsprovider.OutgoingSmsPartId
 import org.evensteven.smsprovider.OutgoingSmsPartState
 import org.evensteven.smsprovider.SmsEligibility
 import org.evensteven.smsprovider.SmsEligibilityProvider
@@ -233,6 +234,106 @@ class CarrierSmsSendGatewayTest {
             second,
         )
         assertEquals(1, sender.sent.size)
+    }
+
+    // ------------------------------------------------ late reports (#41 gate)
+
+    @Test
+    fun lateSentReportAfterUncertainReconcilesAtGateway() {
+        val sender = RecordingSender(1)
+        sender.results += SmsSendResult.Uncertain
+        val gateway = gateway(sender)
+        gateway.queueMessage(ref, "m1", listOf("a"))
+        val first = gateway.sendMessage(ref, "m1") as CarrierSmsSendOutcome.Attempted
+        assertEquals(OutgoingSmsMessageRollup.HAS_UNKNOWN, first.rollup)
+        val partId = gateway.retainedParts("m1").single().id
+
+        val outcome = gateway.onSentReport(partId)
+
+        val applied = outcome as CarrierSmsReportOutcome.AppliedLate
+        assertEquals(OutgoingSmsPartState.SENT, applied.part.state)
+        assertEquals(true, applied.part.lateReconciled)
+        assertEquals(null, applied.part.failure)
+        // Whole-message rollup now reads complete; still exactly one send.
+        val again = gateway.sendMessage(ref, "m1") as CarrierSmsSendOutcome.Attempted
+        assertEquals(OutgoingSmsMessageRollup.COMPLETE, again.rollup)
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun lateDeliveryReportAfterUncertainReconcilesAtGateway() {
+        val sender = RecordingSender(1)
+        sender.results += SmsSendResult.Uncertain
+        val gateway = gateway(sender)
+        gateway.queueMessage(ref, "m1", listOf("a"))
+        gateway.sendMessage(ref, "m1")
+        val partId = gateway.retainedParts("m1").single().id
+
+        val outcome = gateway.onDeliveryReport(partId)
+
+        val applied = outcome as CarrierSmsReportOutcome.AppliedLate
+        assertEquals(OutgoingSmsPartState.DELIVERED, applied.part.state)
+        assertEquals(true, applied.part.lateReconciled)
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun duplicateReportsAreNoOpsAtGateway() {
+        val sender = RecordingSender(1)
+        val gateway = gateway(sender)
+        gateway.queueMessage(ref, "m1", listOf("a"))
+        gateway.sendMessage(ref, "m1")
+        val partId = gateway.retainedParts("m1").single().id
+
+        val dupSent = gateway.onSentReport(partId) as CarrierSmsReportOutcome.Duplicate
+        assertEquals(OutgoingSmsPartState.SENT, dupSent.part.state)
+        assertEquals(false, dupSent.part.lateReconciled)
+
+        val applied = gateway.onDeliveryReport(partId) as CarrierSmsReportOutcome.Applied
+        assertEquals(OutgoingSmsPartState.DELIVERED, applied.part.state)
+        assertEquals(false, applied.part.lateReconciled)
+
+        val dupDelivered =
+            gateway.onDeliveryReport(partId) as CarrierSmsReportOutcome.Duplicate
+        assertEquals(OutgoingSmsPartState.DELIVERED, dupDelivered.part.state)
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun unknownPartReportsChangeNothingAndCarryNoContent() {
+        val sender = RecordingSender(1)
+        val gateway = gateway(sender)
+        gateway.queueMessage(ref, "m1", listOf("secret body"))
+        val unknownId = OutgoingSmsPartId("no-such-message", 0)
+
+        assertEquals(
+            CarrierSmsReportOutcome.UnknownPart, gateway.onSentReport(unknownId))
+        assertEquals(
+            CarrierSmsReportOutcome.UnknownPart, gateway.onDeliveryReport(unknownId))
+        assertEquals(
+            "unknown_part_report", CarrierSmsSendGateway.REASON_UNKNOWN_PART_REPORT)
+        assertTrue(
+            CarrierSmsReportOutcome.UnknownPart.toString()
+                .contains("secret body").not())
+        // Known parts untouched.
+        assertEquals(
+            OutgoingSmsPartState.QUEUED,
+            gateway.retainedParts("m1").single().state)
+    }
+
+    @Test
+    fun queuedPartReportsAreIgnoredAtGateway() {
+        val sender = RecordingSender(1)
+        val gateway = gateway(sender)
+        gateway.queueMessage(ref, "m1", listOf("a"))
+        val partId = gateway.retainedParts("m1").single().id
+
+        val outcome = gateway.onDeliveryReport(partId)
+
+        val ignored = outcome as CarrierSmsReportOutcome.IgnoredTerminal
+        assertEquals(OutgoingSmsPartState.QUEUED, ignored.part.state)
+        assertEquals(false, ignored.part.lateReconciled)
+        assertTrue(sender.sent.isEmpty())
     }
 
     private class RecordingSender(
