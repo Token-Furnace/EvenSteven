@@ -80,7 +80,13 @@ struct account_entry {
     struct ua *ua;
     int enc_ordinal; /* SipMediaEncryption: NONE=0 SRTP=1 DTLS=2 ZRTP=3 */
     char enc_name[16];
-    long long attempt_id;
+    /* Registration attemptIds in request order. baresip registration
+     * responses arrive in transaction order per UA, so terminal
+     * registration events consume the oldest outstanding attempt and
+     * REGISTERING echoes the newest. (Contract deviation documented in
+     * NativeBaresipPort.kt: bevents carry no per-transaction token.) */
+    long long attempts[8];
+    int attempt_count;
     struct account_entry *next;
 };
 
@@ -222,15 +228,16 @@ static void mint_call_id(char *buf, size_t bufsz, long long epoch)
 /* Event delivery (called from bevent handler, loop thread)            */
 /* ------------------------------------------------------------------ */
 
-static void emit_registration(struct account_entry *acc, int state_ordinal, const char *detail)
+static void emit_registration(const char *account_id, long long attempt_id,
+                              int state_ordinal, const char *detail)
 {
     JNIEnv *env = attach_env();
-    if (!env || !g_sink_class || !m_on_registration || !acc)
+    if (!env || !g_sink_class || !m_on_registration || !account_id)
         return;
-    jstring jid = (*env)->NewStringUTF(env, acc->id ? acc->id : "");
+    jstring jid = (*env)->NewStringUTF(env, account_id);
     jstring jdetail = (*env)->NewStringUTF(env, detail ? detail : "");
     (*env)->CallStaticVoidMethod(env, g_sink_class, m_on_registration,
-                                 jid, (jlong)acc->attempt_id, (jint)state_ordinal, jdetail);
+                                 jid, (jlong)attempt_id, (jint)state_ordinal, jdetail);
     (*env)->DeleteLocalRef(env, jid);
     (*env)->DeleteLocalRef(env, jdetail);
     if ((*env)->ExceptionCheck(env))
@@ -318,15 +325,22 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
         if (acc) {
             found = 1;
             snprintf(acc_id, sizeof(acc_id), "%s", acc->id ? acc->id : "");
-            attempt = acc->attempt_id;
+            if ((ev == BEVENT_REGISTER_OK || ev == BEVENT_REGISTER_FAIL) &&
+                acc->attempt_count > 0) {
+                attempt = acc->attempts[0];
+                memmove(&acc->attempts[0], &acc->attempts[1],
+                        (size_t)(acc->attempt_count - 1) * sizeof(long long));
+                acc->attempt_count--;
+            } else if (acc->attempt_count > 0) {
+                attempt = acc->attempts[acc->attempt_count - 1];
+            }
         }
         pthread_mutex_unlock(&g_lock);
         if (found) {
             int ordinal = ev == BEVENT_REGISTERING ? 1
                         : ev == BEVENT_REGISTER_OK ? 2
                         : ev == BEVENT_REGISTER_FAIL ? 3 : 0;
-            struct account_entry tmp = { .id = acc_id, .attempt_id = attempt };
-            emit_registration(&tmp, ordinal, text ? text : "");
+            emit_registration(acc_id, attempt, ordinal, text ? text : "");
         }
         return;
     }
@@ -396,9 +410,10 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
     struct call_entry snap;
     int have_snap = 0;
     int enc_ordinal = 0;
+    struct call *release_call = NULL;
     pthread_mutex_lock(&g_lock);
     struct call_entry *ce = call ? find_call_by_ptr_locked(call) : NULL;
-    if (ce) {
+    if (ce && !(ev == BEVENT_CALL_CLOSED && ce->ended)) {
         struct account_entry *acc =
             ce->account_id ? find_account_locked(ce->account_id) : NULL;
         if (acc)
@@ -407,11 +422,13 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
         snap.call_id = xstrdup(ce->call_id);
         snap.account_id = xstrdup(ce->account_id);
         have_snap = 1;
-        if (ev == BEVENT_CALL_CLOSED && !ce->ended) {
+        if (ev == BEVENT_CALL_CLOSED) {
             ce->ended = 1;
             snap.ended = 1;
-        } else if (ev == BEVENT_CALL_CLOSED) {
-            have_snap = 0; /* duplicate terminal: suppress */
+            /* Release our creation ref after the terminal emit below;
+             * dialogState reads only the ended flag from here on. */
+            release_call = ce->call;
+            ce->call = NULL;
         }
         if (ev == BEVENT_CALL_ESTABLISHED)
             ce->seen_established = 1;
@@ -450,6 +467,8 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
     }
     free(snap.call_id);
     free(snap.account_id);
+    if (release_call)
+        mem_deref(release_call);
 }
 
 /* ------------------------------------------------------------------ */
@@ -475,7 +494,9 @@ static const char *const k_modules[] = {
 
 static int shim_init(const char *user_agent)
 {
-    int err = libre_init();
+    int err;
+    g_mod_srtp = g_mod_dtls = g_mod_aaudio = 0;
+    err = libre_init();
     if (err)
         return err;
     err = conf_configure();
@@ -483,7 +504,7 @@ static int shim_init(const char *user_agent)
         goto fail_libre;
     err = baresip_init(conf_config());
     if (err)
-        goto fail_libre;
+        goto fail_conf;
     err = ua_init(user_agent ? user_agent : "EvenSteven", true, true, true);
     if (err)
         goto fail_baresip;
@@ -511,8 +532,11 @@ static int shim_init(const char *user_agent)
 
 fail_ua:
     ua_close();
+    module_app_unload();
 fail_baresip:
     baresip_close();
+fail_conf:
+    conf_close();
 fail_libre:
     libre_close();
     return err;
@@ -555,6 +579,8 @@ static void shim_shutdown(void)
         accounts = next;
     }
     ua_close();
+    module_app_unload();
+    conf_close();
     baresip_close();
     libre_close();
     g_initialized = 0;
@@ -689,7 +715,17 @@ static int destroy_account(const char *id)
     }
     struct account_entry *dead = *pp;
     *pp = dead->next;
-    /* Detach this account's call entries too (deref after unlock). */
+    pthread_mutex_unlock(&g_lock);
+    if (dead->ua) {
+        /* Call entries stay linked through UA destruction so the
+         * destructor's CALL_CLOSED bevents still emit exactly one
+         * terminal per call (engine keeps established calls alive on
+         * account removal/update; suppressing terminals would stick
+         * them). Entries are detached afterwards, below. */
+        ua_unregister(dead->ua);
+        mem_deref(dead->ua);
+    }
+    pthread_mutex_lock(&g_lock);
     struct call_entry *dead_calls = NULL;
     struct call_entry **cp = &g_calls;
     while (*cp) {
@@ -703,10 +739,6 @@ static int destroy_account(const char *id)
         }
     }
     pthread_mutex_unlock(&g_lock);
-    if (dead->ua) {
-        ua_unregister(dead->ua);
-        mem_deref(dead->ua);
-    }
     while (dead_calls) {
         struct call_entry *next = dead_calls->next;
         if (dead_calls->call)
@@ -854,8 +886,16 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeRegisterOp(
     pthread_mutex_lock(&g_lock);
     struct account_entry *acc = find_account_locked(v_id);
     struct ua *ua = acc ? acc->ua : NULL;
-    if (acc)
-        acc->attempt_id = (long long)attempt_id;
+    if (acc) {
+        if (acc->attempt_count == 8) {
+            /* Drop oldest outstanding (engine serializes per account in
+             * practice; cap is a safety bound, never hit normally). */
+            memmove(&acc->attempts[0], &acc->attempts[1],
+                    7 * sizeof(long long));
+            acc->attempt_count = 7;
+        }
+        acc->attempts[acc->attempt_count++] = (long long)attempt_id;
+    }
     pthread_mutex_unlock(&g_lock);
     if (!ua)
         return (jint)ENOENT;
@@ -955,10 +995,12 @@ static int snapshot_call(const char *call_id, long long epoch, struct call_snaps
         return -1;
     }
     out->call = ce->call ? mem_ref(ce->call) : NULL;
-    out->ua = ce->ua;
+    out->ua = ce->ua ? mem_ref(ce->ua) : NULL;
     out->ended = ce->ended;
     pthread_mutex_unlock(&g_lock);
-    return out->call ? 0 : -1;
+    /* Entry found: call may be NULL only post-close (ended set), which
+     * callers check before touching call/ua. */
+    return 0;
 }
 
 JNIEXPORT jint JNICALL
@@ -976,10 +1018,14 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeAnswerOp(
     if (snapshot_call(v_cid, 0, &snap) != 0 || snap.ended) {
         if (snap.call)
             mem_deref(snap.call);
+        if (snap.ua)
+            mem_deref(snap.ua);
         return (jint)ESRCH;
     }
     int err = ua_answer(snap.ua, snap.call, VIDMODE_OFF);
     mem_deref(snap.call);
+    if (snap.ua)
+        mem_deref(snap.ua);
     return (jint)err;
 }
 
@@ -996,6 +1042,8 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeDeclineOp(
     if (snapshot_call(v_cid, (long long)epoch, &snap) != 0 || snap.ended) {
         if (snap.call)
             mem_deref(snap.call);
+        if (snap.ua)
+            mem_deref(snap.ua);
         return (jint)ESRCH;
     }
     enum call_state st = call_state(snap.call);
@@ -1006,6 +1054,8 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeDeclineOp(
         scode = 487; /* cancel outgoing */
     call_hangup(snap.call, scode, "");
     mem_deref(snap.call);
+    if (snap.ua)
+        mem_deref(snap.ua);
     return 0;
 }
 
@@ -1022,10 +1072,14 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeHangupOp(
     if (snapshot_call(v_cid, (long long)epoch, &snap) != 0 || snap.ended) {
         if (snap.call)
             mem_deref(snap.call);
+        if (snap.ua)
+            mem_deref(snap.ua);
         return (jint)ESRCH;
     }
     call_hangup(snap.call, 200, "");
     mem_deref(snap.call);
+    if (snap.ua)
+        mem_deref(snap.ua);
     return 0;
 }
 
@@ -1042,10 +1096,16 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipDialogBridge_nativeDialogStateOp
     if (snapshot_call(v_cid, (long long)epoch, &snap) != 0) {
         if (snap.call)
             mem_deref(snap.call);
+        if (snap.ua)
+            mem_deref(snap.ua);
         return 2;
     }
-    int state = (snap.ended || call_state(snap.call) == CALL_STATE_TERMINATED) ? 1 : 0;
-    mem_deref(snap.call);
+    int state = (snap.ended || !snap.call ||
+                 call_state(snap.call) == CALL_STATE_TERMINATED) ? 1 : 0;
+    if (snap.call)
+        mem_deref(snap.call);
+    if (snap.ua)
+        mem_deref(snap.ua);
     return state;
 }
 

@@ -282,6 +282,16 @@ interface BaresipNativePort {
     /**
      * Capture [attemptId] with the native request and echo it on every Registration
      * callback, including inline callbacks. Never look it up by account at delivery.
+     *
+     * Documented shim deviation (issue #44): baresip bevents carry no
+     * per-transaction token, so the JNI shim echoes attemptIds from a
+     * per-account FIFO in request order (terminal registration events
+     * consume the oldest outstanding attempt; REGISTERING echoes the
+     * newest). Registration transactions on one UA complete in order, so
+     * attribution is exact unless two registrations overlap across a
+     * re-register boundary — the engine's attempt guard then drops at
+     * most one stale callback. A future baresip version exposing a
+     * transaction token should replace the FIFO with capture-at-request.
      */
     fun register(accountId: String, refresh: Boolean, attemptId: Long): Result
 
