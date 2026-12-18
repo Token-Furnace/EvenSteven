@@ -1476,6 +1476,134 @@ func TestRelayTokenHelpers(t *testing.T) {
 	}
 }
 
+func TestUdpTokenGate(t *testing.T) {
+	token := "0123456789abcdef0123456789abcdef"
+	src := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 50612}
+	other := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9999}
+	withTok := []byte("REGISTER sip:x SIP/2.0\r\nContact: <sip:a@127.0.0.1;xev=" + token + ">\r\n\r\n")
+	without := []byte("REGISTER sip:x SIP/2.0\r\n\r\n")
+
+	// Unarmed: everything passes, no authorization learned.
+	if pass, auth := udpTokenGate(src, without, "", nil); !pass || auth != nil {
+		t.Fatalf("unarmed: pass=%v auth=%v, want pass + nil", pass, auth)
+	}
+	// Armed, first packet tokenless (authorized==nil must not panic): drop.
+	if pass, _ := udpTokenGate(src, without, token, nil); pass {
+		t.Fatal("armed tokenless first packet passed")
+	}
+	// Armed, first packet tokened: pass + authorize source.
+	pass, auth := udpTokenGate(src, withTok, token, nil)
+	if !pass || !udpAddrEqual(auth, src) {
+		t.Fatalf("armed tokened first packet: pass=%v auth=%v", pass, auth)
+	}
+	// Authorized source passes without token thereafter.
+	if pass, _ := udpTokenGate(src, without, token, auth); !pass {
+		t.Fatal("authorized source without token was dropped")
+	}
+	// Different source still needs the token.
+	if pass, _ := udpTokenGate(other, without, token, auth); pass {
+		t.Fatal("foreign source without token passed")
+	}
+	if pass, na := udpTokenGate(other, withTok, token, auth); !pass || !udpAddrEqual(na, other) {
+		t.Fatalf("foreign source with token: pass=%v auth=%v", pass, na)
+	}
+}
+
+func TestSipRelayTokenGetters(t *testing.T) {
+	// SOCKS getter against a real EnsureSocksRelay instance (no tsnet
+	// needed; the relay only listens until a client connects).
+	port := EnsureSocksRelay("127.0.0.1", 19081, "socks-user", "socks-pass", "127.0.0.1", 5061, "")
+	if port <= 0 {
+		t.Fatal("EnsureSocksRelay failed")
+	}
+	defer StopAllRelays()
+	got := SocksRelayToken("127.0.0.1", 19081, "socks-user", "127.0.0.1", 5061)
+	if len(got) != 32 {
+		t.Fatalf("SocksRelayToken = %q, want 32-char token", got)
+	}
+	// Wrong username / absent relay: empty, and must not arm anything.
+	if SocksRelayToken("127.0.0.1", 19081, "wrong-user", "127.0.0.1", 5061) != "" {
+		t.Fatal("wrong-user lookup returned a token")
+	}
+	if SipRelayToken("127.0.0.1", 5061, "TLS") != "" {
+		t.Fatal("absent tailnet relay returned a token")
+	}
+	// SipRelayToken key reconstruction against a manually registered
+	// instance (host casing + transport normalization).
+	mu.Lock()
+	relays["pbx.example:5061:TLS"] = &sipRelayInstance{key: "pbx.example:5061:TLS", authToken: "fedcba9876543210fedcba9876543210"}
+	mu.Unlock()
+	defer func() {
+		mu.Lock()
+		delete(relays, "pbx.example:5061:TLS")
+		mu.Unlock()
+	}()
+	if SipRelayToken("PBX.Example", 5061, "tls") == "" {
+		t.Fatal("SipRelayToken did not resolve normalized key")
+	}
+}
+
+// TestRelayTokenGatePreArmGrandfather pins the arming race: a
+// connection opened and used before the gate arms must re-authenticate
+// on its next frame after arming instead of being grandfathered.
+func TestRelayTokenGatePreArmGrandfather(t *testing.T) {
+	token := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	forwarded := make(chan string, 4)
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer func() { _ = conn.Close() }()
+				r := bufio.NewReader(conn)
+				for {
+					f, err := readSipTcpFrame(r)
+					if err != nil {
+						return
+					}
+					forwarded <- string(f)
+				}
+			}(conn)
+		}
+	}()
+	remoteConn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst := &sipRelayInstance{key: "prearm-test", socksMode: true, authToken: token}
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	go inst.serveFramedConnection(ctx, relaySide, remoteConn, "127.0.0.1:5060")
+
+	frame := func(contact string) string {
+		return "REGISTER sip:pbx.example SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK1\r\nFrom: <sip:101@pbx.example>;tag=1\r\nTo: <sip:101@pbx.example>\r\nCall-ID: pre1\r\nCSeq: 1 REGISTER\r\nContact: " + contact + "\r\nContent-Length: 0\r\n\r\n"
+	}
+	// Pre-arm: tokenless frame forwards (gate off).
+	go func() { _, _ = clientSide.Write([]byte(frame("<sip:101@127.0.0.1:50612>"))) }()
+	select {
+	case <-forwarded:
+	case <-time.After(5 * time.Second):
+		t.Fatal("pre-arm frame not forwarded")
+	}
+	// Arm, then a tokenless frame on the SAME connection must be refused.
+	inst.relayToken()
+	go func() { _, _ = clientSide.Write([]byte(frame("<sip:101@127.0.0.1:50612>"))) }()
+	select {
+	case got := <-forwarded:
+		t.Fatalf("post-arm tokenless frame forwarded (grandfathered):\n%s", got)
+	case <-time.After(700 * time.Millisecond):
+	}
+}
+
 type unexpectedResponseError string
 
 func (e unexpectedResponseError) Error() string { return "unexpected response: " + string(e) }

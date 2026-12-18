@@ -155,6 +155,21 @@ func stripRelayToken(frame []byte, token string) []byte {
 	return bytes.ReplaceAll(frame, relayTokenParam(token), nil)
 }
 
+// udpTokenGate decides one UDP packet under the #491 gate: an
+// already-authorized source passes as-is; a new source passes only by
+// presenting the token (and becomes the authorized source). Nil
+// authorized (first packet ever) is handled by udpAddrEqual's nil
+// guard and falls through to the token check.
+func udpTokenGate(src *net.UDPAddr, packet []byte, token string, authorized *net.UDPAddr) (bool, *net.UDPAddr) {
+	if token == "" || udpAddrEqual(src, authorized) {
+		return true, authorized
+	}
+	if frameHasRelayToken(packet, token) {
+		return true, src
+	}
+	return false, authorized
+}
+
 // relayToken returns the instance token and arms the gate. Empty when
 // the instance carries no token (generation failure / hand-built test
 // instances), in which case the gate stays off.
@@ -1227,19 +1242,24 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 			// has not presented the relay token is dropped; presenting
 			// it authorizes that exact source for the relay's lifetime.
 			token := s.tokenGate()
+			packet := buf[:n]
 			if token != "" {
 				s.mu.Lock()
 				authorized := s.udpAuthSource
 				s.mu.Unlock()
-				if !udpAddrEqual(src, authorized) {
-					if !frameHasRelayToken(buf[:n], token) {
-						emitLog("SIP relay rejected unauthenticated UDP peer: " + src.String())
-						continue
-					}
+				pass, newAuthorized := udpTokenGate(src, packet, token, authorized)
+				if !pass {
+					emitLog("SIP relay rejected unauthenticated UDP peer: " + src.String())
+					continue
+				}
+				if newAuthorized != nil {
 					s.mu.Lock()
-					s.udpAuthSource = src
+					s.udpAuthSource = newAuthorized
 					s.mu.Unlock()
 				}
+				// Strip before the outbound transform as well as after
+				// it, so a rewrite that re-emits the param cannot leak it.
+				packet = stripRelayToken(packet, token)
 			}
 			s.mu.Lock()
 			s.lastClient = src
@@ -1262,7 +1282,7 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 				tailAddr = net.JoinHostPort(tailIP, tp)
 			}
 
-			outPacket := s.processOutboundSip(buf[:n], src.String(), localProxyAddr, tailAddr, tailIP)
+			outPacket := s.processOutboundSip(packet, src.String(), localProxyAddr, tailAddr, tailIP)
 			if token != "" {
 				outPacket = stripRelayToken(outPacket, token)
 			}
@@ -1991,7 +2011,7 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 	go func() {
 		defer wg.Done()
 		pending := firstFrame
-		isFirst := true
+		connAuthed := false
 		for {
 			var frame []byte
 			var err error
@@ -2006,19 +2026,23 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 					return
 				}
 			}
-			// Auth gate (#491): the first frame on a connection must
-			// carry the relay token when armed. Refuse before any
-			// byte is forwarded (close both legs to unblock the
-			// inbound goroutine).
+			// Auth gate (#491): once armed, a connection must present
+			// the relay token on its first *armed* frame before any
+			// byte is forwarded; connections opened before arming are
+			// re-authenticated on their next frame instead of being
+			// grandfathered. Refusal closes both legs to unblock the
+			// inbound goroutine.
 			if tok := s.tokenGate(); tok != "" {
-				if isFirst && !frameHasRelayToken(frame, tok) {
-					emitLog("SIP relay rejected unauthenticated peer " + remoteAddrString(initialClient))
-					sess.close()
-					return
+				if !connAuthed {
+					if !frameHasRelayToken(frame, tok) {
+						emitLog("SIP relay rejected unauthenticated peer " + remoteAddrString(initialClient))
+						sess.close()
+						return
+					}
+					connAuthed = true
 				}
 				frame = stripRelayToken(frame, tok)
 			}
-			isFirst = false
 			if s.socksMode {
 				// SOCKS slice A: true signaling-only passthrough.
 				// Headers/SDP stay byte-identical to what the engine
@@ -2072,7 +2096,7 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, sess *inboundFramedSession, clientConn net.Conn, clientReader *bufio.Reader, firstFrame []byte, localProxyAddr string) {
 	defer sess.close()
 	pending := firstFrame
-	isFirst := true
+	connAuthed := false
 	for {
 		var frame []byte
 		var err error
@@ -2088,13 +2112,15 @@ func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, sess *inbou
 		// spliced answer must carry the relay token on its first
 		// frame when the gate is armed.
 		if tok := s.tokenGate(); tok != "" {
-			if isFirst && !frameHasRelayToken(frame, tok) {
-				emitLog("SIP relay rejected unauthenticated adopted peer " + remoteAddrString(clientConn))
-				return
+			if !connAuthed {
+				if !frameHasRelayToken(frame, tok) {
+					emitLog("SIP relay rejected unauthenticated adopted peer " + remoteAddrString(clientConn))
+					return
+				}
+				connAuthed = true
 			}
 			frame = stripRelayToken(frame, tok)
 		}
-		isFirst = false
 		if s.socksMode {
 			if err := sess.writeRemote(frame); err != nil {
 				return
@@ -2173,7 +2199,7 @@ func (s *sipRelayInstance) serveSocksTurnFramedConnection(ctx context.Context, c
 	go func() {
 		defer wg.Done()
 		reader := bufio.NewReader(clientConn)
-		isFirst := true
+		connAuthed := false
 		for {
 			frame, err := readSipTcpFrame(reader)
 			if err != nil {
@@ -2183,14 +2209,16 @@ func (s *sipRelayInstance) serveSocksTurnFramedConnection(ctx context.Context, c
 			// Auth gate (#491): first frame must carry the relay
 			// token once armed; token stripped before processing.
 			if tok := s.tokenGate(); tok != "" {
-				if isFirst && !frameHasRelayToken(frame, tok) {
-					emitLog("SIP relay rejected unauthenticated peer " + remoteAddrString(clientConn))
-					sess.close()
-					return
+				if !connAuthed {
+					if !frameHasRelayToken(frame, tok) {
+						emitLog("SIP relay rejected unauthenticated peer " + remoteAddrString(clientConn))
+						sess.close()
+						return
+					}
+					connAuthed = true
 				}
 				frame = stripRelayToken(frame, tok)
 			}
-			isFirst = false
 			localClientAddr := ""
 			if clientConn.RemoteAddr() != nil {
 				localClientAddr = clientConn.RemoteAddr().String()
