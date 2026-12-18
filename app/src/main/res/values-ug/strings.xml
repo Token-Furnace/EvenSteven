@@ -85,6 +85,7 @@
     <string name="merge">بىرلەشتۈرۈش</string>
     <string name="audio">ئاۋاز</string>
     <string name="audio_route_title">ئاۋاز چىقىش يولى</string>
+    <string name="audio_route_microphone">مىكروفون: %1$s</string>
     <string name="audio_earpiece">تېلېفون</string>
     <string name="audio_speaker">ياڭراتقۇ</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -331,4 +332,10 @@
     <string name="feature_enable">قۇزغىتىش</string>
     <string name="feature_disable">چەكلەش</string>
     <string name="feature_uninstall">ئورنىتىشنى چىقىرىش</string>
+    <string name="recording_title">چاقىرىق خاتىرىلەش</string>
+    <string name="recording_subtitle">ئادەتتە ئۆچۈك. ئۇلانغاندا، ھەر خاتىرىلەش يەنىلا سۆھبەت جەريانىدا جەزملەشتۈرۈشىڭىزنى تەلەپ قىلىدۇ.</string>
+    <string name="recording_consent_title">بۇ چاقىرىقنى خاتىرىلەمكچىمۇ؟</string>
+    <string name="recording_consent_body">خاتىرىلەش پەقەت بۇ ئۈسكۈنىدە ساقلىنىدۇ. سۆھبەتنىڭ ئىككى تەرىپىمۇ خاتىرىدە ئاڭلىنىدۇ. خالىغان ۋاقىتتا توختىتالايسىز.</string>
+    <string name="recording_consent_confirm">خاتىرىلەشنى باشلاڭ</string>
+    <string name="recording_consent_cancel">ھازىر ئەمەس</string>
 </resources>

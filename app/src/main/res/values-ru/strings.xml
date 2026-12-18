@@ -92,6 +92,7 @@
     <string name="merge">Объединить</string>
     <string name="audio">Звук</string>
     <string name="audio_route_title">Выбор аудиовыхода</string>
+    <string name="audio_route_microphone">Микрофон: %1$s</string>
     <string name="audio_earpiece">Телефон</string>
     <string name="audio_speaker">Динамик</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -344,4 +345,10 @@
     <string name="feature_enable">Включить</string>
     <string name="feature_disable">Отключить</string>
     <string name="feature_uninstall">Удалить</string>
+    <string name="recording_title">Запись звонков</string>
+    <string name="recording_subtitle">По умолчанию выключено. Если включено, каждая запись всё равно требует вашего подтверждения в звонке.</string>
+    <string name="recording_consent_title">Записать этот звонок?</string>
+    <string name="recording_consent_body">Запись остаётся только на этом устройстве. Обе стороны разговора будут слышны в записи. Вы можете остановить в любое время.</string>
+    <string name="recording_consent_confirm">Начать запись</string>
+    <string name="recording_consent_cancel">Не сейчас</string>
 </resources>

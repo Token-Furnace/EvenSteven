@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.DeviceContact
+import org.evensteven.phone.ui.isolateLtr
 
 /** Informational notice: an emergency number will be forced onto cellular. */
 @Composable
@@ -142,7 +143,7 @@ internal fun DialpadQuickMatchSuggestions(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = contact.number,
+                        text = isolateLtr(contact.number),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -78,13 +78,13 @@ data class UnifiedCallInfo(
     val recordState: RecordState = RecordState.OFF,
     val canRecord: Boolean = false,
     /**
-     * Whether the caller-name presentation policy allows the name to show
-     * (issue #37 badge honesty). Cellular sets this from
-     * `presentationAllowsIdentity(...).showName` at snapshot composition; SIP
-     * has no Telecom name presentation, so it keeps the default true. The
-     * in-call UI must pass this explicitly rather than defaulting to true.
+     * Additive and defaulted, last for positional compatibility (issue
+     * #29/#30): whether the caller-name presentation policy allows the name
+     * to show (`presentationAllowsIdentity(...).showName` for cellular).
+     * Defaults true so SIP and legacy constructions keep their behaviour;
+     * the cellular manager sets it from the presentation decision.
      */
-    val namePresentationAllowsName: Boolean = true
+    val callerNameAllowsName: Boolean = true
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our
@@ -145,7 +145,14 @@ data class SecondaryCallInfo(
     val nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
     val remoteNumber: String,
     val phase: CallPhase,
-    val lineLabel: String
+    val lineLabel: String,
+    /**
+     * Additive and defaulted, last for positional compatibility (issue
+     * #29/#30): mirrors [UnifiedCallInfo.callerNameAllowsName] for the
+     * secondary leg. Defaults true; the cellular manager and
+     * `cellularAsSecondary` set it from the presentation decision.
+     */
+    val callerNameAllowsName: Boolean = true
 )
 
 @Immutable

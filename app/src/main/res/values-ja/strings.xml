@@ -85,6 +85,7 @@
     <string name="merge">統合</string>
     <string name="audio">音声</string>
     <string name="audio_route_title">音声出力を選択</string>
+    <string name="audio_route_microphone">マイク: %1$s</string>
     <string name="audio_earpiece">受話口</string>
     <string name="audio_speaker">スピーカー</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -331,4 +332,10 @@
     <string name="feature_enable">有効化</string>
     <string name="feature_disable">無効化</string>
     <string name="feature_uninstall">アンインストール</string>
+    <string name="recording_title">通話の録音</string>
+    <string name="recording_subtitle">デフォルトではオフです。オンにしても、録音ごとに通話中の確認が必要です。</string>
+    <string name="recording_consent_title">この通話を録音しますか？</string>
+    <string name="recording_consent_body">録音はこのデバイス上のみに残ります。会話の両側が録音に含まれます。いつでも停止できます。</string>
+    <string name="recording_consent_confirm">録音を開始</string>
+    <string name="recording_consent_cancel">今はしない</string>
 </resources>

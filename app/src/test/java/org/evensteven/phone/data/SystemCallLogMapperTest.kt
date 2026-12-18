@@ -218,6 +218,47 @@ class SystemCallLogMapperTest {
     }
 
     @Test
+    fun sipRowPreservesStoredNameSourceAndDefaultsUnknown() {
+        // #37 slice C: rows written since DB v3 carry their stored source
+        // through the mapper unchanged; a stored name alone never upgrades
+        // provenance, and the pre-v3 default stays UNKNOWN.
+        fun mapped(source: CallerNameSource) = SystemCallLogMapper.mapSipRow(
+            SipCallLogRow(
+                id = 11L,
+                remoteNumber = "sip:alice@pbx.example",
+                remoteName = "Alice",
+                accountId = "acct-1",
+                storedDirection = "INCOMING",
+                timestampMs = 1L,
+                durationSec = 5L,
+                nameSource = source
+            ),
+            lineLabel = "PBX One"
+        )
+
+        assertEquals(CallerNameSource.SIP_FROM, mapped(CallerNameSource.SIP_FROM).nameSource)
+        assertEquals("Alice", mapped(CallerNameSource.SIP_FROM).remoteName)
+        assertEquals(CallerNameSource.CONTACT, mapped(CallerNameSource.CONTACT).nameSource)
+        assertEquals(CallerNameSource.UNKNOWN, mapped(CallerNameSource.UNKNOWN).nameSource)
+
+        // No stored source (pre-v3 construction): UNKNOWN, not inferred.
+        val legacy = SystemCallLogMapper.mapSipRow(
+            SipCallLogRow(
+                id = 12L,
+                remoteNumber = "sip:alice@pbx.example",
+                remoteName = "Alice",
+                accountId = "acct-1",
+                storedDirection = "INCOMING",
+                timestampMs = 1L,
+                durationSec = 5L
+            ),
+            lineLabel = "PBX One"
+        )
+        assertEquals(CallerNameSource.UNKNOWN, legacy.nameSource)
+        assertEquals("Alice", legacy.remoteName)
+    }
+
+    @Test
     fun sipRowWithUnreadableDirectionStillDecodesAsUnknown() {
         val record = SystemCallLogMapper.mapSipRow(
             SipCallLogRow(

@@ -12,9 +12,11 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.sip.EncryptionGuard
+import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.MediaRelayGuard
 import org.evensteven.phone.sip.SignalingProxyType
 import org.evensteven.phone.sip.SignalingRoute
+import org.evensteven.phone.sip.identityHostBracketedOrRaw
 import org.evensteven.phone.sip.SipAudioDevicePolicy
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineKind
@@ -75,8 +77,9 @@ import org.evensteven.phone.sip.sendDtmfOnce
  *   requires the embedded relay this port does not implement, is rejected
  *   (never registered direct);
  * - an account that requires a network signaling proxy (issue #52) is
- *   rejected unconditionally today: no SOCKS capability is claimed and no
- *   port carries a proxy password yet (never registered direct);
+ *   rejected unless the build claims `Capabilities.socks5` (today none
+ *   does); only then are the proxy spec and password carried to the port
+ *   (never registered direct);
  * - an account whose media must use a relay (issue #53, RELAY_ONLY) is
  *   rejected while the build cannot restrict media to relay
  *   (`Capabilities.turnRelay` false, today always) (never registered
@@ -335,6 +338,7 @@ class BaresipSipEngine(
             is BaresipNativePort.Event.CallConnected -> event.callId to event.epoch
             is BaresipNativePort.Event.CallEnded -> event.callId to event.epoch
             is BaresipNativePort.Event.RemoteHold -> event.callId to event.epoch
+            is BaresipNativePort.Event.LocalHold -> event.callId to event.epoch
             is BaresipNativePort.Event.Encryption -> event.callId to event.epoch
             is BaresipNativePort.Event.VideoState -> event.callId to event.epoch
             else -> null to null
@@ -445,14 +449,31 @@ class BaresipSipEngine(
                     return "embedded relay required but unavailable in this engine: useEmbeddedTailscale"
                 }
                 routeResult.proxy?.let { proxy ->
-                    return "signaling proxy unavailable in this engine: " + proxy.type.name +
-                        " signalingProxyType"
+                    // Capability gate (issue #52): a build that can dial
+                    // the required SOCKS5 path (Capabilities.socks5) may
+                    // receive the spec + password at the port; every other
+                    // build refuses here, never a direct registration.
+                    if (!port.capabilities().socks5) {
+                        return "signaling proxy unavailable in this engine: " + proxy.type.name +
+                            " signalingProxyType"
+                    }
                 }
             }
         }
         val caps = port.capabilities()
-        if (MediaRelayGuard.requiredRelay(account.mediaRelayPolicy) && !caps.turnRelay) {
-            return "baresip build cannot restrict media to relay; refusing direct fallback: mediaRelayPolicy"
+        if (MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)) {
+            // Issue #53: a required relay needs a valid selected TURN
+            // endpoint first (named fields only), then a build that can
+            // restrict media to it. Either missing refuses; never direct.
+            when (val turn = MediaRelayGuard.resolveTurn(account)) {
+                is MediaRelayGuard.TurnResult.Refused ->
+                    return "invalid TURN relay fields: " + turn.fields.sorted().joinToString(",")
+                is MediaRelayGuard.TurnResult.Spec -> {
+                    if (!caps.turnRelay) {
+                        return "baresip build cannot restrict media to relay; refusing direct fallback: mediaRelayPolicy"
+                    }
+                }
+            }
         }
         if (account.mediaEncryptionMandatory) {
             if (account.mediaEncryption == SipMediaEncryption.NONE) {
@@ -508,6 +529,7 @@ class BaresipSipEngine(
     }
 
     override fun refreshRegistrations() {
+        if (closed) return // #46 residual: explicit guard (symmetry with syncAccounts).
         accounts.keys.toList().forEach { register(it, refresh = false) }
     }
 
@@ -518,6 +540,7 @@ class BaresipSipEngine(
     override fun onPushWake() = reregisterAll()
 
     private fun reregisterAll() {
+        if (closed) return // #46 residual: explicit guard (symmetry with syncAccounts).
         accounts.keys.toList().forEach { register(it, refresh = true) }
     }
 
@@ -677,7 +700,7 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: sendSipMessage needs a target and a body")
             return null
         }
-        val resolvedTarget = targetUriOf(target, account.domain) ?: return null
+        val resolvedTarget = targetUriOf(target, account.identityHostBracketedOrRaw()) ?: return null
         return when (val result = port.sendMessage(accountId, resolvedTarget, body)) {
             is BaresipNativePort.Result.Ok -> {
                 val messageId = result.value
@@ -737,7 +760,7 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: video call unsupported by this baresip build")
             return null
         }
-        val resolvedTarget = targetUriOf(target, account.domain) ?: return null
+        val resolvedTarget = targetUriOf(target, account.identityHostBracketedOrRaw()) ?: return null
         val result = port.makeCall(accountId, resolvedTarget, withVideo)
         // #45 F1: present/absent is sampled before insertion below.
         logIfOffThread(
@@ -791,8 +814,17 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: answer refused: engine closed")
             return
         }
-        val call = calls[key] ?: return
-        if (!call.awaitingAnswer) return
+        val call = calls[key] ?: run {
+            // Issue #44: answering a call this engine no longer owns (never
+            // created, already ended, or cancelled before answer) is an
+            // explicit no-op, never a silent port call and never a resurrect.
+            listener.onSipLog("evensteven: answer refused: unknown call")
+            return
+        }
+        if (!call.awaitingAnswer) {
+            listener.onSipLog("evensteven: answer refused: call not awaiting answer")
+            return
+        }
         if (!port.capabilities().audio) {
             listener.onSipLog("evensteven: audio answer unsupported by this baresip build: AUDIO_CALL")
             return
@@ -937,6 +969,17 @@ class BaresipSipEngine(
 
     override fun hasCall(key: String): Boolean = calls.containsKey(key)
 
+    /**
+     * Issue #55 live gate: the entry must exist, still be awaiting answer on
+     * an incoming entry (outgoing entries start with awaitingAnswer=false),
+     * and not be terminating. Default-off engines fail closed instead.
+     */
+    override fun isLiveIncomingCall(key: String): Boolean {
+        if (closed) return false
+        val entry = calls[key] ?: return false
+        return entry.awaitingAnswer && !entry.terminating
+    }
+
     override fun reconcileEnd(key: String): Boolean {
         if (closed) {
             listener.onSipLog("evensteven: reconcileEnd refused: engine closed")
@@ -986,6 +1029,8 @@ class BaresipSipEngine(
         if (result is BaresipNativePort.Result.Ok) this.muted = muted
     }
 
+    override fun canHold(): Boolean = !closed && port.capabilities().hold // #57.
+
     override fun setHold(key: String, hold: Boolean): Boolean {
         if (closed) {
             listener.onSipLog("evensteven: setHold refused: engine closed")
@@ -997,12 +1042,12 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: hold unsupported by this baresip build: HOLD")
             return false
         }
-        // The port exposes no local-hold confirmation signal: Event has no
-        // local-hold event, DialogState only encodes {Alive, Ended, Unknown},
-        // and entry.held is adapter-local. Result.Ok below is acceptance, not
-        // confirmation, so accepted holds stay pending in the coordinator and
-        // expire to LocalHoldState.UNCERTAIN by design. Never emit
-        // onSipLocalHoldChanged from this engine.
+        // Result.Ok below is acceptance, not confirmation: accepted holds
+        // stay pending in the coordinator until the port emits
+        // Event.LocalHold (the only path that emits onSipLocalHoldChanged
+        // from this engine, #57), or expire to LocalHoldState.UNCERTAIN
+        // if the build never reports it. entry.held remains the adapter-
+        // local DTMF gate, set synchronously on acceptance.
         val result = port.hold(entry.nativeId, hold)
         reportPortResult(result, "setHold")
         return if (result is BaresipNativePort.Result.Ok && calls[key] === entry) {
@@ -1189,6 +1234,10 @@ class BaresipSipEngine(
     private fun acceptIncoming(event: BaresipNativePort.Event.IncomingCall) {
         val account = accounts[event.accountId]?.account
         if (account == null) {
+            // #49: visible refusal parity with the Linphone binder path.
+            listener.onIncomingRejected(
+                event.callId, event.number, event.name, tier = "unresolved", candidates = 0
+            )
             port.hangup(event.callId, event.epoch)
             return
         }
@@ -1199,9 +1248,18 @@ class BaresipSipEngine(
             incoming = true, pinnedRequiredEncryption = account.requiredEncryption,
         )
         // Native event carries name and number separately; name == number is the folded username.
+        // #49: pin displayed identity/policy from the captured account (the
+        // same snapshot the per-call encryption pin was taken from).
+        val snapshot = IncomingAccountSnapshot(
+            lineLabel = account.effectiveLabel,
+            transportLabel = account.transport.label,
+            mediaEncryption = account.mediaEncryption,
+            enabledAtPin = account.enabled,
+        )
         listener.onIncomingCall(
             logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,
             hasDisplayName = event.name.isNotBlank() && event.name != event.number,
+            accountSnapshot = snapshot,
         )
     }
 
@@ -1316,6 +1374,18 @@ class BaresipSipEngine(
                     listener.onRemoteHoldChanged(entry.key, event.onHold)
                 } else {
                     listener.onSipLog("evensteven: late remote-hold for ended call suppressed")
+                }
+            }
+            is BaresipNativePort.Event.LocalHold -> {
+                // #57: native confirmation of OUR hold/resume. This is the
+                // only path that emits onSipLocalHoldChanged; port.hold Ok
+                // alone is acceptance, never confirmation.
+                val entry = translatedLiveEntry(event.callId, event.epoch)
+                if (entry != null) {
+                    entry.held = event.onHold
+                    listener.onSipLocalHoldChanged(entry.key, event.onHold)
+                } else {
+                    listener.onSipLog("evensteven: late local-hold for ended call suppressed")
                 }
             }
             is BaresipNativePort.Event.Encryption -> {
@@ -1453,9 +1523,20 @@ class BaresipSipEngine(
         }
     }
 
-    private fun SipAccount.toNative(spec: SignalingRoute.Spec) = BaresipNativePort.Account(
+    private fun SipAccount.toNative(spec: SignalingRoute.Spec): BaresipNativePort.Account {
+        // Issue #53: endpoint carried only on the validated RELAY_ONLY path
+        // (validateAccount already refused invalid endpoint / no turnRelay).
+        val turn = if (MediaRelayGuard.requiredRelay(mediaRelayPolicy)) {
+            (MediaRelayGuard.resolveTurn(this) as? MediaRelayGuard.TurnResult.Spec)?.turn
+        } else {
+            null
+        }
+        return BaresipNativePort.Account(
         id = id,
-        uri = sipUri,
+        // Identity URI from the descriptor (issue #51): bare identity host,
+        // bracketed for IPv6, with any scheme prefix or embedded port in the
+        // stored domain stripped. The raw [sipUri] would embed those.
+        uri = "sip:$cleanUser@${spec.identityHostBracketed}",
         authUser = effectiveAuthUser,
         password = password,
         transport = spec.transport,
@@ -1464,7 +1545,9 @@ class BaresipSipEngine(
         outboundProxy = outboundProxy.trim().ifBlank { null },
         registerExpirySec = registerExpirySec,
         keepAliveIntervalSec = keepAliveIntervalSec,
-        port = port,
+        // Resolved route port from the descriptor; the stored field port is
+        // only a fallback for a spec with no port anywhere.
+        port = spec.routePort ?: spec.transport.defaultPort,
         routeHostBare = spec.routeHostBare,
         routePort = spec.routePort,
         tlsServerName = spec.tlsServerName,
@@ -1473,19 +1556,26 @@ class BaresipSipEngine(
         // ports. validateAccount still refuses relay-required accounts before
         // registration until a relay-aware port exists (refusal unchanged).
         useEmbeddedTailscale = useEmbeddedTailscale,
-        // Filled from the descriptor spec; unreachable for proxy accounts
-        // today because validateAccount refuses them before the port. The
-        // proxy password is not carried into the port contract (issue #52).
+        // Filled from the descriptor spec; reachable for proxy accounts only
+        // when validateAccount saw Capabilities.socks5 (issue #52). The
+        // password is carried only on that validated path.
         signalingProxyType = spec.proxy?.type ?: SignalingProxyType.NONE,
         signalingProxyHost = spec.proxy?.hostBare ?: "",
         signalingProxyPort = spec.proxy?.port,
         signalingProxyUsername = spec.proxy?.username ?: "",
         signalingProxyAuthRequired = spec.proxy?.authRequired ?: false,
-        // Staged/unconsumed beyond validation (issue #53): RELAY_ONLY is
-        // refused in validateAccount while turnRelay is false, so this
-        // carries OFF/RELAY_PREFERRED at the port boundary today.
+        signalingProxyPassword = if (spec.proxy != null) signalingProxyPassword else "",
+        // Staged (issue #53): RELAY_ONLY reaches the port only when
+        // validateAccount saw a valid endpoint + Capabilities.turnRelay;
+        // the endpoint fields below are that validated selection.
         mediaRelayPolicy = mediaRelayPolicy,
-    )
+        turnRelayHost = turn?.hostBare ?: "",
+        turnRelayPort = turn?.port,
+        turnRelayUsername = turn?.username ?: "",
+        turnRelayPassword = if (turn != null) turnRelayPassword else "",
+        turnRelayRealm = turn?.realm ?: "",
+        )
+    }
 
     private fun BaresipNativePort.CallStats.toSnapshot() = SipCallStatsSnapshot(
         remotePeer = remotePeer,

@@ -13,6 +13,7 @@ enum class CallerPresentation {
     RESTRICTED,
     UNKNOWN,
     PAYPHONE,
+    UNAVAILABLE,
 }
 
 /**
@@ -35,19 +36,22 @@ data class CallerPresentationDecision(
  * Single-place policy for issue #29 (D1). Flip behaviour here only.
  *
  * Implemented exactly as:
- * - `showNumber = numberPres != RESTRICTED`
+ * - `showNumber = numberPres != RESTRICTED && numberPres != UNAVAILABLE`
  * - `showName = namePres == ALLOWED || namePres == UNKNOWN`
- *   (so `namePres == PAYPHONE` — and RESTRICTED — never shows a name)
+ *   (so `namePres == PAYPHONE` / `UNAVAILABLE` — and RESTRICTED — never show a name)
  * - `allowLookup = numberPres == ALLOWED`
  *
- * Full table (`showNumber/showName/allowLookup`):
+ * Full table (`showNumber/showName/allowLookup`), columns are the name
+ * presentation in enum order ALLOWED, RESTRICTED, UNKNOWN, PAYPHONE,
+ * UNAVAILABLE:
  *
- * | number \\ name | ALLOWED    | RESTRICTED | UNKNOWN    | PAYPHONE   |
- * |----------------|------------|------------|------------|------------|
- * | ALLOWED        | true/true/true | true/false/true | true/true/true | true/false/true |
- * | RESTRICTED     | false/true/false | false/false/false | false/true/false | false/false/false |
- * | UNKNOWN        | true/true/false | true/false/false | true/true/false | true/false/false |
- * | PAYPHONE       | true/true/false | true/false/false | true/true/false | true/false/false |
+ * | number \ name | ALLOWED    | RESTRICTED | UNKNOWN    | PAYPHONE   | UNAVAILABLE |
+ * |----------------|------------|------------|------------|------------|-------------|
+ * | ALLOWED        | true/true/true | true/false/true | true/true/true | true/false/true | true/false/true |
+ * | RESTRICTED     | false/true/false | false/false/false | false/true/false | false/false/false | false/false/false |
+ * | UNKNOWN        | true/true/false | true/false/false | true/true/false | true/false/false | true/false/false |
+ * | PAYPHONE       | true/true/false | true/false/false | true/true/false | true/false/false | true/false/false |
+ * | UNAVAILABLE    | false/true/false | false/false/false | false/true/false | false/false/false | false/false/false |
  *
  * Notes:
  * - ALLOWED/ALLOWED is the legacy path: show and look up, unchanged.
@@ -56,6 +60,9 @@ data class CallerPresentationDecision(
  *   the cached name/photo are then suppressed by the caller via showName).
  * - PAYPHONE as a *name* presentation hides the name; as a *number*
  *   presentation the number is shown but no lookup runs.
+ * - UNAVAILABLE as a *number* presentation hides the number even if a
+ *   handle value is populated; as a *name* presentation it hides the name.
+ *   No lookup runs for it.
  * - UNKNOWN fails open for display of populated values (some carriers
  *   report UNKNOWN for ordinary callers) but never runs a contact lookup.
  */
@@ -63,8 +70,9 @@ fun presentationAllowsIdentity(
     numberPres: CallerPresentation,
     namePres: CallerPresentation,
 ): CallerPresentationDecision = CallerPresentationDecision(
-    showNumber = numberPres != CallerPresentation.RESTRICTED,
-    // PAYPHONE (and RESTRICTED) name presentations fall through to false.
+    showNumber = numberPres != CallerPresentation.RESTRICTED &&
+        numberPres != CallerPresentation.UNAVAILABLE,
+    // PAYPHONE, UNAVAILABLE (and RESTRICTED) name presentations fall through to false.
     showName = namePres == CallerPresentation.ALLOWED || namePres == CallerPresentation.UNKNOWN,
     allowLookup = numberPres == CallerPresentation.ALLOWED,
 )

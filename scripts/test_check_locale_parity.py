@@ -169,6 +169,39 @@ class ParityTests(Case):
         self.assertNotIn("parity-stale-locale", r.stdout)
 
 
+class CrossModuleLocaleTests(Case):
+    def write_module_strings(self, module, qual, pairs):
+        body = "".join(
+            f'    <string name="{k}">{v}</string>\n' for k, v in pairs
+        )
+        return self.write(
+            f"{module}/src/main/res/{qual}/strings.xml",
+            '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+            + body
+            + "</resources>\n",
+        )
+
+    def write_shell_ui(self, qual, value):
+        self.write_module_strings("shell-ui", "values", [("shell_title", "Title")])
+        self.write_module_strings("shell-ui", qual, [("shell_title", value)])
+
+    def test_shell_ui_locale_subset_of_app_passes(self):
+        # write_base advertises en+de in app; shell-ui shipping only de
+        # (a proper subset) is fine.
+        self.write_shell_ui("values-de", "Titel")
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("parity-cross-module-locale", r.stdout)
+
+    def test_shell_ui_unadvertised_locale_fails(self):
+        # shell-ui shipping fr while app advertises only en+de must fail.
+        self.write_shell_ui("values-fr", "Titre")
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("parity-cross-module-locale", r.stdout)
+        self.assertIn("values-fr", r.stdout)
+
+
 class PluralQuantityTests(Case):
     def _base_with_plurals(self):
         self.write_plurals(
@@ -184,15 +217,73 @@ class PluralQuantityTests(Case):
             ],
         )
 
-    def test_missing_plural_quantity_fails(self):
+    def test_english_quantity_not_forced_onto_locale(self):
+        # CLDR: an English-only quantity (here 'few' in the base fixture)
+        # must not be required in a locale that lacks that category.
         self._base_with_plurals()
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("parity-plural-quantity", r.stdout)
+        self.assertNotIn("parity-extra", r.stdout)
+
+    def test_locale_missing_other_quantity_fails(self):
+        # CLDR: 'other' is mandatory in every locale.
+        self.write_plurals(
+            "values",
+            [("msgs", [("one", "%d message"), ("other", "%d messages")])],
+        )
+        self.write_plurals(
+            "values-de",
+            [("msgs", [("one", "%d Nachricht")])],
+        )
         r = run_checker(self.root)
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("parity-plural-quantity", r.stdout)
-        self.assertIn("'few'", r.stdout)
+        self.assertIn("'other'", r.stdout)
+
+    def test_base_missing_other_quantity_fails(self):
+        # The base entry is a subject too: 'other' mandatory in base values.
+        self.write_plurals(
+            "values",
+            [("msgs", [("one", "%d message")])],
+        )
+        self.write_plurals(
+            "values-de",
+            [("msgs", [("other", "%d Nachrichten")])],
+        )
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("parity-plural-quantity", r.stdout)
+        self.assertIn("base values", r.stdout)
+
+    def test_orphan_locale_plurals_missing_other_fails(self):
+        # A locale-only plurals name (absent from base) must still carry
+        # the mandatory 'other' item.
+        self.write_plurals(
+            "values",
+            [("msgs", [("one", "%d message"), ("other", "%d messages")])],
+        )
+        self.write_plurals(
+            "values-de",
+            [
+                ("msgs", [("one", "%d Nachricht"), ("other", "%d Nachrichten")]),
+                ("orphan", [("one", "%d verwaist")]),
+            ],
+        )
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("parity-plural-quantity", r.stdout)
+        self.assertIn("'orphan'", r.stdout)
 
     def test_missing_plural_quantity_json_shape(self):
-        self._base_with_plurals()
+        self.write_plurals(
+            "values",
+            [("msgs", [("one", "%d message"), ("other", "%d messages")])],
+        )
+        self.write_plurals(
+            "values-de",
+            [("msgs", [("one", "%d Nachricht")])],
+        )
         r = run_checker(self.root, "--json")
         self.assertEqual(r.returncode, 1, r.stdout)
         data = json.loads(r.stdout)
@@ -205,7 +296,29 @@ class PluralQuantityTests(Case):
         self.assertEqual(data["summary"]["total"], 1)
         self.assertEqual(data["summary"]["by_rule"].get("parity-plural-quantity"), 1)
 
-    def test_extra_plural_quantity_warn_non_strict(self):
+    def test_locale_specific_quantity_allowed_clean(self):
+        # CLDR: a quantity English lacks (few/many in ar/ru/uk) is allowed
+        # in a locale and is not parity-extra, strict or not.
+        self.write_plurals(
+            "values",
+            [("msgs", [("one", "%d message"), ("other", "%d messages")])],
+        )
+        self.write_plurals(
+            "values-de",
+            [
+                ("msgs", [("one", "%d Nachricht"), ("other", "%d Nachrichten"),
+                          ("few", "%d wenige")]),
+            ],
+        )
+        for extra in ((), ("--strict",)):
+            r = run_checker(self.root, *extra)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertNotIn("parity-extra", r.stdout)
+            self.assertIn("failures=0", r.stdout)
+
+    def test_locale_only_quantity_format_args_vs_locale_other(self):
+        # A locale-only quantity's format args are compared against the
+        # locale's own 'other' item: matching %d passes, %s fails.
         self.write_plurals(
             "values",
             [("msgs", [("one", "%d message"), ("other", "%d messages")])],
@@ -219,25 +332,18 @@ class PluralQuantityTests(Case):
         )
         r = run_checker(self.root)
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn("parity-extra", r.stdout)
-        self.assertIn("failures=0", r.stdout)
-
-    def test_extra_plural_quantity_strict_fails(self):
-        self.write_plurals(
-            "values",
-            [("msgs", [("one", "%d message"), ("other", "%d messages")])],
-        )
+        self.assertNotIn("parity-format-args", r.stdout)
         self.write_plurals(
             "values-de",
             [
                 ("msgs", [("one", "%d Nachricht"), ("other", "%d Nachrichten"),
-                          ("few", "%d wenige")]),
+                          ("few", "%s wenige")]),
             ],
         )
-        r = run_checker(self.root, "--strict")
+        r = run_checker(self.root)
         self.assertEqual(r.returncode, 1, r.stdout)
-        self.assertIn("parity-extra", r.stdout)
-        self.assertIn("failures=1", r.stdout)
+        self.assertIn("parity-format-args", r.stdout)
+        self.assertIn("/few", r.stdout)
 
     def test_plural_quantities_match_clean(self):
         self.write_plurals(
@@ -392,6 +498,83 @@ class HardcodedTests(Case):
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("hardcoded-pure", r.stdout)
         self.assertIn("Saved", r.stdout)
+
+    def test_named_text_interpolated_continuation_line_warns(self):
+        # LinePickerDialog form: Text( ... text = "${...}" ... ) on the
+        # following line evaded the positional Text(" pattern.
+        self.write(
+            MAIN_KT,
+            'fun F(name: String) { Text(\n    text = "Hello $name",\n) }\n',
+        )
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("hardcoded-interpolated", r.stdout)
+        self.assertIn("failures=0", r.stdout)
+
+    def test_named_text_pure_continuation_line_fails(self):
+        self.write(
+            MAIN_KT,
+            'fun F() { Text(\n    text = "Hello",\n) }\n',
+        )
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("hardcoded-pure", r.stdout)
+        self.assertIn("Hello", r.stdout)
+
+    def test_named_text_inline_interpolated_warns_once(self):
+        self.write(
+            MAIN_KT, 'fun F(n: String) { Text(text = "Hello $n") }\n')
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.stdout.count(": hardcoded-interpolated:"), 1)
+
+    def test_positional_text_literal_on_next_line_warns(self):
+        # DialpadLineSelector form: Text( newline "${...}" ).
+        self.write(
+            MAIN_KT,
+            'fun F(n: String) { Text(\n    "Hello $n",\n) }\n',
+        )
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("hardcoded-interpolated", r.stdout)
+        self.assertIn("failures=0", r.stdout)
+
+    def test_positional_text_not_double_reported(self):
+        self.write(
+            MAIN_KT, 'fun F(n: String) { Text("Hello $n") }\n')
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.stdout.count(": hardcoded-interpolated:"), 1)
+
+    def test_bullet_join_warns_exit0(self):
+        self.write(
+            MAIN_KT, 'fun F(p: List<String>) { val s = p.joinToString(" • ") }\n')
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("hardcoded-interpolated", r.stdout)
+        self.assertIn('joinToString(" • ")', r.stdout)
+        self.assertIn("failures=0", r.stdout)
+
+    def test_colon_join_in_dialpad_warns(self):
+        self.write(
+            "app/src/main/java/org/evensteven/phone/ui/dialpad/DialThing.kt",
+            'fun F(label: String, v: String) { val d = "$label: $v" }\n',
+        )
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("hardcoded-interpolated", r.stdout)
+        self.assertIn("failures=0", r.stdout)
+
+    def test_colon_join_outside_dialpad_scope_ignored(self):
+        # Colon-join warnings are scoped to dialpad/line-picker UI files;
+        # the same literal elsewhere (logs, codecs) must stay silent.
+        self.write(
+            MAIN_KT,
+            'fun F(label: String, v: String) { val d = "$label: $v" }\n',
+        )
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("hardcoded-interpolated", r.stdout)
 
     def test_comment_and_log_lines_excluded(self):
         self.write(

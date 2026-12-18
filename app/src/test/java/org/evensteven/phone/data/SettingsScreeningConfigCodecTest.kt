@@ -17,6 +17,7 @@ class SettingsScreeningConfigCodecTest {
         assertFalse(decoded.rejectWithheld)
         assertEquals(emptySet<String>(), decoded.foreignPrefixes)
         assertEquals(emptySet<String>(), decoded.explicitDeny)
+        assertEquals(emptySet<String>(), decoded.explicitAllow)
     }
 
     @Test
@@ -26,7 +27,8 @@ class SettingsScreeningConfigCodecTest {
             rejectUnknown = true,
             rejectWithheld = false,
             foreignPrefixes = setOf("+44", "  +49  ", "", "  "),
-            explicitDeny = setOf(" +15551234567 ", "001234", "  ")
+            explicitDeny = setOf(" +15551234567 ", "001234", "  "),
+            explicitAllow = setOf(" +442071234567 ", "")
         )
 
         val encoded = ScreeningConfigCodec.encode(config)
@@ -37,6 +39,21 @@ class SettingsScreeningConfigCodecTest {
         assertFalse(decoded.rejectWithheld)
         assertEquals(setOf("+44", "+49"), decoded.foreignPrefixes)
         assertEquals(setOf("+15551234567", "001234"), decoded.explicitDeny)
+        assertEquals(setOf("+442071234567"), decoded.explicitAllow)
+    }
+
+    @Test
+    fun `legacy map without explicit allow key decodes empty allow`() {
+        val decoded = ScreeningConfigCodec.decode(
+            mapOf(
+                ScreeningConfigCodec.KEY_ENABLED to true,
+                ScreeningConfigCodec.KEY_EXPLICIT_DENY to "+15551234567",
+            )
+        )
+
+        assertTrue(decoded.enabled)
+        assertEquals(setOf("+15551234567"), decoded.explicitDeny)
+        assertEquals(emptySet<String>(), decoded.explicitAllow)
     }
 
     @Test
@@ -46,7 +63,8 @@ class SettingsScreeningConfigCodecTest {
             rejectUnknown = false,
             rejectWithheld = true,
             foreignPrefixes = setOf(" +44 ", " ", "+49"),
-            explicitDeny = setOf(" 123 ", "")
+            explicitDeny = setOf(" 123 ", ""),
+            explicitAllow = setOf(" 999 ", " ")
         )
 
         val encoded = ScreeningConfigCodec.encode(config)
@@ -62,9 +80,15 @@ class SettingsScreeningConfigCodecTest {
             .split(",").filter { it.isNotEmpty() }.toSet()
         assertEquals(setOf("+44", "+49"), prefixes)
         assertEquals(setOf("123"), denies)
+        assertEquals(
+            setOf("999"),
+            (encoded[ScreeningConfigCodec.KEY_EXPLICIT_ALLOW] as String)
+                .split(",").filter { it.isNotEmpty() }.toSet()
+        )
         // No blank segments survive in the raw encoded strings.
         assertFalse((encoded[ScreeningConfigCodec.KEY_FOREIGN_PREFIXES] as String).contains(" ,"))
         assertFalse((encoded[ScreeningConfigCodec.KEY_EXPLICIT_DENY] as String).contains(" ,"))
+        assertFalse((encoded[ScreeningConfigCodec.KEY_EXPLICIT_ALLOW] as String).contains(" ,"))
     }
 
     @Test
@@ -76,6 +100,7 @@ class SettingsScreeningConfigCodecTest {
                 ScreeningConfigCodec.KEY_REJECT_WITHHELD to "false",
                 ScreeningConfigCodec.KEY_FOREIGN_PREFIXES to listOf("+44"),
                 ScreeningConfigCodec.KEY_EXPLICIT_DENY to 42,
+                ScreeningConfigCodec.KEY_EXPLICIT_ALLOW to 42,
             )
         )
 
@@ -84,6 +109,7 @@ class SettingsScreeningConfigCodecTest {
         assertFalse(decoded.rejectWithheld)
         assertEquals(emptySet<String>(), decoded.foreignPrefixes)
         assertEquals(emptySet<String>(), decoded.explicitDeny)
+        assertEquals(emptySet<String>(), decoded.explicitAllow)
     }
 
     @Test
@@ -95,6 +121,7 @@ class SettingsScreeningConfigCodecTest {
                 ScreeningConfigCodec.KEY_REJECT_WITHHELD to true,
                 ScreeningConfigCodec.KEY_FOREIGN_PREFIXES to "",
                 ScreeningConfigCodec.KEY_EXPLICIT_DENY to "   ,  ,",
+                ScreeningConfigCodec.KEY_EXPLICIT_ALLOW to "",
             )
         )
 
@@ -103,5 +130,6 @@ class SettingsScreeningConfigCodecTest {
         assertTrue(decoded.rejectWithheld)
         assertEquals(emptySet<String>(), decoded.foreignPrefixes)
         assertEquals(emptySet<String>(), decoded.explicitDeny)
+        assertEquals(emptySet<String>(), decoded.explicitAllow)
     }
 }

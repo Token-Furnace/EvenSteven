@@ -85,6 +85,7 @@
     <string name="merge">Konferenz</string>
     <string name="audio">Audio</string>
     <string name="audio_route_title">Audioausgabe wählen</string>
+    <string name="audio_route_microphone">Mikrofon: %1$s</string>
     <string name="audio_earpiece">Telefon</string>
     <string name="audio_speaker">Lautsprecher</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -331,4 +332,10 @@
     <string name="feature_enable">Aktivieren</string>
     <string name="feature_disable">Deaktivieren</string>
     <string name="feature_uninstall">Deinstallieren</string>
+    <string name="recording_title">Anrufaufnahme</string>
+    <string name="recording_subtitle">Standardmäßig aus. Wenn ein, braucht jede Aufnahme zusätzlich deine Bestätigung im Anruf.</string>
+    <string name="recording_consent_title">Diesen Anruf aufnehmen?</string>
+    <string name="recording_consent_body">Die Aufnahme bleibt nur auf diesem Gerät. Beide Seiten des Gesprächs sind in der Aufnahme zu hören. Du kannst jederzeit stoppen.</string>
+    <string name="recording_consent_confirm">Aufnahme starten</string>
+    <string name="recording_consent_cancel">Jetzt nicht</string>
 </resources>

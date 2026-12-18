@@ -85,6 +85,7 @@
     <string name="merge">Об’єднати</string>
     <string name="audio">Звук</string>
     <string name="audio_route_title">Вибір аудіовиходу</string>
+    <string name="audio_route_microphone">Мікрофон: %1$s</string>
     <string name="audio_earpiece">Телефон</string>
     <string name="audio_speaker">Динамік</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -331,4 +332,10 @@
     <string name="feature_enable">Увімкнути</string>
     <string name="feature_disable">Вимкнути</string>
     <string name="feature_uninstall">Видалити</string>
+    <string name="recording_title">Запис дзвінків</string>
+    <string name="recording_subtitle">За замовчуванням вимкнено. Якщо ввімкнено, кожен запис усе одно потребує вашого підтвердження в дзвінку.</string>
+    <string name="recording_consent_title">Записати цей дзвінок?</string>
+    <string name="recording_consent_body">Запис залишається лише на цьому пристрої. Обидві сторони розмови буде чутно в записі. Ви можете зупинити будь-коли.</string>
+    <string name="recording_consent_confirm">Почати запис</string>
+    <string name="recording_consent_cancel">Не зараз</string>
 </resources>

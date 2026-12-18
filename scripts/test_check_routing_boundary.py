@@ -15,6 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROUTING = "app/src/main/java/org/evensteven/phone/routing"
+CORE_ROUTING = "core-routing/src/main/kotlin/org/evensteven/phone/routing"
 sys.path.insert(0, str(HERE))
 import check_routing_boundary as routing  # noqa: E402
 
@@ -267,6 +268,24 @@ class RoutingBoundary(unittest.TestCase):
         self.assertFalse(payload["ok"])
         self.assertIn("error", payload)
 
+    def test_core_routing_file_is_scanned(self):
+        # #14 slice: pure routing now lives in :core-routing; a forbidden
+        # import there must fail the boundary checker just as in app/.
+        rel = f"{CORE_ROUTING}/SimHandleIdentity.kt"
+        write_tree(self.root, {
+            rel: (
+                "package org.evensteven.phone.routing\n"
+                "\n"
+                "import org.evensteven.phone.model.CallLineId\n"
+            ),
+        })
+        self.assert_clean()
+        self.append(rel, "\nimport android.telecom.TelecomManager\n")
+        findings, _checked, _error = self.scan()
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["path"], rel)
+        self.assertEqual(findings[0]["import"], "android.telecom.TelecomManager")
+        self.assert_finding("android.telecom.TelecomManager")
 
     def test_exempt_detector_file_passes_others_still_fail(self):
         write_tree(self.root, {

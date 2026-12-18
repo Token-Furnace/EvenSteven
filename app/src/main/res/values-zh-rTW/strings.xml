@@ -85,6 +85,7 @@
     <string name="merge">合併</string>
     <string name="audio">音訊</string>
     <string name="audio_route_title">選擇音訊輸出</string>
+    <string name="audio_route_microphone">麥克風：%1$s</string>
     <string name="audio_earpiece">聽筒</string>
     <string name="audio_speaker">擴音</string>
     <string name="audio_bluetooth">藍牙</string>
@@ -331,4 +332,10 @@
     <string name="feature_enable">啟用</string>
     <string name="feature_disable">停用</string>
     <string name="feature_uninstall">卸載</string>
+    <string name="recording_title">通話錄音</string>
+    <string name="recording_subtitle">預設關閉。開啟後，每次錄音仍需在通話中由您確認。</string>
+    <string name="recording_consent_title">錄製這通電話？</string>
+    <string name="recording_consent_body">錄音只會保存在本裝置上。通話雙方的聲音都會出現在錄音中。您可以隨時停止。</string>
+    <string name="recording_consent_confirm">開始錄音</string>
+    <string name="recording_consent_cancel">暫不</string>
 </resources>

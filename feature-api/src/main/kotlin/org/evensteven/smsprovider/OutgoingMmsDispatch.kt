@@ -34,6 +34,7 @@ data class OutgoingMmsMessageId(val value: String) {
  * ```
  * QUEUED -> SENDING -> SENT
  *                  \-> FAILED
+ *                  \-> UNKNOWN
  *                  \-> SUBSCRIPTION_LOST
  * ```
  *
@@ -45,12 +46,18 @@ data class OutgoingMmsMessageId(val value: String) {
  * unknown. [SUBSCRIPTION_LOST] is terminal-ish: the message stays in the
  * registry under its original subscription id for inspection and an explicit
  * future retry; it is never re-targeted to another subscription.
+ *
+ * [UNKNOWN] mirrors the SMS rule (issue #41): the sender threw, returned
+ * [MmsSendResult.Uncertain], or the message was restored from an in-flight
+ * [SENDING] after process death. Acceptance is ambiguous, so the message
+ * is terminal for the automatic machine and is never automatically resent.
  */
 enum class OutgoingMmsMessageState {
     QUEUED,
     SENDING,
     SENT,
     FAILED,
+    UNKNOWN,
     SUBSCRIPTION_LOST;
 
     /** Whether the carrier accepted this whole message. */
@@ -98,8 +105,18 @@ data class OutgoingMmsMessage(
 
 /** Result of one whole-message send; no exception text crosses this boundary. */
 sealed interface MmsSendResult {
+    /** The carrier definitively accepted the whole message. */
     data object Sent : MmsSendResult
+
+    /** The carrier definitively did not accept the whole message. */
     data object Failed : MmsSendResult
+
+    /**
+     * Acceptance is ambiguous; the message becomes UNKNOWN and is never
+     * automatically resent. Senders must use this — or throw — instead of
+     * [Failed] whenever acceptance cannot be ruled out.
+     */
+    data object Uncertain : MmsSendResult
 }
 
 /**
@@ -151,8 +168,11 @@ enum class OutgoingMmsDispatchOutcome {
     /** The sender accepted the whole message: state SENT. */
     SENT,
 
-    /** The message ended FAILED (ineligible, invalid, sender failure or error). */
+    /** The message ended FAILED (ineligible, invalid or a definitive sender failure). */
     FAILED,
+
+    /** The message ended UNKNOWN; acceptance is ambiguous and it is never resent. */
+    UNKNOWN,
 
     /** The message ended SUBSCRIPTION_LOST and is retained. */
     SUBSCRIPTION_LOST,
@@ -238,8 +258,10 @@ object OutgoingMmsDispatch {
         val result = try {
             sender.send(inFlight)
         } catch (_: RuntimeException) {
-            // Category only: the exception message is never kept.
-            return fail(sending, inFlight, MmsFailure.SENDER_ERROR)
+            // Category only: the exception message is never kept. A throw
+            // is ambiguous — the carrier may already have accepted the
+            // message — so it is UNKNOWN, never a definitive FAILED.
+            return unknown(sending, inFlight)
         }
         return when (result) {
             MmsSendResult.Sent -> {
@@ -250,6 +272,7 @@ object OutgoingMmsDispatch {
             }
             MmsSendResult.Failed ->
                 fail(sending, inFlight, MmsFailure.SEND_FAILED)
+            MmsSendResult.Uncertain -> unknown(sending, inFlight)
         }
     }
 
@@ -323,6 +346,39 @@ object OutgoingMmsDispatch {
             OutgoingMmsDispatchOutcome.FAILED)
     }
 
+    private fun unknown(
+        state: OutgoingMmsState,
+        message: OutgoingMmsMessage,
+    ): OutgoingMmsDispatchStep {
+        val unknown = replace(state, message.copy(
+            state = OutgoingMmsMessageState.UNKNOWN,
+            failure = MmsFailure.SENDER_UNCERTAIN,
+        ))
+        return OutgoingMmsDispatchStep(unknown, unknown.message(message.id),
+            OutgoingMmsDispatchOutcome.UNKNOWN)
+    }
+
+    /**
+     * Normalize a state being re-seeded after process death: any message
+     * still SENDING was in flight when the process died, so its outcome
+     * is unknowable and it becomes UNKNOWN (never resent). Mirrors
+     * [OutgoingSmsDispatch.normalizeRestored].
+     */
+    fun normalizeRestored(state: OutgoingMmsState): OutgoingMmsState {
+        var current = state
+        for (bound in state.messagesBySubscription.values) {
+            for (message in bound.values) {
+                if (message.state == OutgoingMmsMessageState.SENDING) {
+                    current = replace(current, message.copy(
+                        state = OutgoingMmsMessageState.UNKNOWN,
+                        failure = MmsFailure.SENDER_UNCERTAIN,
+                    ))
+                }
+            }
+        }
+        return current
+    }
+
     private fun subscriptionLost(
         state: OutgoingMmsState,
         message: OutgoingMmsMessage,
@@ -357,8 +413,10 @@ class OutgoingMmsDispatcher(
     // Restart seam (issue #41, mirrored from OutgoingSmsDispatcher): a
     // caller that persists snapshot() across process death re-seeds the
     // dispatcher with it here. Restored settled messages are never resent —
-    // the duplicate-dispatch guard refuses every non-QUEUED message.
-    private var state = initialState
+    // the duplicate-dispatch guard refuses every non-QUEUED message; a
+    // restored SENDING message is normalized to UNKNOWN (see
+    // OutgoingMmsDispatch.normalizeRestored), so it too is refused.
+    private var state = OutgoingMmsDispatch.normalizeRestored(initialState)
 
     /** Message ids whose sender call is in progress; guards reentrant dispatch. */
     private val inFlight = mutableSetOf<OutgoingMmsMessageId>()

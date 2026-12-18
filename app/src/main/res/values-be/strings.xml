@@ -85,6 +85,7 @@
     <string name="merge">Аб’яднаць</string>
     <string name="audio">Гук</string>
     <string name="audio_route_title">Выбар аўдыявыхаду</string>
+    <string name="audio_route_microphone">Мікрафон: %1$s</string>
     <string name="audio_earpiece">Тэлефон</string>
     <string name="audio_speaker">Дынамік</string>
     <string name="audio_bluetooth">Bluetooth</string>
@@ -331,4 +332,10 @@
     <string name="feature_enable">Уключыць</string>
     <string name="feature_disable">Адключыць</string>
     <string name="feature_uninstall">Выдаліць</string>
+    <string name="recording_title">Запіс размоў</string>
+    <string name="recording_subtitle">Выключана па змаўчанні. Калі ўключана, кожны запіс усё роўна патрабуе вашага пацверджання ў размове.</string>
+    <string name="recording_consent_title">Запісаць гэтую размову?</string>
+    <string name="recording_consent_body">Запіс застаецца толькі на гэтай прыладзе. Абодва бакі размовы будуць чутныя ў запісе. Вы можаце спыніць у любы момант.</string>
+    <string name="recording_consent_confirm">Пачаць запіс</string>
+    <string name="recording_consent_cancel">Не зараз</string>
 </resources>

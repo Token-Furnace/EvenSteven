@@ -123,6 +123,24 @@ class MmsMessageTest {
     }
 
     @Test
+    fun partNameAndLocationAreNeverPrinted() {
+        val part = MmsPart(
+            MmsPartType.IMAGE,
+            "image/jpeg",
+            5,
+            name = "secret-photo.jpg",
+            location = "content://mms/part/secret-locator",
+        )
+
+        val rendered = part.toString()
+        assertFalse(rendered.contains("secret-photo.jpg"))
+        assertFalse(rendered.contains("secret-locator"))
+        assertFalse(rendered.contains("content://"))
+        assertTrue(rendered.contains("namePresent=true"))
+        assertTrue(rendered.contains("locationPresent=true"))
+    }
+
+    @Test
     fun onlyATextPartCanCarryText() {
         assertThrows(IllegalArgumentException::class.java) {
             MmsPart(MmsPartType.IMAGE, "image/jpeg", 1, text = "not a text part")

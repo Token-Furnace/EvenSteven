@@ -41,7 +41,7 @@ jobs:
         run: python3 scripts/check_dep_guard.py .
 
       - name: Check locale parity and RTL rules
-        run: python3 scripts/check_locale_parity.py --root .
+        run: python3 scripts/check_locale_parity.py --root . --strict
 
       - name: Check accessibility rules
         run: python3 scripts/check_a11y.py --root .
@@ -103,7 +103,7 @@ jobs:
           gradle -I .github/ci/json.init.gradle -I .github/ci/sms-jdbc.init.gradle \
             testDebugUnitTest :screening-core:test :sms-persistence:test \
             :sms-provider:test :sms-inbound:test :feature-api:test \
-            --no-daemon --console=plain
+            :core-messaging:test --no-daemon --console=plain
 
       - name: Upload Android unit test results
         if: always() && steps.unit.outcome != 'skipped'

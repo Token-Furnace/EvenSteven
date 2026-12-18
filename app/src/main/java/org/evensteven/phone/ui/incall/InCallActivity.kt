@@ -14,6 +14,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -22,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
+import org.evensteven.phone.R
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ThemeMode
@@ -60,6 +65,12 @@ class InCallActivity : ComponentActivity() {
                 ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) ==
                     PackageManager.PERMISSION_GRANTED
             val recordingEnabled = app.callCoordinator.recordingTileNow(recordAudioGrantedNow)
+            // Issue #60: permission loss stops (and discards) any active
+            // recording promptly instead of leaving it running unpermitted.
+            LaunchedEffect(recordAudioGrantedNow, sipRecordingActive) {
+                app.callCoordinator.reconcileRecordingPermission(recordAudioGrantedNow)
+            }
+            var showRecordingConsent by remember { mutableStateOf(false) }
             var showKeypad by rememberSaveable { mutableStateOf(false) }
 
             val primary = callState.primaryCall
@@ -140,7 +151,7 @@ class InCallActivity : ComponentActivity() {
                 if (primary != null) {
                     PixelInCallScreen(
                         call = primary,
-                        presentationAllowsName = primary.namePresentationAllowsName,
+                        presentationAllowsName = primary.callerNameAllowsName,
                         secondary = callState.secondaryCall,
                         isOled = settings.themeMode == ThemeMode.OLED_BLACK,
                         showKeypad = showKeypad,
@@ -232,15 +243,14 @@ class InCallActivity : ComponentActivity() {
                         recordingEnabled = recordingEnabled,
                         recordingActive = sipRecordingActive,
                         onToggleRecording = {
-                            // The tap is the explicit per-call consent (issue #60);
-                            // permission is rechecked at tap time, never cached.
-                            val grantedNow = ContextCompat.checkSelfPermission(
-                                hostContext, Manifest.permission.RECORD_AUDIO
-                            ) == PackageManager.PERMISSION_GRANTED
-                            app.callCoordinator.toggleSipRecording(
-                                explicitTapConsent = true,
-                                recordAudioGranted = grantedNow
-                            )
+                            if (sipRecordingActive) {
+                                app.callCoordinator.stopSipRecording()
+                            } else {
+                                // Issue #60: explicit consent FLOW — a dialog the
+                                // user can decline — before any recording starts.
+                                // Declining only dismisses; nothing is captured.
+                                showRecordingConsent = true
+                            }
                         },
                         onSelectAudioRoute = { route ->
                             if (currentPrimary != null) app.callCoordinator.selectAudioRoute(route)
@@ -259,9 +269,40 @@ class InCallActivity : ComponentActivity() {
                                     app.callCoordinator.sendDtmf(ch)
                                 }
                             }
-                        }
+                        },
+                        presentationAllowsName = primary.callerNameAllowsName
                     )
                 }
+            }
+
+            // Issue #60 consent flow: explicit per-call agreement, declinable.
+            // Confirming rechecks RECORD_AUDIO at tap time (never cached)
+            // and still requires the persisted opt-in in the coordinator.
+            if (showRecordingConsent) {
+                AlertDialog(
+                    onDismissRequest = { showRecordingConsent = false },
+                    title = { Text(stringResource(R.string.recording_consent_title)) },
+                    text = { Text(stringResource(R.string.recording_consent_body)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showRecordingConsent = false
+                            val grantedNow = ContextCompat.checkSelfPermission(
+                                hostContext, Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            app.callCoordinator.toggleSipRecording(
+                                explicitTapConsent = true,
+                                recordAudioGranted = grantedNow
+                            )
+                        }) {
+                            Text(stringResource(R.string.recording_consent_confirm))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showRecordingConsent = false }) {
+                            Text(stringResource(R.string.recording_consent_cancel))
+                        }
+                    }
+                )
             }
         }
     }

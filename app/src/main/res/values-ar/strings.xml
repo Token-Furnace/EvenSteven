@@ -85,6 +85,7 @@
     <string name="merge">دمج</string>
     <string name="audio">الصوت</string>
     <string name="audio_route_title">اختر مخرج الصوت</string>
+    <string name="audio_route_microphone">الميكروفون: %1$s</string>
     <string name="audio_earpiece">الهاتف</string>
     <string name="audio_speaker">مكبر الصوت</string>
     <string name="audio_bluetooth">بلوتوث</string>
@@ -331,4 +332,10 @@
     <string name="feature_enable">تفعيل</string>
     <string name="feature_disable">تعطيل</string>
     <string name="feature_uninstall">إلغاء التثبيت</string>
+    <string name="recording_title">تسجيل المكالمات</string>
+    <string name="recording_subtitle">معطّل افتراضيًا. عند التفعيل، ما زال كل تسجيل يحتاج تأكيدك أثناء المكالمة.</string>
+    <string name="recording_consent_title">تسجيل هذه المكالمة؟</string>
+    <string name="recording_consent_body">يبقى التسجيل على هذا الجهاز فقط. سيُسمَع طرفا المحادثة في التسجيل. يمكنك الإيقاف في أي وقت.</string>
+    <string name="recording_consent_confirm">بدء التسجيل</string>
+    <string name="recording_consent_cancel">ليس الآن</string>
 </resources>

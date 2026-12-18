@@ -32,6 +32,7 @@ data class OutgoingSmsPartId(
  * ```
  * QUEUED -> SENDING -> SENT -> DELIVERED
  *                  \-> FAILED
+ *                  \-> UNKNOWN
  *                  \-> SUBSCRIPTION_LOST
  * ```
  *
@@ -42,6 +43,14 @@ data class OutgoingSmsPartId(
  * [SUBSCRIPTION_LOST] is terminal-ish: the part stays in the registry under
  * its original subscription id for inspection and an explicit future retry;
  * it is never re-targeted to another subscription.
+ *
+ * [UNKNOWN] means acceptance is ambiguous: the sender threw, returned
+ * [SmsSendResult.Uncertain], or the part was restored from an in-flight
+ * [SENDING] after process death. The carrier may or may not have accepted
+ * it, so it is terminal for the automatic machine exactly like a settled
+ * part: never automatically resent and excluded from redispatch. A missing
+ * delivery report is NOT unknown: an accepted part stays [SENT] until (or
+ * unless) a delivery report arrives.
  */
 enum class OutgoingSmsPartState {
     QUEUED,
@@ -49,6 +58,7 @@ enum class OutgoingSmsPartState {
     SENT,
     DELIVERED,
     FAILED,
+    UNKNOWN,
     SUBSCRIPTION_LOST;
 
     /**
@@ -76,8 +86,20 @@ enum class OutgoingSmsFailure {
     /** The sender reported failure without throwing. */
     SEND_FAILED,
 
-    /** The sender threw; only the category is kept, never the message. */
+    /**
+     * The sender threw; only the category is kept, never the message.
+     * Legacy persisted category kept for snapshot compatibility: new code
+     * records an ambiguous throw as [SENDER_UNCERTAIN] on an UNKNOWN part,
+     * because the send may already have been accepted.
+     */
     SENDER_ERROR,
+
+    /**
+     * Acceptance is ambiguous: the sender threw or returned
+     * [SmsSendResult.Uncertain]. The part is UNKNOWN and is never resent
+     * automatically.
+     */
+    SENDER_UNCERTAIN,
 }
 
 /**
@@ -102,8 +124,20 @@ data class OutgoingSmsPart(
 
 /** Result of one carrier send; no exception text crosses this boundary. */
 sealed interface SmsSendResult {
+    /** The carrier definitively accepted the part. */
     data object Sent : SmsSendResult
+
+    /** The carrier definitively did not accept the part. */
     data object Failed : SmsSendResult
+
+    /**
+     * Acceptance is ambiguous (for example the part was handed over and
+     * then the outcome could not be confirmed, or a timeout followed
+     * submission). The part becomes UNKNOWN and is never automatically
+     * resent. Senders must use this — or throw — instead of [Failed]
+     * whenever acceptance cannot be ruled out.
+     */
+    data object Uncertain : SmsSendResult
 }
 
 /**
@@ -127,6 +161,34 @@ fun interface SmsSubscriptionResolver {
 /** Fresh eligibility reading, injected immediately before every dispatch. */
 fun interface SmsEligibilityProvider {
     fun current(): SmsEligibility
+}
+
+/**
+ * Whole-message rollup over per-part states, computed by
+ * [OutgoingSmsState.messageRollup]. Precedence is safety-first and total:
+ *
+ * 1. [HAS_UNKNOWN] — any part is UNKNOWN, whatever else is true. An unknown
+ *    part may already have been accepted, so it needs human reconciliation
+ *    and must never be resent; it dominates every other reading.
+ * 2. [SUBSCRIPTION_LOST] — any part is SUBSCRIPTION_LOST.
+ * 3. [IN_PROGRESS] — any part is QUEUED or SENDING (or the message has no
+ *    parts at all: an unknown message is not complete).
+ * 4. [COMPLETE] — every part was accepted (SENT, or DELIVERED afterwards).
+ *    COMPLETE means carrier-accepted, matching
+ *    [OutgoingSmsState.messageComplete]; it does not promise delivery.
+ *    [OutgoingSmsState.messageAwaitingDelivery] distinguishes the
+ *    accepted-but-no-delivery-report-yet case.
+ * 5. [PARTIAL_FAILURE] — settled (no QUEUED/SENDING/UNKNOWN/lost part),
+ *    not complete, so at least one part FAILED. This includes the
+ *    degenerate all-parts-failed message; there is no separate
+ *    all-failed value.
+ */
+enum class OutgoingSmsMessageRollup {
+    COMPLETE,
+    PARTIAL_FAILURE,
+    HAS_UNKNOWN,
+    IN_PROGRESS,
+    SUBSCRIPTION_LOST,
 }
 
 /**
@@ -162,6 +224,41 @@ data class OutgoingSmsState(
         val parts = partsOfMessage(messageId)
         return parts.isNotEmpty() && parts.all { it.state.wasSent }
     }
+
+    /** See [OutgoingSmsMessageRollup] for the exact precedence. */
+    fun messageRollup(messageId: String): OutgoingSmsMessageRollup {
+        val parts = partsOfMessage(messageId)
+        if (parts.isEmpty()) return OutgoingSmsMessageRollup.IN_PROGRESS
+        if (parts.any { it.state == OutgoingSmsPartState.UNKNOWN }) {
+            return OutgoingSmsMessageRollup.HAS_UNKNOWN
+        }
+        if (parts.any { it.state == OutgoingSmsPartState.SUBSCRIPTION_LOST }) {
+            return OutgoingSmsMessageRollup.SUBSCRIPTION_LOST
+        }
+        if (parts.any {
+                it.state == OutgoingSmsPartState.QUEUED ||
+                    it.state == OutgoingSmsPartState.SENDING
+            }
+        ) {
+            return OutgoingSmsMessageRollup.IN_PROGRESS
+        }
+        return if (parts.all { it.state.wasSent }) {
+            OutgoingSmsMessageRollup.COMPLETE
+        } else {
+            OutgoingSmsMessageRollup.PARTIAL_FAILURE
+        }
+    }
+
+    /**
+     * True when every part was accepted but at least one is still SENT
+     * rather than DELIVERED: sent, awaiting a delivery report. A missing
+     * delivery report is not UNKNOWN — the part stays SENT.
+     */
+    fun messageAwaitingDelivery(messageId: String): Boolean {
+        val parts = partsOfMessage(messageId)
+        return parts.isNotEmpty() && parts.all { it.state.wasSent } &&
+            parts.any { it.state == OutgoingSmsPartState.SENT }
+    }
 }
 
 /** What one [OutgoingSmsDispatch.dispatch] attempt did. */
@@ -169,8 +266,11 @@ enum class OutgoingDispatchOutcome {
     /** The sender accepted the part: state SENT. */
     SENT,
 
-    /** The part ended FAILED (ineligible, sender failure or sender error). */
+    /** The part ended FAILED (ineligible or a definitive sender failure). */
     FAILED,
+
+    /** The part ended UNKNOWN; acceptance is ambiguous and it is never resent. */
+    UNKNOWN,
 
     /** The part ended SUBSCRIPTION_LOST; remaining parts are retained. */
     SUBSCRIPTION_LOST,
@@ -242,8 +342,10 @@ object OutgoingSmsDispatch {
         val result = try {
             sender.send(inFlight)
         } catch (_: RuntimeException) {
-            // Category only: the exception message is never kept.
-            return fail(sending, inFlight, OutgoingSmsFailure.SENDER_ERROR)
+            // Category only: the exception message is never kept. A throw
+            // is ambiguous — the carrier may already have accepted the
+            // part — so it is UNKNOWN, never a definitive FAILED.
+            return unknown(sending, inFlight)
         }
         return when (result) {
             SmsSendResult.Sent -> {
@@ -254,6 +356,7 @@ object OutgoingSmsDispatch {
             }
             SmsSendResult.Failed ->
                 fail(sending, inFlight, OutgoingSmsFailure.SEND_FAILED)
+            SmsSendResult.Uncertain -> unknown(sending, inFlight)
         }
     }
 
@@ -308,6 +411,42 @@ object OutgoingSmsDispatch {
             OutgoingDispatchOutcome.FAILED)
     }
 
+    private fun unknown(
+        state: OutgoingSmsState,
+        part: OutgoingSmsPart,
+    ): OutgoingDispatchStep {
+        val unknown = replace(state, part.copy(
+            state = OutgoingSmsPartState.UNKNOWN,
+            failure = OutgoingSmsFailure.SENDER_UNCERTAIN,
+        ))
+        return OutgoingDispatchStep(unknown, unknown.part(part.id),
+            OutgoingDispatchOutcome.UNKNOWN)
+    }
+
+    /**
+     * Normalize a state being re-seeded after process death: any part
+     * still SENDING was in flight when the process died, so its outcome
+     * is unknowable and it becomes UNKNOWN (never resent). Every other
+     * state is kept unchanged, including restored QUEUED parts, which
+     * dispatch normally on their original binding. Applied by
+     * [OutgoingSmsDispatcher] to its initial state; the snapshot decoder
+     * applies the same mapping.
+     */
+    fun normalizeRestored(state: OutgoingSmsState): OutgoingSmsState {
+        var current = state
+        for (bound in state.partsBySubscription.values) {
+            for (part in bound.values) {
+                if (part.state == OutgoingSmsPartState.SENDING) {
+                    current = replace(current, part.copy(
+                        state = OutgoingSmsPartState.UNKNOWN,
+                        failure = OutgoingSmsFailure.SENDER_UNCERTAIN,
+                    ))
+                }
+            }
+        }
+        return current
+    }
+
     private fun subscriptionLost(
         state: OutgoingSmsState,
         part: OutgoingSmsPart,
@@ -340,10 +479,12 @@ class OutgoingSmsDispatcher(
 ) {
     // Restart seam (issue #41): a caller that persists snapshot() across
     // process death re-seeds the dispatcher with it here. Restored SENT,
-    // FAILED, SUBSCRIPTION_LOST and (uncertain) SENDING parts are never
-    // resent — the duplicate-dispatch guard refuses every non-QUEUED part;
+    // FAILED, SUBSCRIPTION_LOST and UNKNOWN parts are never resent — the
+    // duplicate-dispatch guard refuses every non-QUEUED part; a restored
+    // SENDING part was in flight at death and is normalized to UNKNOWN
+    // (see OutgoingSmsDispatch.normalizeRestored), so it too is refused;
     // restored QUEUED parts dispatch normally on their original binding.
-    private var state = initialState
+    private var state = OutgoingSmsDispatch.normalizeRestored(initialState)
 
     /** Part ids whose sender call is in progress; guards reentrant dispatch. */
     private val inFlight = mutableSetOf<OutgoingSmsPartId>()
@@ -387,9 +528,10 @@ class OutgoingSmsDispatcher(
         dispatchLocked(partId)
 
     /**
-     * Dispatch every queued part of a message in part order. A failed part
-     * does not stop the others (parts are independent); a subscription loss
-     * stops the message because its remaining parts are no longer sendable.
+     * Dispatch every queued part of a message in part order. A failed or
+     * UNKNOWN part does not stop the others (parts are independent
+     * segments, each with its own send); a subscription loss stops the
+     * message because its remaining parts are no longer sendable.
      */
     @Synchronized
     fun dispatchMessage(messageId: String): List<OutgoingDispatchStep> {
@@ -448,6 +590,14 @@ class OutgoingSmsDispatcher(
     @Synchronized
     fun messageComplete(messageId: String): Boolean =
         state.messageComplete(messageId)
+
+    @Synchronized
+    fun messageRollup(messageId: String): OutgoingSmsMessageRollup =
+        state.messageRollup(messageId)
+
+    @Synchronized
+    fun messageAwaitingDelivery(messageId: String): Boolean =
+        state.messageAwaitingDelivery(messageId)
 
     @Synchronized
     fun snapshot(): OutgoingSmsState = state

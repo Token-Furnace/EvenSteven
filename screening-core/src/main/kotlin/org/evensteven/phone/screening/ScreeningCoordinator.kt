@@ -33,7 +33,7 @@ sealed interface ScreeningOutcome {
 
 class ScreeningCoordinator(
     private val snapshots: RoleSnapshotSource,
-    private val config: ScreeningConfig,
+    private val configProvider: () -> ScreeningConfig,
     private val clockMs: () -> Long,
     private val snapshotTtlMs: Long = DEFAULT_SNAPSHOT_TTL_MS,
     private val budgetMs: Long = ScreeningEvaluator.DEFAULT_BUDGET_MS,
@@ -57,7 +57,7 @@ class ScreeningCoordinator(
         // outdated state.
         if (start - before.takenAtMs > snapshotTtlMs) return ScreeningOutcome.Allow
 
-        val decision = ScreeningRules.decide(call, config)
+        val decision = ScreeningRules.decide(call, configProvider())
 
         // Revocation may happen while the lookup runs: recheck and fail open.
         val afterNow = clockMs()
@@ -113,6 +113,14 @@ data class CallToken(val callId: String, val generation: Long, val epoch: String
  *    destroy a newer call;
  *  - [ScreeningOutcome.NoResponse] sends nothing and leaves the call awaiting;
  *  - state is dropped on endCall: memory is bounded by active calls.
+ *
+ * Production note (issue #35): the Android screening service does not use
+ * this dispatcher. It guarantees at-most-one response structurally instead -
+ * a single respond site in `onScreenCall`, early returns that send nothing
+ * (non-incoming direction guard; NoResponse outcomes), and a fail-open
+ * catch that substitutes one ALLOW response. This class is exercised by
+ * the screening-core unit tests as evidence for the exactly-once contract;
+ * do not read its test coverage as coverage of the production service path.
  */
 class ResponseDispatcher(private val clockMs: () -> Long = { 0L }) {
 
