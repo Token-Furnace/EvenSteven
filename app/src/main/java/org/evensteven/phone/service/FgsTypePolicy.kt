@@ -12,8 +12,15 @@ import android.content.pm.ServiceInfo
  * Single source of truth for the foreground-service type mask each
  * [SipForegroundService] state intends to assert.
  *
- * Intended masks (unchanged from the pre-policy call sites):
- * - [State.REGISTRATION_IDLE]: `phoneCall`
+ * Intended masks:
+ * - [State.REGISTRATION_IDLE]: `dataSync` — idle registration is not a
+ *   call. The phoneCall type's prerequisites (default-dialer call context)
+ *   are not reliably satisfiable for a BOOT_COMPLETED-originated start
+ *   (cold-boot capture: startForeground(phoneCall) threw
+ *   ForegroundServiceStartNotAllowedException, service stopped itself,
+ *   process killed 'empty', registration never resumed — issue #2).
+ *   dataSync is the boot-originated FGS type; ACTIVE_* transitions
+ *   re-assert phoneCall when a call actually exists.
  * - [State.RINGING]: `null` — no-op. Ringing posts on the already-running
  *   service and makes no `startForeground` call, so callers must not pass
  *   this to `startForeground`.
@@ -44,7 +51,7 @@ object FgsTypePolicy {
         hasCameraPermission: Boolean
     ): Int? = when (state) {
         State.REGISTRATION_IDLE ->
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         State.RINGING -> null
         State.ACTIVE_AUDIO ->
             ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
