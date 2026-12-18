@@ -1,0 +1,53 @@
+# Categories for GitHub's generated release notes (docs/RELEASING.md).
+# A PR lands in the first category whose labels it carries.
+changelog:
+  exclude:
+    labels:
+      - duplicate
+      - invalid
+      - wontfix
+      - question
+    authors:
+      - github-actions[bot]
+  categories:
+    - title: Bug fixes
+      labels:
+        - bug
+    - title: VoIP
+      labels:
+        - "area: voip"
+    - title: Cellular
+      labels:
+        - "area: cellular"
+    - title: Messaging
+      labels:
+        - "area: messaging"
+    - title: Network
+      labels:
+        - "area: network"
+    - title: Media
+      labels:
+        - "area: media"
+    - title: Privacy
+      labels:
+        - "area: privacy"
+    - title: Experience and accessibility
+      labels:
+        - "area: experience"
+        - accessibility
+    - title: Architecture
+      labels:
+        - "area: architecture"
+    - title: Distribution
+      labels:
+        - "area: distribution"
+    - title: Documentation
+      labels:
+        - documentation
+    - title: Dependencies
+      labels:
+        - dependencies
+        - github_actions
+    - title: Other changes
+      labels:
+        - "*"

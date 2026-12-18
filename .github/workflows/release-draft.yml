@@ -1,0 +1,95 @@
+name: Release draft
+
+# On a version tag, create a DRAFT GitHub release with the matching
+# CHANGELOG.md section and GitHub's generated notes (.github/release.yml).
+# Nothing is built or signed here: signed APKs and SHA256SUMS come from
+# the lab builder and are uploaded to the draft before Steve publishes it
+# (docs/RELEASING.md). Android CI runs separately on the same tag.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: release-draft-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag
+        id: tag
+        run: |
+          semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(beta|rc)\.[1-9][0-9]*)?$'
+          if ! [[ "$TAG" =~ $semver ]]; then
+            echo "::error::$TAG is not vMAJOR.MINOR.PATCH[-beta.N|-rc.N]"; exit 1
+          fi
+          type=$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.type)
+          if [ "$type" != "tag" ]; then
+            echo "::error::$TAG is a lightweight tag; push an annotated tag (git tag -a)"; exit 1
+          fi
+          version=$(sed -n 's/^ *versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::$TAG does not match versionName $version"; exit 1
+          fi
+          if [[ "$TAG" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Extract the CHANGELOG section
+        run: |
+          version="${TAG#v}"
+          extract() {
+            awk -v v="$1" '
+              index($0, "## [" v "]") == 1 { on = 1; next }
+              on && /^## \[/ { exit }
+              on && /^\[[^]]+\]: / { exit }
+              on { print }
+            ' CHANGELOG.md
+          }
+          extract "$version" > "$RUNNER_TEMP/section.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/section.md"; then
+            if [ "${{ steps.tag.outputs.prerelease }}" = "true" ]; then
+              extract "Unreleased" > "$RUNNER_TEMP/section.md"
+            else
+              echo "::error::CHANGELOG.md has no section for [$version]"; exit 1
+            fi
+          fi
+          {
+            echo "<!-- Draft: add highlights, known issues, upgrade notes and the signer"
+            echo "     certificate SHA-256, upload signed APKs + SHA256SUMS (docs/RELEASING.md). -->"
+            echo
+            cat "$RUNNER_TEMP/section.md"
+            echo
+          } > "$RUNNER_TEMP/notes.md"
+
+      - name: Create the draft release
+        run: |
+          # Drafts are invisible to "gh release view <tag>", so list them all.
+          existing=$(gh api --paginate "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id")
+          if [ -n "$existing" ]; then
+            echo "A release or draft for $TAG already exists; leaving it unchanged."
+            exit 0
+          fi
+          args=(--draft --verify-tag --title "EvenSteven ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes)
+          if [ "${{ steps.tag.outputs.prerelease }}" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$TAG" -R "$REPO" "${args[@]}"
