@@ -13,7 +13,7 @@ import org.evensteven.phone.model.AudioRoute
  *
  * Kept free of Core/Call and SDK types so it can be unit-tested without a running SDK.
  */
-internal object SipAudioDevicePolicy {
+object SipAudioDevicePolicy {
 
     data class Selection<D>(
         /** Playback device for the route, or null when the route has no playback device at all. */
