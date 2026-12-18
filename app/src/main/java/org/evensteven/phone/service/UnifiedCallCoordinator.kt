@@ -154,6 +154,20 @@ class UnifiedCallCoordinator(
     private val sipConnections = HashMap<String, VoipConnection>()
     private var incomingSipUiShownForCallId: String? = null
 
+    // #55 tombstone: keys of ended SIP calls, bounded FIFO. A duplicate or
+    // delayed incoming callback reusing an ended key must never resurrect
+    // the call (re-ring, re-report to Telecom) after cancellation/end.
+    private val endedSipCallKeys = object : LinkedHashSet<String>() {
+        override fun add(element: String): Boolean {
+            val added = super.add(element)
+            while (size > ENDED_SIP_CALL_KEY_CAP) {
+                val eldest = iterator().next()
+                remove(eldest)
+            }
+            return added
+        }
+    }
+
     private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
     private val pendingHolds = PendingHoldRequests(SystemClock::elapsedRealtime)
 
@@ -1239,13 +1253,17 @@ class UnifiedCallCoordinator(
     fun acceptIncomingConnection(callId: String, conn: VoipConnection): Boolean {
         val current = _sipActiveCall.value
         val alreadyBound = sipConnections[callId]?.let { it !== conn } ?: false
+        // #55: validate the LIVE engine call (not just the snapshot) and the
+        // ended-key tombstone before attaching or allowing setRinging().
+        val engineLive = callId !in endedSipCallKeys && engine?.isLiveIncomingCall(callId) == true
         if (!SipCallTransitions.canAttachIncoming(
                 current = current,
                 callId = callId,
                 connectionCallId = conn.sipCallId,
                 connectionAccountId = conn.accountId,
                 connectionIsIncoming = conn.isIncoming,
-                alreadyBound = alreadyBound
+                alreadyBound = alreadyBound,
+                engineLive = engineLive
             )) {
             conn.markDisconnected(DisconnectCause.ERROR)
             return false
@@ -1267,6 +1285,7 @@ class UnifiedCallCoordinator(
             sipConnections.ownsSipConnection(_sipSecondaryLeg.value?.callId, conn.sipCallId, conn)
 
     fun showSipIncomingCallUi(callId: String) {
+        if (callId in endedSipCallKeys) return // #55: cancelled calls never reappear.
         val info = _sipActiveCall.value
         if (!SipCallTransitions.shouldShowIncomingUi(info, callId, incomingSipUiShownForCallId)) return
         incomingSipUiShownForCallId = callId
@@ -1279,6 +1298,15 @@ class UnifiedCallCoordinator(
     fun answerSipCall(callId: String, withVideo: Boolean = false) {
         val isSecondary = _sipSecondaryLeg.value?.callId == callId
         val info = (if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value) ?: return
+        // #55: never publish CONNECTING for an incoming call the engine no
+        // longer holds live (remote cancelled / answered elsewhere but the
+        // callback has not been processed into the snapshot yet).
+        if (info.isIncoming && info.phase == CallPhase.INCOMING &&
+            engine?.isLiveIncomingCall(callId) != true
+        ) {
+            onSipLog("answer refused: incoming call no longer live")
+            return
+        }
         val canVideo = withVideo &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
@@ -1623,6 +1651,22 @@ class UnifiedCallCoordinator(
             engine?.decline(callKey)
             return
         }
+        // #55 tombstone: a duplicate/delayed callback for an ended key must
+        // not resurrect the call.
+        if (callKey in endedSipCallKeys) {
+            engine?.decline(callKey)
+            return
+        }
+        // #55 live gate at publication: never publish/ring a call the
+        // engine no longer holds live (cancelled/answered-elsewhere race).
+        // Both production engines insert their live entry before invoking
+        // this callback, so a genuine INVITE passes; an engine present but
+        // unable to prove liveness fails closed.
+        val eng = engine
+        if (eng != null && !eng.isLiveIncomingCall(callKey)) {
+            engine?.decline(callKey)
+            return
+        }
         // #59 fix-4: incoming second call stays busy-declined (byte-identical behavior).
         if (SipCallGuards.isBusyForIncoming(sipActiveExists = _sipActiveCall.value != null || _sipSecondaryLeg.value != null)) {
             engine?.decline(callKey, busy = true)
@@ -1705,6 +1749,7 @@ class UnifiedCallCoordinator(
     }
 
     override fun onCallEnded(callKey: String, reason: String) {
+        if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
         val cause = sipEnds.ended(callKey) ?: DisconnectCause.REMOTE
         // #34: a local UI/Telecom decline arrives as a pending REJECTED request;
         // thread it into history classification so a declined SIP call is not
@@ -2006,5 +2051,8 @@ class UnifiedCallCoordinator(
 
     private companion object {
         const val TAG = "UnifiedCallCoordinator"
+
+        /** #55: ended-call tombstones retained (FIFO) to block resurrection. */
+        const val ENDED_SIP_CALL_KEY_CAP = 64
     }
 }

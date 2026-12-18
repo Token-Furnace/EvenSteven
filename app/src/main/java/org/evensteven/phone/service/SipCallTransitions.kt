@@ -476,16 +476,23 @@ object SipCallTransitions {
         return current.phase == CallPhase.INCOMING
     }
 
-    /** Mirrors the coordinator's incoming-attach validation; [alreadyBound] is a live binding to another connection. */
+    /**
+     * Mirrors the coordinator's incoming-attach validation; [alreadyBound] is
+     * a live binding to another connection. [engineLive] is the engine's own
+     * live-incoming verdict (#55): the snapshot checks alone cannot see a
+     * remote cancel/answer-elsewhere whose callback has not been processed
+     * into the snapshot yet, so attach/ring requires it.
+     */
     fun canAttachIncoming(
         current: UnifiedCallInfo?,
         callId: String,
         connectionCallId: String?,
         connectionAccountId: String,
         connectionIsIncoming: Boolean,
-        alreadyBound: Boolean
+        alreadyBound: Boolean,
+        engineLive: Boolean
     ): Boolean {
-        if (callId.isBlank() || alreadyBound || current == null) return false
+        if (callId.isBlank() || alreadyBound || current == null || !engineLive) return false
         if (current.callId != callId || current.phase != CallPhase.INCOMING) return false
         if (connectionCallId != callId || !connectionIsIncoming) return false
         return current.lineId == CallLineId.Sip(connectionAccountId)
