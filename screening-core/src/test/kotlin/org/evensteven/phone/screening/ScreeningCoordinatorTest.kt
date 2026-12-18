@@ -43,7 +43,7 @@ class ScreeningCoordinatorTest {
         config: ScreeningConfig = enabled,
         clock: () -> Long = { 0L },
         budget: Long = 500,
-    ) = ScreeningCoordinator(snapshots, config, clock, budgetMs = budget)
+    ) = ScreeningCoordinator(snapshots, { config }, clock, budgetMs = budget)
 
     // ---- eligible path: policy applies unchanged ----
     @Test

@@ -59,6 +59,7 @@ data class AppSettings(
     val screeningRejectWithheld: Boolean = false,
     val screeningForeignPrefixes: Set<String> = emptySet(),
     val screeningExplicitDeny: Set<String> = emptySet(),
+    val screeningExplicitAllow: Set<String> = emptySet(),
 ) {
     val routingPolicy: RoutingPolicy
         get() = RoutingPolicy(
@@ -73,6 +74,7 @@ data class AppSettings(
             rejectWithheld = screeningRejectWithheld,
             foreignPrefixes = screeningForeignPrefixes,
             explicitDeny = screeningExplicitDeny,
+            explicitAllow = screeningExplicitAllow,
         )
 }
 
@@ -101,6 +103,7 @@ class SettingsRepository(context: Context) {
             screeningRejectWithheld = screening.rejectWithheld,
             screeningForeignPrefixes = screening.foreignPrefixes,
             screeningExplicitDeny = screening.explicitDeny,
+            screeningExplicitAllow = screening.explicitAllow,
         )
     }
 
@@ -279,6 +282,7 @@ class SettingsRepository(context: Context) {
             .putBoolean(ScreeningConfigCodec.KEY_REJECT_WITHHELD, encoded[ScreeningConfigCodec.KEY_REJECT_WITHHELD] as Boolean)
             .putString(ScreeningConfigCodec.KEY_FOREIGN_PREFIXES, encoded[ScreeningConfigCodec.KEY_FOREIGN_PREFIXES] as String)
             .putString(ScreeningConfigCodec.KEY_EXPLICIT_DENY, encoded[ScreeningConfigCodec.KEY_EXPLICIT_DENY] as String)
+            .putString(ScreeningConfigCodec.KEY_EXPLICIT_ALLOW, encoded[ScreeningConfigCodec.KEY_EXPLICIT_ALLOW] as String)
             .apply()
         // Re-decode to normalize (trim/drop blanks) exactly as persisted.
         val normalized = ScreeningConfigCodec.decode(encoded)
@@ -288,6 +292,7 @@ class SettingsRepository(context: Context) {
             screeningRejectWithheld = normalized.rejectWithheld,
             screeningForeignPrefixes = normalized.foreignPrefixes,
             screeningExplicitDeny = normalized.explicitDeny,
+            screeningExplicitAllow = normalized.explicitAllow,
         )
     }
 

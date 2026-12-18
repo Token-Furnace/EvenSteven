@@ -72,3 +72,7 @@ class ForegroundServiceTypes(unittest.TestCase):
         block = ongoing.split("val service = activeInstance", 1)[1].split("val fallback", 1)[0]
         self.assertIn("Log.w(TAG,", block)
         self.assertIn("activeInstance is null, using plain notification fallback", block)
+
+
+if __name__ == "__main__":
+    unittest.main()
