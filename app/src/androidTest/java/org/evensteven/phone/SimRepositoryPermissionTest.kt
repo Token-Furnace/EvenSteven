@@ -1,6 +1,8 @@
 package org.evensteven.phone
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.data.SimRepository
@@ -83,19 +85,32 @@ class SimRepositoryPermissionTest {
         // denial must already be observable in-process. On S25 the process
         // dies at the revoke above and `verify` phase completes the proof.
         // S20 (Android 13) is a third shape, measured 2026-12-18: the process
-        // SURVIVES but `pm revoke` is not observable via checkSelfPermission
-        // in-process (refresh returns the baseline EMPTY, which SimRepository
-        // only reaches when canRead() is still true). That is a test-harness
-        // observability limit, not a product defect: EMPTY here proves the
-        // grant still reads as granted in this process. Defer to the
-        // fresh-process `verify` phase (marker already written above; role
-        // stays dropped + permission revoked for it) instead of failing.
-        val revoked = repository.refreshSims()
+        // SURVIVES but `pm revoke` may not be observable via checkSelfPermission
+        // in-process (refresh returned the baseline EMPTY, which SimRepository
+        // only reaches when canRead() is still true) — or may simply lag the
+        // shell revoke. Poll briefly first; then gate the skip on the permission
+        // checker itself: if it still reports GRANTED, denial is unobservable
+        // in this process (harness limit, not product) and the fresh-process
+        // `verify` phase completes the proof (marker above; role stays dropped
+        // + permission revoked for it). If the checker says DENIED but status
+        // is not RESTRICTED, the strict assert below hard-fails (product bug).
+        var revoked = repository.refreshSims()
+        var polls = 0
+        while (revoked.status != SimStatus.RESTRICTED && polls < 10) {
+            Thread.sleep(200)
+            revoked = repository.refreshSims()
+            polls++
+        }
+        val checkerDenied = context.checkSelfPermission(
+            Manifest.permission.READ_PHONE_STATE
+        ) != PackageManager.PERMISSION_GRANTED
         assumeTrue(
-            "revoke not observable in-process on this OEM (status=${revoked.status}); " +
+            "revoke not observable in-process on this OEM after ${polls * 200}ms poll " +
+                "(status=${revoked.status}, checkerDenied=$checkerDenied); " +
                 "deferring RESTRICTED assertion to verify phase",
-            revoked.status == SimStatus.RESTRICTED
+            revoked.status == SimStatus.RESTRICTED || checkerDenied
         )
+        assertEquals(SimStatus.RESTRICTED, revoked.status)
         assertTrue("revoked inventory must expose no lines", revoked.lines.isEmpty())
         // Survived: restore immediately so a lone deny run leaves no debris.
         setReadPhoneState(granted = true)
