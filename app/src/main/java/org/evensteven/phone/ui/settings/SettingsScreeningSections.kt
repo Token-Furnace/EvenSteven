@@ -80,14 +80,15 @@ internal fun ScreeningSettingsSection(
         val key = screeningNumberKey(entry)
         if (key.isEmpty() || entry.contains('@')) return
         if (block) {
+            // Positional: named arguments are prohibited for function types.
             onSetScreeningRules(
-                deny = state.explicitDeny + entry,
-                allow = state.explicitAllow.filterNot { screeningNumberKey(it) == key }.toSet()
+                state.explicitDeny + entry,
+                state.explicitAllow.filterNot { screeningNumberKey(it) == key }.toSet()
             )
         } else {
             onSetScreeningRules(
-                deny = state.explicitDeny.filterNot { screeningNumberKey(it) == key }.toSet(),
-                allow = state.explicitAllow + entry
+                state.explicitDeny.filterNot { screeningNumberKey(it) == key }.toSet(),
+                state.explicitAllow + entry
             )
         }
         numberText = ""
@@ -169,14 +170,14 @@ internal fun ScreeningSettingsSection(
             title = stringResource(R.string.screening_blocked_title),
             entries = state.explicitDeny.sorted(),
             onRemove = { entry ->
-                onSetScreeningRules(deny = state.explicitDeny - entry, allow = state.explicitAllow)
+                onSetScreeningRules(state.explicitDeny - entry, state.explicitAllow)
             }
         )
         ScreeningNumberList(
             title = stringResource(R.string.screening_allowed_title),
             entries = state.explicitAllow.sorted(),
             onRemove = { entry ->
-                onSetScreeningRules(deny = state.explicitDeny, allow = state.explicitAllow - entry)
+                onSetScreeningRules(state.explicitDeny, state.explicitAllow - entry)
             }
         )
     }
