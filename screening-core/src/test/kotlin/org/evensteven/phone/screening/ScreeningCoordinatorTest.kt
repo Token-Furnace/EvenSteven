@@ -193,7 +193,9 @@ class ScreeningCoordinatorTest {
         // #36 integrated pin: a fake-clock deadline expiry must fail open
         // through the WHOLE chain (coordinator outcome AND mapped response
         // flags), even when policy would otherwise reject this exact caller.
-        val times = ArrayDeque(listOf(0L, 600L, 600L))
+        // Elapsed == budget pins the INCLUSIVE boundary end-to-end (a `>`
+        // mutation of the deadline check must fail this test).
+        val times = ArrayDeque(listOf(0L, 500L, 500L))
         val cfg = enabled.copy(explicitDeny = setOf("+12045550199"))
         val c = coordinator(config = cfg, clock = { times.removeFirst() }, budget = 500)
         val outcome = c.onIncomingCall(call(number = "+12045550199"))
