@@ -23,6 +23,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
+import android.os.UserManager
 import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -61,6 +62,13 @@ class SipForegroundService : Service() {
     @Volatile
     var lastFgsFailure: String? = null
 
+    // Issue #2 coldboot: boot-originated startForeground can be denied
+    // transiently (type prerequisites not yet satisfiable pre-unlock).
+    // Retry inside the system's FGS-start window instead of stopping
+    // self on first failure (which left SIP dead until manual launch).
+    private var fgsRetryRunnable: Runnable? = null
+    private var fgsRetryAttempt = 0
+
     override fun onCreate() {
         super.onCreate()
         activeInstance = this
@@ -69,6 +77,15 @@ class SipForegroundService : Service() {
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             FgsTypePolicy.stateMask(FgsTypePolicy.State.REGISTRATION_IDLE, isVideoCall = false, hasCameraPermission = false) ?: 0
         } else 0
+        if (tryStartRegistrationForeground(statusNotif, fgsType)) {
+            continueAfterForeground()
+        } else {
+            fgsRetryAttempt = 0
+            scheduleFgsRetry(statusNotif, fgsType)
+        }
+    }
+
+    private fun tryStartRegistrationForeground(statusNotif: Notification, fgsType: Int): Boolean {
         val attempt = runCatching {
             ServiceCompat.startForeground(this, STATUS_NOTIFICATION_ID, statusNotif, fgsType)
         }
@@ -78,12 +95,34 @@ class SipForegroundService : Service() {
         } else {
             recordFgsFailure(this, FgsTypePolicy.State.REGISTRATION_IDLE, fgsType, attempt.exceptionOrNull())
         }
-        if (!started) {
+        return started
+    }
+
+    private fun scheduleFgsRetry(statusNotif: Notification, fgsType: Int) {
+        val delaysMs = longArrayOf(1_000L, 2_000L)
+        if (fgsRetryAttempt >= delaysMs.size) {
             // Avoid Android 14+ ForegroundServiceDidNotStartInTimeException crash
-            Log.e(TAG, "onCreate: startForeground failed, stopping self")
+            Log.e(TAG, "onCreate: startForeground failed after retries, stopping self")
             stopSelf()
             return
         }
+        val delay = delaysMs[fgsRetryAttempt]
+        fgsRetryAttempt++
+        Log.w(TAG, "onCreate: startForeground denied, retry $fgsRetryAttempt in ${delay}ms")
+        val retry = Runnable {
+            fgsRetryRunnable = null
+            if (activeInstance !== this) return@Runnable
+            if (tryStartRegistrationForeground(statusNotif, fgsType)) {
+                continueAfterForeground()
+            } else {
+                scheduleFgsRetry(statusNotif, fgsType)
+            }
+        }
+        fgsRetryRunnable = retry
+        mainHandler.postDelayed(retry, delay)
+    }
+
+    private fun continueAfterForeground() {
         acquireWifiLock()
         registerNetworkRecoveryCallback()
 
@@ -92,11 +131,22 @@ class SipForegroundService : Service() {
         app.pushNotificationManager.startOrUpdate()
         scope.launch {
             app.sipAccountRepository.accounts.collectLatest { accounts ->
+                // Pre-unlock CE reads can spuriously emit empty: never sync
+                // (which would deregister) or stopSelf on locked evidence.
+                val unlockedNow =
+                    (getSystemService(Context.USER_SERVICE) as? UserManager)?.isUserUnlocked != false
+                if (!unlockedNow) return@collectLatest
                 app.callCoordinator.syncSipAccounts(accounts)
                 val cfg = app.settingsRepository.current
                 val tsEnabled = cfg.embeddedTailscaleEnabled
                 val directPushEnabled = cfg.pushEnabled && cfg.pushMode == org.evensteven.phone.push.PushMode.DIRECT_NTFY
-                if (!tsEnabled && !directPushEnabled && accounts.none { it.enabled } &&
+                // Pre-unlock the CE stores are unreadable and the accounts
+                // flow can spuriously emit empty: never stopSelf on that
+                // evidence (issue #2 coldboot) — wait for unlock, when the
+                // flow re-emits authoritative state.
+                val userUnlocked =
+                    (getSystemService(Context.USER_SERVICE) as? UserManager)?.isUserUnlocked != false
+                if (userUnlocked && !tsEnabled && !directPushEnabled && accounts.none { it.enabled } &&
                     app.callCoordinator.callState.value.primaryCall?.transportType != CallTransportType.SIP
                 ) {
                     stopSelf()
@@ -124,6 +174,8 @@ class SipForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        fgsRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+        fgsRetryRunnable = null
         if (activeInstance === this) activeInstance = null
         unregisterNetworkRecoveryCallback()
         releaseWifiLock()
