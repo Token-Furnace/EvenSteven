@@ -103,10 +103,11 @@ class DataFlowInventory(unittest.TestCase):
                 self.assertIn(host, data_flow)
 
     def test_documented_host_count_matches_scan(self):
-        # The Method section states the scanned host count bolded
-        # (e.g. "**5** hosts"); a new endpoint must update the doc.
+        # The Method section states "That finds **N** hosts"; a new
+        # endpoint must update the doc (anchored phrasing, not a bare
+        # count substring that could match elsewhere).
         hosts = _urls_hosts()
-        self.assertIn(f"**{len(hosts)}**", DATA_FLOW.read_text())
+        self.assertIn(f"finds **{len(hosts)}** hosts", DATA_FLOW.read_text())
 
     def test_all_line_citations_in_range(self):
         # Every file:line / file:line-line citation in DATA-FLOW.md must
