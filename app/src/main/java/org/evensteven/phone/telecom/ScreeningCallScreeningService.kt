@@ -26,6 +26,11 @@ import org.evensteven.phone.screening.ScreeningCallResponse
  */
 class ScreeningCallScreeningService : CallScreeningService() {
 
+    // Cross-delivery exactly-once: screenAndRespondOnce caps responds per
+    // invocation; this guard additionally suppresses duplicate onScreenCall
+    // deliveries for the same call (see ScreeningDuplicateGuard).
+    private val duplicateGuard = ScreeningDuplicateGuard()
+
     override fun onScreenCall(callDetails: Call.Details) {
         // Direction guard (API 29+): never respond to an outgoing call.
         // onScreenCall can be invoked for outgoing calls too, and screening
@@ -54,7 +59,11 @@ class ScreeningCallScreeningService : CallScreeningService() {
             },
             coordinator = { EvenStevenApp.instance.screeningCoordinator.onIncomingCall(it) },
             toResponse = { it.toPlatformCallResponse() },
-            respond = { respondToCall(callDetails, it) },
+            respond = { response ->
+                if (duplicateGuard.tryClaim(callDetails.screeningCallKey())) {
+                    respondToCall(callDetails, response)
+                }
+            },
         )
     }
 }
