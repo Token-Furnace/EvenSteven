@@ -67,6 +67,7 @@ import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEngine
+import org.evensteven.phone.sip.SipEngineFactoryRegistry
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.telecom.CellularCallManager
@@ -97,14 +98,18 @@ class UnifiedCallCoordinator(
     val glyphManager: NothingGlyphManager,
     private val voipMessageRepository: VoipMessageRepository? = null,
     /**
-     * Injected SIP engine provider seam (issue #22). [EvenStevenApp] passes the
-     * Linphone factory when the Linphone feature is present. A build/flavor
-     * without Linphone passes `null`: no engine is constructed and SIP stays
-     * unavailable rather than falling back to another engine kind or rerouting
-     * SIP actions to a cellular line.
+     * Injected SIP engine factory map (issues #22/#47). [EvenStevenApp]
+     * passes the factories this build actually bundles (today: Linphone
+     * only — no Baresip native port ships yet). The map keys are the
+     * availability set: an explicit persisted choice for a kind with no
+     * entry here is unavailable, surfaces a user-visible error, and never
+     * falls back to another engine kind or reroutes to a cellular line.
+     * An empty map means no provider: likewise fail-closed.
      */
-    private val createSipEngine: ((VoipEngineListener) -> SipEngine)?
+    sipEngineFactories: Map<SipEngineKind, (VoipEngineListener) -> SipEngine> = emptyMap()
 ) : VoipEngineListener {
+
+    private val engineFactoryRegistry = SipEngineFactoryRegistry(sipEngineFactories)
 
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -800,18 +805,16 @@ class UnifiedCallCoordinator(
     private fun ensureEngine(): SipEngine? {
         val existing = engine
         if (existing != null) {
-            val availableEngines = setOf(EngineSelection.currentKind)
+            val availableEngines = engineFactoryRegistry.availableKinds
             val rawChoice = settingsRepository.current.sipEngineChoiceRaw
             val hasActiveOrPendingCall =
                 _sipActiveCall.value != null ||
                     _sipSecondaryLeg.value != null ||
                     pendingSipOutgoing.isBusy()
             val currentKind = engineKind ?: EngineSelection.currentKind
-            val decision = EngineSelection.decideSwitch(
+            val decision = engineFactoryRegistry.decideSwitch(
                 rawPresent = rawChoice != null,
                 raw = rawChoice,
-                available = availableEngines,
-                absentDefault = EngineSelection.currentKind,
                 currentKind = currentKind,
                 hasActiveOrPendingCall = hasActiveOrPendingCall,
             )
@@ -828,11 +831,9 @@ class UnifiedCallCoordinator(
                 // disposeEngine silences the old instance for the replacement
                 // (identity binding + terminal shutdown) and keeps it when
                 // shutdown is refused, so never construct or fall back then.
-                val replacement = EngineSelection.resolve(
+                val replacement = engineFactoryRegistry.resolveSelection(
                     rawPresent = rawChoice != null,
                     raw = rawChoice,
-                    available = availableEngines,
-                    absentDefault = EngineSelection.currentKind,
                 )
                 val canReplace = !hasActiveOrPendingCall &&
                     replacement is Selection.Selected &&
@@ -847,68 +848,63 @@ class UnifiedCallCoordinator(
                 return existing
             }
         }
-        // Fail-closed provider seam: without an injected factory no engine is
-        // constructed and the existing nullable-engine paths keep refusing SIP.
-        // Never substitute another engine kind or reroute to a cellular line.
-        if (createSipEngine == null) {
-            engineInitError = appContext.getString(R.string.route_err_sip_engine)
-            onSipLog("Engine unavailable: provider_missing")
-            return null
-        }
-        // Resolve before invoking the factory: an unavailable selection
-        // constructs nothing and never falls back to another engine.
-        // Available is the single-entry set of today; BARESIP joins only
-        // with a real port and factory.
-        val availableEngines = setOf(EngineSelection.currentKind)
+        // Fail-closed factory seam (issue #47): the registry resolves the
+        // persisted explicit choice against the injected factory map before
+        // invoking anything. An unavailable/absent selection constructs
+        // nothing, surfaces the localized unavailable message, and never
+        // falls back to another engine. A failed construction likewise
+        // starts no other engine and registers no account on one.
+        val availableEngines = engineFactoryRegistry.availableKinds
         val rawChoice = settingsRepository.current.sipEngineChoiceRaw
-        val selectedKind = when (val selection = EngineSelection.resolve(
+        // Issue #46 fix D wiring: bind listener to this specific engine instance.
+        // The captured var is assigned only after construction returns, so any
+        // callback arriving before assignment sees null and is dropped safely.
+        // Identity precedent: requestSipEnd (engine === owner).
+        // Both fields are set on the main thread immediately after construction,
+        // before any subsequent main-thread callback dispatch.
+        var createdInstance: SipEngine? = null
+        val binding = EngineBinding(this) { val c = createdInstance; c != null && engine === c }
+        return when (val created = engineFactoryRegistry.createSelected(
             rawPresent = rawChoice != null,
             raw = rawChoice,
-            available = availableEngines,
-            absentDefault = EngineSelection.currentKind,
+            listener = binding,
         )) {
-            is Selection.Selected -> {
+            is SipEngineFactoryRegistry.CreateResult.Created -> {
+                val instance = created.engine
+                createdInstance = instance
+                engine = instance
+                engineKind = created.kind
+                engineInitError = null
+                engineLogToken = EngineSelection.logToken(created.kind)
                 lastUnavailableSelectionKey = null
-                selection.kind
+                lastEngineSwitchDecisionKey = null
+                onSipLog("engine=${engineLogToken}")
+                val savedCodecs = settingsRepository.current.audioCodecPreferences
+                if (savedCodecs.isNotEmpty()) {
+                    instance.applyAudioCodecPreferences(savedCodecs)
+                }
+                instance
             }
-            is Selection.Unavailable -> {
+            is SipEngineFactoryRegistry.CreateResult.Unavailable -> {
                 val key = Triple(rawChoice != null, rawChoice, availableEngines)
                 if (key != lastUnavailableSelectionKey) {
                     lastUnavailableSelectionKey = key
-                    val unavailableCategory = selection.reason.name
-                    onSipLog("Engine unavailable: $unavailableCategory")
+                    val unavailableCategory = created.reason.name
+                    onSipLog(
+                        if (availableEngines.isEmpty()) "Engine unavailable: provider_missing"
+                        else "Engine unavailable: $unavailableCategory"
+                    )
                 }
-                engineInitError = appContext.getString(R.string.route_err_sip_engine)
-                return null
+                val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
+                engineInitError = msg
+                _lastStrictError.value = msg
+                null
             }
-        }
-        return try {
-            // Issue #46 fix D wiring: bind listener to this specific engine instance.
-            // The captured var is assigned only after construction returns, so any
-            // callback arriving before assignment sees null and is dropped safely.
-            // Identity precedent: requestSipEnd (engine === owner).
-            // Both fields are set on the main thread immediately after construction,
-            // before any subsequent main-thread callback dispatch.
-            var createdInstance: SipEngine? = null
-            val binding = EngineBinding(this) { val c = createdInstance; c != null && engine === c }
-            val instance = createSipEngine(binding)
-            createdInstance = instance
-            engine = instance
-            engineKind = selectedKind
-            engineInitError = null
-            engineLogToken = EngineSelection.logToken(selectedKind)
-            lastEngineSwitchDecisionKey = null
-            onSipLog("engine=${engineLogToken}")
-            val savedCodecs = settingsRepository.current.audioCodecPreferences
-            if (savedCodecs.isNotEmpty()) {
-                instance.applyAudioCodecPreferences(savedCodecs)
+            is SipEngineFactoryRegistry.CreateResult.Failed -> {
+                engineInitError = created.errorCategory
+                onSipLog("Engine init error: ${created.errorCategory}")
+                null
             }
-            instance
-        } catch (t: Throwable) {
-            val err = "${t.javaClass.simpleName}: ${t.message}"
-            engineInitError = err
-            onSipLog("Engine init error: ${t.javaClass.simpleName}")
-            null
         }
     }
 

@@ -71,6 +71,7 @@
     <string name="route_err_sip_offline">La cuenta SIP «%1$s» no está en línea (%2$s). Llamada cancelada — NO usará SIM.</string>
     <string name="route_err_sip_busy">Ya hay una llamada SIP activa.</string>
     <string name="route_err_sip_engine">El motor SIP no pudo iniciar la llamada. NO usará SIM.</string>
+    <string name="route_err_sip_engine_unavailable">El motor SIP seleccionado no está disponible en esta compilación. Las llamadas SIP se cancelaron y NO pasarán a otro motor ni a la SIM.</string>
     <string name="route_err_cellular_failed">Error al realizar llamada SIM vía Android Telecom.</string>
 
     <string name="decline">Rechazar</string>

@@ -62,7 +62,11 @@ import org.evensteven.phone.sip.sendDtmfOnce
  * Off-thread attribution (#45 F1): an event (or a `makeCall` port
  * call) arriving off the constructing thread logs one category-only
  * line (event type plus `off-thread`, plus call present/absent, never
- * ids, names or numbers) through [VoipEngineListener.onSipLog].
+ * ids, names or numbers) through [VoipEngineListener.onSipLog]. The
+ * emitting thread is sampled at the port listener, so a queueing
+ * poster delivering later on the engine thread cannot erase it; the
+ * present/absent call lookup still runs only at delivery, on the
+ * engine thread, and is epoch-aware for recycled native ids.
  *
  * Fail-closed rules:
  * - an account that requests encryption the native build cannot provide is
@@ -171,18 +175,26 @@ class BaresipSipEngine(
     // account (received) or sent via a known account may forward state.
     private val messageAccounts = LinkedHashMap<String, String>()
     private var closed = false
+    // Intentionally no cached init failure (issue #43): a failed native
+    // initialization (e.g. library absent at first startup, staged later)
+    // must be retried on the next syncAccounts instead of poisoning this
+    // engine instance for its whole lifetime.
     // Mirrors [closed] for the poster wrapper; no second source of truth.
     private val closedFlag: Boolean
         get() = closed
     private var initialized = false
-    private var initFailure: String? = null
     private var muted = false
 
     init {
         port.setEventListener { e ->
             val g = engineEpoch.get()
+            // F1 capture: sample the emitting thread now (thread identity
+            // only; no map access off the engine thread). A queueing poster
+            // delivers later on the engine thread, where a delivery-time
+            // sample would miss that this event arrived off-thread.
+            val emittedOffThread = Thread.currentThread() !== engineThread
             eventPoster {
-                if (g == engineEpoch.get() && !closedFlag) onNativeEvent(e)
+                if (g == engineEpoch.get() && !closedFlag) onNativeEvent(e, emittedOffThread)
             }
         }
     }
@@ -312,23 +324,27 @@ class BaresipSipEngine(
         }
     }
 
-    private fun logOffThreadEvent(event: BaresipNativePort.Event) {
-        if (Thread.currentThread() === engineThread) return
-        val callId = when (event) {
-            is BaresipNativePort.Event.IncomingCall -> event.callId
-            is BaresipNativePort.Event.CallRinging -> event.callId
-            is BaresipNativePort.Event.CallConnected -> event.callId
-            is BaresipNativePort.Event.CallEnded -> event.callId
-            is BaresipNativePort.Event.RemoteHold -> event.callId
-            is BaresipNativePort.Event.Encryption -> event.callId
-            is BaresipNativePort.Event.VideoState -> event.callId
-            else -> null
+    private fun logOffThreadEvent(event: BaresipNativePort.Event, emittedOffThread: Boolean) {
+        // Off-thread if the port emitted it off the engine thread (captured
+        // at the port listener, survives poster queueing) or if a poster
+        // delivers it here off the engine thread.
+        if (!emittedOffThread && Thread.currentThread() === engineThread) return
+        val (callId, epoch) = when (event) {
+            is BaresipNativePort.Event.IncomingCall -> event.callId to event.epoch
+            is BaresipNativePort.Event.CallRinging -> event.callId to event.epoch
+            is BaresipNativePort.Event.CallConnected -> event.callId to event.epoch
+            is BaresipNativePort.Event.CallEnded -> event.callId to event.epoch
+            is BaresipNativePort.Event.RemoteHold -> event.callId to event.epoch
+            is BaresipNativePort.Event.Encryption -> event.callId to event.epoch
+            is BaresipNativePort.Event.VideoState -> event.callId to event.epoch
+            else -> null to null
         }
-        val logicalKey = callId?.let { nativeBindings[it]?.logicalKey }
-        logIfOffThread(
-            event.javaClass.simpleName,
-            logicalKey != null && logicalKey in calls,
-        )
+        val binding = callId?.let { nativeBindings[it] }
+        val present = binding != null &&
+            (epoch == null || binding.epoch == epoch) &&
+            binding.logicalKey in calls
+        val presence = if (present) "present" else "absent"
+        listener.onSipLog("evensteven: off-thread ${event.javaClass.simpleName} call=$presence")
     }
 
     // ------------------------------------------------------------ accounts
@@ -1189,8 +1205,8 @@ class BaresipSipEngine(
         )
     }
 
-    private fun onNativeEvent(event: BaresipNativePort.Event) {
-        logOffThreadEvent(event)
+    private fun onNativeEvent(event: BaresipNativePort.Event, emittedOffThread: Boolean = false) {
+        logOffThreadEvent(event, emittedOffThread)
         if (closed) return
         when (event) {
             is BaresipNativePort.Event.Registration -> {
@@ -1424,14 +1440,17 @@ class BaresipSipEngine(
 
     private fun ensureInitialized(): String? {
         if (initialized) return null
-        initFailure?.let { return it }
-        val failure = when (val result = port.initialize(BaresipNativePort.Config())) {
-            is BaresipNativePort.Result.Ok -> null
+        // No failure caching (issue #43): repeated startup after a failed
+        // initialization re-attempts port.initialize instead of replaying
+        // the first failure forever.
+        return when (val result = port.initialize(BaresipNativePort.Config())) {
+            is BaresipNativePort.Result.Ok -> {
+                initialized = true
+                null
+            }
             is BaresipNativePort.Result.Unsupported -> "initialize unsupported: ${result.feature}"
             is BaresipNativePort.Result.Error -> "initialize failed: ${result.code}"
         }
-        if (failure == null) initialized = true else initFailure = failure
-        return failure
     }
 
     private fun SipAccount.toNative(spec: SignalingRoute.Spec) = BaresipNativePort.Account(

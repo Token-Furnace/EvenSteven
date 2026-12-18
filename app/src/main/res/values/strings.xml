@@ -77,6 +77,7 @@
     <string name="route_err_sip_offline">SIP account “%1$s” is not online (%2$s). Call was cancelled and will NOT fall back to SIM.</string>
     <string name="route_err_sip_busy">Another call is already active on SIP.</string>
     <string name="route_err_sip_engine">SIP engine failed to place the call. Call was cancelled and will NOT fall back to SIM.</string>
+    <string name="route_err_sip_engine_unavailable">Selected SIP engine is unavailable in this build. SIP calls were cancelled and will NOT fall back to another engine or SIM.</string>
     <string name="route_err_cellular_failed">Failed to place SIM call via Android Telecom.</string>
 
     <!-- InCall -->
