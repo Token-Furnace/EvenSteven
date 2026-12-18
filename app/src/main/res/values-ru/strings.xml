@@ -358,4 +358,12 @@
     <string name="recording_consent_body">Запись остаётся только на этом устройстве. Обе стороны разговора будут слышны в записи. Вы можете остановить в любое время.</string>
     <string name="recording_consent_confirm">Начать запись</string>
     <string name="recording_consent_cancel">Не сейчас</string>
+    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
+    <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
+    <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
+    <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
+    <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
+    <string name="sip_signaling_proxy_auth_subtitle">Refuse to register when no username is set</string>
+    <string name="sip_signaling_proxy_password_show">Show SOCKS5 proxy password</string>
+    <string name="sip_signaling_proxy_password_hide">Hide SOCKS5 proxy password</string>
 </resources>

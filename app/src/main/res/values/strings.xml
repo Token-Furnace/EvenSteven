@@ -220,6 +220,12 @@
     <string name="ts_embedded_logout">Sign out</string>
     <string name="sip_use_embedded_ts_title">Route via built-in Tailscale</string>
     <string name="sip_use_embedded_ts_subtitle">Connect to Tailnet PBX without using Android VPN slot</string>
+    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
+    <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
+    <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
+    <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
+    <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
+    <string name="sip_signaling_proxy_auth_subtitle">Refuse to register when no username is set</string>
     <string name="call_via_sim">Call via SIM</string>
     <string name="call_via_sip">Call via SIP</string>
     <string name="dialpad_button_mode_title">Dialpad call buttons</string>
@@ -358,4 +364,6 @@
     <string name="recording_consent_body">Recording stays on this device only. Both sides of the conversation will be audible in the recording. You can stop at any time.</string>
     <string name="recording_consent_confirm">Start recording</string>
     <string name="recording_consent_cancel">Not now</string>
+    <string name="sip_signaling_proxy_password_show">Show SOCKS5 proxy password</string>
+    <string name="sip_signaling_proxy_password_hide">Hide SOCKS5 proxy password</string>
 </resources>

@@ -2,6 +2,7 @@ package org.evensteven.phone.devfixture
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -11,6 +12,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.sip.sipUri
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.sip.SignalingProxyType
 import java.io.File
 
 /**
@@ -119,12 +121,92 @@ class DebugSipFixtureImporterTest {
     }
 
     @Test
+    fun parse_signalingProxyEntry_mapsEveryFieldOntoTheModel() {
+        val text = doc(
+            obj(
+                "username" to "\"1001\"",
+                "password" to "\"p\"",
+                "domain" to "\"pbx.lab.example.net\"",
+                "transport" to "\"TLS\"",
+                "signalingProxyType" to "\"SOCKS5\"",
+                "signalingProxyHost" to "\"socks.lab.example.net:1081\"",
+                "signalingProxyPort" to "null",
+                "signalingProxyUsername" to "\" socks-user \"",
+                "signalingProxyPassword" to "\" lab-socks-pass \"",
+                "signalingProxyAuthRequired" to "true"
+            )
+        )
+        val account = SipFixtureParser.parse(text).single().toSipAccount()
+
+        assertEquals(SignalingProxyType.SOCKS5, account.signalingProxyType)
+        assertEquals("socks.lab.example.net:1081", account.signalingProxyHost)
+        assertNull(account.signalingProxyPort)
+        assertEquals("socks-user", account.signalingProxyUsername)
+        assertEquals(" lab-socks-pass ", account.signalingProxyPassword)
+        assertTrue(account.signalingProxyAuthRequired)
+        // The SIP outbound proxy / route identity are untouched by the SOCKS fields.
+        assertEquals("", account.outboundProxy)
+        assertEquals("pbx.lab.example.net", account.domain)
+    }
+
+    @Test
+    fun parse_explicitSignalingProxyPortIsCarried() {
+        val text = doc(
+            obj(
+                "username" to "\"1001\"",
+                "password" to "\"p\"",
+                "domain" to "\"pbx.lab.example.net\"",
+                "signalingProxyType" to "\"SOCKS5\"",
+                "signalingProxyHost" to "\"socks.lab.example.net\"",
+                "signalingProxyPort" to "1082"
+            )
+        )
+        val account = SipFixtureParser.parse(text).single().toSipAccount()
+        assertEquals(1082, account.signalingProxyPort)
+    }
+
+    @Test
+    fun parse_invalidSignalingProxyFieldsAreRejectedWithoutEchoingValues() {
+        val secret = "lab-socks-secret-9f3a"
+        fun entry(vararg extra: Pair<String, String>) = doc(
+            obj(
+                "username" to "\"1001\"", "password" to "\"p\"",
+                "domain" to "\"pbx.lab.example.net\"", *extra
+            )
+        )
+        for ((key, value, field) in listOf(
+            Triple("signalingProxyType", "\"socks5\"", "signalingProxyType"),
+            Triple("signalingProxyType", "\"SOCKS4\"", "signalingProxyType"),
+            Triple("signalingProxyPort", "0", "signalingProxyPort"),
+            Triple("signalingProxyPort", "70000", "signalingProxyPort"),
+            Triple("signalingProxyPort", "\"1080\"", "signalingProxyPort"),
+            Triple("signalingProxyHost", "\"socks.lab.example.net:0\"", "signalingProxyHost"),
+            Triple("signalingProxyHost", "\"sip://socks.lab.example.net\"", "signalingProxyHost"),
+            Triple("signalingProxyHost", "\"not a host!\"", "signalingProxyHost"),
+            Triple("signalingProxyUsername", "\"bad user\"", "signalingProxyUsername"),
+            Triple("signalingProxyAuthRequired", "\"true\"", "signalingProxyAuthRequired")
+        )) {
+            val reason = expectRejection(entry(key to value), field)
+            assertFalse("reason must not echo the fixture value: $reason", reason.contains(secret))
+        }
+        val byPassword = entry("signalingProxyPassword" to "\"$secret\\u0007\"")
+        val reason = expectRejection(byPassword, "signalingProxyPassword")
+        assertFalse(reason.contains(secret))
+    }
+
+    @Test
     fun parse_minimalEntry_appliesModelDefaults() {
         val account = SipFixtureParser.parse(doc(minimalAccount())).single().toSipAccount()
 
         assertEquals("", account.displayName)
         assertEquals("", account.authUsername)
         assertEquals("", account.outboundProxy)
+        assertEquals(SignalingProxyType.NONE, account.signalingProxyType)
+        assertEquals("", account.signalingProxyHost)
+        assertNull(account.signalingProxyPort)
+        assertEquals("", account.signalingProxyUsername)
+        assertEquals("", account.signalingProxyPassword)
+        assertFalse(account.signalingProxyAuthRequired)
         assertEquals(SipTransport.UDP, account.transport)
         assertEquals(5060, account.port)
         assertTrue(account.enabled)

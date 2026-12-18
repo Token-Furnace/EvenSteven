@@ -345,4 +345,12 @@
     <string name="recording_consent_body">录音仅保存在本设备上。通话双方的声音都会出现在录音中。您可以随时停止。</string>
     <string name="recording_consent_confirm">开始录音</string>
     <string name="recording_consent_cancel">暂不</string>
+    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
+    <string name="sip_signaling_proxy_subtitle">Not yet available: accounts requiring it will not register and will never fall back to a direct connection</string>
+    <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
+    <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
+    <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
+    <string name="sip_signaling_proxy_auth_subtitle">Refuse to register when no username is set</string>
+    <string name="sip_signaling_proxy_password_show">Show SOCKS5 proxy password</string>
+    <string name="sip_signaling_proxy_password_hide">Hide SOCKS5 proxy password</string>
 </resources>

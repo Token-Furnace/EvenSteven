@@ -56,6 +56,7 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.nameRes
+import org.evensteven.phone.sip.SignalingProxyType
 
 // ---------- SIP account editor ----------
 
@@ -77,6 +78,23 @@ internal fun SipAccountEditorDialog(
     }
     var authUsername by remember(existing) { mutableStateOf(existing?.authUsername ?: "") }
     var outboundProxy by remember(existing) { mutableStateOf(existing?.outboundProxy ?: "") }
+    // Required SOCKS5 signaling proxy (issues #51/#52): surface only. No
+    // dialer exists yet, so both engines refuse accounts that require it;
+    // the subtitle says so. Fields are kept when the switch is off, so
+    // toggling off and on in a later edit restores them verbatim.
+    var signalingProxyEnabled by remember(existing) {
+        mutableStateOf(existing?.signalingProxyType == SignalingProxyType.SOCKS5)
+    }
+    var signalingProxyHost by remember(existing) { mutableStateOf(existing?.signalingProxyHost ?: "") }
+    var signalingProxyPort by remember(existing) {
+        mutableStateOf(signalingProxyPortText(existing?.signalingProxyPort))
+    }
+    var signalingProxyUsername by remember(existing) { mutableStateOf(existing?.signalingProxyUsername ?: "") }
+    var signalingProxyPassword by remember(existing) { mutableStateOf(existing?.signalingProxyPassword ?: "") }
+    var signalingProxyAuthRequired by remember(existing) {
+        mutableStateOf(existing?.signalingProxyAuthRequired ?: false)
+    }
+    var showSignalingProxyPassword by remember { mutableStateOf(false) }
     var useEmbeddedTailscale by remember(existing) { mutableStateOf(existing?.useEmbeddedTailscale ?: false) }
     var mediaEncryption by remember(existing) {
         mutableStateOf<SipMediaEncryption?>(if (review) null else existing?.mediaEncryption ?: SipMediaEncryption.NONE)
@@ -294,6 +312,74 @@ internal fun SipAccountEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 SettingsSwitchRow(
+                    title = stringResource(R.string.sip_signaling_proxy_title),
+                    subtitle = stringResource(R.string.sip_signaling_proxy_subtitle),
+                    checked = signalingProxyEnabled,
+                    onCheckedChange = { signalingProxyEnabled = it }
+                )
+                if (signalingProxyEnabled) {
+                    OutlinedTextField(
+                        value = signalingProxyHost,
+                        onValueChange = { signalingProxyHost = it },
+                        label = { Text(stringResource(R.string.sip_signaling_proxy_host_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = signalingProxyPort,
+                            onValueChange = { signalingProxyPort = filterPortInput(it) },
+                            label = { Text(stringResource(R.string.port_hint)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = signalingProxyUsername,
+                            onValueChange = { signalingProxyUsername = it },
+                            label = { Text(stringResource(R.string.sip_signaling_proxy_username_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(2f)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = signalingProxyPassword,
+                        onValueChange = { signalingProxyPassword = it },
+                        label = { Text(stringResource(R.string.password_hint)) },
+                        singleLine = true,
+                        visualTransformation = if (showSignalingProxyPassword) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { showSignalingProxyPassword = !showSignalingProxyPassword }) {
+                                Icon(
+                                    imageVector = if (showSignalingProxyPassword) {
+                                        Icons.Rounded.VisibilityOff
+                                    } else {
+                                        Icons.Rounded.Visibility
+                                    },
+                                    contentDescription = stringResource(
+                                        if (showSignalingProxyPassword) {
+                                            R.string.sip_signaling_proxy_password_hide
+                                        } else {
+                                            R.string.sip_signaling_proxy_password_show
+                                        }
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.sip_signaling_proxy_auth_title),
+                        subtitle = stringResource(R.string.sip_signaling_proxy_auth_subtitle),
+                        checked = signalingProxyAuthRequired,
+                        onCheckedChange = { signalingProxyAuthRequired = it }
+                    )
+                }
+                SettingsSwitchRow(
                     title = stringResource(R.string.sip_use_embedded_ts_title),
                     subtitle = stringResource(R.string.sip_use_embedded_ts_subtitle),
                     checked = useEmbeddedTailscale,
@@ -323,6 +409,15 @@ internal fun SipAccountEditorDialog(
                         domain = domain.trim(),
                         port = parsedPort,
                         outboundProxy = outboundProxy.trim(),
+                        signalingProxyType = signalingProxyTypeForSave(signalingProxyEnabled),
+                        signalingProxyHost = signalingProxyHost.trim(),
+                        signalingProxyPort = parseSignalingProxyPort(signalingProxyPort),
+                        signalingProxyUsername = signalingProxyUsername.trim(),
+                        // Verbatim like the SIP password above: the whole
+                        // accounts blob is Keystore-encrypted at rest, and
+                        // trimming would silently change the credential.
+                        signalingProxyPassword = signalingProxyPassword,
+                        signalingProxyAuthRequired = signalingProxyAuthRequired,
                         transport = selectedTransport,
                         preset = preset,
                         useEmbeddedTailscale = useEmbeddedTailscale,

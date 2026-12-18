@@ -3,6 +3,7 @@ package org.evensteven.phone.devfixture
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.sip.SignalingProxyType
 import java.net.URI
 
 /**
@@ -24,6 +25,12 @@ internal data class SipFixtureAccount(
     val domain: String,
     val port: Int,
     val outboundProxy: String,
+    val signalingProxyType: SignalingProxyType,
+    val signalingProxyHost: String,
+    val signalingProxyPort: Int?,
+    val signalingProxyUsername: String,
+    val signalingProxyPassword: String,
+    val signalingProxyAuthRequired: Boolean,
     val transport: SipTransport,
     val enabled: Boolean,
     val mediaEncryption: SipMediaEncryption,
@@ -39,6 +46,12 @@ internal fun SipFixtureAccount.toSipAccount(): SipAccount = SipAccount(
     domain = domain,
     port = port,
     outboundProxy = outboundProxy,
+    signalingProxyType = signalingProxyType,
+    signalingProxyHost = signalingProxyHost,
+    signalingProxyPort = signalingProxyPort,
+    signalingProxyUsername = signalingProxyUsername,
+    signalingProxyPassword = signalingProxyPassword,
+    signalingProxyAuthRequired = signalingProxyAuthRequired,
     transport = transport,
     enabled = enabled,
     mediaEncryption = mediaEncryption,
@@ -131,6 +144,12 @@ internal object SipFixtureParser {
         var domain: String? = null
         var port: Long? = null
         var outboundProxy: String? = null
+        var signalingProxyType: String? = null
+        var signalingProxyHost: String? = null
+        var signalingProxyPort: Int? = null
+        var signalingProxyUsername: String? = null
+        var signalingProxyPassword: String? = null
+        var signalingProxyAuthRequired: Boolean? = null
         var transport: String? = null
         var enabled: Boolean? = null
         var mediaEncryption: String? = null
@@ -144,6 +163,18 @@ internal object SipFixtureParser {
                 "domain" -> domain = requireString(value, "$path.domain")
                 "port" -> port = requireInt(value, "$path.port")
                 "outboundProxy" -> outboundProxy = requireString(value, "$path.outboundProxy")
+                "signalingProxyType" ->
+                    signalingProxyType = requireString(value, "$path.signalingProxyType")
+                "signalingProxyHost" ->
+                    signalingProxyHost = requireString(value, "$path.signalingProxyHost")
+                "signalingProxyPort" ->
+                    signalingProxyPort = requireIntOrNull(value, "$path.signalingProxyPort")
+                "signalingProxyUsername" ->
+                    signalingProxyUsername = requireString(value, "$path.signalingProxyUsername")
+                "signalingProxyPassword" ->
+                    signalingProxyPassword = requireString(value, "$path.signalingProxyPassword")
+                "signalingProxyAuthRequired" ->
+                    signalingProxyAuthRequired = requireBool(value, "$path.signalingProxyAuthRequired")
                 "transport" -> transport = requireString(value, "$path.transport")
                 "enabled" -> enabled = requireBool(value, "$path.enabled")
                 "mediaEncryption" -> mediaEncryption = requireString(value, "$path.mediaEncryption")
@@ -165,6 +196,19 @@ internal object SipFixtureParser {
             domain = validateHost(domain ?: missing(path, "domain"), "$path.domain"),
             port = portValue,
             outboundProxy = validateOutboundProxy(outboundProxy, "$path.outboundProxy"),
+            signalingProxyType = signalingProxyType?.let { raw ->
+                SignalingProxyType.entries.firstOrNull { it.name == raw }
+                    ?: throw SipFixtureFormatException("$path.signalingProxyType must be one of NONE, SOCKS5")
+            } ?: SignalingProxyType.NONE,
+            signalingProxyHost = validateOutboundProxy(signalingProxyHost, "$path.signalingProxyHost"),
+            signalingProxyPort = signalingProxyPort,
+            signalingProxyUsername = validateSignalingProxyUsername(
+                signalingProxyUsername, "$path.signalingProxyUsername"
+            ),
+            signalingProxyPassword = validateSignalingProxyPassword(
+                signalingProxyPassword, "$path.signalingProxyPassword"
+            ),
+            signalingProxyAuthRequired = signalingProxyAuthRequired ?: false,
             transport = transportValue,
             enabled = enabled ?: true,
             mediaEncryption = mediaEncryption?.let { raw ->
@@ -183,6 +227,12 @@ internal object SipFixtureParser {
 
     private fun requireInt(value: DevFixtureJson.Value, path: String): Long =
         (value as? DevFixtureJson.Value.IntNum ?: throw SipFixtureFormatException("$path must be an integer")).value
+
+    /** Integer port or explicit JSON null (the model's null port); range-checked like `port`. */
+    private fun requireIntOrNull(value: DevFixtureJson.Value, path: String): Int? {
+        if (value is DevFixtureJson.Value.Null) return null
+        return validatePort(requireInt(value, path), path)
+    }
 
     private fun requireBool(value: DevFixtureJson.Value, path: String): Boolean =
         (value as? DevFixtureJson.Value.Bool ?: throw SipFixtureFormatException("$path must be a boolean")).value
@@ -225,6 +275,31 @@ internal object SipFixtureParser {
         }
         if (raw.any { it.code < 0x20 || it.code == 0x7F }) {
             throw SipFixtureFormatException("$path must not contain control characters")
+        }
+        return raw
+    }
+
+    /** Proxy username: trimmed like `authUsername`, blank allowed (auth may be off). */
+    internal fun validateSignalingProxyUsername(raw: String?, path: String): String {
+        raw ?: return ""
+        val trimmed = raw.trim()
+        if (trimmed.length > MAX_USERNAME_LENGTH) {
+            throw SipFixtureFormatException("$path.signalingProxyUsername must be at most $MAX_USERNAME_LENGTH characters")
+        }
+        if (trimmed.any { it.code <= 0x20 || it.code == 0x7F }) {
+            throw SipFixtureFormatException("$path.signalingProxyUsername must not contain whitespace or control characters")
+        }
+        return trimmed
+    }
+
+    /** Proxy password: may be empty (no-auth proxy), otherwise like `password`, kept verbatim. */
+    internal fun validateSignalingProxyPassword(raw: String?, path: String): String {
+        raw ?: return ""
+        if (raw.length > MAX_PASSWORD_LENGTH) {
+            throw SipFixtureFormatException("$path.signalingProxyPassword must be at most $MAX_PASSWORD_LENGTH characters")
+        }
+        if (raw.any { it.code < 0x20 || it.code == 0x7F }) {
+            throw SipFixtureFormatException("$path.signalingProxyPassword must not contain control characters")
         }
         return raw
     }
