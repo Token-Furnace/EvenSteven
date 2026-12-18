@@ -12,15 +12,18 @@ package org.evensteven.phone.screening
  *  3. withheld presentation -> silent reject only when opt-in, else allow
  *  4. unknown presentation -> allow (fail open)
  *  5. null number or a lone "+" -> allow (fail open: unattributable)
- *  6. saved contact -> allow ("allow wins conflict": a saved caller rings even
- *     if the number is also in the deny list)
- *  7. contact lookup missing/error -> allow (fail open)
- *  8. explicit deny (normalized digits) -> reject; deny is reversible: it is a
- *     pure per-evaluation outcome, never cached, so a later allow signal wins
- *  9. unsaved/unknown -> silent reject only when explicitly opted in
- * 10. foreign prefix -> reject
- * 11. otherwise -> allow (ring)
- * 12. evaluation deadline reached (elapsed >= budget) -> allow (fail open)
+ *  6. explicit deny (normalized digits) -> reject; deny wins over an
+ *     explicit-allow entry for the same number and over a saved-contact
+ *     identity. Deny is reversible: it is a pure per-evaluation outcome,
+ *     never cached, so removing the entry on a later evaluation allows.
+ *  7. explicit allow (normalized digits) -> allow (ring), even for an
+ *     unsaved or foreign-prefix caller
+ *  8. saved contact -> allow
+ *  9. contact lookup missing/error -> allow (fail open)
+ * 10. unsaved/unknown -> silent reject only when explicitly opted in
+ * 11. foreign prefix -> reject
+ * 12. otherwise -> allow (ring)
+ * 13. evaluation deadline reached (elapsed >= budget) -> allow (fail open)
  */
 data class ScreeningConfig(
     val enabled: Boolean = false,
@@ -28,6 +31,7 @@ data class ScreeningConfig(
     val rejectWithheld: Boolean = false,
     val foreignPrefixes: Set<String> = emptySet(),
     val explicitDeny: Set<String> = emptySet(),
+    val explicitAllow: Set<String> = emptySet(),
 )
 
 enum class CallerPresentation { ALLOWED, WITHHELD, UNKNOWN, UNAVAILABLE }
@@ -83,6 +87,15 @@ object ScreeningRules {
         if (normalized.isEmpty()) return ScreeningDecision.AllowRing
         val digits = normalized.removePrefix("+")
 
+        // Per-number rules are number-certain, so they outrank the contacts
+        // identity below: an explicitly blocked saved caller is rejected,
+        // and deny wins over allow when a number is on both lists.
+        val denyMatch = config.explicitDeny.any { normalize(it).removePrefix("+") == digits }
+        if (denyMatch) return ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
+
+        val allowMatch = config.explicitAllow.any { normalize(it).removePrefix("+") == digits }
+        if (allowMatch) return ScreeningDecision.AllowRing
+
         when (call.identity) {
             is CallerIdentity.Saved -> return ScreeningDecision.AllowRing
             CallerIdentity.ContactsUnavailable,
@@ -90,13 +103,10 @@ object ScreeningRules {
             CallerIdentity.Unsaved -> Unit
         }
 
-        val denyMatch = config.explicitDeny.any { normalize(it).removePrefix("+") == digits }
-        if (denyMatch) return ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
-
         if (config.rejectUnknown) return ScreeningDecision.SilentReject(RejectReason.UNKNOWN)
 
         if (config.foreignPrefixes.any { prefix ->
-                val p = prefix.trim().removePrefix("+")
+                val p = normalize(prefix).removePrefix("+")
                 p.isNotEmpty() && digits.startsWith(p)
             }
         ) {

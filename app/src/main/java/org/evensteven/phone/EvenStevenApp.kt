@@ -67,7 +67,7 @@ class EvenStevenApp : Application() {
         settingsRepository = SettingsRepository(this)
         screeningCoordinator = ScreeningCoordinator(
             snapshots = ScreeningRoleSnapshotSource(this),
-            config = settingsRepository.current.screeningConfig,
+            configProvider = { settingsRepository.current.screeningConfig },
             clockMs = { SystemClock.elapsedRealtime() },
         )
         simRepository = SimRepository(this)
