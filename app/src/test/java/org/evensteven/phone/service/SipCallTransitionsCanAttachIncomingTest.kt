@@ -29,14 +29,16 @@ class SipCallTransitionsCanAttachIncomingTest {
         connectionCallId: String? = "sip-1",
         connectionAccountId: String = "acc-1",
         connectionIsIncoming: Boolean = true,
-        alreadyBound: Boolean = false
+        alreadyBound: Boolean = false,
+        engineLive: Boolean = true
     ): Boolean = SipCallTransitions.canAttachIncoming(
         current = current,
         callId = callId,
         connectionCallId = connectionCallId,
         connectionAccountId = connectionAccountId,
         connectionIsIncoming = connectionIsIncoming,
-        alreadyBound = alreadyBound
+        alreadyBound = alreadyBound,
+        engineLive = engineLive
     )
 
     @Test fun liveMatchingUnboundConnectionAttaches() {
@@ -75,5 +77,16 @@ class SipCallTransitionsCanAttachIncomingTest {
 
     @Test fun outgoingConnectionIsRejected() {
         assertFalse(canAttach(connectionIsIncoming = false))
+    }
+
+    // #55: snapshot still says INCOMING, but the engine no longer holds the
+    // call live (remote cancelled / answered elsewhere, callback not yet
+    // processed into the snapshot). Attach/ring must be refused.
+    @Test fun staleEngineCallIsRejectedEvenWhenSnapshotRinging() {
+        assertFalse(canAttach(engineLive = false))
+    }
+
+    @Test fun liveEngineCallAttachesWhenSnapshotMatches() {
+        assertTrue(canAttach(engineLive = true))
     }
 }
