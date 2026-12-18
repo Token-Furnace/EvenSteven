@@ -41,7 +41,7 @@ jobs:
         run: python3 scripts/check_dep_guard.py .
 
       - name: Check locale parity and RTL rules
-        run: python3 scripts/check_locale_parity.py --root .
+        run: python3 scripts/check_locale_parity.py --root . --strict
 
       - name: Check accessibility rules
         run: python3 scripts/check_a11y.py --root .

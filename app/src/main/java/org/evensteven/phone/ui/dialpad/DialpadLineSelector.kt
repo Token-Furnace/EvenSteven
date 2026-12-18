@@ -39,6 +39,7 @@ import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.ui.isolateLtr
 
 /**
  * Unified SIM + SIP line-selector pill.
@@ -176,7 +177,7 @@ internal fun DialpadLineMenu(
                             Text(sim.effectiveLabel, fontWeight = FontWeight.Medium)
                             val sub = listOfNotNull(
                                 sim.systemLabel.takeIf { it != sim.effectiveLabel && it.isNotBlank() },
-                                sim.phoneNumber.takeIf { it.isNotBlank() }
+                                sim.phoneNumber.takeIf { it.isNotBlank() }?.let { isolateLtr(it) }
                             ).joinToString(" • ")
                             if (sub.isNotBlank()) {
                                 Text(
@@ -223,7 +224,7 @@ internal fun DialpadLineMenu(
                         Column {
                             Text(sip.effectiveLabel, fontWeight = FontWeight.Medium)
                             Text(
-                                "${sip.username}@${sip.domain} • ${stringResource(sip.registrationState.labelRes)}",
+                                "${isolateLtr("${sip.username}@${sip.domain}")} • ${stringResource(sip.registrationState.labelRes)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
