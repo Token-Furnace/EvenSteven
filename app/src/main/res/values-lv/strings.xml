@@ -151,6 +151,9 @@
     <string name="account_name_hint">Nosaukums (piem. Birojs)</string>
     <string name="username_hint">SIP ID / Iekšējais numurs</string>
     <string name="password_hint">Parole</string>
+    <string name="show_password">Rādīt paroli</string>
+    <string name="hide_password">Slēpt paroli</string>
+    <string name="refresh_button">Atsvaidzināt</string>
     <string name="server_hint">Serveris / IP</string>
     <string name="port_hint">Ports</string>
     <string name="transport_label">Transports</string>

@@ -151,6 +151,9 @@
     <string name="account_name_hint">Назва (напр. Офіс)</string>
     <string name="username_hint">SIP ID / Внутрішній номер</string>
     <string name="password_hint">Пароль</string>
+    <string name="show_password">Показати пароль</string>
+    <string name="hide_password">Приховати пароль</string>
+    <string name="refresh_button">Оновити</string>
     <string name="server_hint">Сервер / IP</string>
     <string name="port_hint">Порт</string>
     <string name="transport_label">Транспорт</string>

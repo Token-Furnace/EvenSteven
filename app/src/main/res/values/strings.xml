@@ -162,6 +162,9 @@
     <string name="account_name_hint">Label (e.g. Office)</string>
     <string name="username_hint">SIP ID / Extension</string>
     <string name="password_hint">Password</string>
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+    <string name="refresh_button">Refresh</string>
     <string name="server_hint">Server / IP</string>
     <string name="port_hint">Port</string>
     <string name="transport_label">Transport</string>

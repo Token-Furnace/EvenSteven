@@ -151,6 +151,9 @@
     <string name="account_name_hint">表示名（例：オフィス）</string>
     <string name="username_hint">SIP ID / 内線番号</string>
     <string name="password_hint">パスワード</string>
+    <string name="show_password">パスワードを表示</string>
+    <string name="hide_password">パスワードを非表示</string>
+    <string name="refresh_button">更新</string>
     <string name="server_hint">サーバー / IP</string>
     <string name="port_hint">ポート</string>
     <string name="transport_label">トランスポート</string>

@@ -188,7 +188,7 @@ internal fun SipAccountEditorDialog(
                         IconButton(onClick = { showPassword = !showPassword }) {
                             Icon(
                                 imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = null
+                                contentDescription = stringResource(if (showPassword) R.string.hide_password else R.string.show_password)
                             )
                         }
                     },

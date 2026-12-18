@@ -151,6 +151,9 @@
     <string name="account_name_hint">Pavadinimas (pvz. Biuras)</string>
     <string name="username_hint">SIP ID / Vidinis numeris</string>
     <string name="password_hint">Slaptažodis</string>
+    <string name="show_password">Rodyti slaptažodį</string>
+    <string name="hide_password">Slėpti slaptažodį</string>
+    <string name="refresh_button">Atnaujinti</string>
     <string name="server_hint">Serveris / IP</string>
     <string name="port_hint">Prievadas</string>
     <string name="transport_label">Transportas</string>
