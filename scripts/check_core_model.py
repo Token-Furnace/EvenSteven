@@ -25,7 +25,9 @@ Checks:
      SipAccount.kt/UnifiedCall.kt as de-resourced enums (CallPhase,
      AudioRoute, ProviderPreset, MediaRelayPolicy; #11 slice 2) and
      UnifiedCallInfo/SecondaryCallInfo/UnifiedCallState data classes
-     are declared in core-model and nowhere in app's model package
+     and the CallIdentity/ContactMatch/CallIdentityMatcher whole-file
+     cluster are declared in core-model and nowhere in app's model
+     package
   7. persistence pins: CallLineId.storageKey prefix constants/expressions
      and golden keys (Sim, LegacySim, Sip), and the entry order of the
      settings-persisted enums (ListTapBehavior, DialpadCallButtonMode,
@@ -50,6 +52,7 @@ MOVED_FILES = (
     "SipCallStatsSnapshot.kt",
     "VoipMessage.kt",
     "CallerPresentation.kt",
+    "CallIdentity.kt",
 )
 
 # Types moved out of app's UnifiedCall.kt into core-model (same package).
@@ -71,7 +74,13 @@ MOVED_TYPES = (
     "UnifiedCallInfo",
     "SecondaryCallInfo",
     "UnifiedCallState",
+    "CallIdentity",
+    "ContactMatch",
+    "CallIdentityMatcher",
 )
+
+# Top-level functions moved whole to :core-model (#11 slice 2 tail).
+MOVED_FUNCTIONS = ("resolveCallerName",)
 
 # Entries stored by .name (SettingsRepository); order is part of the contract.
 PERSISTED_ENUMS = {
@@ -210,11 +219,18 @@ def problems(root):
         else ""
     )
     for name in MOVED_TYPES:
-        decl = rf"(?m)^(?:enum class|data class) {name}\b"
+        decl = rf"(?m)^(?:enum class|sealed class|data class|object) {name}\b"
         if not re.search(decl, core_text):
             out.append(f"core-model no longer declares {name}")
         if re.search(decl, app_text):
             out.append(f"moved type still declared in app: {name}")
+
+    for name in MOVED_FUNCTIONS:
+        decl = rf"(?m)^fun {name}\b"
+        if not re.search(decl, core_text):
+            out.append(f"core-model no longer declares {name}")
+        if re.search(decl, app_text):
+            out.append(f"moved function still declared in app: {name}")
 
     # SignalingProxyType's former home is app's sip package, which the
     # model-package scan above does not cover.

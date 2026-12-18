@@ -90,7 +90,9 @@
     <string name="audio_speaker">スピーカー</string>
     <string name="audio_bluetooth">Bluetooth</string>
     <string name="audio_headset">ヘッドセット</string>
-    <string name="conference_call">グループ通話（%1$d）</string>
+    <plurals name="conference_call">
+        <item quantity="other">グループ通話（%1$d）</item>
+    </plurals>
 
     <string name="phase_dialing">発信中…</string>
     <string name="phase_ringing">呼び出し中…</string>
@@ -164,8 +166,12 @@
     <string name="outbound_proxy_hint">アウトバウンドプロキシ（任意）</string>
 
     <string name="notif_no_accounts">有効なSIPアカウントなし</string>
-    <string name="notif_all_online">SIPオンライン（%1$d/%2$d）</string>
-    <string name="notif_partial_online">SIP接続済み: %1$d / %2$d</string>
+    <plurals name="notif_all_online">
+        <item quantity="other">SIPオンライン（%1$d/%2$d）</item>
+    </plurals>
+    <plurals name="notif_partial_online">
+        <item quantity="other">SIP接続済み: %1$d / %2$d</item>
+    </plurals>
     <string name="notif_missed_call">不在着信（%1$s）: %2$s</string>
     <string name="notif_answer">応答</string>
     <string name="notif_decline">拒否</string>
@@ -184,7 +190,9 @@
     <string name="faq_a5">カスタム呼出音は発信中にローカル音声ファイルを再生します。Nothing Glyphは外部SDKなしでNothing Phoneの独自パターンを動作させます。OLEDブラックは完全な#000000とMaterial Youを両立します。</string>
     <string name="faq_q6">EvenStevenで使用しているオープンソース技術スタックは？</string>
     <string name="faq_a6">EvenSteven はインターネット通話に Kotlin、Jetpack Compose、Android Telecom、Linphone を使用しています。その設計は Fossify Phone と LibreDial を参考にしています。</string>
-    <string name="recents_selected_count">選択中: %1$d</string>
+    <plurals name="recents_selected_count">
+        <item quantity="other">選択中: %1$d</item>
+    </plurals>
     <string name="select_all">すべて選択</string>
     <string name="contact_action_sms">メッセージ</string>
     <string name="contact_action_copy">コピー</string>
@@ -299,8 +307,12 @@
     <string name="fsi_explainer_subtitle">ロック画面の上に通話画面を表示できるように、着信の全画面表示を許可してください。許可しない場合は通知から応答してください。</string>
     <string name="sip_log_copy">ログをコピー</string>
     <string name="sip_log_copied">SIPログをコピーしました</string>
-    <string name="notif_connecting">SIP 接続中&#8230; (0/%1$d)</string>
-    <string name="notif_offline">SIP オフライン (0/%1$d)</string>
+    <plurals name="notif_connecting">
+        <item quantity="other">SIP 接続中&#8230; (0/%1$d)</item>
+    </plurals>
+    <plurals name="notif_offline">
+        <item quantity="other">SIP オフライン (0/%1$d)</item>
+    </plurals>
     <string name="sip_log_toggle">ログを記録</string>
     <string name="sip_log_clear">クリア</string>
     <string name="call_stats_title">通話統計</string>

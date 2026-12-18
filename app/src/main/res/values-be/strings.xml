@@ -90,7 +90,12 @@
     <string name="audio_speaker">Дынамік</string>
     <string name="audio_bluetooth">Bluetooth</string>
     <string name="audio_headset">Гарнітура</string>
-    <string name="conference_call">Канферэнцыя (%1$d)</string>
+    <plurals name="conference_call">
+        <item quantity="one">Канферэнцыя (%1$d)</item>
+        <item quantity="few">Канферэнцыя (%1$d)</item>
+        <item quantity="many">Канферэнцыя (%1$d)</item>
+        <item quantity="other">Канферэнцыя (%1$d)</item>
+    </plurals>
 
     <string name="phase_dialing">Выклік…</string>
     <string name="phase_ringing">Гудкі…</string>
@@ -164,8 +169,18 @@
     <string name="outbound_proxy_hint">Outbound Proxy (апцыянальна)</string>
 
     <string name="notif_no_accounts">Няма актыўных SIP-акаўнтаў</string>
-    <string name="notif_all_online">SIP у сетцы (%1$d/%2$d)</string>
-    <string name="notif_partial_online">SIP падключана: %1$d з %2$d</string>
+    <plurals name="notif_all_online">
+        <item quantity="one">SIP у сетцы (%1$d/%2$d)</item>
+        <item quantity="few">SIP у сетцы (%1$d/%2$d)</item>
+        <item quantity="many">SIP у сетцы (%1$d/%2$d)</item>
+        <item quantity="other">SIP у сетцы (%1$d/%2$d)</item>
+    </plurals>
+    <plurals name="notif_partial_online">
+        <item quantity="one">SIP падключана: %1$d з %2$d</item>
+        <item quantity="few">SIP падключана: %1$d з %2$d</item>
+        <item quantity="many">SIP падключана: %1$d з %2$d</item>
+        <item quantity="other">SIP падключана: %1$d з %2$d</item>
+    </plurals>
     <string name="notif_missed_call">Прапушчаны (%1$s): %2$s</string>
     <string name="notif_answer">Адказаць</string>
     <string name="notif_decline">Адхіліць</string>
@@ -184,7 +199,12 @@
     <string name="faq_a5">Свае гудкі прайграваюць выбраны лакальны аўдыяфайл падчас дазвону. Nothing Glyph запускае фірмовыя патарны на Nothing Phone без старонніх SDK. OLED Pitch Black выкарыстоўвае сапраўдны #000000 з акцэнтамі Material You.</string>
     <string name="faq_q6">Якія тэхналогіі і адкрытыя кампаненты выкарыстоўваюцца ў EvenSteven?</string>
     <string name="faq_a6">EvenSteven выкарыстоўвае Kotlin, Jetpack Compose, Android Telecom і Linphone для інтэрнэт-званкаў. Яго дызайн абапіраецца на Fossify Phone і LibreDial.</string>
-    <string name="recents_selected_count">Выбрана: %1$d</string>
+    <plurals name="recents_selected_count">
+        <item quantity="one">Выбрана: %1$d</item>
+        <item quantity="few">Выбрана: %1$d</item>
+        <item quantity="many">Выбрана: %1$d</item>
+        <item quantity="other">Выбрана: %1$d</item>
+    </plurals>
     <string name="select_all">Выбраць усе</string>
     <string name="contact_action_sms">SMS</string>
     <string name="contact_action_copy">Капіяваць</string>
@@ -299,8 +319,18 @@
     <string name="fsi_explainer_subtitle">Дазвольце ўваходныя званкі на ўвесь экран, каб экран званка мог паказвацца паверх экрана блакавання. Без гэтага адказвайце на званок з апавяшчэння.</string>
     <string name="sip_log_copy">Капіяваць лог</string>
     <string name="sip_log_copied">SIP-лог скапіяваны</string>
-    <string name="notif_connecting">SIP падключэнне&#8230; (0/%1$d)</string>
-    <string name="notif_offline">SIP па-за сеткай (0/%1$d)</string>
+    <plurals name="notif_connecting">
+        <item quantity="one">SIP падключэнне&#8230; (0/%1$d)</item>
+        <item quantity="few">SIP падключэнне&#8230; (0/%1$d)</item>
+        <item quantity="many">SIP падключэнне&#8230; (0/%1$d)</item>
+        <item quantity="other">SIP падключэнне&#8230; (0/%1$d)</item>
+    </plurals>
+    <plurals name="notif_offline">
+        <item quantity="one">SIP па-за сеткай (0/%1$d)</item>
+        <item quantity="few">SIP па-за сеткай (0/%1$d)</item>
+        <item quantity="many">SIP па-за сеткай (0/%1$d)</item>
+        <item quantity="other">SIP па-за сеткай (0/%1$d)</item>
+    </plurals>
     <string name="sip_log_toggle">Запіс логаў</string>
     <string name="sip_log_clear">Ачысціць</string>
     <string name="call_stats_title">Статыстыка выкліку</string>
