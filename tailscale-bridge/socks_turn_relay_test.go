@@ -1138,10 +1138,12 @@ func atoiStrict(t *testing.T, s string) int {
 }
 
 // TestSocksTurnSdpNoEndpointFailsClosed pins the strict-relay invariant
-// from the #500 review: in TURN mode an SDP offer with no relayable
-// audio/video endpoint (e.g. m=audio 0) must never be forwarded
-// unrewritten - outbound requests get a synthesized 503, inbound
-// responses are dropped, and unparseable frames are dropped.
+// from the #500 review: in TURN mode an SDP offer with ACTIVE media
+// this bridge cannot relay/bind must never be forwarded unrewritten -
+// outbound requests get a synthesized 503, inbound responses are
+// dropped, and unparseable frames are dropped. All-disabled SDP
+// (hold: every m= port 0) carries no receivable endpoint and forwards
+// as-is - failing it closed would break hold/re-INVITE flows.
 func TestSocksTurnSdpNoEndpointFailsClosed(t *testing.T) {
 	inst := &sipRelayInstance{key: "socks-turn-sdp-test", localPort: 5060, turnMode: true}
 	c1, c2 := net.Pipe()
@@ -1159,15 +1161,13 @@ func TestSocksTurnSdpNoEndpointFailsClosed(t *testing.T) {
 		"Content-Type: application/sdp\r\n" +
 		"Content-Length: " + itoa(len(sdp)) + "\r\n\r\n" + sdp
 
+	// All-disabled SDP (hold): forwards, no failure, both directions.
 	rewritten, failResp, reason := inst.processOutboundSocksTurnSip(context.Background(), sess, []byte(invite), "127.0.0.1:50612", "127.0.0.1:5060")
-	if reason != "turn-sdp-no-relayed-endpoint" {
-		t.Fatalf("outbound reason = %q, want turn-sdp-no-relayed-endpoint", reason)
+	if reason != "" || failResp != nil {
+		t.Fatalf("outbound all-disabled SDP: reason=%q failResp=%q, want clean forward", reason, failResp)
 	}
-	if rewritten != nil {
-		t.Fatalf("outbound unexpectedly forwarded unrewritten SDP:\n%s", rewritten)
-	}
-	if !strings.Contains(string(failResp), "503") {
-		t.Fatalf("outbound failResp = %q, want synthesized 503", failResp)
+	if !strings.Contains(string(rewritten), "m=audio 0") {
+		t.Fatalf("outbound all-disabled SDP not forwarded:\n%s", rewritten)
 	}
 
 	ok200 := "SIP/2.0 200 OK\r\n" +
@@ -1180,8 +1180,36 @@ func TestSocksTurnSdpNoEndpointFailsClosed(t *testing.T) {
 		"Content-Length: " + itoa(len(sdp)) + "\r\n\r\n" + sdp
 
 	rewritten, failResp, reason = inst.processInboundSocksTurnSip(context.Background(), sess, []byte(ok200))
+	if reason != "" || failResp != nil {
+		t.Fatalf("inbound all-disabled SDP: reason=%q failResp=%q, want clean forward", reason, failResp)
+	}
+	if !strings.Contains(string(rewritten), "m=audio 0") {
+		t.Fatalf("inbound all-disabled SDP not forwarded:\n%s", rewritten)
+	}
+
+	// Active media with no qualifying endpoint fails closed: outbound
+	// application-only SDP (extractor sees no audio/video), inbound
+	// audio SDP with an active port but no connection address.
+	appSdp := "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=application 5000 DTLS/SCTP 5000\r\n"
+	appInvite := strings.Replace(invite, sdp, appSdp, 1)
+	appInvite = strings.Replace(appInvite, "Content-Length: "+itoa(len(sdp)), "Content-Length: "+itoa(len(appSdp)), 1)
+	rewritten, failResp, reason = inst.processOutboundSocksTurnSip(context.Background(), sess, []byte(appInvite), "127.0.0.1:50612", "127.0.0.1:5060")
 	if reason != "turn-sdp-no-relayed-endpoint" {
-		t.Fatalf("inbound reason = %q, want turn-sdp-no-relayed-endpoint", reason)
+		t.Fatalf("outbound active-unqualified reason = %q, want turn-sdp-no-relayed-endpoint", reason)
+	}
+	if rewritten != nil {
+		t.Fatalf("outbound unexpectedly forwarded active unrewritten SDP:\n%s", rewritten)
+	}
+	if !strings.Contains(string(failResp), "503") {
+		t.Fatalf("outbound failResp = %q, want synthesized 503", failResp)
+	}
+
+	noAddrSdp := "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 40000 RTP/AVP 0\r\n"
+	noAddr200 := strings.Replace(ok200, sdp, noAddrSdp, 1)
+	noAddr200 = strings.Replace(noAddr200, "Content-Length: "+itoa(len(sdp)), "Content-Length: "+itoa(len(noAddrSdp)), 1)
+	rewritten, failResp, reason = inst.processInboundSocksTurnSip(context.Background(), sess, []byte(noAddr200))
+	if reason != "turn-sdp-no-relayed-endpoint" {
+		t.Fatalf("inbound active-unqualified reason = %q, want turn-sdp-no-relayed-endpoint", reason)
 	}
 	if rewritten != nil || failResp != nil {
 		t.Fatalf("inbound unexpectedly forwarded: rewritten=%q failResp=%q", rewritten, failResp)

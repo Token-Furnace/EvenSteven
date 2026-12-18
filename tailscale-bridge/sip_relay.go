@@ -1693,11 +1693,13 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 		if changed {
 			newBody = rewriteSdpEndpoints(body, spec)
 			newHeaders = updateContentLength(newHeaders, len(newBody))
-		} else {
-			// TURN mode invariant (#500 review): an SDP offer this
-			// bridge cannot relay (no qualifying audio/video endpoint)
-			// must never leave unrewritten - its candidates/addresses
-			// would be forwarded verbatim. Fail closed.
+		} else if sdpHasActiveMedia(body) {
+			// TURN mode invariant (#500 review): an SDP offer with
+			// active media this bridge cannot relay (no qualifying
+			// audio/video endpoint) must never leave unrewritten -
+			// its candidates/addresses would be forwarded verbatim.
+			// Fail closed. All-disabled SDP (hold: every m= port 0)
+			// has no receivable endpoint and forwards as-is.
 			return failSetup("turn-sdp-no-relayed-endpoint")
 		}
 	}
@@ -1802,10 +1804,12 @@ func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess 
 		if changed {
 			newBody = rewriteSdpEndpoints(body, spec)
 			newHeaders = updateContentLength(newHeaders, len(newBody))
-		} else {
-			// TURN mode invariant (#500 review): remote SDP this
-			// bridge cannot relay/bind must never reach the engine
-			// unrewritten (raw peer addresses/candidates). Fail closed.
+		} else if sdpHasActiveMedia(body) {
+			// TURN mode invariant (#500 review): remote SDP with
+			// active media this bridge cannot relay/bind must never
+			// reach the engine unrewritten (raw peer addresses /
+			// candidates). Fail closed. All-disabled SDP (hold)
+			// forwards as-is - no receivable endpoint exists.
 			return failSetup("turn-sdp-no-relayed-endpoint")
 		}
 	}

@@ -58,6 +58,25 @@ func isSdpMessage(headers string) bool {
 
 // extractSdpEndpoints parses session-level and media-level IPv4 connection addresses,
 // RTP ports, explicit a=rtcp ports, and a=rtcp-mux flags for both audio and video sections.
+// sdpHasActiveMedia reports whether any media section advertises a
+// non-zero port. All-zero SDP (every stream disabled, e.g. a hold
+// re-INVITE) carries no receivable media endpoint to protect.
+func sdpHasActiveMedia(sdp []byte) bool {
+	for _, rawLine := range strings.Split(strings.ReplaceAll(string(sdp), "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if !strings.HasPrefix(line, "m=") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) >= 2 {
+			if port, err := strconv.Atoi(fields[1]); err == nil && port > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func extractSdpEndpoints(sdp []byte) sdpEndpoints {
 	var res sdpEndpoints
 	if len(sdp) == 0 {
