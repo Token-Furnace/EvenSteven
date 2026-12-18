@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.IBinder
 import android.provider.Telephony
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
@@ -152,9 +153,18 @@ private fun runComposeSend(context: Context, recipient: String, body: String): S
         ?: return "no_app"
     val gate = AndroidSmsRoleGate(context)
     val bindings = app.simRepository.inventory.value.bindings
+    // Enabled means actually active right now (not merely discovered):
+    // a disabled SIM must never pass the uniqueness gate as eligible.
+    val activeSubIds = runCatching {
+        SubscriptionManager.from(context).activeSubscriptionInfoList
+            ?.map { it.subscriptionId }?.toSet()
+    }.getOrNull().orEmpty()
     val candidates = bindings.mapNotNull { binding ->
         binding.subscriptionId?.takeIf { it >= 0 }?.let { subId ->
-            SmsSubscriptionCandidate(subId, binding.descriptor.slotIndex, smsCapable = true, enabled = true)
+            SmsSubscriptionCandidate(
+                subId, binding.descriptor.slotIndex,
+                smsCapable = true, enabled = subId in activeSubIds,
+            )
         }
     }.distinctBy { it.subscriptionId }
     val chosen = bindings.firstOrNull { it.descriptor.id == app.settingsRepository.current.selectedLineId }
