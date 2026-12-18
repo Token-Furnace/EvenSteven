@@ -44,6 +44,26 @@ class SimRepositoryPermissionTest {
             .close()
     }
 
+    /**
+     * S25 (Android 17) device finding, 2026-12-18: while this app holds the
+     * DIALER role, `pm revoke READ_PHONE_STATE` does not stick in-process —
+     * dumpsys shows granted=false immediately after revoke, but the running
+     * app reads READY and a cold launch flips it back to granted=true
+     * (role grant and/or the startup-permission re-request in MainActivity).
+     * Denial is therefore only observable with the role dropped, which this
+     * test does explicitly and restores in `finally`.
+     */
+    private fun setDialerRoleHeld(held: Boolean) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val verb = if (held) "add-role-holder" else "remove-role-holder"
+        automation
+            .executeShellCommand(
+                "cmd role $verb --user 0 android.app.role.DIALER ${context.packageName}"
+            )
+            .close()
+    }
+
     @Test
     fun revokingReadPhoneStateRestrictsInventoryAndRegrantRecovers() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -56,6 +76,7 @@ class SimRepositoryPermissionTest {
         )
 
         try {
+            setDialerRoleHeld(held = false)
             setReadPhoneState(granted = false)
             val revoked = repository.refreshSims()
             assertEquals(SimStatus.RESTRICTED, revoked.status)
@@ -64,6 +85,7 @@ class SimRepositoryPermissionTest {
             assertTrue(repository.inventory.value.lines.isEmpty())
         } finally {
             setReadPhoneState(granted = true)
+            setDialerRoleHeld(held = true)
         }
 
         val after = repository.refreshSims()
