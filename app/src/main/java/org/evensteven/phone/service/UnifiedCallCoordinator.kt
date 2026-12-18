@@ -1136,10 +1136,11 @@ class UnifiedCallCoordinator(
         }
         // Ensure active call is cleared even if ownership guard prevented clear.
         _sipActiveCall.value = null
-        // #46 residual: explicitly clear a secondary-only leg (the primary
-        // promotion path in clearSipActiveCall happens to cover the usual
-        // case, but a secondary-only state must not survive disposal
-        // pointing at the dead engine).
+        // #46 residual: explicitly clear any secondary leg still present.
+        // With the self-guard above this is reachable only when a leg
+        // appears reentrantly during shutdown() (callbacks are still
+        // forwarded until this point); it must not survive disposal
+        // pointing at the dead engine.
         _sipSecondaryLeg.value?.let { secondary ->
             stopSipRecordingForCallEnd(secondary.callId)
             pendingHolds.drop(secondary.callId)
