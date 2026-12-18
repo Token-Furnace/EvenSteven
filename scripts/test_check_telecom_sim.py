@@ -19,6 +19,7 @@ import check_telecom_sim as core  # noqa: E402
 
 GUARD = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CallerIdentityLookupGuard.kt"
 SCREENING = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CallScreeningDecision.kt"
+COMPOSER = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularSnapshotComposer.kt"
 
 
 def copy_tree(dest):
@@ -71,8 +72,8 @@ class TelecomSimBoundary(unittest.TestCase):
         self.append(GUARD, "\nimport android.telecom.TelecomManager\n")
         self.assert_problem("forbidden import")
 
-    def test_app_model_import_fails(self):
-        self.append(GUARD, "\nimport org.evensteven.phone.model.CallPhase\n")
+    def test_app_layer_import_fails(self):
+        self.append(GUARD, "\nimport org.evensteven.phone.service.UnifiedCallCoordinator\n")
         self.assert_problem("forbidden import")
 
     def test_sip_import_fails(self):
@@ -82,7 +83,7 @@ class TelecomSimBoundary(unittest.TestCase):
     def test_project_dependency_fails(self):
         self.append(
             "telecom-sim/build.gradle.kts",
-            '\ndependencies {\n    implementation(project(":core-model"))\n}\n',
+            '\ndependencies {\n    implementation(project(":feature-api"))\n}\n',
         )
         self.assert_problem("project(")
 
@@ -111,6 +112,15 @@ class TelecomSimBoundary(unittest.TestCase):
     def test_android_import_in_screening_fails(self):
         self.append(SCREENING, "\nimport android.telecom.TelecomManager\n")
         self.assert_problem("forbidden import")
+
+    def test_android_import_in_composer_fails(self):
+        self.append(COMPOSER, "\nimport android.telecom.TelecomManager\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_composer_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CellularSnapshotComposer.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
 
     def test_resurrected_screening_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CallScreeningDecision.kt"
