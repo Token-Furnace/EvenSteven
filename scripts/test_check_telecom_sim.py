@@ -18,6 +18,7 @@ sys.path.insert(0, str(HERE))
 import check_telecom_sim as core  # noqa: E402
 
 GUARD = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CallerIdentityLookupGuard.kt"
+SCREENING = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CallScreeningDecision.kt"
 
 
 def copy_tree(dest):
@@ -104,6 +105,15 @@ class TelecomSimBoundary(unittest.TestCase):
 
     def test_resurrected_moved_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CallerIdentityLookupGuard.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_screening_fails(self):
+        self.append(SCREENING, "\nimport android.telecom.TelecomManager\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_screening_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CallScreeningDecision.kt"
         p.write_text("package org.evensteven.phone.telecom\n")
         self.assert_problem("moved file still in app")
 

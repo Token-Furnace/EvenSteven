@@ -4,7 +4,8 @@
 The pure cellular lookup-guard policy is a plain JVM module: it must never
 see Android Telecom, the app's R class, a SIP engine or app-layer packages.
 `CellularCallManager`, `DefaultDialerHelper` and the InCallService stay in
-`:app` as Android adapters; this slice moves only the Android-free guard.
+`:app` as Android adapters; slices move only Android-free leaves (the
+lookup guard, then the screening decision).
 
 Checks:
   1. source purity: no forbidden imports (android.*, androidx.*,
@@ -31,8 +32,12 @@ CORE = Path("telecom-sim")
 SRC = CORE / "src/main/kotlin"
 BUILD = CORE / "build.gradle.kts"
 APP_TELECOM = Path("app/src/main/java/org/evensteven/phone/telecom")
-MOVED_FILES = ("CallerIdentityLookupGuard.kt",)
-MOVED_DECLS = ("class CallerIdentityLookupGuard",)
+MOVED_FILES = ("CallerIdentityLookupGuard.kt", "CallScreeningDecision.kt")
+MOVED_DECLS = (
+    "class CallerIdentityLookupGuard",
+    "enum class CallScreeningDecision",
+    "fun decideCallScreening",
+)
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",
     "androidx.",
