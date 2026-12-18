@@ -24,6 +24,7 @@ DTMF = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularDtmf.kt
 ACTION = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularActionTarget.kt"
 BINDING = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/InCallBinding.kt"
 CONTACTS = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CallContacts.kt"
+DUPLICATE_GUARD = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/ScreeningDuplicateGuard.kt"
 
 
 def copy_tree(dest):
@@ -159,6 +160,15 @@ class TelecomSimBoundary(unittest.TestCase):
 
     def test_resurrected_contacts_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CallContacts.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_duplicate_guard_fails(self):
+        self.append(DUPLICATE_GUARD, "\nimport android.telecom.Call\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_duplicate_guard_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/ScreeningDuplicateGuard.kt"
         p.write_text("package org.evensteven.phone.telecom\n")
         self.assert_problem("moved file still in app")
 
