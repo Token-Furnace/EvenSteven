@@ -1402,7 +1402,9 @@ class UnifiedCallCoordinator(
                 audioRoute = eng.currentRoute(id) ?: AudioRoute.EARPIECE,
                 availableRoutes = eng.availableRoutes(),
                 detailBadge = account.transport.label,
-                mediaEncryption = account.mediaEncryption,
+                // #50: seed negotiated-unknown (NONE), never the desired
+                // config; only an engine Forward overwrites this.
+                mediaEncryption = SipMediaEncryption.NONE,
                 isVideoCall = canVideo,
                 localVideoEnabled = canVideo,
                 canSwitchCamera = eng.canSwitchCamera(),
@@ -1914,8 +1916,10 @@ class UnifiedCallCoordinator(
             phase = CallPhase.INCOMING,
             availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             detailBadge = accountSnapshot?.transportLabel ?: account?.transport?.label ?: "SIP",
-            mediaEncryption = accountSnapshot?.mediaEncryption
-                ?: account?.mediaEncryption ?: SipMediaEncryption.NONE,
+            // #50: seed negotiated-unknown (NONE), never desired config
+            // (the #49 snapshot carries the pinned DESIRED mode for policy;
+            // this field is negotiated state, overwritten only on Forward).
+            mediaEncryption = SipMediaEncryption.NONE,
             isVideoCall = hasVideoOffer,
             incomingVideoOffer = hasVideoOffer,
             canSwitchCamera = engine?.canSwitchCamera() ?: false,
