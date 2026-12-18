@@ -55,6 +55,12 @@ jobs:
       - name: Check foreground service types
         run: python3 scripts/check_foreground_service_types.py --root .
 
+      - name: Check testTags on interactive elements (#489 slice A)
+        run: python3 scripts/check_testtags.py --root .
+
+      - name: Check UI catalog coverage (#489 slice A)
+        run: python3 scripts/build_ui_catalog.py --root . --check
+
       - name: Check release tag against the Android version
         if: startsWith(github.ref, 'refs/tags/')
         run: |
