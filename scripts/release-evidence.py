@@ -9,7 +9,8 @@ Subcommands:
   generate --dist DIR --test-results DIR --toolchain FILE
            --source-commit SHA --source-ref REF --workflow-run RUNID:ATTEMPT
            --gate K=V ... --out FILE [--generated-at ISO]
-  verify MANIFEST --dist DIR --test-results DIR
+           [--bundle-splits FILE]
+  verify MANIFEST --dist DIR --test-results DIR [--bundle-splits FILE]
 """
 
 import argparse
@@ -371,6 +372,83 @@ def _collect_artifacts(dist_dir):
     return artifacts
 
 
+BUNDLE_SPLITS_NAME = "split-inventory.json"
+NATIVE_GATE_BUNDLE_PASS = "pass_16k_bundle"
+
+
+def _bundle_splits_path(dist_dir, explicit=None):
+    """Explicit inventory wins; else <dist>/split-inventory.json if present."""
+    if explicit:
+        return Path(explicit)
+    candidate = Path(dist_dir) / BUNDLE_SPLITS_NAME
+    return candidate if candidate.is_file() else None
+
+
+def _load_bundle_splits(dist_dir, explicit=None):
+    """Load the bundle-split inventory, or None (absent/unreadable: honest)."""
+    path = _bundle_splits_path(dist_dir, explicit)
+    if path is None:
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        _warn(f"cannot read bundle-splits inventory {path}: {exc} (treating as absent)")
+        return None
+    if not isinstance(data, dict):
+        _warn(f"bundle-splits inventory {path} is not a JSON object (treating as absent)")
+        return None
+    return data
+
+
+def _bundle_sha256_of(inventory):
+    if not isinstance(inventory, dict):
+        return None
+    sha = inventory.get("bundle_sha256")
+    if not sha and isinstance(inventory.get("bundle"), dict):
+        sha = inventory["bundle"].get("sha256")
+    return sha or None
+
+
+def _bundle_splits_pass(inventory, artifacts):
+    """True only for a passing inventory bound to an artifact by SHA-256.
+
+    Fail closed: an absent inventory, a failed verdict, an ungraded or
+    failing graded split, a bad library/zipalign entry, or a bundle hash
+    that matches no collected artifact all stay at the prior honest
+    native_gate ("not_checked").
+    """
+    if not isinstance(inventory, dict) or inventory.get("verdict_ok") is not True:
+        return False
+    apks = inventory.get("apks")
+    if not isinstance(apks, list) or not apks:
+        return False
+    graded = [a for a in apks if isinstance(a, dict) and a.get("status") == "graded"]
+    if not graded:
+        return False
+    for apk in graded:
+        if apk.get("ok") is False or apk.get("zipalign_ok") is False:
+            return False
+        for lib in apk.get("libraries") or ():
+            if not isinstance(lib, dict):
+                return False
+            if lib.get("elf_ok") is not True or lib.get("relro_ok") is not True:
+                return False
+    bundle_sha = _bundle_sha256_of(inventory)
+    if not bundle_sha:
+        return False
+    return any(a.get("sha256") == bundle_sha for a in artifacts)
+
+
+def _apply_bundle_splits(inventory, artifacts):
+    """Set native_gate on the artifact(s) the inventory's bundle hash names."""
+    if not _bundle_splits_pass(inventory, artifacts):
+        return
+    bundle_sha = _bundle_sha256_of(inventory)
+    for artifact in artifacts:
+        if artifact.get("sha256") == bundle_sha:
+            artifact["native_gate"] = NATIVE_GATE_BUNDLE_PASS
+
+
 def _collect_checksum_files(dist_dir):
     dist = Path(dist_dir)
     result = {}
@@ -491,6 +569,10 @@ def cmd_generate(args):
     )
 
     artifacts = _collect_artifacts(args.dist)
+    bundle_splits = _load_bundle_splits(
+        args.dist, getattr(args, "bundle_splits", None)
+    )
+    _apply_bundle_splits(bundle_splits, artifacts)
     parsed_identity = _parse_app_identity()
     application = {
         "id": getattr(args, "application_id", None) or parsed_identity["id"],
@@ -523,6 +605,7 @@ def cmd_generate(args):
         "variant": variant,
         "toolchain": toolchain,
         "artifacts": artifacts,
+        "bundle_splits": bundle_splits,
         "checksum_files": _collect_checksum_files(args.dist),
         "tests": {
             "runs": [_junit_sums(args.test_results)],
@@ -562,11 +645,17 @@ def cmd_verify(args):
             f"schema: manifest={manifest['schema']!r} expected={SCHEMA!r}"
         )
 
+    expected_bundle_splits = _load_bundle_splits(
+        args.dist, getattr(args, "bundle_splits", None)
+    )
+
     manifest_artifacts = manifest.get("artifacts")
     if not isinstance(manifest_artifacts, list):
         mismatches.append("artifacts: missing or not a list in manifest")
     else:
-        recomputed = {a["name"]: a for a in _collect_artifacts(args.dist)}
+        fresh_artifacts = _collect_artifacts(args.dist)
+        _apply_bundle_splits(expected_bundle_splits, fresh_artifacts)
+        recomputed = {a["name"]: a for a in fresh_artifacts}
         in_manifest = {}
         for entry in manifest_artifacts:
             if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
@@ -596,6 +685,18 @@ def cmd_verify(args):
                         f"artifacts[{name}].{field}: "
                         f"manifest={entry[field]!r} recomputed={fresh[field]!r}"
                     )
+            # native_gate is recomputed from the bundle-split inventory;
+            # pre-inventory manifests without the field stay readable.
+            if "native_gate" in entry and entry["native_gate"] != fresh.get("native_gate"):
+                mismatches.append(
+                    f"artifacts[{name}].native_gate: "
+                    f"manifest={entry['native_gate']!r} recomputed={fresh.get('native_gate')!r}"
+                )
+
+    if "bundle_splits" in manifest and manifest["bundle_splits"] != expected_bundle_splits:
+        mismatches.append(
+            "bundle_splits: manifest does not match the recomputed inventory"
+        )
 
     if "checksum_files" in manifest:
         manifest_checksums = manifest["checksum_files"]
@@ -697,6 +798,8 @@ def main(argv=None):
     p_generate.add_argument("--version-name", default=None)
     p_generate.add_argument("--version-code", type=int, default=None)
     p_generate.add_argument("--variant", default=None)
+    p_generate.add_argument("--bundle-splits", default=None,
+                            help="split-inventory.json (default: <dist>/split-inventory.json if present)")
     p_generate.add_argument("--out", required=True)
     p_generate.add_argument("--generated-at", default=None)
     p_generate.set_defaults(func=cmd_generate)
@@ -705,6 +808,8 @@ def main(argv=None):
     p_verify.add_argument("manifest")
     p_verify.add_argument("--dist", required=True)
     p_verify.add_argument("--test-results", required=True)
+    p_verify.add_argument("--bundle-splits", default=None,
+                          help="split-inventory.json (default: <dist>/split-inventory.json if present)")
     p_verify.set_defaults(func=cmd_verify)
 
     args = parser.parse_args(argv)
