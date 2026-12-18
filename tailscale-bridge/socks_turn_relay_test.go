@@ -1136,3 +1136,62 @@ func atoiStrict(t *testing.T, s string) int {
 	}
 	return n
 }
+
+// TestSocksTurnSdpNoEndpointFailsClosed pins the strict-relay invariant
+// from the #500 review: in TURN mode an SDP offer with no relayable
+// audio/video endpoint (e.g. m=audio 0) must never be forwarded
+// unrewritten - outbound requests get a synthesized 503, inbound
+// responses are dropped, and unparseable frames are dropped.
+func TestSocksTurnSdpNoEndpointFailsClosed(t *testing.T) {
+	inst := &sipRelayInstance{key: "socks-turn-sdp-test", localPort: 5060, turnMode: true}
+	c1, c2 := net.Pipe()
+	defer func() { _ = c1.Close() }()
+	defer func() { _ = c2.Close() }()
+	sess := newFramedSession(c1, c2)
+
+	sdp := "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 0 RTP/AVP 0\r\n"
+	invite := "INVITE sip:200@pbx.example SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-sdp1\r\n" +
+		"From: <sip:101@pbx.example>;tag=t1\r\n" +
+		"To: <sip:200@pbx.example>\r\n" +
+		"Call-ID: sdp-1\r\n" +
+		"CSeq: 1 INVITE\r\n" +
+		"Content-Type: application/sdp\r\n" +
+		"Content-Length: " + itoa(len(sdp)) + "\r\n\r\n" + sdp
+
+	rewritten, failResp, reason := inst.processOutboundSocksTurnSip(context.Background(), sess, []byte(invite), "127.0.0.1:50612", "127.0.0.1:5060")
+	if reason != "turn-sdp-no-relayed-endpoint" {
+		t.Fatalf("outbound reason = %q, want turn-sdp-no-relayed-endpoint", reason)
+	}
+	if rewritten != nil {
+		t.Fatalf("outbound unexpectedly forwarded unrewritten SDP:\n%s", rewritten)
+	}
+	if !strings.Contains(string(failResp), "503") {
+		t.Fatalf("outbound failResp = %q, want synthesized 503", failResp)
+	}
+
+	ok200 := "SIP/2.0 200 OK\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-sdp1\r\n" +
+		"From: <sip:101@pbx.example>;tag=t1\r\n" +
+		"To: <sip:200@pbx.example>\r\n" +
+		"Call-ID: sdp-1\r\n" +
+		"CSeq: 1 INVITE\r\n" +
+		"Content-Type: application/sdp\r\n" +
+		"Content-Length: " + itoa(len(sdp)) + "\r\n\r\n" + sdp
+
+	rewritten, failResp, reason = inst.processInboundSocksTurnSip(context.Background(), sess, []byte(ok200))
+	if reason != "turn-sdp-no-relayed-endpoint" {
+		t.Fatalf("inbound reason = %q, want turn-sdp-no-relayed-endpoint", reason)
+	}
+	if rewritten != nil || failResp != nil {
+		t.Fatalf("inbound unexpectedly forwarded: rewritten=%q failResp=%q", rewritten, failResp)
+	}
+
+	// Unparseable frame (no header/body separator) drops both ways.
+	if _, _, reason := inst.processOutboundSocksTurnSip(context.Background(), sess, []byte("garbage-no-separator"), "", ""); reason != "turn-unparsed-message" {
+		t.Fatalf("outbound unparsed reason = %q", reason)
+	}
+	if _, _, reason := inst.processInboundSocksTurnSip(context.Background(), sess, []byte("garbage-no-separator")); reason != "turn-unparsed-message" {
+		t.Fatalf("inbound unparsed reason = %q", reason)
+	}
+}

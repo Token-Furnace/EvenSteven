@@ -693,3 +693,63 @@ func TestTurnClientRefreshFailureTriggersCallbackAndCleanup(t *testing.T) {
 	}
 	_ = strconv.Itoa(srv.port)
 }
+
+// TestVerifyStunMessageIntegrityRoundTrip pins the client-side
+// MESSAGE-INTEGRITY verification added after the #500 review: a
+// correctly signed message verifies, a tampered one does not, and an
+// unsigned message never verifies.
+func TestVerifyStunMessageIntegrityRoundTrip(t *testing.T) {
+	key := computeTurnLongTermKey("turn-user", "lab.realm", "turn-pass-secret")
+	txID, err := newTxID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire := encodeStunMessage(stunMsgCreatePermSuccess, txID, nil, key, true)
+	msg, err := parseStunMessage(wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !verifyStunMessageIntegrity(msg, key) {
+		t.Fatal("valid signed message failed verification")
+	}
+
+	tampered := append([]byte(nil), wire...)
+	tampered[10] ^= 0xFF // inside txID: covered by the HMAC
+	msg2, err := parseStunMessage(tampered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if verifyStunMessageIntegrity(msg2, key) {
+		t.Fatal("tampered message verified")
+	}
+
+	unsigned := encodeStunMessage(stunMsgCreatePermSuccess, txID, nil, nil, true)
+	msg3, err := parseStunMessage(unsigned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if verifyStunMessageIntegrity(msg3, key) {
+		t.Fatal("unsigned message verified")
+	}
+	if verifyStunMessageIntegrity(msg, nil) {
+		t.Fatal("verification with empty key succeeded")
+	}
+}
+
+// TestRefreshIntervalCappedBelowPermissionExpiry pins the wake cap
+// from the #500 review: with the default 600s lifetime the loop must
+// wake at 120s (half the 240s permission threshold), not 300s.
+func TestRefreshIntervalCappedBelowPermissionExpiry(t *testing.T) {
+	a := &turnAllocation{lifetime: 600}
+	if got := a.refreshInterval(); got != turnPermRefreshEvery/2 {
+		t.Fatalf("600s lifetime wake = %v, want %v", got, turnPermRefreshEvery/2)
+	}
+	b := &turnAllocation{lifetime: 60}
+	if got := b.refreshInterval(); got != 30*time.Second {
+		t.Fatalf("60s lifetime wake = %v, want 30s", got)
+	}
+	c := &turnAllocation{}
+	if got := c.refreshInterval(); got != turnPermRefreshEvery/2 {
+		t.Fatalf("default lifetime wake = %v, want %v", got, turnPermRefreshEvery/2)
+	}
+}

@@ -135,6 +135,11 @@ type stunMessage struct {
 	msgType uint16
 	txID    [12]byte
 	attrs   []stunAttr
+	// raw is the exact wire message (header+attrs) and miOffset the
+	// offset of the MESSAGE-INTEGRITY attr TLV within it (-1 absent),
+	// retained so responses can be integrity-verified (#500 review).
+	raw      []byte
+	miOffset int
 }
 
 func (m *stunMessage) getAttr(typ uint16) ([]byte, bool) {
@@ -229,17 +234,22 @@ func parseStunMessage(raw []byte) (*stunMessage, error) {
 		return nil, errors.New("stun bad magic cookie")
 	}
 	msg := &stunMessage{
-		msgType: binary.BigEndian.Uint16(raw[0:2]),
+		msgType:  binary.BigEndian.Uint16(raw[0:2]),
+		miOffset: -1,
 	}
 	copy(msg.txID[:], raw[8:20])
 
 	pos := stunHeaderSize
 	end := stunHeaderSize + msgLen
+	msg.raw = append([]byte(nil), raw[:end]...)
 	for pos < end {
 		if pos+4 > end {
 			return nil, errors.New("stun truncated attr header")
 		}
 		typ := binary.BigEndian.Uint16(raw[pos : pos+2])
+		if typ == stunAttrMessageIntegrity {
+			msg.miOffset = pos
+		}
 		alen := int(binary.BigEndian.Uint16(raw[pos+2 : pos+4]))
 		pos += 4
 		if pos+alen > end {
@@ -440,6 +450,7 @@ type turnAllocation struct {
 
 	activeTracked bool
 	closeOnce     sync.Once
+	doneOnce      sync.Once
 	failOnce      sync.Once
 }
 
@@ -485,11 +496,15 @@ func newTurnAllocation(ctx context.Context, cfg turnConfig, onFailure func(reaso
 		return nil, err
 	}
 
+	// Tracked flag + counters move together under stateMu so a
+	// concurrent transport drop cannot decrement before the increments
+	// land (closeInternal reads activeTracked under the same lock;
+	// #500 review).
 	alloc.stateMu.Lock()
 	alloc.activeTracked = true
-	alloc.stateMu.Unlock()
 	turnAllocationsTotal.Add(1)
 	turnAllocationsActive.Add(1)
+	alloc.stateMu.Unlock()
 
 	go alloc.refreshLoop()
 	return alloc, nil
@@ -599,6 +614,26 @@ func (a *turnAllocation) readLoop() {
 	}
 }
 
+// verifyStunMessageIntegrity checks MESSAGE-INTEGRITY per RFC 5389
+// §15.4: HMAC-SHA1 over the message up to the MI attribute, with the
+// header length adjusted to cover through the MI TLV. Mirrors the
+// test fake's verifier so client and server agree byte-for-byte.
+func verifyStunMessageIntegrity(msg *stunMessage, key []byte) bool {
+	if msg == nil || len(key) == 0 || msg.miOffset < stunHeaderSize || msg.miOffset+24 > len(msg.raw) {
+		return false
+	}
+	miVal, ok := msg.getAttr(stunAttrMessageIntegrity)
+	if !ok || len(miVal) != sha1.Size {
+		return false
+	}
+	tmp := make([]byte, msg.miOffset)
+	copy(tmp, msg.raw[:msg.miOffset])
+	binary.BigEndian.PutUint16(tmp[2:4], uint16(msg.miOffset-stunHeaderSize+24))
+	mac := hmac.New(sha1.New, key)
+	mac.Write(tmp)
+	return hmac.Equal(mac.Sum(nil), miVal)
+}
+
 func (a *turnAllocation) dispatchStunMessage(msg *stunMessage) {
 	if msg.msgType == stunMsgDataIndication {
 		peerVal, okP := msg.getAttr(stunAttrXorPeerAddress)
@@ -614,6 +649,29 @@ func (a *turnAllocation) dispatchStunMessage(msg *stunMessage) {
 		copy(cp, dataVal)
 		a.enqueueRx(peer, cp)
 		return
+	}
+
+	// Integrity gate (#500 review): once a challenge established the
+	// long-term key, a response carrying MESSAGE-INTEGRITY must verify,
+	// and a success response must carry one. Unsigned error responses
+	// (401/438 challenges carrying a fresh nonce) still pass - they are
+	// how nonce refresh works, and they grant nothing by themselves.
+	// (Indications above are not integrity-protected by design; they
+	// ride the server connection.)
+	a.stateMu.Lock()
+	authKey := a.authKey
+	a.stateMu.Unlock()
+	if len(authKey) > 0 {
+		_, hasMI := msg.getAttr(stunAttrMessageIntegrity)
+		isSuccess := msg.msgType&0x0100 != 0 && msg.msgType&0x0010 == 0
+		if hasMI && !verifyStunMessageIntegrity(msg, authKey) {
+			emitLog("TURN response dropped: MESSAGE-INTEGRITY verification failed")
+			return
+		}
+		if !hasMI && isSuccess {
+			emitLog("TURN response dropped: unsigned success response after authentication")
+			return
+		}
 	}
 
 	a.pendingMu.Lock()
@@ -1100,29 +1158,34 @@ func (a *turnAllocation) sendTo(addr net.Addr, payload []byte) (int, error) {
 		return 0, net.ErrClosed
 	}
 	binding := a.peerToChan[peerKey]
+	permAt, hasPerm := a.perms[uaddr.IP.String()]
 	a.stateMu.Unlock()
 
-	if binding != nil {
-		frame := encodeChannelData(binding.channel, payload, a.stream)
-		if err := a.sendRaw(frame); err != nil {
-			return 0, err
+	// Never send on a stale binding and never fall back to a
+	// permission-less Send Indication (#500 review): a conforming TURN
+	// server drops those. Missing/stale permission or channel state is
+	// (re)bound synchronously first (bindPeer refreshes whichever is
+	// stale); a bind failure drops this packet fail-closed.
+	fresh := binding != nil &&
+		time.Since(binding.boundAt) < turnChanRefreshEvery &&
+		hasPerm && time.Since(permAt) < turnPermRefreshEvery
+	if !fresh {
+		ctx, cancel := context.WithTimeout(context.Background(), turnTxTimeout)
+		_, bindErr := a.bindPeer(ctx, uaddr.IP, uaddr.Port)
+		cancel()
+		if bindErr != nil {
+			return 0, bindErr
 		}
-		return len(payload), nil
+		a.stateMu.Lock()
+		binding = a.peerToChan[peerKey]
+		a.stateMu.Unlock()
+		if binding == nil {
+			return 0, errors.New("turn channel binding unavailable after bind")
+		}
 	}
 
-	txID, err := newTxID()
-	if err != nil {
-		return 0, err
-	}
-	xp, err := encodeXorAddr(uaddr.IP, uaddr.Port, txID)
-	if err != nil {
-		return 0, err
-	}
-	wire := encodeStunMessage(stunMsgSendIndication, txID, []stunAttr{
-		{typ: stunAttrXorPeerAddress, val: xp},
-		{typ: stunAttrData, val: payload},
-	}, nil, false)
-	if err := a.sendRaw(wire); err != nil {
+	frame := encodeChannelData(binding.channel, payload, a.stream)
+	if err := a.sendRaw(frame); err != nil {
 		return 0, err
 	}
 	return len(payload), nil
@@ -1136,6 +1199,14 @@ func (a *turnAllocation) refreshInterval() time.Duration {
 		lt = turnDefaultLifetimeSec
 	}
 	d := time.Duration(lt) * time.Second / 2
+	// Permissions expire at turnPermRefreshEvery (240s) and channels at
+	// turnChanRefreshEvery (480s) regardless of allocation lifetime, so
+	// the wake interval must stay well under the permission threshold
+	// (#500 review): lifetime/2 alone (300s at the 600s default) would
+	// renew only after permissions already lapsed.
+	if maxWake := turnPermRefreshEvery / 2; d > maxWake {
+		d = maxWake
+	}
 	if d < 100*time.Millisecond {
 		d = 100 * time.Millisecond
 	}
@@ -1177,15 +1248,27 @@ func (a *turnAllocation) refreshLoop() {
 		}
 		a.stateMu.Unlock()
 
+		// Renewal failures are fatal to the allocation (#500 review):
+		// silently continuing would blackhole media behind expired
+		// permissions/bindings. Fail closed via the transport-drop path
+		// so the failure callback fires and callers tear down.
 		for _, ipKey := range stalePerms {
 			pctx, pcancel := context.WithTimeout(context.Background(), turnTxTimeout)
-			_ = a.createPermissionWithTxID(pctx, net.ParseIP(ipKey), ipKey)
+			err := a.createPermissionWithTxID(pctx, net.ParseIP(ipKey), ipKey)
 			pcancel()
+			if err != nil {
+				a.handleTransportDrop("turn-permission-refresh-failed")
+				return
+			}
 		}
 		for _, b := range staleChans {
 			bctx, bcancel := context.WithTimeout(context.Background(), turnTxTimeout)
-			_, _ = a.bindPeer(bctx, b.peer.IP, b.peer.Port)
+			_, err := a.bindPeer(bctx, b.peer.IP, b.peer.Port)
 			bcancel()
+			if err != nil {
+				a.handleTransportDrop("turn-channel-refresh-failed")
+				return
+			}
 		}
 	}
 }
@@ -1220,18 +1303,19 @@ func (a *turnAllocation) shutdownNoStats() {
 }
 
 func (a *turnAllocation) closeDoneAndConn() {
-	select {
-	case <-a.doneCh:
-	default:
+	// doneOnce makes concurrent close paths (closeInternal vs the
+	// allocation-failure shutdownNoStats) safe: exactly one closes
+	// doneCh / drains pending / closes the conn (#500 review).
+	a.doneOnce.Do(func() {
 		close(a.doneCh)
-	}
-	a.pendingMu.Lock()
-	for id, ch := range a.pending {
-		delete(a.pending, id)
-		close(ch)
-	}
-	a.pendingMu.Unlock()
-	_ = a.conn.Close()
+		a.pendingMu.Lock()
+		for id, ch := range a.pending {
+			delete(a.pending, id)
+			close(ch)
+		}
+		a.pendingMu.Unlock()
+		_ = a.conn.Close()
+	})
 }
 
 func (a *turnAllocation) closeInternal(sendZeroRefresh bool) {

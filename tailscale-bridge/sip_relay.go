@@ -1406,7 +1406,14 @@ func (s *sipRelayInstance) serveSocksTurnFramedConnection(ctx context.Context, c
 					if old != nil {
 						_ = old.Close()
 					}
-					rc, gen, _, _ = sess.snapshotRemote()
+					rc, gen, _, closed = sess.snapshotRemote()
+					if closed || rc == nil {
+						// Session closed concurrently (swapRemote left
+						// remote nil): never dereference a nil conn
+						// (#500 review).
+						sess.dialMu.Unlock()
+						return net.ErrClosed
+					}
 				}
 				sess.dialMu.Unlock()
 			}
@@ -1581,7 +1588,9 @@ func (s *sipRelayInstance) activeRelayedIP() string {
 func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess *framedSession, raw []byte, localClientAddr, localProxyAddr string) (rewritten []byte, failResp []byte, failReason string) {
 	headers, body, sep := splitSipMessage(raw)
 	if sep == "" {
-		return raw, nil, ""
+		// TURN mode invariant (#500 review): unparseable frames never
+		// pass through untouched - drop fail-closed.
+		return nil, nil, "turn-unparsed-message"
 	}
 	meta := parseSipMeta(headers)
 	origViaAddr, origViaProto := extractTopVia(headers)
@@ -1684,6 +1693,12 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 		if changed {
 			newBody = rewriteSdpEndpoints(body, spec)
 			newHeaders = updateContentLength(newHeaders, len(newBody))
+		} else {
+			// TURN mode invariant (#500 review): an SDP offer this
+			// bridge cannot relay (no qualifying audio/video endpoint)
+			// must never leave unrewritten - its candidates/addresses
+			// would be forwarded verbatim. Fail closed.
+			return failSetup("turn-sdp-no-relayed-endpoint")
 		}
 	}
 
@@ -1707,7 +1722,9 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess *framedSession, raw []byte) (rewritten []byte, failResp []byte, failReason string) {
 	headers, body, sep := splitSipMessage(raw)
 	if sep == "" {
-		return raw, nil, ""
+		// TURN mode invariant (#500 review): never forward unparseable
+		// frames untouched toward the engine - drop fail-closed.
+		return nil, nil, "turn-unparsed-message"
 	}
 	meta := parseSipMeta(headers)
 	newHeaders := headers
@@ -1785,6 +1802,11 @@ func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess 
 		if changed {
 			newBody = rewriteSdpEndpoints(body, spec)
 			newHeaders = updateContentLength(newHeaders, len(newBody))
+		} else {
+			// TURN mode invariant (#500 review): remote SDP this
+			// bridge cannot relay/bind must never reach the engine
+			// unrewritten (raw peer addresses/candidates). Fail closed.
+			return failSetup("turn-sdp-no-relayed-endpoint")
 		}
 	}
 
