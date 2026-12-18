@@ -18,7 +18,18 @@ class PrivateDiagnostics(unittest.TestCase):
         )
         for path, sink in files.items():
             lines = (ROOT / path).read_text().splitlines()
-            calls = [line.strip() for line in lines if line.strip().startswith(sink + "(")]
+            calls = []
+            i = 0
+            while i < len(lines):
+                if lines[i].strip().startswith(sink + "("):
+                    call = lines[i].strip()
+                    depth = call.count("(") - call.count(")")
+                    while depth > 0 and i + 1 < len(lines):
+                        i += 1
+                        call += " " + lines[i].strip()
+                        depth += lines[i].count("(") - lines[i].count(")")
+                    calls.append(call)
+                i += 1
             self.assertTrue(calls, path)
             for call in calls:
                 with self.subTest(path=path, call=call):
