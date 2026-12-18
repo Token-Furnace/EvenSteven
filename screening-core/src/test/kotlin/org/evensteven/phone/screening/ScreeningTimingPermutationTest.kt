@@ -60,7 +60,7 @@ class ScreeningTimingPermutationTest {
                 snapshots = object : RoleSnapshotSource {
                     override fun snapshot(nowMs: Long) = queued.removeFirst()
                 },
-                config = enabled,
+                configProvider = { enabled },
                 clockMs = { times.removeFirst() },
                 budgetMs = 100,
             ).onIncomingCall(call())
@@ -109,7 +109,7 @@ class ScreeningTimingPermutationTest {
             snapshots = object : RoleSnapshotSource {
                 override fun snapshot(nowMs: Long) = queued.removeFirst()
             },
-            config = enabled,
+            configProvider = { enabled },
             clockMs = { times.removeFirst() },
             budgetMs = 100,
         ).onIncomingCall(call())

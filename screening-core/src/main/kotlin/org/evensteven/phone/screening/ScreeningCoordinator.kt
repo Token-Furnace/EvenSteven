@@ -33,7 +33,7 @@ sealed interface ScreeningOutcome {
 
 class ScreeningCoordinator(
     private val snapshots: RoleSnapshotSource,
-    private val config: ScreeningConfig,
+    private val configProvider: () -> ScreeningConfig,
     private val clockMs: () -> Long,
     private val snapshotTtlMs: Long = DEFAULT_SNAPSHOT_TTL_MS,
     private val budgetMs: Long = ScreeningEvaluator.DEFAULT_BUDGET_MS,
@@ -57,7 +57,7 @@ class ScreeningCoordinator(
         // outdated state.
         if (start - before.takenAtMs > snapshotTtlMs) return ScreeningOutcome.Allow
 
-        val decision = ScreeningRules.decide(call, config)
+        val decision = ScreeningRules.decide(call, configProvider())
 
         // Revocation may happen while the lookup runs: recheck and fail open.
         val afterNow = clockMs()

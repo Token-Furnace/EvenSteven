@@ -1,9 +1,12 @@
 package org.evensteven.phone.telecom
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import android.telecom.Call
 import android.telecom.CallScreeningService
 import android.telecom.TelecomManager
+import androidx.core.content.ContextCompat
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.CallerPresentation
@@ -69,9 +72,38 @@ class ScreeningCallScreeningService : CallScreeningService() {
         // onScreenCall's direction guard has already delegated non-incoming
         // calls (API 29+), so the coordinator only ever sees incoming calls.
         ScreeningCallResponseMapper.map(
-            EvenStevenApp.instance.screeningCoordinator.onIncomingCall(callDetails.toIncomingCall())
+            EvenStevenApp.instance.screeningCoordinator.onIncomingCall(
+                callDetails.toIncomingCall(
+                    contactsPermissionGranted =
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) ==
+                            PackageManager.PERMISSION_GRANTED
+                )
+            )
         )
 }
+
+/**
+ * Pure caller-identity resolution for the screening boundary.
+ *
+ * A non-blank Telecom-resolved display name is a confirmed saved contact.
+ * Below API 30 there is no display name to read, and without the contacts
+ * permission a blank name cannot be attributed: both are
+ * [CallerIdentity.ContactsUnavailable] (the rules fail open on uncertainty,
+ * so they are never mistaken for a confirmed unsaved caller). Only a blank
+ * name on API 30+ with the permission granted — Telecom resolved the call
+ * and found no contact — is [CallerIdentity.Unsaved].
+ */
+internal fun callerIdentity(
+    displayName: String?,
+    sdkInt: Int,
+    contactsPermissionGranted: Boolean,
+): CallerIdentity =
+    displayName?.takeIf { it.isNotBlank() }?.let { CallerIdentity.Saved(it) }
+        ?: if (sdkInt < 30 || !contactsPermissionGranted) {
+            CallerIdentity.ContactsUnavailable
+        } else {
+            CallerIdentity.Unsaved
+        }
 
 /**
  * Boundary mapping from a Telecom call to the pure screening input.
@@ -79,10 +111,9 @@ class ScreeningCallScreeningService : CallScreeningService() {
  * [Call.Details.getContactDisplayName] (API 30) is already resolved by
  * Telecom, so reading it performs no lookup of our own. A contacts query with
  * ContentResolver would be blocking IO inside onScreenCall and is therefore
- * not done here; below API 30, or when the name is missing, it stays
- * [CallerIdentity.Unsaved].
+ * not done here; identity attribution follows [callerIdentity].
  */
-internal fun Call.Details.toIncomingCall(): IncomingCall {
+internal fun Call.Details.toIncomingCall(contactsPermissionGranted: Boolean): IncomingCall {
     val displayName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         contactDisplayName
     } else {
@@ -91,9 +122,11 @@ internal fun Call.Details.toIncomingCall(): IncomingCall {
     return IncomingCall(
         number = handle?.schemeSpecificPart,
         presentation = handlePresentation.toScreeningPresentation(),
-        identity = displayName?.takeIf { it.isNotBlank() }
-            ?.let { CallerIdentity.Saved(it) }
-            ?: CallerIdentity.Unsaved,
+        identity = callerIdentity(
+            displayName = displayName,
+            sdkInt = Build.VERSION.SDK_INT,
+            contactsPermissionGranted = contactsPermissionGranted,
+        ),
     )
 }
 
