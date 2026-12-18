@@ -317,9 +317,11 @@ class RemoteControlEnvelopeGuard(
         /**
          * Normalize a target number for emergency comparison.
          *
-         * Strips whitespace, dashes, parens, dots, tel:/sip: prefixes, @host suffixes,
-         * leading +, and DTMF/pause chars. Returns the normalized dial string (digits/letters
-         * that remain) and also exposes the raw lowercased form for urn:service:sos matching.
+         * Strips whitespace, dashes, parens, dots, tel:/sip: prefixes, @host suffixes
+         * and leading +; cuts at the first pause/wait char (the dialed prefix is
+         * what connects first); folds fullwidth digits and drops Unicode format
+         * chars. Returns the normalized dial string (digits/letters that remain)
+         * and also exposes the raw lowercased form for urn:service:sos matching.
          */
         internal fun normalizeTarget(raw: String?): String {
             if (raw == null) return ""
@@ -338,14 +340,23 @@ class RemoteControlEnvelopeGuard(
             // strip @host suffix
             val at = s.indexOf('@')
             if (at >= 0) s = s.substring(0, at)
-            // strip visual separators and dtmf/pause chars and whitespace
+            // Pause/wait cut (#489 conformance test 5, gaps G1-G3): the
+            // digits BEFORE the first pause/wait char are what gets
+            // dialed first, so "911p5" / "911,123" / "911;8135" dial 911.
+            // Dropping the pause char (old behavior) produced "9115" /
+            // "911123" and bypassed the exact-set check.
+            val pauseAt = s.indexOfAny(charArrayOf(',', ';', '!', 'p', 'P', 'w', 'W'))
+            if (pauseAt >= 0) s = s.substring(0, pauseAt)
+            // Strip visual separators and whitespace; fold fullwidth
+            // digits (G5) and drop Unicode format chars such as U+200B
+            // zero-width space, which Char.isWhitespace misses (G6).
             val sb = StringBuilder(s.length)
             for (c in s) {
                 when {
                     c.isWhitespace() -> Unit
+                    Character.getType(c.code) == Character.FORMAT.toInt() -> Unit
+                    c in '\uFF10'..'\uFF19' -> sb.append(('0' + (c.code - 0xFF10)).toChar())
                     c == '-' || c == '(' || c == ')' || c == '.' -> Unit
-                    c == ',' || c == ';' || c == '!' -> Unit // pause/wait
-                    c == 'p' || c == 'P' || c == 'w' || c == 'W' -> Unit // pause/wait letters
                     else -> sb.append(c)
                 }
             }
@@ -365,6 +376,25 @@ class RemoteControlEnvelopeGuard(
             if (normalized.isEmpty()) return false
             if (normalized.lowercase().startsWith("urn:service:sos")) return true
             if (normalized in EMERGENCY_NUMBERS) return true
+
+            // International-prefix forms (conformance gap G4): an
+            // explicit +1 country prefix ("+1911", "tel:+1-911") or the
+            // 011 international access prefix ("011911") dials the
+            // emergency number. Bare "1911" without '+' is NOT treated
+            // as international (ambiguous with a 4-digit number).
+            val schemeStripped = rawTarget.trim().lowercase()
+                .removePrefix("tel:").removePrefix("sip:").trimStart()
+            val hadIntlPlus = schemeStripped.startsWith("+")
+            if (hadIntlPlus && normalized.startsWith("1") &&
+                normalized.drop(1) in EMERGENCY_NUMBERS
+            ) {
+                return true
+            }
+            if (normalized.startsWith("011") &&
+                normalized.drop(3) in EMERGENCY_NUMBERS
+            ) {
+                return true
+            }
 
             // 911 with trailing non-digits (e.g. "911abc" after normalization keeps letters).
             if (normalized.startsWith("911") && normalized.length > 3) {

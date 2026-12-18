@@ -18,10 +18,18 @@ engines it calls. Wheel-building is deliberately not duplicated here.
   Volatile keys stripped: `capturedAtMs`, `timestampMs`, `tsMs`,
   `revision`, `exportedAtMs`, `takenAtMs`, and any key containing
   `duration`.
-- `emergency_vectors.json` — test 5 vectors (added with the emergency
-  suite): every path (envelope target, TEXT arming, dialpad-armed call
-  tap / KEY enter, DTMF, history/contacts rows) × emergency forms and
-  long-number controls, with expected blocked/allowed per Steve's rule.
+- `emergency_vectors.json` — test 5 vectors (138 cases, paths P1–P7:
+  envelope target, TEXT arming, dialpad-armed call tap / KEY enter,
+  DTMF, history/contacts rows, percent-encoding), with expected vs
+  predicted-actual per Steve's rule; `EMERGENCY-AUDIT.md` is the
+  guard-gap audit behind them (25 true mismatches at audit time).
+  Guard fixes landed for the normalization gaps (pause-cut, +1/011
+  prefixes, fullwidth fold, format-char strip — see
+  `RemoteControlEnvelopeGuardTest.emergencyBypassFormsBlocked`);
+  predicted-actual values in the vectors predate those fixes and are
+  kept as the audit record. Remaining documented gap: history /
+  contacts row taps dial stored numbers with no number visible to the
+  planner — needs a placeCall-level guard (flagged to arch-core).
 
 ## CLI contract assumptions (adapter isolation points, verify vs W1)
 

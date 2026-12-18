@@ -486,4 +486,36 @@ class RemoteControlEnvelopeGuardTest {
         assertFalse(RemoteControlEnvelopeGuard.isEmergencyTarget(null))
         assertFalse(RemoteControlEnvelopeGuard.isEmergencyTarget(""))
     }
+
+    @Test
+    fun emergencyBypassFormsBlocked() {
+        // #489 conformance test 5 gaps (seat 135-super audit): pause/wait
+        // suffixes, international prefixes, fullwidth digits, zero-width
+        // format chars must not bypass the hard block.
+        val blocked = listOf(
+            "911p5", "911P5", "911,123", "911;8135", "911!42",
+            "+1911", "+1 911", "tel:+1-911", "sip:+1911@pbx.example",
+            "011911", "+112", "011112",
+            "\uFF19\uFF11\uFF11",
+            "9\u200B11", "9\uFEFF11",
+        )
+        for (form in blocked) {
+            assertTrue(
+                "expected blocked: $form",
+                RemoteControlEnvelopeGuard.isEmergencyTarget(form),
+            )
+        }
+        // Controls that must stay allowed: bare 1911 (no '+'), 0911,
+        // long lookalikes, pause-suffixed ordinary numbers.
+        val allowed = listOf(
+            "1911", "0911", "9115550100", "0115550100", "+15550199",
+            "5551234p9", "1800FLOWERS",
+        )
+        for (form in allowed) {
+            assertFalse(
+                "expected allowed: $form",
+                RemoteControlEnvelopeGuard.isEmergencyTarget(form),
+            )
+        }
+    }
 }
