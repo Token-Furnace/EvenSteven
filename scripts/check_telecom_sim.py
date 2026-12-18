@@ -9,7 +9,7 @@ lookup guard, then the screening decision).
 
 Checks:
   1. source purity: no forbidden imports (android.*, androidx.*,
-     org.linphone.*, app-layer model/sip/service/data/ui/network/
+     org.linphone.*, app-layer sip/service/data/ui/network/
      messaging/push/routing) in telecom-sim/src/main/kotlin/**/*.kt
   2. build shape: java-library + kotlin.jvm, no project dependencies at
      all, no com.android/compose/linphone/.aar
@@ -32,17 +32,18 @@ CORE = Path("telecom-sim")
 SRC = CORE / "src/main/kotlin"
 BUILD = CORE / "build.gradle.kts"
 APP_TELECOM = Path("app/src/main/java/org/evensteven/phone/telecom")
-MOVED_FILES = ("CallerIdentityLookupGuard.kt", "CallScreeningDecision.kt")
+MOVED_FILES = ("CallerIdentityLookupGuard.kt", "CallScreeningDecision.kt", "CellularSnapshotComposer.kt")
 MOVED_DECLS = (
     "class CallerIdentityLookupGuard",
     "enum class CallScreeningDecision",
     "fun decideCallScreening",
+    "object CellularSnapshotComposer",
+    "data class CellularSnapshotComposition",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",
     "androidx.",
     "org.linphone.",
-    "org.evensteven.phone.model.",
     "org.evensteven.phone.sip.",
     "org.evensteven.phone.service.",
     "org.evensteven.phone.data.",
@@ -96,8 +97,9 @@ def problems(root):
         for token in ("com.android", "compose", "linphone", ".aar"):
             if token in build:
                 out.append(f"{BUILD}: forbidden build token {token!r}")
-        if "project(" in build:
-            out.append(f"{BUILD}: forbidden project( dependency; :telecom-sim slice is a leaf")
+        for dep in re.findall(r'project\("([^"]+)"\)', build):
+            if dep != ":core-model":
+                out.append(f"{BUILD}: forbidden project({dep!r}); only :core-model is allowed")
 
     settings = root / "settings.gradle.kts"
     if not settings.is_file() or ":telecom-sim" not in settings.read_text(encoding="utf-8", errors="replace"):

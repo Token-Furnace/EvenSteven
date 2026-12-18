@@ -5,7 +5,7 @@ import org.evensteven.phone.model.CallerPresentationDecision
 import org.evensteven.phone.model.resolveCallerName
 
 /** Pure snapshot composition result for one cellular call leg. */
-internal data class CellularSnapshotComposition(
+data class CellularSnapshotComposition(
     val displayName: String,
     val nameSource: CallerNameSource,
     val remoteNumber: String,
@@ -24,7 +24,7 @@ internal data class CellularSnapshotComposition(
  * number/contact/network value remains, the display collapses to
  * [historyUnknownFallback] instead of the resolver's SIM-badge fallback.
  */
-internal object CellularSnapshotComposer {
+object CellularSnapshotComposer {
     fun compose(
         presentation: CallerPresentationDecision,
         gatedNumber: String,
