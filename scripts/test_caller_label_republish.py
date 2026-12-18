@@ -14,6 +14,7 @@ refreshAll() itself launches its read on the same IO scope and publishes with
 Dispatchers.Main.immediate, so no SQLite work runs on the main thread.
 """
 from pathlib import Path
+import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,12 +22,20 @@ REPOSITORY = ROOT / "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogR
 
 
 def function_body(source: str, signature: str) -> str:
-    """Text of one member function, from its signature to the next member."""
+    """Text of one member function, comments stripped, to the next member.
+
+    Comments are stripped so a commented-out refreshAll() cannot satisfy
+    the pin (checker mutation finding); string literals in these bodies
+    contain no comment markers.
+    """
     start = source.index(signature)
     end = source.find("\n    fun ", start + len(signature))
     if end < 0:
         end = len(source)
-    return source[start:end]
+    body = source[start:end]
+    body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
+    body = re.sub(r"//[^\n]*", "", body)
+    return body
 
 
 class CallerLabelRepublish(unittest.TestCase):
