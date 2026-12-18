@@ -9,6 +9,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.UnifiedCallRecord
 import org.junit.Before
 import org.junit.Test
 
@@ -302,6 +306,47 @@ class CallLogRealSqliteMigrationTest {
         connection = DriverManager.getConnection("jdbc:sqlite:$path")
         assertNull(storedLabel(db(), key))
         assertEquals(0, count(db(), "caller_labels"))
+    }
+
+    @Test
+    fun personalLabelJoinsVisibleRowsAndClearsAfterRemoval() {
+        // #37: through the real companion join (applyPersonalLabel) with labels
+        // read back from the migrated store, mirroring readCallerLabels().
+        // setLabel()/clearLabel() themselves need Android SQLiteOpenHelper +
+        // ioScope and cannot run in this JDBC harness; the store write/delete
+        // + reopen half is callerLabelRoundTripsAndIsRemovedAfterReopen above.
+        upgrade(db(), from = 1, to = 2, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+
+        val key = UnifiedCallLogRepository.callerLabelKey("+1 (555) 010-2000")
+        putLabel(db(), key, "Probable spam")
+
+        val record = UnifiedCallRecord(
+            uniqueKey = "cell_1",
+            transportType = CallTransportType.CELLULAR,
+            lineId = null,
+            lineLabel = "SIM 1",
+            remoteNumber = "+1 (555) 010-2000",
+            remoteName = "Alice",
+            direction = CallDirection.INCOMING,
+            timestampMs = 1L,
+            durationSec = 0L
+        )
+        val labels = storedLabel(db(), key)?.let { mapOf(key to it) } ?: emptyMap()
+        val labeled = UnifiedCallLogRepository.applyPersonalLabel(record, labels)
+        assertEquals("Probable spam", labeled.personalLabel)
+        // Annotation only: the label never becomes the name or its provenance.
+        assertEquals("Alice", labeled.remoteName)
+        assertEquals(CallerNameSource.UNKNOWN, labeled.nameSource)
+
+        // Blank-number rows never receive a label.
+        val blankNumber = record.copy(uniqueKey = "cell_2", remoteNumber = "")
+        assertNull(UnifiedCallLogRepository.applyPersonalLabel(blankNumber, labels).personalLabel)
+
+        // Removal: delete the stored row, re-read, and the join yields nothing.
+        deleteLabel(db(), key)
+        val afterRemoval = storedLabel(db(), key)?.let { mapOf(key to it) } ?: emptyMap()
+        assertTrue(afterRemoval.isEmpty())
+        assertNull(UnifiedCallLogRepository.applyPersonalLabel(record, afterRemoval).personalLabel)
     }
 
     @Test

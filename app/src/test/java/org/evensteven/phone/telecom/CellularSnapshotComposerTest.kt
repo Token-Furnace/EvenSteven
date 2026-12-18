@@ -105,6 +105,30 @@ class CellularSnapshotComposerTest {
     }
 
     @Test
+    fun showNameCarriesPresentationDecisionThrough() {
+        // #37 badge honesty: the composition must carry the #29 showName
+        // decision verbatim so the in-call UI never re-derives (or defaults) it.
+        fun showNameFor(numberPres: CallerPresentation, namePres: CallerPresentation): Boolean {
+            val presentation = presentationAllowsIdentity(numberPres, namePres)
+            return CellularSnapshotComposer.compose(
+                presentation = presentation,
+                gatedNumber = "+15550001111",
+                contactName = null,
+                callerDisplayName = "",
+                conferenceLabel = null,
+                simBadgeFallback = simBadge,
+                historyUnknownFallback = unknown,
+            ).showName
+        }
+
+        assertEquals(true, showNameFor(CallerPresentation.ALLOWED, CallerPresentation.ALLOWED))
+        assertEquals(true, showNameFor(CallerPresentation.UNKNOWN, CallerPresentation.UNKNOWN))
+        assertEquals(false, showNameFor(CallerPresentation.ALLOWED, CallerPresentation.RESTRICTED))
+        assertEquals(false, showNameFor(CallerPresentation.ALLOWED, CallerPresentation.PAYPHONE))
+        assertEquals(false, showNameFor(CallerPresentation.RESTRICTED, CallerPresentation.RESTRICTED))
+    }
+
+    @Test
     fun unknownPresentationsFollowFailOpenDisplaySemantics() {
         // UNKNOWN/UNKNOWN: display fails open for populated values (showNumber/showName true),
         // but allowLookup is false. Assert packet behavior: number passes through,

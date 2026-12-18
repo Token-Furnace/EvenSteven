@@ -34,6 +34,28 @@ fun recentNameSourceLabel(record: UnifiedCallRecord): RecentNameSourceLabel? =
     recentNameSourceLabel(record.nameSource)
 
 /**
+ * Whether the user may add/edit a personal label on this row (issue #37):
+ * only for an eligible visible number. History rows carry no Telecom
+ * presentation, so a non-blank [UnifiedCallRecord.remoteNumber] -- the same
+ * signal [org.evensteven.phone.data.UnifiedCallLogRepository.applyPersonalLabel]
+ * joins on -- is the whole gate; a blank-number row never gets the affordance
+ * and never displays a label.
+ */
+fun personalLabelEligible(record: UnifiedCallRecord): Boolean =
+    record.remoteNumber.isNotBlank()
+
+/**
+ * The personal-label annotation to show for a row, or null. The label is
+ * annotation only: it is returned for the subtitle segment and is never
+ * merged into the title/remoteName or the name source. Blank labels and
+ * blank-number rows yield null.
+ */
+fun recentPersonalLabel(record: UnifiedCallRecord): String? {
+    if (!personalLabelEligible(record)) return null
+    return record.personalLabel?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+/**
  * Number to append to the subtitle when a name is shown without its number
  * (option 2 complement). Returns null when a source label is shown -- the
  * source label wins subtitle space -- or when the name is blank, the number
@@ -53,22 +75,24 @@ fun recentNumberToAppend(record: UnifiedCallRecord): String? {
 }
 
 /**
- * Subtitle text: `line • source • number • time • duration`. The source
- * label (when present) is the second segment so ellipsis truncation drops
- * the tail (time/duration) before provenance. [numberAppend] is dropped
- * whenever [sourceLabelWord] is shown (source wins; see
- * [recentNumberToAppend]).
+ * Subtitle text: `line • personal label • source • number • time • duration`.
+ * The personal label (when present) is the second segment and the source
+ * label the third, so ellipsis truncation drops the tail (time/duration)
+ * before both annotations. [numberAppend] is dropped whenever
+ * [sourceLabelWord] is shown (source wins over the appended number; see
+ * [recentNumberToAppend]); a personal label alone does not suppress it.
  */
 fun buildRecentSubtitle(
     lineLabel: String,
     timeText: String,
     durationSec: Long,
     sourceLabelWord: String?,
-    numberAppend: String?
+    numberAppend: String?,
+    personalLabelWord: String? = null
 ): String {
     val numberSegment = if (sourceLabelWord.isNullOrBlank()) numberAppend else null
     val durationText = if (durationSec > 0) "${durationSec}s" else null
-    return listOf(lineLabel, sourceLabelWord, numberSegment, timeText, durationText)
+    return listOf(lineLabel, personalLabelWord, sourceLabelWord, numberSegment, timeText, durationText)
         .filter { !it.isNullOrBlank() }
         .joinToString(" • ")
 }

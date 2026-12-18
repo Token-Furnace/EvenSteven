@@ -9,6 +9,8 @@ internal data class CellularSnapshotComposition(
     val displayName: String,
     val nameSource: CallerNameSource,
     val remoteNumber: String,
+    /** `presentation.showName`, carried through so the in-call UI never re-derives it. */
+    val showName: Boolean,
 )
 
 /**
@@ -39,6 +41,7 @@ internal object CellularSnapshotComposer {
             displayName = resolvedName,
             nameSource = nameSource,
             remoteNumber = gatedNumber,
+            showName = presentation.showName,
         )
     }
 }

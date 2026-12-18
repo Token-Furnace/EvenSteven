@@ -598,7 +598,8 @@ class CellularCallManager(
             conferenceCount = call.children.size,
             audioRoute = currentAudioRoute,
             availableRoutes = availableAudioRoutes,
-            detailBadge = badge
+            detailBadge = badge,
+            namePresentationAllowsName = composed.showName
         )
     }
 

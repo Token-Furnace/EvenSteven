@@ -313,6 +313,12 @@
     <string name="history_unknown">Невідомо</string>
     <string name="history_name_source_contact">Контакт</string>
     <string name="history_name_source_cached">Кешована назва</string>
+    <string name="caller_label_add_title">Додати мітку</string>
+    <string name="caller_label_edit_title">Редагувати мітку</string>
+    <string name="caller_label_hint">Особиста мітка</string>
+    <string name="caller_label_remove">Видалити мітку</string>
+    <string name="caller_source_contact">Збережений контакт</string>
+    <string name="caller_source_network">Назва, надана мережею</string>
     <string name="recording_start">Записати дзвінок</string>
     <string name="recording_stop">Зупинити запис</string>
     <string name="recording_active">Триває запис</string>

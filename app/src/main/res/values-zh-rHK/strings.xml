@@ -313,6 +313,12 @@
     <string name="history_unknown">未知</string>
     <string name="history_name_source_contact">聯絡人</string>
     <string name="history_name_source_cached">快取名稱</string>
+    <string name="caller_label_add_title">新增標籤</string>
+    <string name="caller_label_edit_title">編輯標籤</string>
+    <string name="caller_label_hint">個人標籤</string>
+    <string name="caller_label_remove">移除標籤</string>
+    <string name="caller_source_contact">已儲存的聯絡人</string>
+    <string name="caller_source_network">網絡提供的名稱</string>
     <string name="recording_start">錄製通話</string>
     <string name="recording_stop">停止錄音</string>
     <string name="recording_active">錄音中</string>

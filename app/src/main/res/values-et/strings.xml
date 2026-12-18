@@ -313,6 +313,12 @@
     <string name="history_unknown">Teadmata</string>
     <string name="history_name_source_contact">Kontakt</string>
     <string name="history_name_source_cached">Vahemälu nimi</string>
+    <string name="caller_label_add_title">Lisa silt</string>
+    <string name="caller_label_edit_title">Muuda silti</string>
+    <string name="caller_label_hint">Isiklik silt</string>
+    <string name="caller_label_remove">Eemalda silt</string>
+    <string name="caller_source_contact">Salvestatud kontakt</string>
+    <string name="caller_source_network">Võrgu pakutud nimi</string>
     <string name="recording_start">Salvesta kõne</string>
     <string name="recording_stop">Peata salvestamine</string>
     <string name="recording_active">Salvestamine</string>

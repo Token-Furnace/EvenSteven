@@ -911,6 +911,15 @@ private fun EvenStevenMainScreen(
                             )
                         )
                     },
+                    // Personal labels are local-only annotations (#37): these
+                    // callbacks key off the row's visible number and never
+                    // touch screening, blocking, or any network path.
+                    onSetLabel = { rec, label ->
+                        app.callLogRepository.setLabel(rec.remoteNumber, label)
+                    },
+                    onClearLabel = { rec ->
+                        app.callLogRepository.clearLabel(rec.remoteNumber)
+                    },
                     onClearSip = { app.callLogRepository.clearSipCallLogs() }
                 )
 
@@ -1376,6 +1385,8 @@ private fun RecentsTab(
     onCall: (UnifiedCallRecord) -> Unit,
     onOpenDetails: (UnifiedCallRecord) -> Unit,
     onAddFavorite: (UnifiedCallRecord) -> Unit,
+    onSetLabel: (UnifiedCallRecord, String) -> Unit,
+    onClearLabel: (UnifiedCallRecord) -> Unit,
     onClearSip: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
@@ -1499,7 +1510,9 @@ private fun RecentsTab(
                         onToggleSelect = { onToggleSelect(rec.uniqueKey) },
                         onCall = onCall,
                         onOpenDetails = onOpenDetails,
-                        onAddFavorite = onAddFavorite
+                        onAddFavorite = onAddFavorite,
+                        onSetLabel = onSetLabel,
+                        onClearLabel = onClearLabel
                     )
                 }
             }
@@ -1517,19 +1530,25 @@ private fun RecentRowItem(
     onToggleSelect: () -> Unit,
     onCall: (UnifiedCallRecord) -> Unit,
     onOpenDetails: (UnifiedCallRecord) -> Unit,
-    onAddFavorite: (UnifiedCallRecord) -> Unit
+    onAddFavorite: (UnifiedCallRecord) -> Unit,
+    onSetLabel: (UnifiedCallRecord, String) -> Unit,
+    onClearLabel: (UnifiedCallRecord) -> Unit
 ) {
     val view = LocalView.current
+    var showLabelDialog by remember(rec.uniqueKey) { mutableStateOf(false) }
+    val labelEligible = personalLabelEligible(rec)
+    val personalLabel = recentPersonalLabel(rec)
     val sourceLabel = recentNameSourceLabel(rec.nameSource)
     val sourceWord = sourceLabel?.let { stringResource(it.labelRes) }
     val numberAppend = remember(rec) { recentNumberToAppend(rec) }
-    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend) {
+    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend, personalLabel) {
         buildRecentSubtitle(
             lineLabel = rec.lineLabel,
             timeText = dateFormat.format(Date(rec.timestampMs)),
             durationSec = rec.durationSec,
             sourceLabelWord = sourceWord,
-            numberAppend = numberAppend
+            numberAppend = numberAppend,
+            personalLabelWord = personalLabel
         )
     }
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
@@ -1635,6 +1654,23 @@ private fun RecentRowItem(
             }
         }
         if (!inSelectionMode) {
+            // Personal-label affordance (#37): only for an eligible visible
+            // number (blank-number rows never offer it).
+            if (labelEligible) {
+                IconButton(onClick = { showLabelDialog = true }) {
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = stringResource(
+                            if (personalLabel != null) {
+                                R.string.caller_label_edit_title
+                            } else {
+                                R.string.caller_label_add_title
+                            }
+                        ),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             IconButton(onClick = { onOpenDetails(rec) }) {
                 Icon(
                     Icons.Rounded.Info,
@@ -1658,6 +1694,77 @@ private fun RecentRowItem(
             }
         }
     }
+    if (showLabelDialog && labelEligible) {
+        CallerLabelDialog(
+            record = rec,
+            onSave = { label ->
+                onSetLabel(rec, label)
+                showLabelDialog = false
+            },
+            onRemove = {
+                onClearLabel(rec)
+                showLabelDialog = false
+            },
+            onDismiss = { showLabelDialog = false }
+        )
+    }
+}
+
+/**
+ * Add/edit/remove a personal caller label for one Recents row's visible
+ * number (issue #37), following [FavoriteEditorDialog]'s shape. The label is
+ * a local annotation only: saving/removing never changes the row's name,
+ * source, screening, or blocking behaviour, and nothing is uploaded.
+ */
+@Composable
+private fun CallerLabelDialog(
+    record: UnifiedCallRecord,
+    onSave: (String) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var label by remember(record.uniqueKey) { mutableStateOf(record.personalLabel.orEmpty()) }
+    val hasLabel = !record.personalLabel.isNullOrBlank()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (hasLabel) R.string.caller_label_edit_title else R.string.caller_label_add_title
+                )
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = label,
+                onValueChange = { label = it },
+                label = { Text(stringResource(R.string.caller_label_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(
+                enabled = label.isNotBlank(),
+                onClick = { onSave(label.trim()) }
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            Row {
+                if (hasLabel) {
+                    TextButton(onClick = onRemove) {
+                        Text(stringResource(R.string.caller_label_remove))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        }
+    )
 }
 
 @Composable

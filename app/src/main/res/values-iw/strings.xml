@@ -313,6 +313,12 @@
     <string name="history_unknown">לא ידוע</string>
     <string name="history_name_source_contact">איש קשר</string>
     <string name="history_name_source_cached">שם שמור</string>
+    <string name="caller_label_add_title">הוספת תווית</string>
+    <string name="caller_label_edit_title">עריכת תווית</string>
+    <string name="caller_label_hint">תווית אישית</string>
+    <string name="caller_label_remove">הסרת תווית</string>
+    <string name="caller_source_contact">איש קשר שמור</string>
+    <string name="caller_source_network">שם שסופק על ידי הרשת</string>
     <string name="recording_start">הקלט שיחה</string>
     <string name="recording_stop">עצור הקלטה</string>
     <string name="recording_active">מקליט</string>

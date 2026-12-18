@@ -82,7 +82,15 @@ data class UnifiedCallInfo(
      */
     val confirmedCaptureAudioRoute: AudioRoute? = null,
     val recordState: RecordState = RecordState.OFF,
-    val canRecord: Boolean = false
+    val canRecord: Boolean = false,
+    /**
+     * Whether the caller-name presentation policy allows the name to show
+     * (issue #37 badge honesty). Cellular sets this from
+     * `presentationAllowsIdentity(...).showName` at snapshot composition; SIP
+     * has no Telecom name presentation, so it keeps the default true. The
+     * in-call UI must pass this explicitly rather than defaulting to true.
+     */
+    val namePresentationAllowsName: Boolean = true
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our

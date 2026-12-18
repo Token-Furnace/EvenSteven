@@ -285,8 +285,10 @@ class UnifiedCallLogRepository(
 
     /**
      * Stores a personal caller label for [number], or deletes it when [label]
-     * is blank. Writes happen on [ioScope]; the label is joined into call
-     * records by the next [refreshAll].
+     * is blank. Writes happen on [ioScope], followed by [refreshAll] (same
+     * pattern as [addSipCallRecord]) so the joined label is republished
+     * without waiting for an unrelated refresh. Labels are presentation-only
+     * local data: they are never read by screening and never leave the device.
      */
     fun setLabel(number: String, label: String) {
         val key = callerLabelKey(number)
@@ -308,6 +310,7 @@ class UnifiedCallLogRepository(
                     SQLiteDatabase.CONFLICT_REPLACE
                 )
             }
+            refreshAll()
         }
     }
 
@@ -316,6 +319,7 @@ class UnifiedCallLogRepository(
         if (key.isEmpty()) return
         ioScope.launch {
             writableDatabase.delete("caller_labels", "number_key = ?", arrayOf(key))
+            refreshAll()
         }
     }
 
@@ -370,24 +374,6 @@ class UnifiedCallLogRepository(
             }
         }
         return map
-    }
-
-    /**
-     * Attaches the user's own label without touching [UnifiedCallRecord.remoteName].
-     *
-     * Eligibility is a non-blank remote number: the live-call presentation gate
-     * (CellularCallManager / CallerPresentation `showNumber`) does not apply
-     * here. History rows are post-call records (local SIP rows and the system
-     * CallLog projection, which carries no presentation), and this join has no
-     * presentation input, so a blank remote number is the only no-lookup signal.
-     */
-    private fun applyPersonalLabel(
-        record: UnifiedCallRecord,
-        callerLabels: Map<String, String>
-    ): UnifiedCallRecord {
-        if (callerLabels.isEmpty() || record.remoteNumber.isBlank()) return record
-        val label = callerLabels[callerLabelKey(record.remoteNumber)]
-        return if (!label.isNullOrBlank()) record.copy(personalLabel = label) else record
     }
 
     /**
@@ -594,6 +580,26 @@ class UnifiedCallLogRepository(
          * only and must never drive identity or authorization decisions.
          */
         internal fun callerLabelKey(raw: String): String = canonicalFavoriteNumber(raw)
+
+        /**
+         * Attaches the user's own label without touching [UnifiedCallRecord.remoteName]
+         * or [UnifiedCallRecord.nameSource]: a personal label annotates a row, it
+         * never becomes the row's name or provenance.
+         *
+         * Eligibility is a non-blank remote number: the live-call presentation gate
+         * (CellularCallManager / CallerPresentation `showNumber`) does not apply
+         * here. History rows are post-call records (local SIP rows and the system
+         * CallLog projection, which carries no presentation), and this join has no
+         * presentation input, so a blank remote number is the only no-lookup signal.
+         */
+        internal fun applyPersonalLabel(
+            record: UnifiedCallRecord,
+            callerLabels: Map<String, String>
+        ): UnifiedCallRecord {
+            if (callerLabels.isEmpty() || record.remoteNumber.isBlank()) return record
+            val label = callerLabels[callerLabelKey(record.remoteNumber)]
+            return if (!label.isNullOrBlank()) record.copy(personalLabel = label) else record
+        }
 
         /**
          * Contact-name upgrade for a history row (issue #37 step 1).
