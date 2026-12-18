@@ -69,6 +69,11 @@ class LinphoneEngine(
     // the pin confirms, on termination, on finishCall, and at shutdown.
     private val encryptionMismatchSinceByKey = HashMap<String, Long>()
     private val encryptionSettleRunnables = HashMap<String, Runnable>()
+    // Posted deferred terminations (#46 race, PR #284 HOLD): tracked so a
+    // later Forward settle cancels them via cancelEncryptionHold exactly
+    // like the settle re-checks above; the holder token additionally
+    // suppresses a runnable the handler already dequeued.
+    private val encryptionTerminateRunnables = HashMap<String, DeferredEncryptionTermination>()
     private val incomingPins = HashMap<String, Pair<String, SipMediaEncryption>>()
     private val connectedKeys = HashSet<String>()
     private val remoteHeldKeys = HashSet<String>()
@@ -648,6 +653,7 @@ class LinphoneEngine(
             }
             runCatching { cancelBluetoothRetry() }
             runCatching { encryptionSettleRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
+            runCatching { encryptionTerminateRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
             runCatching { core.terminateAllCalls() }
             runCatching { removeAll() }
             runCatching { core.removeListener(coreListener) }
@@ -1125,11 +1131,27 @@ class LinphoneEngine(
                 // recovery/Bluetooth-retry defer pattern in this file) so
                 // accept returns to the looper first; endedKeys in
                 // finishCall keeps this strictly once.
-                mainHandler.post {
-                    if (key in endedKeys || calls[key] !== call) return@post
-                    finishCall(key, endText)
-                    hangup(key)
-                }
+                //
+                // PR #284 HOLD race: the posted runnable is tracked per
+                // key so a Forward that settles before it runs cancels
+                // it (removeCallbacks + holder token in
+                // cancelEncryptionHold, also reached from finishCall and
+                // shutdown), and it re-decides with fresh params at
+                // execution: a now-matching / not-required negotiation
+                // suppresses the hangup instead of ending a protected
+                // call. The endedKeys/identity guard stays in the action.
+                val termination = DeferredEncryptionTermination(
+                    requiredNow = { requiredByKey[key] },
+                    negotiatedNow = { fromLinphoneEncryption(call.currentParams?.mediaEncryption) },
+                    action = {
+                        if (key !in endedKeys && calls[key] === call) {
+                            finishCall(key, endText)
+                            hangup(key)
+                        }
+                    },
+                )
+                encryptionTerminateRunnables[key] = termination
+                mainHandler.post(termination)
                 return
             }
             EncryptionConfirmationPolicy.Decision.Forward -> cancelEncryptionHold(key)
@@ -1191,6 +1213,13 @@ class LinphoneEngine(
     private fun cancelEncryptionHold(key: String) {
         encryptionMismatchSinceByKey.remove(key)
         encryptionSettleRunnables.remove(key)?.let { mainHandler.removeCallbacks(it) }
+        // PR #284 HOLD: also cancel any posted deferred termination, so
+        // a Forward settle after posting cannot be hung up by it. The
+        // holder token covers a runnable already dequeued by the handler.
+        encryptionTerminateRunnables.remove(key)?.let {
+            it.cancel()
+            mainHandler.removeCallbacks(it)
+        }
     }
 
     private fun emitVideoState(key: String, call: Call, incomingVideoOffer: Boolean) {

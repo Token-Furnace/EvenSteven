@@ -55,4 +55,24 @@ internal object EncryptionConfirmationPolicy {
             Decision.Hold
         }
     }
+
+    /**
+     * Re-decision for an already-posted deferred termination at the
+     * moment its runnable executes. The callback that posted it has
+     * returned, so the fresh params are a settled snapshot:
+     * [EncryptionGuard.decide] semantics (#50) re-applied to them.
+     * Execute only when still mismatched; a hold cancelled after
+     * posting (Forward settled first) or an already-executed posting
+     * suppresses. Callers keep their endedKeys/identity checks.
+     */
+    fun shouldExecutePostedTermination(
+        required: SipMediaEncryption?,
+        negotiatedNow: SipMediaEncryption,
+        holdCancelled: Boolean,
+        alreadyExecuted: Boolean,
+    ): Boolean {
+        if (holdCancelled || alreadyExecuted) return false
+        return EncryptionGuard.decide(required, negotiatedNow) ==
+            EncryptionGuard.Decision.Terminate
+    }
 }

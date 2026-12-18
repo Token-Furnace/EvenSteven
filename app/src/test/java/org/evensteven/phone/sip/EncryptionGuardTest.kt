@@ -2,7 +2,9 @@ package org.evensteven.phone.sip
 
 import org.evensteven.phone.model.SipMediaEncryption
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -278,6 +280,84 @@ class EncryptionGuardTest {
             EncryptionConfirmationPolicy.Decision.Forward,
             confirm(SipMediaEncryption.DTLS, SipMediaEncryption.DTLS, settled = false, firstMismatchAtMs = null, nowMs = 1_000L),
         )
+    }
+
+    // --------------------------------- posted-termination race (#284 HOLD)
+    //
+    // A Terminate decision posts a deferred runnable on the main handler.
+    // If negotiation settles to Forward before that runnable executes,
+    // the pane must not hang up the now-protected call: the posted
+    // termination re-decides with fresh params and is suppressed when
+    // the hold was cancelled or the fresh decision would Forward.
+
+    @Test
+    fun postedTerminationSuppressedWhenForwardSettlesAfterPosting() {
+        var negotiated = SipMediaEncryption.NONE
+        var executions = 0
+        val termination = DeferredEncryptionTermination(
+            requiredNow = { SipMediaEncryption.SRTP },
+            negotiatedNow = { negotiated },
+            action = { executions++ },
+        )
+        // Posted while mismatched (NONE vs mandatory SRTP); negotiation
+        // then settles on SRTP before the posted runnable runs.
+        negotiated = SipMediaEncryption.SRTP
+        termination.run()
+        assertEquals(0, executions)
+    }
+
+    @Test
+    fun postedTerminationSuppressedWhenHoldCancelledAfterPosting() {
+        var executions = 0
+        val termination = DeferredEncryptionTermination(
+            requiredNow = { SipMediaEncryption.SRTP },
+            negotiatedNow = { SipMediaEncryption.NONE },
+            action = { executions++ },
+        )
+        // cancelEncryptionHold after posting: even a runnable already
+        // dequeued by the handler must not execute (cancel removes the
+        // callbacks; this token covers the dequeued window).
+        termination.cancel()
+        termination.run()
+        assertEquals(0, executions)
+    }
+
+    @Test
+    fun postedTerminationExecutesExactlyOnceWhenStillMismatched() {
+        var executions = 0
+        val termination = DeferredEncryptionTermination(
+            requiredNow = { SipMediaEncryption.SRTP },
+            negotiatedNow = { SipMediaEncryption.NONE },
+            action = { executions++ },
+        )
+        termination.run()
+        termination.run()
+        assertEquals(1, executions)
+    }
+
+    @Test
+    fun postedTerminationRedecidesWithFreshParams() {
+        fun shouldExecute(
+            required: SipMediaEncryption?,
+            negotiatedNow: SipMediaEncryption,
+            holdCancelled: Boolean = false,
+            alreadyExecuted: Boolean = false,
+        ) = EncryptionConfirmationPolicy.shouldExecutePostedTermination(
+            required = required,
+            negotiatedNow = negotiatedNow,
+            holdCancelled = holdCancelled,
+            alreadyExecuted = alreadyExecuted,
+        )
+        // Fresh Forward (exact match, or nothing required) suppresses.
+        assertFalse(shouldExecute(SipMediaEncryption.SRTP, SipMediaEncryption.SRTP))
+        assertFalse(shouldExecute(null, SipMediaEncryption.NONE))
+        assertFalse(shouldExecute(null, SipMediaEncryption.SRTP))
+        // Still mismatched at execution executes: NONE and wrong mode.
+        assertTrue(shouldExecute(SipMediaEncryption.SRTP, SipMediaEncryption.NONE))
+        assertTrue(shouldExecute(SipMediaEncryption.SRTP, SipMediaEncryption.DTLS))
+        // Cancelled hold or already executed suppresses regardless.
+        assertFalse(shouldExecute(SipMediaEncryption.SRTP, SipMediaEncryption.NONE, holdCancelled = true))
+        assertFalse(shouldExecute(SipMediaEncryption.SRTP, SipMediaEncryption.NONE, alreadyExecuted = true))
     }
 
     @Test
