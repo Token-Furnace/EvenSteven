@@ -1904,7 +1904,9 @@ class UnifiedCallCoordinator(
             engineCanHold = engine?.canHold() ?: false // #57: capability pre-gate
         )
         _sipActiveCall.value = callInfo
-        SipForegroundService.start(appContext)
+        if (!SipForegroundService.start(appContext)) {
+            Log.w(TAG, "fgs_start_denied state=incoming")
+        }
         glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
 
         showSipIncomingCallUi(callKey)
