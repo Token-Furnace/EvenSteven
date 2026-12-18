@@ -16,5 +16,6 @@ kotlin {
 
 dependencies {
     implementation(project(":core-model"))
+    implementation(project(":screening-core"))
     testImplementation(libs.junit)
 }

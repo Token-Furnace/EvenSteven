@@ -51,6 +51,43 @@ class ScreeningPrecedenceTest {
     }
 
     @Test
+    fun nanp_forms_equate_in_allow_deny_matching() {
+        // Device-proven on S25 (#36): trunk presents +1-prefixed 11-digit
+        // numbers while users block the 10-digit national form. Both
+        // directions must match; non-NANP numbers are unaffected.
+        val nationalDeny = enabled.copy(explicitDeny = setOf("2045550199"))
+        assertEquals(
+            ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
+            coordinator(nationalDeny).onIncomingCall(call(number = "+12045550199")),
+        )
+        val intlDeny = enabled.copy(explicitDeny = setOf("+12045550199"))
+        assertEquals(
+            ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
+            coordinator(intlDeny).onIncomingCall(call(number = "2045550199")),
+        )
+        val bare11Deny = enabled.copy(explicitDeny = setOf("12045550199"))
+        assertEquals(
+            ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
+            coordinator(bare11Deny).onIncomingCall(call(number = "2045550199")),
+        )
+        // Allow side canonicalizes identically (beats contacts-only).
+        val nationalAllow = enabled.copy(
+            rejectUnknown = true,
+            explicitAllow = setOf("2045550199"),
+        )
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(nationalAllow).onIncomingCall(call(number = "+12045550199")),
+        )
+        // Non-NANP: a +44 entry must NOT match the bare national number.
+        val ukDeny = enabled.copy(explicitDeny = setOf("+442071234567"))
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(ukDeny).onIncomingCall(call(number = "2071234567")),
+        )
+    }
+
+    @Test
     fun deny_wins_over_allow_on_overlap() {
         val cfg = enabled.copy(
             explicitDeny = setOf("+12045550199"),

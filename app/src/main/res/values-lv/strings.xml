@@ -372,6 +372,10 @@
     <string name="screening_role_subtitle">Neobligāti. Noklusējuma tālruņa lietotne netiek mainīta.</string>
     <string name="screening_role_active">Zvanu filtrēšanas loma ir aktīva</string>
     <string name="screening_role_action">Iestatīt filtrēšanu</string>
+    <string name="sms_role_title">Teksta īsziņas ar EvenSteven</string>
+    <string name="sms_role_subtitle">Pēc izvēles. Jūsu noklusējuma ziņojumlietotne nemainās.</string>
+    <string name="sms_role_active">Noklusējuma SMS lietotnes loma ir aktīva</string>
+    <string name="sms_role_action">Iestatīt īsziņas</string>
     <string name="screening_section_title">Zvanu filtrēšana</string>
     <string name="screening_enable_title">Filtrēt ienākošos zvanus</string>
     <string name="screening_enable_subtitle">Palīdz izlemt, kuri ienākošie mobilie zvani zvanīs.</string>

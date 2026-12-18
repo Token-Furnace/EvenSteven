@@ -366,6 +366,10 @@
     <string name="screening_role_subtitle">Valinnainen. Oletuspuhelinsovellus pysyy muuttumattomana.</string>
     <string name="screening_role_active">Puhelunseulonnan rooli on aktiivinen</string>
     <string name="screening_role_action">Ota seulonta käyttöön</string>
+    <string name="sms_role_title">Tekstiviestit EvenStevenillä</string>
+    <string name="sms_role_subtitle">Valinnainen. Oletusviestisovelluksesi säilyy ennallaan.</string>
+    <string name="sms_role_active">Oletus-SMS-sovelluksen rooli on aktiivinen</string>
+    <string name="sms_role_action">Ota tekstiviestit käyttöön</string>
     <string name="screening_section_title">Puhelunseulonta</string>
     <string name="screening_enable_title">Seuloa saapuvat puhelut</string>
     <string name="screening_enable_subtitle">Auttaa päättämään, mitkä saapuvat matkapuhelut soivat.</string>

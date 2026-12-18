@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.feature.TailnetBridge
@@ -200,6 +202,16 @@ class EmbeddedTailscaleManager(
 
         override fun onLog(line: String?) {
             if (!line.isNullOrBlank()) {
+                // Mirror to logcat as well as the UI panel: the coordinator
+                // sip-log sink is memory-only (last 60, UI), so bridge
+                // diagnostics (relay ready/failed, SDP rewrite skips,
+                // #377) were invisible in device logcat captures. DEBUG-
+                // gated like the rest of SIP diagnostics (stamped device
+                // builds are debug; release logcat stays clean per
+                // PRIVACY/DATA-FLOW diagnostics policy).
+                if (BuildConfig.DEBUG) {
+                    Log.i("EvenStevenSip", "[tsnet] $line")
+                }
                 mainHandler.post { logSink("[tsnet] $line") }
             }
         }
@@ -483,6 +495,45 @@ class EmbeddedTailscaleManager(
 
         if (port > 0) {
             relayPorts[key] = port
+            return port
+        }
+        return null
+    }
+
+    /**
+     * Ensures a loopback SIP relay via the SOCKS5 plugin leg (#52 Slice A):
+     * the bridge dials the remote through the authenticated SOCKS5 proxy
+     * plus verified TLS; the engine talks plaintext to 127.0.0.1:<port>.
+     * Unlike [ensureSipRelay] this is independent of tsnet state (the
+     * plugin is a sibling of the embedded tailnet; per-account profile
+     * binding decides which path an account uses). Returns null when the
+     * bridge feature is absent or the dial cannot be set up — callers
+     * must refuse the account (fail-closed), never fall back to direct.
+     * The proxy password is never logged.
+     */
+    fun ensureSocksSipRelay(
+        proxyHost: String, proxyPort: Int, proxyUser: String, proxyPass: String,
+        remoteHost: String, remotePort: Int,
+    ): Int? {
+        if (!bridgeDelivered) return null
+        val proxy = proxyHost.trim()
+        val host = remoteHost.trim()
+        if (proxy.isEmpty() || host.isEmpty()) return null
+        if (proxyPort !in 1..65535 || remotePort !in 1..65535) return null
+        // No app-layer port cache for SOCKS: the bridge dedups by
+        // relay key + credential fingerprint, so password/CA rotation
+        // is honored on every call and concurrent callers converge on
+        // the single relay. (The tsnet relayPorts cache above keeps its
+        // existing semantics.)
+        val caCertPath = File(appContext.filesDir, "sip-lab-ca.pem")
+            .takeIf { it.isFile }?.absolutePath.orEmpty()
+        val port = runCatching {
+            nativeBridge.ensureSocksSipRelay(
+                proxy, proxyPort.toLong(), proxyUser, proxyPass,
+                host, remotePort.toLong(), caCertPath,
+            ).toInt()
+        }.getOrDefault(-1)
+        if (port > 0) {
             return port
         }
         return null

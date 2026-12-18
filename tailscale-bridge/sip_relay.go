@@ -29,6 +29,89 @@ type rtpRelay struct {
 	remoteTarget net.Addr
 	lastActive   time.Time
 	closed       bool
+	// kind labels pump diagnostics (e.g. "audio-rtp"); loggedRx/loggedTx
+	// make first-packet and first-drop logs one-shot per relay (#377).
+	kind     string
+	loggedRx bool
+	loggedTx bool
+	// SDP-bound target flags (loopback hardening): once SDP processing
+	// sets a target, pumps only accept packets from that exact source
+	// and drop+log (one-shot) mismatches instead of blindly (re)learning
+	// return addresses from packet sources.
+	localBound  bool
+	remoteBound bool
+	loggedSpoofTx bool
+	loggedSpoofRx bool
+}
+
+// peerIsLoopback reports whether addr is a loopback peer. Loopback
+// listeners only ever serve the in-process engine leg, so every
+// accepted connection and every local-leg packet source must be
+// loopback; anything else is rejected before handling.
+func peerIsLoopback(addr net.Addr) bool {
+	if addr == nil {
+		return false
+	}
+	switch a := addr.(type) {
+	case *net.TCPAddr:
+		return a != nil && a.IP != nil && a.IP.IsLoopback()
+	case *net.UDPAddr:
+		return a != nil && a.IP != nil && a.IP.IsLoopback()
+	}
+	host, _, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(stripAddrZone(host))
+	return ip != nil && ip.IsLoopback()
+}
+
+func stripAddrZone(host string) string {
+	if i := strings.Index(host, "%"); i > 0 {
+		return host[:i]
+	}
+	return host
+}
+
+// addrToUDPAddr normalizes any host:port address (TCP/UDP concrete
+// types or a generic net.Addr) to a *net.UDPAddr for value equality
+// checks; nil when unparseable. Typed-nil addrs normalize to nil.
+func addrToUDPAddr(addr net.Addr) *net.UDPAddr {
+	if addr == nil {
+		return nil
+	}
+	switch a := addr.(type) {
+	case *net.UDPAddr:
+		if a == nil {
+			return nil
+		}
+		return a
+	case *net.TCPAddr:
+		if a == nil {
+			return nil
+		}
+		return &net.UDPAddr{IP: a.IP, Port: a.Port, Zone: a.Zone}
+	}
+	host, portStr, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return nil
+	}
+	ip := net.ParseIP(stripAddrZone(host))
+	if ip == nil {
+		return nil
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		return nil
+	}
+	return &net.UDPAddr{IP: ip, Port: port}
+}
+
+func udpAddrEqual(a *net.UDPAddr, b *net.UDPAddr) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	return a.Port == b.Port && a.IP.Equal(b.IP)
 }
 
 func tailnetUdpBindAddr(tailIP string) (string, error) {
@@ -57,7 +140,7 @@ func listenTailnetUdp(srv *tsnet.Server, getIP func() string) (net.PacketConn, e
 	return srv.ListenPacket("udp4", bindAddr)
 }
 
-func newRtpRelay(srv *tsnet.Server, getIP func() string) (*rtpRelay, error) {
+func newRtpRelay(srv *tsnet.Server, getIP func() string, kind string) (*rtpRelay, error) {
 	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
 	if err != nil {
 		return nil, fmt.Errorf("listen local rtp: %w", err)
@@ -87,6 +170,7 @@ func newRtpRelay(srv *tsnet.Server, getIP func() string) (*rtpRelay, error) {
 		localPort:  localPort,
 		tailPort:   tailPort,
 		lastActive: time.Now(),
+		kind:       kind,
 	}
 
 	go r.pumpLocalToTailnet()
@@ -100,6 +184,7 @@ func (r *rtpRelay) setLocalTarget(port int) {
 	}
 	r.mu.Lock()
 	r.localTarget = &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port}
+	r.localBound = true
 	r.lastActive = time.Now()
 	r.mu.Unlock()
 }
@@ -111,6 +196,7 @@ func (r *rtpRelay) setRemoteTarget(ip string, port int) {
 	}
 	r.mu.Lock()
 	r.remoteTarget = &net.UDPAddr{IP: parsed, Port: port}
+	r.remoteBound = true
 	r.lastActive = time.Now()
 	r.mu.Unlock()
 }
@@ -124,10 +210,41 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 			return
 		}
 		r.mu.Lock()
-		r.localTarget = src
+		// Loopback hardening: the local leg only ever carries the
+		// in-process engine. Non-loopback sources drop; once SDP bound
+		// the local target, only that exact source is accepted (no
+		// blind re-learning from packet sources).
+		if !peerIsLoopback(src) ||
+			(r.localBound && !udpAddrEqual(src, r.localTarget)) {
+			logLine := ""
+			if !r.loggedSpoofTx {
+				r.loggedSpoofTx = true
+				logLine = fmt.Sprintf("SIP relay TX drop kind=%s spoofed-source src=%s", r.kind, src)
+			}
+			r.mu.Unlock()
+			if logLine != "" {
+				emitLog(logLine)
+			}
+			continue
+		}
+		if !r.localBound {
+			r.localTarget = src
+		}
 		dst := r.remoteTarget
 		r.lastActive = time.Now()
+		logLine := ""
+		if n > 0 && !r.loggedTx {
+			r.loggedTx = true
+			if dst == nil {
+				logLine = "SIP relay TX drop kind=" + r.kind + " remoteTarget=nil"
+			} else {
+				logLine = fmt.Sprintf("SIP relay TX first kind=%s dst=%s src=%s", r.kind, dst, src)
+			}
+		}
 		r.mu.Unlock()
+		if logLine != "" {
+			emitLog(logLine)
+		}
 		if dst != nil && n > 0 {
 			_, _ = r.tailConn.WriteTo(buf[:n], dst)
 		}
@@ -143,12 +260,42 @@ func (r *rtpRelay) pumpTailnetToLocal() {
 			return
 		}
 		r.mu.Lock()
+		// Loopback hardening: once SDP bound the remote target, only
+		// packets from that exact source are forwarded; mismatches
+		// drop+log (one-shot) and never overwrite the bound target.
+		// Unbound relays keep first-packet learning (needed where SDP
+		// processing sets no remote target, e.g. outbound calls).
+		if r.remoteBound && r.remoteTarget != nil &&
+			!udpAddrEqual(addrToUDPAddr(src), addrToUDPAddr(r.remoteTarget)) {
+			logLine := ""
+			if !r.loggedSpoofRx {
+				r.loggedSpoofRx = true
+				logLine = fmt.Sprintf("SIP relay RX drop kind=%s spoofed-source src=%s bound=%s", r.kind, src, r.remoteTarget)
+			}
+			r.mu.Unlock()
+			if logLine != "" {
+				emitLog(logLine)
+			}
+			continue
+		}
 		if r.remoteTarget == nil {
 			r.remoteTarget = src
 		}
 		dst := r.localTarget
 		r.lastActive = time.Now()
+		logLine := ""
+		if n > 0 && !r.loggedRx {
+			r.loggedRx = true
+			if dst == nil {
+				logLine = fmt.Sprintf("SIP relay RX drop kind=%s localTarget=nil src=%s", r.kind, src)
+			} else {
+				logLine = fmt.Sprintf("SIP relay RX first kind=%s src=%s dst=%s", r.kind, src, dst)
+			}
+		}
 		r.mu.Unlock()
+		if logLine != "" {
+			emitLog(logLine)
+		}
 		if dst != nil && n > 0 {
 			_, _ = r.localConn.WriteToUDP(buf[:n], dst)
 		}
@@ -179,12 +326,16 @@ type mediaRelayPair struct {
 	rtcp *rtpRelay
 }
 
-func newMediaRelayPair(srv *tsnet.Server, getIP func() string) (*mediaRelayPair, error) {
-	rtp, err := newRtpRelay(srv, getIP)
+func newMediaRelayPair(srv *tsnet.Server, getIP func() string, isVideo bool) (*mediaRelayPair, error) {
+	base := "audio"
+	if isVideo {
+		base = "video"
+	}
+	rtp, err := newRtpRelay(srv, getIP, base+"-rtp")
 	if err != nil {
 		return nil, err
 	}
-	rtcp, err := newRtpRelay(srv, getIP)
+	rtcp, err := newRtpRelay(srv, getIP, base+"-rtcp")
 	if err != nil {
 		rtp.close()
 		return nil, err
@@ -234,6 +385,19 @@ type sipRelayInstance struct {
 	lastResolvedIP   string
 	lastResolveAt    time.Time
 	lastResolveEmpty bool
+
+	// SOCKS mode (issue #52 Slice A): signaling leg dials the remote via
+	// an authenticated SOCKS5 proxy + verified TLS instead of tsnet.
+	// No SDP/media rewrite in this mode (headers passed through, media
+	// stays direct) until the TURN slice lands; RELAY_ONLY accounts are
+	// refused at the Kotlin layer meanwhile (fail-closed).
+	socksMode     bool
+	socksProxy    string
+	socksUser     string
+	socksPassword string
+	// Hash of user+password+CA path (#52): reuse is allowed only on an
+	// exact fingerprint match, so credential rotation rebuilds the relay.
+	socksCredHash string
 
 	mu              sync.Mutex
 	udpLocal        *net.UDPConn
@@ -323,6 +487,10 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 			n, src, err := localConn.ReadFromUDP(buf)
 			if err != nil {
 				return
+			}
+			if !peerIsLoopback(src) {
+				emitLog("SIP relay rejected non-loopback UDP peer: " + src.String())
+				continue
 			}
 			s.mu.Lock()
 			s.lastClient = src
@@ -466,6 +634,11 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 			if err != nil {
 				return
 			}
+			if !peerIsLoopback(clientConn.RemoteAddr()) {
+				emitLog("SIP relay rejected non-loopback peer: " + clientConn.RemoteAddr().String())
+				_ = clientConn.Close()
+				continue
+			}
 			go s.handleTcpConnection(ctx, clientConn, localProxyAddr)
 		}
 	}()
@@ -500,6 +673,11 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 			clientConn, err := ln.Accept()
 			if err != nil {
 				return
+			}
+			if !peerIsLoopback(clientConn.RemoteAddr()) {
+				emitLog("SIP relay rejected non-loopback peer: " + clientConn.RemoteAddr().String())
+				_ = clientConn.Close()
+				continue
 			}
 			go s.handleTlsConnection(ctx, clientConn, localProxyAddr)
 		}
@@ -545,6 +723,209 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	defer tlsConn.Close()
 
 	s.serveFramedConnection(ctx, clientConn, tlsConn, localProxyAddr)
+}
+
+// startSocksTunnel accepts the plaintext loopback leg and dials the
+// remote through the configured SOCKS5 proxy, then verified TLS
+// (issue #52 Slice A, owner decision: SOCKS5+TURN is our network plugin
+// below both engines). Framed SIP then flows via serveFramedConnection
+// in passthrough mode (no SDP/media rewrite until the TURN slice).
+func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return fmt.Errorf("listen local sip socks: %w", err)
+	}
+	s.tcpListen = ln
+	s.localPort = ln.Addr().(*net.TCPAddr).Port
+	localProxyAddr := fmt.Sprintf("127.0.0.1:%d", s.localPort)
+
+	go func() {
+		for {
+			clientConn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			// Same loopback peer gate as the other relay listeners (#475).
+			if !peerIsLoopback(clientConn.RemoteAddr()) {
+				emitLog("SIP relay rejected non-loopback peer: " + clientConn.RemoteAddr().String())
+				_ = clientConn.Close()
+				continue
+			}
+			go s.handleSocksConnection(ctx, clientConn, localProxyAddr)
+		}
+	}()
+
+	go func() {
+		<-ctx.Done()
+		_ = ln.Close()
+	}()
+	return nil
+}
+
+func (s *sipRelayInstance) handleSocksConnection(ctx context.Context, clientConn net.Conn, localProxyAddr string) {
+	defer func() { _ = recover() }()
+	defer clientConn.Close()
+
+	dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
+	defer dialCancel()
+	var d net.Dialer
+	plainConn, err := d.DialContext(dialCtx, "tcp", s.socksProxy)
+	if err != nil {
+		emitLog("SIP relay SOCKS dial failed: " + s.key + ": " + err.Error())
+		return
+	}
+	if err := socks5Connect(dialCtx, plainConn, s.remoteHost, s.remotePort, s.socksUser, s.socksPassword); err != nil {
+		emitLog("SIP relay SOCKS handshake failed: " + s.key + ": " + err.Error())
+		_ = plainConn.Close()
+		return
+	}
+	tlsConn, err := dialRemoteTLS(dialCtx, plainConn, s.remoteHost, s.tlsRootCAs)
+	if err != nil {
+		emitLog("SIP relay TLS handshake failed: " + s.key + ": " + err.Error())
+		return
+	}
+	defer tlsConn.Close()
+
+	s.serveFramedConnection(ctx, clientConn, tlsConn, localProxyAddr)
+}
+
+// socks5Connect drives an RFC 1928/1929 client handshake on an established
+// plain connection: greeting (NO_AUTH, plus USERPASS when credentials are
+// present), optional username/password auth, then CONNECT to host:port.
+// Errors are category-only (no credentials, no target logging beyond what
+// callers already log via relay keys).
+func socks5Connect(ctx context.Context, conn net.Conn, host string, port int, user, pass string) error {
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+		defer func() { _ = conn.SetDeadline(time.Time{}) }()
+	}
+	writeAll := func(b []byte) error {
+		for len(b) > 0 {
+			n, err := conn.Write(b)
+			if err != nil {
+				return err
+			}
+			b = b[n:]
+		}
+		return nil
+	}
+	readN := func(n int) ([]byte, error) {
+		buf := make([]byte, n)
+		if _, err := io.ReadFull(conn, buf); err != nil {
+			return nil, err
+		}
+		return buf, nil
+	}
+
+	greeting := []byte{0x05, 0x02, 0x00, 0x02}
+	if user == "" && pass == "" {
+		greeting = []byte{0x05, 0x01, 0x00}
+	}
+	if err := writeAll(greeting); err != nil {
+		return fmt.Errorf("socks greeting write: %w", err)
+	}
+	sel, err := readN(2)
+	if err != nil {
+		return fmt.Errorf("socks greeting read: %w", err)
+	}
+	if sel[0] != 0x05 {
+		return errors.New("socks malformed method selection")
+	}
+	switch sel[1] {
+	case 0x00: // NO_AUTH accepted
+	case 0x02: // USERPASS
+		if user == "" || pass == "" {
+			return errors.New("socks auth required but no credentials configured")
+		}
+		if len(user) > 255 || len(pass) > 255 {
+			return errors.New("socks credentials too long")
+		}
+		req := make([]byte, 0, 3+len(user)+len(pass))
+		req = append(req, 0x01, byte(len(user)))
+		req = append(req, user...)
+		req = append(req, byte(len(pass)))
+		req = append(req, pass...)
+		if err := writeAll(req); err != nil {
+			return fmt.Errorf("socks auth write: %w", err)
+		}
+		st, err := readN(2)
+		if err != nil {
+			return fmt.Errorf("socks auth read: %w", err)
+		}
+		if st[0] != 0x01 || st[1] != 0x00 {
+			return errors.New("socks authentication refused")
+		}
+	case 0xFF:
+		return errors.New("socks no acceptable methods")
+	default:
+		return errors.New("socks malformed method selection")
+	}
+
+	addr, err := socks5Address(host, port)
+	if err != nil {
+		return err
+	}
+	connectReq := append([]byte{0x05, 0x01, 0x00}, addr...)
+	if err := writeAll(connectReq); err != nil {
+		return fmt.Errorf("socks connect write: %w", err)
+	}
+	head, err := readN(4)
+	if err != nil {
+		return fmt.Errorf("socks connect read: %w", err)
+	}
+	if head[0] != 0x05 || head[2] != 0x00 {
+		return errors.New("socks malformed connect reply")
+	}
+	rep := head[1]
+	var addrLen int
+	switch head[3] {
+	case 0x01:
+		addrLen = 4
+	case 0x04:
+		addrLen = 16
+	case 0x03:
+		lb, err := readN(1)
+		if err != nil {
+			return fmt.Errorf("socks connect read: %w", err)
+		}
+		if lb[0] == 0 {
+			return errors.New("socks malformed connect reply")
+		}
+		addrLen = 1 + int(lb[0])
+	default:
+		return errors.New("socks malformed connect reply")
+	}
+	if _, err := readN(addrLen + 2); err != nil {
+		return fmt.Errorf("socks connect read: %w", err)
+	}
+	if rep != 0x00 {
+		return fmt.Errorf("socks connect refused rep=0x%02x", rep)
+	}
+	return nil
+}
+
+func socks5Address(host string, port int) ([]byte, error) {
+	if port < 1 || port > 65535 {
+		return nil, errors.New("socks invalid port")
+	}
+	portBytes := []byte{byte(port >> 8), byte(port)}
+	if ip := net.ParseIP(host); ip != nil {
+		if v4 := ip.To4(); v4 != nil {
+			return append(append([]byte{0x01}, v4...), portBytes...), nil
+		}
+		v6 := ip.To16()
+		if v6 == nil {
+			return nil, errors.New("socks invalid IP host")
+		}
+		return append(append([]byte{0x04}, v6...), portBytes...), nil
+	}
+	octets := []byte(host)
+	if len(octets) < 1 || len(octets) > 255 {
+		return nil, errors.New("socks invalid domain host")
+	}
+	out := []byte{0x03, byte(len(octets))}
+	out = append(out, octets...)
+	return append(out, portBytes...), nil
 }
 
 // dialRemoteTLS wraps plainConn in a client TLS session to serverName with
@@ -644,6 +1025,18 @@ func (s *sipRelayInstance) serveFramedConnection(ctx context.Context, clientConn
 			if err != nil {
 				return
 			}
+			if s.socksMode {
+				// SOCKS slice A: true signaling-only passthrough.
+				// Headers/SDP stay byte-identical to what the engine
+				// emitted (media direct) until the TURN slice lands;
+				// relay-only accounts are refused above us. (Running
+				// processOutboundSip with empty tail values would
+				// still rewrite headers - bypass it entirely.)
+				if _, err := remoteConn.Write(frame); err != nil {
+					return
+				}
+				continue
+			}
 			tailIP := s.resolveTailIP(ctx)
 			rewritten := s.processOutboundSip(frame, clientConn.RemoteAddr().String(), localProxyAddr, tailAddr, tailIP)
 			if _, err := remoteConn.Write(rewritten); err != nil {
@@ -661,7 +1054,10 @@ func (s *sipRelayInstance) serveFramedConnection(ctx context.Context, clientConn
 			if err != nil {
 				return
 			}
-			rewritten := s.processInboundSip(frame)
+			rewritten := frame
+			if !s.socksMode {
+				rewritten = s.processInboundSip(frame)
+			}
 			if _, err := clientConn.Write(rewritten); err != nil {
 				return
 			}
@@ -842,7 +1238,7 @@ func (s *sipRelayInstance) getOrCreateActiveMediaRelay(isVideo bool) *mediaRelay
 			return last
 		}
 	}
-	pair, err := newMediaRelayPair(s.srv, s.getIP)
+	pair, err := newMediaRelayPair(s.srv, s.getIP, isVideo)
 	kind := "audio"
 	if isVideo {
 		kind = "video"

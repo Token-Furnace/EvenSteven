@@ -366,6 +366,10 @@
     <string name="screening_role_subtitle">اختیاری. برنامه تلفن پیش‌فرض شما بدون تغییر می‌ماند.</string>
     <string name="screening_role_active">نقش غربال تماس‌ها فعال است</string>
     <string name="screening_role_action">راه‌اندازی غربال</string>
+    <string name="sms_role_title">پیامک‌ها با EvenSteven</string>
+    <string name="sms_role_subtitle">اختیاری. برنامهٔ پیام‌رسانی پیش‌فرض شما بدون تغییر باقی می‌ماند.</string>
+    <string name="sms_role_active">نقش برنامهٔ پیامک پیش‌فرض فعال است</string>
+    <string name="sms_role_action">تنظیم پیامک‌ها</string>
     <string name="screening_section_title">غربال تماس‌ها</string>
     <string name="screening_enable_title">غربال تماس‌های ورودی</string>
     <string name="screening_enable_subtitle">کمک می‌کند تصمیم بگیرید کدام تماس‌های سلولی ورودی زنگ بخورند.</string>

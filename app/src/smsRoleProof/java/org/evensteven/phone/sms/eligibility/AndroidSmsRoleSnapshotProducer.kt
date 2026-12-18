@@ -33,7 +33,9 @@ import org.evensteven.smsprovider.smsRoleSnapshotOf
  */
 class AndroidSmsRoleSnapshotProducer(private val context: Context) {
 
-    fun snapshot(): SmsRoleSnapshot {
+    fun snapshot(): SmsRoleSnapshot = snapshotProof()
+
+    private fun snapshotProof(): SmsRoleSnapshot {
         // Null means the permission check itself failed to answer.
         val permissionsGranted = runCatching {
             context.checkSelfPermission(Manifest.permission.RECEIVE_SMS) ==
@@ -69,6 +71,14 @@ class AndroidSmsRoleSnapshotProducer(private val context: Context) {
             observationFailed = permissionsGranted == null,
         )
     }
+
+    // NOTE: no component enable/disable sync here. Device L1 evidence
+    // (2026-12-18) showed disabling components on not-held snapshots breaks
+    // post-launch role grants (RoleManager eligibility re-checks component
+    // state). Manifest enabled=true + per-entry role gates (receivers,
+    // compose, respond all check held before any side effect) carry the
+    // #38 posture instead; delivery broadcasts only reach the default
+    // holder, and the offer/activity paths refuse when not held.
 
     private fun observationFailedSnapshot(): SmsRoleSnapshot = smsRoleSnapshotOf(
         roleSupported = true,

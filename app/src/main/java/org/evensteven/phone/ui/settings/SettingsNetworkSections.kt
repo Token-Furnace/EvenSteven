@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.network.EmbeddedTailscaleState
+import org.evensteven.phone.sms.SmsRoleAction
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.push.PushMode
 
@@ -282,6 +283,70 @@ internal fun CallScreeningBanner(
                     }
                 }
             }
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
+/**
+ * SMS-role offer (#38/#39 activation slice). Proof flavor only in effect:
+ * the action is UNAVAILABLE in release builds (producer gate), so this
+ * banner never renders there. Mirrors [CallScreeningBanner] simplified.
+ */
+@Composable
+internal fun SmsRoleBanner(
+    action: SmsRoleAction,
+    onRequestSmsRole: () -> Unit
+) {
+    if (action == SmsRoleAction.UNAVAILABLE) return
+    val held = action == SmsRoleAction.ALREADY_HELD
+    val showRequest = action == SmsRoleAction.REQUEST_SMS ||
+        action == SmsRoleAction.OPEN_DEFAULT_APPS_SETTINGS
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (held) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.primaryContainer
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (held) Icons.Rounded.CheckCircle else Icons.Rounded.Security,
+                contentDescription = null,
+                tint = if (held) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                }
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(
+                        if (held) R.string.sms_role_active else R.string.sms_role_title
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium
+                )
+                if (showRequest) {
+                    Text(
+                        text = stringResource(R.string.sms_role_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
+                }
+            }
+            if (showRequest) {
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = onRequestSmsRole) {
+                    Text(stringResource(R.string.sms_role_action))
+                }
             }
         }
     }

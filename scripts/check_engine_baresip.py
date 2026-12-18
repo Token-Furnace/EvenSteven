@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Boundary check for :engine-baresip (#21 slice 1).
+"""Boundary check for :engine-baresip (#21 slices 1-2).
 
 The baresip native port interface is a plain JVM module: it must never
-see Android, a SIP SDK, native loading, or app-layer packages. The
-engine implementation (BaresipSipEngine) stays in `:app` until the
-SipEngine contract moves to :sip-api; this slice moves only the port
-seam, against :core-model types only.
+see Android, a SIP SDK, native loading, or app-layer packages. Slice 1
+moved the port seam; slice 2 (#418) moved BaresipSipEngine into this
+module against the :sip-api contract and :core-model types.
 
 Checks:
   1. source purity: no android./androidx. imports, no app-layer imports

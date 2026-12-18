@@ -3,6 +3,8 @@ package org.evensteven.phone.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
@@ -486,12 +488,16 @@ internal fun FaqDialog(onDismiss: () -> Unit) {
 
 // ---------- Privacy notice ----------
 
+/** Public source of truth for the privacy policy (owner decision 2026-12-18). */
+private const val PRIVACY_POLICY_URL = "https://www.aitokenfurnace.com/projects/evensteven/privacy/"
+
 /**
  * In-app privacy notice. The body is an English-source raw asset
  * (`res/raw/privacy_notice.txt`, copied verbatim from
- * `docs/PRIVACY-NOTICE-DRAFT.md`); localized copies are deferred until the
- * notice is finalized. The dialog title/row label reuse the existing
- * [R.string.privacy_policy] translation.
+ * `docs/PRIVACY-NOTICE-DRAFT.md` and mirroring the public policy at
+ * [PRIVACY_POLICY_URL]); the Open button opens that public page in the
+ * browser. Localized copies of the body are deferred; the dialog
+ * title/row label reuse the existing [R.string.privacy_policy] translation.
  */
 @Composable
 internal fun PrivacyNoticeDialog(onDismiss: () -> Unit) {
@@ -515,6 +521,24 @@ internal fun PrivacyNoticeDialog(onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.close))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    val opened = runCatching {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                        true
+                    }.getOrDefault(false)
+                    if (!opened) {
+                        Toast.makeText(context, R.string.privacy_unavailable, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            ) {
+                Text(stringResource(R.string.tailscale_open))
             }
         }
     )

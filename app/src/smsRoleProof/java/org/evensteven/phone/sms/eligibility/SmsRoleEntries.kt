@@ -8,12 +8,27 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.IBinder
 import android.provider.Telephony
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+import org.evensteven.phone.messaging.CarrierSmsSendGate
+import org.evensteven.phone.messaging.CarrierSmsSendGateway
+import org.evensteven.phone.messaging.CarrierSmsSendOutcome
+import org.evensteven.phone.messaging.SubscriptionRef
 import org.evensteven.phone.sms.AndroidSmsRoleGate
+import org.evensteven.phone.sms.AndroidSmsSender
 import org.evensteven.smsprovider.InboundMmsHeaders
 import org.evensteven.smsprovider.InboundMmsDescriptorParser
 import org.evensteven.smsprovider.InboundMmsParseResult
+import org.evensteven.smsprovider.OutgoingSmsDispatcher
+import org.evensteven.smsprovider.SmsEligibility
+import org.evensteven.smsprovider.SmsEligibilityProvider
 import org.evensteven.smsprovider.SmsRoleGate
+import org.evensteven.smsprovider.SmsSubscriptionCandidate
+import org.evensteven.smsprovider.SmsSubscriptionEligibility
+import org.evensteven.smsprovider.SmsSubscriptionEligibilityDecision
+import org.evensteven.smsprovider.SmsSubscriptionResolver
 
 /** This flavor proves entry shape only. No result authorizes handling a payload. */
 internal enum class EntryRefusal {
@@ -95,8 +110,134 @@ private fun Context.logMmsDescriptorOutcome(intent: Intent) {
 class ComposeEligibilityActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        inspect(SmsRoleEntry.COMPOSE, intent)
-        finish()
+        if (!SmsRoleEntry.COMPOSE.matches(intent)) {
+            smsRoleLogger.logSafely("WRONG_INTENT category=compose")
+            finish()
+            return
+        }
+        when (AndroidSmsRoleGate(this).checkHeld("compose", smsRoleLogger)) {
+            GateCheck.HELD -> Unit
+            GateCheck.ROLE_LOST -> {
+                smsRoleLogger.logSafely("ROLE_LOST category=compose")
+                finish()
+                return
+            }
+            GateCheck.EXCEPTION -> {
+                finish()
+                return
+            }
+        }
+        val recipient = intent.data?.schemeSpecificPart?.substringBefore('?')?.trim().orEmpty()
+        val body = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        if (recipient.isBlank() || body.isBlank()) {
+            smsRoleLogger.logSafely("COMPOSE_INVALID category=compose")
+            finish()
+            return
+        }
+        // Send on a worker: the sender latch-waits for the carrier sent
+        // broadcast, which is delivered on the main thread.
+        Thread {
+            val category = runComposeSend(applicationContext, recipient, body)
+            smsRoleLogger.logSafely("COMPOSE_SEND category=$category")
+            runOnUiThread { finish() }
+        }.start()
+    }
+}
+
+/**
+ * One proof compose attempt through the #41 carrier stack: subscription
+ * resolved by the #41 uniqueness policy (explicit selection, or the single
+ * eligible candidate), gate-before-queue, never another SIM/SIP.
+ * Returns a category string only (no recipient/body ever logged).
+ */
+private fun runComposeSend(context: Context, recipient: String, body: String): String {
+    val app = context.applicationContext as? org.evensteven.phone.EvenStevenApp
+        ?: return "no_app"
+    val gate = AndroidSmsRoleGate(context)
+    // Candidates are rebuilt fresh at each gate reading: bindings from the
+    // inventory snapshot, enabled/smsCapable derived from the LIVE active
+    // subscription set (a disabled SIM must never pass as eligible; a lookup
+    // failure fails closed to an empty set).
+    fun candidatesNow(): List<SmsSubscriptionCandidate> {
+        val activeSubIds = runCatching {
+            SubscriptionManager.from(context).activeSubscriptionInfoList
+                ?.map { it.subscriptionId }?.toSet()
+        }.getOrNull().orEmpty()
+        return app.simRepository.inventory.value.bindings.mapNotNull { binding ->
+            binding.subscriptionId?.takeIf { it >= 0 }?.let { subId ->
+                SmsSubscriptionCandidate(
+                    subId, binding.descriptor.slotIndex,
+                    smsCapable = subId in activeSubIds, enabled = subId in activeSubIds,
+                )
+            }
+        }.distinctBy { it.subscriptionId }
+    }
+    // Resolution follows the #41 policy decide() exactly: an explicit
+    // selection must still match (stale selection retained, never moved),
+    // while no selection with exactly one eligible candidate is usable.
+    val selectedSubId = app.simRepository.inventory.value.bindings
+        .firstOrNull { it.descriptor.id == app.settingsRepository.current.selectedLineId }
+        ?.subscriptionId?.takeIf { it >= 0 }
+    val chosen = when (val decision = SmsSubscriptionEligibility.decide(
+        candidatesNow(), selectedSubId, gate.isSmsRoleHeld(),
+    )) {
+        is SmsSubscriptionEligibilityDecision.UniqueEligible -> decision.candidate
+        SmsSubscriptionEligibilityDecision.NoneEligible -> return "no_subscription"
+        is SmsSubscriptionEligibilityDecision.AmbiguousRequiresChoice ->
+            return "ambiguous_requires_choice"
+        is SmsSubscriptionEligibilityDecision.SelectionStale -> return "selection_stale"
+        is SmsSubscriptionEligibilityDecision.NotReady -> return "not_ready"
+    }
+    val chosenSub = chosen.subscriptionId
+    val ref = SubscriptionRef(chosenSub, chosen.slotIndex)
+    val dispatcherRef = AtomicReference<OutgoingSmsDispatcher?>(null)
+    val sender = AndroidSmsSender(
+        context, chosenSub, recipient,
+        onDelivered = { partId -> dispatcherRef.get()?.onDeliveryReport(partId) },
+    )
+    val dispatcher = OutgoingSmsDispatcher(
+        SmsSubscriptionResolver { id -> if (id == chosenSub) sender else null },
+        SmsEligibilityProvider { if (gate.isSmsRoleHeld()) SmsEligibility.READY else SmsEligibility.NOT_HELD },
+    )
+    dispatcherRef.set(dispatcher)
+    val gateway = CarrierSmsSendGateway(
+        dispatcher,
+        resolveSubscriptionId = { it.subscriptionId },
+        selectionGate = { gated ->
+            SmsSubscriptionEligibility.decide(candidatesNow(), gated.subscriptionId, gate.isSmsRoleHeld())
+        },
+    )
+    val manager = AndroidSmsSender.smsManagerFor(context, chosenSub)
+        ?: run { sender.close(); return "no_sms_manager" }
+    val parts = runCatching { manager.divideMessage(body) }.getOrNull()
+        ?.takeIf { it.isNotEmpty() }
+        ?: run { sender.close(); return "divide_failed" }
+    val messageId = UUID.randomUUID().toString()
+    when (val queued = gateway.queueMessage(ref, messageId, parts)) {
+        is CarrierSmsSendGate.Dispatch -> Unit
+        CarrierSmsSendGate.SubscriptionLost -> {
+            sender.close()
+            return "subscription_lost"
+        }
+        is CarrierSmsSendGate.NotEligible -> {
+            sender.close()
+            return "not_eligible"
+        }
+        is CarrierSmsSendGate.Failed -> {
+            sender.close()
+            return "gate_failed"
+        }
+    }
+    val outcome = gateway.sendMessage(ref, messageId)
+    // Keep the callback receiver registered briefly so delivery reports
+    // land on the dispatcher; proof-scoped lifetime, then close.
+    Thread {
+        runCatching { Thread.sleep(10_000) }
+        sender.close()
+    }.apply { isDaemon = true }.start()
+    return when (outcome) {
+        is CarrierSmsSendOutcome.Attempted -> "attempted_${outcome.rollup.name.lowercase()}"
+        is CarrierSmsSendOutcome.Blocked -> "blocked"
     }
 }
 
