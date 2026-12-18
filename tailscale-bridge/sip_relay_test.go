@@ -1365,6 +1365,117 @@ func TestIdleConnectionDialsAfterPeekGrace(t *testing.T) {
 	}
 }
 
+// TestRelayTokenGate pins the #491 first-frame gate: when armed, a
+// tokenless first frame is refused before anything reaches the remote
+// leg, and a tokened frame is forwarded with the token stripped.
+func TestRelayTokenGate(t *testing.T) {
+	token := "0123456789abcdef0123456789abcdef"
+	frame := func(contact string) string {
+		return "REGISTER sip:pbx.example SIP/2.0\r\n" +
+			"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK1\r\n" +
+			"From: <sip:101@pbx.example>;tag=1\r\n" +
+			"To: <sip:101@pbx.example>\r\n" +
+			"Call-ID: tok1\r\n" +
+			"CSeq: 1 REGISTER\r\n" +
+			"Contact: " + contact + "\r\n" +
+			"Content-Length: 0\r\n\r\n"
+	}
+
+	run := func(t *testing.T, firstFrame string) (forwarded chan string, clientClosed chan struct{}) {
+		t.Helper()
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = ln.Close() }()
+		forwarded = make(chan string, 1)
+		go func() {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer func() { _ = conn.Close() }()
+			f, err := readSipTcpFrame(bufio.NewReader(conn))
+			if err == nil {
+				forwarded <- string(f)
+			}
+		}()
+		remoteConn, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		inst := &sipRelayInstance{
+			key:       "token-gate-test",
+			socksMode: true,
+			authToken: token,
+		}
+		if got := inst.relayToken(); got != token {
+			t.Fatalf("relayToken() = %q, want armed token", got)
+		}
+		clientSide, relaySide := net.Pipe()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			defer cancel()
+			inst.serveFramedConnection(ctx, relaySide, remoteConn, "127.0.0.1:5060")
+		}()
+		clientClosed = make(chan struct{})
+		go func() {
+			defer close(clientClosed)
+			_ = clientSide.SetReadDeadline(time.Now().Add(6 * time.Second))
+			buf := make([]byte, 64)
+			_, _ = clientSide.Read(buf)
+		}()
+		go func() { _, _ = clientSide.Write([]byte(firstFrame)) }()
+		return forwarded, clientClosed
+	}
+
+	// Tokenless first frame: refused, nothing forwarded.
+	forwarded, _ := run(t, frame("<sip:101@127.0.0.1:50612;transport=tcp>"))
+	select {
+	case got := <-forwarded:
+		t.Fatalf("tokenless frame forwarded to remote:\n%s", got)
+	case <-time.After(700 * time.Millisecond):
+	}
+
+	// Tokened first frame: forwarded, token stripped.
+	forwarded, _ = run(t, frame("<sip:101@127.0.0.1:50612;transport=tcp;xev="+token+">"))
+	select {
+	case got := <-forwarded:
+		if strings.Contains(got, "xev=") || strings.Contains(got, token) {
+			t.Fatalf("token leaked toward remote:\n%s", got)
+		}
+		if !strings.Contains(got, "REGISTER") {
+			t.Fatalf("forwarded frame malformed:\n%s", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("tokened frame never reached remote")
+	}
+}
+
+func TestRelayTokenHelpers(t *testing.T) {
+	token := newRelayToken()
+	if len(token) != 32 {
+		t.Fatalf("token len = %d, want 32 hex chars", len(token))
+	}
+	frame := []byte("Contact: <sip:101@127.0.0.1;xev=" + token + ">\r\n")
+	if !frameHasRelayToken(frame, token) {
+		t.Fatal("own token not detected")
+	}
+	if frameHasRelayToken(frame, "ffffffffffffffffffffffffffffffff") {
+		t.Fatal("foreign token detected")
+	}
+	stripped := stripRelayToken(frame, token)
+	if strings.Contains(string(stripped), "xev=") {
+		t.Fatalf("token not stripped: %s", stripped)
+	}
+	if frameHasRelayToken(frame, "") {
+		t.Fatal("empty token matched")
+	}
+}
+
 type unexpectedResponseError string
 
 func (e unexpectedResponseError) Error() string { return "unexpected response: " + string(e) }

@@ -149,6 +149,37 @@ class EvenStevenApp : Application() {
         )
     }
 
+    /**
+     * Issue #491: relay auth token for LinphoneEngine's Contact params.
+     * Mirrors the relay selection in LinphoneEngine.syncAccounts:
+     * SOCKS-bound accounts use the SOCKS relay token, tailnet-relay
+     * accounts the tailnet relay token, everything else null (no gate).
+     * Fetching the token arms the bridge gate. Never logged.
+     */
+    private fun relayTokenForAccount(account: SipAccount): String? {
+        val route = SignalingRoute.resolve(account) as? SignalingRoute.Spec ?: return null
+        val remotePort = route.routePort ?: account.transport.defaultPort
+        route.proxy?.let { proxy ->
+            return embeddedTailscaleManager.socksRelayToken(
+                proxyHost = proxy.hostBare,
+                proxyPort = proxy.port,
+                proxyUser = proxy.username,
+                proxyTls = proxy.tls,
+                remoteHost = route.routeHostBare,
+                remotePort = remotePort,
+            )
+        }
+        val relayWanted = route.requiresRelay ||
+            TailscaleMonitor.isTailscaleAddress(route.routeHostBare) ||
+            TailscaleMonitor.isTailscaleAddress(route.identityHost)
+        if (!relayWanted) return null
+        return embeddedTailscaleManager.sipRelayToken(
+            remoteHost = route.routeHostBare,
+            remotePort = remotePort,
+            transport = account.transport.name,
+        )
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -323,6 +354,7 @@ class EvenStevenApp : Application() {
                     },
                     socksRelayProvider = ::socksPluginRelayPort,
                     socksTurnRelayProvider = ::socksTurnPluginRelayPort,
+                    relayTokenProvider = ::relayTokenForAccount,
                     onTransportRecovery = { account ->
                         if (account.signalingProxyType == SignalingProxyType.SOCKS5 &&
                             MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)

@@ -55,6 +55,11 @@ class LinphoneEngine(
     // engine-neutral contract with BaresipSipEngine). Used when
     // signalingProxyType==SOCKS5 and mediaRelayPolicy==RELAY_ONLY.
     private val socksTurnRelayProvider: (SipAccount) -> Int? = { null },
+    // Issue #491: relay auth token provider. When the account uses a
+    // loopback relay (tailnet or SOCKS), the token rides in Contact URI
+    // params; the bridge refuses first frames without it and strips it
+    // before egress. Null/blank = no token param (gate stays off).
+    private val relayTokenProvider: (SipAccount) -> String? = { null },
     private val onTransportRecovery: (SipAccount) -> Unit = {},
     private val pushContactParamsProvider: () -> String? = { null },
     // Issue #365: whether the embedded Tailscale node is RUNNING right now.
@@ -642,7 +647,10 @@ class LinphoneEngine(
                 )
                 return@forEach
             }
-            val contactParams = pushContactParamsProvider().orEmpty()
+            val contactParams = relayContactUriParams(
+                pushContactParamsProvider().orEmpty(),
+                if (relayPort != null && relayPort > 0) relayTokenProvider(acc) else null,
+            )
             val fields = effectiveAcc.linphoneRegistrationFields(relayPort, contactParams)
             if (registrationFields[acc.id] == fields && accounts.containsKey(acc.id)) return@forEach
             removeAccount(acc.id)
@@ -2530,6 +2538,18 @@ internal fun refreshingRegistrationState(
     code >= 400 || lastErrorCode >= 400 || failedSinceOk -> RegistrationState.ERROR
     previouslyRegistered -> RegistrationState.REGISTERED
     else -> RegistrationState.REGISTERING
+}
+
+/**
+ * Issue #491: Contact URI params for an account registration. Relay
+ * accounts append the bridge auth token as `xev=<token>` (the bridge
+ * checks the first frame on the loopback connection and strips the
+ * param before egress). Pure so the join is table-testable.
+ */
+internal fun relayContactUriParams(pushParams: String, relayToken: String?): String {
+    val token = relayToken?.trim().orEmpty()
+    if (token.isEmpty()) return pushParams
+    return if (pushParams.isEmpty()) "xev=$token" else "$pushParams;xev=$token"
 }
 
 // Compare fields separately because a delimiter can occur in account values.
