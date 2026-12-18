@@ -167,9 +167,12 @@ interface SipEngine {
     /**
      * Issue #57: whether this engine build can hold/resume at all, so the
      * coordinator can hide the tile instead of offering an action that can
-     * only fail on tap. Default true preserves existing engine behavior.
+     * only fail on tap. Default FALSE (engine-interchangeability principle):
+     * an engine must claim hold support explicitly — Linphone via its
+     * pause/resume acceptance, baresip via its port capabilities — never
+     * inherit a capability it has not proven.
      */
-    fun canHold(): Boolean = true
+    fun canHold(): Boolean = false
 
     /**
      * Issue #60 S2 recording staging, default-off and unconsumed by the UI
