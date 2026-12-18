@@ -64,6 +64,8 @@ KEY_CATEGORY_WORDS = (
     "push",
     "tailscale",
     "network",
+    "sms",
+    "screening",
 )
 
 
@@ -152,6 +154,21 @@ class DataFlowInventory(unittest.TestCase):
         # verbatim") so the reviewed draft is what users see.
         self.assertTrue(SHIPPED_NOTICE.is_file(), "shipped privacy_notice.txt missing")
         self.assertEqual(PRIVACY_NOTICE.read_bytes(), SHIPPED_NOTICE.read_bytes())
+
+    def test_privacy_notice_finalized_no_draft_markers(self):
+        # Owner decision 2026-12-18: the public policy at
+        # aitokenfurnace.com is the source of truth; neither the doc
+        # draft nor the shipped asset may carry draft markers or the
+        # placeholder contact, and both must carry the public URL and
+        # the Contact Us form route.
+        for path in (PRIVACY_NOTICE, SHIPPED_NOTICE):
+            text = path.read_text()
+            with self.subTest(path=path.name):
+                self.assertNotIn("Draft only", text)
+                self.assertNotIn("MAINTAINER TO INSERT", text)
+                self.assertIn(
+                    "aitokenfurnace.com/projects/evensteven/privacy", text)
+                self.assertIn("aitokenfurnace.com/contact", text)
 
     def test_privacy_notice_exists_and_mentions_key_categories(self):
         self.assertTrue(
