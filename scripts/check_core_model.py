@@ -79,6 +79,9 @@ MOVED_TYPES = (
     "CallIdentityMatcher",
     "SipAccount",
     "AccountStatus",
+    # Moved out of :shell-settings (Android library), not the app model
+    # package; the shell-settings resurrection scan below covers its old home.
+    "ThemeMode",
 )
 
 # Top-level functions moved whole to :core-model (#11 slice 2 tail).
@@ -98,6 +101,8 @@ PERSISTED_ENUMS = {
     "SipMediaEncryption": ["NONE", "SRTP", "DTLS", "ZRTP"],
     # Stored by .name in SipAccountRecords (signalingProxyType field).
     "SignalingProxyType": ["NONE", "SOCKS5"],
+    # Stored by .name in ShellPreferences (KEY_THEME_MODE).
+    "ThemeMode": ["SYSTEM", "LIGHT", "DARK", "OLED_BLACK"],
 }
 
 # Pinned with canonical inputs: Sim("abc","de","f",0), LegacySim("comp","id"),
@@ -244,6 +249,17 @@ def problems(root):
         )
         if re.search(r"(?m)^enum class SignalingProxyType\b", app_sip_text):
             out.append("moved type still declared in app sip package: SignalingProxyType")
+
+    # ThemeMode's former home is :shell-settings' model package, which
+    # the app-model scan above does not cover.
+    shell_model_dir = root / "shell-settings/src/main/java/org/evensteven/phone/model"
+    if shell_model_dir.is_dir():
+        shell_text = "\n".join(
+            p.read_text(encoding="utf-8", errors="replace")
+            for p in sorted(shell_model_dir.rglob("*.kt"))
+        )
+        if re.search(r"(?m)^enum class ThemeMode\b", shell_text):
+            out.append("moved type still declared in shell-settings package: ThemeMode")
 
     calllineid = root / SRC / "org/evensteven/phone/model/CallLineId.kt"
     if not calllineid.is_file():
