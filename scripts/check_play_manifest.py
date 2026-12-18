@@ -59,6 +59,22 @@ def check_default_dialer(app):
         raise ValueError("Review default dialer InCallService binding and UI")
 
 
+def check_call_screening(app):
+    """Exactly one screening service, bindable only by Telecom (issue #35)."""
+    candidates = []
+    for service in app.findall("service"):
+        actions = [action.get(ANDROID + "name")
+                   for action in service.findall("intent-filter/action")]
+        if "android.telecom.CallScreeningService" in actions:
+            candidates.append(service)
+    if len(candidates) != 1:
+        raise ValueError("Review call screening service inventory")
+    service = candidates[0]
+    if (service.get(ANDROID + "permission") != "android.permission.BIND_SCREENING_SERVICE"
+            or service.get(ANDROID + "exported") != "true"):
+        raise ValueError("Review call screening service binding")
+
+
 def check(root):
     if root.tag != "manifest" or root.get("package") != "org.evensteven.phone":
         raise ValueError("Unexpected package")
@@ -70,6 +86,7 @@ def check(root):
         if root.find("application").get(ANDROID + flag, "false") != "false":
             raise ValueError(f"Release must disable {flag}")
     check_default_dialer(root.find("application"))
+    check_call_screening(root.find("application"))
     check_foreground_services(root.find("application"))
     names = []
     for node in root:
@@ -84,4 +101,5 @@ def check(root):
 
 if __name__ == "__main__":
     check(ET.parse(sys.argv[1]).getroot())
-    print(f"Verified release package, SDK floor, debug flags and {len(PERMISSIONS)} permissions")
+    print(f"Verified release package, SDK floor, debug flags, call screening "
+          f"service and {len(PERMISSIONS)} permissions")
