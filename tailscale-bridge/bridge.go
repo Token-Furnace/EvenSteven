@@ -2,9 +2,11 @@ package tsbridge
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"net"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -440,7 +442,14 @@ func Logout() {
 // EnsureSipRelay opens (or reuses) a local loopback SIP+RTP relay on 127.0.0.1:<port>
 // forwarding traffic to remoteHost:remotePort inside the embedded Tailnet.
 // Returns the local port (> 0), or -1 if Tailscale is not running or relay creation fails.
-func EnsureSipRelay(remoteHost string, remotePort int, transport string) int {
+//
+// For TLS transport the bridge terminates TLS: liblinphone speaks plaintext
+// to the loopback leg and the bridge dials the remote with verified TLS
+// (issue #377). caCertPath, when non-empty, is a PEM CA bundle used as the
+// root pool for that leg (e.g. the staged lab CA); an unreadable or
+// unparsable file fails relay creation closed — never insecure fallback.
+// Empty means system roots.
+func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertPath string) int {
 	mu.Lock()
 	srv := server
 	state := curState
@@ -468,7 +477,21 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string) int {
 		return -1
 	}
 
-	inst, err := startSipRelay(context.Background(), srv, GetTailscaleIP, strings.TrimSpace(remoteHost), remotePort, t)
+	var tlsRootCAs *x509.CertPool
+	if t == "TLS" && strings.TrimSpace(caCertPath) != "" {
+		pem, err := os.ReadFile(strings.TrimSpace(caCertPath))
+		if err != nil {
+			emitLog("SIP relay CA file unreadable for " + key + ": " + err.Error())
+			return -1
+		}
+		tlsRootCAs = x509.NewCertPool()
+		if !tlsRootCAs.AppendCertsFromPEM(pem) {
+			emitLog("SIP relay CA file contains no certificates for " + key)
+			return -1
+		}
+	}
+
+	inst, err := startSipRelay(context.Background(), srv, GetTailscaleIP, strings.TrimSpace(remoteHost), remotePort, t, tlsRootCAs)
 	if err != nil {
 		emitLog("SIP relay error for " + key + ": " + err.Error())
 		return -1

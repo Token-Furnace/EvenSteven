@@ -1,0 +1,349 @@
+package tsbridge
+
+import (
+	"bufio"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
+	"net"
+	"strings"
+	"testing"
+	"time"
+)
+
+// testCAAndLeaf generates a CA and a leaf certificate with IP SAN 127.0.0.1
+// signed by it, returning the leaf keypair config and the CA PEM pool.
+func testCAAndLeaf(t *testing.T) (tls.Certificate, *x509.CertPool) {
+	t.Helper()
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "test-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTpl, caTpl, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafTpl := &x509.Certificate{
+		SerialNumber: big.NewInt(2),
+		Subject:      pkix.Name{CommonName: "127.0.0.1"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leafTpl, caCert, &leafKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafKeyDER, err := x509.MarshalECPrivateKey(leafKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := tls.X509KeyPair(
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER}),
+		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: leafKeyDER}),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})) {
+		t.Fatal("CA PEM not appended")
+	}
+	return cert, pool
+}
+
+func startTestTlsServer(t *testing.T, cert tls.Certificate) (addr string, accept func() (net.Conn, error), closeFn func()) {
+	t.Helper()
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ln.Addr().String(), ln.Accept, func() { _ = ln.Close() }
+}
+
+func TestDialRemoteTLSVerifiesServerNameAndCA(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	addr, accept, closeFn := startTestTlsServer(t, cert)
+	defer closeFn()
+	go func() {
+		if conn, err := accept(); err == nil {
+			defer func() { _ = conn.Close() }()
+			buf := make([]byte, 16)
+			_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+			_, _ = conn.Read(buf)
+		}
+	}()
+
+	plain, err := net.DialTimeout("tcp", addr, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, err := dialRemoteTLS(ctx, plain, "127.0.0.1", pool)
+	if err != nil {
+		t.Fatalf("dialRemoteTLS with CA pool + IP SAN: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, ok := conn.(*tls.Conn); !ok {
+		t.Fatalf("expected *tls.Conn, got %T", conn)
+	}
+}
+
+func TestDialRemoteTLSRejectsUntrustedCA(t *testing.T) {
+	cert, _ := testCAAndLeaf(t)
+	_, otherPool := testCAAndLeaf(t)
+	addr, accept, closeFn := startTestTlsServer(t, cert)
+	defer closeFn()
+	go func() {
+		if conn, err := accept(); err == nil {
+			defer func() { _ = conn.Close() }()
+			buf := make([]byte, 16)
+			_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+			_, _ = conn.Read(buf)
+		}
+	}()
+
+	plain, err := net.DialTimeout("tcp", addr, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, err := dialRemoteTLS(ctx, plain, "127.0.0.1", otherPool)
+	if err == nil {
+		_ = conn.Close()
+		t.Fatal("expected handshake failure with untrusted CA, got success")
+	}
+	// Fail-closed: underlying plain connection must be closed by the helper.
+	buf := make([]byte, 1)
+	_ = plain.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, rerr := plain.Read(buf); rerr == nil {
+		t.Fatal("plain connection still readable after failed handshake; helper must close it")
+	}
+}
+
+func TestServeFramedOverTLSForwardsSipFrames(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	addr, accept, closeFn := startTestTlsServer(t, cert)
+	defer closeFn()
+
+	// Fake SIP server behind TLS: reads one frame, replies 200.
+	serverErr := make(chan error, 1)
+	received := make(chan string, 1)
+	go func() {
+		conn, err := accept()
+		if err != nil {
+			serverErr <- err
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		reader := bufio.NewReader(conn)
+		frame, err := readSipTcpFrame(reader)
+		if err != nil {
+			serverErr <- err
+			return
+		}
+		received <- string(frame)
+		resp := "SIP/2.0 200 OK\r\n" +
+			"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1\r\n" +
+			"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+			"To: <sip:101@127.0.0.1>\r\n" +
+			"Call-ID: t1\r\n" +
+			"CSeq: 1 REGISTER\r\n" +
+			"Content-Length: 0\r\n\r\n"
+		_, werr := conn.Write([]byte(resp))
+		serverErr <- werr
+	}()
+
+	plain, err := net.DialTimeout("tcp", addr, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	tlsConn, err := dialRemoteTLS(ctx, plain, "127.0.0.1", pool)
+	if err != nil {
+		t.Fatalf("dialRemoteTLS: %v", err)
+	}
+	defer func() { _ = tlsConn.Close() }()
+
+	inst := &sipRelayInstance{transport: "TLS", localPort: 5060}
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	defer func() { _ = relaySide.Close() }()
+	go inst.serveFramedConnection(ctx, relaySide, tlsConn, "127.0.0.1:5060")
+
+	register := "REGISTER sip:127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1;rport\r\n" +
+		"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+		"To: <sip:101@127.0.0.1>\r\n" +
+		"Call-ID: t1\r\n" +
+		"CSeq: 1 REGISTER\r\n" +
+		"Contact: <sip:101@127.0.0.1:5060;transport=tcp>\r\n" +
+		"Content-Length: 0\r\n\r\n"
+
+	done := make(chan error, 1)
+	go func() {
+		if _, err := clientSide.Write([]byte(register)); err != nil {
+			done <- err
+			return
+		}
+		_ = clientSide.SetReadDeadline(time.Now().Add(5 * time.Second))
+		buf := make([]byte, 4096)
+		n, err := clientSide.Read(buf)
+		if err != nil {
+			done <- err
+			return
+		}
+		if !strings.Contains(string(buf[:n]), "200 OK") {
+			done <- errUnexpectedResponse(string(buf[:n]))
+			return
+		}
+		done <- nil
+	}()
+
+	select {
+	case got := <-received:
+		if !strings.Contains(got, "REGISTER") {
+			t.Fatalf("server did not receive REGISTER frame over TLS relay:\n%s", got)
+		}
+	case err := <-serverErr:
+		t.Fatalf("server error: %v", err)
+	case <-time.After(6 * time.Second):
+		t.Fatal("timeout waiting for server to receive frame")
+	}
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("client round-trip: %v", err)
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatal("timeout waiting for client response")
+	}
+	if err := <-serverErr; err != nil {
+		t.Fatalf("server write error: %v", err)
+	}
+}
+
+// TestHandleTlsConnectionEndToEnd is the regression test for the review
+// finding where handleTlsConnection cancelled dialCtx after Dial and then
+// reused it for the TLS handshake, failing every production connection
+// with context.Canceled. It drives the real handler (injected loopback
+// dialer standing in for tsnet) so the ctx lifecycle is covered.
+func TestHandleTlsConnectionEndToEnd(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	addr, accept, closeFn := startTestTlsServer(t, cert)
+	defer closeFn()
+
+	received := make(chan string, 1)
+	go func() {
+		conn, err := accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		frame, err := readSipTcpFrame(bufio.NewReader(conn))
+		if err != nil {
+			return
+		}
+		received <- string(frame)
+		resp := "SIP/2.0 200 OK\r\n" +
+			"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1\r\n" +
+			"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+			"To: <sip:101@127.0.0.1>\r\n" +
+			"Call-ID: t1\r\n" +
+			"CSeq: 1 REGISTER\r\n" +
+			"Content-Length: 0\r\n\r\n"
+		_, _ = conn.Write([]byte(resp))
+	}()
+
+	inst := &sipRelayInstance{
+		transport:  "TLS",
+		remoteHost: "127.0.0.1",
+		remotePort: 5061,
+		localPort:  5060,
+		tlsRootCAs: pool,
+		dialTCP: func(ctx context.Context, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "tcp", addr)
+		},
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		inst.handleTlsConnection(ctx, relaySide, "127.0.0.1:5060")
+	}()
+
+	register := "REGISTER sip:127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1;rport\r\n" +
+		"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+		"To: <sip:101@127.0.0.1>\r\n" +
+		"Call-ID: t1\r\n" +
+		"CSeq: 1 REGISTER\r\n" +
+		"Contact: <sip:101@127.0.0.1:5060;transport=tcp>\r\n" +
+		"Content-Length: 0\r\n\r\n"
+
+	go func() { _, _ = clientSide.Write([]byte(register)) }()
+
+	select {
+	case got := <-received:
+		if !strings.Contains(got, "REGISTER") {
+			t.Fatalf("server did not receive REGISTER over TLS-terminating handler:\n%s", got)
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatal("timeout: handler did not forward REGISTER (handshake ctx bug?)")
+	}
+
+	_ = clientSide.SetReadDeadline(time.Now().Add(5 * time.Second))
+	buf := make([]byte, 4096)
+	n, err := clientSide.Read(buf)
+	if err != nil {
+		t.Fatalf("client read response: %v", err)
+	}
+	if !strings.Contains(string(buf[:n]), "200 OK") {
+		t.Fatalf("unexpected response: %q", string(buf[:n]))
+	}
+	_ = clientSide.Close()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler did not exit after client close")
+	}
+}
+
+type unexpectedResponseError string
+
+func (e unexpectedResponseError) Error() string { return "unexpected response: " + string(e) }
+func errUnexpectedResponse(s string) error      { return unexpectedResponseError(s) }

@@ -23,8 +23,8 @@ internal class BundledTailnetBridge : TailnetBridge {
     }
 
     override fun updateInterfaces(json: String) { Tsbridge.updateInterfaces(json) }
-    override fun ensureSipRelay(host: String, port: Long, transport: String): Long =
-        Tsbridge.ensureSipRelay(host, port, transport)
+    override fun ensureSipRelay(host: String, port: Long, transport: String, caCertPath: String): Long =
+        Tsbridge.ensureSipRelay(host, port, transport, caCertPath)
     override fun rebindRelays() { Tsbridge.rebindRelays() }
     override fun stop() { Tsbridge.stop() }
     override fun logout() { Tsbridge.logout() }
