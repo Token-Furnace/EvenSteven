@@ -291,7 +291,7 @@ class CallLogRealSqliteMigrationTest {
         // across a reopen.
         upgrade(db(), from = 1, to = 2, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
         assertEquals(2, userVersion(db()))
-        val labelKey = UnifiedCallLogRepository.callerLabelKey("+1 (555) 010-2000")
+        val labelKey = callerLabelKey("+1 (555) 010-2000")
         putLabel(db(), labelKey, "Alice")
 
         upgrade(db(), from = 2, to = 3, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
@@ -346,11 +346,11 @@ class CallLogRealSqliteMigrationTest {
     fun callerLabelRoundTripsAndIsRemovedAfterReopen() {
         upgrade(db(), from = 1, to = 2, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
 
-        val key = UnifiedCallLogRepository.callerLabelKey("+1 (555) 010-2000")
+        val key = callerLabelKey("+1 (555) 010-2000")
         assertEquals("15550102000", key)
         assertEquals(
             "alice@example.com",
-            UnifiedCallLogRepository.callerLabelKey("sip:Alice@Example.com")
+            callerLabelKey("sip:Alice@Example.com")
         )
 
         putLabel(db(), key, "Alice")
@@ -377,7 +377,7 @@ class CallLogRealSqliteMigrationTest {
         // + reopen half is callerLabelRoundTripsAndIsRemovedAfterReopen above.
         upgrade(db(), from = 1, to = 2, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
 
-        val key = UnifiedCallLogRepository.callerLabelKey("+1 (555) 010-2000")
+        val key = callerLabelKey("+1 (555) 010-2000")
         putLabel(db(), key, "Probable spam")
 
         val record = UnifiedCallRecord(
@@ -392,7 +392,7 @@ class CallLogRealSqliteMigrationTest {
             durationSec = 0L
         )
         val labels = storedLabel(db(), key)?.let { mapOf(key to it) } ?: emptyMap()
-        val labeled = UnifiedCallLogRepository.applyPersonalLabel(record, labels)
+        val labeled = applyPersonalLabel(record, labels)
         assertEquals("Probable spam", labeled.personalLabel)
         // Annotation only: the label never becomes the name or its provenance.
         assertEquals("Alice", labeled.remoteName)
@@ -400,13 +400,13 @@ class CallLogRealSqliteMigrationTest {
 
         // Blank-number rows never receive a label.
         val blankNumber = record.copy(uniqueKey = "cell_2", remoteNumber = "")
-        assertNull(UnifiedCallLogRepository.applyPersonalLabel(blankNumber, labels).personalLabel)
+        assertNull(applyPersonalLabel(blankNumber, labels).personalLabel)
 
         // Removal: delete the stored row, re-read, and the join yields nothing.
         deleteLabel(db(), key)
         val afterRemoval = storedLabel(db(), key)?.let { mapOf(key to it) } ?: emptyMap()
         assertTrue(afterRemoval.isEmpty())
-        assertNull(UnifiedCallLogRepository.applyPersonalLabel(record, afterRemoval).personalLabel)
+        assertNull(applyPersonalLabel(record, afterRemoval).personalLabel)
     }
 
     @Test
