@@ -13,16 +13,6 @@ import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.resolveLegacy
 
-data class BoundSimLine<T>(val descriptor: SimLineDescriptor, val handle: T, val subscriptionId: Int? = null)
-
-// A handle can be reassigned without changing its ID. Slot and display labels can move.
-internal fun <T> BoundSimLine<T>.revalidate(read: () -> List<BoundSimLine<T>>): T? {
-    val fresh = read().singleOrNull { it.descriptor.id == descriptor.id } ?: return null
-    return fresh.handle.takeIf { it == handle && fresh.subscriptionId == subscriptionId }
-}
-
-enum class SimStatus { READY, EMPTY, RESTRICTED, UNAVAILABLE }
-
 data class SimInventory(val status: SimStatus, val bindings: List<BoundSimLine<PhoneAccountHandle>> = emptyList()) {
     val lines = bindings.map { it.descriptor }
 }

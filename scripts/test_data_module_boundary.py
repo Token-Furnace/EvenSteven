@@ -157,5 +157,11 @@ class DataModuleBoundary(unittest.TestCase):
         self.assert_problem("moved file still in app")
 
 
+    def test_redeclared_bound_sim_line_in_app_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/data/SimRepository.kt"
+        p.write_text(p.read_text() + "\ndata class BoundSimLine<T>(val descriptor: Int)\n")
+        self.assert_problem("moved declaration still in app")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

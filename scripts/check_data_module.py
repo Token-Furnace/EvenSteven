@@ -64,6 +64,9 @@ MOVED_DECLS = {
     "applyPersonalLabel": r"\bfun applyPersonalLabel\b",
     "applyContactName": r"\bfun applyContactName\b",
     "cellularCallDirection": r"\bfun cellularCallDirection\b",
+    "BoundSimLine": r"\bdata class BoundSimLine\b",
+    "SimStatus": r"\benum class SimStatus\b",
+    "BoundSimLine.revalidate": r"fun <T> BoundSimLine<T>\.revalidate\b",
 }
 
 # RecordingConsentTest deliberately stays in :app: one method pins the
@@ -74,6 +77,7 @@ MOVED_TESTS = (
     "SystemCallLogMapperTest.kt",
     "CallLogMigrationTest.kt",
     "SimEligibilityTest.kt",
+    "SimRevalidationTest.kt",
 )
 
 APP_LAYER = re.compile(
