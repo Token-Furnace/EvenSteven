@@ -170,6 +170,36 @@ class CrossTransportHoldTrackerTest {
         assertTrue(tracker.onSipHoldConfirmed("sip-1", hold = true).isEmpty())
     }
 
+    @Test
+    fun sipSwap_trackedCellularLegVanishes_dropsWithoutToggling() {
+        val token = registerSipSwap()
+
+        // Cellular leg ended while the SIP hold is still in flight: the
+        // continuation is dropped, and the hold confirmation toggles nothing.
+        assertTrue(tracker.onCellularSnapshot(null, null).isEmpty())
+        assertFalse(tracker.isPending(token))
+        assertEquals(0, toggleActions(tracker.onSipHoldConfirmed("sip-1", hold = true)).size)
+    }
+
+    @Test
+    fun sipSwap_otherCellularLegBecomesPrimary_dropsWithoutToggling() {
+        val token = registerSipSwap()
+
+        // A different cellular call replaced the tracked one: never toggle it.
+        assertTrue(tracker.onCellularSnapshot("cell-2", CallPhase.ACTIVE).isEmpty())
+        assertFalse(tracker.isPending(token))
+        assertEquals(0, toggleActions(tracker.onSipHoldConfirmed("sip-1", hold = true)).size)
+    }
+
+    @Test
+    fun sipSwap_sameCellularLegSnapshot_keepsPending() {
+        val token = registerSipSwap()
+
+        assertTrue(tracker.onCellularSnapshot("cell-1", CallPhase.ACTIVE).isEmpty())
+        assertTrue(tracker.isPending(token))
+        assertEquals(1, toggleActions(tracker.onSipHoldConfirmed("sip-1", hold = true)).size)
+    }
+
     // ------------------------------------------------ Cellular-primary swap
 
     @Test

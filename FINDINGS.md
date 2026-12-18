@@ -920,5 +920,47 @@ Evidence (VM132, offline, diag377v2 AAR `94cfc86e…9ab0`):
   `es-h44-462cfull`). This addendum is a FINDINGS-only commit on top of that
   tested head.
 
+## #462 follow-up 2 (residuals after 1f04374f)
+
+- **Residual 2 (second Swap tap while a SIP hold is pending) is FIXED at
+  `1f04374f`.** `sipPrimaryStep` returns `WAIT_SIP_HOLD` for any
+  `sipHoldPending` (including held-but-resume-pending), so a tap never
+  toggles cellular directly; a repeated tap's `register` returns the
+  existing token (no second continuation, deadline not extended), the
+  confirmation consumes it exactly once, and the timeout consumes it with
+  zero toggles. Pinned by
+  `sipPrimary_holdPending_waitsForConfirmation`,
+  `sipPrimary_heldButPending_waitsForConfirmation`,
+  `sipSwap_doubleRegisterWhilePending_singleToggle` and
+  `sipSwap_timeout_abortsWithoutToggling`. Chosen semantics: a second tap
+  while pending is a no-op that joins the in-flight request until its
+  confirmation or the shared 5 s timeout; it is not a toggle-back.
+- **Residual 3 (cellular leg ends or is replaced while the SIP hold is
+  pending) was still open for `SIP_HOLD_THEN_CELLULAR_TOGGLE`:**
+  `onCellularSnapshot` only cleared cellular-keyed entries, and the
+  executor toggled whatever cellular call was current at confirmation.
+  Fixed same-site in this follow-up commit:
+  - `CrossTransportHoldTracker.onCellularSnapshot` drops a SIP-primary
+    swap continuation when the observed cellular primary is null or a
+    different call id;
+  - `executeCrossTransportActions` revalidates
+    `current?.callId == action.cellularCallId` before `toggleHold()`
+    (closes the confirmation/snapshot race) and logs a skip otherwise.
+  New tests: 3 tracker cases (tracked leg vanished, another leg primary,
+  same leg keeps pending) + 1 ordering pin (executor revalidates).
+
+Evidence at this head (VM132, offline, diag377v2 AAR `94cfc86e…9ab0`,
+staging tree reconciled to the exact branch content):
+
+- Targeted `:app:testDebugUnitTest --tests '*CrossTransportSwap*'
+  --tests '*UnifiedCallComposerTest' --tests '*PendingHoldRequestsTest'
+  --tests '*CrossTransportHoldTrackerTest'
+  --tests '*CrossTransportCoordinatorOrderingTest'` →
+  **BUILD SUCCESSFUL**, XML **tests=154 failures=0 errors=0 skipped=0
+  suites=5** (composer 91, swap-policy 9, tracker 29, ordering 8,
+  pending-holds 17).
+- Full `:app:testDebugUnitTest` → **BUILD SUCCESSFUL**, XML
+  **tests=1597 failures=0 errors=0 skipped=0 suites=90**.
+
 Still owed: device/PBX matrix proof (B4/B5) as above; outgoing-SIP toggling
 a non-ACTIVE cellular primary remains unexercised on real Telecom.

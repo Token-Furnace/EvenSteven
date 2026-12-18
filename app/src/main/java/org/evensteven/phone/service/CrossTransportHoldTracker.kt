@@ -165,6 +165,17 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
      * other transport (the coordinator's auto-resume-on-end policy is separate).
      */
     fun onCellularSnapshot(cellularCallId: String?, phase: CallPhase?): List<Action> {
+        // A SIP-primary swap continuation targets ONE cellular leg. If that
+        // leg ended or was replaced (observed primary is null or another id),
+        // the continuation is moot: drop it so a later SIP confirmation can
+        // never toggle an unrelated cellular call. The executor revalidates
+        // the target again at toggle time.
+        val retargeted = pending.filter { entry ->
+            entry.kind == Kind.SIP_HOLD_THEN_CELLULAR_TOGGLE &&
+                entry.cellularCallId != null &&
+                entry.cellularCallId != cellularCallId
+        }
+        if (retargeted.isNotEmpty()) pending.removeAll(retargeted.toSet())
         val matched = pending.filter { entry ->
             entry.kind.isCellularKeyed() &&
                 (entry.cellularCallId == cellularCallId ||

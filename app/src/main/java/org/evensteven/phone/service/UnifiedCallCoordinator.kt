@@ -1899,8 +1899,20 @@ class UnifiedCallCoordinator(
         for (action in actions) {
             when (action.kind) {
                 CrossTransportHoldTracker.ActionKind.TOGGLE_CELLULAR -> {
-                    onSipLog("cross_transport_toggle_cellular sip=${action.sipCallId} confirmed=true")
-                    cellularCallManager.toggleHold()
+                    // Revalidate the target: the tracked cellular leg may have
+                    // ended or been replaced between confirmation and this
+                    // action. Never toggle a different call.
+                    val current = cellularCallManager.snapshot.value.primary
+                    if (action.cellularCallId != null && current?.callId == action.cellularCallId) {
+                        onSipLog("cross_transport_toggle_cellular sip=${action.sipCallId} confirmed=true")
+                        cellularCallManager.toggleHold()
+                    } else {
+                        onSipLog(
+                            "cross_transport_toggle_cellular_skipped " +
+                                "sip=${action.sipCallId} tracked=${action.cellularCallId} " +
+                                "current=${current?.callId}"
+                        )
+                    }
                 }
                 CrossTransportHoldTracker.ActionKind.RESUME_SIP -> {
                     action.sipCallId?.let { setSipHold(it, false) }

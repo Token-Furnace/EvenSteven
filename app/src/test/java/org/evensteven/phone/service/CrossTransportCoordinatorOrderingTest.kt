@@ -167,6 +167,27 @@ class CrossTransportCoordinatorOrderingTest {
     }
 
     @Test
+    fun cellularToggle_revalidatesTrackedLegBeforeToggling() {
+        val executor = section(
+            "private fun executeCrossTransportActions",
+            "private fun scheduleCrossTransportTimeout"
+        )
+        val toggle = executor
+            .substringAfter("CrossTransportHoldTracker.ActionKind.TOGGLE_CELLULAR ->")
+            .substringBefore("CrossTransportHoldTracker.ActionKind.RESUME_SIP")
+        assertBefore(toggle, "snapshot.value.primary", "cellularCallManager.toggleHold()", "toggle executor")
+        assertTrue(
+            "toggle must be scoped to the tracked cellular call id",
+            toggle.contains("current?.callId == action.cellularCallId")
+        )
+        assertTrue(
+            "a mismatched target must not toggle",
+            toggle.indexOf("cellularCallManager.toggleHold()") >
+                toggle.indexOf("current?.callId == action.cellularCallId")
+        )
+    }
+
+    @Test
     fun timeouts_areScheduledForContingencies() {
         // Swap and both outgoing paths arm the shared confirm-window timeout;
         // the scheduler re-observes the snapshot before expiring so a raced
