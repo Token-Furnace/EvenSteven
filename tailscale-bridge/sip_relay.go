@@ -222,6 +222,11 @@ type sipRelayInstance struct {
 	// CA file fails relay creation in EnsureSipRelay instead of falling back.
 	tlsRootCAs *x509.CertPool
 
+	// dialTCP establishes the plain connection to the remote (tsnet leg).
+	// Nil means srv.Dial; tests inject loopback dials to exercise the full
+	// TLS-terminating handler without a tsnet server.
+	dialTCP func(ctx context.Context, remoteTarget string) (net.Conn, error)
+
 	mu              sync.Mutex
 	udpLocal        *net.UDPConn
 	udpTail         net.PacketConn
@@ -499,14 +504,26 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 	return nil
 }
 
+// dialTCPImpl dials the remote plain leg via tsnet, or via the injected
+// dialTCP seam when set (tests).
+func (s *sipRelayInstance) dialTCPImpl(ctx context.Context, remoteTarget string) (net.Conn, error) {
+	if s.dialTCP != nil {
+		return s.dialTCP(ctx, remoteTarget)
+	}
+	return s.srv.Dial(ctx, "tcp", remoteTarget)
+}
+
 func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn net.Conn, localProxyAddr string) {
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
 
 	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
+	// dialCtx must outlive the TLS handshake below (dialRemoteTLS derives
+	// its handshake context from it): cancelling after Dial but before the
+	// handshake fails every connection with context.Canceled (review find).
 	dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
-	plainConn, err := s.srv.Dial(dialCtx, "tcp", remoteTarget)
-	dialCancel()
+	defer dialCancel()
+	plainConn, err := s.dialTCPImpl(dialCtx, remoteTarget)
 	if err != nil {
 		return
 	}

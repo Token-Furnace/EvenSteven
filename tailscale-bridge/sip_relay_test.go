@@ -252,6 +252,97 @@ func TestServeFramedOverTLSForwardsSipFrames(t *testing.T) {
 	}
 }
 
+// TestHandleTlsConnectionEndToEnd is the regression test for the review
+// finding where handleTlsConnection cancelled dialCtx after Dial and then
+// reused it for the TLS handshake, failing every production connection
+// with context.Canceled. It drives the real handler (injected loopback
+// dialer standing in for tsnet) so the ctx lifecycle is covered.
+func TestHandleTlsConnectionEndToEnd(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	addr, accept, closeFn := startTestTlsServer(t, cert)
+	defer closeFn()
+
+	received := make(chan string, 1)
+	go func() {
+		conn, err := accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		frame, err := readSipTcpFrame(bufio.NewReader(conn))
+		if err != nil {
+			return
+		}
+		received <- string(frame)
+		resp := "SIP/2.0 200 OK\r\n" +
+			"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1\r\n" +
+			"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+			"To: <sip:101@127.0.0.1>\r\n" +
+			"Call-ID: t1\r\n" +
+			"CSeq: 1 REGISTER\r\n" +
+			"Content-Length: 0\r\n\r\n"
+		_, _ = conn.Write([]byte(resp))
+	}()
+
+	inst := &sipRelayInstance{
+		transport:  "TLS",
+		remoteHost: "127.0.0.1",
+		remotePort: 5061,
+		localPort:  5060,
+		tlsRootCAs: pool,
+		dialTCP: func(ctx context.Context, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "tcp", addr)
+		},
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		inst.handleTlsConnection(ctx, relaySide, "127.0.0.1:5060")
+	}()
+
+	register := "REGISTER sip:127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1;rport\r\n" +
+		"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+		"To: <sip:101@127.0.0.1>\r\n" +
+		"Call-ID: t1\r\n" +
+		"CSeq: 1 REGISTER\r\n" +
+		"Contact: <sip:101@127.0.0.1:5060;transport=tcp>\r\n" +
+		"Content-Length: 0\r\n\r\n"
+
+	go func() { _, _ = clientSide.Write([]byte(register)) }()
+
+	select {
+	case got := <-received:
+		if !strings.Contains(got, "REGISTER") {
+			t.Fatalf("server did not receive REGISTER over TLS-terminating handler:\n%s", got)
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatal("timeout: handler did not forward REGISTER (handshake ctx bug?)")
+	}
+
+	_ = clientSide.SetReadDeadline(time.Now().Add(5 * time.Second))
+	buf := make([]byte, 4096)
+	n, err := clientSide.Read(buf)
+	if err != nil {
+		t.Fatalf("client read response: %v", err)
+	}
+	if !strings.Contains(string(buf[:n]), "200 OK") {
+		t.Fatalf("unexpected response: %q", string(buf[:n]))
+	}
+	_ = clientSide.Close()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler did not exit after client close")
+	}
+}
+
 type unexpectedResponseError string
 
 func (e unexpectedResponseError) Error() string { return "unexpected response: " + string(e) }
