@@ -845,30 +845,36 @@ class SipCallTransitionsTest {
         val active = sipCall(phase = CallPhase.ACTIVE)
         assertTrue(active.canHold)
         assertFalse(active.canResume)
+        assertTrue(active.canToggleHold)
         assertFalse(active.holdPending)
 
         val pendingHold = active.copy(localHold = LocalHoldState.PENDING_HOLD)
         assertFalse(pendingHold.canHold)
         assertFalse(pendingHold.canResume)
+        assertFalse(pendingHold.canToggleHold)
         assertTrue(pendingHold.holdPending)
 
         val held = active.copy(localHold = LocalHoldState.HELD, phase = CallPhase.ON_HOLD)
         assertFalse(held.canHold)
         assertTrue(held.canResume)
+        assertTrue(held.canToggleHold)
         assertFalse(held.holdPending)
 
         val pendingResume = held.copy(localHold = LocalHoldState.PENDING_RESUME)
         assertFalse(pendingResume.canHold)
         assertFalse(pendingResume.canResume)
+        assertFalse(pendingResume.canToggleHold)
         assertTrue(pendingResume.holdPending)
 
         val remoteHeld = active.copy(remoteHold = true, phase = CallPhase.ON_HOLD)
         assertFalse(remoteHeld.canHold)
         assertFalse(remoteHeld.canResume)
+        assertFalse(remoteHeld.canToggleHold)
 
         val uncertain = active.copy(localHold = LocalHoldState.UNCERTAIN)
         assertFalse(uncertain.canHold)
         assertFalse(uncertain.canResume)
+        assertFalse(uncertain.canToggleHold)
         assertFalse(uncertain.holdPending)
         assertFalse(uncertain.isOnHold)
 
@@ -876,11 +882,18 @@ class SipCallTransitionsTest {
         assertTrue(uncertainOnHold.isOnHold)
         assertFalse(uncertainOnHold.canHold)
         assertFalse(uncertainOnHold.canResume)
+        assertFalse(uncertainOnHold.canToggleHold)
         assertFalse(uncertainOnHold.holdPending)
 
         for (phase in CallPhase.entries - setOf(CallPhase.ACTIVE, CallPhase.ON_HOLD)) {
             assertFalse(phase.name, sipCall(phase = phase).canHold)
             assertFalse(phase.name, sipCall(phase = phase).canResume)
+            assertFalse(phase.name, sipCall(phase = phase).canToggleHold)
+            // Even a confirmed-held snapshot is not resumable once ended.
+            assertFalse(
+                phase.name,
+                sipCall(phase = phase, localHold = LocalHoldState.HELD).canToggleHold
+            )
         }
     }
 
@@ -899,8 +912,19 @@ class SipCallTransitionsTest {
         )
 
         assertFalse(cell.canHold)
+        assertFalse(cell.canToggleHold)
         assertTrue(cell.copy(engineCanHold = true).canHold)
+        assertTrue(cell.copy(engineCanHold = true).canToggleHold)
         assertFalse(cell.canResume)
+        // Cellular resume rides the capability gate (canHold), not canResume:
+        // a held cellular call with hold capability must keep the tile enabled.
+        val heldCell = cell.copy(
+            engineCanHold = true,
+            localHold = LocalHoldState.HELD,
+            phase = CallPhase.ON_HOLD
+        )
+        assertFalse(heldCell.canResume)
+        assertTrue(heldCell.canToggleHold)
     }
 
     @Test

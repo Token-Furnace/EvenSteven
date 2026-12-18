@@ -17,20 +17,63 @@ class IncomingAccountBinderTest {
     ): Result = IncomingAccountBinder.resolve(exactId, toUser, toDomain, accounts)
 
     @Test
-    fun exactIdBeatsAmbiguousAddress() {
+    fun exactIdWinsUnlessTier1IdentityIsDuplicated() {
         val accounts = listOf(
             entry("a", "alice", "one.example.com"),
             entry("b", "alice", "two.example.com"),
             entry("a-dup", "alice", "one.example.com")
         )
+        // alice@one.example.com matches two accounts (a, a-dup): ambiguous
+        // before honoring the SDK association, even though it names b.
         assertEquals(
-            Result.Exact("b"),
+            Result.Ambiguous(2),
             resolve("b", "alice", "one.example.com", accounts)
         )
+        // No tier-1 match at an unknown domain: SDK association still wins.
         assertEquals(
             Result.Exact("a-dup"),
             resolve("a-dup", "alice", "unknown.example.com", accounts)
         )
+    }
+
+    @Test
+    fun duplicateIdentityWithSdkAccountAmongDuplicatesIsAmbiguousCandidates2() {
+        // #49 steps 2-3 (VM136 proof): two accounts bound to the same
+        // identity, plus an unrelated third account. The SDK-associated
+        // account is one of the duplicates; refusal must still happen and
+        // candidates must be the match count (2), not the entry total (3).
+        val accounts = listOf(
+            entry("lab", "6012", "10.203.63.1"),
+            entry("line-d", "6012", "10.203.63.1"),
+            entry("other", "6013", "10.203.63.1")
+        )
+        assertEquals(
+            Result.Ambiguous(2),
+            resolve("lab", "6012", "10.203.63.1", accounts)
+        )
+        assertEquals(
+            Result.Ambiguous(2),
+            resolve("line-d", "6012", "10.203.63.1", accounts)
+        )
+        assertEquals(
+            Result.Ambiguous(2),
+            resolve(null, "6012", "10.203.63.1", accounts)
+        )
+    }
+
+    @Test
+    fun duplicateIdentityRefusalIsIdenticalWhenOrderSwapped() {
+        val accounts = listOf(
+            entry("lab", "6012", "10.203.63.1"),
+            entry("line-d", "6012", "10.203.63.1"),
+            entry("other", "6013", "10.203.63.1")
+        )
+        for (exactId in listOf("lab", "line-d", null)) {
+            val forward = resolve(exactId, "6012", "10.203.63.1", accounts)
+            val swapped = resolve(exactId, "6012", "10.203.63.1", accounts.reversed())
+            assertEquals(Result.Ambiguous(2), forward)
+            assertEquals(forward, swapped)
+        }
     }
 
     @Test
@@ -67,7 +110,7 @@ class IncomingAccountBinderTest {
             entry("b", "alice", "two.example.com")
         )
         assertEquals(
-            Result.Ambiguous,
+            Result.Ambiguous(2),
             resolve(null, "alice", "unknown.example.com", accounts)
         )
     }
@@ -91,7 +134,7 @@ class IncomingAccountBinderTest {
             entry("a-dup", "alice", "one.example.com")
         )
         assertEquals(
-            Result.Ambiguous,
+            Result.Ambiguous(2),
             resolve(null, "alice", "one.example.com", accounts)
         )
     }
@@ -134,7 +177,7 @@ class IncomingAccountBinderTest {
                 resolve(null, "alice", "two.example.com", ordering)
             )
             assertEquals(
-                Result.Ambiguous,
+                Result.Ambiguous(2),
                 resolve(null, "alice", "unknown.example.com", ordering)
             )
             assertEquals(
