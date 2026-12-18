@@ -61,6 +61,10 @@ MOVED_TYPES = (
     "VoipEngineListener",
     "SipEngine",
     "EngineBinding",
+    "Socks5Codec",
+    "Socks5Handshake",
+    "Socks5Target",
+    "Socks5Credentials",
 )
 
 ENGINE_TOKENS = ("org.linphone", "LinphoneEngine", "BaresipEngine", "com.tutpro")
