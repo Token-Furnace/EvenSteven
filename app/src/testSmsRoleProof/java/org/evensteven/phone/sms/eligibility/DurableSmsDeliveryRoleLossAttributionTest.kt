@@ -7,6 +7,7 @@ import org.evensteven.smspersistence.SmsStore
 import org.evensteven.smspersistence.StoredMessage
 import org.evensteven.smspersistence.StoredRow
 import org.evensteven.smsinbound.AssembledMessage
+import org.evensteven.smsinbound.InboundAlertMode
 import org.evensteven.smsinbound.MessageKey
 import org.evensteven.smsprovider.ContactResult
 import org.evensteven.smsprovider.ProviderIdentityException
@@ -147,7 +148,10 @@ class DurableSmsDeliveryRoleLossAttributionTest {
         }
         val journal = SqliteDeliveryJournal(db)
         val role = SmsRoleGate { roleHeld() }
-        return DurableSmsDelivery(store, journal, gateway, role, log = log) { false }
+        return DurableSmsDelivery(
+            store, journal, gateway, role, log = log,
+            alertMode = InboundAlertMode.SAVED_SENDERS_ONLY,
+        ) { false }
     }
 
     private fun assertNoSensitiveContent(lines: List<String>) {
