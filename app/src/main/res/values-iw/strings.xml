@@ -89,7 +89,12 @@
     <string name="audio_speaker">רמקול</string>
     <string name="audio_bluetooth">Bluetooth</string>
     <string name="audio_headset">אוזניות</string>
-    <string name="conference_call">שיחת ועידה (%1$d)</string>
+    <plurals name="conference_call">
+        <item quantity="one">שיחת ועידה (%1$d)</item>
+        <item quantity="two">שיחת ועידה (%1$d)</item>
+        <item quantity="many">שיחת ועידה (%1$d)</item>
+        <item quantity="other">שיחת ועידה (%1$d)</item>
+    </plurals>
 
     <string name="phase_dialing">מחייג…</string>
     <string name="phase_ringing">מצלצל…</string>
@@ -158,8 +163,18 @@
     <string name="outbound_proxy_hint">פרוקסי יוצא (אופציונלי)</string>
 
     <string name="notif_no_accounts">אין חשבונות SIP פעילים</string>
-    <string name="notif_all_online">SIP מחובר (%1$d/%2$d)</string>
-    <string name="notif_partial_online">SIP מחובר: %1$d מתוך %2$d</string>
+    <plurals name="notif_all_online">
+        <item quantity="one">SIP מחובר (%1$d/%2$d)</item>
+        <item quantity="two">SIP מחובר (%1$d/%2$d)</item>
+        <item quantity="many">SIP מחובר (%1$d/%2$d)</item>
+        <item quantity="other">SIP מחובר (%1$d/%2$d)</item>
+    </plurals>
+    <plurals name="notif_partial_online">
+        <item quantity="one">SIP מחובר: %1$d מתוך %2$d</item>
+        <item quantity="two">SIP מחובר: %1$d מתוך %2$d</item>
+        <item quantity="many">SIP מחובר: %1$d מתוך %2$d</item>
+        <item quantity="other">SIP מחובר: %1$d מתוך %2$d</item>
+    </plurals>
     <string name="notif_missed_call">שיחה שלא נענתה (%1$s): %2$s</string>
     <string name="notif_answer">ענה</string>
     <string name="notif_decline">דחה</string>
@@ -178,7 +193,12 @@
     <string name="faq_a5">צליל החיוג מנגן קובץ שמע מקומי בזמן החיוג. Nothing Glyph פועל במכשירי Nothing Phone ללא SDK חיצוני. OLED שחור משתמש ב-#000000 אמיתי עם צבעי Material You.</string>
     <string name="faq_q6">באילו רכיבי קוד פתוח וטכנולוגיות משתמש EvenSteven?</string>
     <string name="faq_a6">EvenSteven משתמש ב־Kotlin, Jetpack Compose, Android Telecom ו־Linphone לשיחות אינטרנט. העיצוב שלו מבוסס על Fossify Phone ו־LibreDial.</string>
-    <string name="recents_selected_count">נבחרו: %1$d</string>
+    <plurals name="recents_selected_count">
+        <item quantity="one">נבחרו: %1$d</item>
+        <item quantity="two">נבחרו: %1$d</item>
+        <item quantity="many">נבחרו: %1$d</item>
+        <item quantity="other">נבחרו: %1$d</item>
+    </plurals>
     <string name="select_all">בחר הכל</string>
     <string name="contact_action_sms">הודעה</string>
     <string name="contact_action_copy">העתק</string>
@@ -291,8 +311,18 @@
     <string name="battery_opt_action">הגדרות</string>
     <string name="sip_log_copy">העתק יומן</string>
     <string name="sip_log_copied">יומן SIP הועתק</string>
-    <string name="notif_connecting">מתחבר ל-SIP&#8230; (0/%1$d)</string>
-    <string name="notif_offline">SIP לא מחובר (0/%1$d)</string>
+    <plurals name="notif_connecting">
+        <item quantity="one">מתחבר ל-SIP&#8230; (0/%1$d)</item>
+        <item quantity="two">מתחבר ל-SIP&#8230; (0/%1$d)</item>
+        <item quantity="many">מתחבר ל-SIP&#8230; (0/%1$d)</item>
+        <item quantity="other">מתחבר ל-SIP&#8230; (0/%1$d)</item>
+    </plurals>
+    <plurals name="notif_offline">
+        <item quantity="one">SIP לא מחובר (0/%1$d)</item>
+        <item quantity="two">SIP לא מחובר (0/%1$d)</item>
+        <item quantity="many">SIP לא מחובר (0/%1$d)</item>
+        <item quantity="other">SIP לא מחובר (0/%1$d)</item>
+    </plurals>
     <string name="sip_log_toggle">הקלטת יומן</string>
     <string name="sip_log_clear">נקה</string>
     <string name="call_stats_title">סטטיסטיקת שיחה</string>

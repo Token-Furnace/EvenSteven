@@ -89,7 +89,14 @@
     <string name="audio_speaker">مكبر الصوت</string>
     <string name="audio_bluetooth">بلوتوث</string>
     <string name="audio_headset">سماعة</string>
-    <string name="conference_call">مكالمة جماعية (%1$d)</string>
+    <plurals name="conference_call">
+        <item quantity="zero">مكالمة جماعية (%1$d)</item>
+        <item quantity="one">مكالمة جماعية (%1$d)</item>
+        <item quantity="two">مكالمة جماعية (%1$d)</item>
+        <item quantity="few">مكالمة جماعية (%1$d)</item>
+        <item quantity="many">مكالمة جماعية (%1$d)</item>
+        <item quantity="other">مكالمة جماعية (%1$d)</item>
+    </plurals>
 
     <string name="phase_dialing">جارٍ الاتصال…</string>
     <string name="phase_ringing">يرن…</string>
@@ -158,8 +165,22 @@
     <string name="outbound_proxy_hint">وكيل الصادر (اختياري)</string>
 
     <string name="notif_no_accounts">لا توجد حسابات SIP نشطة</string>
-    <string name="notif_all_online">SIP متصل (%1$d/%2$d)</string>
-    <string name="notif_partial_online">SIP متصل: %1$d من %2$d</string>
+    <plurals name="notif_all_online">
+        <item quantity="zero">SIP متصل (%1$d/%2$d)</item>
+        <item quantity="one">SIP متصل (%1$d/%2$d)</item>
+        <item quantity="two">SIP متصل (%1$d/%2$d)</item>
+        <item quantity="few">SIP متصل (%1$d/%2$d)</item>
+        <item quantity="many">SIP متصل (%1$d/%2$d)</item>
+        <item quantity="other">SIP متصل (%1$d/%2$d)</item>
+    </plurals>
+    <plurals name="notif_partial_online">
+        <item quantity="zero">SIP متصل: %1$d من %2$d</item>
+        <item quantity="one">SIP متصل: %1$d من %2$d</item>
+        <item quantity="two">SIP متصل: %1$d من %2$d</item>
+        <item quantity="few">SIP متصل: %1$d من %2$d</item>
+        <item quantity="many">SIP متصل: %1$d من %2$d</item>
+        <item quantity="other">SIP متصل: %1$d من %2$d</item>
+    </plurals>
     <string name="notif_missed_call">مكالمة فائتة (%1$s): %2$s</string>
     <string name="notif_answer">رد</string>
     <string name="notif_decline">رفض</string>
@@ -178,7 +199,14 @@
     <string name="faq_a5">تُشغّل النغمة المخصصة ملفك الصوتي المحلي أثناء الاتصال. يعمل Nothing Glyph على هواتف Nothing دون مكتبات خارجية. يستخدم OLED لوناً أسود حقيقياً #000000 مع ألوان Material You.</string>
     <string name="faq_q6">ما هي المكونات والتقنيات مفتوحة المصدر المستخدمة في EvenSteven؟</string>
     <string name="faq_a6">يستخدم EvenSteven مكتبات Kotlin و Jetpack Compose و Android Telecom و Linphone لمكالمات الإنترنت. ويستند تصميمه إلى Fossify Phone و LibreDial.</string>
-    <string name="recents_selected_count">المحدد: %1$d</string>
+    <plurals name="recents_selected_count">
+        <item quantity="zero">المحدد: %1$d</item>
+        <item quantity="one">المحدد: %1$d</item>
+        <item quantity="two">المحدد: %1$d</item>
+        <item quantity="few">المحدد: %1$d</item>
+        <item quantity="many">المحدد: %1$d</item>
+        <item quantity="other">المحدد: %1$d</item>
+    </plurals>
     <string name="select_all">تحديد الكل</string>
     <string name="contact_action_sms">رسالة</string>
     <string name="contact_action_copy">نسخ</string>
@@ -291,8 +319,22 @@
     <string name="battery_opt_action">الإعدادات</string>
     <string name="sip_log_copy">نسخ السجل</string>
     <string name="sip_log_copied">تم نسخ سجل SIP</string>
-    <string name="notif_connecting">جاري اتصال SIP&#8230; (0/%1$d)</string>
-    <string name="notif_offline">SIP غير متصل (0/%1$d)</string>
+    <plurals name="notif_connecting">
+        <item quantity="zero">جاري اتصال SIP&#8230; (0/%1$d)</item>
+        <item quantity="one">جاري اتصال SIP&#8230; (0/%1$d)</item>
+        <item quantity="two">جاري اتصال SIP&#8230; (0/%1$d)</item>
+        <item quantity="few">جاري اتصال SIP&#8230; (0/%1$d)</item>
+        <item quantity="many">جاري اتصال SIP&#8230; (0/%1$d)</item>
+        <item quantity="other">جاري اتصال SIP&#8230; (0/%1$d)</item>
+    </plurals>
+    <plurals name="notif_offline">
+        <item quantity="zero">SIP غير متصل (0/%1$d)</item>
+        <item quantity="one">SIP غير متصل (0/%1$d)</item>
+        <item quantity="two">SIP غير متصل (0/%1$d)</item>
+        <item quantity="few">SIP غير متصل (0/%1$d)</item>
+        <item quantity="many">SIP غير متصل (0/%1$d)</item>
+        <item quantity="other">SIP غير متصل (0/%1$d)</item>
+    </plurals>
     <string name="sip_log_toggle">تسجيل السجل</string>
     <string name="sip_log_clear">مسح</string>
     <string name="call_stats_title">إحصائيات المكالمة</string>

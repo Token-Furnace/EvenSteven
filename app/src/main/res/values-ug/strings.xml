@@ -89,7 +89,10 @@
     <string name="audio_speaker">ياڭراتقۇ</string>
     <string name="audio_bluetooth">Bluetooth</string>
     <string name="audio_headset">تىڭشىغۇچ</string>
-    <string name="conference_call">يىغىن تېلېفونى (%1$d)</string>
+    <plurals name="conference_call">
+        <item quantity="one">يىغىن تېلېفونى (%1$d)</item>
+        <item quantity="other">يىغىن تېلېفونى (%1$d)</item>
+    </plurals>
 
     <string name="phase_dialing">ئۇرۇۋاتىدۇ…</string>
     <string name="phase_ringing">سايراۋاتىدۇ…</string>
@@ -158,8 +161,14 @@
     <string name="outbound_proxy_hint">سىرتقى پروكسى (تاللاشچان)</string>
 
     <string name="notif_no_accounts">ئاكتىپ SIP ھېساباتى يوق</string>
-    <string name="notif_all_online">SIP توردا (%1$d/%2$d)</string>
-    <string name="notif_partial_online">SIP ئۇلاندى: %1$d / %2$d</string>
+    <plurals name="notif_all_online">
+        <item quantity="one">SIP توردا (%1$d/%2$d)</item>
+        <item quantity="other">SIP توردا (%1$d/%2$d)</item>
+    </plurals>
+    <plurals name="notif_partial_online">
+        <item quantity="one">SIP ئۇلاندى: %1$d / %2$d</item>
+        <item quantity="other">SIP ئۇلاندى: %1$d / %2$d</item>
+    </plurals>
     <string name="notif_missed_call">قوبۇل قىلىنمىغان (%1$s): %2$s</string>
     <string name="notif_answer">قوبۇل قىلىش</string>
     <string name="notif_decline">رەت قىلىش</string>
@@ -178,7 +187,10 @@
     <string name="faq_a5">خاس سىگنال ئۇرۇۋاتقاندا يەرلىك ئاۋاز ھۆججىتىنى قويىدۇ. Nothing Glyph سىرتقى SDK سىز Nothing Phone دا ئىشلەيدۇ. OLED ساپ قارا #000000 رەڭ بىلەن Material You نى بىرلەشتۈرىدۇ.</string>
     <string name="faq_q6">EvenSteven قايسى ئوچۇق مەنبەلىك تېخنىكىلارنى ئىشلىتىدۇ؟</string>
     <string name="faq_a6">EvenSteven تور تېلېفونلىرى ئۈچۈن Kotlin، Jetpack Compose، Android Telecom ۋە Linphone ئىشلىتىدۇ. ئۇنىڭ لايىھىسى Fossify Phone ۋە LibreDial غا ئاساسلانغان.</string>
-    <string name="recents_selected_count">تاللاندى: %1$d</string>
+    <plurals name="recents_selected_count">
+        <item quantity="one">تاللاندى: %1$d</item>
+        <item quantity="other">تاللاندى: %1$d</item>
+    </plurals>
     <string name="select_all">ھەممىنى تاللاش</string>
     <string name="contact_action_sms">ئۇچۇر</string>
     <string name="contact_action_copy">كۆچۈرۈش</string>
@@ -291,8 +303,14 @@
     <string name="battery_opt_action">تەڭشەكلەر</string>
     <string name="sip_log_copy">خاتىرىنى كۆچۈرۈش</string>
     <string name="sip_log_copied">SIP خاتىرىسى كۆچۈرۈلدى</string>
-    <string name="notif_connecting">SIP ئۇلىنىۋاتىدۇ&#8230; (0/%1$d)</string>
-    <string name="notif_offline">SIP تور سىرتىدا (0/%1$d)</string>
+    <plurals name="notif_connecting">
+        <item quantity="one">SIP ئۇلىنىۋاتىدۇ&#8230; (0/%1$d)</item>
+        <item quantity="other">SIP ئۇلىنىۋاتىدۇ&#8230; (0/%1$d)</item>
+    </plurals>
+    <plurals name="notif_offline">
+        <item quantity="one">SIP تور سىرتىدا (0/%1$d)</item>
+        <item quantity="other">SIP تور سىرتىدا (0/%1$d)</item>
+    </plurals>
     <string name="sip_log_toggle">خاتىرە يېزىش</string>
     <string name="sip_log_clear">تازىلاش</string>
     <string name="call_stats_title">تېلېفون سىتاتىستىكىسى</string>

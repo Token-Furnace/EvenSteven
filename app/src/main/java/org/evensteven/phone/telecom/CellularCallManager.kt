@@ -537,7 +537,7 @@ class CellularCallManager(
             contactName = if (presentation.showName) cached?.name else null,
             callerDisplayName = callerDisplayName,
             conferenceLabel = if (isConf) {
-                context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
+                context.resources.getQuantityString(R.plurals.conference_call, call.children.size.coerceAtLeast(2), call.children.size.coerceAtLeast(2))
             } else {
                 null
             },
@@ -630,7 +630,7 @@ class CellularCallManager(
             contactName = if (presentation.showName) cached?.name else null,
             callerDisplayName = callerDisplayName,
             conferenceLabel = if (isConf) {
-                context.getString(R.string.conference_call, call.children.size.coerceAtLeast(2))
+                context.resources.getQuantityString(R.plurals.conference_call, call.children.size.coerceAtLeast(2), call.children.size.coerceAtLeast(2))
             } else {
                 null
             },

@@ -89,7 +89,11 @@
     <string name="audio_speaker">Skaļrunis</string>
     <string name="audio_bluetooth">Bluetooth</string>
     <string name="audio_headset">Austiņas</string>
-    <string name="conference_call">Konference (%1$d)</string>
+    <plurals name="conference_call">
+        <item quantity="zero">Konference (%1$d)</item>
+        <item quantity="one">Konference (%1$d)</item>
+        <item quantity="other">Konference (%1$d)</item>
+    </plurals>
 
     <string name="phase_dialing">Zvana…</string>
     <string name="phase_ringing">Zvans…</string>
@@ -158,8 +162,16 @@
     <string name="outbound_proxy_hint">Outbound Proxy (neobligāti)</string>
 
     <string name="notif_no_accounts">Nav aktīvu SIP kontu</string>
-    <string name="notif_all_online">SIP tiešsaistē (%1$d/%2$d)</string>
-    <string name="notif_partial_online">SIP pievienots: %1$d no %2$d</string>
+    <plurals name="notif_all_online">
+        <item quantity="zero">SIP tiešsaistē (%1$d/%2$d)</item>
+        <item quantity="one">SIP tiešsaistē (%1$d/%2$d)</item>
+        <item quantity="other">SIP tiešsaistē (%1$d/%2$d)</item>
+    </plurals>
+    <plurals name="notif_partial_online">
+        <item quantity="zero">SIP pievienots: %1$d no %2$d</item>
+        <item quantity="one">SIP pievienots: %1$d no %2$d</item>
+        <item quantity="other">SIP pievienots: %1$d no %2$d</item>
+    </plurals>
     <string name="notif_missed_call">Neatbildēts (%1$s): %2$s</string>
     <string name="notif_answer">Atbildēt</string>
     <string name="notif_decline">Noraidīt</string>
@@ -178,7 +190,11 @@
     <string name="faq_a5">Savs signāls atskaņo jūsu lokālo audio failu zvana laikā. Nothing Glyph darbojas Nothing Phone bez ārējiem SDK. OLED Melna izmanto īstu #000000 ar Material You akcentiem.</string>
     <string name="faq_q6">Kādas atvērtā koda tehnoloģijas izmanto EvenSteven?</string>
     <string name="faq_a6">EvenSteven interneta zvaniem izmanto Kotlin, Jetpack Compose, Android Telecom un Linphone. Tā dizains balstās uz Fossify Phone un LibreDial.</string>
-    <string name="recents_selected_count">Atlasīts: %1$d</string>
+    <plurals name="recents_selected_count">
+        <item quantity="zero">Atlasīts: %1$d</item>
+        <item quantity="one">Atlasīts: %1$d</item>
+        <item quantity="other">Atlasīts: %1$d</item>
+    </plurals>
     <string name="select_all">Atlasīt visus</string>
     <string name="contact_action_sms">Ziņa</string>
     <string name="contact_action_copy">Kopēt</string>
@@ -291,8 +307,16 @@
     <string name="battery_opt_action">Iestatījumi</string>
     <string name="sip_log_copy">Kopēt žurnālu</string>
     <string name="sip_log_copied">SIP žurnāls nokopēts</string>
-    <string name="notif_connecting">SIP savienojas&#8230; (0/%1$d)</string>
-    <string name="notif_offline">SIP bezsaistē (0/%1$d)</string>
+    <plurals name="notif_connecting">
+        <item quantity="zero">SIP savienojas&#8230; (0/%1$d)</item>
+        <item quantity="one">SIP savienojas&#8230; (0/%1$d)</item>
+        <item quantity="other">SIP savienojas&#8230; (0/%1$d)</item>
+    </plurals>
+    <plurals name="notif_offline">
+        <item quantity="zero">SIP bezsaistē (0/%1$d)</item>
+        <item quantity="one">SIP bezsaistē (0/%1$d)</item>
+        <item quantity="other">SIP bezsaistē (0/%1$d)</item>
+    </plurals>
     <string name="sip_log_toggle">Ierakstīt žurnālu</string>
     <string name="sip_log_clear">Notīrīt</string>
     <string name="call_stats_title">Zvana statistika</string>
