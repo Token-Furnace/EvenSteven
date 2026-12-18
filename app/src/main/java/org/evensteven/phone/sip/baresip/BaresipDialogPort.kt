@@ -100,6 +100,15 @@ interface BaresipDialogBridge {
  */
 internal class JniBaresipDialogBridge : BaresipDialogBridge {
 
+    override fun attachEventListener(listener: (BaresipNativePort.Event) -> Unit) {
+        BaresipNativeCallbackSink.dialogListener = listener
+        try {
+            nativeAttachDialogListener()
+        } catch (_: UnsatisfiedLinkError) {
+            // No pinned shim staged: sink-only delivery (none) stays honest.
+        }
+    }
+
     @Volatile private var loadTried = false
     @Volatile private var loadOk = false
 
@@ -174,6 +183,10 @@ internal class JniBaresipDialogBridge : BaresipDialogBridge {
     private external fun nativeDeclineOp(callId: String, epoch: Long, busy: Boolean): Int
     private external fun nativeHangupOp(callId: String, epoch: Long): Int
     private external fun nativeDialogStateOp(callId: String, epoch: Long): Int
+
+    // Extra symbol beyond the packet's 13 (listed separately per packet §5.2):
+    // primes the shim's callback state (JavaVM + sink class cache).
+    private external fun nativeAttachDialogListener()
 
     companion object {
         // Same library name and error-code numbering as the #43 adapter,

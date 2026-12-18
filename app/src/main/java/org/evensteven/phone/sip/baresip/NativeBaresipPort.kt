@@ -3,6 +3,7 @@ package org.evensteven.phone.sip.baresip
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.MediaRelayPolicy
+import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.SignalingProxyType
@@ -63,7 +64,82 @@ internal interface BaresipNativeBridge {
  * [UnsatisfiedLinkError], which this class converts to the same explicit
  * errors instead of crashing.
  */
+/**
+ * Native-to-Kotlin event dispatch for the pinned libbaresip shim
+ * (issue #44). The shim calls these `@JvmStatic` entry points (primitive
+ * arguments only) from baresip callback threads; each forwards to the
+ * attached listener. Registration events go to the account listener,
+ * dialog/call events to the dialog listener; each falls back to the other
+ * when only one is attached (`NativeBaresipDialogPort` attaches the same
+ * listener to both bridges). Ordinals index the model enums' declaration
+ * order (`RegistrationState`, `SipMediaEncryption`); unknown ordinals fail
+ * closed to ERROR / NONE.
+ */
+internal object BaresipNativeCallbackSink {
+
+    @Volatile
+    var accountListener: ((BaresipNativePort.Event) -> Unit)? = null
+
+    @Volatile
+    var dialogListener: ((BaresipNativePort.Event) -> Unit)? = null
+
+    private fun emitAccount(event: BaresipNativePort.Event) {
+        (accountListener ?: dialogListener)?.invoke(event)
+    }
+
+    private fun emitDialog(event: BaresipNativePort.Event) {
+        (dialogListener ?: accountListener)?.invoke(event)
+    }
+
+    @JvmStatic
+    fun onRegistration(accountId: String, attemptId: Long, stateOrdinal: Int, detail: String) {
+        val state = RegistrationState.entries.getOrNull(stateOrdinal) ?: RegistrationState.ERROR
+        emitAccount(BaresipNativePort.Event.Registration(accountId, attemptId, state, detail))
+    }
+
+    @JvmStatic
+    fun onIncomingCall(
+        callId: String, epoch: Long, accountId: String,
+        number: String, name: String, hasVideo: Boolean,
+    ) = emitDialog(BaresipNativePort.Event.IncomingCall(callId, epoch, accountId, number, name, hasVideo))
+
+    @JvmStatic
+    fun onCallRinging(callId: String, epoch: Long, earlyMedia: Boolean) =
+        emitDialog(BaresipNativePort.Event.CallRinging(callId, epoch, earlyMedia))
+
+    @JvmStatic
+    fun onCallConnected(callId: String, epoch: Long, codecName: String) =
+        emitDialog(BaresipNativePort.Event.CallConnected(callId, epoch, codecName))
+
+    @JvmStatic
+    fun onCallEnded(callId: String, epoch: Long, reason: String) =
+        emitDialog(BaresipNativePort.Event.CallEnded(callId, epoch, reason))
+
+    @JvmStatic
+    fun onRemoteHold(callId: String, epoch: Long, onHold: Boolean) =
+        emitDialog(BaresipNativePort.Event.RemoteHold(callId, epoch, onHold))
+
+    @JvmStatic
+    fun onLocalHold(callId: String, epoch: Long, onHold: Boolean) =
+        emitDialog(BaresipNativePort.Event.LocalHold(callId, epoch, onHold))
+
+    @JvmStatic
+    fun onEncryption(callId: String, epoch: Long, modeOrdinal: Int, verified: Boolean, sasToken: String) {
+        val mode = SipMediaEncryption.entries.getOrNull(modeOrdinal) ?: SipMediaEncryption.NONE
+        emitDialog(BaresipNativePort.Event.Encryption(callId, epoch, mode, verified, sasToken))
+    }
+}
+
 internal class JniBaresipBridge : BaresipNativeBridge {
+
+    override fun attachEventListener(listener: (BaresipNativePort.Event) -> Unit) {
+        BaresipNativeCallbackSink.accountListener = listener
+        try {
+            nativeAttachAccountListener()
+        } catch (_: UnsatisfiedLinkError) {
+            // No pinned shim staged: sink-only delivery (none) stays honest.
+        }
+    }
 
     override fun nativeRevision(): String? = try {
         nativeRevisionString()?.trim()?.ifBlank { null }
@@ -125,6 +201,10 @@ internal class JniBaresipBridge : BaresipNativeBridge {
     private external fun nativeRemoveAccountOp(accountId: String): Int
     private external fun nativeRegisterOp(accountId: String, refresh: Boolean, attemptId: Long): Int
     private external fun nativeShutdownOp()
+
+    // Extra symbol beyond the packet's 13 (listed separately per packet §5.2):
+    // primes the shim's callback state (JavaVM + sink class cache).
+    private external fun nativeAttachAccountListener()
 }
 
 /**
@@ -162,11 +242,15 @@ class NativeBaresipPort internal constructor(
         const val SOURCE_REPOSITORY = "https://github.com/baresip/baresip"
 
         /**
-         * Exact pinned upstream revision of the vendored build. Null today:
-         * no pinned build is staged in this tree yet, so nothing may claim
-         * a revision until a VM132 build pins one here.
+         * Exact pinned build identity reported by the staged shim
+         * (`nativeRevisionString`), set only on builder receipt
+         * (scripts/build-baresip.sh, build s1-baresip44-001): baresip
+         * v4.14.0 + libre v4.14.0 + OpenSSL 3.5.0. The library itself is
+         * staged into the build via its feature path (never committed to
+         * the base payload); until staged, every operation fails closed
+         * with ERROR_LIBRARY_UNAVAILABLE and this stays the claim ceiling.
          */
-        val PINNED_REVISION: String? = null
+        val PINNED_REVISION: String? = "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-001"
 
         const val ERROR_LIBRARY_UNAVAILABLE = -4301
         const val ERROR_NOT_INITIALIZED = -4302
