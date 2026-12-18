@@ -610,6 +610,7 @@ func TestPumpsRejectSpoofedSourcesAfterSdpBind(t *testing.T) {
 	}
 	if string(buf[:n]) != "down-ok" {
 		t.Fatalf("phone got %q, want down-ok", string(buf[:n]))
+	}
 }
 
 // fakeSocksServer is a minimal RFC1928/1929 server for tests: it records

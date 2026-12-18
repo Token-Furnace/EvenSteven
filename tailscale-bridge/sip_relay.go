@@ -745,6 +745,12 @@ func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
 			if err != nil {
 				return
 			}
+			// Same loopback peer gate as the other relay listeners (#475).
+			if !peerIsLoopback(clientConn.RemoteAddr()) {
+				emitLog("SIP relay rejected non-loopback peer: " + clientConn.RemoteAddr().String())
+				_ = clientConn.Close()
+				continue
+			}
 			go s.handleSocksConnection(ctx, clientConn, localProxyAddr)
 		}
 	}()
