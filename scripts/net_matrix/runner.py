@@ -1,0 +1,375 @@
+"""Single-command runner for the EvenSteven emulator network-path matrix (issue #481).
+
+Supports:
+  python3 -m scripts.net_matrix.runner run <cell-id> --mode synthetic|live --seat <SEAT>
+  python3 -m scripts.net_matrix.runner batch --mode synthetic --seat <SEAT> [--engine ...] [--binding ...]
+
+Enforces honest verdicts:
+- Missing native engine payload (e.g. ``libbaresip.so`` not bundled) -> ``BLOCKED``
+- Missing live endpoint config (e.g. SOCKS5/TURN server not yet provisioned) -> ``BLOCKED``
+- Unimplemented capability refusal on a positive OR fault cell (so a stub gate
+  never yields a false ``PASS`` on a negative test!) -> ``BLOCKED``
+- Secrets are loaded from a mode-0600 JSON file or env vars in memory only and
+  are never logged, echoed, or written to evidence.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import asdict, dataclass
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+from typing import Any, Mapping, Sequence
+import zipfile
+
+from . import emu_net
+from .matrix import BINDINGS, ENGINES, MatrixCell, build_matrix, get_cell, render_results_table
+from .pcap_audit import (
+    EgressPolicy,
+    EndpointRule,
+    audit_pcap,
+    evaluate_fail_closed,
+    parse_media_counters,
+    redact_secrets,
+)
+
+PKG = "org.evensteven.phone"
+STUB_REFUSAL_RE = re.compile(
+    r"(?i)(signaling proxy unavailable|relay-only media unavailable|"
+    r"cannot restrict media to relay|baresip build cannot restrict media|"
+    r"embedded relay required but unavailable|unavailable in this engine)"
+)
+
+
+@dataclass
+class CellResult:
+    cell_id: str
+    engine: str
+    binding: str
+    scenario: str
+    mode: str
+    seat: str
+    status: str  # PASS | FAIL | BLOCKED | SKIP
+    rx_packets: int | str = "-"
+    tx_packets: int | str = "-"
+    leak_count: int | str = "-"
+    reason: str = ""
+    evidence_dir: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+def load_secrets_file(path: str | Path | None) -> dict[str, str]:
+    """Load credentials JSON in memory without printing values.
+
+    Expected optional field names (never committed):
+      socks_host, socks_port, socks_user, socks_pass,
+      turn_host, turn_port, turn_user, turn_pass, turn_realm,
+      sip_domain, sip_port, sip_user, sip_pass,
+      tailnet_control_url, tailnet_auth_key, ca_cert_path
+    """
+    if not path:
+        return {}
+    p = Path(path)
+    if not p.is_file():
+        raise FileNotFoundError(f"secrets file not found: {p}")
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError("secrets file must contain a JSON object")
+    return {str(k): str(v) for k, v in raw.items() if v is not None}
+
+
+def apk_has_native_lib(apk_path: str | Path | None, lib_name: str) -> bool:
+    if not apk_path:
+        return False
+    p = Path(apk_path)
+    if not p.is_file():
+        return False
+    try:
+        with zipfile.ZipFile(p, "r") as zf:
+            return any(name.endswith(f"/{lib_name}") for name in zf.namelist())
+    except zipfile.BadZipFile:
+        return False
+
+
+def build_egress_policy(
+    cell: MatrixCell,
+    *,
+    socks_endpoint: str | None = None,
+    turn_endpoint: str | None = None,
+    tailnet_cidrs: Sequence[str] = ("100.64.0.0/10",),
+    portal_endpoint: str | None = None,
+    source_ip: str | None = None,
+) -> EgressPolicy:
+    """Construct the strict EgressPolicy for a matrix cell."""
+    socks_rules = (EndpointRule.parse(socks_endpoint),) if socks_endpoint and cell.binding in ("socks-turn-only", "both") else ()
+    turn_rules = (EndpointRule.parse(turn_endpoint),) if turn_endpoint and cell.binding in ("socks-turn-only", "both") else ()
+    tailnet_rules = tuple(EndpointRule.parse(c) for c in tailnet_cidrs) if cell.binding in ("tailnet-only", "both") else ()
+    portal_rules = (EndpointRule.parse(portal_endpoint),) if portal_endpoint and cell.firewall == "captive-portal" else ()
+    return EgressPolicy(
+        allowed_socks=socks_rules,
+        allowed_turn=turn_rules,
+        allowed_tailnet=tailnet_rules,
+        allowed_captive_portal=portal_rules,
+        source_ip=source_ip,
+        tcp_443_only=(cell.firewall == "tcp443-only"),
+        ignore_link_local=True,
+    )
+
+
+def evaluate_cell_evidence(
+    cell: MatrixCell,
+    *,
+    log_text: str,
+    stats_text: str = "",
+    pcap_path: str | Path | None = None,
+    policy: EgressPolicy | None = None,
+    peer_probe_result: tuple[bool, str] | None = None,
+    fault_exercised: bool = True,
+    reinvite_count: int = 0,
+    turn_alloc_delta: int = 0,
+) -> tuple[str, int | str, int | str, int | str, str]:
+    """Compute an honest ``(status, rx, tx, leaks, reason)`` verdict."""
+    safe_log = redact_secrets(log_text)
+    leaks: int | str = "-"
+    leak_detail = ""
+    if pcap_path and policy is not None and Path(pcap_path).is_file():
+        report = audit_pcap(pcap_path, policy)
+        leaks = len(report.findings)
+        if not report.clean:
+            cats = ",".join(f"{k}={v}" for k, v in sorted(report.counts_by_category.items()))
+            leak_detail = f"pcap leaks: {cats}"
+
+    counters = parse_media_counters(stats_text) or parse_media_counters(safe_log)
+    rx: int | str = counters[0] if counters else "-"
+    tx: int | str = counters[1] if counters else "-"
+
+    if cell.expect == "peer_refused":
+        if peer_probe_result is None:
+            return "BLOCKED", rx, tx, leaks, "no active relay port observed to probe (#475)"
+        refused, detail = peer_probe_result
+        return ("PASS" if refused else "FAIL"), rx, tx, leaks, detail
+
+    # Never mark a stub unimplemented-capability refusal as PASS on negative tests!
+    stub_match = STUB_REFUSAL_RE.search(safe_log)
+    if stub_match and not fault_exercised:
+        return "BLOCKED", rx, tx, leaks, f"unimplemented gate refused before fault ({stub_match.group(1)})"
+
+    if cell.expect == "offline_with_reason_no_direct":
+        if stub_match and cell.scenario in ("wrong-socks-creds", "socks-down-mid-call", "turn-refused"):
+            return "BLOCKED", rx, tx, leaks, f"build refused before dialing path ({stub_match.group(1)})"
+        ok, reason = evaluate_fail_closed(safe_log)
+        if leak_detail:
+            return "FAIL", rx, tx, leaks, f"{reason}; {leak_detail}"
+        return ("PASS" if ok else "FAIL"), rx, tx, leaks, reason
+
+    if leak_detail:
+        return "FAIL", rx, tx, leaks, leak_detail
+
+    if stub_match:
+        return "BLOCKED", rx, tx, leaks, f"path refused by build ({stub_match.group(1)})"
+
+    if cell.expect == "reallocate_and_reinvite":
+        if counters is None or counters[0] <= 0 or counters[1] <= 0:
+            return "FAIL", rx, tx, leaks, "post-handoff media RX/TX did not both exceed 0"
+        if reinvite_count < 1:
+            return "FAIL", rx, tx, leaks, f"expected re-INVITE >= 1 after handoff, saw {reinvite_count}"
+        if cell.binding in ("socks-turn-only", "both") and turn_alloc_delta < 1:
+            return "FAIL", rx, tx, leaks, f"expected fresh TURN allocation >= 1 after handoff, saw {turn_alloc_delta}"
+        return "PASS", rx, tx, leaks, f"handoff ok: reinvite={reinvite_count} turn_alloc_delta={turn_alloc_delta}"
+
+    if counters is None:
+        return "FAIL", rx, tx, leaks, "missing RX/TX media counters"
+    if counters[0] <= 0 or counters[1] <= 0:
+        return "FAIL", rx, tx, leaks, f"one-way or zero media (RX={counters[0]}, TX={counters[1]})"
+    return "PASS", rx, tx, leaks, "connected with RX/TX > 0 and clean egress pcap"
+
+
+def _preflight_blockers(
+    cell: MatrixCell,
+    *,
+    mode: str,
+    apk_path: str | None,
+    secrets_map: Mapping[str, str],
+) -> str | None:
+    if cell.engine == "baresip" and apk_path and not apk_has_native_lib(apk_path, "libbaresip.so"):
+        return "libbaresip.so not bundled in APK (pending #44/#21)"
+    if mode == "live" and cell.binding in ("socks-turn-only", "both"):
+        if not secrets_map.get("socks_host") or not secrets_map.get("turn_host"):
+            return "live socks_host/turn_host not supplied (pending AGY-1 / #472)"
+    if mode == "live" and cell.binding in ("tailnet-only", "both"):
+        if not (secrets_map.get("tailnet_auth_key") or os.environ.get("ES_TAILNET_READY") == "1"):
+            return "live tailnet auth/login not provisioned for emulator (set tailnet_auth_key or ES_TAILNET_READY=1)"
+    return None
+
+
+def _run_remote_or_local_evidence(
+    cell: MatrixCell,
+    *,
+    mode: str,
+    seat: str,
+    apk_path: str | None,
+    secrets_map: Mapping[str, str],
+    out_dir: Path,
+    dry_run: bool,
+) -> CellResult:
+    blocker = _preflight_blockers(cell, mode=mode, apk_path=apk_path, secrets_map=secrets_map)
+    if blocker:
+        return CellResult(
+            cell_id=cell.cell_id,
+            engine=cell.engine,
+            binding=cell.binding,
+            scenario=cell.scenario,
+            mode=mode,
+            seat=seat,
+            status="BLOCKED",
+            reason=blocker,
+            evidence_dir=str(out_dir),
+        )
+
+    cfg = emu_net.NetnsConfig(seat=seat)
+    if dry_run:
+        plan = {
+            "cell": cell.to_dict(),
+            "netns_create": emu_net.build_create_commands(cfg),
+            "firewall": emu_net.build_firewall_commands(cfg, cell.firewall),
+            "tcpdump": emu_net.build_tcpdump_command(cfg, out_dir / "egress.pcap"),
+            "teardown": emu_net.build_teardown_commands(cfg),
+        }
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "plan.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
+        return CellResult(
+            cell_id=cell.cell_id,
+            engine=cell.engine,
+            binding=cell.binding,
+            scenario=cell.scenario,
+            mode=mode,
+            seat=seat,
+            status="SKIP",
+            reason="dry-run plan written to plan.json",
+            evidence_dir=str(out_dir),
+        )
+
+    # Check if an evidence bundle was pre-captured into out_dir (for offline re-audit)
+    log_file = out_dir / "logcat.txt"
+    stats_file = out_dir / "stats.txt"
+    pcap_file = out_dir / "egress.pcap"
+    if log_file.is_file():
+        policy = build_egress_policy(
+            cell,
+            socks_endpoint=(
+                f"{secrets_map['socks_host']}:{secrets_map.get('socks_port', '443')}/tcp"
+                if secrets_map.get("socks_host")
+                else None
+            ),
+            turn_endpoint=(
+                f"{secrets_map['turn_host']}:{secrets_map.get('turn_port', '443')}/tcp"
+                if secrets_map.get("turn_host")
+                else None
+            ),
+            source_ip=cfg.ip_a,
+        )
+        status, rx, tx, leaks, reason = evaluate_cell_evidence(
+            cell,
+            log_text=log_file.read_text(encoding="utf-8", errors="replace"),
+            stats_text=stats_file.read_text(encoding="utf-8", errors="replace") if stats_file.is_file() else "",
+            pcap_path=pcap_file if pcap_file.is_file() else None,
+            policy=policy,
+        )
+        return CellResult(
+            cell_id=cell.cell_id,
+            engine=cell.engine,
+            binding=cell.binding,
+            scenario=cell.scenario,
+            mode=mode,
+            seat=seat,
+            status=status,
+            rx_packets=rx,
+            tx_packets=tx,
+            leak_count=leaks,
+            reason=reason,
+            evidence_dir=str(out_dir),
+        )
+
+    return CellResult(
+        cell_id=cell.cell_id,
+        engine=cell.engine,
+        binding=cell.binding,
+        scenario=cell.scenario,
+        mode=mode,
+        seat=seat,
+        status="BLOCKED",
+        reason="no live adb/emulator execution evidence in --results-dir (pass --dry-run or run on seat VM with emulator)",
+        evidence_dir=str(out_dir),
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run EvenSteven emulator network-path test matrix.")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    def add_common(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--mode", default="synthetic", choices=("synthetic", "live"))
+        p.add_argument("--seat", default="138")
+        p.add_argument("--apk", default=None)
+        p.add_argument("--secrets-file", default=None, help="Mode-0600 JSON creds file (never printed)")
+        p.add_argument("--results-dir", default="net-matrix-results")
+        p.add_argument("--dry-run", action="store_true")
+        p.add_argument("--json", action="store_true")
+        p.add_argument("--table", action="store_true")
+
+    p_run = sub.add_parser("run", help="Run a single matrix cell")
+    p_run.add_argument("cell_id")
+    add_common(p_run)
+
+    p_batch = sub.add_parser("batch", help="Run multiple matrix cells")
+    p_batch.add_argument("--engine", action="append", choices=ENGINES, default=None)
+    p_batch.add_argument("--binding", action="append", choices=BINDINGS, default=None)
+    add_common(p_batch)
+
+    args = parser.parse_args(argv)
+    secrets_map = load_secrets_file(args.secrets_file)
+    if args.cmd == "run":
+        cells = [get_cell(args.cell_id)]
+    else:
+        cells = build_matrix(
+            engines=tuple(args.engine) if args.engine else ENGINES,
+            bindings=tuple(args.binding) if args.binding else BINDINGS,
+        )
+
+    base_out = Path(args.results_dir)
+    results: list[CellResult] = []
+    for cell in cells:
+        out_dir = base_out / cell.cell_id
+        res = _run_remote_or_local_evidence(
+            cell,
+            mode=args.mode,
+            seat=args.seat,
+            apk_path=args.apk,
+            secrets_map=secrets_map,
+            out_dir=out_dir,
+            dry_run=args.dry_run,
+        )
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "result.json").write_text(json.dumps(res.to_dict(), indent=2), encoding="utf-8")
+        results.append(res)
+
+    if args.json:
+        print(json.dumps([r.to_dict() for r in results], indent=2))
+    elif args.table or args.cmd == "batch":
+        print(render_results_table([r.to_dict() for r in results]))
+    else:
+        r = results[0]
+        print(f"{r.cell_id}: {r.status} rx={r.rx_packets} tx={r.tx_packets} leaks={r.leak_count} ({r.reason})")
+
+    return 1 if any(r.status == "FAIL" for r in results) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
