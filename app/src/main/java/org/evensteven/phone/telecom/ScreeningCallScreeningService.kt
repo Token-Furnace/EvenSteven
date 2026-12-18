@@ -17,12 +17,26 @@ import org.evensteven.phone.screening.ScreeningCallResponseMapper
  * The callback is synchronous end to end: the shared
  * [org.evensteven.phone.screening.ScreeningCoordinator] takes a role snapshot,
  * applies the pure policy, the shared mapping turns the outcome into
- * CallResponse flags and [respondToCall] is invoked exactly once. No
- * disk/network IO runs here and no app lock is held across the response.
+ * CallResponse flags and [respondToCall] is invoked at most once (never for
+ * a non-incoming call, which returns early below). No disk/network IO runs
+ * here and no app lock is held across the response.
  */
 class ScreeningCallScreeningService : CallScreeningService() {
 
     override fun onScreenCall(callDetails: Call.Details) {
+        // Direction guard (API 29+): never respond to an outgoing call.
+        // onScreenCall can be invoked for outgoing calls too, and screening
+        // must never answer those: return without responding so Telecom
+        // proceeds with default handling. DIRECTION_UNKNOWN (-1, some OEMs
+        // on real incoming calls) deliberately falls through to the normal
+        // allow path below — not responding would make Telecom wait out its
+        // screening timeout before ringing. Below API 29 there is no
+        // callDirection to consult.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            callDetails.callDirection == Call.Details.DIRECTION_OUTGOING
+        ) {
+            return
+        }
         val response = try {
             val action = decide(callDetails)
             val decision = decideCallScreening(
@@ -52,9 +66,8 @@ class ScreeningCallScreeningService : CallScreeningService() {
     }
 
     private fun decide(callDetails: Call.Details): ScreeningCallResponse =
-        // Call.Details.getCallDirection (API 29) is deliberately not consulted:
-        // onScreenCall is only invoked for incoming calls by platform contract,
-        // so filtering on direction here would be redundant.
+        // onScreenCall's direction guard has already delegated non-incoming
+        // calls (API 29+), so the coordinator only ever sees incoming calls.
         ScreeningCallResponseMapper.map(
             EvenStevenApp.instance.screeningCoordinator.onIncomingCall(callDetails.toIncomingCall())
         )
