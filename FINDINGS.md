@@ -1011,3 +1011,73 @@ outgoing dial appearing in the same window before ours is ever observed
 could be bound instead; the window is the 5 s confirm window and the app
 places one dial at a time, so this is a narrow uncertainty, not a tested
 case.
+---
+
+## Issue #18 - VoIP message database reopen regression test
+
+- Branch `fix/issue18-voip-db-reopen-test`, base `origin/main`
+  `7d2e4ce34adced37b999630002202436e66cd0b1` (authored on `d054de2e`, fast-forwarded
+  before the evidence run; the intervening commits are SMS proof packaging only).
+- Scope: test only. **No storage move, no production code change, no dependency
+  change.**
+- Test: `app/src/androidTest/java/org/evensteven/phone/messaging/VoipMessageRepositoryReopenTest.kt`
+  (`AndroidJUnit4`, instrumented).
+
+### Why androidTest (not Robolectric)
+
+`grep -ri robolectric` over `gradle/libs.versions.toml` and every `*.gradle`/`*.gradle.kts`
+in the tree finds nothing: the repo has no Robolectric dependency and no pinned version to
+reuse. Adding a brand-new test dependency needs a product-lead/board decision, so per the
+slice instruction the test goes in the existing `app/src/androidTest` source set
+(androidx.test ext-junit 1.2.1, core 1.6.1, runner 1.6.2), which already compiles.
+`CallLogRealSqliteMigrationTest` is a plain-JVM sqlite-jdbc test of the call-log schema; it
+cannot construct `VoipMessageRepository`, whose storage is an Android `SQLiteOpenHelper`,
+so its pattern does not transfer without Robolectric.
+
+### What the test proves
+
+- The repository is pointed at a disposable database file: a `ContextWrapper` overrides
+  `getApplicationContext()` and `getDatabasePath()` to a per-run `cacheDir` directory, so
+  the real `evensteven_voip_messages.db` is never touched.
+- Populate: account A and account B record inbound messages from the same peer
+  (`100@pbx.example`), plus A outgoing SENT and FAILED ("SIP 408 timeout") messages; B uses
+  `VOIP_SMS_GATEWAY`. Thread keys differ (account-scoped), A shows 3 rows / B 1, unread
+  total 2.
+- Close the `SQLiteOpenHelper` (reflection on the repository's private `dbHelper`; test-only,
+  no production seam added) and construct a fresh repository on the same file: 2
+  conversations, unread total 2, and ids/threads/directions/`is_read`/status/`error_detail`/
+  transport all intact.
+- Append after reopen, `markThreadRead` one thread, close and reopen a third time: 4 rows in
+  A, unread total 1 (A 0 / B 1).
+- Raw read-only `SQLiteDatabase.openDatabase` at the end: `PRAGMA user_version` = 1 and 5
+  rows.
+
+### Evidence (VM132, fleet-android-compiler-02)
+
+Job `helper44-issue18-reopen-r2`, tree staged from the branch worktree, AAR diag377v2
+`94cfc86ebb149ccccab1e3e7b739ff876e9476ef8907bf96b2aa975893459ab0`.
+
+- `:app:assembleDebugAndroidTest` -> BUILD SUCCESSFUL in 1m 40s; `app-debug-androidTest.apk`
+  produced.
+- `:app:testDebugUnitTest` -> BUILD SUCCESSFUL in 57s; **1539 tests, 0 failures, 0 errors,
+  0 skipped**.
+
+### Unsure / owed
+
+- No device or emulator on VM132, so the instrumented test is compiled but not executed.
+  Device lane owes a run, e.g. `./gradlew :app:connectedDebugAndroidTest
+  -Pandroid.testInstrumentationRunnerArguments.class=org.evensteven.phone.messaging.VoipMessageRepositoryReopenTest`
+  on an owned device/emulator.
+- The `|` thread-key delimiter collision remains theoretical and is not exercised here.
+- The reflection seam depends on the private field name `dbHelper`; a repository refactor
+  must update the test. A `@VisibleForTesting close()` would remove the reflection but is a
+  production change and was deliberately not made.
+
+### How an independent checker verifies differently
+
+- Re-clones the branch and confirms the diff is only the new androidTest file plus this
+  FINDINGS section.
+- Runs `:app:assembleDebugAndroidTest` from a clean tree, then executes the class on a
+  device/emulator (the part this host cannot do) and confirms no real VoIP database file
+  changes.
+- Re-runs the full `:app:testDebugUnitTest` and compares the 1539-test baseline.
