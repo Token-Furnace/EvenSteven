@@ -76,7 +76,15 @@ data class UnifiedCallInfo(
      */
     val confirmedCaptureAudioRoute: AudioRoute? = null,
     val recordState: RecordState = RecordState.OFF,
-    val canRecord: Boolean = false
+    val canRecord: Boolean = false,
+    /**
+     * Additive and defaulted, last for positional compatibility (issue
+     * #29/#30): whether the caller-name presentation policy allows the name
+     * to show (`presentationAllowsIdentity(...).showName` for cellular).
+     * Defaults true so SIP and legacy constructions keep their behaviour;
+     * the cellular manager sets it from the presentation decision.
+     */
+    val callerNameAllowsName: Boolean = true
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our
@@ -137,7 +145,14 @@ data class SecondaryCallInfo(
     val nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
     val remoteNumber: String,
     val phase: CallPhase,
-    val lineLabel: String
+    val lineLabel: String,
+    /**
+     * Additive and defaulted, last for positional compatibility (issue
+     * #29/#30): mirrors [UnifiedCallInfo.callerNameAllowsName] for the
+     * secondary leg. Defaults true; the cellular manager and
+     * `cellularAsSecondary` set it from the presentation decision.
+     */
+    val callerNameAllowsName: Boolean = true
 )
 
 @Immutable
