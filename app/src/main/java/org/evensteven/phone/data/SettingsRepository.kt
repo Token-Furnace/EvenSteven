@@ -49,6 +49,11 @@ data class AppSettings(
     // Persisted opt-in for local call recording. Defaults off; a per-call
     // explicit tap consent is still required before anything is recorded.
     val recordingConsentEnabled: Boolean = false,
+    // Persisted inbound-alert preference (#39): false (default) alerts
+    // for every completed inbound message; true alerts only for resolved
+    // saved contacts. Pure/proof layer only — no release runtime consumer
+    // reads this yet.
+    val smsSavedSendersOnly: Boolean = false,
     // Raw stored SIP engine choice; null = absent. Preserved verbatim
     // (unknown values included) — never mapped to an enum/default here.
     val sipEngineChoiceRaw: String? = null,
@@ -268,6 +273,11 @@ class SettingsRepository(context: Context) {
 
     fun isRecordingConsentEnabled(): Boolean = _settings.value.recordingConsentEnabled
 
+    fun setSmsSavedSendersOnly(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SMS_SAVED_SENDERS_ONLY, SettingsValueEncoder.encodeSmsSavedSendersOnly(enabled)).apply()
+        _settings.value = _settings.value.copy(smsSavedSendersOnly = enabled)
+    }
+
     /** Stores the raw value verbatim; unknown strings are preserved, never mapped to a default. Null removes the key (absent). */
     fun setSipEngineChoiceRaw(raw: String?) {
         prefs.edit().putString(KEY_SIP_ENGINE_CHOICE, SettingsValueEncoder.encodeSipEngineChoiceRaw(raw)).apply()
@@ -332,6 +342,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_PUSH_RFC8599 = SettingsSnapshotMapper.KEY_PUSH_RFC8599
         private const val KEY_PUSH_WEBPUSH = SettingsSnapshotMapper.KEY_PUSH_WEBPUSH
         private const val KEY_RECORDING_CONSENT = SettingsSnapshotMapper.KEY_RECORDING_CONSENT
+        private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
         private const val KEY_PUSH_UP_TOKEN = "push_up_token"
     }
