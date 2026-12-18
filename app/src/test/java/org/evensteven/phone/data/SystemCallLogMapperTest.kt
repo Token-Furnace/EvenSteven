@@ -1,6 +1,7 @@
 package org.evensteven.phone.data
 
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallTransportType
@@ -111,6 +112,55 @@ class SystemCallLogMapperTest {
         assertEquals(CallTransportType.CELLULAR, record.transportType)
         assertEquals("Cached", record.remoteName)
         assertEquals("SIM 1", record.lineLabel)
+        // Issue #37 step 1: a provider cached name is system-cached, never
+        // presented downstream as contact-verified.
+        assertEquals(CallerNameSource.SYSTEM_CACHED, record.nameSource)
+    }
+
+    @Test
+    fun systemRowNameSourceMatrixNumberAndUnknown() {
+        val numberOnly = SystemCallLogMapper.mapSystemRow(
+            systemRow(43L, SystemCallLogMapper.ProviderType.INCOMING, cachedName = "")
+        )
+        assertEquals("+15550100", numberOnly.remoteName)
+        assertEquals(CallerNameSource.NUMBER, numberOnly.nameSource)
+
+        val blankBoth = SystemCallLogMapper.mapSystemRow(
+            SystemCallLogRow(
+                systemCallLogId = 44L,
+                number = "",
+                cachedName = "",
+                providerType = SystemCallLogMapper.ProviderType.INCOMING,
+                timestampMs = 1_700_000_000_000L,
+                durationSec = 0L,
+                lineId = null,
+                lineLabel = "SIM 1"
+            )
+        )
+        assertEquals("Unknown", blankBoth.remoteName)
+        assertEquals(CallerNameSource.UNKNOWN, blankBoth.nameSource)
+    }
+
+    @Test
+    fun contactUpgradeMarksEqualNameAsContactWithoutChangingName() {
+        // Issue #37 step 1: contact name equal to the cached name still
+        // upgrades provenance to CONTACT (name string unchanged).
+        val cached = SystemCallLogMapper.mapSystemRow(
+            systemRow(45L, SystemCallLogMapper.ProviderType.INCOMING, cachedName = "Alice")
+        )
+        val key = UnifiedCallLogRepository.canonicalFavoriteNumber(cached.remoteNumber)
+        val equal = UnifiedCallLogRepository.applyContactName(cached, mapOf(key to "Alice"))
+        assertEquals("Alice", equal.remoteName)
+        assertEquals(CallerNameSource.CONTACT, equal.nameSource)
+
+        val renamed = UnifiedCallLogRepository.applyContactName(cached, mapOf(key to "Alice A."))
+        assertEquals("Alice A.", renamed.remoteName)
+        assertEquals(CallerNameSource.CONTACT, renamed.nameSource)
+
+        // No contact hit: provenance stays system-cached.
+        val missed = UnifiedCallLogRepository.applyContactName(cached, emptyMap())
+        assertEquals("Alice", missed.remoteName)
+        assertEquals(CallerNameSource.SYSTEM_CACHED, missed.nameSource)
     }
 
     @Test
@@ -138,6 +188,29 @@ class SystemCallLogMapperTest {
         assertEquals(CallDirection.MISSED, record.direction)
         // No outcome column exists in SIP history: legacy rows decode defaulted.
         assertEquals(CallOutcome.UNKNOWN, record.outcome)
+    }
+
+    @Test
+    fun sipRowWithStoredRejectedDirectionDecodesAsDeclined() {
+        // #34: SIP rows written after a local decline store REJECTED; decoding
+        // must keep that distinct disposition (Recents shows "Declined"),
+        // never collapse it into MISSED.
+        val record = SystemCallLogMapper.mapSipRow(
+            SipCallLogRow(
+                id = 9L,
+                remoteNumber = "sip:alice@pbx.example",
+                remoteName = "Alice",
+                accountId = "acct-1",
+                storedDirection = "REJECTED",
+                timestampMs = 789L,
+                durationSec = 0L
+            ),
+            lineLabel = "PBX One"
+        )
+
+        assertEquals(CallDirection.REJECTED, record.direction)
+        assertEquals(CallOutcome.UNKNOWN, record.outcome)
+        assertEquals(0L, record.durationSec)
     }
 
     @Test

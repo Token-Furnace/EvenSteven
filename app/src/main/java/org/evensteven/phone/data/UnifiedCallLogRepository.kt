@@ -10,6 +10,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.provider.CallLog
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +18,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallerNameSource
@@ -40,6 +43,7 @@ class UnifiedCallLogRepository(
     private val appContext = context.applicationContext
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refreshGeneration = AtomicLong(0L)
+    private val refreshMutex = Mutex()
 
     private val _callLogs = MutableStateFlow<List<UnifiedCallRecord>>(emptyList())
     val callLogs: StateFlow<List<UnifiedCallRecord>> = _callLogs.asStateFlow()
@@ -98,28 +102,49 @@ class UnifiedCallLogRepository(
     fun refreshAll() {
         val gen = refreshGeneration.incrementAndGet()
         ioScope.launch {
-            val contactLookup = buildContactNameLookup()
-            val callerLabels = readCallerLabels()
-            val sipLogs = readLocalSipLogs().sortedByDescending { it.timestampMs }.take(300)
-            val merged = (sipLogs + readSystemCellularLogs(gen))
-                .sortedByDescending { it.timestampMs }
-                .take(300)
-            // Personal labels are local data, so they are applied to both the
-            // resolved and the raw publication paths: contacts permission gates
-            // contact names, never a label the user set on this device.
-            val labeledSip = sipLogs.map { applyPersonalLabel(it, callerLabels) }
-            val labeledMerged = merged.map { applyPersonalLabel(it, callerLabels) }
-            val history = HistorySnapshot(labeledSip, labeledMerged) {
-                applyContactName(it, contactLookup)
-            }
-            withContext(Dispatchers.Main.immediate) {
-                if (gen != refreshGeneration.get()) return@withContext
-                _callLogs.value = history.visible(
-                    callLogAccess = DefaultDialerHelper.hasCallLogAccess(appContext),
-                    contactsAccess = ContextCompat.checkSelfPermission(
-                        appContext, Manifest.permission.READ_CONTACTS
-                    ) == PackageManager.PERMISSION_GRANTED
-                )
+            // Serialize refreshes (#34 step 4): warm role-loss bursts (resume +
+            // dialer-change receiver + permission callbacks) otherwise launch
+            // overlapping reads on Dispatchers.IO. A superseded refresh's
+            // publication is suppressed by generation, and concurrent reads of
+            // this one SQLiteOpenHelper can fail; together they could strand
+            // the UI on the synchronously filtered (or still-initial empty)
+            // list and hide SIP rows that cold start showed. With the mutex,
+            // reads never overlap, a stale refresh skips before reading, and
+            // the latest refresh always runs to publication.
+            refreshMutex.withLock {
+                if (gen != refreshGeneration.get()) return@withLock
+                val contactLookup = buildContactNameLookup()
+                val callerLabels = readCallerLabels()
+                // Null = local read failed, not "no SIP rows": publication
+                // below then retains the previously visible rows instead of
+                // publishing an authoritative empty history.
+                val sipLogs = readLocalSipLogs()
+                    ?.sortedByDescending { it.timestampMs }?.take(300)
+                val merged = if (sipLogs == null) {
+                    emptyList()
+                } else {
+                    (sipLogs + readSystemCellularLogs(gen))
+                        .sortedByDescending { it.timestampMs }
+                        .take(300)
+                }
+                // Personal labels are local data, so they are applied to both the
+                // resolved and the raw publication paths: contacts permission gates
+                // contact names, never a label the user set on this device.
+                val labeledSip = sipLogs?.map { applyPersonalLabel(it, callerLabels) }
+                val labeledMerged = merged.map { applyPersonalLabel(it, callerLabels) }
+                withContext(Dispatchers.Main.immediate) {
+                    if (gen != refreshGeneration.get()) return@withContext
+                    _callLogs.value = HistoryPublication.visible(
+                        previous = _callLogs.value,
+                        sipLogs = labeledSip,
+                        merged = labeledMerged,
+                        callLogAccess = DefaultDialerHelper.hasCallLogAccess(appContext),
+                        contactsAccess = ContextCompat.checkSelfPermission(
+                            appContext, Manifest.permission.READ_CONTACTS
+                        ) == PackageManager.PERMISSION_GRANTED,
+                        resolveName = { applyContactName(it, contactLookup) }
+                    )
+                }
             }
             refreshFavorites()
         }
@@ -347,22 +372,6 @@ class UnifiedCallLogRepository(
         return map
     }
 
-    private fun applyContactName(
-        record: UnifiedCallRecord,
-        contactLookup: Map<String, String>
-    ): UnifiedCallRecord {
-        if (contactLookup.isEmpty() || record.remoteNumber.isBlank()) return record
-        val exactKey = canonicalFavoriteNumber(record.remoteNumber)
-        val digits = record.remoteNumber.filter { it in '0'..'9' }
-        val resolved = contactLookup[exactKey]
-            ?: if (digits.length >= 7) contactLookup["s:${digits.takeLast(9)}"] else null
-        return if (!resolved.isNullOrBlank() && resolved != record.remoteName) {
-            record.copy(remoteName = resolved, nameSource = CallerNameSource.CONTACT)
-        } else {
-            record
-        }
-    }
-
     /**
      * Attaches the user's own label without touching [UnifiedCallRecord.remoteName].
      *
@@ -381,39 +390,51 @@ class UnifiedCallLogRepository(
         return if (!label.isNullOrBlank()) record.copy(personalLabel = label) else record
     }
 
-    private fun readLocalSipLogs(): List<UnifiedCallRecord> {
+    /**
+     * Null means the local read itself failed — distinct from "no SIP rows",
+     * so publication never treats it as an authoritative empty history
+     * (#34 step 4). One unreadable row is skipped without discarding the
+     * rows already read. Rows are read unconditionally (no account or
+     * permission filter): a row whose account was deleted keeps its stored
+     * label and stays visible.
+     */
+    private fun readLocalSipLogs(): List<UnifiedCallRecord>? {
         val list = mutableListOf<UnifiedCallRecord>()
-        runCatching {
+        try {
             readableDatabase.rawQuery(
                 "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec " +
                     "FROM sip_call_logs ORDER BY timestamp_ms DESC LIMIT 200",
                 null
             ).use { cursor ->
                 while (cursor.moveToNext()) {
-                    val id = cursor.getLong(0)
-                    val number = cursor.getString(1)
-                    val name = cursor.getString(2)
-                    val accountId = cursor.getString(3)
-                    val storedLabel = cursor.getString(4)
-                    val liveLabel = sipAccountRepository.getAccount(accountId)?.effectiveLabel
-                        ?: storedLabel.ifBlank { "SIP" }
+                    runCatching {
+                        val id = cursor.getLong(0)
+                        val number = cursor.getString(1).orEmpty()
+                        val name = cursor.getString(2).orEmpty()
+                        val accountId = cursor.getString(3).orEmpty()
+                        val storedLabel = cursor.getString(4).orEmpty()
+                        val liveLabel = sipAccountRepository.getAccount(accountId)?.effectiveLabel
+                            ?: storedLabel.ifBlank { "SIP" }
 
-                    list.add(
                         SystemCallLogMapper.mapSipRow(
                             SipCallLogRow(
                                 id = id,
                                 remoteNumber = number,
                                 remoteName = name,
                                 accountId = accountId,
-                                storedDirection = cursor.getString(5),
+                                storedDirection = cursor.getString(5).orEmpty(),
                                 timestampMs = cursor.getLong(6),
                                 durationSec = cursor.getLong(7)
                             ),
                             lineLabel = liveLabel
                         )
-                    )
+                    }.getOrNull()?.let { list.add(it) }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return null
         }
         return list
     }
@@ -573,6 +594,30 @@ class UnifiedCallLogRepository(
          * only and must never drive identity or authorization decisions.
          */
         internal fun callerLabelKey(raw: String): String = canonicalFavoriteNumber(raw)
+
+        /**
+         * Contact-name upgrade for a history row (issue #37 step 1).
+         *
+         * A non-blank contact hit always upgrades the source to CONTACT, even
+         * when the contact name equals the cached/stored name: the name string
+         * is unchanged in that case, but the provenance is now verified
+         * against the user's contacts instead of merely system-cached.
+         */
+        internal fun applyContactName(
+            record: UnifiedCallRecord,
+            contactLookup: Map<String, String>
+        ): UnifiedCallRecord {
+            if (contactLookup.isEmpty() || record.remoteNumber.isBlank()) return record
+            val exactKey = canonicalFavoriteNumber(record.remoteNumber)
+            val digits = record.remoteNumber.filter { it in '0'..'9' }
+            val resolved = contactLookup[exactKey]
+                ?: if (digits.length >= 7) contactLookup["s:${digits.takeLast(9)}"] else null
+            return if (!resolved.isNullOrBlank()) {
+                record.copy(remoteName = resolved, nameSource = CallerNameSource.CONTACT)
+            } else {
+                record
+            }
+        }
     }
 }
 

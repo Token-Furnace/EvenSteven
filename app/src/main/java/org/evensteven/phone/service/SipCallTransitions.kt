@@ -27,13 +27,29 @@ object SipCallTransitions {
 
     data class EndedLog(val direction: CallDirection, val durationSec: Long, val isMissed: Boolean)
 
-    fun classifyEnded(info: UnifiedCallInfo, nowMs: Long): EndedLog {
+    /**
+     * Why a SIP call ended, as far as history classification cares. Mirrors the
+     * cellular CallLog distinction between a user-rejected call (REJECTED_TYPE)
+     * and an unanswered one (MISSED_TYPE): [LOCAL_DECLINE] is set only when a
+     * pending local decline request (DisconnectCause.REJECTED) produced the
+     * end. Peer cancel and no-answer timeout never carry a local request, so
+     * they stay [OTHER] and classify as missed, as before.
+     */
+    enum class EndedCause { LOCAL_DECLINE, OTHER }
+
+    fun classifyEnded(
+        info: UnifiedCallInfo,
+        nowMs: Long,
+        cause: EndedCause = EndedCause.OTHER
+    ): EndedLog {
         val durationSec = if (info.connectedAtMs > 0L) {
             ((nowMs - info.connectedAtMs) / 1000L).coerceAtLeast(0L)
         } else {
             0L
         }
         val direction = when {
+            cause == EndedCause.LOCAL_DECLINE &&
+                info.isIncoming && info.connectedAtMs == 0L -> CallDirection.REJECTED
             info.isIncoming && info.connectedAtMs == 0L -> CallDirection.MISSED
             info.isIncoming -> CallDirection.INCOMING
             else -> CallDirection.OUTGOING
