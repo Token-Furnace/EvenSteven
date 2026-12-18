@@ -85,6 +85,10 @@ class RemoteControlKeyStoreTest {
         val json = File(dir, "authorized_keys.json")
         json.writeText("{not json")
         assertTrue(RemoteControlKeyStore(json).loadVerifierKeys().isEmpty())
+
+        // Valid JSON + trailing garbage -> empty (fail closed).
+        json.writeText("""{"keys":[]} trailing""")
+        assertTrue(RemoteControlKeyStore(json).loadVerifierKeys().isEmpty())
     }
 
     @Test
