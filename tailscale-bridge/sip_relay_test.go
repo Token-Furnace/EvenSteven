@@ -959,9 +959,19 @@ func TestEnsureSocksRelayConcurrentAndRotation(t *testing.T) {
 
 	StopAllRelays()
 	// After stop, the shared port must refuse new loopback connections.
-	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", rotated), 500*time.Millisecond)
-	if err == nil {
+	// Listener close happens on the instance ctx goroutine, so poll
+	// briefly instead of asserting on the first dial.
+	refused := false
+	for i := 0; i < 50 && !refused; i++ {
+		conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", rotated), 100*time.Millisecond)
+		if err != nil {
+			refused = true
+			break
+		}
 		_ = conn.Close()
+		time.Sleep(40 * time.Millisecond)
+	}
+	if !refused {
 		t.Fatal("loopback listener still accepting after StopAllRelays")
 	}
 }
