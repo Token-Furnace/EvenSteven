@@ -12,8 +12,10 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
 import android.telecom.DisconnectCause
+import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -181,6 +183,21 @@ class UnifiedCallCoordinator(
 
     private var lastPlacedKey: String? = null
     private var lastPlacedAtMs: Long = 0L
+
+    /**
+     * Test-only cellular placement seam (issue #28 exact-handle automation).
+     *
+     * While set, a cellular placement hands the exact [PhoneAccountHandle]
+     * and Telecom extras it would dial with to this hook instead of calling
+     * [TelecomManager.placeCall]. Production never sets it; on-device
+     * instrumentation installs it by reflection so an Exact explicit-handle
+     * routing test can assert the placed identity without placing a real
+     * call. The hook must not throw; an exception is reported as a failed
+     * placement, exactly like a Telecom rejection.
+     */
+    @VisibleForTesting
+    @Volatile
+    internal var cellularPlacementHookForTest: ((PhoneAccountHandle, Uri, Bundle) -> Unit)? = null
 
     private val _accountStatuses = MutableStateFlow<Map<String, AccountStatus>>(emptyMap())
     val accountStatuses: StateFlow<Map<String, AccountStatus>> = _accountStatuses.asStateFlow()
@@ -430,7 +447,8 @@ class UnifiedCallCoordinator(
                     val extras = Bundle().apply {
                         putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
                     }
-                    telecomManager.placeCall(uri, extras)
+                    val hook = cellularPlacementHookForTest
+                    if (hook != null) hook(handle, uri, extras) else telecomManager.placeCall(uri, extras)
                 }.isSuccess
 
                 if (placed) {
