@@ -78,12 +78,24 @@ fun interface RemoteControlSignatureVerifier {
 /**
  * JDK Ed25519 verifier helper (JDK 15+). Accepts an X.509-encoded public key per keyId.
  * Pure JDK - no third-party crypto dependencies.
+ *
+ * Platform note (#489 W6, observed on emulator-5570 API36): the JDK
+ * Ed25519 provider is ABSENT on x86_64 Android emulators
+ * (NoSuchAlgorithmException from KeyFactory/Signature). Only in that
+ * case this verifier falls back to the pure-Kotlin RFC 8032
+ * implementation ([PureEd25519Verifier], KAT-pinned by
+ * PureEd25519VerifierTest). Malformed keys/signatures still fail
+ * closed on every path; the fallback never accepts what the JDK
+ * path would reject for a structural reason (same SPKI prefix and
+ * length checks apply).
  */
 class Ed25519SignatureVerifier(
     private val publicKeysById: Map<String, ByteArray>,
+    private val forcePureFallback: Boolean = false,
 ) : RemoteControlSignatureVerifier {
     override fun verify(keyId: String, payload: ByteArray, signatureBase64: String): Boolean {
         val encodedKey = publicKeysById[keyId] ?: return false
+        if (forcePureFallback) return verifyPure(encodedKey, payload, signatureBase64)
         return try {
             val keySpec = X509EncodedKeySpec(encodedKey)
             val publicKey = KeyFactory.getInstance("Ed25519").generatePublic(keySpec)
@@ -96,8 +108,28 @@ class Ed25519SignatureVerifier(
             sig.initVerify(publicKey)
             sig.update(payload)
             sig.verify(sigBytes)
+        } catch (_: java.security.NoSuchAlgorithmException) {
+            verifyPure(encodedKey, payload, signatureBase64)
         } catch (_: Exception) {
-            // Any malformed key/signature/unsupported-provider case is a verification failure.
+            // Any malformed key/signature case is a verification failure.
+            false
+        }
+    }
+
+    private fun verifyPure(
+        encodedKey: ByteArray,
+        payload: ByteArray,
+        signatureBase64: String,
+    ): Boolean {
+        val raw = PureEd25519Verifier.rawKeyFromEncoded(encodedKey) ?: return false
+        val sigBytes = try {
+            Base64.getDecoder().decode(signatureBase64)
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        return try {
+            PureEd25519Verifier.verify(raw, payload, sigBytes)
+        } catch (_: Exception) {
             false
         }
     }
