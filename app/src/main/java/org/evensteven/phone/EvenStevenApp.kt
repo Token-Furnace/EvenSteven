@@ -210,7 +210,7 @@ class EvenStevenApp : Application() {
                 fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
                 smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
                 listener = { model -> featureReadModel.value = model },
-                store = MapFeatureStateStore(),
+                store = MapFeatureStateStore(mutableMapOf()),
             )
         }
         featureReadModel.value = featureManager.snapshot()
