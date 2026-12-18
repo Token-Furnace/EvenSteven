@@ -85,6 +85,7 @@
     <string name="merge">Konferenz</string>
     <string name="audio">Audio</string>
     <string name="audio_route_title">Audioausgabe wählen</string>
+    <string name="audio_route_microphone">Mikrofon: %1$s</string>
     <string name="audio_earpiece">Telefon</string>
     <string name="audio_speaker">Lautsprecher</string>
     <string name="audio_bluetooth">Bluetooth</string>

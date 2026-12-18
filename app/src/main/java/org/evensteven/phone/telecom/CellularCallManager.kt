@@ -151,10 +151,14 @@ class CellularCallManager(
     // that needs no repair does not consume the assert, so a later transient
     // mute on the same call can still be repaired once.
     private val audioAssertedCalls = HashSet<Call>()
-    // Per-call user-mute intent: set when the user toggles mute, cleared when
-    // the call is added/released. Prevents the assert from clearing an
-    // intentional user mute.
-    private val userMuteToggledCalls = HashSet<Call>()
+    // Session-wide user-mute intent (#177 residual): Telecom mute and
+    // CallAudioState are service-wide, not per-Call, so any user mute toggle
+    // (on or off) latches intent for the whole audio session. It is cleared
+    // when the last call is released, a new session starts, or the service
+    // is destroyed — never by unmuting and never keyed to whichever Call
+    // happens to be primary. Prevents a future repair path from clearing an
+    // intentional user mute (observation-only today; see logAudioAssertCandidate).
+    private var userMuteToggledInSession = false
     private var lastLoggedAudioState: LoggedAudioState? = null
     private var droppedBindingCallbacks = 0
 
@@ -188,11 +192,11 @@ class CellularCallManager(
         ensureNotificationChannels()
 
         if (calls.contains(call)) return
+        if (calls.isEmpty()) userMuteToggledInSession = false
         val callId = "cell_${UUID.randomUUID()}"
         calls.add(call)
         callIds[call] = callId
         audioAssertedCalls.remove(call)
-        userMuteToggledCalls.remove(call)
         registerContactsObserver()
 
         val callback = object : Call.Callback() {
@@ -258,9 +262,9 @@ class CellularCallManager(
         dtmf.disconnected(call)
         runCatching { call.unregisterCallback(callback) }
         calls.remove(call)
+        if (calls.isEmpty()) userMuteToggledInSession = false
         callIds.remove(call)
         audioAssertedCalls.remove(call)
-        userMuteToggledCalls.remove(call)
         // Issue #30: invalidate so any in-flight lookup for this call is stale.
         if (callKey != null) lookupGuard.invalidate(callKey)
         return true
@@ -331,7 +335,7 @@ class CellularCallManager(
         dtmf.finish()
         resetAudioState()
         audioAssertedCalls.clear()
-        userMuteToggledCalls.clear()
+        userMuteToggledInSession = false
         lastLoggedAudioState = null
         droppedBindingCallbacks = 0
         unregisterContactsObserver()
@@ -379,9 +383,9 @@ class CellularCallManager(
     fun toggleMute() {
         val next = !isMuted
         isMuted = next
-        primaryCallObject()?.let { call ->
-            if (next) userMuteToggledCalls.add(call) else userMuteToggledCalls.remove(call)
-        }
+        // Latch any user toggle for the session (#177 residual D1/D2): never
+        // cleared by unmuting, never dependent on the current primary Call.
+        userMuteToggledInSession = true
         runCatching { inCallService?.setMuted(next) }
         refreshState()
     }
@@ -983,7 +987,7 @@ class CellularCallManager(
             isMuted = audioState.isMuted,
             bluetoothSupported =
                 (audioState.supportedRouteMask and CallAudioState.ROUTE_BLUETOOTH) != 0,
-            userMuteToggled = userMuteToggledCalls.contains(call),
+            userMuteToggled = userMuteToggledInSession,
             alreadyRepaired = audioAssertedCalls.contains(call)
         )
         if (!decision.needsRepair) return
@@ -1003,6 +1007,12 @@ class CellularCallManager(
         CallAudioState.ROUTE_SPEAKER -> CellularAudioAssertPolicy.RouteClass.SPEAKER
         CallAudioState.ROUTE_WIRED_HEADSET -> CellularAudioAssertPolicy.RouteClass.WIRED_HEADSET
         CallAudioState.ROUTE_BLUETOOTH -> CellularAudioAssertPolicy.RouteClass.BLUETOOTH
+        // Raw framework values without a compile-SDK constant reference here:
+        // 5 = ROUTE_WIRED_OR_EARPIECE, 16 = ROUTE_STREAMING (#177 residual).
+        // Both are real routes and must never classify as UNKNOWN (the only
+        // reset-eligible class).
+        5 -> CellularAudioAssertPolicy.RouteClass.WIRED_OR_EARPIECE
+        16 -> CellularAudioAssertPolicy.RouteClass.STREAMING
         else -> CellularAudioAssertPolicy.RouteClass.UNKNOWN
     }
 
