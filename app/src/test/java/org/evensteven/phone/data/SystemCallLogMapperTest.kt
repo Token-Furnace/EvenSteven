@@ -141,6 +141,29 @@ class SystemCallLogMapperTest {
     }
 
     @Test
+    fun sipRowWithStoredRejectedDirectionDecodesAsDeclined() {
+        // #34: SIP rows written after a local decline store REJECTED; decoding
+        // must keep that distinct disposition (Recents shows "Declined"),
+        // never collapse it into MISSED.
+        val record = SystemCallLogMapper.mapSipRow(
+            SipCallLogRow(
+                id = 9L,
+                remoteNumber = "sip:alice@pbx.example",
+                remoteName = "Alice",
+                accountId = "acct-1",
+                storedDirection = "REJECTED",
+                timestampMs = 789L,
+                durationSec = 0L
+            ),
+            lineLabel = "PBX One"
+        )
+
+        assertEquals(CallDirection.REJECTED, record.direction)
+        assertEquals(CallOutcome.UNKNOWN, record.outcome)
+        assertEquals(0L, record.durationSec)
+    }
+
+    @Test
     fun sipRowWithUnreadableDirectionStillDecodesAsUnknown() {
         val record = SystemCallLogMapper.mapSipRow(
             SipCallLogRow(

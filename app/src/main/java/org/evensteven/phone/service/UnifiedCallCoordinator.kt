@@ -1710,12 +1710,20 @@ class UnifiedCallCoordinator(
 
     override fun onCallEnded(callKey: String, reason: String) {
         val cause = sipEnds.ended(callKey) ?: DisconnectCause.REMOTE
+        // #34: a local UI/Telecom decline arrives as a pending REJECTED request;
+        // thread it into history classification so a declined SIP call is not
+        // recorded as missed. Peer cancel/timeout carry no local request.
+        val endedCause = if (cause == DisconnectCause.REJECTED) {
+            SipCallTransitions.EndedCause.LOCAL_DECLINE
+        } else {
+            SipCallTransitions.EndedCause.OTHER
+        }
         sipConnections.remove(callKey)?.markDisconnected(cause)
         val secondaryInfo = _sipSecondaryLeg.value
         if (secondaryInfo?.callId == callKey) {
             // #59 fix-4: secondary leg ended; clear only leg2, never touch primary.
             val nowMs = System.currentTimeMillis()
-            val ended = SipCallTransitions.classifyEnded(secondaryInfo, nowMs)
+            val ended = SipCallTransitions.classifyEnded(secondaryInfo, nowMs, endedCause)
             val accountId = (secondaryInfo.lineId as? CallLineId.Sip)?.accountId.orEmpty()
             val primaryInfo = _sipActiveCall.value
             if (primaryInfo != null && primaryInfo.isConference &&
@@ -1764,7 +1772,7 @@ class UnifiedCallCoordinator(
         }
 
         val nowMs = System.currentTimeMillis()
-        val ended = SipCallTransitions.classifyEnded(info, nowMs)
+        val ended = SipCallTransitions.classifyEnded(info, nowMs, endedCause)
 
         if (ended.isMissed) {
             SipForegroundService.showMissedCallNotification(
