@@ -2,11 +2,13 @@ package org.evensteven.phone.service
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
 import android.telecom.DisconnectCause
@@ -1402,7 +1404,9 @@ class UnifiedCallCoordinator(
                 audioRoute = eng.currentRoute(id) ?: AudioRoute.EARPIECE,
                 availableRoutes = eng.availableRoutes(),
                 detailBadge = account.transport.label,
-                mediaEncryption = account.mediaEncryption,
+                // #50: seed negotiated-unknown (NONE), never the desired
+                // config; only an engine Forward overwrites this.
+                mediaEncryption = SipMediaEncryption.NONE,
                 isVideoCall = canVideo,
                 localVideoEnabled = canVideo,
                 canSwitchCamera = eng.canSwitchCamera(),
@@ -1464,7 +1468,19 @@ class UnifiedCallCoordinator(
         if (!SipCallTransitions.shouldShowIncomingUi(info, callId, incomingSipUiShownForCallId)) return
         incomingSipUiShownForCallId = callId
         SipForegroundService.showIncomingCallNotification(appContext, info!!)
-        launchInCallActivity()
+        val isScreenOff =
+            (appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == false
+        val isLocked =
+            (appContext.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceLocked == true
+        val canFsi = canUseFullScreenIntentCompat(appContext)
+        if (shouldLaunchDirectActivity(info!!.isIncoming, canFsi, isLocked, isScreenOff)) {
+            launchInCallActivity()
+        } else {
+            Log.i(
+                TAG,
+                "fgs_launch_suppressed reason=${fsiLaunchSuppressionReason(isLocked, isScreenOff)} canFsi=$canFsi"
+            )
+        }
     }
 
     // ---------------------------------------------------------------- SIP Call Control
@@ -1914,15 +1930,19 @@ class UnifiedCallCoordinator(
             phase = CallPhase.INCOMING,
             availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             detailBadge = accountSnapshot?.transportLabel ?: account?.transport?.label ?: "SIP",
-            mediaEncryption = accountSnapshot?.mediaEncryption
-                ?: account?.mediaEncryption ?: SipMediaEncryption.NONE,
+            // #50: seed negotiated-unknown (NONE), never desired config
+            // (the #49 snapshot carries the pinned DESIRED mode for policy;
+            // this field is negotiated state, overwritten only on Forward).
+            mediaEncryption = SipMediaEncryption.NONE,
             isVideoCall = hasVideoOffer,
             incomingVideoOffer = hasVideoOffer,
             canSwitchCamera = engine?.canSwitchCamera() ?: false,
             engineCanHold = engine?.canHold() ?: false // #57: capability pre-gate
         )
         _sipActiveCall.value = callInfo
-        SipForegroundService.start(appContext)
+        if (!SipForegroundService.start(appContext)) {
+            Log.w(TAG, "fgs_start_denied state=incoming")
+        }
         glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
 
         showSipIncomingCallUi(callKey)

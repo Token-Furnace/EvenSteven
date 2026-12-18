@@ -166,6 +166,8 @@
     <string name="show_password">Показать пароль</string>
     <string name="hide_password">Скрыть пароль</string>
     <string name="refresh_button">Обновить</string>
+    <string name="access_state_on">Включено</string>
+    <string name="access_state_off">Выключено</string>
     <string name="server_hint">Сервер / IP</string>
     <string name="port_hint">Порт</string>
     <string name="transport_label">Транспорт</string>
@@ -306,6 +308,8 @@
     <string name="battery_opt_title">Включена оптимизация батареи</string>
     <string name="battery_opt_subtitle">Добавьте EvenSteven в исключения для надёжных входящих SIP-звонков</string>
     <string name="battery_opt_action">Настройки</string>
+    <string name="fsi_explainer_title">Входящие звонки не могут использовать весь экран</string>
+    <string name="fsi_explainer_subtitle">Разрешите входящие звонки на весь экран, чтобы экран звонка мог появляться поверх экрана блокировки. Без этого отвечайте на звонок из уведомления.</string>
     <string name="sip_log_copy">Копировать лог</string>
     <string name="sip_log_copied">SIP-лог скопирован в буфер</string>
     <string name="notif_connecting">SIP подключение&#8230; (0/%1$d)</string>
@@ -331,6 +335,12 @@
     <string name="history_unknown">Неизвестно</string>
     <string name="history_name_source_contact">Контакт</string>
     <string name="history_name_source_cached">Кэшированное имя</string>
+    <string name="caller_label_add_title">Добавить метку</string>
+    <string name="caller_label_edit_title">Изменить метку</string>
+    <string name="caller_label_hint">Личная метка</string>
+    <string name="caller_label_remove">Удалить метку</string>
+    <string name="caller_source_contact">Сохранённый контакт</string>
+    <string name="caller_source_network">Имя, предоставленное сетью</string>
     <string name="recording_start">Записать звонок</string>
     <string name="recording_stop">Остановить запись</string>
     <string name="recording_active">Идёт запись</string>

@@ -155,6 +155,8 @@
     <string name="show_password">パスワードを表示</string>
     <string name="hide_password">パスワードを非表示</string>
     <string name="refresh_button">更新</string>
+    <string name="access_state_on">オン</string>
+    <string name="access_state_off">オフ</string>
     <string name="server_hint">サーバー / IP</string>
     <string name="port_hint">ポート</string>
     <string name="transport_label">トランスポート</string>
@@ -293,6 +295,8 @@
     <string name="battery_opt_title">バッテリー最適化が有効です</string>
     <string name="battery_opt_subtitle">SIP着信を安定させるため EvenSteven をバッテリー最適化の対象外にしてください</string>
     <string name="battery_opt_action">設定</string>
+    <string name="fsi_explainer_title">着信で全画面表示が許可されていません</string>
+    <string name="fsi_explainer_subtitle">ロック画面の上に通話画面を表示できるように、着信の全画面表示を許可してください。許可しない場合は通知から応答してください。</string>
     <string name="sip_log_copy">ログをコピー</string>
     <string name="sip_log_copied">SIPログをコピーしました</string>
     <string name="notif_connecting">SIP 接続中&#8230; (0/%1$d)</string>
@@ -318,6 +322,12 @@
     <string name="history_unknown">不明</string>
     <string name="history_name_source_contact">連絡先</string>
     <string name="history_name_source_cached">キャッシュ名</string>
+    <string name="caller_label_add_title">ラベルを追加</string>
+    <string name="caller_label_edit_title">ラベルを編集</string>
+    <string name="caller_label_hint">個人用ラベル</string>
+    <string name="caller_label_remove">ラベルを削除</string>
+    <string name="caller_source_contact">保存済みの連絡先</string>
+    <string name="caller_source_network">ネットワーク提供の名前</string>
     <string name="recording_start">通話を録音</string>
     <string name="recording_stop">録音を停止</string>
     <string name="recording_active">録音中</string>

@@ -155,6 +155,8 @@
     <string name="show_password">پارولنى كۆرسىتىش</string>
     <string name="hide_password">پارولنى يوشۇرۇش</string>
     <string name="refresh_button">يېڭىلاش</string>
+    <string name="access_state_on">ئېچىلغان</string>
+    <string name="access_state_off">تاقالغان</string>
     <string name="server_hint">مۇلازىمېتىر / IP</string>
     <string name="port_hint">پورت</string>
     <string name="transport_label">يەتكۈزۈش كېلىشىمى</string>
@@ -293,6 +295,8 @@
     <string name="battery_opt_title">باتارېيە ئەلالاشتۇرۇش ئاكتىپ</string>
     <string name="battery_opt_subtitle">ئىشەنچلىك SIP چاقىرىشلىرى ئۈچۈن EvenSteven نى باتارېيە ئەلالاشتۇرۇشتىن چىقىرىۋېتىڭ</string>
     <string name="battery_opt_action">تەڭشەكلەر</string>
+    <string name="fsi_explainer_title">كەلگەن تېلېفونلار تولۇق ئېكراننى ئىشلىتەلمەيدۇ</string>
+    <string name="fsi_explainer_subtitle">تېلېفون ئېكرانى قۇلۇپلاش ئېكرانىنىڭ ئۈستىدە كۆرۈنۈشى ئۈچۈن كەلگەن تېلېفونلارنىڭ تولۇق ئېكران ئىشلىتىشىگە رۇخسەت قىلىڭ. رۇخسەت بولمىسا ئۇقتۇرۇشتىن جاۋاب بېرىڭ.</string>
     <string name="sip_log_copy">خاتىرىنى كۆچۈرۈش</string>
     <string name="sip_log_copied">SIP خاتىرىسى كۆچۈرۈلدى</string>
     <string name="notif_connecting">SIP ئۇلىنىۋاتىدۇ&#8230; (0/%1$d)</string>
@@ -318,6 +322,12 @@
     <string name="history_unknown">نامەلۇم</string>
     <string name="history_name_source_contact">ئالاقىدار</string>
     <string name="history_name_source_cached">ساقلانغان ئىسىم</string>
+    <string name="caller_label_add_title">بەلگە قوشۇش</string>
+    <string name="caller_label_edit_title">بەلگىنى تەھرىرلەش</string>
+    <string name="caller_label_hint">شەخسىي بەلگە</string>
+    <string name="caller_label_remove">بەلگىنى ئېلىۋېتىش</string>
+    <string name="caller_source_contact">ساقلانغان ئالاقىدار</string>
+    <string name="caller_source_network">تور تەمىنلىگەن ئىسىم</string>
     <string name="recording_start">جاڭىراشنى خاتىرىلەش</string>
     <string name="recording_stop">خاتىرىلەشنى توختىتىش</string>
     <string name="recording_active">خاتىرىلەۋاتىدۇ</string>

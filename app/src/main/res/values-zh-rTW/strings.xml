@@ -155,6 +155,8 @@
     <string name="show_password">顯示密碼</string>
     <string name="hide_password">隱藏密碼</string>
     <string name="refresh_button">重新整理</string>
+    <string name="access_state_on">開</string>
+    <string name="access_state_off">關</string>
     <string name="server_hint">伺服器 / IP</string>
     <string name="port_hint">連接埠</string>
     <string name="transport_label">傳輸協定</string>
@@ -293,6 +295,8 @@
     <string name="battery_opt_title">已啟用電池最佳化</string>
     <string name="battery_opt_subtitle">將 EvenSteven 排除在電池最佳化之外，以確保穩定接收 SIP 來電</string>
     <string name="battery_opt_action">設定</string>
+    <string name="fsi_explainer_title">來電無法使用全屏顯示</string>
+    <string name="fsi_explainer_subtitle">允許來電全屏顯示，讓通話畫面可以出現在鎖定畫面之上。否則請從通知接聽。</string>
     <string name="sip_log_copy">複製日誌</string>
     <string name="sip_log_copied">已複製 SIP 日誌</string>
     <string name="notif_connecting">SIP 正在連線&#8230; (0/%1$d)</string>
@@ -318,6 +322,12 @@
     <string name="history_unknown">未知</string>
     <string name="history_name_source_contact">聯絡人</string>
     <string name="history_name_source_cached">快取名稱</string>
+    <string name="caller_label_add_title">新增標籤</string>
+    <string name="caller_label_edit_title">編輯標籤</string>
+    <string name="caller_label_hint">個人標籤</string>
+    <string name="caller_label_remove">移除標籤</string>
+    <string name="caller_source_contact">已儲存的聯絡人</string>
+    <string name="caller_source_network">網路提供的名稱</string>
     <string name="recording_start">錄製通話</string>
     <string name="recording_stop">停止錄音</string>
     <string name="recording_active">錄音中</string>

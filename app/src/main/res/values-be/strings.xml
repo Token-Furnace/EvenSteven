@@ -155,6 +155,8 @@
     <string name="show_password">Паказаць пароль</string>
     <string name="hide_password">Схаваць пароль</string>
     <string name="refresh_button">Абнавіць</string>
+    <string name="access_state_on">Уключана</string>
+    <string name="access_state_off">Выключана</string>
     <string name="server_hint">Сервер / IP</string>
     <string name="port_hint">Порт</string>
     <string name="transport_label">Транспарт</string>
@@ -293,6 +295,8 @@
     <string name="battery_opt_title">Уключана аптымізацыя батарэі</string>
     <string name="battery_opt_subtitle">Дадайце EvenSteven у выключэнні для надзейных уваходных SIP-званкоў</string>
     <string name="battery_opt_action">Налады</string>
+    <string name="fsi_explainer_title">Уваходныя званкі не могуць выкарыстоўваць увесь экран</string>
+    <string name="fsi_explainer_subtitle">Дазвольце ўваходныя званкі на ўвесь экран, каб экран званка мог паказвацца паверх экрана блакавання. Без гэтага адказвайце на званок з апавяшчэння.</string>
     <string name="sip_log_copy">Капіяваць лог</string>
     <string name="sip_log_copied">SIP-лог скапіяваны</string>
     <string name="notif_connecting">SIP падключэнне&#8230; (0/%1$d)</string>
@@ -318,6 +322,12 @@
     <string name="history_unknown">Невядома</string>
     <string name="history_name_source_contact">Кантакт</string>
     <string name="history_name_source_cached">Кэшаванае імя</string>
+    <string name="caller_label_add_title">Дадаць метку</string>
+    <string name="caller_label_edit_title">Рэдагаваць метку</string>
+    <string name="caller_label_hint">Асабістая метка</string>
+    <string name="caller_label_remove">Выдаліць метку</string>
+    <string name="caller_source_contact">Захаваны кантакт</string>
+    <string name="caller_source_network">Назва ад сеткі</string>
     <string name="recording_start">Запісаць званок</string>
     <string name="recording_stop">Спыніць запіс</string>
     <string name="recording_active">Ідзе запіс</string>
