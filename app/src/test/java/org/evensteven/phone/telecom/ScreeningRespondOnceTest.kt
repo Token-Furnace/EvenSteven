@@ -1,0 +1,192 @@
+package org.evensteven.phone.telecom
+
+import org.evensteven.phone.screening.IncomingCall
+import org.evensteven.phone.screening.RejectReason
+import org.evensteven.phone.screening.ScreeningCallResponse
+import org.evensteven.phone.screening.ScreeningOutcome
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/**
+ * Exactly-once respond coverage for the production screening callback core
+ * ([screenAndRespondOnce], extracted from
+ * [ScreeningCallScreeningService.onScreenCall]).
+ *
+ * The respond sink is the counter: every path invokes it at most once, and
+ * only with an actual response - the delegate paths (outgoing guard,
+ * NoResponse outcome) invoke it zero times. The Android framework stays in
+ * the service adapter, so here the response type is [ScreeningCallResponse]
+ * and the platform conversion is the identity (the service passes
+ * `toPlatformCallResponse`).
+ */
+class ScreeningRespondOnceTest {
+
+    private val call = IncomingCall(number = "+15550100")
+
+    private class Recorder {
+        val responded = mutableListOf<ScreeningCallResponse>()
+        val coordinated = mutableListOf<IncomingCall>()
+    }
+
+    private fun runScreen(
+        coordinator: (IncomingCall) -> ScreeningOutcome,
+        direction: CallScreeningDirection = CallScreeningDirection.INCOMING,
+        callerAvailability: () -> CallerAvailability = { CallerAvailability.AVAILABLE },
+        incomingCall: () -> IncomingCall = { call },
+        toResponse: (ScreeningCallResponse) -> ScreeningCallResponse = { it },
+    ): Recorder {
+        val recorder = Recorder()
+        screenAndRespondOnce(
+            direction = direction,
+            callerAvailability = callerAvailability,
+            incomingCall = incomingCall,
+            coordinator = { incoming ->
+                recorder.coordinated += incoming
+                coordinator(incoming)
+            },
+            toResponse = toResponse,
+            respond = { recorder.responded += it },
+        )
+        return recorder
+    }
+
+    @Test
+    fun `incoming allow responds exactly once with allow`() {
+        val recorder = runScreen(coordinator = { ScreeningOutcome.Allow })
+        assertEquals(listOf(ScreeningCallResponse.ALLOW), recorder.responded)
+        assertEquals(listOf(call), recorder.coordinated)
+    }
+
+    @Test
+    fun `incoming no-response delegates without responding`() {
+        // The coordinator's safe role-loss outcome maps to NO_RESPONSE: the
+        // sink must not be invoked, so Telecom proceeds with the call.
+        val recorder = runScreen(coordinator = { ScreeningOutcome.NoResponse })
+        assertTrue(recorder.responded.isEmpty())
+        assertEquals(1, recorder.coordinated.size)
+    }
+
+    @Test
+    fun `outgoing call consults nothing and responds nothing`() {
+        var inputsRead = 0
+        val recorder = runScreen(
+            coordinator = { ScreeningOutcome.Allow },
+            direction = CallScreeningDirection.OUTGOING,
+            callerAvailability = {
+                inputsRead++
+                CallerAvailability.AVAILABLE
+            },
+            incomingCall = {
+                inputsRead++
+                call
+            },
+        )
+        assertTrue(recorder.responded.isEmpty())
+        assertTrue(recorder.coordinated.isEmpty())
+        assertEquals(0, inputsRead)
+    }
+
+    @Test
+    fun `coordinator failure responds allow exactly once`() {
+        val recorder = runScreen(coordinator = { throw IllegalStateException("coordinator") })
+        assertEquals(listOf(ScreeningCallResponse.ALLOW), recorder.responded)
+    }
+
+    @Test
+    fun `incoming reject responds exactly once with disallow`() {
+        val recorder = runScreen(
+            coordinator = { ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY) },
+        )
+        val response = recorder.responded.single()
+        assertEquals(ScreeningCallResponse.REJECT, response)
+        assertTrue(response.disallowCall)
+    }
+
+    @Test
+    fun `silent reject responds exactly once with silent disallow`() {
+        val recorder = runScreen(
+            coordinator = { ScreeningOutcome.SilentReject(RejectReason.WITHHELD) },
+        )
+        assertEquals(listOf(ScreeningCallResponse.SILENT_REJECT), recorder.responded)
+    }
+
+    @Test
+    fun `call mapping failure responds allow exactly once`() {
+        val recorder = runScreen(
+            coordinator = { ScreeningOutcome.Allow },
+            incomingCall = { throw IllegalArgumentException("bad details") },
+        )
+        assertEquals(listOf(ScreeningCallResponse.ALLOW), recorder.responded)
+        assertTrue(recorder.coordinated.isEmpty())
+    }
+
+    @Test
+    fun `caller availability failure responds allow exactly once`() {
+        val recorder = runScreen(
+            coordinator = { ScreeningOutcome.Allow },
+            callerAvailability = { throw SecurityException("bad details") },
+        )
+        assertEquals(listOf(ScreeningCallResponse.ALLOW), recorder.responded)
+    }
+
+    @Test
+    fun `response conversion failure still responds allow exactly once`() {
+        val recorder = runScreen(
+            coordinator = { ScreeningOutcome.Reject(RejectReason.UNKNOWN) },
+            toResponse = { response ->
+                if (response == ScreeningCallResponse.REJECT) {
+                    throw IllegalStateException("builder")
+                }
+                response
+            },
+        )
+        assertEquals(listOf(ScreeningCallResponse.ALLOW), recorder.responded)
+    }
+
+    @Test
+    fun `respond failure propagates without a second response`() {
+        val responded = mutableListOf<ScreeningCallResponse>()
+        try {
+            screenAndRespondOnce(
+                direction = CallScreeningDirection.INCOMING,
+                callerAvailability = { CallerAvailability.UNKNOWN },
+                incomingCall = { call },
+                coordinator = { ScreeningOutcome.Allow },
+                toResponse = { it },
+                respond = {
+                    responded += it
+                    throw IllegalStateException("respond failed")
+                },
+            )
+            fail("respond failure must propagate")
+        } catch (expected: IllegalStateException) {
+            assertEquals("respond failed", expected.message)
+        }
+        assertEquals(listOf(ScreeningCallResponse.ALLOW), responded)
+    }
+
+    @Test
+    fun `no path responds more than once and no-response never responds`() {
+        val outcomes = listOf(
+            ScreeningOutcome.Allow,
+            ScreeningOutcome.NoResponse,
+            ScreeningOutcome.Reject(RejectReason.UNKNOWN),
+            ScreeningOutcome.SilentReject(RejectReason.WITHHELD),
+        )
+        for (direction in CallScreeningDirection.entries) {
+            for (outcome in outcomes) {
+                val recorder = runScreen(coordinator = { outcome }, direction = direction)
+                assertTrue(
+                    "direction=$direction outcome=$outcome responded=${recorder.responded}",
+                    recorder.responded.size <= 1,
+                )
+                assertTrue(
+                    "direction=$direction outcome=$outcome responded=${recorder.responded}",
+                    recorder.responded.none { it == ScreeningCallResponse.NO_RESPONSE },
+                )
+            }
+        }
+    }
+}
