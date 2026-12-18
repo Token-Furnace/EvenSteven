@@ -18,6 +18,9 @@ import org.junit.Test
  *   pin the direction guard instead: OUTGOING always delegates to default
  *   (no response), whatever the mapped action says, mirroring the service's
  *   API 29+ callDirection early return.
+ * - UNKNOWN (Call.Details.DIRECTION_UNKNOWN, reported by some OEMs on real
+ *   incoming calls) always responds ALLOW before the mapped action is
+ *   consulted: unattributable calls fail open and are never rejected.
  * - caller availability and role-held snapshot do not branch in the service's
  *   current respond decision (coordinator owns role/policy); the matrix pins
  *   that they do not alter the outcome.
@@ -29,7 +32,6 @@ import org.junit.Test
  */
 class CallScreeningDecisionTest {
 
-    private val directions = CallScreeningDirection.values().toList()
     private val availabilities = CallerAvailability.values().toList()
     private val roleHeldValues = listOf(false, true)
 
@@ -78,8 +80,11 @@ class CallScreeningDecisionTest {
     }
 
     @Test
-    fun `no-response action delegates to default for all direction caller and role states`() {
-        for (direction in directions) {
+    fun `no-response action delegates to default for incoming and outgoing`() {
+        for (direction in listOf(
+            CallScreeningDirection.INCOMING,
+            CallScreeningDirection.OUTGOING,
+        )) {
             for (caller in availabilities) {
                 for (roleHeld in roleHeldValues) {
                     val decision = decideCallScreening(
@@ -97,6 +102,62 @@ class CallScreeningDecisionTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `unknown direction responds allow even when the action does not respond or disallows`() {
+        // An unattributable direction (some OEMs report DIRECTION_UNKNOWN on
+        // real incoming calls) fails open with one explicit ALLOW: it is never
+        // screened, so it can never be rejected, whatever the mapped action says.
+        for (caller in availabilities) {
+            for (roleHeld in roleHeldValues) {
+                for (responds in roleHeldValues) {
+                    for (disallows in roleHeldValues) {
+                        assertEquals(
+                            "caller=$caller roleHeld=$roleHeld responds=$responds disallows=$disallows",
+                            CallScreeningDecision.RESPOND_ALLOW,
+                            decideCallScreening(
+                                direction = CallScreeningDirection.UNKNOWN,
+                                callerAvailability = caller,
+                                roleHeld = roleHeld,
+                                screeningResponds = responds,
+                                screeningDisallows = disallows,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `platform call direction codes map to screening directions`() {
+        // Mirrors android.telecom.Call.Details (verified against android-36
+        // android.jar): DIRECTION_INCOMING=0, DIRECTION_OUTGOING=1,
+        // DIRECTION_UNKNOWN=-1. Unmapped/future codes fail open as UNKNOWN.
+        assertEquals(
+            CallScreeningDirection.INCOMING,
+            directionForCallDirection(CallDirectionCode.INCOMING),
+        )
+        assertEquals(
+            CallScreeningDirection.OUTGOING,
+            directionForCallDirection(CallDirectionCode.OUTGOING),
+        )
+        assertEquals(
+            CallScreeningDirection.UNKNOWN,
+            directionForCallDirection(CallDirectionCode.UNKNOWN),
+        )
+        for (garbage in listOf(2, 3, -2, Int.MAX_VALUE, Int.MIN_VALUE)) {
+            assertEquals(
+                "code=$garbage",
+                CallScreeningDirection.UNKNOWN,
+                directionForCallDirection(garbage),
+            )
+        }
+        // The mirrored codes are the platform values.
+        assertEquals(0, CallDirectionCode.INCOMING)
+        assertEquals(1, CallDirectionCode.OUTGOING)
+        assertEquals(-1, CallDirectionCode.UNKNOWN)
     }
 
     @Test

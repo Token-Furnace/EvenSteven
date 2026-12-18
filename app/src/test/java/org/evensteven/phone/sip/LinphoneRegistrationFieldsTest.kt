@@ -128,7 +128,9 @@ class LinphoneRegistrationFieldsTest {
         // stored domain with scheme/port or a bracketed IPv6 literal cannot
         // leak into the identity URI (and auth realm uses identityHost).
         fun identityOf(acc: SipAccount): String {
-            val spec = SignalingRoute.resolve(acc) as SignalingRoute.Spec
+            val spec = SignalingRoute.resolve(
+                SignalingRouteInput(domain = acc.domain, port = acc.port, transport = acc.transport)
+            ) as SignalingRoute.Spec
             assertEquals(spec.identityHostBracketed.removeSurrounding("[", "]"), spec.identityHost)
             return linphoneIdentityUri(acc.cleanUser, spec)
         }

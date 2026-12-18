@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip
 
 import org.evensteven.phone.model.MediaRelayPolicy
+import org.evensteven.phone.model.SipAccount
 
 /**
  * Pure media-relay policy predicate (issue #53).
@@ -137,3 +138,19 @@ object MediaRelayGuard {
         }
     }
 }
+
+/**
+ * Stored-account adapter (#21 slice 2): account-facing overload over the
+ * pure [MediaRelayGuard.resolveTurn] input form. Moved from :app's
+ * MediaRelayGuard.kt (where it was internal) now that SipAccount lives
+ * in :core-model, so engine modules can consume it.
+ */
+fun MediaRelayGuard.resolveTurn(account: SipAccount): MediaRelayGuard.TurnResult =
+    resolveTurn(
+        MediaRelayGuard.TurnRelayInput(
+            host = account.turnRelayHost,
+            port = account.turnRelayPort,
+            username = account.turnRelayUsername,
+            realm = account.turnRelayRealm,
+        )
+    )

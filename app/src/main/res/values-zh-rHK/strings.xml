@@ -215,6 +215,8 @@
     <string name="ts_embedded_logout">登出</string>
     <string name="sip_use_embedded_ts_title">經內置 Tailscale 路由</string>
     <string name="sip_use_embedded_ts_subtitle">唔佔用 Android VPN 插槽連線至 Tailnet PBX</string>
+    <string name="sip_use_embedded_ts_subtitle_active">內置 Tailscale 已開啟：當 PBX 僅可透過 Tailnet 存取時，請透過 Tailnet 路由此帳戶</string>
+    <string name="sip_use_embedded_ts_hint">建議在內置 Tailscale 開啟時使用。直接撥打僅 Tailnet 的 PBX 會以不明確的 SIP 503 失敗。</string>
     <string name="call_via_sim">透過 SIM 致電</string>
     <string name="call_via_sip">透過 SIP 致電</string>
     <string name="dialpad_button_mode_title">撥號鍵盤通話按鈕</string>
