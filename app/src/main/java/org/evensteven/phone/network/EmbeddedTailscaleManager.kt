@@ -8,8 +8,8 @@ import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
-import android.util.Log
 import android.os.Looper
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.feature.TailnetBridge
@@ -204,8 +205,13 @@ class EmbeddedTailscaleManager(
                 // Mirror to logcat as well as the UI panel: the coordinator
                 // sip-log sink is memory-only (last 60, UI), so bridge
                 // diagnostics (relay ready/failed, SDP rewrite skips,
-                // #377) were invisible in device logcat captures.
-                Log.i("EvenStevenSip", "[tsnet] $line")
+                // #377) were invisible in device logcat captures. DEBUG-
+                // gated like the rest of SIP diagnostics (stamped device
+                // builds are debug; release logcat stays clean per
+                // PRIVACY/DATA-FLOW diagnostics policy).
+                if (BuildConfig.DEBUG) {
+                    Log.i("EvenStevenSip", "[tsnet] $line")
+                }
                 mainHandler.post { logSink("[tsnet] $line") }
             }
         }
