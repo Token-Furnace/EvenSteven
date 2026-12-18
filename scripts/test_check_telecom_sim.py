@@ -20,6 +20,7 @@ import check_telecom_sim as core  # noqa: E402
 GUARD = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CallerIdentityLookupGuard.kt"
 SCREENING = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CallScreeningDecision.kt"
 COMPOSER = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularSnapshotComposer.kt"
+DTMF = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularDtmf.kt"
 
 
 def copy_tree(dest):
@@ -119,6 +120,15 @@ class TelecomSimBoundary(unittest.TestCase):
 
     def test_resurrected_composer_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CellularSnapshotComposer.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_dtmf_fails(self):
+        self.append(DTMF, "\nimport android.telecom.TelecomManager\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_dtmf_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CellularDtmf.kt"
         p.write_text("package org.evensteven.phone.telecom\n")
         self.assert_problem("moved file still in app")
 

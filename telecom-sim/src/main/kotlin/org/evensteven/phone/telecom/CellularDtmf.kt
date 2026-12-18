@@ -1,7 +1,7 @@
 package org.evensteven.phone.telecom
 
 /** Main-thread only. A delayed stop belongs to one press, even on the same call. */
-internal class CellularDtmf<T : Any>(
+class CellularDtmf<T : Any>(
     private val play: (T, Char) -> Unit,
     private val stop: (T) -> Unit,
     private val schedule: (Runnable, Long) -> Boolean,
