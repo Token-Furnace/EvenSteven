@@ -161,8 +161,20 @@ enum class MmsFailure {
     /** The sender reported failure without throwing. */
     SEND_FAILED,
 
-    /** The sender threw; only the category is kept, never the message. */
+    /**
+     * The sender threw; only the category is kept, never the message.
+     * Legacy persisted category kept for snapshot compatibility: new code
+     * records an ambiguous throw as [SENDER_UNCERTAIN] on an UNKNOWN
+     * message, because the send may already have been accepted.
+     */
     SENDER_ERROR,
+
+    /**
+     * Acceptance is ambiguous: the sender threw or returned
+     * [MmsSendResult.Uncertain]. The message is UNKNOWN and is never
+     * resent automatically.
+     */
+    SENDER_UNCERTAIN,
 }
 
 /**
