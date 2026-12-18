@@ -64,6 +64,8 @@ KEY_CATEGORY_WORDS = (
     "push",
     "tailscale",
     "network",
+    "sms",
+    "screening",
 )
 
 
@@ -101,10 +103,11 @@ class DataFlowInventory(unittest.TestCase):
                 self.assertIn(host, data_flow)
 
     def test_documented_host_count_matches_scan(self):
-        # The Method section states the scanned host count bolded
-        # (e.g. "**5** hosts"); a new endpoint must update the doc.
+        # The Method section states "That finds **N** hosts"; a new
+        # endpoint must update the doc (anchored phrasing, not a bare
+        # count substring that could match elsewhere).
         hosts = _urls_hosts()
-        self.assertIn(f"**{len(hosts)}**", DATA_FLOW.read_text())
+        self.assertIn(f"finds **{len(hosts)}** hosts", DATA_FLOW.read_text())
 
     def test_all_line_citations_in_range(self):
         # Every file:line / file:line-line citation in DATA-FLOW.md must
@@ -152,6 +155,21 @@ class DataFlowInventory(unittest.TestCase):
         # verbatim") so the reviewed draft is what users see.
         self.assertTrue(SHIPPED_NOTICE.is_file(), "shipped privacy_notice.txt missing")
         self.assertEqual(PRIVACY_NOTICE.read_bytes(), SHIPPED_NOTICE.read_bytes())
+
+    def test_privacy_notice_finalized_no_draft_markers(self):
+        # Owner decision 2026-12-18: the public policy at
+        # aitokenfurnace.com is the source of truth; neither the doc
+        # draft nor the shipped asset may carry draft markers or the
+        # placeholder contact, and both must carry the public URL and
+        # the Contact Us form route.
+        for path in (PRIVACY_NOTICE, SHIPPED_NOTICE):
+            text = path.read_text()
+            with self.subTest(path=path.name):
+                self.assertNotIn("Draft only", text)
+                self.assertNotIn("MAINTAINER TO INSERT", text)
+                self.assertIn(
+                    "aitokenfurnace.com/projects/evensteven/privacy", text)
+                self.assertIn("aitokenfurnace.com/contact", text)
 
     def test_privacy_notice_exists_and_mentions_key_categories(self):
         self.assertTrue(
