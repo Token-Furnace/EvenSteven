@@ -113,6 +113,14 @@ data class CallToken(val callId: String, val generation: Long, val epoch: String
  *    destroy a newer call;
  *  - [ScreeningOutcome.NoResponse] sends nothing and leaves the call awaiting;
  *  - state is dropped on endCall: memory is bounded by active calls.
+ *
+ * Production note (issue #35): the Android screening service does not use
+ * this dispatcher. It guarantees at-most-one response structurally instead -
+ * a single respond site in `onScreenCall`, early returns that send nothing
+ * (non-incoming direction guard; NoResponse outcomes), and a fail-open
+ * catch that substitutes one ALLOW response. This class is exercised by
+ * the screening-core unit tests as evidence for the exactly-once contract;
+ * do not read its test coverage as coverage of the production service path.
  */
 class ResponseDispatcher(private val clockMs: () -> Long = { 0L }) {
 
