@@ -12,7 +12,6 @@ import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.CallerPresentation
 import org.evensteven.phone.screening.IncomingCall
 import org.evensteven.phone.screening.ScreeningCallResponse
-import org.evensteven.phone.screening.ScreeningCallResponseMapper
 
 /**
  * Call screening service for SIM calls (Issue #35).
@@ -21,7 +20,8 @@ import org.evensteven.phone.screening.ScreeningCallResponseMapper
  * [org.evensteven.phone.screening.ScreeningCoordinator] takes a role snapshot,
  * applies the pure policy, the shared mapping turns the outcome into
  * CallResponse flags and [respondToCall] is invoked at most once (never for
- * a non-incoming call, which returns early below). No disk/network IO runs
+ * a non-incoming call, which returns early below). The respond-once core is
+ * [screenAndRespondOnce], unit-tested on the JVM. No disk/network IO runs
  * here and no app lock is held across the response.
  */
 class ScreeningCallScreeningService : CallScreeningService() {
@@ -40,46 +40,23 @@ class ScreeningCallScreeningService : CallScreeningService() {
         ) {
             return
         }
-        val response = try {
-            val action = decide(callDetails)
-            val decision = decideCallScreening(
-                direction = CallScreeningDirection.INCOMING,
-                callerAvailability = callDetails.callerAvailability(),
-                // Role-held snapshot is owned by the coordinator; the service does
-                // not read RoleManager on this 5s path. The mapped action already
-                // reflects the coordinator's role-gated outcome, so we pass false
-                // as "not asserted by service" while keeping the input explicit.
-                roleHeld = false,
-                screeningResponds = action.respond,
-                screeningDisallows = action.disallowCall,
-            )
-            when (decision) {
-                CallScreeningDecision.RESPOND_ALLOW,
-                CallScreeningDecision.RESPOND_DISALLOW -> action.toPlatformCallResponse()
-                CallScreeningDecision.NO_RESPONSE_DELEGATE_TO_DEFAULT -> null
-            }
-        } catch (_: Exception) {
-            // Platform guidance: a screening service must always answer the
-            // callback. Fail open with the default "allow" response - never
-            // block a call because of a bad detail or a role that went away.
-            allowCallResponse()
-        }
-        // NoResponse intentionally sends nothing: Telecom proceeds with the call.
-        if (response != null) respondToCall(callDetails, response)
-    }
-
-    private fun decide(callDetails: Call.Details): ScreeningCallResponse =
-        // onScreenCall's direction guard has already delegated non-incoming
-        // calls (API 29+), so the coordinator only ever sees incoming calls.
-        ScreeningCallResponseMapper.map(
-            EvenStevenApp.instance.screeningCoordinator.onIncomingCall(
+        // The direction guard above has already delegated non-incoming calls
+        // (API 29+), so the coordinator only ever sees incoming calls here.
+        screenAndRespondOnce(
+            direction = CallScreeningDirection.INCOMING,
+            callerAvailability = { callDetails.callerAvailability() },
+            incomingCall = {
                 callDetails.toIncomingCall(
                     contactsPermissionGranted =
                         ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) ==
                             PackageManager.PERMISSION_GRANTED
                 )
-            )
+            },
+            coordinator = { EvenStevenApp.instance.screeningCoordinator.onIncomingCall(it) },
+            toResponse = { it.toPlatformCallResponse() },
+            respond = { respondToCall(callDetails, it) },
         )
+    }
 }
 
 /**
@@ -175,6 +152,3 @@ private fun ScreeningCallResponse.toPlatformCallResponse(): CallScreeningService
     }
     return builder.build()
 }
-
-private fun allowCallResponse(): CallScreeningService.CallResponse =
-    ScreeningCallResponse.ALLOW.toPlatformCallResponse()
