@@ -36,6 +36,7 @@ fun VoipMessageStatus.toMessageStatusKind(): MessageStatusKind = when (this) {
     VoipMessageStatus.DELIVERED -> MessageStatusKind.DELIVERED
     VoipMessageStatus.FAILED -> MessageStatusKind.FAILED
     VoipMessageStatus.RECEIVED -> MessageStatusKind.RECEIVED
+    VoipMessageStatus.UNKNOWN -> MessageStatusKind.UNKNOWN
 }
 
 /** Registration kind for [accountId]; missing status means UNREGISTERED (original `?:`). */

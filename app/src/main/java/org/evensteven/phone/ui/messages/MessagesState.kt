@@ -23,14 +23,20 @@ enum class RegistrationKind {
 
 val RegistrationKind.isRegistered: Boolean get() = this == RegistrationKind.REGISTERED
 
-/** Android-free mirror of `VoipMessageStatus`. */
+/**
+ * Android-free mirror of `VoipMessageStatus`.
+ *
+ * [UNKNOWN] means the outcome is uncertain: it is never retryable and shows
+ * no success/failure indicator, only the neutral bubble.
+ */
 enum class MessageStatusKind {
     QUEUED,
     SENDING,
     SENT,
     DELIVERED,
     FAILED,
-    RECEIVED
+    RECEIVED,
+    UNKNOWN
 }
 
 /**
@@ -101,6 +107,12 @@ data class MessageItemUi(
     val visibleErrorDetail: String?
         get() = if (canRetry && errorDetail.isNotBlank()) errorDetail else null
 
+    /**
+     * Retry is offered only for a definitive FAILED outcome. The retry path
+     * resends [body] verbatim over SIP, so an uncertain status
+     * ([MessageStatusKind.UNKNOWN] or any non-FAILED value) must never
+     * expose it: the message may already have reached the peer.
+     */
     val canRetry: Boolean get() = isOutgoing && status == MessageStatusKind.FAILED
     val isFailed: Boolean get() = status == MessageStatusKind.FAILED
 
