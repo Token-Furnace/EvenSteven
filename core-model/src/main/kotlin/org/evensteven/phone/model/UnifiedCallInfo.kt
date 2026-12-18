@@ -113,6 +113,17 @@ data class UnifiedCallInfo(
      */
     val canToggleHold: Boolean
         get() = canHold || canResume
+
+    /**
+     * DTMF may be entered and sent only while this call is ACTIVE (issue
+     * #29/#30 keypad gating). Both transports enforce ACTIVE-only below
+     * this: cellular `sendDtmf` requires `STATE_ACTIVE`, SIP
+     * `dtmfTargetCall` requires an active snapshot. Gating the keypad on
+     * the same phase keeps every visible key live — digits pressed while
+     * RINGING/CONNECTING/ON_HOLD are never silently dropped.
+     */
+    val canSendDtmf: Boolean
+        get() = phase == CallPhase.ACTIVE
 }
 
 /**

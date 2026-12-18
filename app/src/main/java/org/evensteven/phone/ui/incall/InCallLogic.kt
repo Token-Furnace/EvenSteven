@@ -432,6 +432,31 @@ fun recordingTileEnabled(
         )
 
 // ---------------------------------------------------------------------------
+// DTMF keypad gating (issue #29/#30)
+// ---------------------------------------------------------------------------
+
+/**
+ * DTMF entry gate: only an ACTIVE call can take digits. Mirrors the
+ * transport-side enforcement exactly (cellular requires `STATE_ACTIVE`,
+ * SIP requires an active snapshot), so the keypad is enabled only while
+ * every visible key can actually send. A null phase never enables.
+ */
+fun canSendDtmf(phase: CallPhase?): Boolean = phase == CallPhase.ACTIVE
+
+/** Null call never sends DTMF; otherwise delegates to the primitive predicate. */
+fun canSendDtmf(call: UnifiedCallInfo?): Boolean =
+    call != null && canSendDtmf(call.phase)
+
+/**
+ * Effective keypad visibility: the requested [showKeypad] honoured only
+ * while the call can send DTMF. A keypad left open (or restored after
+ * recreation) across a phase exit — hold, disconnecting, call swap —
+ * hides instead of showing dead keys.
+ */
+fun keypadVisible(showKeypad: Boolean, phase: CallPhase?): Boolean =
+    showKeypad && canSendDtmf(phase)
+
+// ---------------------------------------------------------------------------
 // Conference participant summary (issue #59)
 // ---------------------------------------------------------------------------
 
@@ -581,6 +606,18 @@ object InCallLogic {
 
     /** True only for characters the in-call keypad can produce: 0-9, * and #. */
     fun isValidDtmf(ch: Char): Boolean = isValidDtmfDigit(ch)
+
+    /** Delegates to the top-level [canSendDtmf] (issue #29/#30 keypad gate). */
+    fun canSendDtmf(phase: CallPhase?): Boolean =
+        org.evensteven.phone.ui.incall.canSendDtmf(phase)
+
+    /** Null call never sends DTMF; delegates to the top-level overload. */
+    fun canSendDtmf(call: UnifiedCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.canSendDtmf(call)
+
+    /** Delegates to the top-level [keypadVisible]. */
+    fun keypadVisible(showKeypad: Boolean, phase: CallPhase?): Boolean =
+        org.evensteven.phone.ui.incall.keypadVisible(showKeypad, phase)
 
     /** Alias for [isValidDtmf] (test-peer proposed name). */
     fun isValidDtmfChar(ch: Char): Boolean = isValidDtmf(ch)
