@@ -106,6 +106,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -621,8 +622,10 @@ private fun EvenStevenMainScreen(
                 // Compact search row (#8 slice 6): threshold on the Surface width;
                 // 308dp here == 340dp screen width (topBar Column pads 16dp/side),
                 // so <340dp screens compact and >=360dp phones are unchanged.
+                // Slice 9: fontScale >= 1.2f also compacts (360dp/1.3 pill starves
+                // the field); 1.15-1.19 residual ellipsizing accepted.
                 BoxWithConstraints {
-                    val compactSearch = maxWidth < 308.dp
+                    val compactSearch = maxWidth < 308.dp || LocalDensity.current.fontScale >= 1.2f
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -798,49 +801,112 @@ private fun EvenStevenMainScreen(
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Rounded.PhoneAndroid,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.default_dialer_title),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    // 2 lines unconditionally (#8 slice 7): fits-on-1-line
-                                    // widths are unchanged; narrow/1.3 wraps instead of
-                                    // ellipsizing the title to dots.
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = stringResource(R.string.default_dialer_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            TextButton(onClick = requestDefaultDialer) {
-                                Text(stringResource(R.string.set_default))
-                            }
-                            IconButton(
-                                onClick = { dismissDefaultBanner = true },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = stringResource(R.string.close),
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                        // Compact/font-large (#8 slice 9): Set-default drops below
+                        // the text (full-width column); close stays top-end but is
+                        // composed LAST (overlay) so TalkBack order remains
+                        // title -> subtitle -> button -> close in both layouts.
+                        // 308dp == 340dp screen (topBar pads 16dp/side), as search.
+                        BoxWithConstraints {
+                            val compactBanner = maxWidth < 308.dp || LocalDensity.current.fontScale >= 1.2f
+                            if (compactBanner) {
+                                Box(
+                                    modifier = Modifier.padding(
+                                        start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp
+                                    )
+                                ) {
+                                    Column {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Rounded.PhoneAndroid,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Column(Modifier.weight(1f).padding(end = 34.dp)) {
+                                                Text(
+                                                    text = stringResource(R.string.default_dialer_title),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.default_dialer_subtitle),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.End
+                                        ) {
+                                            TextButton(onClick = requestDefaultDialer) {
+                                                Text(stringResource(R.string.set_default))
+                                            }
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { dismissDefaultBanner = true },
+                                        modifier = Modifier.align(Alignment.TopEnd).size(28.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.close),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.PhoneAndroid,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.default_dialer_title),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            // 2 lines unconditionally (#8 slice 7): fits-on-1-line
+                                            // widths are unchanged; narrow/1.3 wraps instead of
+                                            // ellipsizing the title to dots.
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.default_dialer_subtitle),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    TextButton(onClick = requestDefaultDialer) {
+                                        Text(stringResource(R.string.set_default))
+                                    }
+                                    IconButton(
+                                        onClick = { dismissDefaultBanner = true },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.close),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -872,8 +938,10 @@ private fun EvenStevenMainScreen(
             // Compact nav (#8 slice 6, same <340dp threshold as slice 5):
             // labels may wrap to 2 lines instead of ellipsizing at narrow
             // widths; bar grows ~10dp only when a label actually wraps.
+            // Slice 9: fontScale >= 1.2f also compacts (360dp/1.3 "Messages"
+            // ellipsized); 1.15-1.19 residual accepted.
             BoxWithConstraints {
-                val compactNav = maxWidth < 340.dp
+                val compactNav = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.2f
                 val labelMaxLines = if (compactNav) 2 else 1
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     NavigationBarItem(

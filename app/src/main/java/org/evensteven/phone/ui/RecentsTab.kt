@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -290,8 +291,10 @@ private fun RecentRowItem(
     // from the hierarchy. Every change below is gated on [compact]; at
     // >=340dp sizes, order and visuals are unchanged (the outer Column is
     // the combinedClickable host in both modes; Row2 exists only at compact).
+    // Slice 9: fontScale >= 1.2f also triggers compact — at 360dp/1.3 the
+    // single-row column still starved (~70dp); 1.15-1.19 residual accepted.
     BoxWithConstraints {
-        val compact = maxWidth < 340.dp
+        val compact = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.2f
         // Trailing actions, shared by both layouts below (#8 slice 7): at
         // compact they move to a second row so Row1's text column keeps the
         // full width; order (Edit, Info, Star, Call) and star-omission at

@@ -3,6 +3,7 @@ package org.evensteven.phone.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -65,42 +67,93 @@ internal fun DefaultDialerBanner(isDefaultDialer: Boolean, onRequestDefaultDiale
         },
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (isDefaultDialer) Icons.Rounded.CheckCircle else Icons.Rounded.PhoneAndroid,
-                contentDescription = null,
-                tint = if (isDefaultDialer) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+        // Compact/font-large (#8 slice 9): button drops below the text so the
+        // weighted column keeps full width (at 360dp/1.3 the Button's intrinsic
+        // width squeezed it to ~55dp and words broke mid-word). Normal layout
+        // below is the original Row, unchanged.
+        BoxWithConstraints {
+            val compactBanner = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.2f
+            if (compactBanner) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (isDefaultDialer) Icons.Rounded.CheckCircle else Icons.Rounded.PhoneAndroid,
+                            contentDescription = null,
+                            tint = if (isDefaultDialer) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            }
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = if (isDefaultDialer) {
+                                    stringResource(R.string.default_dialer_active)
+                                } else {
+                                    stringResource(R.string.default_dialer_title)
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            if (!isDefaultDialer) {
+                                Text(
+                                    text = stringResource(R.string.default_dialer_subtitle),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                    if (!isDefaultDialer) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Button(onClick = onRequestDefaultDialer) {
+                                Text(stringResource(R.string.set_default))
+                            }
+                        }
+                    }
                 }
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = if (isDefaultDialer) {
-                        stringResource(R.string.default_dialer_active)
+            } else {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (isDefaultDialer) Icons.Rounded.CheckCircle else Icons.Rounded.PhoneAndroid,
+                    contentDescription = null,
+                    tint = if (isDefaultDialer) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
                     } else {
-                        stringResource(R.string.default_dialer_title)
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    }
                 )
-                if (!isDefaultDialer) {
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.default_dialer_subtitle),
-                        style = MaterialTheme.typography.bodySmall
+                        text = if (isDefaultDialer) {
+                            stringResource(R.string.default_dialer_active)
+                        } else {
+                            stringResource(R.string.default_dialer_title)
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium
                     )
+                    if (!isDefaultDialer) {
+                        Text(
+                            text = stringResource(R.string.default_dialer_subtitle),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+                if (!isDefaultDialer) {
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = onRequestDefaultDialer) {
+                        Text(stringResource(R.string.set_default))
+                    }
                 }
             }
-            if (!isDefaultDialer) {
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = onRequestDefaultDialer) {
-                    Text(stringResource(R.string.set_default))
-                }
             }
         }
     }
@@ -133,41 +186,89 @@ internal fun CallScreeningBanner(
         },
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (held) Icons.Rounded.CheckCircle else Icons.Rounded.Security,
-                contentDescription = null,
-                tint = if (held) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+        // Compact/font-large (#8 slice 9): same button-below-text restructure
+        // as DefaultDialerBanner; normal layout below is the original Row.
+        BoxWithConstraints {
+            val compactBanner = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.2f
+            if (compactBanner) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (held) Icons.Rounded.CheckCircle else Icons.Rounded.Security,
+                            contentDescription = null,
+                            tint = if (held) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            }
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(
+                                    if (held) R.string.screening_role_active else R.string.screening_role_title
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            if (showRequest) {
+                                Text(
+                                    text = stringResource(R.string.screening_role_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+                    }
+                    if (showRequest) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Button(onClick = onRequestScreeningRole) {
+                                Text(stringResource(R.string.screening_role_action))
+                            }
+                        }
+                    }
                 }
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(
-                        if (held) R.string.screening_role_active else R.string.screening_role_title
-                    ),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium
+            } else {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (held) Icons.Rounded.CheckCircle else Icons.Rounded.Security,
+                    contentDescription = null,
+                    tint = if (held) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    }
                 )
-                if (showRequest) {
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.screening_role_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        text = stringResource(
+                            if (held) R.string.screening_role_active else R.string.screening_role_title
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium
                     )
+                    if (showRequest) {
+                        Text(
+                            text = stringResource(R.string.screening_role_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+                if (showRequest) {
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = onRequestScreeningRole) {
+                        Text(stringResource(R.string.screening_role_action))
+                    }
                 }
             }
-            if (showRequest) {
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = onRequestScreeningRole) {
-                    Text(stringResource(R.string.screening_role_action))
-                }
             }
         }
     }
