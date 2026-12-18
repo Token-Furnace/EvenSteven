@@ -223,7 +223,12 @@ def validate(root):
     ok("gomobile_pin_consistent", len(pins) == 1, str(sorted(pins)))
     # CI artifact policy: standard release requires AMR (both the release
     # APK gate and the bundle-split gate); fdroid-policy step drops it only there
-    ok("ci_release_gate_requires_amr", ci.count("--require-lib libmsamr.so") >= 2)
+    ok(
+        "ci_release_gate_requires_amr",
+        ci.count("--require-lib libmsamr.so")
+        + ci.count("--require-lib arm64-v8a/libmsamr.so")
+        >= 2,
+    )
     ok("ci_fdroid_step_removes_amr", "rm -f app/src/main/jniLibs/*/libmsamr.so" in ci)
     ok(
         "ci_fdroid_step_sets_property",

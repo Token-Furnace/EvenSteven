@@ -42,7 +42,25 @@ either mobile tool.
 
 The final CI job checks the actual release APK downloaded from the build
 job. It catches omissions and substitutions that occur during packaging,
-including changes after the early check. For a separate x86-64 build,
+including changes after the early check.
+
+The bundle-splits CI step instead generates the device-selected APK set
+from that same job's release AAB with pinned bundletool (version and jar
+SHA-256 verified before execution) and one device spec,
+`scripts/device-spec-arm64.json`. One spec is complete for this gate:
+ARM64 is the only shipped 64-bit ABI (`shippedAbis` in
+`app/build.gradle.kts`); x86/x86_64 libraries are excluded from
+packaging, so an x86_64 spec would grade a product nobody receives;
+and armeabi-v7a is 32-bit, where 16 KiB alignment grading does not
+apply (the verifier reports ELF32 libraries ungraded and refuses a
+set with no graded APK rather than passing vacuously). If 32-bit split
+*presence* ever needs asserting, add it as a presence-only check, not a
+second grading spec. The step records the AAB, `.apks`, device-spec and
+bundletool jar SHA-256 values plus the verifier output into the
+uploaded `dist/` evidence (`bundle-inputs.sha256`, `bundle-splits.txt`,
+both listed in `SHA256SUMS`) and the evidence manifest names the gate
+`verify-arm64-bundle-splits=pass`, joining the graded AAB digest to the
+split set that was checked. For a separate x86-64 build,
 use `--abi x86_64` and specify the library names shipped by that build.
 Repeat `--require-lib` for each required name. A value like
 `arm64-v8a/libmsamr.so` scopes a requirement to one selected ABI.
