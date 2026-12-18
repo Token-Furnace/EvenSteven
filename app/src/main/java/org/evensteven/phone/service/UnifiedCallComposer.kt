@@ -22,17 +22,29 @@ import org.evensteven.phone.model.UnifiedCallState
  */
 object UnifiedCallComposer {
 
-    /** An incoming SIP call outranks a non-incoming cellular primary; otherwise cellular wins. */
+    /**
+     * An incoming SIP call outranks a non-incoming cellular primary; otherwise
+     * cellular wins, EXCEPT (#449) when exactly one leg is held: the ACTIVE leg
+     * must be primary so the next Swap targets the other leg. Equal hold states
+     * keep the pre-#449 order.
+     */
     fun compose(
         cellPrimary: UnifiedCallInfo?,
         cellSecondary: SecondaryCallInfo?,
         sipCall: UnifiedCallInfo?
     ): UnifiedCallState = when {
         cellPrimary != null && sipCall != null -> {
-            if (sipCall.phase == CallPhase.INCOMING && cellPrimary.phase != CallPhase.INCOMING) {
-                UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
-            } else {
-                UnifiedCallState(primaryCall = cellPrimary, secondaryCall = sipAsSecondary(sipCall))
+            when {
+                sipCall.phase == CallPhase.INCOMING && cellPrimary.phase != CallPhase.INCOMING ->
+                    UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
+                // #449: after a cellular<->SIP swap the held cellular leg stayed
+                // primary, so a second Swap re-ran the same plan and left both
+                // legs ACTIVE. Prefer the leg that is not held.
+                cellPrimary.phase == CallPhase.ON_HOLD && sipCall.phase != CallPhase.ON_HOLD ->
+                    UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
+                sipCall.phase == CallPhase.ON_HOLD && cellPrimary.phase != CallPhase.ON_HOLD ->
+                    UnifiedCallState(primaryCall = cellPrimary, secondaryCall = sipAsSecondary(sipCall))
+                else -> UnifiedCallState(primaryCall = cellPrimary, secondaryCall = sipAsSecondary(sipCall))
             }
         }
         cellPrimary != null -> UnifiedCallState(primaryCall = cellPrimary, secondaryCall = cellSecondary)
