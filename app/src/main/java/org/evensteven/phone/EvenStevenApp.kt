@@ -29,7 +29,11 @@ import org.evensteven.phone.push.PushNotificationManager
 import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.evensteven.feature.FeatureManager
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.MapFeatureStateStore
@@ -85,6 +89,15 @@ class EvenStevenApp : Application() {
         // onSessionOpened/onRequestObserved; nothing listens until then.
         remoteControlSessionManager =
             org.evensteven.phone.remote.RemoteControlSessionManager()
+        // #489 W2/W4 seam: seen snapshots stamp remoteControlActive from
+        // RemoteControlRegistry.sessionActive; keep it synced to the
+        // session manager (banner-visible == session active).
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            remoteControlSessionManager.state.collect { rc ->
+                org.evensteven.phone.remote.RemoteControlRegistry.sessionActive =
+                    rc.indicatorRequired && rc.activeSessionCount > 0
+            }
+        }
         remoteControlKeyStore = org.evensteven.phone.remote.RemoteControlKeyStore(
             java.io.File(
                 java.io.File(filesDir, org.evensteven.phone.remote.RemoteControlKeyStore.DIR_NAME),
