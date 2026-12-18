@@ -108,9 +108,20 @@ class SimRepositoryPermissionTest {
         try {
             setReadPhoneState(granted = true)
             setDialerRoleHeld(held = true)
-            val after = repository.refreshSims()
+            // S25 finding: `pm revoke` also flips the READ_PHONE_STATE appop
+            // to `ignore`, which `pm grant` alone does not reset, and the
+            // in-process check can lag the grant. Reset the appop explicitly
+            // and poll briefly instead of asserting instant recovery.
+            shell("appops set ${context.packageName} READ_PHONE_STATE allow")
+            var after = repository.refreshSims()
+            var polls = 0
+            while (after.status.name != baseline && polls < 10) {
+                Thread.sleep(500)
+                after = repository.refreshSims()
+                polls++
+            }
             assertEquals(
-                "re-grant + role restore must recover baseline status",
+                "re-grant + role restore must recover baseline status (after $polls polls)",
                 baseline,
                 after.status.name
             )
