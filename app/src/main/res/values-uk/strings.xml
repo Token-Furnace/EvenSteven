@@ -454,6 +454,9 @@
     <string name="messages_mms_downloading">Завантаження…</string>
     <string name="messages_mms_group_participants">Група · %1$d учасників</string>
     <string name="messages_mms_unsupported_attachment">Непідтримуване вкладення</string>
+    <string name="messages_mms_download">Завантажити</string>
+    <string name="messages_mms_dismiss">Відхилити</string>
+    <string name="messages_mms_access_unavailable">Повідомлення недоступне</string>
     <string name="messages_mms_empty_carrier_messages">Немає повідомлень оператора</string>
     <string name="retry_button">Повторити спробу</string>
     <string name="account_caller_id_name">Ім\'я ідентифікатора дзвінка:</string>

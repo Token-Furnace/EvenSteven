@@ -467,5 +467,8 @@
     <string name="messages_mms_downloading">Downloading…</string>
     <string name="messages_mms_group_participants">Group · %1$d participants</string>
     <string name="messages_mms_unsupported_attachment">Unsupported attachment</string>
+    <string name="messages_mms_download">Download</string>
+    <string name="messages_mms_dismiss">Dismiss</string>
+    <string name="messages_mms_access_unavailable">Message unavailable</string>
     <string name="messages_mms_empty_carrier_messages">No carrier messages</string>
 </resources>

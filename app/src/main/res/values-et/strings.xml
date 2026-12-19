@@ -442,6 +442,9 @@
     <string name="messages_mms_downloading">Laadimine…</string>
     <string name="messages_mms_group_participants">Rühm · %1$d osalejat</string>
     <string name="messages_mms_unsupported_attachment">Toetamata manus</string>
+    <string name="messages_mms_download">Laadi alla</string>
+    <string name="messages_mms_dismiss">Loobu</string>
+    <string name="messages_mms_access_unavailable">Sõnum pole saadaval</string>
     <string name="messages_mms_empty_carrier_messages">Operaatori sõnumeid pole</string>
     <string name="retry_button">Proovi uuesti</string>
     <string name="account_caller_id_name">Helistaja ID nimi:</string>

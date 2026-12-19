@@ -442,6 +442,9 @@
     <string name="messages_mms_downloading">در حال دانلود…</string>
     <string name="messages_mms_group_participants">گروه · %1$d شرکت‌کننده</string>
     <string name="messages_mms_unsupported_attachment">پیوست پشتیبانی‌نشده</string>
+    <string name="messages_mms_download">دانلود</string>
+    <string name="messages_mms_dismiss">بستن</string>
+    <string name="messages_mms_access_unavailable">پیام در دسترس نیست</string>
     <string name="messages_mms_empty_carrier_messages">پیام اپراتوری وجود ندارد</string>
     <string name="retry_button">تلاش مجدد</string>
     <string name="account_caller_id_name">نام شناسه تماس‌گیرنده:</string>

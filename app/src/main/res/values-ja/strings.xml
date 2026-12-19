@@ -436,6 +436,9 @@
     <string name="messages_mms_downloading">ダウンロード中…</string>
     <string name="messages_mms_group_participants">グループ · %1$d 人の参加者</string>
     <string name="messages_mms_unsupported_attachment">未対応の添付ファイル</string>
+    <string name="messages_mms_download">ダウンロード</string>
+    <string name="messages_mms_dismiss">閉じる</string>
+    <string name="messages_mms_access_unavailable">メッセージを利用できません</string>
     <string name="messages_mms_empty_carrier_messages">キャリアメッセージはありません</string>
     <string name="retry_button">再試行</string>
     <string name="account_caller_id_name">発信者ID名:</string>

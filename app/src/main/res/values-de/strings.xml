@@ -442,6 +442,9 @@
     <string name="messages_mms_downloading">Wird heruntergeladen…</string>
     <string name="messages_mms_group_participants">Gruppe · %1$d Teilnehmende</string>
     <string name="messages_mms_unsupported_attachment">Nicht unterstützter Anhang</string>
+    <string name="messages_mms_download">Herunterladen</string>
+    <string name="messages_mms_dismiss">Schließen</string>
+    <string name="messages_mms_access_unavailable">Nachricht nicht verfügbar</string>
     <string name="messages_mms_empty_carrier_messages">Keine Nachrichten vom Anbieter</string>
     <string name="retry_button">Erneut versuchen</string>
     <string name="account_caller_id_name">Anrufer-ID-Name:</string>
