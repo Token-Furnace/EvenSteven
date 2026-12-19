@@ -29,7 +29,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.evensteven.phone.R
+import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.data.SettingsRepository
+import org.evensteven.phone.diagnostics.EvenStevenCallEventStream
+import org.evensteven.phone.diagnostics.EvenStevenEventLogcat
+import org.evensteven.phone.diagnostics.EvenStevenEventStreamGate
 import org.evensteven.phone.data.routingPolicy
 import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.data.SimRepository
@@ -93,6 +97,7 @@ import org.evensteven.phone.telecom.SipTelecomHelper
 import org.evensteven.phone.telecom.VoipConnection
 import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.incall.recordingTileEnabled
+import org.evensteven.remotecontrol.EvenStevenEventDispatcher
 import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -215,6 +220,27 @@ class UnifiedCallCoordinator(
 
     private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
     private val pendingHolds = PendingHoldRequests(SystemClock::elapsedRealtime)
+
+    // #489 T3 debug event stream. Release-inert: the gate is
+    // BuildConfig.DEBUG AND the persisted master switch, consulted before
+    // every emission (see EvenStevenCallEventStream). One Stats line per
+    // second while a SIP call is non-idle, frame watchdog polled every
+    // 500 ms while video is active.
+    private val evenStevenEventDispatcher = EvenStevenEventDispatcher(
+        sink = EvenStevenEventLogcat.sink(),
+        clock = { SystemClock.elapsedRealtime() },
+        wallClock = { System.currentTimeMillis() },
+        enabled = false,
+    )
+    private val evenStevenEventStream = EvenStevenCallEventStream(
+        dispatcher = evenStevenEventDispatcher,
+        isEnabled = {
+            EvenStevenEventStreamGate.enabled(
+                debugBuild = BuildConfig.DEBUG,
+                prefEnabled = settingsRepository.current.debugEventStreamEnabled,
+            )
+        },
+    )
 
     // #532: an engine may report a refused video upgrade synchronously inside
     // the toggle call (baresip port error, linphone update rc). The sequence
@@ -407,6 +433,18 @@ class UnifiedCallCoordinator(
                     }
                 }
             }
+        }
+        // #489 T3: figures ticker + frame watchdog drive on the existing Main
+        // scope. Debug-only and toggle-gated per emission inside the stream;
+        // release builds never bind.
+        if (BuildConfig.DEBUG) {
+            evenStevenEventStream.bind(
+                scope = scope,
+                calls = _sipActiveCall,
+                secondaryCalls = _sipSecondaryLeg,
+                engineLabel = { _activeEngineKind.value?.name },
+                snapshot = { callId -> getSipCallStats(callId) },
+            )
         }
     }
 
@@ -1883,6 +1921,9 @@ class UnifiedCallCoordinator(
 
     fun setSipVideoWindows(remoteView: Any?, previewView: Any?) {
         engine?.setVideoWindows(remoteView, previewView)
+        // #489 T3: renderer texture updates are the only true frame evidence;
+        // feed them to the watchdog (debug builds only, no surface ownership).
+        evenStevenEventStream.attachRendererWindows(remote = remoteView, preview = previewView)
     }
 
     fun toggleSipVideo() {

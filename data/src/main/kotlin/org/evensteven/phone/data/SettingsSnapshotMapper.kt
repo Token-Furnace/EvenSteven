@@ -64,7 +64,8 @@ object SettingsSnapshotMapper {
         recordingConsentEnabled = values.boolean(KEY_RECORDING_CONSENT, false),
         smsSavedSendersOnly = values.boolean(KEY_SMS_SAVED_SENDERS_ONLY, false),
         sipEngineChoiceRaw = values.stringOrNull(KEY_SIP_ENGINE_CHOICE),
-        fsiExplainerDismissed = values.boolean(KEY_FSI_EXPLAINER_DISMISSED, false)
+        fsiExplainerDismissed = values.boolean(KEY_FSI_EXPLAINER_DISMISSED, false),
+        debugEventStreamEnabled = values.boolean(KEY_DEBUG_EVENT_STREAM, true)
     )
 
     private fun Map<String, Any?>.boolean(key: String, default: Boolean): Boolean =
@@ -115,4 +116,5 @@ object SettingsSnapshotMapper {
     const val KEY_SMS_SAVED_SENDERS_ONLY = "sms_saved_senders_only"
     const val KEY_SIP_ENGINE_CHOICE = "sip_engine_choice"
     const val KEY_FSI_EXPLAINER_DISMISSED = "fsi_explainer_dismissed"
+    const val KEY_DEBUG_EVENT_STREAM = "debug_event_stream_enabled"
 }
