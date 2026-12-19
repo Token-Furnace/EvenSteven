@@ -47,6 +47,9 @@ object MmsPduCodec {
 
     // Well-known content types.
     private const val CT_TEXT_PLAIN: Int = 0x83 // well-known 0x03 | 0x80
+    private const val CT_IMAGE_GIF: Int = 0x9D  // 0x1D | 0x80
+    private const val CT_IMAGE_JPEG: Int = 0x9E // 0x1E | 0x80
+    private const val CT_IMAGE_PNG: Int = 0xA0  // 0x20 | 0x80
     private const val CT_MULTIPART_MIXED: Int = 0xA3 // 0x23 | 0x80
     private const val CT_MULTIPART_RELATED: Int = 0xB3 // 0x33 | 0x80
 
@@ -54,6 +57,11 @@ object MmsPduCodec {
 
     // Charset codes.
     private const val CHARSET_UTF8: Int = 0x6A // IANA MIBEnum for UTF-8
+
+    // NotifyResp.ind status
+    private const val STATUS_RETRIEVED: Int = 0x81
+    private const val STATUS_DEFERRED: Int = 0x80
+    private const val TYPE_M_NOTIFYRESP_IND: Int = 0x83
 
     // Hard safety caps for parsing (independent of carrier limits) to prevent OOM.
     private const val MAX_PARSE_BYTES: Int = 2 * 1024 * 1024 // 2 MiB absolute ceiling
@@ -217,7 +225,7 @@ object MmsPduCodec {
                 out.writeValueLength(1)
                 out.writeByte(FROM_INSERT_ADDRESS_TOKEN)
             } else {
-                val addr = encodeEncodedStringValue(req.from)
+                val addr = encodeEncodedStringValue(normalizeAddressForEncode(req.from))
                 // address-present-token + encoded-string-value
                 out.writeValueLength(1 + addr.size)
                 out.writeByte(0x80) // address-present-token
@@ -225,11 +233,11 @@ object MmsPduCodec {
             }
             for (to in req.to) {
                 out.writeByte(HDR_TO)
-                out.writeEncodedStringValue(to)
+                out.writeEncodedStringValue(normalizeAddressForEncode(to))
             }
             for (cc in req.cc) {
                 out.writeByte(HDR_CC)
-                out.writeEncodedStringValue(cc)
+                out.writeEncodedStringValue(normalizeAddressForEncode(cc))
             }
             if (!req.subject.isNullOrBlank()) {
                 out.writeByte(HDR_SUBJECT)
@@ -278,6 +286,28 @@ object MmsPduCodec {
     }
 
     /**
+     * Encode an M-NotifyResp.ind PDU.
+     * Wire: 8C 83 98 <tid text-string> 8D 92 95 <81 if reportAllowed else 80>.
+     */
+    fun encodeNotifyRespInd(transactionId: String, reportAllowed: Boolean = true): MmsEncodeResult {
+        if (transactionId.isBlank()) return MmsEncodeResult.Err(MmsPduEncodeError.InvalidHeader)
+        return try {
+            val out = ByteArrayBuilder()
+            out.writeByte(HDR_MESSAGE_TYPE)
+            out.writeByte(TYPE_M_NOTIFYRESP_IND)
+            out.writeByte(HDR_TRANSACTION_ID)
+            out.writeTextString(transactionId)
+            out.writeByte(HDR_MMS_VERSION)
+            out.writeByte(MMS_VERSION_1_2)
+            out.writeByte(0x95) // X-Mms-Status
+            out.writeByte(if (reportAllowed) STATUS_RETRIEVED else STATUS_DEFERRED)
+            MmsEncodeResult.Ok(out.toByteArray())
+        } catch (_: IllegalArgumentException) {
+            MmsEncodeResult.Err(MmsPduEncodeError.InvalidHeader)
+        }
+    }
+
+    /**
      * Decode an M-Notification.ind PDU. Fail-closed on any malformed input.
      * [maxBytes] caps both input size and any declared lengths.
      */
@@ -303,8 +333,15 @@ object MmsPduCodec {
             val field = r.readByte() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
             val f = field.toInt() and 0xFF
             if ((f and 0x80) == 0) {
-                // Unknown extension field - cannot safely skip without type info; fail closed.
-                return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                // Extension-header name (text-string) or unknown field-name encoding.
+                // Rewind and read text-string name, then skip its value per WSP rule.
+                r.pos -= 1
+                val name = r.readTextString() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                if (name.isEmpty()) return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                if (!r.skipWspValue(MAX_PARSE_BYTES)) {
+                    return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                }
+                continue
             }
             when (f) {
                 HDR_MMS_VERSION -> {
@@ -331,7 +368,7 @@ object MmsPduCodec {
                     val len = r.readValueLength() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
                     if (!r.canRead(len)) return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
                     val fv = decodeFrom(r, len) ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
-                    from = fv.ifEmpty { null }
+                    from = normalizeAddressFromDecode(fv).ifEmpty { null }
                 }
                 HDR_SUBJECT -> {
                     subject = r.readEncodedStringValue() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
@@ -341,8 +378,10 @@ object MmsPduCodec {
                     if (r.readByte() == null) return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
                 }
                 else -> {
-                    // Unknown well-known header: fail closed to avoid misparse.
-                    return MmsDecodeResult.Err(MmsPduDecodeError.InvalidHeader)
+                    // Unknown well-known header: skip by WSP value rule (fail-closed on truncation/oversize).
+                    if (!r.skipWspValue(MAX_PARSE_BYTES)) {
+                        return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                    }
                 }
             }
         }
@@ -392,7 +431,14 @@ object MmsPduCodec {
             val field = r.readByte() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
             val f = field.toInt() and 0xFF
             if ((f and 0x80) == 0) {
-                return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                // Extension-header name (text-string) - skip name + value.
+                r.pos -= 1
+                val name = r.readTextString() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                if (name.isEmpty()) return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                if (!r.skipWspValue(MAX_PARSE_BYTES)) {
+                    return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                }
+                continue
             }
             if (f == HDR_CONTENT_TYPE) {
                 val len = r.readValueLength() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
@@ -417,15 +463,17 @@ object MmsPduCodec {
                     val len = r.readValueLength() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
                     if (!r.canRead(len)) return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
                     val fv = decodeFrom(r, len) ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
-                    from = fv.ifEmpty { null }
+                    from = normalizeAddressFromDecode(fv).ifEmpty { null }
                 }
                 HDR_TO -> {
                     val v = r.readEncodedStringValue() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
-                    if (v.isNotBlank()) to.add(v)
+                    val n = normalizeAddressFromDecode(v)
+                    if (n.isNotBlank()) to.add(n)
                 }
                 HDR_CC -> {
                     val v = r.readEncodedStringValue() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
-                    if (v.isNotBlank()) cc.add(v)
+                    val n = normalizeAddressFromDecode(v)
+                    if (n.isNotBlank()) cc.add(n)
                 }
                 HDR_DATE -> {
                     dateSeconds = r.readLongInteger() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
@@ -437,7 +485,12 @@ object MmsPduCodec {
                 HDR_DELIVERY_REPORT, HDR_READ_REPORT, HDR_PRIORITY, HDR_MESSAGE_CLASS -> {
                     if (r.readByte() == null) return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
                 }
-                else -> return MmsDecodeResult.Err(MmsPduDecodeError.InvalidHeader)
+                else -> {
+                    // Unknown well-known header: skip by WSP value rule (fail-closed on truncation/oversize).
+                    if (!r.skipWspValue(MAX_PARSE_BYTES)) {
+                        return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                    }
+                }
             }
         }
 
@@ -488,19 +541,42 @@ object MmsPduCodec {
         return out.toByteArray()
     }
 
+    private fun wellKnownContentType(ctLower: String): Int? = when (ctLower) {
+        "text/plain" -> CT_TEXT_PLAIN
+        "image/gif" -> CT_IMAGE_GIF
+        "image/jpeg" -> CT_IMAGE_JPEG
+        "image/png" -> CT_IMAGE_PNG
+        "application/vnd.wap.multipart.mixed" -> CT_MULTIPART_MIXED
+        "application/vnd.wap.multipart.related" -> CT_MULTIPART_RELATED
+        else -> null
+    }
+
     private fun buildPartHeaders(contentType: String, name: String?, contentId: String?): ByteArray {
         val h = ByteArrayBuilder()
-        // Content-Type as text-string (simple and interoperable) followed by optional name param
         val ctLower = contentType.lowercase()
+        // General form: value-length ; media-type ; parameter*
         val ctField = ByteArrayBuilder()
-        ctField.writeTextString(ctLower)
+        val wellKnown = wellKnownContentType(ctLower)
+        if (wellKnown != null) {
+            ctField.writeByte(wellKnown) // short-integer well-known media
+        } else {
+            ctField.writeTextString(ctLower)
+        }
+        // Parameters inside the content-type value-length.
+        // Name parameter (0x85) for any named part.
         if (!name.isNullOrBlank()) {
-            // name parameter (0x85 in WSP) as text-string
             ctField.writeByte(0x85)
             ctField.writeTextString(name)
         }
+        // Charset parameter (0x81 = charset) for text parts: UTF-8 (MIBEnum 106 = 0x6A, as short-int 0xEA).
+        if (ctLower.startsWith("text/")) {
+            ctField.writeByte(0x81) // charset parameter
+            ctField.writeByte(0xEA) // UTF-8 as well-known-charset short-integer (106|0x80)
+        }
         val ctBytes = ctField.toByteArray()
+        h.writeValueLength(ctBytes.size)
         h.writeBytes(ctBytes)
+
         if (!contentId.isNullOrBlank()) {
             // Content-Id (0xC0) quoted-string
             h.writeByte(0xC0)
@@ -529,42 +605,83 @@ object MmsPduCodec {
 
             val headersStart = r.pos
             val headersEnd = headersStart + headersLen.toInt()
+            r.ctLimit = -1
             val contentType = readContentTypeValue(r, headersEnd) ?: return null
             // skip any remaining part headers (name/content-id) - best effort parse
             var partName: String? = null
             var partContentId: String? = null
-            // scan remaining header bytes for name (0x85/0x86) and content-id (0xC0)
-            while (r.pos < headersEnd) {
-                val b = r.peekByte() ?: return null
+
+            fun parseParam(limit: Int): Boolean {
+                if (r.pos >= limit) return true
+                val b = r.peekByte() ?: return false
                 val v = b.toInt() and 0xFF
                 if (v == 0xC0) { // Content-Id
                     r.readByte()
-                    partContentId = r.readQuotedString() ?: r.readTextString() ?: return null
+                    partContentId = r.readQuotedString() ?: r.readTextString() ?: return false
+                    return true
                 } else if (v == 0x8E) { // Content-Location
                     r.readByte()
-                    val loc = r.readTextString() ?: return null
+                    val loc = r.readTextString() ?: return false
                     if (partName == null) partName = loc
+                    return true
                 } else if (v == 0x85 || v == 0x86) { // Name / Filename param
                     r.readByte()
-                    partName = r.readTextString() ?: return null
+                    partName = r.readTextString() ?: return false
+                    return true
+                } else if (v == 0x81) { // Charset param
+                    r.readByte()
+                    // value is integer (short-int or long-int) - skip by WSP rule
+                    return r.skipWspValue(limit - r.pos)
                 } else if ((v and 0x80) != 0) {
-                    // unknown well-known param: skip one short-integer or text-string based on next? fail-closed
-                    return null
+                    // Unknown well-known param: skip param token + its value by WSP rule.
+                    r.readByte() // consume the well-known param name token
+                    return r.skipWspValue(limit - r.pos)
                 } else {
-                    // unknown text-param name followed by value: read name then value
-                    val paramName = r.readTextString() ?: return null
-                    val paramVal = if (r.peekByte()?.let { (it.toInt() and 0x80) != 0 } == true) {
-                        // short integer or quoted-string
-                        val nb = r.peekByte()!!.toInt() and 0xFF
-                        if (nb >= 0x80) {
-                            r.readByte(); (nb and 0x7F).toString()
-                        } else r.readTextString() ?: return null
-                    } else {
-                        r.readTextString() ?: return null
+                    // Token-text param name followed by value
+                    val paramName = r.readTextString() ?: return false
+                    if (paramName.isEmpty()) return false
+                    // read value (text-string or quoted-string or short-int) - use WSP rule tolerant
+                    val pv = r.peekByte() ?: return false
+                    val pvv = pv.toInt() and 0xFF
+                    val paramVal: String? = when {
+                        pvv == 0 -> { r.readByte(); "" }
+                        pvv >= 0x80 -> { r.readByte(); ((pvv and 0x7F).toString()) }
+                        pvv == 127 -> r.readQuotedString()
+                        pvv >= 32 -> r.readTextString()
+                        pvv == 31 -> {
+                            // length-quoted value: read raw bytes as best-effort; treat as opaque skip
+                            // but better to skip via skipWspValue
+                            // rewind? no - we haven't consumed. use skipWspValue
+                            null
+                        }
+                        else -> {
+                            // small value-length as value - unusual for param value; skip by wsp rule
+                            null
+                        }
+                    }
+                    if (paramVal == null) {
+                        // fall back to generic skip
+                        return r.skipWspValue(limit - r.pos)
                     }
                     val pn = paramName.lowercase()
-                    if (pn == "name" && partName == null) partName = paramVal
+                    if ((pn == "name" || pn == "filename") && partName == null) partName = paramVal
+                    return true
                 }
+            }
+
+            // If general form, first parse ct params inside ctLimit, then part headers up to headersEnd.
+            val ctEndLimit = r.ctLimit
+            if (ctEndLimit >= 0) {
+                while (r.pos < ctEndLimit) {
+                    if (!parseParam(ctEndLimit)) return null
+                }
+                if (r.pos != ctEndLimit) {
+                    if (!r.skip(ctEndLimit - r.pos)) return null
+                }
+            }
+            // Parse remaining part headers (e.g. Content-Id) up to headersEnd
+            while (r.pos < headersEnd) {
+                if (!parseParam(headersEnd)) return null
             }
             // Ensure we are exactly at headersEnd
             if (r.pos != headersEnd) {
@@ -584,20 +701,72 @@ object MmsPduCodec {
     private fun readContentTypeValue(r: Reader, headersEnd: Int): String? {
         val b = r.peekByte() ?: return null
         val v = b.toInt() and 0xFF
+        // General form: first byte is value-length (0..30) or length-quote (31)
+        // meaning content-type + params are packed into that length.
+        // Tolerant legacy: bare short-int media (>=128) or bare text-string media (32..127 that is not a length).
+        if (v <= 31) {
+            // value-length form (general form)
+            val len = r.readValueLength() ?: return null
+            if (len <= 0) return null
+            if (!r.canRead(len)) return null
+            val ctEnd = r.pos + len
+            if (ctEnd > headersEnd) return null
+            val media = readMediaType(r, ctEnd) ?: return null
+            // Skip/parse params within ctEnd (name/charset etc.) best-effort bounded by ctEnd.
+            // Remaining params are consumed by caller's header scan; but they are inside ct value-length.
+            // We must advance to ctEnd here; caller will parse remaining headers after ctEnd.
+            // However our caller expects to scan name/content-id after content type in the headers area.
+            // To preserve name extraction: parse name/charset params here and stash? Simpler: leave r.pos
+            // at ctEnd and also extract name by scanning was done by caller; caller currently scans after.
+            // We'll store nothing here; caller will not see name inside ct value. Instead, we pre-scan
+            // params here for name and reposition? Easier: parse params here and return via a wrapper.
+            // But to keep signature, just skip to ctEnd; name inside content-type general form will be
+            // handled by scanning params inside this range.
+            // So: we should NOT skip blindly; we should let caller scan. That means we need to return
+            // ctEnd info. Simpler approach: read params here into a side channel is not possible with this sig.
+            // Adjust: move param scan into this function by returning a pair isn't possible.
+            // Instead: read media, then set a marker by NOT advancing past params — but ctEnd bounds them.
+            // We'll handle by: do not advance to ctEnd; let caller's param scan run but it must stop at ctEnd
+            // AND also at headersEnd. We signal ctEnd via a thread-local? No.
+            // Simplest: parse media + params here, store name in a field on Reader? No.
+            // Pragmatic: set r.ctLimit = ctEnd (add field) and have caller respect it.
+            r.ctLimit = ctEnd
+            return media
+        }
+        // Tolerant legacy bare forms:
         return if (v >= 0x80) {
-            // well-known media in short-integer form
+            // well-known media in short-integer form (bare)
             r.readByte()
-            when (v) {
-                CT_TEXT_PLAIN -> "text/plain"
-                CT_MULTIPART_MIXED -> "application/vnd.wap.multipart.mixed"
-                CT_MULTIPART_RELATED -> "application/vnd.wap.multipart.related"
-                else -> "application/octet-stream" // unknown but safe fallback
-            }
+            wellKnownMediaToString(v)
         } else {
-            // text-string content type
+            // bare text-string content type (legacy)
             val s = r.readTextString() ?: return null
+            if (s.isBlank()) return null
+            s.lowercase()
+        }
+    }
+
+    private fun readMediaType(r: Reader, limit: Int): String? {
+        val b = r.peekByte() ?: return null
+        val v = b.toInt() and 0xFF
+        return if (v >= 0x80) {
+            r.readByte()
+            wellKnownMediaToString(v)
+        } else {
+            val s = r.readTextString() ?: return null
+            if (r.pos > limit) return null
             s.ifBlank { return null }.lowercase()
         }
+    }
+
+    private fun wellKnownMediaToString(v: Int): String = when (v) {
+        CT_TEXT_PLAIN -> "text/plain"
+        CT_IMAGE_GIF -> "image/gif"
+        CT_IMAGE_JPEG -> "image/jpeg"
+        CT_IMAGE_PNG -> "image/png"
+        CT_MULTIPART_MIXED -> "application/vnd.wap.multipart.mixed"
+        CT_MULTIPART_RELATED -> "application/vnd.wap.multipart.related"
+        else -> "application/octet-stream" // unknown but safe fallback
     }
 
     // -------------------- field-level helpers --------------------
@@ -607,6 +776,29 @@ object MmsPduCodec {
         if ((b1.toInt() and 0xFF) != HDR_MESSAGE_TYPE) return null
         val b2 = r.readByte() ?: return null
         return b2.toInt() and 0xFF
+    }
+
+    private fun normalizeAddressForEncode(addr: String): String {
+        val trimmed = addr.trim()
+        // append /TYPE=PLMN if no /TYPE= suffix (case-insensitive)
+        val idx = trimmed.lastIndexOf('/')
+        if (idx >= 0) {
+            val suffix = trimmed.substring(idx + 1)
+            if (suffix.startsWith("TYPE=", ignoreCase = true)) return trimmed
+        }
+        return "$trimmed/TYPE=PLMN"
+    }
+
+    private fun normalizeAddressFromDecode(addr: String): String {
+        val trimmed = addr.trim()
+        val idx = trimmed.lastIndexOf('/')
+        if (idx >= 0) {
+            val suffix = trimmed.substring(idx + 1)
+            if (suffix.startsWith("TYPE=", ignoreCase = true)) {
+                return trimmed.substring(0, idx)
+            }
+        }
+        return trimmed
     }
 
     private fun encodeEncodedStringValue(text: String): ByteArray {
@@ -620,13 +812,11 @@ object MmsPduCodec {
         val start = r.pos
         val token = r.readByte() ?: return null
         val t = token.toInt() and 0xFF
-        // 0x81 = absolute (seconds), 0x82 = relative (seconds) - both followed by long-integer
-        val seconds = if (t == 0x81 || t == 0x82) {
-            r.readLongInteger()
-        } else {
-            // no token; try to read as long-integer directly (rewind 1)
-            r.pos = start
-            r.readLongInteger()
+        // 0x80 = absolute, 0x81 = relative; both followed by long-integer (delta-seconds/value).
+        // Reject any other token (including 0x82) fail-closed.
+        val seconds = when (t) {
+            0x80, 0x81 -> r.readLongInteger()
+            else -> null
         } ?: return null
         // consume any remaining bytes of the value-length (be strict: should be exact)
         val consumed = r.pos - start
@@ -667,6 +857,7 @@ object MmsPduCodec {
 
     private class Reader(val buf: ByteArray) {
         var pos: Int = 0
+        var ctLimit: Int = -1
         fun hasRemaining(): Boolean = pos < buf.size
         fun remaining(): Int = buf.size - pos
         fun canRead(n: Int): Boolean = n >= 0 && pos <= buf.size - n
@@ -685,6 +876,42 @@ object MmsPduCodec {
             if (n < 0 || !canRead(n)) return false
             pos += n
             return true
+        }
+
+        /**
+         * Skip a WSP value based on next byte:
+         * <31 => value-length + bytes; 31 => uintvar length + bytes;
+         * 32..127 => text-string; >=128 => exactly one byte.
+         * Returns false on truncation/malformed/oversize.
+         */
+        fun skipWspValue(maxBytes: Int): Boolean {
+            val b = peekByte() ?: return false
+            val v = b.toInt() and 0xFF
+            return when {
+                v < 31 -> {
+                    readByte() // length
+                    if (v > remaining()) return false
+                    if (v > maxBytes) return false
+                    skip(v)
+                }
+                v == 31 -> {
+                    readByte() // quote
+                    val len = readUintVar() ?: return false
+                    if (len < 0 || len > remaining().toLong() || len > maxBytes.toLong()) return false
+                    skip(len.toInt())
+                }
+                v <= 127 -> {
+                    // text-string (includes quote 127 case as start of quoted-string? 127 is > 31 and <=127)
+                    // quoted-string starts with 127 then text-string; readQuotedString handles it.
+                    val s = readQuotedString() ?: return false
+                    // length already consumed by readQuotedString; just ensure not absurd (it was bounded by buffer)
+                    s.length <= maxBytes
+                }
+                else -> {
+                    // >=128: exactly one byte (short-integer / well-known octet)
+                    readByte() != null
+                }
+            }
         }
 
         fun readUintVar(): Long? {
