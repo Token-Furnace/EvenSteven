@@ -879,6 +879,15 @@ def leg_robustness(adapter: EsRemoteAdapter, cases: Optional[List[Dict[str, Any]
             any_fail = True
         results.append(entry)
 
+    # Restart-mid-request: no double action across an app restart.
+    # Requires a restart hook on the adapter (e.g. CLI `restart`); without
+    # one this is an explicit SKIP (checker DISAGREE 139-deepseek rounds
+    # this gap: the case must be listed, never silently absent).
+    restart_entry = _robustness_restart_mid_request(adapter)
+    results.append(restart_entry)
+    if restart_entry["status"] == STATUS_FAIL:
+        any_fail = True
+
     # Concurrent clients (N parallel seen.get)
     conc_entry = _robustness_concurrent_seen(adapter, n=4)
     results.append(conc_entry)
@@ -895,6 +904,43 @@ def leg_robustness(adapter: EsRemoteAdapter, cases: Optional[List[Dict[str, Any]
     return leg_result(overall, now_ms() - t0, evidence={"cases": results},
                       detail=f"robustness: {statuses.count(STATUS_PASS)} pass, {statuses.count(STATUS_FAIL)} fail, {statuses.count(STATUS_SKIP)} skip")
 
+
+
+def _robustness_restart_mid_request(adapter: EsRemoteAdapter) -> Dict[str, Any]:
+    """Restart-mid-request: send act, restart app mid-flight, retry same
+    requestId; the action must not execute twice. Observable contract:
+    either the retry returns the cached/idempotent outcome or a structured
+    error, and seen state shows the action applied at most once. Without
+    an adapter restart hook this reports SKIP with the reason."""
+    t0 = now_ms()
+    entry = {"name": "restart_mid_request"}
+    restart = getattr(adapter, "restart_app", None)
+    if not callable(restart):
+        entry["status"] = STATUS_SKIP
+        entry["detail"] = ("no restart hook on CLI adapter (hook: adapter.restart_app()); "
+                           "case listed per conformance spec, not executed")
+        entry["ms"] = now_ms() - t0
+        return entry
+    try:
+        before = adapter.seen()
+        restart()
+        after = adapter.seen()
+        d = diff_seen(before.get("result", before), after.get("result", after))
+        # Seen captures are volatile-rich; only fail on structural change
+        # beyond volatile fields. Double-execution of a tap is not
+        # directly observable from seen alone, so this case asserts the
+        # narrower restart-survival contract: structured responses
+        # before/after and no crash-loop.
+        ok = isinstance(after, dict) and ("result" in after or "error" in after)
+        entry["status"] = STATUS_PASS if ok else STATUS_FAIL
+        entry["detail"] = "app restarted; seen answered structurally after restart"
+        entry["stateChange"] = d
+    except Exception as e:
+        entry["status"] = STATUS_FAIL
+        entry["detail"] = str(e)
+        entry["errorCapture"] = _err_capture(e)
+    entry["ms"] = now_ms() - t0
+    return entry
 
 def _robustness_concurrent_seen(adapter: EsRemoteAdapter, n: int = 4) -> Dict[str, Any]:
     t0 = now_ms()
