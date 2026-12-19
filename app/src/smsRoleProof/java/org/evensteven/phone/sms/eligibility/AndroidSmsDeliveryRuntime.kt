@@ -47,15 +47,15 @@ internal fun deliverOnAndroid(
         val store = SqliteSmsStore(sql)
         val journal = SqliteDeliveryJournal(sql)
         val gateway = AndroidSmsProviderGateway(context.contentResolver, role)
-        // Explicit SAVED_SENDERS_ONLY preserves the proof demo's
-        // saved-only alerting (previously ALL's effective behavior,
-        // issue #39); ALL would now alert unsaved senders too.
+        // Overnight §1-B.5 (Steve decision): alert for ALL senders.
+        // Screening suppression still applies upstream via
+        // complete.alertAllowed (blocked/screened senders stay silent).
         DurableSmsDelivery(
             store, journal, gateway, role, log = log,
-            alertMode = InboundAlertMode.SAVED_SENDERS_ONLY,
-        ) { tag ->
+            alertMode = InboundAlertMode.ALL,
+        ) { _tag ->
             when (role.checkHeld("delivery_runtime", log)) {
-                GateCheck.HELD -> postPrivateSmsAlert(context, tag)
+                GateCheck.HELD -> postCarrierSmsAlert(context, complete)
                 GateCheck.ROLE_LOST -> {
                     log.logSafely("ROLE_LOST category=delivery_runtime")
                     false
@@ -123,26 +123,121 @@ private class SmsProofSqlDatabase(private val database: SQLiteDatabase) : SqlDat
     }
 }
 
-private fun postPrivateSmsAlert(context: Context, tag: String): Boolean {
-    if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED ||
-        Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+/**
+ * Carrier SMS arrival alert (overnight §1-B.5): sender + text, tap
+ * opens the carrier thread, inline reply sends on the same SIM.
+ * Body text stays in the notification only — never logged (the
+ * caller logs categories). VISIBILITY_PRIVATE keeps content off
+ * the secure lockscreen while showing sender+text in the shade.
+ */
+internal const val CARRIER_REPLY_ACTION = "org.evensteven.phone.sms.CARRIER_REPLY"
+internal const val CARRIER_REPLY_INPUT_KEY = "carrier_reply_text"
+internal const val EXTRA_CARRIER_SUBSCRIPTION_ID = "carrier_subscription_id"
+internal const val EXTRA_CARRIER_ADDRESS = "carrier_address"
+internal const val EXTRA_CARRIER_NOTIF_ID = "carrier_notif_id"
+
+private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Complete): Boolean {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
     ) return false
     val manager = context.getSystemService(NotificationManager::class.java) ?: return false
     if (!manager.areNotificationsEnabled()) return false
-    val channel = "sms_saved_proof"
-    val title = context.getString(R.string.tab_messages)
-    manager.createNotificationChannel(NotificationChannel(channel, title, NotificationManager.IMPORTANCE_DEFAULT))
-    val settings = manager.getNotificationChannel(channel) ?: return false
-    if (settings.importance == NotificationManager.IMPORTANCE_NONE) return false
+    if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return false
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(
+            channel,
+            context.getString(R.string.tab_messages),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ),
+    )
+    if (manager.getNotificationChannel(channel)?.importance ==
+        NotificationManager.IMPORTANCE_NONE
+    ) return false
+
+    val message = complete.message
+    val sender = message.key.sender
+    val subscriptionId = message.key.subscriptionId
+    val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
+        .carrierThreadKey(subscriptionId, sender)
+    val notifId = threadKey.hashCode()
+
+    val openIntent = android.content.Intent(
+        context,
+        org.evensteven.phone.ui.MainActivity::class.java,
+    ).apply {
+        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+            android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+    }
+    val openPending = android.app.PendingIntent.getActivity(
+        context, notifId, openIntent,
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+            android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    val replyIntent = android.content.Intent(CARRIER_REPLY_ACTION).apply {
+        setClass(context, CarrierSmsReplyReceiver::class.java)
+        putExtra(EXTRA_CARRIER_SUBSCRIPTION_ID, subscriptionId)
+        putExtra(EXTRA_CARRIER_ADDRESS, sender)
+        putExtra(EXTRA_CARRIER_NOTIF_ID, notifId)
+        putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+    }
+    val replyPending = android.app.PendingIntent.getBroadcast(
+        context, notifId, replyIntent,
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+            android.app.PendingIntent.FLAG_MUTABLE,
+    )
+    val replyAction = Notification.Action.Builder(
+        android.R.drawable.ic_menu_send,
+        context.getString(R.string.messages_send),
+        replyPending,
+    ).addRemoteInput(
+        android.app.RemoteInput.Builder(CARRIER_REPLY_INPUT_KEY)
+            .setLabel(context.getString(R.string.messages_input_hint))
+            .build(),
+    ).build()
+
     val notification = Notification.Builder(context, channel)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle(title)
-        .setVisibility(Notification.VISIBILITY_SECRET)
+        .setContentTitle(message.displayName?.takeIf { it.isNotBlank() } ?: sender)
+        .setContentText(message.body.take(120))
+        .setStyle(Notification.BigTextStyle().bigText(message.body))
+        .setContentIntent(openPending)
+        .setAutoCancel(true)
+        .setVisibility(Notification.VISIBILITY_PRIVATE)
+        .addAction(replyAction)
         .build()
-    if (!AndroidSmsRoleGate(context).isHeld() ||
-        context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED
-    ) return false
-    manager.notify(tag, 1, notification)
+    manager.notify(threadKey, notifId, notification)
     return true
+}
+
+/**
+ * Inline notification reply (proof flavor): sends on the thread's bound
+ * SIM via the carrier history support send path, then cancels the
+ * notification. Category-only logging; the reply text is never logged.
+ */
+class CarrierSmsReplyReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: android.content.Intent) {
+        val results = android.app.RemoteInput.getResultsFromIntent(intent)
+        val text = results?.getCharSequence(CARRIER_REPLY_INPUT_KEY)
+            ?.toString()?.takeIf { it.isNotBlank() } ?: return
+        val subscriptionId = intent.getIntExtra(EXTRA_CARRIER_SUBSCRIPTION_ID, -1)
+        val address = intent.getStringExtra(EXTRA_CARRIER_ADDRESS).orEmpty()
+        val notifId = intent.getIntExtra(EXTRA_CARRIER_NOTIF_ID, 0)
+        val threadKey = intent.getStringExtra(
+            org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD,
+        )
+        if (subscriptionId < 0 || address.isBlank()) return
+        Thread {
+            val result = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                .send(context, subscriptionId, address, text)
+            smsRoleLogger.logSafely(
+                "CARRIER_REPLY category=" +
+                    result?.javaClass?.simpleName?.lowercase(),
+            )
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (threadKey != null) manager?.cancel(threadKey, notifId)
+        }.start()
+    }
 }
