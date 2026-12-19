@@ -63,6 +63,9 @@ object RemoteControlAppServer {
     @Volatile
     private var runningHooks: Hooks? = null
 
+    @Volatile
+    private var runningTailnetManager: EmbeddedTailscaleManager? = null
+
     private var tailnetScope: CoroutineScope? = null
     private var tailnetJob: Job? = null
 
@@ -79,7 +82,13 @@ object RemoteControlAppServer {
         tailnetManager: EmbeddedTailscaleManager? = null,
         tailnetRequiredTag: () -> String = { "" },
     ): Boolean {
-        if (runningServer?.isRunning == true) return true
+        if (runningServer?.isRunning == true) {
+            if (tailnetManager != null && tailnetJob == null) {
+                runningTailnetManager = tailnetManager
+                startTailnetRelayWatch(tailnetManager, tailnetRequiredTag)
+            }
+            return true
+        }
 
         // Dynamic verifier: enrolled keys are re-read on every request so
         // adb provisioning / revocation take effect without a restart.
@@ -117,6 +126,7 @@ object RemoteControlAppServer {
         if (started) {
             runningServer = server
             runningHooks = hooks
+            runningTailnetManager = tailnetManager
             Log.i(TAG, "remote_server_start result=ok port=${server.boundPort}")
             if (tailnetManager != null) startTailnetRelayWatch(tailnetManager, tailnetRequiredTag)
         } else {
@@ -173,6 +183,10 @@ object RemoteControlAppServer {
         tailnetJob = null
         tailnetScope?.cancel()
         tailnetScope = null
+        if (tailnetRelayActive || runningTailnetManager != null) {
+            runCatching { runningTailnetManager?.stopRemoteControlRelay() }
+        }
+        runningTailnetManager = null
         tailnetRelayActive = false
         runCatching { server.stop() }
         Log.i(TAG, "remote_server_stop result=done")

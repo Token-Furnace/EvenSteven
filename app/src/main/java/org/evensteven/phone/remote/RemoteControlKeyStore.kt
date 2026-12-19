@@ -223,8 +223,12 @@ class RemoteControlKeyStore(
 
         /** Decodes base64url X.509 DER (44B) or raw Ed25519 (32B); null when invalid. */
         fun decodePublicKey(base64url: String): ByteArray? {
+            // Re-pad: some decoders (and CLI emitters) produce unpadded
+            // base64url; padding to a multiple of 4 is accepted everywhere.
+            val padded = base64url.trim() +
+                "=".repeat((4 - base64url.trim().length % 4) % 4)
             val decoded = try {
-                Base64.getUrlDecoder().decode(base64url)
+                Base64.getUrlDecoder().decode(padded)
             } catch (_: IllegalArgumentException) {
                 return null
             }

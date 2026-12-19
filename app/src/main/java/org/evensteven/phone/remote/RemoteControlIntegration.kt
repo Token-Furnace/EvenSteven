@@ -4,6 +4,7 @@ import android.content.Context
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.remotecontrol.RemoteControlActionKind
 import org.evensteven.remotecontrol.RemoteControlActionPayload
+import org.evensteven.remotecontrol.RemoteControlActionRequest
 import org.evensteven.remotecontrol.RemoteControlHandlerResult
 import org.evensteven.remotecontrol.RemoteControlRequestContext
 import org.evensteven.remotecontrol.RemoteControlRequestHandler
@@ -253,7 +254,11 @@ private class RegistryRequestHandler(
     }
 
     private fun act(context: RemoteControlRequestContext): RemoteControlHandlerResult {
+        // W3 canonical payload first; fall back to the PR #502 schema
+        // actionPayload shape ({op,ref,value,keyCode,dtmf}) sent by the
+        // rc-transport es-remote CLI. Both normalize to one request type.
         val parsed = RemoteControlActionPayload.parse(context.envelope.payloadCanonicalJson)
+            ?: parseSchemaPayload(context.envelope.payloadCanonicalJson)
             ?: return RemoteControlHandlerResult.Error(
                 code = "INVALID_PAYLOAD",
                 message = "payload is not a canonical action request"
@@ -293,6 +298,37 @@ private class RegistryRequestHandler(
                 code = "INTERNAL",
                 message = "no host registered, semantics root unavailable, or main-thread timeout"
             )
+        }
+    }
+
+    /** PR #502 schema actionPayload ({op,ref,value,keyCode,dtmf}) → W3 request. */
+    private fun parseSchemaPayload(json: String): RemoteControlActionRequest? {
+        val obj = try {
+            org.json.JSONObject(json)
+        } catch (_: Exception) {
+            return null
+        }
+        val op = obj.optString("op")
+        return when (op) {
+            "tap" -> RemoteControlActionRequest(
+                kind = RemoteControlActionKind.TAP,
+                targetId = obj.optString("ref").ifBlank { null },
+            )
+            "text_input", "text" -> RemoteControlActionRequest(
+                kind = RemoteControlActionKind.TEXT,
+                targetId = obj.optString("ref").ifBlank { null },
+                text = if (obj.has("value")) obj.optString("value") else null,
+            )
+            "key" -> RemoteControlActionRequest(
+                kind = RemoteControlActionKind.KEY,
+                key = obj.optString("keyCode").ifBlank { null },
+            )
+            "dtmf" -> RemoteControlActionRequest(
+                kind = RemoteControlActionKind.DTMF,
+                targetId = obj.optString("ref").ifBlank { null },
+                digit = obj.optString("dtmf").firstOrNull(),
+            )
+            else -> null // long_press/swipe/unknown: no W3 executor yet
         }
     }
 

@@ -726,6 +726,38 @@ def cmd_dial(args: argparse.Namespace) -> int:
     return _do_request(args, action="dial", target_number=number, payload_obj={"number": number})
 
 
+def cmd_raw_file(args: argparse.Namespace) -> int:
+    """Send verbatim frame bytes from FILE (conformance robustness legs)."""
+    data = Path(args.file).read_bytes()
+    forward_spec = None
+    sock = None
+    try:
+        if args.tailnet:
+            host, port = parse_tailnet_target(args.tailnet, args.device_port)
+        else:
+            host, port, forward_spec = adb_forward(args.serial, args.device_port)
+        sock = socket.create_connection((host, port), timeout=args.timeout)
+        sock.settimeout(args.timeout)
+        sock.sendall(data)
+        resp = read_frame(sock, timeout=args.timeout)
+        print(json.dumps(resp))
+        return 0
+    except Exception as e:
+        print(f"error: raw-file transport: {e}", file=sys.stderr)
+        return 1
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except Exception:
+                pass
+        if forward_spec is not None:
+            try:
+                adb_forward_remove(args.serial, forward_spec)
+            except Exception:
+                pass
+
+
 def cmd_raw(args: argparse.Namespace) -> int:
     raw_payload = args.payload
     if raw_payload is None:
@@ -796,6 +828,22 @@ def build_parser() -> argparse.ArgumentParser:
     ra.add_argument("--payload", help="JSON payload object (default: {})")
     ra.add_argument("--target", help="targetNumber (default: null)")
     ra.set_defaults(func=cmd_raw)
+
+    st = sub.add_parser("status", help="Alias of ping (session.status liveness)")
+    st.set_defaults(func=cmd_ping)
+
+    rf = sub.add_parser("raw-file", help="Send verbatim frame bytes from FILE (conformance legs)")
+    rf.add_argument("file", help="File containing complete frame bytes")
+    rf.set_defaults(func=cmd_raw_file)
+
+    # Accept global options after the subcommand too (conformance runner
+    # invokes `es-remote <cmd> --serial S ...`).
+    for sp in sub.choices.values():
+        sp.add_argument("--serial", "-s", dest="serial", default=argparse.SUPPRESS)
+        sp.add_argument("--key", dest="key", default=argparse.SUPPRESS)
+        sp.add_argument("--device-port", dest="device_port", type=int, default=argparse.SUPPRESS)
+        sp.add_argument("--timeout", dest="timeout", type=float, default=argparse.SUPPRESS)
+        sp.add_argument("--tailnet", dest="tailnet", default=argparse.SUPPRESS)
 
     return p
 
