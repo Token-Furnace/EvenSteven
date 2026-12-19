@@ -682,6 +682,43 @@ class RemoteControlActionPlannerTest {
     }
 
     @Test
+    fun plannerRefusesAllNonSeenOnMetaOnlySnapshot() {
+        // bg meta-only: placeholder root, no window. Every non-SEEN
+        // request must refuse TARGET_NOT_FOUND deterministically —
+        // including TAP on the placeholder ref itself and KEY enter.
+        val metaOnly = SeenScreenSnapshot(
+            capturedAtMs = 1L,
+            activityName = "none",
+            remoteControlActive = true,
+            root = SeenNode(nodeId = "root-unavailable"),
+            rootAvailable = false,
+        )
+        for (req in listOf(
+            RemoteControlActionRequest(RemoteControlActionKind.TAP, targetId = "root-unavailable"),
+            RemoteControlActionRequest(RemoteControlActionKind.TAP, targetId = "incall_mute_tile"),
+            RemoteControlActionRequest(RemoteControlActionKind.KEY, key = "enter"),
+            RemoteControlActionRequest(RemoteControlActionKind.DTMF, digit = '5'),
+            RemoteControlActionRequest(
+                RemoteControlActionKind.TEXT,
+                targetId = "dialpad_number_textfield",
+                text = "600",
+            ),
+        )) {
+            assertEquals(
+                RemoteControlActionPlan.Rejected(RemoteControlActionPlan.Reason.TARGET_NOT_FOUND),
+                RemoteControlActionPlanner.plan(metaOnly, req),
+            )
+        }
+        assertEquals(
+            RemoteControlActionPlan.Seen,
+            RemoteControlActionPlanner.plan(
+                metaOnly,
+                RemoteControlActionRequest(RemoteControlActionKind.SEEN),
+            ),
+        )
+    }
+
+    @Test
     fun auditMappingMirrorsPlanOutcomes() {
         assertEquals(
             RemoteControlAuditOutcome.REJECTED_EMERGENCY,
