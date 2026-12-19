@@ -122,6 +122,20 @@ class DebugSipFixtureImporterTest {
         assertTrue(account.mediaEncryptionMandatory)
         assertEquals("sip:1001@pbx.lab.example.net", account.sipUri)
     }
+    @Test
+    fun parse_dirtyCallerIdName_isSanitized() {
+        val text = doc(
+            obj(
+                "username" to "\"1001\"",
+                "password" to "\"p\"",
+                "domain" to "\"pbx.lab.example.net\"",
+                "callerIdName" to "\"  Bad \\\"Name\\\"  \""
+            )
+        )
+        val account = SipFixtureParser.parse(text).single().toSipAccount()
+        assertEquals("Bad Name", account.callerIdName)
+    }
+
 
     @Test
     fun parse_signalingProxyEntry_mapsEveryFieldOntoTheModel() {

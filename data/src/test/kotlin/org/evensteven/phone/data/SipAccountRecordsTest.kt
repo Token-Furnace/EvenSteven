@@ -47,9 +47,15 @@ class SipAccountRecordsTest {
         val dirty = records.accounts.single().copy(
             callerIdName = "  Bad \"Name\"\u0007" + "x".repeat(40),
         )
-        val rereadDirty = SipAccountRecords.decode(
-            records.save(dirty).encode()
-        ).accounts.single()
+        val encodedDirty = records.save(dirty).encode()
+        // Pin SAVE-side sanitization in the encoded JSON itself (decode
+        // sanitizes again, so a round-trip alone cannot isolate save).
+        val rawCallerId = JSONObject(JSONArray(encodedDirty).getString(0))
+            .getString("callerIdName")
+        assertEquals(32, rawCallerId.length)
+        assertFalse(rawCallerId.contains('"'))
+        assertFalse(rawCallerId.contains('\u0007'))
+        val rereadDirty = SipAccountRecords.decode(encodedDirty).accounts.single()
         assertEquals(32, rereadDirty.callerIdName.length)
         assertFalse(rereadDirty.callerIdName.contains('"'))
         assertFalse(rereadDirty.callerIdName.contains('\u0007'))
