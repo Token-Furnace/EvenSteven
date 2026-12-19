@@ -92,9 +92,17 @@ internal class SmsCompleteMessageIntake(
         var state = if (durable || standalone) InboundAssembly.initial(config) else multipart
         var complete: AssembledMessage? = null
         var acceptedPart = false
+        // Wall clock for storage/display stamps (AssembledMessage.completedAt,
+        // PendingMessage.lastReceivedAt); injected monotonic elapsedTime for TTL
+        // decisions. Parts from AndroidInboundSmsAdapter carry monotonic
+        // elapsedReceivedAt stamps, so passing elapsedNow here keeps purge() in a
+        // single (monotonic) clock domain and prevents immediate purge of pending
+        // parts (issue #608 regression: wall now vs monotonic part stamps).
+        val wallNow = wallTime()
+        val elapsedNow = elapsedTime()
         for (part in parts) {
             if (!roleHeld(role)) return clearPending()
-            val result = InboundAssembly.onPart(state, part, log = log)
+            val result = InboundAssembly.onPart(state, part, wallNow, elapsedNow, log = log)
             state = result.state
             when (result.outcome) {
                 PartOutcome.CONFLICT -> {
