@@ -368,6 +368,7 @@
     <string name="call_stats_traffic">%1$s kbps • Paketes %2$s • Zudumi %3$s</string>
     <string name="privacy_policy">Privātuma politika</string>
     <string name="privacy_unavailable">Neviens pārlūks nevarēja atvērt privātuma politiku.</string>
+    <string name="sip_account_store_unreadable">Neizdevās nolasīt saglabātās rindas, tāpēc izmaiņas netika saglabātas un esošās rindas palika nemainītas.</string>
     <string name="history_outgoing">Izejošais zvans</string>
     <string name="history_missed">Neatbildēts zvans</string>
     <string name="history_declined">Noraidīts</string>

@@ -356,6 +356,7 @@
     <string name="call_stats_traffic">%1$s kbps • 封包 %2$s • 封包遺失率 %3$s</string>
     <string name="privacy_policy">私隱政策</string>
     <string name="privacy_unavailable">沒有瀏覽器可以開啟私隱政策。</string>
+    <string name="sip_account_store_unreadable">無法讀取已保存的線路，因此更改未保存，現有線路保持不變。</string>
     <string name="history_outgoing">撥出電話</string>
     <string name="history_missed">未接來電</string>
     <string name="history_declined">已拒接</string>

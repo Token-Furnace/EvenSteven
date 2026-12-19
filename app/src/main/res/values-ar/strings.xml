@@ -386,6 +386,7 @@
     <string name="call_stats_traffic">%1$s kbps • الحزم %2$s • الفقد %3$s</string>
     <string name="privacy_policy">سياسة الخصوصية</string>
     <string name="privacy_unavailable">تعذر على أي متصفح فتح سياسة الخصوصية.</string>
+    <string name="sip_account_store_unreadable">تعذر قراءة الخطوط المحفوظة، لذا لم تُحفظ التغييرات وبقيت الخطوط الموجودة دون تغيير.</string>
     <string name="history_outgoing">مكالمة صادرة</string>
     <string name="history_missed">مكالمة فائتة</string>
     <string name="history_declined">مرفوضة</string>

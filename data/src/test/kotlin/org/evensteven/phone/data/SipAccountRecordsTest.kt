@@ -288,6 +288,77 @@ class SipAccountRecordsTest {
         }
     }
 
+    // Issue #591: one bad row must never drop the good rows, and its raw
+    // text must be quarantined rather than thrown away. A row fails
+    // readAccount when a required string field is absent (here: no
+    // "password"), which used to abort the whole decode.
+    @Test fun malformedRowIsQuarantinedAndGoodRowsSurviveSave() {
+        val bad = JSONObject()
+            .put("id", "bad-row").put("username", "quarantined-user")
+            .put("domain", "example.invalid").put("quarantineMarker", "BAD_ROW_SENTINEL")
+        val raw = JSONArray().put(line("a")).put(bad).put(line("b"))
+        val records = SipAccountRecords.decode(raw.toString())
+        assertEquals(listOf("a", "b"), records.accounts.map { it.id })
+        assertEquals(1, records.quarantinedRowTexts.size)
+        assertTrue(records.quarantinedRowTexts.single().contains("BAD_ROW_SENTINEL"))
+        assertTrue(records.quarantinedRowTexts.single().contains("bad-row"))
+        // Saving an unrelated good row keeps the other good row and the
+        // quarantined raw text (in-memory); the encoded blob holds only
+        // good rows, which re-decode to exactly those rows.
+        val saved = records.save(records.accounts.last().copy(displayName = "Office"))
+        assertEquals(listOf("a", "b"), saved.accounts.map { it.id })
+        assertEquals(records.quarantinedRowTexts, saved.quarantinedRowTexts)
+        val restored = SipAccountRecords.decode(saved.encode())
+        assertEquals(listOf("a", "b"), restored.accounts.map { it.id })
+        assertEquals("Office", restored.accounts.last().displayName)
+        // The quarantine survives a delete of a good row too.
+        val afterDelete = records.delete("a")
+        assertEquals(listOf("b"), afterDelete.accounts.map { it.id })
+        assertEquals(records.quarantinedRowTexts, afterDelete.quarantinedRowTexts)
+    }
+
+    @Test fun nonObjectElementsAreQuarantinedAndGoodRowsSurvive() {
+        val raw = JSONArray().put(line("a")).put("junk-sentinel").put(42).put(line("b"))
+        val records = SipAccountRecords.decode(raw.toString())
+        assertEquals(listOf("a", "b"), records.accounts.map { it.id })
+        assertEquals(listOf("junk-sentinel", "42"), records.quarantinedRowTexts)
+        val restored = SipAccountRecords.decode(
+            records.save(records.accounts.first().copy(displayName = "Home")).encode()
+        )
+        assertEquals(listOf("a", "b"), restored.accounts.map { it.id })
+    }
+
+    @Test fun withQuarantinedRowTextsMergesWithoutTouchingGoodRows() {
+        val records = SipAccountRecords.decode(JSONArray().put(line("a")).toString())
+        val merged = records.withQuarantinedRowTexts(listOf("bad-1", "bad-2"))
+        assertEquals(listOf("a"), merged.accounts.map { it.id })
+        assertEquals(listOf("bad-1", "bad-2"), merged.quarantinedRowTexts)
+        // A later save preserves the merged quarantine.
+        val saved = merged.save(records.accounts.single().copy(displayName = "Home"))
+        assertEquals(listOf("bad-1", "bad-2"), saved.quarantinedRowTexts)
+    }
+
+    // Whole-store failures stay failures: truncated text and a non-array
+    // root must throw so the repository can refuse to overwrite the blob
+    // instead of treating the store as empty (issue #591).
+    @Test fun truncatedJsonStillThrows() {
+        try {
+            SipAccountRecords.decode("[{\"id\":\"a\"")
+            fail("expected decode of truncated JSON to throw")
+        } catch (expected: Exception) {
+            // JSONArray construction failure: whole-store unreadable.
+        }
+    }
+
+    @Test fun nonArrayRootStillThrows() {
+        try {
+            SipAccountRecords.decode("{\"id\":\"a\"}")
+            fail("expected decode of a non-array root to throw")
+        } catch (expected: Exception) {
+            // Non-array root: whole-store unreadable.
+        }
+    }
+
     @Test fun unknownSignalingProxyTlsOrTurnRelayTransportFailsClosed() {
         for ((key, value) in listOf(
             "signalingProxyTls" to "true",

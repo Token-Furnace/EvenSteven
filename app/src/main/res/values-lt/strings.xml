@@ -374,6 +374,7 @@
     <string name="call_stats_traffic">%1$s kbps • Paketai %2$s • Praradimas %3$s</string>
     <string name="privacy_policy">Privatumo politika</string>
     <string name="privacy_unavailable">Jokia naršyklė negalėjo atidaryti privatumo politikos.</string>
+    <string name="sip_account_store_unreadable">Nepavyko perskaityti išsaugotų eilučių, todėl pakeitimai nebuvo išsaugoti, o esamos eilutės liko nepakeistos.</string>
     <string name="history_outgoing">Išeinantis skambutis</string>
     <string name="history_missed">Praleistas skambutis</string>
     <string name="history_declined">Atmesta</string>

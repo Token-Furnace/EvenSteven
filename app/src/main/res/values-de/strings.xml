@@ -362,6 +362,7 @@
     <string name="call_stats_traffic">%1$s kbps • Pakete %2$s • Verlust %3$s</string>
     <string name="privacy_policy">Datenschutzerklärung</string>
     <string name="privacy_unavailable">Die Datenschutzerklärung konnte in keinem Browser geöffnet werden.</string>
+    <string name="sip_account_store_unreadable">Gespeicherte Leitungen konnten nicht gelesen werden; Änderungen wurden daher nicht gespeichert und vorhandene Leitungen blieben unverändert.</string>
     <string name="history_outgoing">Ausgehender Anruf</string>
     <string name="history_missed">Verpasster Anruf</string>
     <string name="history_declined">Abgelehnt</string>

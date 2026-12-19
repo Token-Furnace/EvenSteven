@@ -362,6 +362,7 @@
     <string name="call_stats_traffic">%1$s kbps • Paketid %2$s • Kadu %3$s</string>
     <string name="privacy_policy">Privaatsuspoliitika</string>
     <string name="privacy_unavailable">Ükski brauser ei suutnud privaatsuspoliitikat avada.</string>
+    <string name="sip_account_store_unreadable">Salvestatud ridu ei saanud lugeda, seega muudatusi ei salvestatud ja olemasolevad read jäid muutmata.</string>
     <string name="history_outgoing">Väljuv kõne</string>
     <string name="history_missed">Vastamata kõne</string>
     <string name="history_declined">Tagasi lükatud</string>

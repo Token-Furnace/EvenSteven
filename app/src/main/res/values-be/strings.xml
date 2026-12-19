@@ -374,6 +374,7 @@
     <string name="call_stats_traffic">%1$s kbps • Пакеты %2$s • Страты %3$s</string>
     <string name="privacy_policy">Палітыка прыватнасці</string>
     <string name="privacy_unavailable">Ні адзін браўзер не змог адкрыць палітыку прыватнасці.</string>
+    <string name="sip_account_store_unreadable">Не ўдалося прачытаць захаваныя лініі, таму змены не былі захаваны, а існуючыя лініі засталіся без змен.</string>
     <string name="history_outgoing">Выходны выклік</string>
     <string name="history_missed">Прапушчаны выклік</string>
     <string name="history_declined">Адхілена</string>

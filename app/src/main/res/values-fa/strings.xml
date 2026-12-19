@@ -362,6 +362,7 @@
     <string name="call_stats_traffic">%1$s kbps • بسته‌ها %2$s • اتلاف %3$s</string>
     <string name="privacy_policy">خط‌مشی حریم خصوصی</string>
     <string name="privacy_unavailable">هیچ مرورگری نتوانست خط‌مشی حریم خصوصی را باز کند.</string>
+    <string name="sip_account_store_unreadable">خواندن خطوط ذخیره‌شده ممکن نبود، بنابراین تغییرات ذخیره نشد و خطوط موجود بدون تغییر باقی ماند.</string>
     <string name="history_outgoing">تماس خروجی</string>
     <string name="history_missed">تماس از دست رفته</string>
     <string name="history_declined">رد شده</string>

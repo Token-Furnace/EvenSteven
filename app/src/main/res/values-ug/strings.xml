@@ -362,6 +362,7 @@
     <string name="call_stats_traffic">%1$s kbps • سانلىق مەلۇمات بوغچىسى %2$s • يوقىلىش نىسبىتى %3$s</string>
     <string name="privacy_policy">شەخسىيەت سىياسىتى</string>
     <string name="privacy_unavailable">ھېچقانداق توركۆرگۈچ شەخسىيەت سىياسىتىنى ئاچالمىدى.</string>
+    <string name="sip_account_store_unreadable">ساقلانغان قۇرلارنى ئوقۇشقا بولمىدى، شۇڭا ئۆزگەرتىشلەر ساقلانمىدى ۋە مەۋجۇت قۇرلار ئۆزگەرمەي قالدى.</string>
     <string name="history_outgoing">چىققان تېلېفون</string>
     <string name="history_missed">جاۋابسىز تېلېفون</string>
     <string name="history_declined">رەت قىلىندى</string>
