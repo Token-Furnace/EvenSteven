@@ -1039,7 +1039,7 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	if err != nil {
 		return
 	}
-	tlsConn, err := dialRemoteTLS(dialCtx, plainConn, s.remoteHost, s.tlsRootCAs)
+	tlsConn, err := dialSipRemoteTLS(dialCtx, plainConn, s.remoteHost, s.tlsRootCAs)
 	if err != nil {
 		if ctx.Err() == nil {
 			emitLog("SIP relay TLS handshake failed: " + s.key + ": " + err.Error())
@@ -1132,7 +1132,7 @@ func (s *sipRelayInstance) dialSocksRemoteOnce(ctx context.Context) (net.Conn, e
 		_ = proxyConn.Close()
 		return nil, err
 	}
-	tlsConn, err := dialRemoteTLS(dialCtx, proxyConn, s.remoteHost, s.tlsRootCAs)
+	tlsConn, err := dialSipRemoteTLS(dialCtx, proxyConn, s.remoteHost, s.tlsRootCAs)
 	if err != nil {
 		emitLog("SIP relay TLS handshake failed: " + s.key + ": " + err.Error())
 		return nil, err
@@ -1299,16 +1299,60 @@ func socks5Address(host string, port int) ([]byte, error) {
 // handshake failure it closes plainConn and returns the error — callers
 // must never fall back to plaintext or insecure verification.
 func dialRemoteTLS(ctx context.Context, plainConn net.Conn, serverName string, roots *x509.CertPool) (net.Conn, error) {
+	return dialRemoteTLSLegacy(ctx, plainConn, serverName, roots, false)
+}
+
+// isVoipMsHost reports whether host is voip.ms or a subdomain of it
+// (exact label match: notvoip.ms / voip.ms.example.com do not match).
+// Single known-provider table entry for the legacy RSA key-exchange
+// exception (DECISION-voipms-rsa): voip.ms SIP TLS endpoints offer
+// only TLS 1.2 RSA key-exchange suites, which modern Go no longer
+// sends by default.
+func isVoipMsHost(host string) bool {
+	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	return h == "voip.ms" || strings.HasSuffix(h, ".voip.ms")
+}
+
+// dialSipRemoteTLS dials the relay-to-SIP-server TLS leg. For known
+// voip.ms hosts only, it additionally offers the single legacy suite
+// TLS_RSA_WITH_AES_256_GCM_SHA384 after the modern ECDHE suites, so an
+// RSA-only voip.ms endpoint can complete the handshake while a
+// modern one still negotiates ECDHE/TLS 1.3 without it. Every other
+// host keeps Go defaults (RSA-only servers keep failing). Certificate
+// and hostname verification are unchanged in both paths; this helper
+// is only for the SIP remote leg - never the SOCKS proxy or TURN legs.
+func dialSipRemoteTLS(ctx context.Context, plainConn net.Conn, remoteHost string, roots *x509.CertPool) (net.Conn, error) {
+	return dialRemoteTLSLegacy(ctx, plainConn, remoteHost, roots, isVoipMsHost(remoteHost))
+}
+
+func dialRemoteTLSLegacy(ctx context.Context, plainConn net.Conn, serverName string, roots *x509.CertPool, allowLegacyRsa bool) (net.Conn, error) {
 	hsCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	tlsConn := tls.Client(plainConn, &tls.Config{
+	cfg := &tls.Config{
 		RootCAs:    roots,
 		ServerName: serverName,
 		MinVersion: tls.VersionTLS12,
-	})
+	}
+	if allowLegacyRsa {
+		cfg.CipherSuites = []uint16{
+			tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,
+			tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,
+			// Legacy provider path (DECISION-voipms-rsa): offered last,
+			// only for voip.ms SIP hosts. AEAD only - no CBC/RC4 RSA.
+			tls.TLS_RSA_WITH_AES_256_GCM_SHA384,
+		}
+	}
+	tlsConn := tls.Client(plainConn, cfg)
 	if err := tlsConn.HandshakeContext(hsCtx); err != nil {
 		_ = plainConn.Close()
 		return nil, err
+	}
+	if allowLegacyRsa && tlsConn.ConnectionState().CipherSuite == tls.TLS_RSA_WITH_AES_256_GCM_SHA384 {
+		emitLog("SIP relay TLS legacy RSA key exchange negotiated for " + serverName + " (provider limit, no forward secrecy)")
 	}
 	return tlsConn, nil
 }

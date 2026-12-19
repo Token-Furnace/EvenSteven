@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -990,6 +991,200 @@ func TestEnsureSocksRelayConcurrentAndRotation(t *testing.T) {
 	}
 	if !refused {
 		t.Fatal("loopback listener still accepting after StopAllRelays")
+	}
+}
+
+func TestIsVoipMsHost(t *testing.T) {
+	cases := []struct {
+		host string
+		want bool
+	}{
+		{"voip.ms", true},
+		{"toronto3.voip.ms", true},
+		{"atlanta.voip.ms", true},
+		{"VOIP.MS", true},
+		{"Toronto3.VoIP.MS.", true},
+		{"notvoip.ms", false},
+		{"voip.ms.example.com", false},
+		{"examplevoip.ms", false},
+		{"voip.ms.evil.com", false},
+		{"127.0.0.1", false},
+		{"", false},
+	}
+	for _, tc := range cases {
+		if got := isVoipMsHost(tc.host); got != tc.want {
+			t.Errorf("isVoipMsHost(%q) = %v, want %v", tc.host, got, tc.want)
+		}
+	}
+}
+
+// TestDialSipRemoteTLSLegacyRsaScoping pins DECISION-voipms-rsa: an
+// RSA-kex-only server completes only for voip.ms hostnames (single
+// AES-256-GCM suite, after ECDHE), still fails for other hosts, and
+// certificate verification still applies on the voip.ms path.
+func TestDialSipRemoteTLSLegacyRsaScoping(t *testing.T) {
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(7),
+		Subject:      pkix.Name{CommonName: "toronto3.voip.ms"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		DNSNames:     []string{"toronto3.voip.ms"},
+		IPAddresses:  []net.IP{net.IPv4(127, 0, 0, 1)},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &rsaKey.PublicKey, rsaKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(rsaKey)})
+	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(certPEM) {
+		t.Fatal("pool append failed")
+	}
+
+	startRsaOnly := func(t *testing.T) string {
+		t.Helper()
+		ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+			Certificates: []tls.Certificate{pair},
+			CipherSuites: []uint16{tls.TLS_RSA_WITH_AES_256_GCM_SHA384},
+			MinVersion:   tls.VersionTLS12,
+			MaxVersion:   tls.VersionTLS12,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ln.Close() })
+		go func() {
+			for {
+				c, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				go func(c net.Conn) {
+					defer func() { _ = c.Close() }()
+					_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+					_, _ = io.Copy(io.Discard, c)
+				}(c)
+			}
+		}()
+		return ln.Addr().String()
+	}
+
+	dial := func(t *testing.T, addr, serverName string, p *x509.CertPool) (uint16, error) {
+		t.Helper()
+		raw, err := net.DialTimeout("tcp", addr, 5*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, err := dialSipRemoteTLS(context.Background(), raw, serverName, p)
+		if err != nil {
+			return 0, err
+		}
+		defer func() { _ = conn.Close() }()
+		return conn.(*tls.Conn).ConnectionState().CipherSuite, nil
+	}
+
+	// voip.ms hostname: RSA-only server completes with the legacy suite.
+	addr := startRsaOnly(t)
+	suite, err := dial(t, addr, "toronto3.voip.ms", pool)
+	if err != nil {
+		t.Fatalf("voip.ms dial vs RSA-only server: %v", err)
+	}
+	if suite != tls.TLS_RSA_WITH_AES_256_GCM_SHA384 {
+		t.Fatalf("voip.ms negotiated %#x, want TLS_RSA_WITH_AES_256_GCM_SHA384", suite)
+	}
+
+	// Same server, non-voip.ms hostname: still fails (defaults only).
+	addr2 := startRsaOnly(t)
+	if _, err := dial(t, addr2, "127.0.0.1", pool); err == nil {
+		t.Fatal("RSA-only server completed for non-voip.ms host (must fail)")
+	}
+
+	// Bad certificate refused even on the voip.ms path.
+	addr3 := startRsaOnly(t)
+	if _, err := dial(t, addr3, "toronto3.voip.ms", x509.NewCertPool()); err == nil {
+		t.Fatal("bad-CA voip.ms dial completed (must fail verification)")
+	}
+}
+
+// TestDialSipRemoteTLSModernPreferred pins that a voip.ms server also
+// offering ECDHE negotiates ECDHE, never the legacy RSA suite.
+func TestDialSipRemoteTLSModernPreferred(t *testing.T) {
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(8),
+		Subject:      pkix.Name{CommonName: "toronto3.voip.ms"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		DNSNames:     []string{"toronto3.voip.ms"},
+		IPAddresses:  []net.IP{net.IPv4(127, 0, 0, 1)},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &priv.PublicKey, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyDER, err := x509.MarshalECPrivateKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
+	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+		Certificates: []tls.Certificate{pair},
+		MinVersion:   tls.VersionTLS12,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer func() { _ = c.Close() }()
+				_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+				_, _ = io.Copy(io.Discard, c)
+			}(c)
+		}
+	}()
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(certPEM) {
+		t.Fatal("pool append failed")
+	}
+	raw, err := net.DialTimeout("tcp", ln.Addr().String(), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := dialSipRemoteTLS(context.Background(), raw, "toronto3.voip.ms", pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	suite := conn.(*tls.Conn).ConnectionState().CipherSuite
+	if suite == tls.TLS_RSA_WITH_AES_256_GCM_SHA384 {
+		t.Fatal("modern server negotiated legacy RSA suite (must prefer ECDHE)")
 	}
 }
 
