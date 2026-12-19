@@ -2214,13 +2214,8 @@ class LinphoneEngine(
                 if (state == Call.State.StreamsRunning && pendingVideoUpgradeKeys.remove(key)) {
                     val videoOn = call.currentParams?.isVideoEnabled == true
                     if (!videoOn) {
-                        val info = call.errorInfo
-                        val code = info?.protocolCode ?: 0
-                        val reason = buildString {
-                            if (code > 0) append("SIP $code ")
-                            append(info?.phrase.orEmpty().ifBlank { "video upgrade rejected" })
-                        }.trim()
-                        log("Video upgrade rejected code=$code")
+                        val reason = endReasonText(call, "video upgrade rejected")
+                        log("Video upgrade rejected")
                         listener.onSipVideoUpgradeRejected(key, reason)
                     }
                 }
@@ -2261,28 +2256,22 @@ class LinphoneEngine(
 
             Call.State.End, Call.State.Error -> {
                 val key = keyOf(call) ?: return
-                val info = call.errorInfo
-                val code = info?.protocolCode ?: 0
+                val reason = endReasonText(call, message)
                 // Issue #532: an Error resolving a pending video upgrade is
                 // reported as an upgrade rejection too (reason surfacing);
                 // the pre-existing end handling below is unchanged.
                 if (pendingVideoUpgradeKeys.remove(key) && key in connectedKeys) {
-                    val upReason = buildString {
-                        if (code > 0) append("SIP $code ")
-                        append(info?.phrase.orEmpty().ifBlank { message })
-                    }.trim()
-                    listener.onSipVideoUpgradeRejected(key, upReason)
+                    listener.onSipVideoUpgradeRejected(key, reason)
                 }
-                val reason = buildString {
-                    if (code > 0) append("SIP $code ")
-                    append(info?.phrase.orEmpty().ifBlank { message })
-                }.trim()
                 finishCall(key, reason)
             }
 
             Call.State.Released -> {
                 storedKeyOf(call)?.let { key ->
-                    if (!endedKeys.contains(key)) finishCall(key, message)
+                    // #532: a bare Released used to collapse to the generic
+                    // message and lose the final response. errorInfo is
+                    // still on the call here, so keep the code+phrase.
+                    if (!endedKeys.contains(key)) finishCall(key, endReasonText(call, message))
                     calls.remove(key)
                     endedKeys.remove(key)
                 }
@@ -2290,6 +2279,19 @@ class LinphoneEngine(
 
             else -> Unit
         }
+    }
+
+    /**
+     * Issue #532: terminal reason text for [call]. liblinphone's
+     * `Call.errorInfo` carries the SIP final response (protocol code +
+     * phrase) on End/Error and is still populated on a bare Released, so
+     * both paths keep the code instead of collapsing to [fallback].
+     * Availability is honest: ErrorInfo exposes no SIP `Server` header, so
+     * the server stays absent app-side.
+     */
+    private fun endReasonText(call: Call, fallback: String): String {
+        val info = runCatching { call.errorInfo }.getOrNull()
+        return callEndReasonText(info?.protocolCode ?: 0, info?.phrase.orEmpty(), fallback)
     }
 
     private fun finishCall(key: String, reason: String) {
@@ -2429,6 +2431,19 @@ class LinphoneEngine(
  */
 internal fun linphoneIdentityUri(user: String, spec: SignalingRoute.Spec): String =
     "sip:$user@${spec.identityHostBracketed}"
+
+/**
+ * Issue #532: terminal reason text from liblinphone's final response pieces.
+ * Keeps the existing "SIP <code> <phrase>" rendering and falls back to the
+ * core's plain message when no code/phrase is available (e.g. a normal
+ * remote hangup). Pure so the mapping is table-testable without a Core.
+ * The SIP `Server` header is not part of ErrorInfo and cannot be added here.
+ */
+internal fun callEndReasonText(code: Int, phrase: String, message: String): String =
+    buildString {
+        if (code > 0) append("SIP $code ")
+        append(phrase.ifBlank { message })
+    }.trim()
 
 /**
  * Issue #365: registration-failure detail published in AccountStatus. Keeps
