@@ -123,4 +123,10 @@ internal fun MessageServerRow(account: SipAccount) {
     }
 }
 
-internal fun isVoipMs(domain: String): Boolean = domain.trim().lowercase().let { it == "voip.ms" || it.endsWith(".voip.ms") }
+/**
+ * Same voip.ms classification as the rest of the app (`SipCallTransitions.
+ * isAudioOnlyProviderDomain`): stored domains may carry scheme/port/path
+ * (e.g. `sip://atlanta1.voip.ms:5060`), which must still show the row.
+ */
+internal fun isVoipMs(domain: String): Boolean =
+    org.evensteven.phone.service.SipCallTransitions.isAudioOnlyProviderDomain(domain)
