@@ -156,7 +156,10 @@ internal object MmsLive {
                 val from = r.from ?: run { log("FETCH category=no_sender"); notifyDownloadFailed(c, row, sub); return }
                 val stored = store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, tid.orEmpty(), null, from, r.to, r.parts.filter { it.type != "application/smil" })
                 log("FETCH category=received parts=${r.parts.map { it.type }} bytes=${r.parts.sumOf { it.data.size }} to=${r.to.size} cc=${r.cc.size} stored=${stored >= 0}")
-                if (stored >= 0) c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
+                // Only ack + alert once stored: a retrieved ack tells the MMSC the
+                // content location is consumed, so acking a failed store loses the message.
+                if (stored < 0) { log("FETCH category=store_failed"); notifyDownloadFailed(c, row, sub); return }
+                c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
                 val words = r.parts.mapNotNull { it.text }.joinToString("\n")
                 postCarrierAlert(c, sub, from, null, words.ifBlank { c.getString(R.string.messages_mms_picture_message) })
                 if (tid != null) { val a = file(c); a.writeBytes(MmsWire.retrieved(tid)); AndroidSmsSender.smsManagerFor(c, sub)?.sendMultimediaMessage(c, uri(c, a), i.getStringExtra("loc"), null, pending(c, "ACKED", a, -1, sub)) }

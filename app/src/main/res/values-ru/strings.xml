@@ -443,6 +443,7 @@
     <string name="messages_mms_add_picture">Добавить фото</string>
     <string name="messages_mms_tap_to_retry">Нажмите, чтобы повторить загрузку</string>
     <string name="messages_mms_download_failed">Не удалось загрузить фото</string>
+    <string name="messages_mms_picture_not_sent">Не удалось отправить фото</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>
     <string name="messages_mms_picture_not_downloaded">Фото не загружено</string>
     <string name="messages_mms_picture_description">Фото %1$dx%2$d</string>

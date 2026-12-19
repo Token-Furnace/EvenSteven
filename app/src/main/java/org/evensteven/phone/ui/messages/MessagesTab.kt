@@ -192,11 +192,21 @@ fun MessageThreadSheet(
                         val words = effectiveState.draftForSendOrNull().orEmpty()
                         val sub = conversation.accountId.removePrefix("carrier:").toIntOrNull() ?: -1
                         Thread {
-                            org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
+                            val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
                                 context, sub, conversation.remoteAddress, picked, words,
                             )
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                if (sent) {
+                                    threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(""))
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.messages_mms_picture_not_sent),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
                         }.start()
-                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(""))
                     }
                 }
                 androidx.compose.material3.TextButton(
