@@ -36,9 +36,13 @@ type rtpRelay struct {
 	closed       bool
 	// kind labels pump diagnostics (e.g. "audio-rtp"); loggedRx/loggedTx
 	// make first-packet and first-drop logs one-shot per relay (#377).
-	kind     string
-	loggedRx bool
-	loggedTx bool
+	// loggedRxErr/loggedTxErr do the same for pump write failures,
+	// which were previously swallowed (#377 diagnostics slice).
+	kind        string
+	loggedRx    bool
+	loggedTx    bool
+	loggedRxErr bool
+	loggedTxErr bool
 	// SDP-bound target flags (loopback hardening, #475): once SDP processing
 	// sets a target, pumps only accept packets from that exact source
 	// and drop+log (one-shot) mismatches instead of blindly (re)learning
@@ -315,7 +319,15 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 			emitLog(logLine)
 		}
 		if dst != nil && tc != nil && n > 0 {
-			_, _ = tc.WriteTo(buf[:n], dst)
+			if _, werr := tc.WriteTo(buf[:n], dst); werr != nil {
+				r.mu.Lock()
+				first := !r.loggedTxErr
+				r.loggedTxErr = true
+				r.mu.Unlock()
+				if first {
+					emitLog(fmt.Sprintf("SIP relay TX write-error kind=%s dst=%s err=%v", r.kind, dst, werr))
+				}
+			}
 		}
 	}
 }
@@ -370,7 +382,15 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 			emitLog(logLine)
 		}
 		if dst != nil && n > 0 {
-			_, _ = r.localConn.WriteToUDP(buf[:n], dst)
+			if _, werr := r.localConn.WriteToUDP(buf[:n], dst); werr != nil {
+				r.mu.Lock()
+				first := !r.loggedRxErr
+				r.loggedRxErr = true
+				r.mu.Unlock()
+				if first {
+					emitLog(fmt.Sprintf("SIP relay RX write-error kind=%s dst=%s err=%v", r.kind, dst, werr))
+				}
+			}
 		}
 	}
 }

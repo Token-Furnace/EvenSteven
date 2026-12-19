@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -462,6 +463,155 @@ func TestPumpsDropUntilTargetsLearned(t *testing.T) {
 	// through learning; assert explicit setters accept the same addrs).
 	relay.setLocalTarget(phoneAddr.Port)
 	relay.setRemoteTarget("127.0.0.1", remoteAddr.Port)
+}
+
+// fakePacketConn is a scriptable net.PacketConn for pump tests: the
+// first ReadFrom returns readPacket from readAddr, later reads block
+// until Close; WriteTo always fails with writeErr (when set).
+type fakePacketConn struct {
+	mu         sync.Mutex
+	readPacket []byte
+	readAddr   net.Addr
+	readDone   bool
+	writeErr   error
+	writes     int
+	closedCh   chan struct{}
+	closeOnce  sync.Once
+}
+
+func newFakePacketConn() *fakePacketConn {
+	return &fakePacketConn{closedCh: make(chan struct{})}
+}
+
+func (f *fakePacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	f.mu.Lock()
+	if !f.readDone && f.readPacket != nil {
+		f.readDone = true
+		n := copy(p, f.readPacket)
+		addr := f.readAddr
+		f.mu.Unlock()
+		return n, addr, nil
+	}
+	f.mu.Unlock()
+	<-f.closedCh
+	return 0, nil, fmt.Errorf("fakePacketConn closed")
+}
+
+func (f *fakePacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.writes++
+	if f.writeErr != nil {
+		return 0, f.writeErr
+	}
+	return len(p), nil
+}
+
+func (f *fakePacketConn) Close() error {
+	f.closeOnce.Do(func() { close(f.closedCh) })
+	return nil
+}
+
+func (f *fakePacketConn) LocalAddr() net.Addr {
+	return &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9}
+}
+
+func (f *fakePacketConn) SetDeadline(time.Time) error      { return nil }
+func (f *fakePacketConn) SetReadDeadline(time.Time) error  { return nil }
+func (f *fakePacketConn) SetWriteDeadline(time.Time) error { return nil }
+
+func (f *fakePacketConn) writeCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.writes
+}
+
+// TestPumpTxWriteErrorLoggedOnce pins the #377 diagnostics slice: a
+// failing tailnet WriteTo in pumpLocalToTailnet is logged one-shot
+// (loggedTxErr) instead of being swallowed.
+func TestPumpTxWriteErrorLoggedOnce(t *testing.T) {
+	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = localConn.Close() }()
+	tail := newFakePacketConn()
+	tail.writeErr = fmt.Errorf("fake tailnet write failure")
+	defer func() { _ = tail.Close() }()
+
+	relay := &rtpRelay{
+		localConn:    localConn,
+		tailConn:     tail,
+		localPort:    localConn.LocalAddr().(*net.UDPAddr).Port,
+		lastActive:   time.Now(),
+		kind:         "audio-rtp",
+		remoteTarget: &net.UDPAddr{IP: net.ParseIP("100.64.0.2"), Port: 20000},
+	}
+	go relay.pumpLocalToTailnet()
+
+	phoneSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = phoneSock.Close() }()
+	if _, err := phoneSock.WriteToUDP([]byte("up"), localConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		relay.mu.Lock()
+		logged := relay.loggedTxErr
+		relay.mu.Unlock()
+		if logged {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("TX write error never logged (writes=%d)", tail.writeCount())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestPumpRxWriteErrorLoggedOnce pins the RX side: a failing local
+// WriteToUDP in pumpTailnetToLocal is logged one-shot (loggedRxErr).
+func TestPumpRxWriteErrorLoggedOnce(t *testing.T) {
+	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Closed local leg: WriteToUDP fails deterministically.
+	_ = localConn.Close()
+
+	remoteAddr := &net.UDPAddr{IP: net.ParseIP("100.64.0.2"), Port: 20000}
+	tail := newFakePacketConn()
+	tail.readPacket = []byte("down")
+	tail.readAddr = remoteAddr
+	defer func() { _ = tail.Close() }()
+
+	relay := &rtpRelay{
+		localConn:    localConn,
+		tailConn:     tail,
+		lastActive:   time.Now(),
+		kind:         "audio-rtp",
+		remoteTarget: remoteAddr,
+		localTarget:  &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 40000},
+	}
+	go relay.pumpTailnetToLocal(tail, 0)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		relay.mu.Lock()
+		logged := relay.loggedRxErr
+		relay.mu.Unlock()
+		if logged {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("RX write error never logged")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 type testAddr string
