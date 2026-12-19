@@ -499,6 +499,8 @@ static const char *const k_modules[] = {
 /* Full teardown in baresip main.c order; safe to call after any partial
  * init stage (every closer tolerates never-initialized state), which is
  * what makes single-exit unwinding correct on every fail path. */
+static void shim_teardown_logging(void);
+
 static void shim_teardown_all(void)
 {
     shim_teardown_logging();
