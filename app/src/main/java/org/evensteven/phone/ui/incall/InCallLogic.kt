@@ -277,26 +277,35 @@ data class ReportedRouteDisplay(
  * differs from [requested] — a null request cannot match a confirmation. With
  * both confirmed values null nothing is confirmed, so the request/fallback is
  * shown without a mismatch.
+ *
+ * [actualPlayback]/[actualCapture] are the routes sampled from Android device
+ * state (#56). When a side has actual data it replaces the engine-confirmed
+ * value for that side only; a null actual side keeps the engine value. The
+ * engine-confirmed parameters (and [UnifiedCallInfo] fields) stay in place.
  */
 fun reportedRouteDisplay(
     requested: AudioRoute?,
     confirmedPlayback: AudioRoute?,
     confirmedCapture: AudioRoute?,
-    legacyFallback: AudioRoute
+    legacyFallback: AudioRoute,
+    actualPlayback: AudioRoute? = null,
+    actualCapture: AudioRoute? = null
 ): ReportedRouteDisplay {
-    if (confirmedPlayback == null && confirmedCapture == null) {
+    val playback = actualPlayback ?: confirmedPlayback
+    val capture = actualCapture ?: confirmedCapture
+    if (playback == null && capture == null) {
         return ReportedRouteDisplay(
             primary = requested ?: legacyFallback,
             capture = null,
             mismatch = false
         )
     }
-    val primary = confirmedPlayback ?: requested ?: legacyFallback
+    val primary = playback ?: requested ?: legacyFallback
     return ReportedRouteDisplay(
         primary = primary,
-        capture = confirmedCapture?.takeIf { it != primary },
-        mismatch = (confirmedPlayback != null && confirmedPlayback != requested) ||
-            (confirmedCapture != null && confirmedCapture != requested)
+        capture = capture?.takeIf { it != primary },
+        mismatch = (playback != null && playback != requested) ||
+            (capture != null && capture != requested)
     )
 }
 
@@ -730,13 +739,17 @@ object InCallLogic {
         requested: AudioRoute?,
         confirmedPlayback: AudioRoute?,
         confirmedCapture: AudioRoute?,
-        legacyFallback: AudioRoute
+        legacyFallback: AudioRoute,
+        actualPlayback: AudioRoute? = null,
+        actualCapture: AudioRoute? = null
     ): ReportedRouteDisplay =
         org.evensteven.phone.ui.incall.reportedRouteDisplay(
             requested = requested,
             confirmedPlayback = confirmedPlayback,
             confirmedCapture = confirmedCapture,
-            legacyFallback = legacyFallback
+            legacyFallback = legacyFallback,
+            actualPlayback = actualPlayback,
+            actualCapture = actualCapture
         )
 
     /** Alias for [needsAudioRouteDialog] (test-peer proposed name): count form. */
