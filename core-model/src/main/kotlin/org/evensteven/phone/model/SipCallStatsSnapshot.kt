@@ -42,16 +42,16 @@ data class SipCallStatsSnapshot(
 
     /**
      * Renderer/engine frame counters. No pinned engine exposes a frame counter
-     * (javap-verified absence in Linphone 5.4.129 `CallStats`; the baresip shim
-     * has no stats JNI), so these stay null. The in-call TextureView watchdog
-     * counts frames separately for the debug event stream.
+     * (javap-verified absence in the pinned `CallStats` surface; the other
+     * engine shim has no stats JNI), so these stay null. The in-call
+     * TextureView watchdog counts frames separately for the debug event stream.
      */
     val framesSent: Long? = null,
     val framesShown: Long? = null,
 
     /**
-     * Video fps sent/shown. Absent from the pinned Linphone Java `CallStats`
-     * and from the baresip shim, so null.
+     * Video fps sent/shown. Absent from both pinned engines' stats surfaces,
+     * so null.
      */
     val videoFpsSent: Float? = null,
     val videoFpsShown: Float? = null,
