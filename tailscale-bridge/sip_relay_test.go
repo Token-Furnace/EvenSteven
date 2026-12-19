@@ -943,7 +943,7 @@ func TestEnsureSocksRelayConcurrentAndRotation(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		go func() {
 			ph, pp, pu, pw, rh, rp, ca := args("pass-a")
-			ports <- EnsureSocksRelay(ph, pp, pu, pw, rh, rp, ca)
+			ports <- EnsureSocksRelay(ph, pp, pu, pw, false, rh, rp, ca)
 		}()
 	}
 	first := <-ports
@@ -957,7 +957,7 @@ func TestEnsureSocksRelayConcurrentAndRotation(t *testing.T) {
 	}
 
 	ph, pp, pu, _, rh, rp, ca := args("pass-b")
-	rotated := EnsureSocksRelay(ph, pp, pu, "pass-b", rh, rp, ca)
+	rotated := EnsureSocksRelay(ph, pp, pu, "pass-b", false, rh, rp, ca)
 	if rotated <= 0 {
 		t.Fatalf("rotated EnsureSocksRelay returned %d", rotated)
 	}

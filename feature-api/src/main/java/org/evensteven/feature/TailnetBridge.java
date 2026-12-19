@@ -31,7 +31,8 @@ public interface TailnetBridge {
      * failure (fail-closed). The proxy password must never be logged.
      */
     default long ensureSocksSipRelay(String proxyHost, long proxyPort, String proxyUser,
-                                     String proxyPass, String host, long port, String caCertPath) {
+                                     String proxyPass, boolean proxyTls,
+                                     String host, long port, String caCertPath) {
         return -1L;
     }
     /**
