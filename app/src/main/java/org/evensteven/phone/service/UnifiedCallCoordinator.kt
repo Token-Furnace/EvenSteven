@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -256,6 +258,24 @@ class UnifiedCallCoordinator(
     // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
     private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
 
+    // #56: the route Android actually selected for the live voice stream,
+    // sampled from AudioManager device state while a SIP call exists. Null
+    // sides mean "unknown" and keep the engine-confirmed value in the display.
+    private val _actualAudioRoutes = MutableStateFlow(ActualAudioRoutes())
+    val actualAudioRoutes: StateFlow<ActualAudioRoutes> = _actualAudioRoutes.asStateFlow()
+
+    private val actualRouteProvider = ActualAudioRouteProvider(
+        audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    ) { routes ->
+        _actualAudioRoutes.value = routes
+        // Existing log seam only (no new transport): category names, never
+        // device names or addresses.
+        onSipLog(
+            "audio_actual playback=${routes.playback?.name ?: "null"} " +
+                "capture=${routes.capture?.name ?: "null"}"
+        )
+    }
+
     // Issue #59: primary callId held specifically to stage a second leg for
     // merge. Only this primary auto-resumes if the staged leg ends unmerged;
     // a manually held primary is never touched.
@@ -355,6 +375,18 @@ class UnifiedCallCoordinator(
     )
 
     init {
+        // #56: actual audio-device sampling follows SIP call publication.
+        // It starts when the first leg appears (the same _sipActiveCall /
+        // _sipSecondaryLeg state that route reports update) and is released
+        // when the last leg ends. Idempotent start/stop makes this safe
+        // across secondary-leg promotion and duplicate emissions.
+        scope.launch {
+            combine(_sipActiveCall, _sipSecondaryLeg) { primary, secondary ->
+                primary != null || secondary != null
+            }.distinctUntilChanged().collect { inCall ->
+                if (inCall) actualRouteProvider.start() else actualRouteProvider.stop()
+            }
+        }
         // #449: complete cross-transport swaps only after Telecom confirms the
         // cellular hold, and auto-resume a held leg when the other transport's
         // leg ends. Snapshot-driven so CellularCallManager needs no new hook.

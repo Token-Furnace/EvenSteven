@@ -132,6 +132,13 @@ internal fun PixelInCallScreen(
     recordingActive: Boolean = false,
     onToggleRecording: () -> Unit = {},
     onSelectAudioRoute: (AudioRoute) -> Unit,
+    /**
+     * Actual Android playback route while the device sampler has data
+     * (#56), else null: the engine-confirmed route stays in charge.
+     */
+    actualPlayback: AudioRoute? = null,
+    /** Actual Android capture route while sampled, else null. */
+    actualCapture: AudioRoute? = null,
     dtmfTyped: String,
     onDtmfDigit: (Char) -> Unit,
     /**
@@ -152,12 +159,15 @@ internal fun PixelInCallScreen(
     // #56: show the confirmed playback route when the engine has reported
     // one (requested ?: legacy fallback otherwise), and surface a confirmed
     // capture route that differs from playback (e.g. headset output with
-    // the handset microphone) in the route dialog below.
+    // the handset microphone) in the route dialog below. Actual Android
+    // device state wins over the engine-confirmed value per side.
     val routeDisplay = InCallLogic.reportedRouteDisplay(
         requested = call.requestedAudioRoute,
         confirmedPlayback = call.confirmedAudioRoute,
         confirmedCapture = call.confirmedCaptureAudioRoute,
-        legacyFallback = call.audioRoute
+        legacyFallback = call.audioRoute,
+        actualPlayback = actualPlayback,
+        actualCapture = actualCapture
     )
     // Issue #29/#30: the keypad (and its compact layout) is effective only
     // while this call can send DTMF (ACTIVE). A keypad requested during
