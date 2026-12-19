@@ -345,6 +345,9 @@ class LinphoneEngine(
      * Compatible with Asterisk res_pjsip_messaging / MessageSend() and SIP-based VoIP SMS gateways.
      * Returns the message ID if dispatched, or null on failure.
      */
+    private val outgoingMessages =
+        java.util.concurrent.ConcurrentHashMap<String, Pair<ChatMessage, ChatMessageListenerStub>>()
+
     override fun sendSipMessage(accountId: String, target: String, body: String): String? {
         val meta = accountMeta[accountId]
         val linAccount = accounts[accountId]
@@ -391,6 +394,7 @@ class LinphoneEngine(
                         log("SIP MESSAGE accepted by provider (SENT)")
                         listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.SENT, "")
                         runCatching { message.removeListener(this) }
+                        outgoingMessages.remove(trackedId)
                     }
                     ChatMessage.State.NotDelivered -> {
                         val err = message.errorInfo
@@ -403,11 +407,15 @@ class LinphoneEngine(
                         log("SIP MESSAGE failed: SIP $code")
                         listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.FAILED, detail)
                         runCatching { message.removeListener(this) }
+                        outgoingMessages.remove(trackedId)
                     }
                     else -> Unit
                 }
             }
         }
+        // The SDK keeps no strong reference to our listener: without this the
+        // message can be collected and its bubble shows "sending" for ever.
+        outgoingMessages[trackedId] = msg to msgListener
         msg.addListener(msgListener)
         msg.send()
         log("-> SIP MESSAGE sent")
