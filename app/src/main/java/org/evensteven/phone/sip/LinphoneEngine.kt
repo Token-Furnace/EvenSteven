@@ -1993,7 +1993,13 @@ class LinphoneEngine(
             ?: return false
         val released = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                am.setCommunicationDevice(null)
+                // android.jar (API 36) annotates the parameter @NonNull even
+                // though the runtime contract is "null resets to default" —
+                // invoke reflectively so this compiles across stub versions.
+                val m = AudioManager::class.java.getMethod(
+                    "setCommunicationDevice", AudioDeviceInfo::class.java
+                )
+                (m.invoke(am, null) as? Boolean) ?: false
             } else {
                 @Suppress("DEPRECATION") am.stopBluetoothSco()
                 true
