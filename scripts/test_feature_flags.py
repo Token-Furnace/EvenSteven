@@ -19,7 +19,7 @@ PROVIDER = (
 )
 ENGINE = (
     ROOT
-    / "app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt"
+    / "app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt"
 )
 
 # (BuildConfig field, Gradle val, Gradle property it is read from)
