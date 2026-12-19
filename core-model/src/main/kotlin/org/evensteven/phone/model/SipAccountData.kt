@@ -105,5 +105,9 @@ fun sanitizeCallerIdName(raw: String): String {
 fun truncateCallerIdName(raw: String): String {
     val cut = raw.take(CALLER_ID_NAME_MAX_LENGTH)
     // take() counts UTF-16 units: never emit a lone trailing surrogate.
-    return if (cut.lastOrNull()?.isHighSurrogate() == true) cut.dropLast(1) else cut
+    val noLoneSurrogate =
+        if (cut.lastOrNull()?.isHighSurrogate() == true) cut.dropLast(1) else cut
+    // A cut landing on a space never leaves a trailing space (editor shows
+    // what is sent; sanitize inherits this).
+    return noLoneSurrogate.trimEnd()
 }

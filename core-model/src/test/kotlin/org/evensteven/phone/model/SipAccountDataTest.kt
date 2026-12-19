@@ -49,6 +49,8 @@ class SipAccountDataTest {
         assertEquals(15, truncateCallerIdName("x".repeat(40)).length)
         val cut = truncateCallerIdName("12345678901234" + "🐰")
         assertEquals("12345678901234", cut)
+        // Paste cut on a space: no trailing space remains in the field.
+        assertEquals("12345678901234", truncateCallerIdName("12345678901234 XYZ"))
     }
 
     @Test
