@@ -9,6 +9,7 @@ import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.sip.SipEndReason
 
 /** Pure SIP call-state transitions extracted from the coordinator's VoIP listener. */
 object SipCallTransitions {
@@ -554,13 +555,59 @@ object SipCallTransitions {
      * Issue #532: extract the SIP final-response code from an engine
      * ended-reason string ("SIP 488 Not Acceptable Here" from Linphone,
      * bare "488 ..." from baresip close text). Null when unparseable.
+     * Delegates to the engine-neutral [SipEndReason] parser so the code
+     * extraction cannot drift between its callers.
      */
-    fun endedSipCode(reason: String): Int? {
-        val body = reason.trim().removePrefix("SIP").trimStart()
-        val digits = body.takeWhile { it.isDigit() }
-        if (digits.length != 3) return null
-        val nextOk = body.length == digits.length || !body[digits.length].isDigit()
-        return if (nextOk) digits.toIntOrNull() else null
+    fun endedSipCode(reason: String): Int? = SipEndReason.parse(reason).code
+
+    /**
+     * Issue #532: a final SIP response (3xx-6xx) ended a never-connected
+     * outgoing call, so the rejection reason should be shown to the user.
+     * Busy-class responses keep their existing presentation (Telecom busy
+     * semantics already cover them); a plain "call ended" text carries no
+     * code and is not a rejection.
+     */
+    fun shouldSurfaceOutgoingRejection(
+        info: UnifiedCallInfo?,
+        reason: String,
+        locallyEnded: Boolean = false
+    ): Boolean {
+        if (info == null) return false
+        if (info.transportType != CallTransportType.SIP || info.isIncoming) return false
+        if (info.connectedAtMs != 0L) return false
+        // A locally-canceled/hung-up outgoing call can still carry the final
+        // response the network generated for our CANCEL (typically 487), or a
+        // late 4xx racing the hangup. That is our end, not a peer rejection:
+        // never present it as "Call rejected".
+        if (locallyEnded) return false
+        val end = SipEndReason.parse(reason)
+        return end.isFinalResponse && !end.isBusy
+    }
+
+    /**
+     * Issue #532: the engine rejected a mid-call video upgrade, so the
+     * optimistic toggle in [toggleVideo] must be reverted instead of leaving
+     * the call screen claiming video. The audio call itself is untouched:
+     * this never produces a terminal transition.
+     */
+    fun videoUpgradeFailed(
+        current: UnifiedCallInfo?,
+        callId: String?,
+        previousLocalVideoEnabled: Boolean? = null
+    ): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        // Revert to the local flag captured before the optimistic toggle. The
+        // remote flag is independent and must never be copied into local: a
+        // remote-video call would otherwise re-claim the camera as ON right
+        // after the engine refused the local upgrade (a subset regression
+        // against main). No capture available -> OFF, the only state a
+        // refused upgrade can leave behind.
+        val local = previousLocalVideoEnabled ?: false
+        return current.copy(
+            localVideoEnabled = local,
+            isVideoCall = local || current.remoteVideoEnabled,
+            incomingVideoOffer = false
+        )
     }
 
     /**
@@ -569,8 +616,13 @@ object SipCallTransitions {
      * the normal placement path, so encryption policy is unchanged).
      * Audio redials have isVideoCall=false and never re-enter this rule.
      */
-    fun shouldRedialAudioAfterVideoReject(info: UnifiedCallInfo?, reason: String): Boolean =
+    fun shouldRedialAudioAfterVideoReject(
+        info: UnifiedCallInfo?,
+        reason: String,
+        locallyEnded: Boolean = false
+    ): Boolean =
         info != null &&
+            !locallyEnded &&
             info.transportType == CallTransportType.SIP &&
             info.isVideoCall &&
             !info.isIncoming &&

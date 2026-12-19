@@ -58,6 +58,9 @@
     <string name="no_lines_available">هیچ سیم‌کارت یا حساب SIP در دسترس نیست</string>
     <string name="section_sim_cards">سیم‌کارت‌ها</string>
     <string name="section_sip_accounts">حساب‌های SIP</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">از طریق %1$s</string>
     <string name="emergency_override_hint">شماره اضطراری — از طریق شبکه موبایل گرفته می‌شود</string>
 
@@ -74,6 +77,7 @@
     <string name="route_err_sip_engine_unavailable">موتور SIP انتخاب‌شده در این بیلد در دسترس نیست. تماس‌های SIP لغو شدند و به موتور یا سیم‌کارت دیگری برنمی‌گردند.</string>
     <string name="sip_video_not_supported_line">این خط ویدیو ندارد</string>
     <string name="sip_video_not_available">ویدیو در دسترس نیست</string>
+    <string name="sip_call_rejected">تماس رد شد: %1$s</string>
     <string name="route_err_cellular_failed">برقراری تماس سیم‌کارت از طریق Android Telecom ناموفق بود.</string>
     <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
 
@@ -253,6 +257,16 @@
     <string name="messages_send">ارسال</string>
     <string name="msg_err_invalid_target">یک نشانی SIP URI یا شماره معتبر وارد کنید</string>
     <string name="msg_err_empty_body">پیام نمی‌تواند خالی باشد</string>
+    <string name="msg_err_too_large">برای ارسال از این خط بیش از حد طولانی یا بزرگ است</string>
+    <string name="msgserver_title">تصویرها و پیام‌های بلند</string>
+    <string name="msgserver_off">خاموش: این خط فقط پیام‌های کوتاه می‌گیرد</string>
+    <string name="msgserver_on">روشن، از طریق %1$s</string>
+    <string name="msgserver_scan">اسکن کد</string>
+    <string name="msgserver_paste">چسباندن کد</string>
+    <string name="msgserver_hint">سرور پیام شما کد را نشان می‌دهد. اطلاعات ورود voip.ms روی سرور می‌ماند.</string>
+    <string name="msgserver_confirm">تصویرها و پیام‌های بلند %1$s از طریق %2$s دریافت شود؟</string>
+    <string name="msgserver_bad">این کد جفت‌سازی نیست</string>
+    <string name="msgserver_failed">جفت‌سازی ناموفق بود. کد تازه‌ای نشان دهید و دوباره تلاش کنید.</string>
     <string name="msg_status_sending">در حال ارسال</string>
     <string name="msg_status_sent">ارسال شد</string>
     <string name="msg_status_delivered">تحویل داده شد</string>

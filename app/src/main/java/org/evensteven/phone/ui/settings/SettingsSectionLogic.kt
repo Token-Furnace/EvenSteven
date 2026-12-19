@@ -10,6 +10,8 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.sip.EngineSelection
+import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.model.SignalingProxyType
 
 /**
@@ -389,3 +391,15 @@ fun embeddedTailscaleStatusText(
         )
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// SIP engine choice (issue #47)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Display label for a SIP engine kind. Product names are proper nouns and are
+ * not translated; deriving from the canonical enum through the existing log
+ * token keeps the UI label in sync with [SipEngineKind] without new strings.
+ */
+fun sipEngineLabel(kind: SipEngineKind): String =
+    EngineSelection.logToken(kind).replaceFirstChar { it.uppercaseChar() }

@@ -55,6 +55,13 @@ class LinphoneEngine(
     // engine-neutral contract with BaresipSipEngine). Used when
     // signalingProxyType==SOCKS5 and mediaRelayPolicy==RELAY_ONLY.
     private val socksTurnRelayProvider: (SipAccount) -> Int? = { null },
+    // Issue #491: relay auth token provider. When the account uses a
+    // loopback relay (tailnet or SOCKS), the token rides in Contact URI
+    // params; the bridge refuses first frames without it and strips it
+    // before egress. Null/blank = no token param (gate stays off).
+    // Null = token gate not wired (IP-only gate, legacy/test engines).
+    // Wired + relay account + blank token = fail-closed refusal (#509 HOLD).
+    private val relayTokenProvider: ((SipAccount) -> String?)? = null,
     private val onTransportRecovery: (SipAccount) -> Unit = {},
     private val pushContactParamsProvider: () -> String? = { null },
     // Issue #365: whether the embedded Tailscale node is RUNNING right now.
@@ -642,7 +649,32 @@ class LinphoneEngine(
                 )
                 return@forEach
             }
-            val contactParams = pushContactParamsProvider().orEmpty()
+            // Fail-closed token gate (#509 HOLD): a wired token provider
+            // that cannot supply a token for a relay account refuses the
+            // account (same statuses as relay-unavailable) instead of
+            // silently registering tokenless with the gate unarmed.
+            val relayToken = if (relayPort != null && relayPort > 0) {
+                relayTokenProvider?.invoke(acc)
+            } else {
+                null
+            }
+            if (relayTokenGate(relayPort, relayToken, relayTokenProvider != null) ==
+                RelayTokenGate.MissingToken
+            ) {
+                removeAccount(acc.id)
+                listener.onRegistrationChanged(
+                    AccountStatus(
+                        acc.id, RegistrationState.UNREGISTERED,
+                        if (routeSpec.proxy != null) "Signaling proxy unavailable" else "Built-in Tailscale offline",
+                    )
+                )
+                log("account relay token unavailable: fields=relayToken")
+                return@forEach
+            }
+            val contactParams = relayContactUriParams(
+                pushContactParamsProvider().orEmpty(),
+                relayToken,
+            )
             val fields = effectiveAcc.linphoneRegistrationFields(relayPort, contactParams)
             if (registrationFields[acc.id] == fields && accounts.containsKey(acc.id)) return@forEach
             removeAccount(acc.id)
@@ -2214,13 +2246,8 @@ class LinphoneEngine(
                 if (state == Call.State.StreamsRunning && pendingVideoUpgradeKeys.remove(key)) {
                     val videoOn = call.currentParams?.isVideoEnabled == true
                     if (!videoOn) {
-                        val info = call.errorInfo
-                        val code = info?.protocolCode ?: 0
-                        val reason = buildString {
-                            if (code > 0) append("SIP $code ")
-                            append(info?.phrase.orEmpty().ifBlank { "video upgrade rejected" })
-                        }.trim()
-                        log("Video upgrade rejected code=$code")
+                        val reason = endReasonText(call, "video upgrade rejected")
+                        log("Video upgrade rejected")
                         listener.onSipVideoUpgradeRejected(key, reason)
                     }
                 }
@@ -2261,28 +2288,22 @@ class LinphoneEngine(
 
             Call.State.End, Call.State.Error -> {
                 val key = keyOf(call) ?: return
-                val info = call.errorInfo
-                val code = info?.protocolCode ?: 0
+                val reason = endReasonText(call, message)
                 // Issue #532: an Error resolving a pending video upgrade is
                 // reported as an upgrade rejection too (reason surfacing);
                 // the pre-existing end handling below is unchanged.
                 if (pendingVideoUpgradeKeys.remove(key) && key in connectedKeys) {
-                    val upReason = buildString {
-                        if (code > 0) append("SIP $code ")
-                        append(info?.phrase.orEmpty().ifBlank { message })
-                    }.trim()
-                    listener.onSipVideoUpgradeRejected(key, upReason)
+                    listener.onSipVideoUpgradeRejected(key, reason)
                 }
-                val reason = buildString {
-                    if (code > 0) append("SIP $code ")
-                    append(info?.phrase.orEmpty().ifBlank { message })
-                }.trim()
                 finishCall(key, reason)
             }
 
             Call.State.Released -> {
                 storedKeyOf(call)?.let { key ->
-                    if (!endedKeys.contains(key)) finishCall(key, message)
+                    // #532: a bare Released used to collapse to the generic
+                    // message and lose the final response. errorInfo is
+                    // still on the call here, so keep the code+phrase.
+                    if (!endedKeys.contains(key)) finishCall(key, endReasonText(call, message))
                     calls.remove(key)
                     endedKeys.remove(key)
                 }
@@ -2290,6 +2311,19 @@ class LinphoneEngine(
 
             else -> Unit
         }
+    }
+
+    /**
+     * Issue #532: terminal reason text for [call]. liblinphone's
+     * `Call.errorInfo` carries the SIP final response (protocol code +
+     * phrase) on End/Error and is still populated on a bare Released, so
+     * both paths keep the code instead of collapsing to [fallback].
+     * Availability is honest: ErrorInfo exposes no SIP `Server` header, so
+     * the server stays absent app-side.
+     */
+    private fun endReasonText(call: Call, fallback: String): String {
+        val info = runCatching { call.errorInfo }.getOrNull()
+        return callEndReasonText(info?.protocolCode ?: 0, info?.phrase.orEmpty(), fallback)
     }
 
     private fun finishCall(key: String, reason: String) {
@@ -2431,6 +2465,19 @@ internal fun linphoneIdentityUri(user: String, spec: SignalingRoute.Spec): Strin
     "sip:$user@${spec.identityHostBracketed}"
 
 /**
+ * Issue #532: terminal reason text from liblinphone's final response pieces.
+ * Keeps the existing "SIP <code> <phrase>" rendering and falls back to the
+ * core's plain message when no code/phrase is available (e.g. a normal
+ * remote hangup). Pure so the mapping is table-testable without a Core.
+ * The SIP `Server` header is not part of ErrorInfo and cannot be added here.
+ */
+internal fun callEndReasonText(code: Int, phrase: String, message: String): String =
+    buildString {
+        if (code > 0) append("SIP $code ")
+        append(phrase.ifBlank { message })
+    }.trim()
+
+/**
  * Issue #365: registration-failure detail published in AccountStatus. Keeps
  * the existing "SIP <code> <phrase>" rendering and appends the remedy only
  * when a direct account (no relay active, none requested) fails with io/503
@@ -2515,6 +2562,32 @@ internal fun refreshingRegistrationState(
     code >= 400 || lastErrorCode >= 400 || failedSinceOk -> RegistrationState.ERROR
     previouslyRegistered -> RegistrationState.REGISTERED
     else -> RegistrationState.REGISTERING
+}
+
+/** Fail-closed token gate decision (#509 HOLD). Pure, table-testable. */
+internal enum class RelayTokenGate { NotRelay, TokenPresent, MissingToken }
+
+internal fun relayTokenGate(
+    relayPort: Int?,
+    token: String?,
+    providerWired: Boolean,
+): RelayTokenGate = when {
+    relayPort == null || relayPort <= 0 -> RelayTokenGate.NotRelay
+    !providerWired -> RelayTokenGate.NotRelay
+    token.isNullOrBlank() -> RelayTokenGate.MissingToken
+    else -> RelayTokenGate.TokenPresent
+}
+
+/**
+ * Issue #491: Contact URI params for an account registration. Relay
+ * accounts append the bridge auth token as `xev=<token>` (the bridge
+ * checks the first frame on the loopback connection and strips the
+ * param before egress). Pure so the join is table-testable.
+ */
+internal fun relayContactUriParams(pushParams: String, relayToken: String?): String {
+    val token = relayToken?.trim().orEmpty()
+    if (token.isEmpty()) return pushParams
+    return if (pushParams.isEmpty()) "xev=$token" else "$pushParams;xev=$token"
 }
 
 // Compare fields separately because a delimiter can occur in account values.

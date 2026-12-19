@@ -1238,3 +1238,148 @@ Unsure / not claimed:
   branch is now tested to still refuse, not to merge.
 - The coordinator checks are source regressions because
   `UnifiedCallCoordinator` needs an Android runtime.
+
+## #532 end-reason surfacing (slice 2, Refs #532)
+
+Inventory at `8260101b` (after #543 slice 1): both engines already report
+`onCallEnded(key, reason)` as free text. The linphone adapter builds
+`"SIP <code> <phrase>"` from `Call.errorInfo` on End/Error but a bare
+`Released` overwrote it with the generic core message. The baresip adapter
+forwards the pinned shim's dialog-close text verbatim (documented as
+`"486 ..."`, `"487 ..."` or plain text) and emits `"Call ended"` from its
+`reconcileEnd` query, which has no reason. The coordinator dropped the text
+entirely: it chose `sipEnds.ended(key) ?: DisconnectCause.REMOTE` and called
+`markDisconnected(cause)`, producing Telecom's empty
+`(REMOTE) Label/Description/Reason`. #543 had already added the
+upgrade-rejection event (`onSipVideoUpgradeRejected`) and the 488 video
+audio-redial, but the rejection text was not structured and the optimistic
+video toggle was never reverted.
+
+Mechanism per engine (honest availability):
+
+- linphone: `errorInfo.protocolCode` + `phrase` are available on End, Error
+  and still on Released; now mapped by the pure `callEndReasonText` used by
+  all three paths. `ErrorInfo` exposes no SIP `Server` header.
+- baresip: the reason is only the shim string passed to
+  `onCallEnded(callId, epoch, reason)`; a blank reason now becomes
+  "Call ended". `dialogState` reports alive/ended only, so `reconcileEnd`
+  cannot recover a code. `setVideoEnabled`/`respondToRemoteVideoUpgrade`
+  port refusals are native error codes, NOT SIP responses, and are
+  surfaced as `onSipVideoUpgradeRejected` with the text
+  `"video update failed (native error N)"` (only for an upgrade request).
+- server header: unavailable app-side on both engines; `SipEndReason.server`
+  is filled only if the text itself embeds `Server: ...`.
+
+Changes: new pure `SipEndReason` parser in `sip-api` (code/phrase/server +
+final-response/busy/media-rejection classification);
+`SipCallTransitions.endedSipCode` delegates to it, plus
+`shouldSurfaceOutgoingRejection` (never-connected outgoing call, final
+non-busy response) and `videoUpgradeFailed` (revert the optimistic toggle,
+never terminal). The coordinator fills Telecom Label/Description/Reason
+from the parsed final response, shows `sip_call_rejected` for other final
+rejections, keeps `sip_video_not_supported_line` (+ code) for the 488 video
+redial, and reverts video state on `onSipVideoUpgradeRejected`. All new
+strings are in EN + the 17 supported locales (machine-translated, native
+review owed).
+
+Follow-up review fixes (same slice):
+- `videoUpgradeFailed` reverted `localVideoEnabled` to
+  `remoteVideoEnabled`; on a remote-video call a refused LOCAL upgrade
+  re-claimed the camera as ON right after `emitVideoState` reported it OFF
+  (subset regression vs main). It now restores the pre-toggle local flag
+  captured by the coordinator (`null` capture -> OFF) and never copies the
+  remote flag into local; `isVideoCall` stays `local || remote`.
+- A synchronous rejection (baresip port refusal, linphone `update` rc
+  failure) runs `onSipVideoUpgradeRejected` inside the engine call, and the
+  coordinator then overwrote the applied revert with its optimistic
+  snapshot. The toggle now arms a sequence token before the engine call,
+  the rejection callback bumps it, and the optimistic write (plus speaker
+  switch) is committed only while the token is still current. The async
+  StreamsRunning verdict path is unchanged.
+- A locally-canceled/hung-up outgoing call carrying a final response
+  (487 for our CANCEL, or a 4xx racing the hangup) is no longer surfaced as
+  "Call rejected" nor audio-redialed: the coordinator passes its local end
+  cause into the surfacing decision.
+
+Evidence (VM132, offline, flock-serialized, SDK `es-main-616/job-sdk`):
+- Staged AAR: the prescribed `42f69610...` does not export the
+  `RelayEventCallback`/`ensureSocksTurnRelay` API current main compiles
+  against (`BundledTailnetBridge.kt` unresolved references), so the newest
+  compatible lab AAR `a48d5af7...` was used for this build only.
+- Full `:app:testDebugUnitTest` + `:sip-api:test` + `:engine-baresip:test`
+  green after the follow-up: app tests=1681 failures=0 errors=0 skipped=0
+  (suites=99), sip-api tests=216 failures=0 errors=0 skipped=0
+  (suites=14), engine-baresip has no Kotlin unit tests; `:core-model:test`
+  green; `scripts/check_locale_parity.py` and `scripts/check_sip_api.py`
+  PASS. Targeted SipCallTransitions (161), CrossTransportCoordinatorOrdering
+  (10), CallEndReasonText (2) and BaresipSipEngine (139) suites green.
+- New pins: remote-video-active refused local upgrade keeps
+  `remoteVideoEnabled=true`, `isVideoCall=true`, `localVideoEnabled=false`;
+  coordinator ordering pins prove the engine call precedes a
+  sequence-guarded optimistic commit, the rejection bumps the token before
+  applying the captured-flag revert, and exactly one user notice is emitted
+  per rejection. The first pin fails against `ab219213` (old code copied the
+  remote flag into local); the ordering pins fail against its unguarded
+  post-engine write.
+
+### Follow-up 3: video-toggle rejection bookkeeping
+
+Rechecker caveats: the rejection callback carries no attempt token; a late
+rejection bumped/reinserted the sequence after call end; a duplicate emitted
+a second notice and reverted again; the locallyEnded suppression had no
+behavioral pin.
+
+Mechanism: new pure `SipVideoToggleTracker` (app service) replaces the
+coordinator's `videoToggleSeq`/`preToggleLocalVideo` maps.
+- One monotonic sequence per call. `begin` captures the pre-toggle local flag
+  and whether a verdict is owed (`toggleVideo.nextEnabled`, or
+  `respondToVideoUpgrade.canAccept` - engines only reject upgrades).
+- `consumeRejection` is exact-once: it accepts only the newest attempt of an
+  active call that owes a verdict. A duplicate, a rejection after call end,
+  or a rejection for a plain video-off/declined toggle returns null: no
+  sequence insertion, no revert, no notice. The coordinator early-returns
+  before touching any state.
+- `commit` resolves an attempt that owes no verdict. An upgrade attempt keeps
+  its capture until the asynchronous StreamsRunning/End verdict: that
+  verdict arrives after the optimistic commit, so clearing on commit would
+  silently drop it (the reason the naive "clear on successful commit" was
+  not used). `clearSipActiveCall` clears the call, so nothing leaks past end.
+- Honest limit: with two outstanding upgrade attempts that both expect a
+  verdict, the older rejection can consume the newer attempt (the callback
+  cannot tell them apart). It restores the newer attempt's captured flag -
+  never an invented state - so at worst the newer verdict is lost and one
+  extra notice is shown. Every other stale case is attributed safely
+  because every new attempt bumps the sequence, and an attempt that owes no
+  verdict is never consumed.
+
+Tests: new `SipVideoToggleTrackerTest` (6 pins: late-after-end leaves no
+attempt/sequence, duplicate consumed once, stale rejection cannot invalidate
+a newer in-flight toggle, synchronous rejection invalidates the in-flight
+commit, async rejection restores the capture, non-upgrade never consumes).
+`CrossTransportCoordinatorOrderingTest` now pins that the rejection has no
+unconditional sequence/capture mutation and early-returns when the tracker
+returns null, plus call-end clearing. `SipCallTransitionsTest` pins
+`locallyEnded=true` for both `shouldSurfaceOutgoingRejection` (487/488) and
+`shouldRedialAudioAfterVideoReject` (which now takes `locallyEnded`, so the
+redial guard is testable at the pure layer).
+
+Evidence (VM132, offline, same staged AAR `a48d5af7...`, re-verified with
+`javap` that it exports `ensureSocksTurnRelay` + `RelayEventCallback`):
+- Targeted tracker + ordering + SipCallTransitions: 178 tests, 0 failures.
+- Full `:app:testDebugUnitTest` + `:sip-api:test` + `:engine-baresip:test`:
+  app tests=1688 failures=0 errors=0 skipped=0, sip-api tests=216
+  failures=0 errors=0 skipped=0.
+- Would-fail proof: the updated ordering pins run against `132e0589`
+  source fail 2/11 (`sipVideoRejectionIsNotOverwrittenByTheOptimisticToggle`,
+  `sipCallEndClearsThePendingVideoToggle`).
+
+Unavailable / not claimed:
+- No SIP code is available from baresip's `dialogState`; the exact 488 from
+  the P1 capture still depends on the shim's reason text.
+- Structured #489 seen/events JSON (code, reason, request type, rejected
+  m-lines) is not implemented here; #489 has no production capture yet.
+- liblinphone's Error state remains terminal for the call (#543 behavior
+  unchanged); the upgrade survives only on the settled-StreamsRunning
+  verdict path.
+- Device proof is owed to the phone lanes (claude-s20/s25): a real voip.ms
+  488 to a video INVITE and a mid-call upgrade rejection.

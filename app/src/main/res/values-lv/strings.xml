@@ -58,6 +58,9 @@
     <string name="no_lines_available">Nav pieejamu SIM karšu vai SIP kontu</string>
     <string name="section_sim_cards">SIM kartes</string>
     <string name="section_sip_accounts">SIP konti</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Caur %1$s</string>
     <string name="emergency_override_hint">Ārkārtas numurs — tiks zvanīts caur mobilo tīklu</string>
 
@@ -74,6 +77,7 @@
     <string name="route_err_sip_engine_unavailable">Izvēlētais SIP dzinējs nav pieejams šajā versijā. SIP zvani tika atcelti un netiks novirzīti uz citu dzinēju vai SIM.</string>
     <string name="sip_video_not_supported_line">Šajā līnijā nav video</string>
     <string name="sip_video_not_available">Video nav pieejams</string>
+    <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
     <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
 
@@ -257,6 +261,16 @@
     <string name="messages_send">Sūtīt</string>
     <string name="msg_err_invalid_target">Ievadiet derīgu SIP URI vai numuru</string>
     <string name="msg_err_empty_body">Ziņa nevar būt tukša</string>
+    <string name="msg_err_too_large">Pārāk gara vai pārāk liela sūtīšanai šajā līnijā</string>
+    <string name="msgserver_title">Attēli un garas īsziņas</string>
+    <string name="msgserver_off">Izslēgts: šī līnija saņem tikai īsus tekstus</string>
+    <string name="msgserver_on">Ieslēgts, caur %1$s</string>
+    <string name="msgserver_scan">Skenēt kodu</string>
+    <string name="msgserver_paste">Ielīmēt kodu</string>
+    <string name="msgserver_hint">Kodu rāda jūsu ziņojumu serveris. voip.ms pieteikšanās dati paliek serverī.</string>
+    <string name="msgserver_confirm">Saņemt numura %1$s attēlus un garos tekstus caur %2$s?</string>
+    <string name="msgserver_bad">Tas nav savienošanas kods</string>
+    <string name="msgserver_failed">Savienošana neizdevās. Parādiet jaunu kodu un mēģiniet vēlreiz.</string>
     <string name="msg_status_sending">Sūta</string>
     <string name="msg_status_sent">Nosūtīts</string>
     <string name="msg_status_delivered">Piegādāts</string>

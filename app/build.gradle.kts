@@ -245,6 +245,7 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.zxing.embedded) // QR scanner, Apache-2.0, decodes on the device
     if (!engineFree) {
         implementation(libs.linphone.sdk) {
             exclude(group = "com.google.firebase")

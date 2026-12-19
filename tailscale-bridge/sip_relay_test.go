@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -1185,6 +1186,433 @@ func TestDialSipRemoteTLSModernPreferred(t *testing.T) {
 	suite := conn.(*tls.Conn).ConnectionState().CipherSuite
 	if suite == tls.TLS_RSA_WITH_AES_256_GCM_SHA384 {
 		t.Fatal("modern server negotiated legacy RSA suite (must prefer ECDHE)")
+	}
+}
+
+// TestInboundAnswerAdoptedOntoInviteConnection pins the 32s inbound
+// bug cure: when the engine answers an inbound INVITE on a NEW local
+// connection (instead of reusing the INVITE's connection), the relay
+// must splice that reply onto the original session's remote leg —
+// not dial a second remote connection (the PBX kills reply-only
+// connections after 32s, losing hold/BYE). Fails before the fix:
+// the 200 arrives on a second dialed remote connection.
+func TestInboundAnswerAdoptedOntoInviteConnection(t *testing.T) {
+	var dials atomic.Int32
+	registrarConns := make(chan net.Conn, 4)
+	inst := &sipRelayInstance{
+		transport:  "TCP",
+		remoteHost: "127.0.0.1",
+		remotePort: 5061,
+		dialTCP: func(ctx context.Context, _ string) (net.Conn, error) {
+			dials.Add(1)
+			a, b := net.Pipe()
+			registrarConns <- b
+			return a, nil
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst.ctx = ctx
+	inst.cancel = cancel
+	if err := inst.startTcp(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer inst.close()
+	relayAddr := fmt.Sprintf("127.0.0.1:%d", inst.localPort)
+
+	// Engine connection A: like a real engine it REGISTERs first; the
+	// INVITE later arrives on this connection's remote leg.
+	engineA, err := net.Dial("tcp", relayAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = engineA.Close() }()
+	register := "REGISTER sip:127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK-reg1\r\n" +
+		"From: <sip:100@127.0.0.1>;tag=e0\r\n" +
+		"To: <sip:100@127.0.0.1>\r\n" +
+		"Call-ID: reg-1\r\nCSeq: 1 REGISTER\r\nContent-Length: 0\r\n\r\n"
+	go func() { _, _ = engineA.Write([]byte(register)) }()
+
+	var registrar net.Conn
+	select {
+	case registrar = <-registrarConns:
+	case <-time.After(5 * time.Second):
+		t.Fatal("relay never dialed the remote leg")
+	}
+	defer func() { _ = registrar.Close() }()
+
+	_ = registrar.SetReadDeadline(time.Now().Add(5 * time.Second))
+	regGot, err := readSipTcpFrame(bufio.NewReader(registrar))
+	if err != nil {
+		t.Fatalf("registrar never received REGISTER: %v", err)
+	}
+	if !strings.Contains(string(regGot), "REGISTER") {
+		t.Fatalf("registrar got:\n%s", regGot)
+	}
+	reg200 := "SIP/2.0 200 OK\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK-reg1\r\n" +
+		"From: <sip:100@127.0.0.1>;tag=e0\r\n" +
+		"To: <sip:100@127.0.0.1>\r\n" +
+		"Call-ID: reg-1\r\nCSeq: 1 REGISTER\r\nContent-Length: 0\r\n\r\n"
+	go func() { _, _ = registrar.Write([]byte(reg200)) }()
+	_ = engineA.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := readSipTcpFrame(bufio.NewReader(engineA)); err != nil {
+		t.Fatalf("engine A never received REGISTER 200: %v", err)
+	}
+
+	invite := "INVITE sip:100@127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TLS 10.0.0.1:5061;branch=z9hG4bK-inv1\r\n" +
+		"From: <sip:200@10.0.0.1>;tag=p1\r\n" +
+		"To: <sip:100@127.0.0.1>\r\n" +
+		"Call-ID: adopt-1\r\nCSeq: 1 INVITE\r\n" +
+		"Contact: <sip:200@10.0.0.1:5061;transport=tls>\r\nContent-Length: 0\r\n\r\n"
+	go func() { _, _ = registrar.Write([]byte(invite)) }()
+
+	_ = engineA.SetReadDeadline(time.Now().Add(5 * time.Second))
+	gotInv, err := readSipTcpFrame(bufio.NewReader(engineA))
+	if err != nil {
+		t.Fatalf("engine A never received INVITE: %v", err)
+	}
+	if !strings.Contains(string(gotInv), "INVITE") {
+		t.Fatalf("engine A got:\n%s", gotInv)
+	}
+
+	// Engine answers on a NEW connection (the bug shape).
+	engineB, err := net.Dial("tcp", relayAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = engineB.Close() }()
+	ok200 := "SIP/2.0 200 OK\r\n" +
+		"Via: SIP/2.0/TLS 10.0.0.1:5061;branch=z9hG4bK-inv1\r\n" +
+		"From: <sip:200@10.0.0.1>;tag=p1\r\n" +
+		"To: <sip:100@127.0.0.1>;tag=e1\r\n" +
+		"Call-ID: adopt-1\r\nCSeq: 1 INVITE\r\n" +
+		"Contact: <sip:100@127.0.0.1:5060;transport=tcp>\r\nContent-Length: 0\r\n\r\n"
+	go func() { _, _ = engineB.Write([]byte(ok200)) }()
+
+	_ = registrar.SetReadDeadline(time.Now().Add(5 * time.Second))
+	back, err := readSipTcpFrame(bufio.NewReader(registrar))
+	if err != nil {
+		t.Fatalf("answer never reached registrar on first leg: %v (dials=%d)", err, dials.Load())
+	}
+	if !strings.Contains(string(back), "200 OK") {
+		t.Fatalf("registrar first leg got:\n%s", back)
+	}
+	if n := dials.Load(); n != 1 {
+		t.Fatalf("relay dialed remote %d times, want exactly 1 (adoption)", n)
+	}
+
+	// BYE from the registrar on the first leg must reach engine B.
+	bye := "BYE sip:100@127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TLS 10.0.0.1:5061;branch=z9hG4bK-bye1\r\n" +
+		"From: <sip:200@10.0.0.1>;tag=p1\r\n" +
+		"To: <sip:100@127.0.0.1>;tag=e1\r\n" +
+		"Call-ID: adopt-1\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n"
+	go func() { _, _ = registrar.Write([]byte(bye)) }()
+	_ = engineB.SetReadDeadline(time.Now().Add(5 * time.Second))
+	gotBye, err := readSipTcpFrame(bufio.NewReader(engineB))
+	if err != nil {
+		t.Fatalf("engine B never received BYE: %v", err)
+	}
+	if !strings.Contains(string(gotBye), "BYE") {
+		t.Fatalf("engine B got:\n%s", gotBye)
+	}
+}
+
+// TestIdleConnectionDialsAfterPeekGrace pins the grace path: a
+// loopback connection whose engine sends nothing first still gets
+// its remote leg dialed after adoptPeekGrace (checker find on #574:
+// peek-before-dial must not strand send-nothing-first connections).
+func TestIdleConnectionDialsAfterPeekGrace(t *testing.T) {
+	oldGrace := adoptPeekGrace
+	adoptPeekGrace = 30 * time.Millisecond
+	defer func() { adoptPeekGrace = oldGrace }()
+
+	registrarConns := make(chan net.Conn, 2)
+	inst := &sipRelayInstance{
+		transport:  "TCP",
+		remoteHost: "127.0.0.1",
+		remotePort: 5061,
+		dialTCP: func(ctx context.Context, _ string) (net.Conn, error) {
+			a, b := net.Pipe()
+			registrarConns <- b
+			return a, nil
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst.ctx = ctx
+	inst.cancel = cancel
+	if err := inst.startTcp(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer inst.close()
+
+	// Connect and send nothing.
+	engine, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = engine.Close() }()
+
+	select {
+	case registrar := <-registrarConns:
+		_ = registrar.Close()
+	case <-time.After(3 * time.Second):
+		t.Fatal("idle connection never dialed its remote leg after the peek grace")
+	}
+}
+
+// TestRelayTokenGate pins the #491 first-frame gate: when armed, a
+// tokenless first frame is refused before anything reaches the remote
+// leg, and a tokened frame is forwarded with the token stripped.
+func TestRelayTokenGate(t *testing.T) {
+	token := "0123456789abcdef0123456789abcdef"
+	frame := func(contact string) string {
+		return "REGISTER sip:pbx.example SIP/2.0\r\n" +
+			"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK1\r\n" +
+			"From: <sip:101@pbx.example>;tag=1\r\n" +
+			"To: <sip:101@pbx.example>\r\n" +
+			"Call-ID: tok1\r\n" +
+			"CSeq: 1 REGISTER\r\n" +
+			"Contact: " + contact + "\r\n" +
+			"Content-Length: 0\r\n\r\n"
+	}
+
+	run := func(t *testing.T, firstFrame string) (forwarded chan string, clientClosed chan struct{}) {
+		t.Helper()
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = ln.Close() }()
+		forwarded = make(chan string, 1)
+		go func() {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer func() { _ = conn.Close() }()
+			f, err := readSipTcpFrame(bufio.NewReader(conn))
+			if err == nil {
+				forwarded <- string(f)
+			}
+		}()
+		remoteConn, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		inst := &sipRelayInstance{
+			key:       "token-gate-test",
+			socksMode: true,
+			authToken: token,
+		}
+		if got := inst.relayToken(); got != token {
+			t.Fatalf("relayToken() = %q, want armed token", got)
+		}
+		clientSide, relaySide := net.Pipe()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			defer cancel()
+			inst.serveFramedConnection(ctx, relaySide, remoteConn, "127.0.0.1:5060")
+		}()
+		clientClosed = make(chan struct{})
+		go func() {
+			defer close(clientClosed)
+			_ = clientSide.SetReadDeadline(time.Now().Add(6 * time.Second))
+			buf := make([]byte, 64)
+			_, _ = clientSide.Read(buf)
+		}()
+		go func() { _, _ = clientSide.Write([]byte(firstFrame)) }()
+		return forwarded, clientClosed
+	}
+
+	// Tokenless first frame: refused, nothing forwarded.
+	forwarded, _ := run(t, frame("<sip:101@127.0.0.1:50612;transport=tcp>"))
+	select {
+	case got := <-forwarded:
+		t.Fatalf("tokenless frame forwarded to remote:\n%s", got)
+	case <-time.After(700 * time.Millisecond):
+	}
+
+	// Tokened first frame: forwarded, token stripped.
+	forwarded, _ = run(t, frame("<sip:101@127.0.0.1:50612;transport=tcp;xev="+token+">"))
+	select {
+	case got := <-forwarded:
+		if strings.Contains(got, "xev=") || strings.Contains(got, token) {
+			t.Fatalf("token leaked toward remote:\n%s", got)
+		}
+		if !strings.Contains(got, "REGISTER") {
+			t.Fatalf("forwarded frame malformed:\n%s", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("tokened frame never reached remote")
+	}
+}
+
+func TestRelayTokenHelpers(t *testing.T) {
+	token := newRelayToken()
+	if len(token) != 32 {
+		t.Fatalf("token len = %d, want 32 hex chars", len(token))
+	}
+	frame := []byte("Contact: <sip:101@127.0.0.1;xev=" + token + ">\r\n")
+	if !frameHasRelayToken(frame, token) {
+		t.Fatal("own token not detected")
+	}
+	if frameHasRelayToken(frame, "ffffffffffffffffffffffffffffffff") {
+		t.Fatal("foreign token detected")
+	}
+	stripped := stripRelayToken(frame, token)
+	if strings.Contains(string(stripped), "xev=") {
+		t.Fatalf("token not stripped: %s", stripped)
+	}
+	if frameHasRelayToken(frame, "") {
+		t.Fatal("empty token matched")
+	}
+}
+
+func TestUdpTokenGate(t *testing.T) {
+	token := "0123456789abcdef0123456789abcdef"
+	src := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 50612}
+	other := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9999}
+	withTok := []byte("REGISTER sip:x SIP/2.0\r\nContact: <sip:a@127.0.0.1;xev=" + token + ">\r\n\r\n")
+	without := []byte("REGISTER sip:x SIP/2.0\r\n\r\n")
+
+	// Unarmed: everything passes, no authorization learned.
+	if pass, auth := udpTokenGate(src, without, "", nil); !pass || auth != nil {
+		t.Fatalf("unarmed: pass=%v auth=%v, want pass + nil", pass, auth)
+	}
+	// Armed, first packet tokenless (authorized==nil must not panic): drop.
+	if pass, _ := udpTokenGate(src, without, token, nil); pass {
+		t.Fatal("armed tokenless first packet passed")
+	}
+	// Armed, first packet tokened: pass + authorize source.
+	pass, auth := udpTokenGate(src, withTok, token, nil)
+	if !pass || !udpAddrEqual(auth, src) {
+		t.Fatalf("armed tokened first packet: pass=%v auth=%v", pass, auth)
+	}
+	// Authorized source passes without token thereafter.
+	if pass, _ := udpTokenGate(src, without, token, auth); !pass {
+		t.Fatal("authorized source without token was dropped")
+	}
+	// Different source still needs the token.
+	if pass, _ := udpTokenGate(other, without, token, auth); pass {
+		t.Fatal("foreign source without token passed")
+	}
+	if pass, na := udpTokenGate(other, withTok, token, auth); !pass || !udpAddrEqual(na, other) {
+		t.Fatalf("foreign source with token: pass=%v auth=%v", pass, na)
+	}
+}
+
+func TestSipRelayTokenGetters(t *testing.T) {
+	// SOCKS getter against a real EnsureSocksRelay instance (no tsnet
+	// needed; the relay only listens until a client connects).
+	port := EnsureSocksRelay("127.0.0.1", 19081, "socks-user", "socks-pass", false, "127.0.0.1", 5061, "")
+	if port <= 0 {
+		t.Fatal("EnsureSocksRelay failed")
+	}
+	defer StopAllRelays()
+	got := SocksRelayToken("127.0.0.1", 19081, "socks-user", false, "127.0.0.1", 5061)
+	if len(got) != 32 {
+		t.Fatalf("SocksRelayToken = %q, want 32-char token", got)
+	}
+	// Wrong username / absent relay: empty, and must not arm anything.
+	if SocksRelayToken("127.0.0.1", 19081, "wrong-user", false, "127.0.0.1", 5061) != "" {
+		t.Fatal("wrong-user lookup returned a token")
+	}
+	// TLS-wrapped legs are distinct relays (+tls key suffix, #501):
+	// the plain getter must not return the TLS relay's token.
+	portTLS := EnsureSocksRelay("127.0.0.1", 19082, "socks-user", "socks-pass", true, "127.0.0.1", 5061, "")
+	if portTLS <= 0 {
+		t.Fatal("EnsureSocksRelay (tls) failed")
+	}
+	if gotTLS := SocksRelayToken("127.0.0.1", 19082, "socks-user", true, "127.0.0.1", 5061); len(gotTLS) != 32 {
+		t.Fatalf("SocksRelayToken(tls) = %q, want 32-char token", gotTLS)
+	}
+	if SocksRelayToken("127.0.0.1", 19082, "socks-user", false, "127.0.0.1", 5061) != "" {
+		t.Fatal("plain lookup returned the TLS relay token")
+	}
+	if SipRelayToken("127.0.0.1", 5061, "TLS") != "" {
+		t.Fatal("absent tailnet relay returned a token")
+	}
+	// SipRelayToken key reconstruction against a manually registered
+	// instance (host casing + transport normalization).
+	mu.Lock()
+	relays["pbx.example:5061:TLS"] = &sipRelayInstance{key: "pbx.example:5061:TLS", authToken: "fedcba9876543210fedcba9876543210"}
+	mu.Unlock()
+	defer func() {
+		mu.Lock()
+		delete(relays, "pbx.example:5061:TLS")
+		mu.Unlock()
+	}()
+	if SipRelayToken("PBX.Example", 5061, "tls") == "" {
+		t.Fatal("SipRelayToken did not resolve normalized key")
+	}
+}
+
+// TestRelayTokenGatePreArmGrandfather pins the arming race: a
+// connection opened and used before the gate arms must re-authenticate
+// on its next frame after arming instead of being grandfathered.
+func TestRelayTokenGatePreArmGrandfather(t *testing.T) {
+	token := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	forwarded := make(chan string, 4)
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer func() { _ = conn.Close() }()
+				r := bufio.NewReader(conn)
+				for {
+					f, err := readSipTcpFrame(r)
+					if err != nil {
+						return
+					}
+					forwarded <- string(f)
+				}
+			}(conn)
+		}
+	}()
+	remoteConn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst := &sipRelayInstance{key: "prearm-test", socksMode: true, authToken: token}
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	go inst.serveFramedConnection(ctx, relaySide, remoteConn, "127.0.0.1:5060")
+
+	frame := func(contact string) string {
+		return "REGISTER sip:pbx.example SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK1\r\nFrom: <sip:101@pbx.example>;tag=1\r\nTo: <sip:101@pbx.example>\r\nCall-ID: pre1\r\nCSeq: 1 REGISTER\r\nContact: " + contact + "\r\nContent-Length: 0\r\n\r\n"
+	}
+	// Pre-arm: tokenless frame forwards (gate off).
+	go func() { _, _ = clientSide.Write([]byte(frame("<sip:101@127.0.0.1:50612>"))) }()
+	select {
+	case <-forwarded:
+	case <-time.After(5 * time.Second):
+		t.Fatal("pre-arm frame not forwarded")
+	}
+	// Arm, then a tokenless frame on the SAME connection must be refused.
+	inst.relayToken()
+	go func() { _, _ = clientSide.Write([]byte(frame("<sip:101@127.0.0.1:50612>"))) }()
+	select {
+	case got := <-forwarded:
+		t.Fatalf("post-arm tokenless frame forwarded (grandfathered):\n%s", got)
+	case <-time.After(700 * time.Millisecond):
 	}
 }
 

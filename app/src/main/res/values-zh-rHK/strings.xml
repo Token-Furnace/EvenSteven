@@ -58,6 +58,9 @@
     <string name="no_lines_available">沒有可用的 SIM 卡或 SIP 帳戶</string>
     <string name="section_sim_cards">SIM 卡</string>
     <string name="section_sip_accounts">SIP 帳戶</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">經 %1$s</string>
     <string name="emergency_override_hint">緊急號碼 — 將經流動網絡撥出</string>
 
@@ -74,6 +77,7 @@
     <string name="route_err_sip_engine_unavailable">所選 SIP 引擎在此版本中不可用。SIP 通話已取消，不會回退到其他引擎或 SIM 卡。</string>
     <string name="sip_video_not_supported_line">此線路不支援視訊</string>
     <string name="sip_video_not_available">視訊不可用</string>
+    <string name="sip_call_rejected">通話被拒絕：%1$s</string>
     <string name="route_err_cellular_failed">經 Android Telecom 撥打 SIM 電話失敗。</string>
     <string name="route_err_remote_emergency">遙控無法撥打緊急電話。請在本裝置上撥打。</string>
 
@@ -249,6 +253,16 @@
     <string name="messages_send">傳送</string>
     <string name="msg_err_invalid_target">請輸入有效的 SIP URI 或號碼</string>
     <string name="msg_err_empty_body">訊息不能為空</string>
+    <string name="msg_err_too_large">內容過長或過大，無法透過此線路傳送</string>
+    <string name="msgserver_title">圖片和長短訊</string>
+    <string name="msgserver_off">關閉：此線路只能接收短訊息</string>
+    <string name="msgserver_on">已開啟，經 %1$s</string>
+    <string name="msgserver_scan">掃描代碼</string>
+    <string name="msgserver_paste">貼上代碼</string>
+    <string name="msgserver_hint">代碼由您的訊息伺服器顯示。voip.ms 登入資訊保留在伺服器上。</string>
+    <string name="msgserver_confirm">經 %2$s 接收 %1$s 的圖片和長短訊？</string>
+    <string name="msgserver_bad">這不是配對代碼</string>
+    <string name="msgserver_failed">配對失敗。請顯示新代碼後再試一次。</string>
     <string name="msg_status_sending">傳送中</string>
     <string name="msg_status_sent">已傳送</string>
     <string name="msg_status_delivered">已送達</string>

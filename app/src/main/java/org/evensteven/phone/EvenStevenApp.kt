@@ -25,6 +25,9 @@ import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
+import org.evensteven.phone.messaging.ProviderMediaStore
+import org.evensteven.phone.messaging.ProviderMessageService
+import org.evensteven.phone.messaging.RelayMessagePort
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -50,6 +53,7 @@ import org.evensteven.feature.FeatureManager
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.MapFeatureStateStore
 import org.evensteven.phone.feature.createAppFeatureManager
+import java.io.File
 
 class EvenStevenApp : Application() {
 
@@ -62,6 +66,8 @@ class EvenStevenApp : Application() {
     lateinit var callLogRepository: UnifiedCallLogRepository
         private set
     lateinit var voipMessageRepository: VoipMessageRepository
+        private set
+    lateinit var providerMessages: ProviderMessageService
         private set
     lateinit var glyphManager: NothingGlyphManager
         private set
@@ -140,6 +146,7 @@ class EvenStevenApp : Application() {
             }
         },
         socksTurnRelayProvider = ::socksTurnPluginRelayPort,
+        relayTokenProvider = ::relayTokenForAccount,
         onTransportRecovery = { account ->
             if (account.signalingProxyType == SignalingProxyType.SOCKS5 &&
                 MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)
@@ -238,6 +245,55 @@ class EvenStevenApp : Application() {
         )
     }
 
+    /**
+     * Issue #491: relay auth token for LinphoneEngine's Contact params.
+     * Mirrors the relay selection in LinphoneEngine.syncAccounts:
+     * SOCKS+TURN-pool accounts use the SOCKS+TURN relay token,
+     * SOCKS-bound accounts the SOCKS relay token, tailnet-relay
+     * accounts the tailnet relay token, everything else null (no gate).
+     * Fetching the token arms the bridge gate. Never logged.
+     */
+    private fun relayTokenForAccount(account: SipAccount): String? {
+        val route = SignalingRoute.resolve(account) as? SignalingRoute.Spec ?: return null
+        val remotePort = route.routePort ?: account.transport.defaultPort
+        if (MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)) {
+            val turn = (MediaRelayGuard.resolveTurn(account) as? MediaRelayGuard.TurnResult.Spec)?.turn
+            val proxy = route.proxy
+            if (turn != null && proxy != null) {
+                return embeddedTailscaleManager.socksTurnRelayToken(
+                    proxyHost = proxy.hostBare,
+                    proxyPort = proxy.port,
+                    proxyUser = proxy.username,
+                    proxyTls = proxy.tls,
+                    remoteHost = route.routeHostBare,
+                    remotePort = remotePort,
+                    turnHost = turn.hostBare,
+                    turnPort = turn.port,
+                    turnTransport = turn.transport.name,
+                )
+            }
+        }
+        route.proxy?.let { proxy ->
+            return embeddedTailscaleManager.socksRelayToken(
+                proxyHost = proxy.hostBare,
+                proxyPort = proxy.port,
+                proxyUser = proxy.username,
+                proxyTls = proxy.tls,
+                remoteHost = route.routeHostBare,
+                remotePort = remotePort,
+            )
+        }
+        val relayWanted = route.requiresRelay ||
+            TailscaleMonitor.isTailscaleAddress(route.routeHostBare) ||
+            TailscaleMonitor.isTailscaleAddress(route.identityHost)
+        if (!relayWanted) return null
+        return embeddedTailscaleManager.sipRelayToken(
+            remoteHost = route.routeHostBare,
+            remotePort = remotePort,
+            transport = account.transport.name,
+        )
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -254,6 +310,21 @@ class EvenStevenApp : Application() {
         sipAccountRepository.getAccounts().forEach { acc ->
             voipMessageRepository.migrateThreadsForAccountDomain(acc.id, acc.domain)
         }
+        providerMessages = ProviderMessageService(
+            repository = voipMessageRepository,
+            media = ProviderMediaStore(File(filesDir, "provider_media")),
+            accounts = { sipAccountRepository.getMessageRelays().keys },
+            portOf = { id ->
+                sipAccountRepository.getMessageRelays()[id]
+                    ?.takeIf { it.isUsable && sipAccountRepository.getAccount(id)?.enabled == true }
+                    ?.let(::RelayMessagePort)
+            },
+            // Only UnifiedPush has an address that others can call; direct ntfy has the same shape.
+            wakeEndpoint = { if (settingsRepository.current.pushEnabled) pushNotificationManager.currentDisplayEndpoint() else "" },
+            domainOf = { id -> sipAccountRepository.getAccount(id)?.domain.orEmpty() },
+            onIncoming = { message -> Handler(Looper.getMainLooper()).post { callCoordinator.announceIncomingMessage(message) } },
+            log = { line -> Log.i(TAG, line) },
+        )
         glyphManager = NothingGlyphManager(this)
         embeddedTailscaleManager = EmbeddedTailscaleManager(
             context = this,
@@ -339,6 +410,7 @@ class EvenStevenApp : Application() {
             callLogRepository = callLogRepository,
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,
+            providerMessages = providerMessages,
             /**
              * SIP engine factory map (issues #47/#44, #25): discovered from
              * SipEngineFactoryProvider service registrations instead of
@@ -392,6 +464,14 @@ class EvenStevenApp : Application() {
         }
         featureReadModel.value = featureManager.snapshot()
         callCoordinator.sipTelecomHelper.registerPhoneAccount()
+        providerMessages.start()
+    }
+
+    /** A deleted conversation takes its pictures with it. */
+    fun deleteMessageThread(threadKey: String) {
+        val gone = voipMessageRepository.getMessagesForThread(threadKey, Int.MAX_VALUE).map { it.id }
+        voipMessageRepository.deleteThread(threadKey)
+        providerMessages.forget(gone)
     }
 
     companion object {

@@ -58,6 +58,9 @@
     <string name="no_lines_available">لا توجد شرائح SIM أو حسابات SIP متاحة</string>
     <string name="section_sim_cards">شرائح SIM</string>
     <string name="section_sip_accounts">حسابات SIP</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">عبر %1$s</string>
     <string name="emergency_override_hint">رقم طوارئ — سيتم الاتصال عبر الشبكة الخلوية</string>
 
@@ -74,6 +77,7 @@
     <string name="route_err_sip_engine_unavailable">محرك SIP المحدد غير متوفر في هذا الإصدار. تم إلغاء مكالمات SIP ولن تتراجع إلى محرك آخر أو شريحة SIM.</string>
     <string name="sip_video_not_supported_line">هذا الخط لا يدعم الفيديو</string>
     <string name="sip_video_not_available">الفيديو غير متاح</string>
+    <string name="sip_call_rejected">تم رفض المكالمة: %1$s</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
     <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
 
@@ -269,6 +273,16 @@
     <string name="messages_send">إرسال</string>
     <string name="msg_err_invalid_target">أدخل عنوان SIP URI أو رقماً صالحاً</string>
     <string name="msg_err_empty_body">لا يمكن أن تكون الرسالة فارغة</string>
+    <string name="msg_err_too_large">الرسالة أطول أو أكبر من أن تُرسل عبر هذا الخط</string>
+    <string name="msgserver_title">الصور والرسائل الطويلة</string>
+    <string name="msgserver_off">متوقف: يستقبل هذا الخط الرسائل القصيرة فقط</string>
+    <string name="msgserver_on">يعمل عبر %1$s</string>
+    <string name="msgserver_scan">مسح الرمز</string>
+    <string name="msgserver_paste">لصق الرمز</string>
+    <string name="msgserver_hint">يعرض خادم رسائلك الرمز. تبقى بيانات دخول voip.ms على الخادم.</string>
+    <string name="msgserver_confirm">هل تريد استقبال الصور والرسائل الطويلة للرقم %1$s عبر %2$s؟</string>
+    <string name="msgserver_bad">هذا ليس رمز اقتران</string>
+    <string name="msgserver_failed">فشل الاقتران. اعرض رمزًا جديدًا وحاول مرة أخرى.</string>
     <string name="msg_status_sending">جارٍ الإرسال</string>
     <string name="msg_status_sent">تم الإرسال</string>
     <string name="msg_status_delivered">تم التسليم</string>

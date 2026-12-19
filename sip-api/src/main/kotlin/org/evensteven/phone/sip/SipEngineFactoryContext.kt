@@ -24,6 +24,8 @@ data class SipEngineFactoryContext(
     val socksRelayProvider: (SipAccount) -> Int?,
     /** SOCKS+TURN loopback port for a relay-only proxy account, or null (refuse). */
     val socksTurnRelayProvider: (SipAccount) -> Int?,
+    /** Bridge relay token for an account, or null when no gate applies. */
+    val relayTokenProvider: (SipAccount) -> String?,
     /** Embedded-tailnet relay port for an account, or null (refuse). */
     val embeddedTailscaleRelayProvider: (SipAccount) -> Int?,
     /** Rebind relays after a transport recovery for [SipAccount]. */

@@ -21,6 +21,7 @@ class LinphoneSipEngineFactoryProvider : SipEngineFactoryProvider {
             embeddedTailscaleRelayProvider = context.embeddedTailscaleRelayProvider,
             socksRelayProvider = context.socksRelayProvider,
             socksTurnRelayProvider = context.socksTurnRelayProvider,
+            relayTokenProvider = context.relayTokenProvider,
             onTransportRecovery = context.onTransportRecovery,
             pushContactParamsProvider = context.pushContactParamsProvider,
             embeddedTailscaleRunningProvider = context.embeddedTailscaleRunningProvider,

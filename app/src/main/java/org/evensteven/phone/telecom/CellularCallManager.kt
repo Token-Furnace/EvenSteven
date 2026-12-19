@@ -1102,17 +1102,6 @@ class CellularCallManager(
         else -> CellularAudioAssertPolicy.RouteClass.UNKNOWN
     }
 
-    private fun mapPhase(state: Int): CallPhase = when (state) {
-        Call.STATE_RINGING -> CallPhase.INCOMING
-        Call.STATE_DIALING -> CallPhase.DIALING
-        Call.STATE_CONNECTING -> CallPhase.CONNECTING
-        Call.STATE_ACTIVE -> CallPhase.ACTIVE
-        Call.STATE_HOLDING -> CallPhase.ON_HOLD
-        Call.STATE_DISCONNECTING -> CallPhase.DISCONNECTING
-        Call.STATE_DISCONNECTED -> CallPhase.ENDED
-        else -> CallPhase.CONNECTING
-    }
-
     private fun Call.stateCompat(): Int {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             details.state

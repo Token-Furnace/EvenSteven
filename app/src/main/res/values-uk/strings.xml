@@ -58,6 +58,9 @@
     <string name="no_lines_available">Немає доступних SIM-карт або SIP-акаунтів</string>
     <string name="section_sim_cards">SIM-карти</string>
     <string name="section_sip_accounts">SIP-акаунти</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Через %1$s</string>
     <string name="emergency_override_hint">Екстрений номер — виклик піде через мобільну мережу</string>
 
@@ -74,6 +77,7 @@
     <string name="route_err_sip_engine_unavailable">Вибраний SIP-рушій недоступний у цій збірці. SIP-дзвінки скасовано, і вони не перенаправлятимуться на інший рушій або SIM.</string>
     <string name="sip_video_not_supported_line">На цій лінії немає відео</string>
     <string name="sip_video_not_available">Відео недоступне</string>
+    <string name="sip_call_rejected">Виклик відхилено: %1$s</string>
     <string name="route_err_cellular_failed">Не вдалося здійснити дзвінок через SIM в Android Telecom.</string>
     <string name="route_err_remote_emergency">Екстрені виклики заблоковано під час віддаленого керування. Зателефонуйте з цього пристрою.</string>
 
@@ -261,6 +265,16 @@
     <string name="messages_send">Надіслати</string>
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
+    <string name="msg_err_too_large">Задовге або завелике для надсилання цією лінією</string>
+    <string name="msgserver_title">Зображення та довгі повідомлення</string>
+    <string name="msgserver_off">Вимк.: ця лінія отримує лише короткі повідомлення</string>
+    <string name="msgserver_on">Увімк., через %1$s</string>
+    <string name="msgserver_scan">Сканувати код</string>
+    <string name="msgserver_paste">Вставити код</string>
+    <string name="msgserver_hint">Код показує ваш сервер повідомлень. Дані для входу у voip.ms залишаються на сервері.</string>
+    <string name="msgserver_confirm">Отримувати зображення та довгі повідомлення номера %1$s через %2$s?</string>
+    <string name="msgserver_bad">Це не код сполучення</string>
+    <string name="msgserver_failed">Не вдалося виконати сполучення. Покажіть новий код і спробуйте ще раз.</string>
     <string name="msg_status_sending">Надсилання</string>
     <string name="msg_status_sent">Надіслано</string>
     <string name="msg_status_delivered">Доставлено</string>

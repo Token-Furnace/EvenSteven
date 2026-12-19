@@ -52,6 +52,7 @@ MOVED_DECLS = (
     "fun screeningCallKey(",
     "data class CellularCallsSnapshot",
     "fun mapTelecomPresentation(",
+    "fun mapPhase(",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",

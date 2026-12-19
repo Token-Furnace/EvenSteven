@@ -42,12 +42,17 @@ import org.evensteven.phone.data.recordingConsentGiven
 import org.evensteven.phone.data.recordingDeleteTarget
 import org.evensteven.phone.data.recordingFileName
 import org.evensteven.phone.data.recordingPartialName
+import org.evensteven.phone.messaging.NanpNumber
+import org.evensteven.phone.messaging.ProviderMedia
+import org.evensteven.phone.messaging.ProviderMessageService
+import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import org.evensteven.phone.model.AvailableLinesSnapshot
@@ -78,6 +83,7 @@ import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.Selection
+import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryRegistry
 import org.evensteven.phone.sip.SipEngineKind
@@ -131,6 +137,7 @@ class UnifiedCallCoordinator(
     private val callLogRepository: UnifiedCallLogRepository,
     val glyphManager: NothingGlyphManager,
     private val voipMessageRepository: VoipMessageRepository? = null,
+    private val providerMessages: ProviderMessageService? = null,
     /**
      * Injected SIP engine factory map (issues #22/#47). [EvenStevenApp]
      * passes the factories this build actually bundles (today: Linphone
@@ -172,7 +179,9 @@ class UnifiedCallCoordinator(
     // successful construction, cleared on disposal. Used for category-only logs.
     private var engineLogToken: String? = null
     // Kind of the current engine instance; paired with engineLogToken.
-    private var engineKind: SipEngineKind? = null
+    // Backed by a StateFlow so the settings sheet observes the active engine
+    // (issue #47) without polling or a parallel selector.
+    private val _activeEngineKind = MutableStateFlow<SipEngineKind?>(null)
 
     // Last unavailable selection key (rawPresent + raw + available) already
     // latched/logged in ensureEngine; internal only — the raw stored value
@@ -206,6 +215,14 @@ class UnifiedCallCoordinator(
 
     private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
     private val pendingHolds = PendingHoldRequests(SystemClock::elapsedRealtime)
+
+    // #532: an engine may report a refused video upgrade synchronously inside
+    // the toggle call (baresip port error, linphone update rc). The sequence
+    // token lets the post-call optimistic commit detect that the rejection
+    // callback already reverted the state; the captured pre-toggle local flag
+    // is what the revert restores (remote video is kept independently).
+    // Stale/duplicate rejections and call-end cleanup live in the tracker.
+    private val videoToggles = SipVideoToggleTracker()
 
     // #449/#462: cross-transport continuations live in CrossTransportHoldTracker
     // (mirrors PendingHoldRequests): the second leg is never touched until the
@@ -259,6 +276,31 @@ class UnifiedCallCoordinator(
 
     private val _lastStrictError = MutableStateFlow<String?>(null)
     val lastStrictError: StateFlow<String?> = _lastStrictError.asStateFlow()
+
+    // Localized unavailable/construction message for the engine-choice UI.
+    // Sanitized only: the raw stored value and throwable text never enter it.
+    private val _sipEngineError = MutableStateFlow<String?>(null)
+
+    /**
+     * SIP engine choice state for the settings sheet (issue #47): the
+     * registry's available kinds, the running kind, the persisted request and
+     * the localized error. Derived from existing state; no parallel selector.
+     */
+    val sipEngineSettings: StateFlow<SipEngineSettingsState> =
+        combine(settingsRepository.settings, _activeEngineKind, _sipEngineError) { settings, active, error ->
+            SipEngineSettingsState.of(
+                raw = settings.sipEngineChoiceRaw,
+                active = active,
+                available = engineFactoryRegistry.availableKinds,
+                error = error,
+            )
+        }.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = SipEngineSettingsState(
+                available = engineFactoryRegistry.availableKinds.sorted()
+            )
+        )
 
     private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
 
@@ -1166,7 +1208,8 @@ class UnifiedCallCoordinator(
                 _sipActiveCall.value != null ||
                     _sipSecondaryLeg.value != null ||
                     pendingSipOutgoing.isBusy()
-            val currentKind = engineKind ?: EngineSelection.currentKind
+            val currentKind = _activeEngineKind.value ?: EngineSelection.currentKind
+            _activeEngineKind.value = currentKind
             val decision = engineFactoryRegistry.decideSwitch(
                 rawPresent = rawChoice != null,
                 raw = rawChoice,
@@ -1178,6 +1221,21 @@ class UnifiedCallCoordinator(
                 if (key != lastEngineSwitchDecisionKey) {
                     lastEngineSwitchDecisionKey = key
                     onSipLog("engine switch ${decision.name.lowercase(Locale.ROOT)} engine=${EngineSelection.logToken(currentKind)}")
+                }
+                if (decision == EngineSelection.EngineSwitchDecision.UNAVAILABLE) {
+                    // Issue #47 gap: a switch request to an unavailable engine
+                    // used to be silent while the running engine was kept.
+                    // Surface the same localized message as the create path,
+                    // latched so ensureEngine reads do not republish it.
+                    val unavailableKey = Triple(rawChoice != null, rawChoice, availableEngines)
+                    if (unavailableKey != lastUnavailableSelectionKey) {
+                        lastUnavailableSelectionKey = unavailableKey
+                        surfaceEngineUnavailable()
+                    }
+                } else {
+                    // Requested kind is available: drop any stale error.
+                    lastUnavailableSelectionKey = null
+                    _sipEngineError.value = null
                 }
                 // Issue #46: this decided switch is the ONLY replacement
                 // disposal boundary. Never dispose while a call is live or
@@ -1200,6 +1258,9 @@ class UnifiedCallCoordinator(
                 // invalidated: fall through and install the replacement below.
             } else {
                 lastEngineSwitchDecisionKey = null
+                // Requested kind is the running one: no pending error.
+                lastUnavailableSelectionKey = null
+                _sipEngineError.value = null
                 return existing
             }
         }
@@ -1228,8 +1289,9 @@ class UnifiedCallCoordinator(
                 val instance = created.engine
                 createdInstance = instance
                 engine = instance
-                engineKind = created.kind
+                _activeEngineKind.value = created.kind
                 engineInitError = null
+                _sipEngineError.value = null
                 engineLogToken = EngineSelection.logToken(created.kind)
                 lastUnavailableSelectionKey = null
                 lastEngineSwitchDecisionKey = null
@@ -1250,9 +1312,7 @@ class UnifiedCallCoordinator(
                         else "Engine unavailable: $unavailableCategory"
                     )
                 }
-                val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
-                engineInitError = msg
-                _lastStrictError.value = msg
+                surfaceEngineUnavailable()
                 null
             }
             is SipEngineFactoryRegistry.CreateResult.Failed -> {
@@ -1261,12 +1321,38 @@ class UnifiedCallCoordinator(
                 // branch), not only a throwable simple-name in logs/account
                 // status. The sanitized category stays in the log line;
                 // no other factory is called and nothing falls back.
-                val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
-                engineInitError = msg
-                _lastStrictError.value = msg
+                surfaceEngineUnavailable()
                 onSipLog("Engine init error: ${created.errorCategory}")
                 null
             }
+        }
+    }
+
+    /**
+     * Publishes the existing localized unavailable/construction message to
+     * every consumer (strict routing error, engine-init status, settings UI).
+     * Sanitized by construction: never the raw stored value or throwable text.
+     */
+    private fun surfaceEngineUnavailable() {
+        val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
+        engineInitError = msg
+        _lastStrictError.value = msg
+        _sipEngineError.value = msg
+    }
+
+    /**
+     * Persists the user's engine choice through the existing repository
+     * writer and reuses [ensureEngine]/[EngineSelection.decideSwitch]: the
+     * switch applies immediately when idle and stays deferred while a call
+     * or outgoing request is pending. Accounts are re-synced only when the
+     * running instance actually changed.
+     */
+    fun requestSipEngine(kind: SipEngineKind) {
+        settingsRepository.setSipEngineChoiceRaw(kind.name)
+        val previous = engine
+        val current = ensureEngine()
+        if (current != null && current !== previous) {
+            current.syncAccounts(sipAccountRepository.getAccounts())
         }
     }
 
@@ -1321,6 +1407,14 @@ class UnifiedCallCoordinator(
         val usableAccount = account!!
         val registeredStatus = status!!
 
+        // Issue #42: what does not fit one SMS leaves through the line's
+        // provider service (if it has one), the same for every SIP engine.
+        when (ProviderSendPolicy.choose(cleanTarget, cleanBody, emptyList(), providerMessages?.isReady(accountId) == true)) {
+            ProviderSendPolicy.Way.SIP -> Unit
+            ProviderSendPolicy.Way.PROVIDER -> return sendThroughProvider(usableAccount, cleanTarget, cleanBody, displayName, emptyList())
+            ProviderSendPolicy.Way.TOO_LARGE -> return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_too_large))
+        }
+
         val eng = ensureEngine()
             ?: return VoipMessageSendResult.Failed(engineInitError ?: appContext.getString(R.string.route_err_sip_engine))
         val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(cleanTarget, usableAccount.domain)
@@ -1354,6 +1448,36 @@ class UnifiedCallCoordinator(
         }
     }
 
+    /**
+     * Pictures, with optional text, on a line with a provider service. There
+     * is no SIP form of this, so without the service nothing is sent.
+     */
+    fun sendPictures(accountId: String, target: String, body: String, displayName: String, pictures: List<ProviderMedia>): VoipMessageSendResult {
+        val account = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId && it.enabled }
+            ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.route_err_sip_missing))
+        val ready = providerMessages?.isReady(accountId) == true
+        if (pictures.isEmpty() || ProviderSendPolicy.choose(target, body, pictures.map { it.bytes.size }, ready) != ProviderSendPolicy.Way.PROVIDER) {
+            return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_too_large))
+        }
+        return sendThroughProvider(account, target.trim(), body.trim(), displayName, pictures)
+    }
+
+    private fun sendThroughProvider(
+        account: SipAccount,
+        target: String,
+        body: String,
+        displayName: String,
+        pictures: List<ProviderMedia>
+    ): VoipMessageSendResult {
+        val remote = NanpNumber.sameContact(
+            VoipMessageRepository.canonicalizeRemoteAddress(target, account.domain),
+            voipMessageRepository?.remoteAddresses(account.id).orEmpty()
+        )
+        val label = displayName.trim().ifBlank { remote.substringBefore('@') }
+        val stored = providerMessages!!.send(account.id, remote, label, body, pictures)
+        return VoipMessageSendResult.Dispatched(stored.id, stored.threadKey)
+    }
+
     fun syncSipAccounts(accounts: List<SipAccount>) {
         if (accounts.none { it.enabled }) {
             engine?.removeAll()
@@ -1381,10 +1505,12 @@ class UnifiedCallCoordinator(
     }
 
     fun onAppForeground() {
+        providerMessages?.requestSync()
         engine?.onAppForeground()
     }
 
     fun onNetworkAvailable() {
+        providerMessages?.requestSync()
         val accounts = sipAccountRepository.getAccounts()
         if (accounts.none { it.enabled }) return
         val eng = ensureEngine() ?: return
@@ -1417,6 +1543,7 @@ class UnifiedCallCoordinator(
     }
 
     fun onPushWakeReceived() {
+        providerMessages?.requestSync()
         val accounts = sipAccountRepository.getAccounts()
         if (accounts.none { it.enabled }) return
         val eng = ensureEngine() ?: return
@@ -1512,7 +1639,7 @@ class UnifiedCallCoordinator(
         val activeCallId = _sipActiveCall.value?.callId
         engine = null
         engineLogToken = null
-        engineKind = null
+        _activeEngineKind.value = null
         lastEngineSwitchDecisionKey = null
         if (activeCallId != null) {
             clearSipActiveCall(activeCallId)
@@ -1763,12 +1890,23 @@ class UnifiedCallCoordinator(
         val hasPermission =
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val result = SipCallTransitions.toggleVideo(info, hasPermission) ?: return
+        val seq = videoToggles.begin(
+            info.callId,
+            capturedLocalVideo = info.localVideoEnabled,
+            expectsVerdict = result.nextEnabled
+        )
         engine?.setVideoEnabled(info.callId, result.nextEnabled)
-        _sipActiveCall.value = result.info
-        if (result.shouldUpgradeToSpeaker) {
-            selectSipAudioRoute(AudioRoute.SPEAKER)
+        // #532: commit the optimistic snapshot only if no rejection callback
+        // landed during the engine call (it invalidates the sequence and has
+        // already applied the revert); overwriting it here re-claimed video.
+        if (videoToggles.isCurrent(info.callId, seq)) {
+            _sipActiveCall.value = result.info
+            if (result.shouldUpgradeToSpeaker) {
+                selectSipAudioRoute(AudioRoute.SPEAKER)
+            }
         }
-        SipForegroundService.showOngoingCallNotification(appContext, result.info)
+        videoToggles.commit(info.callId, seq)
+        SipForegroundService.showOngoingCallNotification(appContext, _sipActiveCall.value ?: result.info)
     }
 
     fun respondToRemoteVideoUpgrade(accept: Boolean) {
@@ -1776,12 +1914,21 @@ class UnifiedCallCoordinator(
         val hasPermission =
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val result = SipCallTransitions.respondToVideoUpgrade(info, accept, hasPermission) ?: return
+        val seq = videoToggles.begin(
+            info.callId,
+            capturedLocalVideo = info.localVideoEnabled,
+            expectsVerdict = result.canAccept
+        )
         engine?.respondToRemoteVideoUpgrade(info.callId, result.canAccept)
-        _sipActiveCall.value = result.info
-        if (result.shouldUpgradeToSpeaker) {
-            selectSipAudioRoute(AudioRoute.SPEAKER)
+        // Same ordering guard as toggleSipVideo above.
+        if (videoToggles.isCurrent(info.callId, seq)) {
+            _sipActiveCall.value = result.info
+            if (result.shouldUpgradeToSpeaker) {
+                selectSipAudioRoute(AudioRoute.SPEAKER)
+            }
         }
-        SipForegroundService.showOngoingCallNotification(appContext, result.info)
+        videoToggles.commit(info.callId, seq)
+        SipForegroundService.showOngoingCallNotification(appContext, _sipActiveCall.value ?: result.info)
     }
 
     fun switchSipCamera() {
@@ -2398,6 +2545,10 @@ class UnifiedCallCoordinator(
     override fun onCallEnded(callKey: String, reason: String) {
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
         val cause = sipEnds.ended(callKey) ?: DisconnectCause.REMOTE
+        // #532: structured view of the engine's ended-reason text. Both
+        // engines report code+phrase in it when they have one; it is null
+        // for generic ends ("Call ended", "local hangup").
+        val endReason = SipEndReason.parse(reason)
         // #34: a local UI/Telecom decline arrives as a pending REJECTED request;
         // thread it into history classification so a declined SIP call is not
         // recorded as missed. Peer cancel/timeout carry no local request.
@@ -2406,7 +2557,15 @@ class UnifiedCallCoordinator(
         } else {
             SipCallTransitions.EndedCause.OTHER
         }
-        sipConnections.remove(callKey)?.markDisconnected(cause)
+        // #532: a final SIP rejection fills Telecom's Label/Description/
+        // Reason instead of an empty (REMOTE) cause. Generic ends keep the
+        // old single-argument cause (unchanged presentation).
+        sipConnections.remove(callKey)?.markDisconnected(
+            cause = cause,
+            label = endReason.code?.takeIf { endReason.isFinalResponse }?.toString(),
+            description = endReason.phrase.takeIf { endReason.isFinalResponse && it.isNotBlank() },
+            reason = endReason.display.takeIf { endReason.isFinalResponse && it.isNotBlank() }
+        )
         val secondaryInfo = _sipSecondaryLeg.value
         if (secondaryInfo?.callId == callKey) {
             // #59 fix-4: secondary leg ended; clear only leg2, never touch primary.
@@ -2489,8 +2648,12 @@ class UnifiedCallCoordinator(
         // one automatic AUDIO redial (same account via normal placement,
         // so encryption policy is unchanged). Decided here from the
         // pre-cleanup snapshot; executed after clearSipActiveCall below.
+        // #532 follow-up: a local cancel/hangup can still carry the final
+        // response the network generated for it (487 for our CANCEL). That is
+        // our end, not a peer rejection: neither surface nor redial on it.
+        val locallyEnded = cause == DisconnectCause.LOCAL || cause == DisconnectCause.REJECTED
         val audioRedial = !info.isConference &&
-            SipCallTransitions.shouldRedialAudioAfterVideoReject(info, reason)
+            SipCallTransitions.shouldRedialAudioAfterVideoReject(info, reason, locallyEnded)
         callLogRepository.addSipCallRecord(
             remoteNumber = info.remoteNumber,
             remoteName = info.remoteName,
@@ -2518,7 +2681,9 @@ class UnifiedCallCoordinator(
         }
         clearSipActiveCall(callKey)
         if (audioRedial) {
-            val msg = appContext.getString(R.string.sip_video_not_supported_line)
+            val msg = withSipReason(
+                appContext.getString(R.string.sip_video_not_supported_line), endReason
+            )
             _lastStrictError.value = msg
             onSipLog("sip_video_488_audio_redial")
             placeCall(
@@ -2527,15 +2692,35 @@ class UnifiedCallCoordinator(
                 displayName = info.remoteName,
                 withVideo = false
             )
+        } else if (SipCallTransitions.shouldSurfaceOutgoingRejection(info, reason, locallyEnded)) {
+            // #532: any other final 4xx/5xx/6xx to the initial INVITE is
+            // shown with its code/phrase instead of a silent generic end.
+            _lastStrictError.value = appContext.getString(
+                R.string.sip_call_rejected, endReason.display
+            )
+            onSipLog("sip_invite_rejected code=${endReason.code}")
         }
     }
 
+    /** #532: append the engine's SIP code/phrase to a user-facing base message. */
+    private fun withSipReason(base: String, reason: SipEndReason): String =
+        if (reason.display.isBlank()) base else "$base: ${reason.display}"
+
     override fun onSipVideoUpgradeRejected(callKey: String, reason: String) {
-        // Issue #532: the audio call stays up (engine kept it); surface why
-        // the video upgrade did not land instead of a silent no-op.
-        val base = appContext.getString(R.string.sip_video_not_available)
-        val msg = if (SipCallTransitions.endedSipCode(reason) != null) "$base: $reason" else base
-        _lastStrictError.value = msg
+        // Issue #532: the audio call stays up (engine kept it); revert the
+        // optimistic toggle so the UI stops claiming video, and surface why
+        // the upgrade did not land instead of a silent no-op.
+        // Only the newest pending upgrade attempt may be rejected: a late
+        // rejection after call end or after a newer toggle is ignored here
+        // (the tracker is consumed exactly once and never reinserts state).
+        if (sipCallById(callKey) == null) return
+        val previousLocal = videoToggles.consumeRejection(callKey) ?: return
+        updateSipCallById(callKey) { current ->
+            SipCallTransitions.videoUpgradeFailed(current, callKey, previousLocal)
+        }
+        _lastStrictError.value = withSipReason(
+            appContext.getString(R.string.sip_video_not_available), SipEndReason.parse(reason)
+        )
         onSipLog("sip_video_upgrade_rejected")
     }
 
@@ -2636,22 +2821,26 @@ class UnifiedCallCoordinator(
         )
         val saved = voipMessageRepository?.recordIncoming(
             accountId = accountId,
-            remoteAddress = canonicalRemote,
+            remoteAddress = NanpNumber.sameContact(canonicalRemote, voipMessageRepository.remoteAddresses(accountId)),
             remoteDisplayName = fromName,
             body = body,
             transport = VoipMessageTransport.SIP_SIMPLE,
             externalId = messageId
         ) ?: return
+        announceIncomingMessage(saved)
+    }
 
+    /** Notification, or "read" when its thread is on screen; the same for SIP and provider messages. */
+    fun announceIncomingMessage(saved: VoipMessage) {
         if (activeMessageThreadKey == saved.threadKey) {
-            voipMessageRepository.markThreadRead(saved.threadKey)
+            voipMessageRepository?.markThreadRead(saved.threadKey)
         } else {
-            val lineLabel = account?.effectiveLabel ?: "SIP"
+            val lineLabel = sipAccountRepository.getAccount(saved.accountId)?.effectiveLabel ?: "SIP"
             SipForegroundService.showIncomingMessageNotification(
                 context = appContext,
                 lineLabel = lineLabel,
                 senderName = saved.remoteDisplayName,
-                body = saved.body,
+                body = saved.body.ifBlank { appContext.getString(R.string.messages_mms_picture_message) },
                 threadKey = saved.threadKey
             )
         }
@@ -2704,6 +2893,7 @@ class UnifiedCallCoordinator(
         stopSipRecordingForCallEnd(callKey)
         // Call end/replacement drops pending without rollback: nothing left to restore.
         pendingHolds.drop(callKey)
+        videoToggles.clear(callKey)
         crossTransportHolds.onSipCallEnded(callKey)
         // #59 fix-4: secondary leg end/hangup clears ONLY leg2; primary untouched.
         val secondary = _sipSecondaryLeg.value

@@ -58,6 +58,9 @@
     <string name="no_lines_available">אין כרטיסי SIM או חשבונות SIP זמינים</string>
     <string name="section_sim_cards">כרטיסי SIM</string>
     <string name="section_sip_accounts">חשבונות SIP</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">דרך %1$s</string>
     <string name="emergency_override_hint">מספר חירום — יחויג דרך הרשת הסלולרית</string>
 
@@ -74,6 +77,7 @@
     <string name="route_err_sip_engine_unavailable">מנוע ה-SIP שנבחר אינו זמין בבנייה זו. שיחות SIP בוטלו ולא יעברו למנוע אחר או ל-SIM.</string>
     <string name="sip_video_not_supported_line">בקו זה אין וידאו</string>
     <string name="sip_video_not_available">הווידאו אינו זמין</string>
+    <string name="sip_call_rejected">השיחה נדחתה: %1$s</string>
     <string name="route_err_cellular_failed">הוצאת שיחת SIM דרך Android Telecom נכשלה.</string>
     <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
 
@@ -261,6 +265,16 @@
     <string name="messages_send">שלח</string>
     <string name="msg_err_invalid_target">הזן כתובת SIP URI או מספר תקין</string>
     <string name="msg_err_empty_body">ההודעה לא יכולה להיות ריקה</string>
+    <string name="msg_err_too_large">ארוך או גדול מדי לשליחה בקו הזה</string>
+    <string name="msgserver_title">תמונות והודעות ארוכות</string>
+    <string name="msgserver_off">כבוי: הקו הזה מקבל רק הודעות קצרות</string>
+    <string name="msgserver_on">פועל, דרך %1$s</string>
+    <string name="msgserver_scan">סריקת קוד</string>
+    <string name="msgserver_paste">הדבקת קוד</string>
+    <string name="msgserver_hint">שרת ההודעות שלך מציג את הקוד. פרטי הכניסה ל-voip.ms נשארים בשרת.</string>
+    <string name="msgserver_confirm">לקבל את התמונות וההודעות הארוכות של %1$s דרך %2$s?</string>
+    <string name="msgserver_bad">זה לא קוד צימוד</string>
+    <string name="msgserver_failed">הצימוד נכשל. יש להציג קוד חדש ולנסות שוב.</string>
     <string name="msg_status_sending">שולח</string>
     <string name="msg_status_sent">נשלח</string>
     <string name="msg_status_delivered">נמסר</string>

@@ -142,6 +142,12 @@ class BaresipSipEngine(
         // A native port can outlive an engine instance. Never reuse its old attempt IDs.
         val registrationIds = AtomicLong()
 
+        /** #55 follow-up: cap on remembered ended incarnations, same shape as the coordinator's ended-key tombstone. */
+        const val ENDED_NATIVE_ID_CAP = 64
+
+        /** #55 follow-up: cap on remembered seen native ids (checker note on #581: same unbounded-growth class; ids are minted unique per call). */
+        const val SEEN_NATIVE_ID_CAP = 256
+
         /** #50: a mandatory connect held pending encryption times out after this grace. */
         const val ENCRYPTION_PENDING_TIMEOUT_MS = 3_000L
 
@@ -204,10 +210,10 @@ class BaresipSipEngine(
     private val engineEpoch = AtomicLong(0)
     // #45 F3: (nativeId, dialog epoch) tombstones, diagnostics and same-epoch
     // late-incoming suppression only. They never resurrect a call.
-    private val endedNativeIds = mutableSetOf<Pair<String, Long>>()
+    private val endedNativeIds = EndedNativeTombstones<Pair<String, Long>>(ENDED_NATIVE_ID_CAP)
     // Native ids ever bound by this engine, so only the first bind uses the
     // plain native id as logical key; later incarnations get nativeId#epoch.
-    private val seenNativeIds = mutableSetOf<String>()
+    private val seenNativeIds = EndedNativeTombstones<String>(SEEN_NATIVE_ID_CAP)
 
     private val accounts = LinkedHashMap<String, AccountEntry>()
     private val calls = LinkedHashMap<String, CallEntry>()
@@ -1039,6 +1045,14 @@ class BaresipSipEngine(
         reportPortResult(result, "setVideoEnabled")
         // Issue #50: video renegotiation re-proves protection.
         if (result is BaresipNativePort.Result.Ok) calls[key]?.encryptionConfirmed = false
+        // Issue #532: an immediately refused upgrade is surfaced instead of a
+        // silent no-op. This is the port's native error code, NOT a SIP final
+        // response: the shim exposes no SIP code to the host for a local
+        // refusal, so the text says "native error" honestly. A remote
+        // rejection of the sent re-INVITE is not observable here today.
+        if (result is BaresipNativePort.Result.Error && enabled) {
+            listener.onSipVideoUpgradeRejected(key, "video update failed (native error ${result.code})")
+        }
     }
 
     override fun respondToRemoteVideoUpgrade(key: String, accept: Boolean) {
@@ -1056,6 +1070,11 @@ class BaresipSipEngine(
         reportPortResult(result, "respondToRemoteVideoUpgrade")
         // Issue #50: video renegotiation re-proves protection.
         if (result is BaresipNativePort.Result.Ok) calls[key]?.encryptionConfirmed = false
+        // Issue #532: same honest surfacing as setVideoEnabled above for an
+        // accepted upgrade the port refused (native code, not SIP).
+        if (result is BaresipNativePort.Result.Error && accept) {
+            listener.onSipVideoUpgradeRejected(key, "video upgrade failed (native error ${result.code})")
+        }
     }
 
     override fun switchCamera(): Boolean {
@@ -1543,7 +1562,9 @@ class BaresipSipEngine(
                     calls.remove(entry.key)
                     removeBinding(entry)
                     markEnded(entry.nativeId, entry.epoch)
-                    listener.onCallEnded(entry.key, event.reason)
+                    // #532: the shim's reason text is the only code source on
+                    // this engine; never forward a blank reason as-is.
+                    listener.onCallEnded(entry.key, event.reason.ifBlank { "Call ended" })
                 } else {
                     // An incarnation deferred during teardown that already
                     // ended natively must never be delivered afterwards.
