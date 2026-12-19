@@ -10,19 +10,25 @@ token that can only read and send the messages of its own number.
                              "bind": "127.0.0.1", "port": 8790, "tls_cert": "...", "tls_key": "..."}
   relay.py --new-token      prints a token (for the app) and its sha256 (for the config)
 
-The host's address must be on the voip.ms API allowlist. Without tls_cert it only listens on loopback.
+New messages come from voip.ms' own alert (SMS/MMS webhook): that needs no API login. Without the two api_ files the
+relay only receives. The login is for sending and for catching up on alerts that were missed while the relay was off;
+then the host's address must be on the voip.ms API allowlist. Without tls_cert it only listens on loopback.
 Nothing is logged except method, path kind and result code.
 
   GET  /v1/messages?after=CURSOR   new messages and status changes of this number
   GET  /v1/media/ID/N              attachment N of message ID
+  POST /hook/SECRET                voip.ms' alert; SECRET is in the private database and in the number's webhook address
   POST /v1/messages                {"ref", "to", "text", "media": [{"type", "data"(base64)}]}; repeating a ref is safe
 """
-import base64, calendar, hashlib, hmac, json, mimetypes, re, secrets, sqlite3, ssl, sys, threading, time
+import base64, calendar, hashlib, hmac, json, mimetypes, os, re, secrets, sqlite3, ssl, sys, threading, time
 import urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 API = "https://voip.ms/api/v1/rest.php"
 POLL_SECONDS, PAGE, FIRST_DAYS, UNKNOWN_AFTER = 15, 50, 7, 300
+CATCH_UP_SECONDS, RECEIPT_SECONDS, KEEP_DAYS = 300, 900, 60   # with alerts the list is only asked this rarely
+MAX_ALERT, MAX_PICTURE, MEDIA_TRIES = 65_536, 8_000_000, 12
+PER_MINUTE = {"unauthorized": 60, "alert": 300, "phone": 600}
 MAX_TEXT, MAX_MEDIA, MAX_MEDIA_BYTES = 2048, 3, 1_200_000
 MAX_BODY = MAX_MEDIA_BYTES * 4 // 3 + 20_000
 IMAGES = {"image/jpeg", "image/png", "image/gif"}
@@ -47,15 +53,35 @@ def voipms_api(username, password):
     return call
 
 
+def from_voipms(url):
+    try:
+        parts = urllib.parse.urlsplit(url)
+        return parts.scheme == "https" and parts.port in (None, 443) and not parts.username and (
+            parts.hostname == "voip.ms" or (parts.hostname or "").endswith(".voip.ms"))
+    except (ValueError, AttributeError, TypeError):
+        return False
+
+
+class OnlyVoipms(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, url):
+        if not from_voipms(url):
+            raise ProviderDown("media_host")
+        return super().redirect_request(request, fp, code, msg, headers, url)
+
+
 def fetch_media(url):
-    parts = urllib.parse.urlsplit(url)
-    if parts.scheme != "https" or not (parts.hostname == "voip.ms" or (parts.hostname or "").endswith(".voip.ms")):
+    """These links open without a login, so they are never logged, never in an error text and never sent to the phone."""
+    if not from_voipms(url):
         raise ProviderDown("media_host")
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "EvenSteven-relay/1"}), timeout=30) as r:
-            return r.read(8_000_000)
-    except OSError as error:
+        request = urllib.request.Request(url, headers={"User-Agent": "EvenSteven-relay/1"})
+        with urllib.request.build_opener(OnlyVoipms).open(request, timeout=30) as answer:
+            data = answer.read(MAX_PICTURE + 1)
+    except (OSError, ValueError) as error:
         raise ProviderDown(type(error).__name__) from None
+    if not data or len(data) > MAX_PICTURE:
+        raise ProviderDown("media_size")
+    return data
 
 
 def utc(text):
@@ -76,18 +102,103 @@ def carrier_state(row):
 class Relay:
     """All state and voip.ms traffic of the configured numbers. `api(method, **params)` returns the decoded answer."""
 
-    def __init__(self, db, api, media=fetch_media, clock=time.time):
+    def __init__(self, db, api, media=fetch_media, clock=time.time, all_texts=()):
+        """`api` is None when the relay has no login. `all_texts`: numbers whose short texts come this way too, because
+        voip.ms does not give them to SIP; for every other number a short text would appear twice."""
         self.api, self.media, self.clock, self.lock, self.polled = api, media, clock, threading.RLock(), {}
+        self.all_texts, self.work = set(all_texts), threading.Event()
         self.db = sqlite3.connect(db, check_same_thread=False, isolation_level=None)
         self.db.executescript("""
           CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
           CREATE TABLE IF NOT EXISTS incoming(did TEXT, id TEXT, row TEXT, PRIMARY KEY(did, id));
           CREATE TABLE IF NOT EXISTS outbox(did TEXT, ref TEXT, digest TEXT, peer TEXT, text TEXT, media INT, started REAL,
             state TEXT, provider_id TEXT, PRIMARY KEY(did, ref));
+          CREATE TABLE IF NOT EXISTS pictures(did TEXT, id TEXT, n INT, url TEXT, data BLOB, tries INT, due REAL, PRIMARY KEY(did, id, n));
           CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, did TEXT, kind TEXT, key TEXT, state TEXT);
         """)
         self.db.execute("INSERT OR IGNORE INTO meta VALUES('epoch', ?)", (secrets.token_hex(4),))
         self.epoch = self.db.execute("SELECT v FROM meta WHERE k='epoch'").fetchone()[0]
+
+    def hook_secret(self, did):
+        self.db.execute("INSERT OR IGNORE INTO meta VALUES(?, ?)", ("hook" + did, secrets.token_urlsafe(32)))
+        return self.db.execute("SELECT v FROM meta WHERE k=?", ("hook" + did,)).fetchone()[0]
+
+    def alert(self, did, body):
+        """One alert, already matched to `did` by its secret. voip.ms does not sign alerts, so every field is checked.
+        Returns True when there is nothing more to do for voip.ms, also for what we do not want."""
+        data = json.loads(body)["data"]
+        message = data["payload"]
+        if data.get("event_type") != "message.received" or did not in [str(t["phone_number"])[-10:] for t in message["to"]]:
+            return False
+        key, peer, text = str(message["id"]), re.sub(r"^\+?1(?=\d{10}$)", "", str(message["from"]["phone_number"])), message.get("text") or ""
+        links = [m["url"] for m in message.get("media") or []]
+        if not re.fullmatch(r"\d{1,20}", key) or not re.fullmatch(r"\d{3,15}", peer) or not isinstance(text, str):
+            return False
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO meta VALUES(?, '1')", ("alerted" + did,))
+        if message.get("type") != "MMS" and did not in self.all_texts:
+            return True
+        try:
+            sent = calendar.timegm(time.strptime(message["received_at"][:19], "%Y-%m-%dT%H:%M:%S"))
+        except (KeyError, TypeError, ValueError):
+            sent = 0
+        now = self.clock()
+        with self.lock:
+            self.db.execute("BEGIN")
+            try:
+                self.incoming(did, key, {"peer": peer, "time": int(sent if now - 7 * 86400 < sent < now + 60 else now), "text": text,
+                                         "media": [u for u in links[:10] if from_voipms(u)]})
+                self.db.execute("COMMIT")
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+        self.work.set()
+        return True
+
+    def incoming(self, did, key, keep):
+        """voip.ms gives a message the same id in the alert and in the list, so each is stored once whatever comes first."""
+        if self.db.execute("INSERT OR IGNORE INTO incoming VALUES(?,?,?)", (did, key, json.dumps(keep))).rowcount:
+            self.event(did, "in", key, "")
+        for n, url in enumerate(keep["media"]):   # a later link replaces one that may have expired
+            self.db.execute("INSERT INTO pictures VALUES(?,?,?,?,NULL,0,0) ON CONFLICT DO UPDATE SET url=excluded.url WHERE data IS NULL", (did, key, n, url))
+
+    def download(self):
+        """Fetch waiting pictures at once: nobody promises how long a link lives. Returns how many are still missing."""
+        with self.lock:
+            due = self.db.execute("SELECT did, id, n FROM pictures WHERE data IS NULL AND tries<? AND due<=?", (MEDIA_TRIES, self.clock())).fetchall()
+        for did, key, n in due:
+            try:
+                self.attachment(did, key, n)
+            except ProviderDown:
+                pass
+        with self.lock:
+            return self.db.execute("SELECT COUNT(*) FROM pictures WHERE data IS NULL AND tries<?", (MEDIA_TRIES,)).fetchone()[0]
+
+    def forget_old(self):
+        old = self.clock() - KEEP_DAYS * 86400
+        with self.lock:
+            self.db.execute("DELETE FROM pictures WHERE EXISTS (SELECT 1 FROM incoming i WHERE i.did=pictures.did AND i.id=pictures.id AND json_extract(i.row,'$.time')<?)", (old,))
+            self.db.execute("DELETE FROM incoming WHERE json_extract(row,'$.time')<?", (old,))
+            self.db.execute("DELETE FROM outbox WHERE started<?", (old,))
+            self.db.execute("DELETE FROM events WHERE kind='in' AND NOT EXISTS (SELECT 1 FROM incoming i WHERE i.did=events.did AND i.id=events.key)")
+            self.db.execute("DELETE FROM events WHERE kind='out' AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.did=events.did AND o.ref=events.key)")
+
+    def run(self, dids):
+        """Background: pictures as soon as an alert came, the list at the start and then rarely, so an outage loses nothing."""
+        caught_up = 0
+        while True:
+            if self.clock() - caught_up >= CATCH_UP_SECONDS:
+                caught_up = self.clock()
+                for did in dids if self.api else ():
+                    try:
+                        with self.lock:
+                            self.poll(did, force=True)
+                    except Exception as error:   # the next round tries again
+                        print("catch_up", type(error).__name__, flush=True)
+                self.forget_old()
+            waiting = self.download()
+            self.work.wait(5 if waiting else 60)
+            self.work.clear()
 
     def listed(self, method, did, since, **extra):
         day = lambda t: time.strftime("%Y-%m-%d", time.gmtime(t))
@@ -101,6 +212,8 @@ class Relay:
 
     def rows(self, did, since):
         """MMS rows only: what voip.ms also gives to SIP is not among them. getMMS loses emoji, getSMS has the exact text."""
+        if did in self.all_texts:
+            return self.listed("getSMS", did, since, all_messages="1")
         rows = self.listed("getMMS", did, since)
         known = "SELECT 1 FROM incoming WHERE did=? AND id=? UNION SELECT 1 FROM outbox WHERE did=? AND provider_id=?"
         if any(not self.db.execute(known, (did, str(r["id"])) * 2).fetchone() for r in rows):
@@ -111,8 +224,13 @@ class Relay:
     def poll(self, did, force=False):
         """Copy what voip.ms has into our own ordered event list. Overlapping ranges are harmless."""
         now = self.clock()
-        if not force and now - self.polled.get(did, 0) < POLL_SECONDS:
+        if not self.api:
             return
+        if not force:
+            alerted = self.db.execute("SELECT 1 FROM meta WHERE k=?", ("alerted" + did,)).fetchone()
+            receipt = self.db.execute("SELECT 1 FROM outbox WHERE did=? AND state IN ('pending','accepted') AND started>?", (did, now - RECEIPT_SECONDS)).fetchone()
+            if now - self.polled.get(did, 0) < (CATCH_UP_SECONDS if alerted and not receipt else POLL_SECONDS):
+                return
         saved = self.db.execute("SELECT v FROM meta WHERE k=?", ("polled" + did,)).fetchone()
         rows = self.rows(did, float(saved[0]) if saved else now - FIRST_DAYS * 86400)
         self.db.execute("BEGIN")
@@ -120,8 +238,7 @@ class Relay:
             for row in sorted(rows, key=lambda r: (r["date"], int(r["id"]))):
                 if str(row.get("type")) == "1":
                     keep = {"peer": str(row["contact"]), "time": utc(row["date"]), "text": row.get("message") or "", "media": media_urls(row)}
-                    if self.db.execute("INSERT OR IGNORE INTO incoming VALUES(?,?,?)", (did, str(row["id"]), json.dumps(keep))).rowcount:
-                        self.event(did, "in", str(row["id"]), "")
+                    self.incoming(did, str(row["id"]), keep)
                 else:
                     self.match(did, row)
             for ref, in self.db.execute("SELECT ref FROM outbox WHERE did=? AND state='pending' AND started<?", (did, now - UNKNOWN_AFTER)).fetchall():
@@ -132,6 +249,7 @@ class Relay:
             self.db.execute("ROLLBACK")
             raise
         self.polled[did] = now
+        self.work.set()
 
     def match(self, did, row):
         """An outgoing row belongs to a ref by its id, or, when the send had no answer, by being the same message."""
@@ -173,9 +291,18 @@ class Relay:
 
     def attachment(self, did, key, n):
         with self.lock:
-            row = self.db.execute("SELECT row FROM incoming WHERE did=? AND id=?", (did, key)).fetchone()
-        urls = json.loads(row[0])["media"] if row else []
-        return self.media(urls[n]) if n < len(urls) else None
+            found = self.db.execute("SELECT url, data, tries FROM pictures WHERE did=? AND id=? AND n=?", (did, key, n)).fetchone()
+        if not found or found[1]:
+            return found and found[1]
+        try:
+            data = self.media(found[0])
+        except ProviderDown:
+            with self.lock:
+                self.db.execute("UPDATE pictures SET tries=tries+1, due=? WHERE did=? AND id=? AND n=?", (self.clock() + 5 * 2 ** min(found[2], 10), did, key, n))
+            raise
+        with self.lock:
+            self.db.execute("UPDATE pictures SET data=? WHERE did=? AND id=? AND n=?", (data, did, key, n))
+        return data
 
     def send(self, did, ref, to, text, media):
         """Returns (http code, answer). A ref is sent at most once unless voip.ms refused it."""
@@ -185,6 +312,8 @@ class Relay:
             return 400, {"error": "bad_request"}
         if not (text or media) or len(text) > MAX_TEXT or len(media) > MAX_MEDIA or sum(sizes) > MAX_MEDIA_BYTES or any(m["type"] not in IMAGES for m in media):
             return 422, {"error": "too_large_or_unsupported"}
+        if not self.api:
+            return 200, {"status": "refused", "reason": "no_login"}
         digest = hashlib.sha256(json.dumps([peer, text, media], sort_keys=True).encode()).hexdigest()
         with self.lock:
             old = self.db.execute("SELECT digest, state FROM outbox WHERE did=? AND ref=?", (did, ref)).fetchone()
@@ -205,7 +334,24 @@ class Relay:
             return 200, {"status": "accepted"} if good else {"status": "refused", "reason": re.sub(r"[^a-z_]", "", str(answer.get("status")))[:40]}
 
 
+class Limit:
+    """Requests per minute and kind. Good requests are counted apart from bad ones, so guessing cannot lock the phone out."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.lock, self.seen = clock, threading.Lock(), {}
+
+    def ok(self, kind, who=""):
+        minute = int(self.clock() // 60)
+        with self.lock:
+            at, count = self.seen.get((kind, who), (minute, 0))
+            count = count + 1 if at == minute else 1
+            self.seen[kind, who] = (minute, count)
+            return count <= PER_MINUTE[kind]
+
+
 def handler(relay, lines):
+    limit, hooks = Limit(), {hashlib.sha256(relay.hook_secret(line["did"]).encode()).hexdigest(): line["did"] for line in lines}
+
     class Handler(BaseHTTPRequestHandler):
         server_version, sys_version, timeout = "relay", "", 60
 
@@ -222,7 +368,9 @@ def handler(relay, lines):
 
         def answer(self, code, body, kind="application/json"):
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
-            print(time.strftime("%H:%M:%SZ", time.gmtime()), self.command, self.path.split("?")[0].split("/")[2:3], code, flush=True)
+            path = self.path.split("?")[0]   # never the path itself: the alert's path is its secret
+            kind_of = next((k for k in ("/v1/messages", "/v1/media", "/hook") if path.startswith(k)), "other")
+            print(time.strftime("%H:%M:%SZ", time.gmtime()), self.command, kind_of, code, flush=True)
             self.send_response(code)
             for name, value in (("Content-Type", kind), ("Content-Length", str(len(data))), ("Cache-Control", "no-store")):
                 self.send_header(name, value)
@@ -232,14 +380,36 @@ def handler(relay, lines):
         def serve(self, work):
             did = self.did()
             if not did:
-                self.close_connection = True
-                return self.answer(401, {"error": "unauthorized"})
+                return self.refuse()
+            if not limit.ok("phone", did):
+                return self.answer(429, {"error": "too_many"})
             try:
                 self.answer(*work(did, urllib.parse.urlsplit(self.path)))
             except ProviderDown as error:
                 self.answer(502, {"error": str(error)})
             except (ValueError, KeyError, TypeError):
                 self.answer(400, {"error": "bad_request"})
+
+        def refuse(self):
+            self.close_connection = True
+            self.answer(401 if limit.ok("unauthorized") else 429, {"error": "unauthorized"})
+
+        def hook(self):
+            seen, did = hashlib.sha256(self.path.split("?")[0].removeprefix("/hook/").encode()).hexdigest(), None
+            for known in hooks:
+                if hmac.compare_digest(seen, known):
+                    did = hooks[known]
+            size = int(self.headers.get("Content-Length") or 0)
+            if not did:
+                return self.refuse()
+            if not 0 < size <= MAX_ALERT or not limit.ok("alert", did):
+                self.close_connection = True
+                return self.answer(413 if size > MAX_ALERT else 429, b"no", "text/plain")
+            try:
+                good = relay.alert(did, self.rfile.read(size))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                good = False
+            self.answer(200 if good else 400, b"ok" if good else b"no", "text/plain")
 
         def do_GET(self):
             def work(did, url):
@@ -251,6 +421,9 @@ def handler(relay, lines):
             self.serve(work)
 
         def do_POST(self):
+            if self.path.startswith("/hook/"):
+                return self.hook()
+
             def work(did, url):
                 size = int(self.headers.get("Content-Length") or 0)
                 if url.path != "/v1/messages" or not 0 < size <= MAX_BODY:
@@ -269,7 +442,10 @@ def serve(config, api):
     bind = config.get("bind", "127.0.0.1")
     if bind != "127.0.0.1" and not config.get("tls_cert"):
         sys.exit("refusing to listen beyond loopback without tls_cert")
-    server = ThreadingHTTPServer((bind, config.get("port", 8790)), handler(Relay(config["db"], api), lines))
+    os.umask(0o077)
+    relay = Relay(config["db"], api, all_texts=[line["did"] for line in lines if line.get("all_texts")])
+    server = ThreadingHTTPServer((bind, config.get("port", 8790)), handler(relay, lines))
+    threading.Thread(target=relay.run, args=([line["did"] for line in lines],), daemon=True).start()
     if config.get("tls_cert"):
         context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
         context.load_cert_chain(config["tls_cert"], config["tls_key"])
@@ -284,6 +460,6 @@ if __name__ == "__main__":
     elif len(sys.argv) == 2:
         settings = json.load(open(sys.argv[1]))
         read = lambda name: open(settings[name]).read().strip()
-        serve(settings, voipms_api(read("api_username_file"), read("api_password_file")))
+        serve(settings, voipms_api(read("api_username_file"), read("api_password_file")) if "api_password_file" in settings else None)
     else:
         sys.exit(__doc__)

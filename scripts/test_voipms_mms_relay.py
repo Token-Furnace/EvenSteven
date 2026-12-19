@@ -1,5 +1,5 @@
 """Relay tests against voip.ms answers recorded on 2026-12-19 from a test number (numbers, texts and links replaced)."""
-import base64, hashlib, importlib.util, json, threading, unittest, urllib.error, urllib.request
+import base64, contextlib, hashlib, importlib.util, io, json, threading, unittest, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -33,6 +33,13 @@ class Provider:
         if isinstance(self.answer, Exception):
             raise self.answer
         return self.answer
+
+
+def alert(pid, kind="MMS", text="", media=(), to=DID, at="2026-12-19T07:42:24.000000+00:00"):
+    """Recorded webhook call; voip.ms signs nothing."""
+    return json.dumps({"data": {"id": pid, "event_type": "message.received", "record_type": "event", "payload": {
+        "id": pid, "record_type": "message", "from": {"phone_number": PEER}, "to": [{"phone_number": to, "status": "webhook_delivered"}],
+        "text": text, "received_at": at, "type": kind, "media": [{"url": u} for u in media]}}}).encode()
 
 
 class RelayTest(unittest.TestCase):
@@ -123,6 +130,90 @@ class RelayTest(unittest.TestCase):
         self.relay.api = lambda method, **kw: {"status": "invalid_credentials"}
         with self.assertRaises(relay.ProviderDown):
             self.fetch()
+
+    def test_an_alert_alone_is_enough_without_any_login(self):
+        self.relay.api = None
+        self.assertTrue(self.relay.alert(DID, alert(12, text="Bild \U0001F600 it's \"x\"", media=["https://voip.ms/media/t/media.png"])))
+        self.assertEqual(self.relay.download(), 0)
+        self.relay.media = None   # the picture is already here, so an expired link does not matter
+        message = self.fetch()["messages"][0]
+        self.assertEqual((message["id"], message["peer"], message["text"]), ("12", PEER, "Bild \U0001F600 it's \"x\""))
+        self.assertEqual((message["time"], message["media"]), (relay.utc("2026-12-19 07:42:24"), [{"ref": "12/0", "type": "image/png"}]))
+        self.assertEqual(self.relay.attachment(DID, "12", 0), b"bytes of https://voip.ms/media/t/media.png")
+        self.assertEqual(self.send()[1], {"status": "refused", "reason": "no_login"})
+
+    def test_alert_repeats_and_list_give_one_message(self):
+        for _ in range(2):
+            self.assertTrue(self.relay.alert(DID, alert(12, text="long " * 90)))
+        self.provider.rows = [row("12", "1", "long " * 90), row("11", "1", "missed while off")]
+        self.now += relay.CATCH_UP_SECONDS
+        self.assertEqual([m["id"] for m in self.fetch()["messages"]], ["12", "11"])
+
+    def test_short_texts_only_where_sip_does_not_bring_them(self):
+        self.assertTrue(self.relay.alert(DID, alert(12, "SMS", "short")))
+        self.assertEqual(self.fetch()["messages"], [])
+        self.relay.all_texts.add(DID)
+        self.relay.alert(DID, alert(13, "SMS", "short"))
+        self.assertEqual([m["id"] for m in self.fetch()["messages"]], ["13"])
+
+    def test_alerts_are_not_trusted(self):
+        self.assertFalse(self.relay.alert(DID, alert(12, to=OTHER)))
+        self.assertFalse(self.relay.alert(DID, alert("1; DROP")))
+        self.relay.alert(DID, alert(13, at="2036-01-01T00:00:00", media=["https://example.org/a.png", "http://voip.ms/a", "https://voip.ms@example.org/a", 5]))
+        message = self.fetch()["messages"][0]
+        self.assertEqual((message["media"], message["time"]), ([], NOW))
+
+    def test_a_lost_picture_is_fetched_again_with_the_fresh_link(self):
+        def gone(url):
+            raise relay.ProviderDown("HTTPError")
+        self.relay.media = gone
+        self.relay.alert(DID, alert(12, media=["https://voip.ms/media/old/media.png"]))
+        self.assertEqual(self.relay.download(), 1)
+        self.provider.rows = [row("12", "1", "", ["https://voip.ms/media/new/media.png"])]
+        self.relay.media = lambda url: url.encode()
+        self.now += relay.CATCH_UP_SECONDS
+        self.fetch()
+        self.assertEqual(self.relay.download(), 0)
+        self.assertEqual(self.relay.attachment(DID, "12", 0), b"https://voip.ms/media/new/media.png")
+
+    def test_with_alerts_the_list_is_only_asked_rarely(self):
+        asked = []
+        self.relay.api = lambda method, **kw: asked.append(method) or {"status": "no_sms"}
+        self.relay.alert(DID, alert(12))
+        for _ in range(6):
+            self.fetch()
+        self.assertEqual(asked, ["getMMS"])
+
+    def test_old_messages_are_forgotten(self):
+        self.relay.alert(DID, alert(12, media=["https://voip.ms/media/t/media.png"]))
+        self.relay.download()
+        self.now += (relay.KEEP_DAYS + 1) * 86400
+        self.relay.forget_old()
+        self.assertEqual([self.relay.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("incoming", "pictures", "events")], [0, 0, 0])
+
+    def test_http_alert_needs_the_secret_and_never_logs_it(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), relay.handler(self.relay, [{"did": DID, "token_sha256": "0" * 64}]))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        secret = self.relay.hook_secret(DID)
+
+        def post(path, body):
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}{path}", body, timeout=5) as answer:
+                    return answer.status, answer.read()
+            except urllib.error.HTTPError as error:
+                with error:
+                    return error.code, error.read()
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(post("/hook/" + secret, alert(12)), (200, b"ok"))
+            self.assertEqual(post("/hook/" + secret, b"[]")[0], 400)
+            self.assertEqual(post("/hook/" + secret, b"x" * (relay.MAX_ALERT + 1))[0], 413)
+            codes = [post("/hook/wrong", alert(13))[0] for _ in range(relay.PER_MINUTE["unauthorized"] + 1)]
+            self.assertEqual((codes[0], codes[-1]), (401, 429))
+            self.assertEqual(post("/hook/" + secret, alert(14))[0], 200)
+        self.assertNotIn(secret, log.getvalue())
+        self.assertEqual([m["id"] for m in self.fetch()["messages"]], ["12", "14"])
 
     def test_http_token_is_tied_to_one_number(self):
         self.provider.rows = [row("11", "1", "hello")]
