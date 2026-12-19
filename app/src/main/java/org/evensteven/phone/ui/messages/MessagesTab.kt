@@ -93,7 +93,9 @@ fun MessageThreadSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
 
-    val online = isOnline(account, accountStatus)
+    // Carrier thread: no SIP registration; role + subscription are checked at send.
+    val isCarrier = conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS
+    val online = isCarrier || isOnline(account, accountStatus)
     var threadState by remember(conversation.threadKey) {
         mutableStateOf(ThreadUiState(isOnline = online))
     }
@@ -141,12 +143,12 @@ fun MessageThreadSheet(
             ThreadConversation(
                 title = conversation.remoteDisplayName,
                 headerSubtitle = threadHeaderSubtitle(
-                    accountLabel = account?.effectiveLabel,
+                    accountLabel = if (isCarrier) stringResource(R.string.sim_badge) else account?.effectiveLabel,
                     remoteAddress = conversation.remoteAddress
                 ),
                 registrationKind = regState.toRegistrationKind(),
                 bannerText = if (online) null else offlineBanner,
-                canCall = effectiveState.canCall,
+                canCall = effectiveState.canCall && !isCarrier,
                 items = messageItems,
                 listState = listState,
                 isOnline = online,
@@ -167,7 +169,13 @@ fun MessageThreadSheet(
                         }.start()
                     }
                 },
-                onRetryMessage = { item ->
+                onRetryMessage = retry@{ item ->
+                    if (isCarrier) {
+                        // The new attempt replaces the failed bubble.
+                        if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.takeFailed(context, item.id)) return@retry
+                    } else {
+                        onDeleteMessage(item.id)
+                    }
                     val res = onSend(
                         conversation.accountId,
                         conversation.remoteAddress,
