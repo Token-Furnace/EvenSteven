@@ -15,10 +15,13 @@ import org.evensteven.phone.model.VoipMessageTransport
 import java.util.UUID
 
 /**
- * Local-only SQLite store for SIP MESSAGE (Asterisk/PBX) and VoIP SMS conversations.
- * 100% offline/local, zero GMS, zero cloud sync.
+ * :app adapter for [VoipMessageStore] (#18): SQLite persistence plus the
+ * StateFlow surface the UI already consumes. Conversation policy (thread
+ * keys, record construction, row mapping) lives transport-free in
+ * :core-messaging; this class only stores rows and publishes snapshots.
+ * Local-only, 100% offline, zero GMS, zero cloud sync.
  */
-class VoipMessageRepository(context: Context) {
+class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     private val dbHelper = MessageDbHelper(context.applicationContext)
     private val providerPrefs = context.applicationContext.getSharedPreferences("provider_messages", Context.MODE_PRIVATE)
@@ -37,66 +40,61 @@ class VoipMessageRepository(context: Context) {
         refreshConversations()
     }
 
-    fun recordIncoming(
+    override fun recordIncoming(
         accountId: String,
         remoteAddress: String,
         remoteDisplayName: String,
         body: String,
-        transport: VoipMessageTransport = VoipMessageTransport.SIP_SIMPLE,
-        externalId: String = "",
-        timestampMs: Long = System.currentTimeMillis(),
-        isRead: Boolean = false
+        transport: VoipMessageTransport,
+        externalId: String,
+        timestampMs: Long?,
+        isRead: Boolean
     ): VoipMessage {
-        val cleanRemote = normalizeRemoteAddress(remoteAddress)
-        val msg = VoipMessage(
-            id = externalId.ifBlank { UUID.randomUUID().toString() },
-            threadKey = threadKeyOf(accountId, cleanRemote),
+        val msg = VoipMessageFactory.incoming(
             accountId = accountId,
-            remoteAddress = cleanRemote,
-            remoteDisplayName = remoteDisplayName.trim().ifBlank { cleanRemote },
+            remoteAddress = remoteAddress,
+            remoteDisplayName = remoteDisplayName,
             body = body,
-            direction = VoipMessageDirection.INCOMING,
-            status = VoipMessageStatus.RECEIVED,
             transport = transport,
-            timestampMs = timestampMs,
-            isRead = isRead
+            externalId = externalId,
+            timestampMs = timestampMs ?: System.currentTimeMillis(),
+            isRead = isRead,
+            newId = { UUID.randomUUID().toString() }
         )
         insertOrReplace(msg)
         refreshConversations()
         return msg
     }
 
-    fun recordOutgoing(
+    override fun recordOutgoing(
         accountId: String,
         remoteAddress: String,
         remoteDisplayName: String,
         body: String,
-        status: VoipMessageStatus = VoipMessageStatus.SENDING,
-        transport: VoipMessageTransport = VoipMessageTransport.SIP_SIMPLE,
-        externalId: String = "",
-        errorDetail: String = ""
+        status: VoipMessageStatus,
+        transport: VoipMessageTransport,
+        externalId: String,
+        errorDetail: String,
+        timestampMs: Long?
     ): VoipMessage {
-        val cleanRemote = normalizeRemoteAddress(remoteAddress)
-        val msg = VoipMessage(
-            id = externalId.ifBlank { UUID.randomUUID().toString() },
-            threadKey = threadKeyOf(accountId, cleanRemote),
+        val msg = VoipMessageFactory.outgoing(
             accountId = accountId,
-            remoteAddress = cleanRemote,
-            remoteDisplayName = remoteDisplayName.trim().ifBlank { cleanRemote },
+            remoteAddress = remoteAddress,
+            remoteDisplayName = remoteDisplayName,
             body = body,
-            direction = VoipMessageDirection.OUTGOING,
             status = status,
             transport = transport,
-            timestampMs = System.currentTimeMillis(),
-            isRead = true,
-            errorDetail = errorDetail
+            externalId = externalId,
+            errorDetail = errorDetail,
+            timestampMs = timestampMs ?: System.currentTimeMillis(),
+            newId = { UUID.randomUUID().toString() }
         )
         insertOrReplace(msg)
         refreshConversations()
         return msg
     }
 
-    fun updateStatus(messageId: String, status: VoipMessageStatus, errorDetail: String = "") {
+    override fun updateStatus(messageId: String, status: VoipMessageStatus, errorDetail: String) {
         val values = ContentValues().apply {
             put("status", status.name)
             put("error_detail", errorDetail)
@@ -110,7 +108,7 @@ class VoipMessageRepository(context: Context) {
         refreshConversations()
     }
 
-    fun markThreadRead(threadKey: String) {
+    override fun markThreadRead(threadKey: String) {
         val values = ContentValues().apply { put("is_read", 1) }
         dbHelper.writableDatabase.update(
             TABLE_MESSAGES,
@@ -121,8 +119,12 @@ class VoipMessageRepository(context: Context) {
         refreshConversations()
     }
 
-    fun getMessagesForThread(threadKey: String, limit: Int = 200): List<VoipMessage> =
+    override fun getMessagesForThread(threadKey: String, limit: Int): List<VoipMessage> =
         queryMessages("thread_key = ?", arrayOf(threadKey), limit).asReversed()
+
+    override fun conversationList(): List<VoipConversation> = _conversations.value
+
+    override fun unreadTotal(): Int = _totalUnreadCount.value
 
     fun getMessage(messageId: String): VoipMessage? = queryMessages("id = ?", arrayOf(messageId), 1).firstOrNull()
 
@@ -176,12 +178,12 @@ class VoipMessageRepository(context: Context) {
         return out
     }
 
-    fun deleteMessage(messageId: String) {
+    override fun deleteMessage(messageId: String) {
         dbHelper.writableDatabase.delete(TABLE_MESSAGES, "id = ?", arrayOf(messageId))
         refreshConversations()
     }
 
-    fun deleteThread(threadKey: String) {
+    override fun deleteThread(threadKey: String) {
         dbHelper.writableDatabase.delete(TABLE_MESSAGES, "thread_key = ?", arrayOf(threadKey))
         refreshConversations()
     }
@@ -190,7 +192,7 @@ class VoipMessageRepository(context: Context) {
      * Merges any legacy split threads (e.g. bare "100" vs "100@pbx.local") into one canonical
      * thread per (accountId, user@domain) so sent and received messages always stay together.
      */
-    fun migrateThreadsForAccountDomain(accountId: String, accountDomain: String) {
+    override fun migrateThreadsForAccountDomain(accountId: String, accountDomain: String) {
         val cleanDomain = accountDomain.trim().lowercase().substringBefore(':')
         if (accountId.isBlank() || cleanDomain.isEmpty()) return
         val db = dbHelper.writableDatabase

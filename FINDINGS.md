@@ -1103,6 +1103,54 @@ Job `helper44-issue18-reopen-r2`, tree staged from the branch worktree, AAR diag
   head is owed (merge/review lane).
 - Still owed: instrumented execution on a device/emulator (unchanged).
 
+### Storage separation slice (2026-12-19, helper-44)
+
+Branch `refactor/issue18-message-store-contract` off `origin/main` `d2916ea1`.
+Scope: conversation storage behind a transport-free `:core-messaging`
+contract; SQLite stays in `:app` as adapter only. No DB name/version/schema
+change, no new permissions, no dependency added to any module.
+
+- New `:core-messaging` surface (`VoipMessageStore.kt`): `VoipMessageStore`
+  interface (record/update/read/delete/migrate + synchronous
+  `conversationList()`/`unreadTotal()` snapshots; only `:core-model` types,
+  no Android/coroutines/SIP) and pure `VoipMessageFactory`
+  (incoming/outgoing construction with injected `timestampMs` + `newId`;
+  normalize/thread-key delegated to `VoipMessageThreading`, so stored
+  thread-key format is unchanged).
+- `:app` adapter: `VoipMessageRepository` now `: VoipMessageStore`. Class
+  name, `DB_NAME`/`DB_VERSION` pin, private `dbHelper` field, SQLite schema
+  and StateFlow surface (`conversations`, `totalUnreadCount`,
+  `messagesVersion`) are unchanged, so existing callers, the companion
+  statics and the reopen test above compile/run unchanged. Record
+  construction delegates to the factory; the adapter supplies
+  `System.currentTimeMillis()` / `UUID.randomUUID()` and resolves a null
+  `timestampMs` to now. Adapter-only extras (provider cursor/history,
+  status queries) stay concrete-only, outside the contract.
+- Boundary guard extended in the existing tool
+  (`scripts/check_core_messaging.py`): contract/factory declarations must
+  exist in `:core-messaging`, and the adapter must implement
+  `VoipMessageStore`. Mutation tests added to
+  `scripts/test_check_core_messaging.py` (missing contract, dropped
+  `: VoipMessageStore`).
+- Design deviation from the seat sketch: no observable sub-interface with
+  StateFlow in `:core-messaging` (keeps the module coroutines-free);
+  flows remain the adapter's presentation surface, snapshots are the
+  contract surface.
+- Evidence (es-ship, VM19400 builder): `:core-messaging:test` BUILD
+  SUCCESSFUL (40 tests, 0 failures, incl. 7 new `VoipMessageFactoryTest`);
+  combined online run `:core-messaging:test
+  :app:testDebugUnitTest --tests '*VoipMessage*'
+  :app:assembleDebugAndroidTest` BUILD SUCCESSFUL in 4m 23s (app targeted
+  4/0, androidTest APK assembled); boundary checker 0 violations +
+  `test_check_core_messaging.py` 14/14 OK. Offline (`--offline`) app runs
+  fail before tests on both es-ship builders and VM132: zxing-android-
+  embedded 4.3.0 (`596b4e95`, on main since 2026-12-19 13:23Z) is absent
+  from builder caches — infra cache-miss, classified by identical-tree
+  runs on three builders; the online run above warmed the cache.
+- Still owed: instrumented reopen execution on an emulator/device
+  (unchanged); PR freeze exception requested (architecture slice for
+  main, coordinate merge lane).
+
 ## Issue #492 follow-ups — `Refreshing` never re-affirms a failed registration
 
 Branch `fix/issue492-refreshing-503` off `origin/main` c686d373.
