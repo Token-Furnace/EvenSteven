@@ -109,7 +109,7 @@ class SipForegroundService : Service() {
                 val directPushEnabled = cfg.pushEnabled && cfg.pushMode == org.evensteven.phone.push.PushMode.DIRECT_NTFY
                 // #489: an enabled remote-control session also keeps the
                 // service (and its loopback transport) alive.
-                val remoteEnabled = RemoteControlKeyLoader.isEnabled(applicationContext.filesDir)
+                val remoteEnabled = RemoteControlAppServer.isEnabledNow()
                 if (!tsEnabled && !directPushEnabled && !remoteEnabled && accounts.none { it.enabled } &&
                     app.callCoordinator.callState.value.primaryCall?.transportType != CallTransportType.SIP
                 ) {
@@ -129,7 +129,7 @@ class SipForegroundService : Service() {
         val cfg = app.settingsRepository.current
         val shouldStayAlive = app.sipAccountRepository.getAccounts().any { it.enabled } ||
             cfg.embeddedTailscaleEnabled ||
-            RemoteControlKeyLoader.isEnabled(applicationContext.filesDir) ||
+            RemoteControlAppServer.isEnabledNow() ||
             (cfg.pushEnabled && cfg.pushMode == org.evensteven.phone.push.PushMode.DIRECT_NTFY)
         if (shouldStayAlive) {
             start(applicationContext)
