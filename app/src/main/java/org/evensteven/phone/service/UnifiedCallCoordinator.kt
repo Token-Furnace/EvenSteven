@@ -1438,6 +1438,30 @@ class UnifiedCallCoordinator(
         eng.onNetworkAvailable()
     }
 
+    /**
+     * Issue #52/#53: invoked on the main thread when the SOCKS5+TURN network
+     * plugin has rebound its sockets/TURN allocations after a network change.
+     * Triggers an in-dialog re-INVITE on active calls bound to [relayKey] and
+     * refreshes registrations on whichever SIP engine is active.
+     */
+    fun onSocksTurnRelayRebound(relayKey: String) {
+        onSipLog("SOCKS+TURN relay rebound — refreshing active calls")
+        val eng = engine ?: return
+        eng.reinviteActiveRelayCalls(relayKey)
+        eng.refreshRegistrations()
+    }
+
+    /**
+     * Issue #52/#53: invoked on the main thread when the SOCKS5+TURN network
+     * plugin suffers an unrecoverable TURN media/refresh failure. Terminates
+     * affected calls fail-closed on whichever SIP engine is active; never
+     * falls back to direct media and never logs [relayKey] or raw [reason].
+     */
+    fun onSocksTurnRelayMediaFailed(relayKey: String, reason: String) {
+        onSipLog("SOCKS+TURN media relay lost — terminating affected calls (fail-closed)")
+        engine?.terminateRelayCallsOnFailure(relayKey, reason)
+    }
+
     fun onPushWakeReceived() {
         providerMessages?.requestSync()
         val accounts = sipAccountRepository.getAccounts()

@@ -53,6 +53,16 @@ interface CarrierSmsHistorySupport {
      * the Messages screen. Returns a handle whose close() unregisters;
      * null when observation is unavailable (release build).
      */
+    /** Send one picture, with optional text, on the thread's SIM. Off-main-thread only. */
+    fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean = false
+
+    /**
+     * Retry a pending picture download (row kept after a failed fetch;
+     * [messageId] is the `mms:<row>:pending` id shown in the thread).
+     * Off-main-thread only.
+     */
+    fun retryPictureDownload(context: Context, messageId: String): Boolean = false
+
     fun startObserving(context: Context, onChange: () -> Unit): AutoCloseable? = null
 }
 
@@ -85,6 +95,12 @@ object CarrierSmsHistoryHolder {
 
     fun takeFailed(context: Context, messageId: String): Boolean =
         impl?.takeFailed(context, messageId) ?: false
+
+    fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean =
+        impl?.sendPicture(context, subscriptionId, address, picture, text) ?: false
+
+    fun retryPictureDownload(context: Context, messageId: String): Boolean =
+        impl?.retryPictureDownload(context, messageId) ?: false
 
     fun startObserving(context: Context, onChange: () -> Unit): AutoCloseable? =
         impl?.startObserving(context, onChange)

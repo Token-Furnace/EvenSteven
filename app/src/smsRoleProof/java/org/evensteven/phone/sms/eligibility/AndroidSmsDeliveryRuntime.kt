@@ -136,7 +136,11 @@ internal const val EXTRA_CARRIER_SUBSCRIPTION_ID = "carrier_subscription_id"
 internal const val EXTRA_CARRIER_ADDRESS = "carrier_address"
 internal const val EXTRA_CARRIER_NOTIF_ID = "carrier_notif_id"
 
-private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Complete): Boolean {
+private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Complete): Boolean = complete.message.let {
+    postCarrierAlert(context, it.key.subscriptionId, it.key.sender, it.displayName, it.body)
+}
+
+internal fun postCarrierAlert(context: Context, subscriptionId: Int, sender: String, displayName: String?, body: String): Boolean {
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
@@ -156,9 +160,6 @@ private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Comple
         NotificationManager.IMPORTANCE_NONE
     ) return false
 
-    val message = complete.message
-    val sender = message.key.sender
-    val subscriptionId = message.key.subscriptionId
     val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
         .carrierThreadKey(subscriptionId, sender)
     val notifId = threadKey.hashCode()
@@ -200,9 +201,9 @@ private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Comple
 
     val notification = Notification.Builder(context, channel)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle(message.displayName?.takeIf { it.isNotBlank() } ?: sender)
-        .setContentText(message.body.take(120))
-        .setStyle(Notification.BigTextStyle().bigText(message.body))
+        .setContentTitle(displayName?.takeIf { it.isNotBlank() } ?: sender)
+        .setContentText(body.take(120))
+        .setStyle(Notification.BigTextStyle().bigText(body))
         .setContentIntent(openPending)
         .setAutoCancel(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)

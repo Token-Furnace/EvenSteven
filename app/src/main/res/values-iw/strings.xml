@@ -428,6 +428,13 @@
     <string name="move_codec_down_button">העבר למטה</string>
     <string name="generate_topic_button">צור נושא אקראי</string>
     <string name="reconnect_all_button">חבר את הכול מחדש</string>
+    <string name="messages_mms_add_picture">הוסף תמונה</string>
+    <string name="messages_mms_tap_to_retry">הקישו כדי לנסות שוב את ההורדה</string>
+    <string name="messages_mms_download_failed">הורדת התמונה נכשלה</string>
+    <string name="messages_mms_picture_not_sent">לא ניתן היה לשלוח את התמונה</string>
+    <string name="messages_mms_picture_message">הודעת תמונה</string>
+    <string name="messages_mms_picture_not_downloaded">הודעת התמונה לא הורדה</string>
+    <string name="messages_mms_picture_description">תמונה %1$dx%2$d</string>
     <string name="retry_button">נסה שוב</string>
     <string name="account_caller_id_name">שם מזהה המתקשר:</string>
     <string name="account_caller_id_name_hint">אופציונלי. מוצג כשם המתקשר. השאר ריק לחיפוש הספק.</string>

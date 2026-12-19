@@ -339,6 +339,31 @@ class NativeBaresipPortTest {
         assertEquals(0, bridge.addCount)
     }
 
+    @Test
+    fun loopbackPluginTcpWithMandatorySrtpPassesPreflightWhileDirectTcpRefuses() {
+        val bridge = FakeBridge()
+        val port = loadedPort(bridge)
+        val loopbackAccount = account(
+            transport = SipTransport.TCP,
+            mediaEncryption = SipMediaEncryption.SRTP,
+            mandatory = true,
+        ).copy(
+            routeHostBare = "127.0.0.1",
+            routePort = 5099,
+            port = 5099,
+        )
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(loopbackAccount))
+        assertEquals(1, bridge.addCount)
+
+        val directTcpMandatory = account(
+            transport = SipTransport.TCP,
+            mediaEncryption = SipMediaEncryption.SRTP,
+            mandatory = true,
+        ).copy(routeHostBare = "example.com", routePort = 5060, port = 5060)
+        assertTrue(port.addAccount(directTcpMandatory) is BaresipNativePort.Result.Error)
+        assertEquals(1, bridge.addCount)
+    }
+
     // ---- unimplemented operations are explicit, never silent Ok ----
 
     @Test
@@ -355,6 +380,10 @@ class NativeBaresipPortTest {
         assertEquals(
             BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.HOLD),
             port.hold("c1", true),
+        )
+        assertEquals(
+            BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.REINVITE),
+            port.reinviteCall("c1"),
         )
         assertEquals(
             BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.DTMF),
