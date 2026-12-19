@@ -1994,9 +1994,34 @@ class UnifiedCallCoordinator(
 
     private fun toggleSipMute() {
         val info = _sipActiveCall.value ?: return
-        val updated = SipCallTransitions.toggleMute(info) ?: return
-        engine?.setMute(updated.isMuted)
+        applySipMute(!info.isMuted)
+    }
+
+    /**
+     * Applies an explicit SIP mute state (#599). Publishes before the
+     * engine call (same ordering as the route F1 precedent) so a
+     * synchronous engine callback never reads stale mute state.
+     * There is no Connection.setMuted API to push back into Telecom
+     * (javap android-35/36: only onMuteStateChanged callback), so
+     * Telecom-originated and UI-originated applies both end here.
+     */
+    private fun applySipMute(muted: Boolean) {
+        val info = _sipActiveCall.value ?: return
+        val updated = SipCallTransitions.setMute(info, muted) ?: return
         _sipActiveCall.value = updated
+        engine?.setMute(updated.isMuted)
+    }
+
+    /**
+     * Telecom-originated mute update for [callId] (headset/car/system
+     * mute, #599). Idempotent: ignores echoes of state we already
+     * applied. Primary-leg only — a mute arriving on the secondary
+     * leg's connection must not flip the primary (review R2).
+     */
+    fun onSipTelecomMuteUpdated(callId: String, muted: Boolean) {
+        val info = _sipActiveCall.value ?: return
+        if (info.callId != callId || info.isMuted == muted) return
+        applySipMute(muted)
     }
 
     fun setSipHold(callId: String, hold: Boolean, source: VoipConnection? = null): Boolean {

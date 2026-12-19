@@ -130,6 +130,13 @@ class VoipConnection(
         }.ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
 
         onSipAudioRouteUpdated(currentRoute, available)
+        // #599: forward Telecom mute (headset/car/system) to engine + UI.
+        // withOwner already scoped this to the owning connection's call id.
+        onSipTelecomMuteUpdated(it, state.isMuted)
+    }
+
+    override fun onMuteStateChanged(muted: Boolean) = withOwner {
+        onSipTelecomMuteUpdated(it, muted)
     }
 
     override fun onAnswer() = withOwner { answerSipCall(it) }
