@@ -24,6 +24,8 @@ import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
+import org.evensteven.phone.messaging.ProviderMediaStore
+import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -48,6 +50,7 @@ import org.evensteven.feature.FeatureManager
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.MapFeatureStateStore
 import org.evensteven.phone.feature.createAppFeatureManager
+import java.io.File
 
 class EvenStevenApp : Application() {
 
@@ -60,6 +63,8 @@ class EvenStevenApp : Application() {
     lateinit var callLogRepository: UnifiedCallLogRepository
         private set
     lateinit var voipMessageRepository: VoipMessageRepository
+        private set
+    lateinit var providerMessages: ProviderMessageService
         private set
     lateinit var glyphManager: NothingGlyphManager
         private set
@@ -128,6 +133,14 @@ class EvenStevenApp : Application() {
         sipAccountRepository.getAccounts().forEach { acc ->
             voipMessageRepository.migrateThreadsForAccountDomain(acc.id, acc.domain)
         }
+        providerMessages = ProviderMessageService(
+            repository = voipMessageRepository,
+            media = ProviderMediaStore(File(filesDir, "provider_media")),
+            lines = { sipAccountRepository.getMessageRelays().filterKeys { id -> sipAccountRepository.getAccount(id)?.enabled == true } },
+            domainOf = { id -> sipAccountRepository.getAccount(id)?.domain.orEmpty() },
+            onIncoming = { message -> Handler(Looper.getMainLooper()).post { callCoordinator.announceIncomingMessage(message) } },
+            log = { line -> Log.i(TAG, line) },
+        )
         glyphManager = NothingGlyphManager(this)
         embeddedTailscaleManager = EmbeddedTailscaleManager(
             context = this,
@@ -199,6 +212,7 @@ class EvenStevenApp : Application() {
             callLogRepository = callLogRepository,
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,
+            providerMessages = providerMessages,
             /**
              * SIP engine factory map (issues #47/#44): Linphone is the
              * bundled default. The BARESIP factory is registered
@@ -308,6 +322,14 @@ class EvenStevenApp : Application() {
         }
         featureReadModel.value = featureManager.snapshot()
         callCoordinator.sipTelecomHelper.registerPhoneAccount()
+        providerMessages.start()
+    }
+
+    /** A deleted conversation takes its pictures with it. */
+    fun deleteMessageThread(threadKey: String) {
+        val gone = voipMessageRepository.getMessagesForThread(threadKey, Int.MAX_VALUE).map { it.id }
+        voipMessageRepository.deleteThread(threadKey)
+        providerMessages.forget(gone)
     }
 
     companion object {

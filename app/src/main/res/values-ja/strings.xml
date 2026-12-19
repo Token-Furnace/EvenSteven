@@ -249,6 +249,7 @@
     <string name="messages_send">送信</string>
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
+    <string name="msg_err_too_large">この回線で送信するには長すぎるか大きすぎます</string>
     <string name="msg_status_sending">送信中</string>
     <string name="msg_status_sent">送信済み</string>
     <string name="msg_status_delivered">配達済み</string>

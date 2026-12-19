@@ -253,6 +253,7 @@
     <string name="messages_send">ئەۋەتىش</string>
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
+    <string name="msg_err_too_large">بۇ لىنىيەدە ئەۋەتىشكە بەك ئۇزۇن ياكى بەك چوڭ</string>
     <string name="msg_status_sending">ئەۋەتىۋاتىدۇ</string>
     <string name="msg_status_sent">ئەۋەتىلدى</string>
     <string name="msg_status_delivered">يەتكۈزۈلدى</string>

@@ -42,12 +42,17 @@ import org.evensteven.phone.data.recordingConsentGiven
 import org.evensteven.phone.data.recordingDeleteTarget
 import org.evensteven.phone.data.recordingFileName
 import org.evensteven.phone.data.recordingPartialName
+import org.evensteven.phone.messaging.NanpNumber
+import org.evensteven.phone.messaging.ProviderMedia
+import org.evensteven.phone.messaging.ProviderMessageService
+import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import org.evensteven.phone.model.AvailableLinesSnapshot
@@ -131,6 +136,7 @@ class UnifiedCallCoordinator(
     private val callLogRepository: UnifiedCallLogRepository,
     val glyphManager: NothingGlyphManager,
     private val voipMessageRepository: VoipMessageRepository? = null,
+    private val providerMessages: ProviderMessageService? = null,
     /**
      * Injected SIP engine factory map (issues #22/#47). [EvenStevenApp]
      * passes the factories this build actually bundles (today: Linphone
@@ -1321,6 +1327,14 @@ class UnifiedCallCoordinator(
         val usableAccount = account!!
         val registeredStatus = status!!
 
+        // Issue #42: what does not fit one SMS leaves through the line's
+        // provider service (if it has one), the same for every SIP engine.
+        when (ProviderSendPolicy.choose(cleanTarget, cleanBody, emptyList(), providerMessages?.isReady(accountId) == true)) {
+            ProviderSendPolicy.Way.SIP -> Unit
+            ProviderSendPolicy.Way.PROVIDER -> return sendThroughProvider(usableAccount, cleanTarget, cleanBody, displayName, emptyList())
+            ProviderSendPolicy.Way.TOO_LARGE -> return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_too_large))
+        }
+
         val eng = ensureEngine()
             ?: return VoipMessageSendResult.Failed(engineInitError ?: appContext.getString(R.string.route_err_sip_engine))
         val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(cleanTarget, usableAccount.domain)
@@ -1354,6 +1368,36 @@ class UnifiedCallCoordinator(
         }
     }
 
+    /**
+     * Pictures, with optional text, on a line with a provider service. There
+     * is no SIP form of this, so without the service nothing is sent.
+     */
+    fun sendPictures(accountId: String, target: String, body: String, displayName: String, pictures: List<ProviderMedia>): VoipMessageSendResult {
+        val account = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId && it.enabled }
+            ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.route_err_sip_missing))
+        val ready = providerMessages?.isReady(accountId) == true
+        if (pictures.isEmpty() || ProviderSendPolicy.choose(target, body, pictures.map { it.bytes.size }, ready) != ProviderSendPolicy.Way.PROVIDER) {
+            return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_too_large))
+        }
+        return sendThroughProvider(account, target.trim(), body.trim(), displayName, pictures)
+    }
+
+    private fun sendThroughProvider(
+        account: SipAccount,
+        target: String,
+        body: String,
+        displayName: String,
+        pictures: List<ProviderMedia>
+    ): VoipMessageSendResult {
+        val remote = NanpNumber.sameContact(
+            VoipMessageRepository.canonicalizeRemoteAddress(target, account.domain),
+            voipMessageRepository?.remoteAddresses(account.id).orEmpty()
+        )
+        val label = displayName.trim().ifBlank { remote.substringBefore('@') }
+        val stored = providerMessages!!.send(account.id, remote, label, body, pictures)
+        return VoipMessageSendResult.Dispatched(stored.id, stored.threadKey)
+    }
+
     fun syncSipAccounts(accounts: List<SipAccount>) {
         if (accounts.none { it.enabled }) {
             engine?.removeAll()
@@ -1381,10 +1425,12 @@ class UnifiedCallCoordinator(
     }
 
     fun onAppForeground() {
+        providerMessages?.requestSync()
         engine?.onAppForeground()
     }
 
     fun onNetworkAvailable() {
+        providerMessages?.requestSync()
         val accounts = sipAccountRepository.getAccounts()
         if (accounts.none { it.enabled }) return
         val eng = ensureEngine() ?: return
@@ -1393,6 +1439,7 @@ class UnifiedCallCoordinator(
     }
 
     fun onPushWakeReceived() {
+        providerMessages?.requestSync()
         val accounts = sipAccountRepository.getAccounts()
         if (accounts.none { it.enabled }) return
         val eng = ensureEngine() ?: return
@@ -2612,17 +2659,21 @@ class UnifiedCallCoordinator(
         )
         val saved = voipMessageRepository?.recordIncoming(
             accountId = accountId,
-            remoteAddress = canonicalRemote,
+            remoteAddress = NanpNumber.sameContact(canonicalRemote, voipMessageRepository.remoteAddresses(accountId)),
             remoteDisplayName = fromName,
             body = body,
             transport = VoipMessageTransport.SIP_SIMPLE,
             externalId = messageId
         ) ?: return
+        announceIncomingMessage(saved)
+    }
 
+    /** Notification, or "read" when its thread is on screen; the same for SIP and provider messages. */
+    fun announceIncomingMessage(saved: VoipMessage) {
         if (activeMessageThreadKey == saved.threadKey) {
-            voipMessageRepository.markThreadRead(saved.threadKey)
+            voipMessageRepository?.markThreadRead(saved.threadKey)
         } else {
-            val lineLabel = account?.effectiveLabel ?: "SIP"
+            val lineLabel = sipAccountRepository.getAccount(saved.accountId)?.effectiveLabel ?: "SIP"
             SipForegroundService.showIncomingMessageNotification(
                 context = appContext,
                 lineLabel = lineLabel,

@@ -1197,7 +1197,7 @@ private fun EvenStevenMainScreen(
                         // out of scope for the history merge (close-only).
                         val conv = conversations.firstOrNull { it.threadKey == key }
                         if (conv?.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
-                            app.voipMessageRepository.deleteThread(key)
+                            app.deleteMessageThread(key)
                         }
                     },
                     onComposeNew = { showNewMessageDialog = true }
@@ -1440,11 +1440,16 @@ private fun EvenStevenMainScreen(
                 onDeleteMessage = { msgId ->
                     // Carrier rows are provider-owned; deletion is out of
                     // scope for the history merge (no-op, close-only UI).
-                    if (!isCarrier) app.voipMessageRepository.deleteMessage(msgId)
+                    if (!isCarrier) {
+                        app.voipMessageRepository.deleteMessage(msgId)
+                        app.providerMessages.forget(listOf(msgId))
+                    }
                 },
                 onDeleteThread = {
                     applyNav(snapshotNav().closeMessageThread())
-                    if (!isCarrier) app.voipMessageRepository.deleteThread(threadKey)
+                    if (!isCarrier) {
+                        app.deleteMessageThread(threadKey)
+                    }
                 },
                 onActiveThreadChanged = { openKey ->
                     app.callCoordinator.activeMessageThreadKey = openKey

@@ -21,6 +21,7 @@ import java.util.UUID
 class VoipMessageRepository(context: Context) {
 
     private val dbHelper = MessageDbHelper(context.applicationContext)
+    private val providerPrefs = context.applicationContext.getSharedPreferences("provider_messages", Context.MODE_PRIVATE)
 
     private val _conversations = MutableStateFlow<List<VoipConversation>>(emptyList())
     val conversations: StateFlow<List<VoipConversation>> = _conversations.asStateFlow()
@@ -43,7 +44,8 @@ class VoipMessageRepository(context: Context) {
         body: String,
         transport: VoipMessageTransport = VoipMessageTransport.SIP_SIMPLE,
         externalId: String = "",
-        timestampMs: Long = System.currentTimeMillis()
+        timestampMs: Long = System.currentTimeMillis(),
+        isRead: Boolean = false
     ): VoipMessage {
         val cleanRemote = normalizeRemoteAddress(remoteAddress)
         val msg = VoipMessage(
@@ -57,7 +59,7 @@ class VoipMessageRepository(context: Context) {
             status = VoipMessageStatus.RECEIVED,
             transport = transport,
             timestampMs = timestampMs,
-            isRead = false
+            isRead = isRead
         )
         insertOrReplace(msg)
         refreshConversations()
@@ -119,14 +121,35 @@ class VoipMessageRepository(context: Context) {
         refreshConversations()
     }
 
-    fun getMessagesForThread(threadKey: String, limit: Int = 200): List<VoipMessage> {
+    fun getMessagesForThread(threadKey: String, limit: Int = 200): List<VoipMessage> =
+        queryMessages("thread_key = ?", arrayOf(threadKey), limit).asReversed()
+
+    fun getMessage(messageId: String): VoipMessage? = queryMessages("id = ?", arrayOf(messageId), 1).firstOrNull()
+
+    /** Oldest first. */
+    fun getMessagesByStatus(accountId: String, status: VoipMessageStatus): List<VoipMessage> =
+        queryMessages("account_id = ? AND status = ?", arrayOf(accountId, status.name), 200).asReversed()
+
+    /** Addresses already used on this line, latest first. */
+    fun remoteAddresses(accountId: String): List<String> =
+        _conversations.value.filter { it.accountId == accountId }.map { it.remoteAddress }
+
+    /** How far this line has read its provider's message service ("" = never). */
+    fun providerCursor(accountId: String): String = providerPrefs.getString("cursor:$accountId", "").orEmpty()
+
+    fun saveProviderCursor(accountId: String, cursor: String) {
+        providerPrefs.edit().putString("cursor:$accountId", cursor).apply()
+    }
+
+    /** Newest first. */
+    private fun queryMessages(where: String, args: Array<String>, limit: Int): List<VoipMessage> {
         val out = mutableListOf<VoipMessage>()
         val db = dbHelper.readableDatabase
         db.query(
             TABLE_MESSAGES,
             null,
-            "thread_key = ?",
-            arrayOf(threadKey),
+            where,
+            args,
             null,
             null,
             "timestamp_ms DESC",
@@ -146,7 +169,7 @@ class VoipMessageRepository(context: Context) {
                 VoipMessageRecordMapper.fromRecord(row)?.let { out.add(it) }
             }
         }
-        return out.asReversed()
+        return out
     }
 
     fun deleteMessage(messageId: String) {
