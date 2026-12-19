@@ -425,4 +425,8 @@
     <string name="generate_topic_button">Generate random topic</string>
     <string name="reconnect_all_button">Reconnect all</string>
     <string name="retry_button">Retry</string>
+    <string name="account_caller_id_name">Caller ID Name:</string>
+    <string name="account_caller_id_name_hint">Optional. Shown as your caller name. Leave empty for carrier lookup.</string>
+    <string name="account_caller_id_provider_note">The caller ID number is set by your provider. Many carriers show their own CNAM lookup instead of the name sent.</string>
+    <string name="account_caller_id_name_error">Use up to 32 characters, no quotes or control characters.</string>
 </resources>

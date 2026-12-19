@@ -141,6 +141,9 @@ interface BaresipNativePort {
         val turnRelayUsername: String = "",
         val turnRelayPassword: String = "",
         val turnRelayRealm: String = "",
+        // From display name (issue #516): empty = no display name sent
+        // (carrier/CNAM decides), mirroring the port-level Linphone rule.
+        val displayName: String = "",
     ) {
         override fun toString() = "Account(redacted)"
     }

@@ -102,10 +102,12 @@ class DebugSipFixtureImporterTest {
                 "transport" to "\"TLS\"",
                 "enabled" to "true",
                 "mediaEncryption" to "\"SRTP\"",
-                "mediaEncryptionMandatory" to "true"
+                "mediaEncryptionMandatory" to "true",
+                "callerIdName" to "\"Bugs Bunny\""
             )
         )
         val account = SipFixtureParser.parse(text).single().toSipAccount()
+        assertEquals("Bugs Bunny", account.callerIdName)
 
         assertEquals("Lab TLS Line", account.displayName)
         assertEquals("1001", account.username)

@@ -244,6 +244,17 @@ fun effectiveSipDisplayName(displayName: String, domain: String): String =
     displayName.trim().ifBlank { domain.trim() }
 
 /** The editor's Save button is enabled only when both username and domain are non-blank. */
+/**
+ * Caller ID name validity (issue #516): empty is valid (no display name
+ * sent); otherwise at most [CALLER_ID_NAME_MAX_LENGTH] characters with no
+ * control characters, quotes or backslashes (header-breaking). Unicode
+ * letters are fine. Mirrors sanitizeCallerIdName's rejection set so the
+ * editor and the stored value can never disagree on validity.
+ */
+fun isValidCallerIdName(raw: String): Boolean =
+    raw.length <= org.evensteven.phone.model.CALLER_ID_NAME_MAX_LENGTH &&
+        raw.none { it.code < 0x20 || it.code == 0x7F || it == '"' || it == '\\' }
+
 fun isValidSipAccountForm(username: String, domain: String): Boolean =
     username.isNotBlank() && domain.isNotBlank()
 

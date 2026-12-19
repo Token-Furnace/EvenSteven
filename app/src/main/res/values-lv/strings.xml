@@ -412,4 +412,8 @@
     <string name="generate_topic_button">Ģenerēt nejaušu tēmu</string>
     <string name="reconnect_all_button">Atkārtoti savienot visus</string>
     <string name="retry_button">Mēģināt vēlreiz</string>
+    <string name="account_caller_id_name">Zvanītāja ID vārds:</string>
+    <string name="account_caller_id_name_hint">Neobligāti. Tiek rādīts kā zvanītāja vārds. Atstājiet tukšu operatora meklēšanai.</string>
+    <string name="account_caller_id_provider_note">Zvanītāja ID numuru nosaka jūsu operators. Daudzi operatori rāda savu CNAM meklēšanu, nevis nosūtīto vārdu.</string>
+    <string name="account_caller_id_name_error">Līdz 32 rakstzīmēm, bez pēdiņām vai vadības rakstzīmēm.</string>
 </resources>

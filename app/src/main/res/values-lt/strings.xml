@@ -418,4 +418,8 @@
     <string name="generate_topic_button">Sugeneruoti atsitiktinę temą</string>
     <string name="reconnect_all_button">Vėl prisijungti prie visų</string>
     <string name="retry_button">Bandyti dar kartą</string>
+    <string name="account_caller_id_name">Skambinančiojo ID vardas:</string>
+    <string name="account_caller_id_name_hint">Pasirinktinai. Rodoma kaip skambinančiojo vardas. Palikite tuščią operatoriaus paieškai.</string>
+    <string name="account_caller_id_provider_note">Skambinančiojo ID numerį nustato jūsų operatorius. Daugelis operatorių rodo CNAM paiešką vietoj išsiųsto vardo.</string>
+    <string name="account_caller_id_name_error">Naudokite iki 32 simbolių, be kabučių ar valdymo simbolių.</string>
 </resources>
