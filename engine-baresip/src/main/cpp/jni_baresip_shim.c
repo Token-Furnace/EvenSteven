@@ -506,7 +506,32 @@ static void shim_teardown_all(void)
     libre_close();
 }
 
-static int shim_init(const char *user_agent)
+/* SIP TLS trust: SipTrustStore (Kotlin) writes the app's root list (Android
+ * system store + bundled Mozilla roots + supplement, + lab CA in debug) to
+ * <filesDir>/sip-trust/roots.pem before init. baresip's config parser turns
+ * verify_server OFF when no CA file/path is configured, and Android has no
+ * OpenSSL default store, so point sip.cafile at that file and force
+ * verification on. Without the file, verification stays on and TLS fails
+ * closed rather than trusting anything. */
+static void shim_apply_trust(const char *data_dir)
+{
+    struct config *cfg = conf_config();
+    if (!cfg)
+        return;
+    if (data_dir && data_dir[0]) {
+        char path[sizeof(cfg->sip.cafile)];
+        int n = snprintf(path, sizeof(path), "%s/sip-trust/roots.pem", data_dir);
+        FILE *f = (n > 0 && (size_t)n < sizeof(path)) ? fopen(path, "r") : NULL;
+        if (f) {
+            fclose(f);
+            str_ncpy(cfg->sip.cafile, path, sizeof(cfg->sip.cafile));
+            cfg->sip.capath[0] = '\0';
+        }
+    }
+    cfg->sip.verify_server = true;
+}
+
+static int shim_init(const char *user_agent, const char *data_dir)
 {
     int err;
     g_mod_srtp = g_mod_dtls = g_mod_aaudio = 0;
@@ -518,6 +543,7 @@ static int shim_init(const char *user_agent)
     err = conf_configure();
     if (err)
         goto fail_all;
+    shim_apply_trust(data_dir);
     err = baresip_init(conf_config());
     if (err)
         goto fail_all;
@@ -815,13 +841,14 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeInit(JNIEnv *env, j
                                                                   jstring user_agent, jstring data_dir)
 {
     (void)thiz;
-    (void)data_dir;
     remember_vm(env);
     if (g_initialized)
         return 0;
     char ua_buf[128] = "EvenSteven";
+    char dir_buf[200];
     const char *ua_name = jstring_get(env, user_agent, ua_buf, sizeof(ua_buf));
-    int err = shim_init(ua_name);
+    const char *dir = data_dir ? jstring_get(env, data_dir, dir_buf, sizeof(dir_buf)) : NULL;
+    int err = shim_init(ua_name, dir);
     if (!err)
         g_initialized = 1;
     return (jint)err;
