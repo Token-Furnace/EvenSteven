@@ -359,6 +359,7 @@
     <string name="history_missed">未接来电</string>
     <string name="history_declined">已拒接</string>
     <string name="history_blocked">已拦截</string>
+    <string name="messages_blocked_folder_no_reply">已阻止文件夹中无法回复</string>
     <string name="history_elsewhere">已在其他设备接听</string>
     <string name="history_voicemail">语音信箱</string>
     <string name="history_unknown">未知</string>

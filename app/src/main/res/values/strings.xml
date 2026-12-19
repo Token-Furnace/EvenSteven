@@ -384,6 +384,7 @@
     <string name="history_missed">Missed call</string>
     <string name="history_declined">Declined</string>
     <string name="history_blocked">Blocked</string>
+    <string name="messages_blocked_folder_no_reply">Replies are off in the blocked folder</string>
     <string name="history_elsewhere">Answered elsewhere</string>
     <string name="history_voicemail">Voicemail</string>
     <string name="history_unknown">Unknown</string>

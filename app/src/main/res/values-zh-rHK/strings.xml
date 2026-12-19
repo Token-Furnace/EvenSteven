@@ -359,6 +359,7 @@
     <string name="history_missed">未接來電</string>
     <string name="history_declined">已拒接</string>
     <string name="history_blocked">已封鎖</string>
+    <string name="messages_blocked_folder_no_reply">已封鎖資料夾中無法回覆</string>
     <string name="history_elsewhere">已在其他裝置接聽</string>
     <string name="history_voicemail">留言信箱</string>
     <string name="history_unknown">未知</string>

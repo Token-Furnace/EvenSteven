@@ -371,6 +371,7 @@
     <string name="history_missed">Neatbildēts zvans</string>
     <string name="history_declined">Noraidīts</string>
     <string name="history_blocked">Bloķēts</string>
+    <string name="messages_blocked_folder_no_reply">Atbildes bloķētajā mapē ir izslēgtas</string>
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
     <string name="history_unknown">Nezināms</string>

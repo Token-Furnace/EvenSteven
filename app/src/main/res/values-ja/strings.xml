@@ -359,6 +359,7 @@
     <string name="history_missed">不在着信</string>
     <string name="history_declined">拒否</string>
     <string name="history_blocked">ブロック済み</string>
+    <string name="messages_blocked_folder_no_reply">ブロック済みフォルダでは返信できません</string>
     <string name="history_elsewhere">別の端末で応答</string>
     <string name="history_voicemail">留守番電話</string>
     <string name="history_unknown">不明</string>

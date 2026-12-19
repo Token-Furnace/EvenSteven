@@ -377,6 +377,7 @@
     <string name="history_missed">Прапушчаны выклік</string>
     <string name="history_declined">Адхілена</string>
     <string name="history_blocked">Заблакавана</string>
+    <string name="messages_blocked_folder_no_reply">Адказы адключаны ў тэчцы заблакаваных</string>
     <string name="history_elsewhere">Адказ на іншай прыладзе</string>
     <string name="history_voicemail">Галасавая пошта</string>
     <string name="history_unknown">Невядома</string>

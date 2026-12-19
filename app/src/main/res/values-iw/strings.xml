@@ -377,6 +377,7 @@
     <string name="history_missed">שיחה שלא נענתה</string>
     <string name="history_declined">נדחתה</string>
     <string name="history_blocked">נחסמה</string>
+    <string name="messages_blocked_folder_no_reply">תשובות כבויות בתיקיית החסומים</string>
     <string name="history_elsewhere">נענתה במכשיר אחר</string>
     <string name="history_voicemail">תא קולי</string>
     <string name="history_unknown">לא ידוע</string>

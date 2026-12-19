@@ -71,6 +71,21 @@ data class SmsScreeningConfig(
     val keywordRules: Set<String> = emptySet(),  // comma-joined "pattern|action"
 )
 
+/**
+ * Union the call-screening (#36) explicit deny/allow lists into this SMS
+ * config (issue #448: one blocked-sender list where it makes sense).
+ * Only the explicit lists are shared — enabled/toggles/foreign prefixes/
+ * keyword rules stay SMS-specific. Sharing cannot weaken either side:
+ * deny still wins over allow in both matchers, so a number denied for
+ * calls is denied for SMS even if SMS-allowed, and vice versa.
+ */
+fun SmsScreeningConfig.withSharedCallScreeningLists(
+    call: ScreeningConfig,
+): SmsScreeningConfig = copy(
+    explicitDeny = explicitDeny + call.explicitDeny,
+    explicitAllow = explicitAllow + call.explicitAllow,
+)
+
 /** Document matching for SMS keyword rules. */
 sealed interface KeywordMatch {
     data class Match(val action: KeywordAction) : KeywordMatch

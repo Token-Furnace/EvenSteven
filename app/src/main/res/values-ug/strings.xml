@@ -365,6 +365,7 @@
     <string name="history_missed">جاۋابسىز تېلېفون</string>
     <string name="history_declined">رەت قىلىندى</string>
     <string name="history_blocked">توسۇلدى</string>
+    <string name="messages_blocked_folder_no_reply">بۇستۇرۇلغان قىسقۇچتا جاۋاب يوق</string>
     <string name="history_elsewhere">باشقا ئۈسكۈنىدە جاۋاب بېرىلدى</string>
     <string name="history_voicemail">ئاۋازلىق خەت</string>
     <string name="history_unknown">نامەلۇم</string>
