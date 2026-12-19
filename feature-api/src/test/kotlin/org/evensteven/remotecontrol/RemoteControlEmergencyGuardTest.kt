@@ -214,7 +214,7 @@ class RemoteControlEmergencyGuardTest {
                 "19115550100",
                 "+1-911-555-0100", // normalization yields 19115550100
                 "5550199",
-                "011911", // 011 intl prefix + nonexistent country code 911
+                // "011911" moved to blocked: SAFETY GATE 2026-12-19 settles BLOCK.
                 "9111",
                 "1123",
                 "9999",
@@ -305,7 +305,7 @@ class RemoteControlEmergencyGuardTest {
 
     @Test
     fun evaluateValidSignedAllowedAccepted() {
-        val cases = listOf("9115550100", "+1-911-555-0100", "5550199", "011911")
+        val cases = listOf("9115550100", "+1-911-555-0100", "5550199") // 011911 now BLOCK per SAFETY GATE
         val failures = mutableListOf<String>()
         cases.forEachIndexed { i, target ->
             val out = evaluateSigned(target, 200 + i)

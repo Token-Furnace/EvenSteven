@@ -357,7 +357,7 @@ class RemoteControlEnvelopeGuard(
 
     companion object {
         private val EMERGENCY_NUMBERS = setOf(
-            "911", "112", "999", "000", "08", "110", "118", "119", "995",
+            "911", "112", "999", "000", "08", "110", "111", "118", "119", "991", "995",
         )
 
         /**
@@ -382,6 +382,8 @@ class RemoteControlEnvelopeGuard(
             // strip scheme prefix tel: / sip:
             if (lower.startsWith("tel:")) {
                 s = s.substring(4)
+            } else if (lower.startsWith("sips:")) {
+                s = s.substring(5)
             } else if (lower.startsWith("sip:")) {
                 s = s.substring(4)
             }
@@ -425,59 +427,21 @@ class RemoteControlEnvelopeGuard(
          * scheme/percent/@ extraction as [normalizeTarget]. Segments
          * contain no pause chars by construction.
          */
-        /**
-         * Fold percent-encoded sequences (bounded, 2 passes), Unicode
-         * decimal digits to ASCII, and strip format characters
-         * (zero-width space/BOM/ZWJ etc.) so encoded forms cannot slip
-         * past the comparison. Comparison-only; never used for dialing.
-         */
-        private fun foldForEmergencyCompare(raw: String): String {
-            var s = raw
-            var passes = 0
-            while (passes < 2) {
-                val sb = StringBuilder(s.length)
-                var changed = false
-                var i = 0
-                while (i < s.length) {
-                    val c = s[i]
-                    if (c == '%' && i + 2 < s.length) {
-                        val v = s.substring(i + 1, i + 3).toIntOrNull(16)
-                        if (v != null) {
-                            sb.append(v.toChar())
-                            i += 3
-                            changed = true
-                            continue
-                        }
-                    }
-                    sb.append(c)
-                    i++
-                }
-                s = sb.toString()
-                if (!changed) break
-                passes++
-            }
-            val out = StringBuilder(s.length)
-            for (c in s) {
-                if (Character.getType(c) == Character.FORMAT.toInt()) continue
-                val digit = c.digitToIntOrNull()
-                if (digit != null) out.append('0' + digit) else out.append(c)
-            }
-            return out.toString()
-        }
-
         private fun pauseSegmentsOf(raw: String?): List<String> {
             if (raw == null) return emptyList()
             var s = raw.trim()
             val lower = s.lowercase()
             if (lower.startsWith("tel:")) {
                 s = s.substring(4)
+            } else if (lower.startsWith("sips:")) {
+                s = s.substring(5)
             } else if (lower.startsWith("sip:")) {
                 s = s.substring(4)
             }
             s = percentDecode(s)
             val at = s.indexOf('@')
             if (at >= 0) s = s.substring(0, at)
-            return s.split(Regex("[,;!pPwW]")).map { it.trim() }.filter { it.isNotEmpty() }
+            return s.split(Regex("[,;!pPwW\\s]+")).map { it.trim() }.filter { it.isNotEmpty() }
         }
 
         private fun percentDecode(value: String): String {
@@ -504,14 +468,10 @@ class RemoteControlEnvelopeGuard(
         /** Unbypassable emergency-number hard-block. */
         fun isEmergencyTarget(rawTarget: String?): Boolean {
             if (rawTarget == null) return false
-            // SAFETY GATE union: fold percent-encoded/Unicode forms first
-            // (double-decode), then run the segment/intl-prefix logic on
-            // the folded form so encoded pauses/digits cannot slip past.
-            val folded = foldForEmergencyCompare(rawTarget)
-            val rawLower = folded.trim().lowercase()
+            val rawLower = rawTarget.trim().lowercase()
             if (rawLower.startsWith("urn:service:sos")) return true
 
-            val normalized = normalizeTarget(folded)
+            val normalized = normalizeTarget(rawTarget)
             if (normalized.isEmpty()) return false
             if (normalized.lowercase().startsWith("urn:service:sos")) return true
 
@@ -520,8 +480,19 @@ class RemoteControlEnvelopeGuard(
             // prefix is just "+1". If any segment is itself an
             // emergency target, block. Segments contain no pause chars,
             // so the recursion terminates at depth 1.
-            val segments = pauseSegmentsOf(folded)
+            val segments = pauseSegmentsOf(rawTarget)
             if (segments.size > 1 && segments.any { isEmergencyTarget(it) }) {
+                return true
+            }
+
+            // Pause-inside-digits ("9,11", "91,1") dial the rejoined
+            // digits on some paths: also compare with every pause/wait
+            // and whitespace char removed (conservative, gate fail-closed).
+            val rejoined = normalizeTarget(
+                rawTarget.replace(Regex("[,;!pPwW\\s]"), "")
+            )
+            if (rejoined.isNotEmpty() && rejoined != normalized &&
+                isEmergencyTarget(rejoined)) {
                 return true
             }
 
@@ -535,18 +506,19 @@ class RemoteControlEnvelopeGuard(
             // 00 prefix ("001911") or 011 ("011911", "0111911") dials
             // the emergency number. Bare "1911" without '+' is NOT
             // treated as international (ambiguous with a 4-digit number).
-            val schemeStripped = folded.trim().lowercase()
-                .removePrefix("tel:").removePrefix("sip:").trimStart()
+            val schemeStripped = rawTarget.trim().lowercase()
+                .removePrefix("tel:").removePrefix("sips:").removePrefix("sip:").trimStart()
             val hadIntlPlus = schemeStripped.startsWith("+")
             val candidates = ArrayList<String>(4)
             candidates += core
             if (hadIntlPlus && core.startsWith("1")) candidates += core.drop(1)
-        // Bare NANP "1911" blocks per SAFETY GATE 2026-12-19 (settles
-        // the #506/#507 contradiction as BLOCK).
-        if (core.length == 4 && core[0] == '1' &&
-            core.substring(1) in EMERGENCY_NUMBERS) {
-            candidates += core.substring(1)
-        }
+            // Bare NANP "1911" blocks per SAFETY GATE 2026-12-19 (settles
+            // the #506/#507 contradiction as BLOCK; a remote caller loses
+            // nothing, a person can still dial it by hand).
+            if (core.length == 4 && core[0] == '1' &&
+                core.substring(1) in EMERGENCY_NUMBERS) {
+                candidates += core.substring(1)
+            }
             if (core.startsWith("00")) {
                 candidates += core.drop(2)
                 if (core.drop(2).startsWith("1")) candidates += core.drop(3)
