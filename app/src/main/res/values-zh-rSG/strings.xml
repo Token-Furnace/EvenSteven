@@ -48,6 +48,8 @@
     <string name="save">保存</string>
     <string name="edit">编辑</string>
     <string name="delete">删除</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">重置</string>
     <string name="confirm">确认</string>
 

@@ -48,6 +48,8 @@
     <string name="save">Зберегти</string>
     <string name="edit">Редагувати</string>
     <string name="delete">Видалити</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Скинути</string>
     <string name="confirm">Підтвердити</string>
 

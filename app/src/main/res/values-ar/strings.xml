@@ -48,6 +48,8 @@
     <string name="save">حفظ</string>
     <string name="edit">تعديل</string>
     <string name="delete">حذف</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">إعادة تعيين</string>
     <string name="confirm">تأكيد</string>
 

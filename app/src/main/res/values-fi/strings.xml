@@ -48,6 +48,8 @@
     <string name="save">Tallenna</string>
     <string name="edit">Muokkaa</string>
     <string name="delete">Poista</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Nollaa</string>
     <string name="confirm">Vahvista</string>
 

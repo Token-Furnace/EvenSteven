@@ -48,6 +48,8 @@
     <string name="save">Salvesta</string>
     <string name="edit">Muuda</string>
     <string name="delete">Kustuta</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Lähtesta</string>
     <string name="confirm">Kinnita</string>
 
