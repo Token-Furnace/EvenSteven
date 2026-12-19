@@ -55,6 +55,7 @@ MOVED_DECLS = (
     "fun mapPhase(",
     "fun routeClass(",
     "fun mapRoute(",
+    "fun supportedRoutes(",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",
