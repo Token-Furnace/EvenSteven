@@ -35,7 +35,7 @@ class SipAccountRecordsTest {
         assertEquals("", account.turnRelayUsername)
         assertEquals("", account.turnRelayPassword)
         assertEquals("", account.turnRelayRealm)
-<<<<<<< HEAD
+        assertEquals(TurnRelayTransport.TLS, account.turnRelayTransport)
         // Caller ID name (issue #516) predates legacy rows: absent = empty.
         assertEquals("", account.callerIdName)
     }
@@ -62,9 +62,6 @@ class SipAccountRecordsTest {
         assertEquals(32, rereadDirty.callerIdName.length)
         assertFalse(rereadDirty.callerIdName.contains('"'))
         assertFalse(rereadDirty.callerIdName.contains('\u0007'))
-=======
-        assertEquals(TurnRelayTransport.TLS, account.turnRelayTransport)
->>>>>>> 17d89b79 (feat(sip-net): wire engine-neutral SOCKS5+TURN plugin into both engines (#53))
     }
 
     @Test fun turnRelayFieldsRoundTripIncludingPassword() {
