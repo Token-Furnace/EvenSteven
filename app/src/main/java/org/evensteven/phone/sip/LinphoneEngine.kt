@@ -20,6 +20,7 @@ import org.linphone.core.Reason
 import org.evensteven.feature.BundledFeatures
 import org.evensteven.feature.OptionalFeature
 import org.evensteven.phone.BuildConfig
+import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
@@ -794,8 +795,11 @@ class LinphoneEngine(
             log("invalid identity/server address")
             return
         }
-        if (acc.displayName.isNotBlank()) {
-            identity.setDisplayName(acc.displayName)
+        // Issue #516: From display name is the per-account Caller ID name,
+        // NOT the line label. Empty = no display name (carrier/CNAM decides).
+        val callerIdName = sanitizeCallerIdName(acc.callerIdName)
+        if (callerIdName.isNotBlank()) {
+            identity.setDisplayName(callerIdName)
         }
 
         core.findAuthInfo(null, user, routeSpec.identityHost)?.let { core.removeAuthInfo(it) }

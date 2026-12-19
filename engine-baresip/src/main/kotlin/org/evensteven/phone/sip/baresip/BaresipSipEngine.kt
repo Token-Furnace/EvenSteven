@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip.baresip
 
 import java.util.concurrent.atomic.AtomicLong
+import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
@@ -1695,6 +1696,7 @@ class BaresipSipEngine(
         // validateAccount saw a valid endpoint + Capabilities.turnRelay;
         // the endpoint fields below are that validated selection.
         mediaRelayPolicy = mediaRelayPolicy,
+        displayName = sanitizeCallerIdName(callerIdName),
         turnRelayHost = turn?.hostBare ?: "",
         turnRelayPort = turn?.port,
         turnRelayUsername = turn?.username ?: "",
