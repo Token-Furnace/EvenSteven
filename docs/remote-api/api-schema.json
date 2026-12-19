@@ -6,47 +6,55 @@
   "definitions": {
     "wireRequest": {
       "type": "object",
+      "description": "AMENDED by rc-transport conformance (W1): actual wire is the #496 RemoteControlEnvelopeGuard envelope, NOT ESRC1. Signature = Ed25519 (standard base64) over canonicalSigningPayload = BE32 field-count(7) + per-field BE32(len)+utf8 [requestId, timestampMs, nonce, keyId, action, targetNumber|'', payloadCanonicalJson]. Verified before dispatch; payloadCanonicalJson parsed only after verification.",
       "required": [
         "v",
-        "keyId",
         "requestId",
+        "timestampMs",
         "nonce",
-        "tsMs",
+        "keyId",
         "action",
-        "payloadB64",
-        "sig"
+        "payloadCanonicalJson",
+        "signatureBase64"
       ],
       "properties": {
         "v": {
           "const": 1
         },
-        "keyId": {
-          "type": "string",
-          "description": "Paired-key identifier (base64url of raw Ed25519 public key or its enrolled label id). Unknown key and bad signature return the same generic refusal."
-        },
         "requestId": {
           "type": "string",
           "format": "uuid",
-          "description": "Idempotency key per (keyId,requestId)."
+          "description": "Idempotency key (guard ledger keyed by requestId)."
+        },
+        "timestampMs": {
+          "type": "integer",
+          "description": "Epoch ms; server rejects |ts-now| > 60000 (app wiring)."
         },
         "nonce": {
           "type": "string",
-          "description": "Per-request nonce, unseen within the replay window (>=120s LRU per key)."
+          "description": "Per-request nonce, unseen within replay window per key."
         },
-        "tsMs": {
-          "type": "integer",
-          "description": "Epoch milliseconds; server rejects |tsMs-now| > 60000."
+        "keyId": {
+          "type": "string",
+          "description": "Enrolled Ed25519 key id (X509 DER bytes server-side). Unknown key and bad signature return the same generic AUTH_REFUSED."
         },
         "action": {
           "$ref": "#/definitions/actionName"
         },
-        "payloadB64": {
-          "type": "string",
-          "description": "base64url exact payload bytes (one of the payload definitions below); parsed only after signature verification."
+        "targetNumber": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Dial target when action carries one; emergency targets refused before dispatch (EMERGENCY_NUMBER_BLOCKED)."
         },
-        "sig": {
+        "payloadCanonicalJson": {
           "type": "string",
-          "description": "base64url Ed25519 signature over the ESRC1 input (see schema description)."
+          "description": "Canonical JSON payload as a string (action-specific; see payload definitions). Parsed only after signature verification."
+        },
+        "signatureBase64": {
+          "type": "string",
+          "description": "Standard-base64 Ed25519 signature over canonicalSigningPayload (see description)."
         }
       },
       "additionalProperties": false
