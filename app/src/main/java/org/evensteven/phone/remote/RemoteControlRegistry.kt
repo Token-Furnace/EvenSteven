@@ -167,6 +167,25 @@ object RemoteControlRegistry {
         val hostRoot = current.semanticsRoot() ?: return RemoteControlExecution.Unavailable
         val overlays = current.overlayWindows()
         val roots = overlays.map { it.root to it.ref } + (hostRoot to "")
+        // SAFETY GATE layer 2 activation (#489 P5, arch-core PR #539):
+        // mark the whole dispatch remote-originated so placeCall refuses
+        // emergency dials reached through stored-number row taps (the
+        // planner cannot see the row's number). Touch dispatch never
+        // enters here, so manual emergency dialing is unchanged.
+        // RemoteControlDispatchContext.kt is vendored verbatim from
+        // #539 (same path/content — dedupe at merge).
+        return RemoteControlDispatchContext.withRemoteDispatch {
+            dispatchPlanned(current, snapshot, roots, overlays, request)
+        }
+    }
+
+    private fun dispatchPlanned(
+        current: RemoteControlHost,
+        snapshot: SeenScreenSnapshot,
+        roots: List<Pair<SemanticsNode, String>>,
+        overlays: List<RemoteControlWindow>,
+        request: RemoteControlActionRequest,
+    ): RemoteControlExecution {
         return when (val plan = RemoteControlActionPlanner.plan(snapshot, request)) {
             is RemoteControlActionPlan.Seen ->
                 RemoteControlExecution.SeenCaptured(snapshot)

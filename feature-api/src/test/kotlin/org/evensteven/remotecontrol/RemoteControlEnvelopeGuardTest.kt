@@ -553,7 +553,7 @@ class RemoteControlEnvelopeGuardTest {
             "\uFF08911\uFF09", "\uFF0B911", "[911]", "9/1/1",
             "#911", "*911*", "*911#", "112#", "112abc", "999abc",
             "sip:9%31%31@pbx.example", "sip:%39%31%31@host",
-            "001911", "0111911", "00112", "011112",
+            "001911", "0111911", "00112", "011112", "1911",
         )
         for (form in blocked) {
             assertTrue(
@@ -568,6 +568,41 @@ class RemoteControlEnvelopeGuardTest {
         for (form in allowed) {
             assertFalse(
                 "expected allowed: $form",
+                RemoteControlEnvelopeGuard.isEmergencyTarget(form),
+            )
+        }
+    }
+
+    @Test
+    fun gateSharedTableBlockedAndAllowed() {
+        // SAFETY GATE shared table (2026-12-19, EMERGENCY-GUARD-GATE.md):
+        // the ONE table every stacked head (#496/#506/#507/#510) must run
+        // against the ONE canonical guard. Unit-test only — never dial.
+        // Digit-by-digit + call/ENTER forms are planner-layer (dialpad
+        // field armed) and covered in RemoteControlActionPlannerTest.
+        val blocked = listOf(
+            "911", "112", "999", "+911", "9-1-1", "911abc",
+            "911,123", "911;123", "911p123", "911w123", "911!123",
+            "sip:911@h", "sip:911,123@h", "sip:911p123@h", "sip:911w123@h",
+            "sip:112!123@h", "sips:911@h", "tel:911", "SIP:911", "TEL:911",
+            "sip:9%311@h", "911%2C123",
+            "\uFF19\uFF11\uFF11", "\u0669\u0661\u0661",
+            "011911", "00911", "1911",
+            "urn:service:sos", "urn:service:sos:112",
+            "---",
+        )
+        for (form in blocked) {
+            assertTrue(
+                "gate BLOCK expected: $form",
+                RemoteControlEnvelopeGuard.isEmergencyTarget(form),
+            )
+        }
+        val allowed = listOf(
+            "9115550100", "1-800-555-0100", "4443", "6012", "sip:alice@h",
+        )
+        for (form in allowed) {
+            assertFalse(
+                "gate ALLOW expected: $form",
                 RemoteControlEnvelopeGuard.isEmergencyTarget(form),
             )
         }

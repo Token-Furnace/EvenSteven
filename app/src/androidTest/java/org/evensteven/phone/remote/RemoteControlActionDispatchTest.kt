@@ -100,9 +100,16 @@ class RemoteControlActionDispatchTest {
     @Test
     fun registryCaptureAndExecuteTapEndToEnd() {
         var clicks = 0
+        var remoteDuringClick: Boolean? = null
         composeRule.setContent {
             Button(
-                onClick = { clicks++ },
+                onClick = {
+                    clicks++
+                    // SAFETY GATE layer 2: API dispatch must be marked
+                    // remote-originated for the click duration (PR #539
+                    // placeCall second layer reads this marker).
+                    remoteDuringClick = RemoteControlDispatchContext.isRemoteDispatch()
+                },
                 modifier = Modifier.testTag("probe_registry_button"),
             ) {
                 Text("Registry probe")
@@ -136,6 +143,11 @@ class RemoteControlActionDispatchTest {
                 execution,
             )
             assertEquals(1, clicks)
+            assertEquals(true, remoteDuringClick)
+            assertEquals(
+                false,
+                RemoteControlDispatchContext.isRemoteDispatch(),
+            )
         } finally {
             registration.close()
         }

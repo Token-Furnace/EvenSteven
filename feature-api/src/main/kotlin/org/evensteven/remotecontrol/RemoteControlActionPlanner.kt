@@ -443,7 +443,11 @@ object RemoteControlActionPlanner {
     ): Boolean {
         if (request.kind == RemoteControlActionKind.SEEN) return false
         if (RemoteControlEnvelopeGuard.isEmergencyTarget(request.targetNumber)) return true
+        // Digit-gated: unparseable letter-only text is refused only as a
+        // dial TARGET (envelope layer); as field content ("abc" in a name
+        // field, the T9 hint string) it must not trip the emergency block.
         if (request.kind == RemoteControlActionKind.TEXT &&
+            request.text?.any { it.isDigit() } == true &&
             RemoteControlEnvelopeGuard.isEmergencyTarget(request.text)
         ) {
             return true
@@ -457,7 +461,11 @@ object RemoteControlActionPlanner {
             // empty-field hint is not an emergency number, so reading
             // text as fallback is safe.
             val dialed = dialedNode?.value ?: dialedNode?.text
-            if (RemoteControlEnvelopeGuard.isEmergencyTarget(dialed)) return true
+            if (dialed?.any { it.isDigit() } == true &&
+                RemoteControlEnvelopeGuard.isEmergencyTarget(dialed)
+            ) {
+                return true
+            }
         }
         return false
     }
