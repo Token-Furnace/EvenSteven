@@ -247,7 +247,7 @@ private fun EvenStevenMainScreen(
     val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
     val strictError by app.callCoordinator.lastStrictError.collectAsState()
-    val conversations by app.voipMessageRepository.conversations.collectAsState()
+    val sipConversations by app.voipMessageRepository.conversations.collectAsState()
     val totalUnreadMessages by app.voipMessageRepository.totalUnreadCount.collectAsState()
     val messagesVersion by app.voipMessageRepository.messagesVersion.collectAsState()
 
@@ -257,6 +257,30 @@ private fun EvenStevenMainScreen(
     // writes the corrected index back via applyNav().
     var selectedTab by rememberSaveable {
         mutableIntStateOf(MainNavigationDefaults.DEFAULT_TAB.index)
+    }
+    // Carrier SMS history in Messages (issue #42 overnight §1-B):
+    // proof-flavor provider reads merged over the SIP conversations.
+    // Release builds have no CarrierSmsHistorySupport impl -> empty.
+    var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
+    var carrierVersion by remember { mutableIntStateOf(0) }
+    LaunchedEffect(selectedTab, carrierVersion) {
+        if (selectedTab == MainTab.MESSAGES.index &&
+            org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
+        ) {
+            carrierConversations = withContext(Dispatchers.IO) {
+                org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app)
+            }
+        }
+    }
+    // New carrier texts appear without reopening Messages (overnight §1-B.1).
+    DisposableEffect(Unit) {
+        val handle = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+            .startObserving(app) { carrierVersion++ }
+        onDispose { handle?.close() }
+    }
+    val conversations = remember(sipConversations, carrierConversations) {
+        (sipConversations + carrierConversations)
+            .sortedByDescending { it.lastTimestampMs }
     }
     // #9: enums need an explicit saver; name()/valueOf mirrors the persisted
     // settings pattern (SettingsSnapshotMapper.enum). Unknown names fall back
@@ -1156,11 +1180,25 @@ private fun EvenStevenMainScreen(
                     sipStatuses = sipStatuses,
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
-                        app.voipMessageRepository.markThreadRead(conv.threadKey)
+                        if (conv.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
+                            Thread {
+                                org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                                    .markRead(app, conv.threadKey)
+                                android.os.Handler(android.os.Looper.getMainLooper())
+                                    .post { carrierVersion++ }
+                            }.start()
+                        } else {
+                            app.voipMessageRepository.markThreadRead(conv.threadKey)
+                        }
                     },
                     onDeleteConversation = { key ->
                         applyNav(snapshotNav().onConversationDeleted(key))
-                        app.voipMessageRepository.deleteThread(key)
+                        // Carrier rows are system-provider-owned; deletion is
+                        // out of scope for the history merge (close-only).
+                        val conv = conversations.firstOrNull { it.threadKey == key }
+                        if (conv?.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
+                            app.voipMessageRepository.deleteThread(key)
+                        }
                     },
                     onComposeNew = { showNewMessageDialog = true }
                 )
@@ -1363,8 +1401,14 @@ private fun EvenStevenMainScreen(
     activeMessageThreadKey?.let { threadKey ->
         val conv = conversations.firstOrNull { it.threadKey == threadKey }
         if (shellPlan.showMessageThread && conv != null) {
-            val threadMessages = remember(threadKey, messagesVersion) {
-                app.voipMessageRepository.getMessagesForThread(threadKey)
+            val isCarrier = conv.transport ==
+                org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS
+            val threadMessages = remember(threadKey, messagesVersion, carrierVersion) {
+                if (isCarrier) {
+                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.messages(app, threadKey)
+                } else {
+                    app.voipMessageRepository.getMessagesForThread(threadKey)
+                }
             }
             val acc = sipAccounts.firstOrNull { it.id == conv.accountId }
             MessageThreadSheet(
@@ -1373,18 +1417,34 @@ private fun EvenStevenMainScreen(
                 account = acc,
                 accountStatus = sipStatuses[conv.accountId],
                 onSend = { accountId, target, body, displayName ->
-                    app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
+                    if (isCarrier) {
+                        // Carrier send blocks on the sent-report latch:
+                        // run off-thread, optimistic dispatch now, honest
+                        // provider-row status after refresh on completion.
+                        val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
+                        Thread {
+                            org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                                .send(app, subId, target, body)
+                            android.os.Handler(android.os.Looper.getMainLooper())
+                                .post { carrierVersion++ }
+                        }.start()
+                        VoipMessageSendResult.Dispatched("carrier-pending", threadKey)
+                    } else {
+                        app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
+                    }
                 },
                 onCallPeer = { accountId, target, displayName ->
                     applyNav(snapshotNav().closeMessageThread())
                     app.callCoordinator.placeCall(target, CallLineId.Sip(accountId), displayName)
                 },
                 onDeleteMessage = { msgId ->
-                    app.voipMessageRepository.deleteMessage(msgId)
+                    // Carrier rows are provider-owned; deletion is out of
+                    // scope for the history merge (no-op, close-only UI).
+                    if (!isCarrier) app.voipMessageRepository.deleteMessage(msgId)
                 },
                 onDeleteThread = {
                     applyNav(snapshotNav().closeMessageThread())
-                    app.voipMessageRepository.deleteThread(threadKey)
+                    if (!isCarrier) app.voipMessageRepository.deleteThread(threadKey)
                 },
                 onActiveThreadChanged = { openKey ->
                     app.callCoordinator.activeMessageThreadKey = openKey
@@ -1398,8 +1458,42 @@ private fun EvenStevenMainScreen(
         NewSipMessageDialog(
             sipAccounts = sipAccounts,
             sipStatuses = sipStatuses,
+            carrierOptions = remember(simInventory) {
+                if (org.evensteven.phone.sms.CarrierSmsHistoryHolder.available() &&
+                    org.evensteven.phone.sms.SmsRoleSupportHolder.actionFor(app) ==
+                    org.evensteven.phone.sms.SmsRoleAction.ALREADY_HELD
+                ) {
+                    simInventory.bindings.mapNotNull { binding ->
+                        val subId = binding.subscriptionId?.takeIf { it >= 0 }
+                            ?: return@mapNotNull null
+                        org.evensteven.phone.ui.messages.AccountOptionUi(
+                            id = "carrier:$subId",
+                            label = binding.descriptor.effectiveLabel,
+                            registrationKind = org.evensteven.phone.ui.messages.RegistrationKind.REGISTERED,
+                            isSelected = false,
+                        )
+                    }
+                } else {
+                    emptyList()
+                }
+            },
             onSend = { accountId, target, body ->
-                val result = app.callCoordinator.sendSipMessage(accountId, target, body)
+                val result = if (accountId.startsWith("carrier:")) {
+                    val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
+                    Thread {
+                        org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                            .send(app, subId, target, body)
+                        android.os.Handler(android.os.Looper.getMainLooper())
+                            .post { carrierVersion++ }
+                    }.start()
+                    VoipMessageSendResult.Dispatched(
+                        externalMessageId = "carrier-pending",
+                        threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
+                            .carrierThreadKey(subId, target),
+                    )
+                } else {
+                    app.callCoordinator.sendSipMessage(accountId, target, body)
+                }
                 if (result is VoipMessageSendResult.Dispatched) {
                     applyNav(
                         snapshotNav().openMessageThread(
