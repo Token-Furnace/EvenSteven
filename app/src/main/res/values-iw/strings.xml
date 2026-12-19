@@ -418,4 +418,8 @@
     <string name="generate_topic_button">צור נושא אקראי</string>
     <string name="reconnect_all_button">חבר את הכול מחדש</string>
     <string name="retry_button">נסה שוב</string>
+    <string name="account_caller_id_name">שם מזהה המתקשר:</string>
+    <string name="account_caller_id_name_hint">אופציונלי. מוצג כשם המתקשר. השאר ריק לחיפוש הספק.</string>
+    <string name="account_caller_id_provider_note">מספר מזהה המתקשר נקבע על ידי הספק. ספקים רבים מציגים חיפוש CNAM משלהם במקום השם שנשלח.</string>
+    <string name="account_caller_id_name_error">עד 32 תווים, בלי מירכאות או תווי בקרה.</string>
 </resources>

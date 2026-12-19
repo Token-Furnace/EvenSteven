@@ -2,6 +2,7 @@ package org.evensteven.phone.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.SipAccount
@@ -45,6 +46,7 @@ private fun writeAccount(acc: SipAccount, base: JSONObject? = null): JSONObject 
     return out.apply {
     put("id", acc.id)
     put("displayName", acc.displayName)
+    put("callerIdName", sanitizeCallerIdName(acc.callerIdName))
     put("username", acc.username)
     put("authUsername", acc.authUsername)
     put("password", acc.password)
@@ -125,6 +127,7 @@ private fun readAccount(obj: JSONObject): SipAccount {
     return SipAccount(
         id = obj.getString("id"),
         displayName = obj.optString("displayName", ""),
+        callerIdName = sanitizeCallerIdName(obj.optString("callerIdName", "")),
         username = obj.getString("username"),
         authUsername = obj.optString("authUsername", ""),
         password = obj.getString("password"),

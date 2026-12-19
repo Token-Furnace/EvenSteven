@@ -400,4 +400,8 @@
     <string name="generate_topic_button">產生隨機主題</string>
     <string name="reconnect_all_button">全部重新連線</string>
     <string name="retry_button">重試</string>
+    <string name="account_caller_id_name">主叫號碼名稱:</string>
+    <string name="account_caller_id_name_hint">可選。會作為您的主叫名稱顯示。留空則由營運商查詢決定。</string>
+    <string name="account_caller_id_provider_note">主叫號碼由營運商設定。許多營運商會顯示其自有CNAM查詢結果，而不是傳送的名稱。</string>
+    <string name="account_caller_id_name_error">最多32個字元，不要使用引號或控制字元。</string>
 </resources>

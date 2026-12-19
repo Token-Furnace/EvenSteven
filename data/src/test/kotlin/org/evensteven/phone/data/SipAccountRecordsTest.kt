@@ -33,6 +33,26 @@ class SipAccountRecordsTest {
         assertEquals("", account.turnRelayUsername)
         assertEquals("", account.turnRelayPassword)
         assertEquals("", account.turnRelayRealm)
+        // Caller ID name (issue #516) predates legacy rows: absent = empty.
+        assertEquals("", account.callerIdName)
+    }
+
+    @Test fun callerIdNameRoundTripsAndSanitizes() {
+        val records = SipAccountRecords.decode(JSONArray().put(line("a")).toString())
+        val named = records.accounts.single().copy(callerIdName = "Bugs Bunny")
+        val saved = records.save(named).encode()
+        val reread = SipAccountRecords.decode(saved).accounts.single()
+        assertEquals("Bugs Bunny", reread.callerIdName)
+        // Sanitization on save: quotes/controls stripped, length capped.
+        val dirty = records.accounts.single().copy(
+            callerIdName = "  Bad \"Name\"\u0007" + "x".repeat(40),
+        )
+        val rereadDirty = SipAccountRecords.decode(
+            records.save(dirty).encode()
+        ).accounts.single()
+        assertEquals(32, rereadDirty.callerIdName.length)
+        assertFalse(rereadDirty.callerIdName.contains('"'))
+        assertFalse(rereadDirty.callerIdName.contains('\u0007'))
     }
 
     @Test fun turnRelayFieldsRoundTripIncludingPassword() {
