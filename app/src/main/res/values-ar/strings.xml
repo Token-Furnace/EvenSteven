@@ -439,6 +439,9 @@
     <string name="move_codec_down_button">نقل إلى الأسفل</string>
     <string name="generate_topic_button">إنشاء موضوع عشوائي</string>
     <string name="reconnect_all_button">إعادة اتصال الكل</string>
+    <string name="messages_mms_add_picture">إضافة صورة</string>
+    <string name="messages_mms_tap_to_retry">انقر لإعادة تنزيل الصورة</string>
+    <string name="messages_mms_download_failed">فشل تنزيل الصورة</string>
     <string name="messages_mms_picture_message">رسالة صورة</string>
     <string name="messages_mms_picture_not_downloaded">لم يتم تنزيل رسالة الصورة</string>
     <string name="messages_mms_picture_description">صورة %1$dx%2$d</string>

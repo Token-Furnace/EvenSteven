@@ -415,6 +415,9 @@
     <string name="move_codec_down_button">تۆۋەنگە يۆتكەش</string>
     <string name="generate_topic_button">تاسادىفىي تېما قۇرۇش</string>
     <string name="reconnect_all_button">ھەممىسىنى قايتا ئۇلاش</string>
+    <string name="messages_mms_add_picture">رەسىم قوشۇش</string>
+    <string name="messages_mms_tap_to_retry">چۈشۈرۈشنى قايتا سىناش ئۈچۈن چېكىڭ</string>
+    <string name="messages_mms_download_failed">رەسىم چۈشۈرۈش مەغلۇب بولدى</string>
     <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>
     <string name="messages_mms_picture_not_downloaded">رەسىم ئۇچۇرى چۈشۈرۈلمىدى</string>
     <string name="messages_mms_picture_description">رەسىم %1$dx%2$d</string>

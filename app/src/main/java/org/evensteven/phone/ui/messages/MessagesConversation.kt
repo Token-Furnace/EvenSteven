@@ -85,7 +85,8 @@ fun ThreadConversation(
     onCall: () -> Unit,
     onDeleteThread: () -> Unit,
     onLongPressMessage: (MessageItemUi) -> Unit,
-    onRetryMessage: (MessageItemUi) -> Unit
+    onRetryMessage: (MessageItemUi) -> Unit,
+    onTapMessage: (MessageItemUi) -> Unit = {}
 ) {
     val statusDot = registrationKindColor(
         registrationKind,
@@ -168,7 +169,8 @@ fun ThreadConversation(
                 item = msg,
                 isOnline = isOnline,
                 onLongPress = { onLongPressMessage(msg) },
-                onRetry = { onRetryMessage(msg) }
+                onRetry = { onRetryMessage(msg) },
+                onTap = { onTapMessage(msg) }
             )
         }
     }
@@ -180,7 +182,8 @@ private fun MessageBubble(
     item: MessageItemUi,
     isOnline: Boolean,
     onLongPress: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onTap: () -> Unit = {}
 ) {
     val view = LocalView.current
     Row(
@@ -199,7 +202,7 @@ private fun MessageBubble(
                 .widthIn(max = 280.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .combinedClickable(
-                    onClick = {},
+                    onClick = onTap,
                     onLongClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         onLongPress()
@@ -230,7 +233,15 @@ private fun MessageBubble(
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     }
-                )
+                }
+                if (item.id.endsWith(":pending")) {
+                    Text(
+                        text = stringResource(R.string.messages_mms_tap_to_retry),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("message_picture_retry_hint")
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

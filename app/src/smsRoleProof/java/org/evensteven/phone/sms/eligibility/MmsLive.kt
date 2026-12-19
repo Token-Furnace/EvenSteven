@@ -25,6 +25,8 @@ import org.evensteven.phone.sms.AndroidSmsSender
 /** Real picture messages over the SIM through SmsManager and the system MMS store. Logs categories only, never content. */
 internal object MmsLive {
     val MMS: Uri = Uri.parse("content://mms")
+    private val fetching = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
+    private val lastAttempt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     fun log(s: String) { android.util.Log.i("EvenStevenMms", s) }
 
     private fun file(c: Context) = File(c.cacheDir, "mms").apply { mkdirs() }.let { File(it, UUID.randomUUID().toString() + ".pdu") }
@@ -62,13 +64,71 @@ internal object MmsLive {
         val sub = i.getIntExtra("subscription", i.getIntExtra("android.telephony.extra.SUBSCRIPTION_INDEX", -1))
         val n = try { MmsWire.notice(d) } catch (e: MmsWire.Bad) { return log("PUSH category=unparsed type=${d.getOrNull(1)?.toInt()?.and(255)} ${e.message}") }
         val known = c.contentResolver.query(MMS, arrayOf("_id"), "tr_id=?", arrayOf(n.transactionId), null)?.use { it.count } ?: 0
-        log("PUSH category=notice sub=$sub from=${n.from != null} known=$known"); if (known > 0) return
+        log("PUSH category=notice sub=$sub from=${n.from != null} known=$known")
+        if (known > 0) { retryKnown(c, n.transactionId); return }
         val row = store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, n.transactionId, n.location, n.from, emptyList(), emptyList())
         fetch(c, sub, n.location, row)
     }
-    private fun fetch(c: Context, sub: Int, loc: String, row: Long) {
-        val f = file(c); f.createNewFile(); val m = AndroidSmsSender.smsManagerFor(c, sub) ?: return log("FETCH category=no_manager")
-        runCatching { m.downloadMultimediaMessage(c, loc, uri(c, f), null, pending(c, "FETCHED", f, row, sub, loc)); log("FETCH category=start") }.onFailure { log("FETCH category=${it.javaClass.simpleName}") }
+    private fun fetch(c: Context, sub: Int, loc: String, row: Long): Boolean {
+        if (!fetching.add(row)) { log("FETCH category=in_flight row=$row"); return false }
+        lastAttempt[row] = System.currentTimeMillis()
+        val f = file(c); f.createNewFile(); val m = AndroidSmsSender.smsManagerFor(c, sub)
+        if (m == null) { fetching.remove(row); log("FETCH category=no_manager"); notifyDownloadFailed(c, row, sub); return false }
+        return runCatching { m.downloadMultimediaMessage(c, loc, uri(c, f), null, pending(c, "FETCHED", f, row, sub, loc)); log("FETCH category=start"); true }
+            .getOrElse { log("FETCH category=${it.javaClass.simpleName}"); fetching.remove(row); notifyDownloadFailed(c, row, sub); false }
+    }
+
+    private fun addrOf(c: Context, row: Long): String? = runCatching {
+        c.contentResolver.query(Uri.parse("content://mms/$row/addr"), arrayOf("address"), "type=137", null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull()
+
+    /** Owner-visible failure alert for a pending (m_type=130) download row. */
+    private fun notifyDownloadFailed(c: Context, row: Long, sub: Int) {
+        val from = addrOf(c, row) ?: return
+        postCarrierAlert(c, sub, from, null, c.getString(R.string.messages_mms_download_failed))
+    }
+
+    private fun retryKnown(c: Context, tid: String) {
+        runCatching {
+            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l", "m_type"), "tr_id=? AND m_type=130", arrayOf(tid), null)?.use { q ->
+                while (q.moveToNext()) {
+                    val loc = q.getString(2).orEmpty()
+                    if (loc.isNotBlank()) fetch(c, q.getInt(1), loc, q.getLong(0))
+                }
+            }
+        }
+    }
+
+    /** Retry one pending download row by provider id (tap on the bubble). Tap bypasses the attempt throttle; in-flight downloads are still refused. */
+    fun retryRow(c: Context, row: Long, force: Boolean = true): Boolean {
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return false
+        var started = false
+        runCatching {
+            c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("sub_id", "ct_l", "m_type"), null, null, null)?.use { q ->
+                if (q.moveToFirst() && q.getInt(2) == 130) {
+                    val loc = q.getString(1).orEmpty()
+                    // Tap = explicit retry: fetch() still refuses while a download is in flight.
+                    if (loc.isNotBlank()) started = fetch(c, q.getInt(0), loc, row)
+                }
+            }
+        }
+        return started
+    }
+
+    /** Retry pending downloads (app start / history load). Throttled per row. Returns rows started. */
+    fun retryPending(c: Context): Int {
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return 0
+        var started = 0
+        runCatching {
+            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l"), "m_type=130", null, "date DESC LIMIT 10")?.use { q ->
+                while (q.moveToNext()) {
+                    val row = q.getLong(0); val loc = q.getString(2).orEmpty()
+                    val fresh = System.currentTimeMillis() - (lastAttempt[row] ?: 0L) < 300_000L
+                    if (loc.isNotBlank() && !fresh && fetch(c, q.getInt(1), loc, row)) started++
+                }
+            }
+        }
+        return started
     }
 
     fun result(c: Context, i: Intent, code: Int) {
@@ -80,10 +140,11 @@ internal object MmsLive {
                 log("SEND category=${if (good) "sent" else "failed"} code=$code http=$http status=$st"); box(c, row, if (good) Telephony.Mms.MESSAGE_BOX_SENT else Telephony.Mms.MESSAGE_BOX_FAILED)
             }
             "org.evensteven.phone.MMS_FETCHED" -> {
-                if (!ok) return log("FETCH category=failed code=$code http=$http")
-                val r = try { MmsWire.received(f.readBytes()) } catch (e: MmsWire.Bad) { return log("FETCH category=unparsed bytes=${f.length()} ${e.message}") }
+                fetching.remove(row)
+                if (!ok) { log("FETCH category=failed code=$code http=$http"); notifyDownloadFailed(c, row, sub); return }
+                val r = try { MmsWire.received(f.readBytes()) } catch (e: MmsWire.Bad) { log("FETCH category=unparsed bytes=${f.length()} ${e.message}"); notifyDownloadFailed(c, row, sub); return }
                 val tid = c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("tr_id"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: r.transactionId
-                val from = r.from ?: return log("FETCH category=no_sender")
+                val from = r.from ?: run { log("FETCH category=no_sender"); notifyDownloadFailed(c, row, sub); return }
                 val stored = store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, tid.orEmpty(), null, from, r.to, r.parts.filter { it.type != "application/smil" })
                 log("FETCH category=received parts=${r.parts.map { it.type }} bytes=${r.parts.sumOf { it.data.size }} to=${r.to.size} cc=${r.cc.size} stored=${stored >= 0}")
                 if (stored >= 0) c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
@@ -119,7 +180,8 @@ internal object MmsLive {
                 val peers = c.contentResolver.query(Uri.parse("content://mms/$id/addr"), arrayOf("address", "type"), "type=$want", null, null)?.use { a -> buildList { while (a.moveToNext()) add(a.getString(0)) } }.orEmpty()
                 c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$id", null, "seq")?.use { p -> while (p.moveToNext()) { val t = p.getString(1).orEmpty(); if (t.startsWith("image/") && pic == 0L) pic = p.getLong(0) else if (t == "text/plain") text += p.getString(2).orEmpty() } }
                 if (q.getInt(4) == 130) text = c.getString(R.string.messages_mms_picture_not_downloaded)
-                if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, q.getInt(1), peers.joinToString(";"), text, q.getLong(2) * 1000, box, q.getInt(5) != 0, externalId = "mms:$id:$pic"))
+                val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:$pic"
+                if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, q.getInt(1), peers.joinToString(";"), text, q.getLong(2) * 1000, box, q.getInt(5) != 0, externalId = extId))
             }
         } }.orEmpty()
     }.getOrElse { log("ROWS category=${it.javaClass.simpleName}"); emptyList() }

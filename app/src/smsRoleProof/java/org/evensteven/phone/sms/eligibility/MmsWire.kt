@@ -57,7 +57,7 @@ internal object MmsWire {
         fun text(): String { var r = raw(); if (r.isNotEmpty() && (r[0].toInt() and 255) in listOf(0x7F, 0x22)) r = r.copyOfRange(1, r.size); return String(r) }
         fun int(): Int { val b = byte(); if (b >= 128) return b and 127; if (b > 4) throw Bad(p, b); return take(b).fold(0) { a, x -> (a shl 8) or (x.toInt() and 255) } }
         fun skip() { val b = peek(); when { b >= 128 -> p++; b >= 32 -> raw(); else -> take(length()) } }
-        fun encoded(): String { if (peek() > 31) return text(); val n = length(); val e = p + n; if (e > d.size) throw Bad(p, -2); val cs = int(); var r = d.copyOfRange(p, e); p = e
+        fun encoded(): String { if (peek() > 31) return text(); val n = length(); val e = p + n; if (e > d.size) throw Bad(p, -2); val cs = int(); if (p > e) throw Bad(p, -4); var r = d.copyOfRange(p, e); p = e
             while (r.isNotEmpty() && r.last().toInt() == 0 && cs != 1000) r = r.copyOfRange(0, r.size - 1); return String(r, charset(cs)) }
         fun address() = encoded().substringBefore("/TYPE=")
         fun from(): String? { val n = length(); val e = p + n; if (e > d.size) throw Bad(p, -2); val r = if (byte() == 0x80) address() else null; p = e; return r }
