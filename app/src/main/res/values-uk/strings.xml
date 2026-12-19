@@ -371,6 +371,7 @@
     <string name="call_stats_traffic">%1$s kbps • Пакети %2$s • Втрати %3$s</string>
     <string name="privacy_policy">Політика конфіденційності</string>
     <string name="privacy_unavailable">Жоден браузер не зміг відкрити політику конфіденційності.</string>
+    <string name="sip_account_store_unreadable">Не вдалося прочитати збережені лінії, тому зміни не було збережено, а наявні лінії залишилися без змін.</string>
     <string name="history_outgoing">Вихідний виклик</string>
     <string name="history_missed">Пропущений виклик</string>
     <string name="history_declined">Відхилено</string>

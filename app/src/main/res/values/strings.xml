@@ -378,6 +378,7 @@
     <string name="call_stats_traffic">%1$s kbps • Packets %2$s • Loss %3$s</string>
     <string name="privacy_policy">Privacy policy</string>
     <string name="privacy_unavailable">No browser could open the privacy policy.</string>
+    <string name="sip_account_store_unreadable">Could not read saved lines, so changes were not saved and existing lines were left unchanged.</string>
     <string name="history_outgoing">Outgoing call</string>
     <string name="history_missed">Missed call</string>
     <string name="history_declined">Declined</string>

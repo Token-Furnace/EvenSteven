@@ -384,6 +384,7 @@
     <string name="call_stats_traffic">%1$s kbps • Пакеты %2$s • Потери %3$s</string>
     <string name="privacy_policy">Политика конфиденциальности</string>
     <string name="privacy_unavailable">Ни один браузер не смог открыть политику конфиденциальности.</string>
+    <string name="sip_account_store_unreadable">Не удалось прочитать сохранённые линии, поэтому изменения не были сохранены, а существующие линии остались без изменений.</string>
     <string name="history_outgoing">Исходящий вызов</string>
     <string name="history_missed">Пропущенный вызов</string>
     <string name="history_declined">Отклонён</string>

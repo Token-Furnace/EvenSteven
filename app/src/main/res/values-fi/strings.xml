@@ -359,6 +359,7 @@
     <string name="call_stats_traffic">%1$s kbps • Paketit %2$s • Hävikki %3$s</string>
     <string name="privacy_policy">Tietosuojakäytäntö</string>
     <string name="privacy_unavailable">Yksikään selain ei voinut avata tietosuojakäytäntöä.</string>
+    <string name="sip_account_store_unreadable">Tallennettuja linjoja ei voitu lukea, joten muutoksia ei tallennettu ja olemassa olevat linjat jäivät muuttumattomiksi.</string>
     <string name="history_outgoing">Lähtevä puhelu</string>
     <string name="history_missed">Vastaamaton puhelu</string>
     <string name="history_declined">Hylätty</string>

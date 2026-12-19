@@ -371,6 +371,7 @@
     <string name="call_stats_traffic">%1$s kbps • מנות %2$s • אובדן %3$s</string>
     <string name="privacy_policy">מדיניות הפרטיות</string>
     <string name="privacy_unavailable">אף דפדפן לא הצליח לפתוח את מדיניות הפרטיות.</string>
+    <string name="sip_account_store_unreadable">לא ניתן היה לקרוא את הקווים השמורים, ולכן השינויים לא נשמרו והקווים הקיימים נותרו ללא שינוי.</string>
     <string name="history_outgoing">שיחה יוצאת</string>
     <string name="history_missed">שיחה שלא נענתה</string>
     <string name="history_declined">נדחתה</string>

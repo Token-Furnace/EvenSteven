@@ -15,8 +15,21 @@ import org.evensteven.phone.model.TurnRelayTransport
  * Keep untouched JSON rows intact, including fields newer clients may have
  * written. Touched rows keep unknown keys too: known fields are overlaid
  * onto the existing row object (see [save]).
+ *
+ * Issue #591: rows that fail [readAccount] (or elements that are not JSON
+ * objects at all) are quarantined in [quarantinedRowTexts] instead of
+ * aborting the whole decode, so one bad row can never drop the good ones
+ * or trick a later save into overwriting the whole store with only the
+ * touched row. Quarantined raw texts ride along in memory across
+ * [save]/[delete]; the caller persists them separately from the encoded
+ * good rows (see [encode], which contains only good rows). Whole-store
+ * failures (truncated text, a non-array root) still throw from [decode]
+ * so the caller can refuse to write at all.
  */
-class SipAccountRecords private constructor(private val rows: List<JSONObject>) {
+class SipAccountRecords private constructor(
+    private val rows: List<JSONObject>,
+    val quarantinedRowTexts: List<String> = emptyList()
+) {
     val accounts = rows.map(::readAccount)
 
     fun save(account: SipAccount): SipAccountRecords {
@@ -24,17 +37,42 @@ class SipAccountRecords private constructor(private val rows: List<JSONObject>) 
         val index = accounts.indexOfFirst { it.id == account.id }
         val next = rows.toMutableList()
         if (index < 0) next.add(writeAccount(account)) else next[index] = writeAccount(account, rows[index])
-        return SipAccountRecords(next)
+        return SipAccountRecords(next, quarantinedRowTexts)
     }
 
-    fun delete(id: String) = SipAccountRecords(rows.filterNot { it.getString("id") == id })
+    fun delete(id: String) = SipAccountRecords(
+        rows.filterNot { it.optString("id") == id },
+        quarantinedRowTexts
+    )
+
+    /** A copy carrying [texts] as its quarantined raw rows; good rows untouched. */
+    fun withQuarantinedRowTexts(texts: List<String>): SipAccountRecords =
+        SipAccountRecords(rows, texts)
 
     fun encode(): String = JSONArray(rows).toString()
 
     companion object {
         fun decode(json: String): SipAccountRecords {
+            // JSONArray construction is the whole-store gate: truncated
+            // text or a non-array root throws here, unchanged.
             val array = JSONArray(json)
-            return SipAccountRecords(List(array.length()) { array.getJSONObject(it) })
+            val good = mutableListOf<JSONObject>()
+            val quarantined = mutableListOf<String>()
+            for (i in 0 until array.length()) {
+                val element = array.get(i)
+                val row = element as? JSONObject
+                if (row == null) {
+                    quarantined.add(element.toString())
+                    continue
+                }
+                try {
+                    readAccount(row)
+                    good.add(row)
+                } catch (_: Exception) {
+                    quarantined.add(row.toString())
+                }
+            }
+            return SipAccountRecords(good, quarantined)
         }
     }
 }

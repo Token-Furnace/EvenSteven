@@ -353,6 +353,7 @@
     <string name="call_stats_traffic">%1$s kbps • 数据包 %2$s • 丢包率 %3$s</string>
     <string name="privacy_policy">隐私政策</string>
     <string name="privacy_unavailable">没有浏览器可以打开隐私政策。</string>
+    <string name="sip_account_store_unreadable">无法读取已保存的线路，因此更改未保存，现有线路保持不变。</string>
     <string name="history_outgoing">呼出电话</string>
     <string name="history_missed">未接来电</string>
     <string name="history_declined">已拒接</string>
