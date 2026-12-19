@@ -895,7 +895,8 @@ class MmsPduCodecTest {
             text = MmsPduCodec.TextPartInput("hi"),
         )
         val bytes = assertEncodeOk(MmsPduCodec.encodeSendReq(req, maxMessageBytes = 30_000))
-        val ea = bytes.indexOf(0xEA.toByte(), 10)
+        var ea = -1
+        for (i in 10 until bytes.size) if (bytes[i] == 0xEA.toByte()) { ea = i; break }
         assertTrue("charset octet 0xEA not found", ea >= 0)
         // 8 UTF-8 bytes of Resum\u00e9 then the ESV Text-string NUL terminator.
         assertEquals(0x00.toByte(), bytes[ea + 1 + 8])
