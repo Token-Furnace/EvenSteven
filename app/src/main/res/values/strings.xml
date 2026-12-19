@@ -126,6 +126,7 @@
     <string name="reg_registering">Registering…</string>
     <string name="reg_registered">Online</string>
     <string name="reg_error">Error</string>
+    <string name="reg_disabled">Disabled</string>
 
     <!-- Providers -->
     <string name="provider_local_name">Local PBX / LAN</string>

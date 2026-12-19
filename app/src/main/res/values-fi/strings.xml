@@ -117,6 +117,7 @@
     <string name="reg_registering">Rekisteröidään…</string>
     <string name="reg_registered">Verkossa</string>
     <string name="reg_error">Virhe</string>
+    <string name="reg_disabled">Pois päältä</string>
 
     <string name="provider_local_name">Paikallinen PBX / LAN</string>
     <string name="provider_custom_name">Mukautettu SIP</string>

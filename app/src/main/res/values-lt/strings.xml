@@ -119,6 +119,7 @@
     <string name="reg_registering">Registruojamasi…</string>
     <string name="reg_registered">Prisijungęs</string>
     <string name="reg_error">Klaida</string>
+    <string name="reg_disabled">Išjungta</string>
 
     <string name="provider_local_name">Vietinė PBX / LAN</string>
     <string name="provider_custom_name">Kitas SIP</string>

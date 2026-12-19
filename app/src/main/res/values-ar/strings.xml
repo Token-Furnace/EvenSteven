@@ -121,6 +121,7 @@
     <string name="reg_registering">جارٍ التسجيل…</string>
     <string name="reg_registered">متصل</string>
     <string name="reg_error">خطأ</string>
+    <string name="reg_disabled">معطل</string>
 
     <string name="provider_local_name">بدالة محلية / LAN</string>
     <string name="provider_custom_name">SIP مخصص</string>

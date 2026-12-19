@@ -117,6 +117,7 @@
     <string name="reg_registering">Registrando…</string>
     <string name="reg_registered">En línea</string>
     <string name="reg_error">Error</string>
+    <string name="reg_disabled">Desactivado</string>
 
     <string name="provider_local_name">PBX Local / LAN</string>
     <string name="provider_custom_name">SIP personalizado</string>

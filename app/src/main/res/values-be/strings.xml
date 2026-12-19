@@ -119,6 +119,7 @@
     <string name="reg_registering">Рэгістрацыя…</string>
     <string name="reg_registered">У сетцы</string>
     <string name="reg_error">Памылка</string>
+    <string name="reg_disabled">Выключана</string>
 
     <string name="provider_local_name">Лакальная АТС / LAN</string>
     <string name="provider_custom_name">Іншы SIP</string>

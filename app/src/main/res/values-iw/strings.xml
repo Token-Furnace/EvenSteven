@@ -119,6 +119,7 @@
     <string name="reg_registering">מתחבר…</string>
     <string name="reg_registered">מחובר</string>
     <string name="reg_error">שגיאה</string>
+    <string name="reg_disabled">מושבת</string>
 
     <string name="provider_local_name">מרכזיה מקומית / LAN</string>
     <string name="provider_custom_name">SIP מותאם אישית</string>
