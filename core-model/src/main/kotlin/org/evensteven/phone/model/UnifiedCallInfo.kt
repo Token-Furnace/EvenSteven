@@ -66,7 +66,14 @@ data class UnifiedCallInfo(
      * Defaults true so SIP and legacy constructions keep their behaviour;
      * the cellular manager sets it from the presentation decision.
      */
-    val callerNameAllowsName: Boolean = true
+    val callerNameAllowsName: Boolean = true,
+    /**
+     * Additive and defaulted, last for positional compatibility: the last
+     * engine-reported video problem (camera unavailable, remote display
+     * error, rejected upgrade), or null. Cleared when video actually works
+     * or a new video attempt starts; the in-call banner reads it.
+     */
+    val videoFailure: VideoFailure? = null
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our

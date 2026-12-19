@@ -17,6 +17,11 @@ plugins {
 // The F-Droid source-only recipe removes the vendored AMR plugin.
 val fdroidWithoutAmr = providers.gradleProperty("fdroidWithoutAmr").orNull == "true"
 
+// Issue #25: engine-free build. Presence (like -PshellOnly) selects the
+// variant: no SIP engine module, no Linphone SDK, no engine adapter sources.
+// The default build never sets it and stays behavior-identical.
+val engineFree = providers.gradleProperty("engineFree").isPresent
+
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
 // Non-Play SMS ship builds only (owner decision 2026-12-18, docs/SMS-NONPLAY-RELEASE.md):
@@ -58,6 +63,8 @@ android {
         // Gradle vals above, so -PfdroidWithoutAmr=true / -PsmsRoleProof=true
         // builds differ at runtime, not only at build time. Boolean fields.
         buildConfigField("boolean", "FDROID_WITHOUT_AMR", fdroidWithoutAmr.toString())
+        // Issue #25: runtime capability mirror of -PengineFree (presence).
+        buildConfigField("boolean", "ENGINE_FREE", engineFree.toString())
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
         buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
 
@@ -125,6 +132,27 @@ android {
         buildConfig = true
     }
 
+    sourceSets {
+        getByName("main") {
+            if (!engineFree) {
+                // Issue #25: engine adapters live in a separate source tree.
+                // Added only for engine builds: Kotlin source sets do not
+                // reliably honor AndroidSourceDirectorySet excludes, so an
+                // engine-free build must never see these files at all.
+                java.srcDir("src/engineFull/java")
+                resources.srcDir("src/engineFull/resources")
+            }
+        }
+        getByName("test") {
+            if (!engineFree) {
+                // Engine-specific host tests live with the engine sources;
+                // an engine-free build has neither the classes nor modules
+                // they compile against.
+                java.srcDir("src/engineFullTest/java")
+            }
+        }
+    }
+
     lint {
         checkReleaseBuilds = true
     }
@@ -161,6 +189,10 @@ android {
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // Issue #25: each engine source registers its provider in the
+            // same ServiceLoader file; merge the entries instead of failing
+            // on (or silently keeping only one) duplicate resource paths.
+            merges += "META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider"
         }
     }
 }
@@ -178,7 +210,12 @@ if (enableAbiSplits) {
                     .find { it.filterType == FilterConfiguration.FilterType.ABI }
                     ?.identifier
                 val abiOffset = if (abiFilter != null) abiCodes[abiFilter] ?: 0 else 0
-                output.versionCode.set(baseCode * 10 + abiOffset)
+                // Non-Play SMS ship builds reserve +5 (docs/RELEASING.md §1):
+                // any SMS artifact must upgrade any standard artifact of the
+                // same version on a phone (one-app rule), so ship codes are
+                // B*10+5/+6/+7 instead of the standard B*10+0/+1/+2.
+                val shipOffset = if (smsProofShip) 5 else 0
+                output.versionCode.set(baseCode * 10 + abiOffset + shipOffset)
             }
         }
     }
@@ -195,7 +232,9 @@ dependencies {
     implementation(project(":feature-api"))
     implementation(project(":screening-core"))
     implementation(project(":sip-api"))
-    implementation(project(":engine-baresip"))
+    if (!engineFree) {
+        implementation(project(":engine-baresip"))
+    }
     implementation(project(":shell-ui"))
     if (smsRoleProof) {
         add("smsRoleProofImplementation", project(":sms-inbound"))
@@ -212,9 +251,11 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.zxing.embedded) // QR scanner, Apache-2.0, decodes on the device
-    implementation(libs.linphone.sdk) {
-        exclude(group = "com.google.firebase")
-        exclude(group = "com.google.android.gms")
+    if (!engineFree) {
+        implementation(libs.linphone.sdk) {
+            exclude(group = "com.google.firebase")
+            exclude(group = "com.google.android.gms")
+        }
     }
     implementation(files("libs/tailscale-bridge.aar"))
 
@@ -255,6 +296,12 @@ androidComponents.beforeVariants { variant ->
 // required job in .github/workflows/android-ci.yml.
 // ---------------------------------------------------------------------------
 androidComponents.onVariants { variant ->
+    if (engineFree) {
+        // Issue #25: no SIP engine means no VoIP ConnectionService may be
+        // exported. The overlay replaces the main-manifest component with a
+        // disabled one (never removes unrelated Telecom services).
+        variant.sources.manifests.addStaticManifestFile("src/engineFree/AndroidManifest.xml")
+    }
     val variantLabel = variant.name.replaceFirstChar { it.uppercase() }
     // Project dependencies expose many variant artifacts. Request their JNI
     // directories explicitly and keep all external archives in their original form.

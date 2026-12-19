@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Boundary check for :core-messaging (#18 slice).
 
-SIP conversation policy (transport adapter contract, record mapping and
-thread-key policy) lives in a plain JVM module: it must never see Android,
-the app's R class, a SIP engine or app-layer packages. The SQLite store
-(`VoipMessageRepository`) stays in `:app` and delegates threading policy
-here; its DB name/version are pinned so populated databases keep opening.
+SIP conversation policy (transport adapter contract, record mapping,
+thread-key policy, store contract and record factory) lives in a plain JVM
+module: it must never see Android, the app's R class, a SIP engine or
+app-layer packages. The SQLite store (`VoipMessageRepository`) stays in
+`:app` as the adapter behind the store contract and delegates policy here;
+its DB name/version are pinned so populated databases keep opening.
 
 Checks:
   1. source purity: no forbidden imports (android.*, androidx.*,
@@ -17,8 +18,9 @@ Checks:
      app/build.gradle.kts depends on it
   4. anti-resurrection: the moved gateway/mapper files are gone from app's
      messaging package and their declarations exist in :core-messaging
-  5. storage pin: VoipMessageRepository still pins DB name/version and
-     delegates threading to VoipMessageThreading
+  5. storage pin: VoipMessageRepository still pins DB name/version,
+     delegates threading to VoipMessageThreading and implements the
+     :core-messaging VoipMessageStore contract
 
 Usage: python3 scripts/check_core_messaging.py [ROOT]
 Exit: 0 = PASS, 1 = VIOLATION(s).
@@ -39,6 +41,8 @@ MOVED_DECLS = (
     "interface VoipMessageTransportAdapter",
     "object VoipMessageRecordMapper",
     "object VoipMessageThreading",
+    "interface VoipMessageStore",
+    "object VoipMessageFactory",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",
@@ -126,6 +130,8 @@ def problems(root):
             out.append(f"{REPOSITORY}: storage pin changed (DB name/version must stay stable for reopen compat)")
         if "VoipMessageThreading." not in repo:
             out.append(f"{REPOSITORY}: threading policy no longer delegates to VoipMessageThreading (storage pin)")
+        if ": VoipMessageStore" not in repo:
+            out.append(f"{REPOSITORY}: adapter must implement VoipMessageStore (storage contract pin)")
 
     return out
 

@@ -139,6 +139,19 @@ interface VoipEngineListener {
      * report it, the coordinator owns the user message.
      */
     fun onSipVideoUpgradeRejected(callKey: String, reason: String) = Unit
+
+    /**
+     * Media item (b): the engine could not start or use the camera for
+     * [callKey]; the local picture is not being sent. Engines without a
+     * camera-failure surface keep the no-op default (no event, no banner).
+     */
+    fun onSipCameraNotWorking(callKey: String) = Unit
+
+    /**
+     * Media item (b): the engine failed to display the remote video for
+     * [callKey]. Same default no-op rule as [onSipCameraNotWorking].
+     */
+    fun onSipVideoDisplayError(callKey: String) = Unit
     fun onSipMessageReceived(
         accountId: String,
         fromAddress: String,

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Issue #25: engine-free builds have no SIP stack, so the self-managed
+         VoIP ConnectionService must not be exported (or bindable). Replace
+         the main-manifest component with a disabled one; cellular Telecom
+         services are untouched. -->
+    <application>
+        <service
+            android:name=".telecom.VoipConnectionService"
+            android:enabled="false"
+            android:exported="false"
+            tools:node="replace" />
+    </application>
+</manifest>
