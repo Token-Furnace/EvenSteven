@@ -12,9 +12,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Keeps the lines that have a [MessageRelayConfig] in step with their relay
- * and sends their long texts and pictures. Independent of the SIP engine and
- * of the line's registration. All network work runs on one thread, so a line
+ * Keeps the lines that have a [ProviderMessagePort] in step with it and sends
+ * their long texts and pictures. Independent of the SIP engine, of the line's
+ * registration and of what is behind the port. All network work runs on one thread, so a line
  * never has two passes at once.
  *
  * It asks when there is a reason (app opened, network back, push wake, message
@@ -24,11 +24,12 @@ import java.util.concurrent.TimeUnit
 class ProviderMessageService(
     private val repository: VoipMessageRepository,
     private val media: ProviderMediaStore,
-    private val lines: () -> Map<String, MessageRelayConfig>,
+    private val accounts: () -> Set<String>,
+    /** Where this line's messages come from, or null when it has no such source. The only place that knows the source. */
+    private val portOf: (accountId: String) -> ProviderMessagePort?,
     private val domainOf: (accountId: String) -> String,
     private val onIncoming: (VoipMessage) -> Unit,
     private val log: (String) -> Unit,
-    private val portFor: (MessageRelayConfig) -> ProviderMessagePort = ::RelayMessagePort,
 ) {
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "provider-messages").apply { isDaemon = true } }
 
@@ -41,13 +42,13 @@ class ProviderMessageService(
         worker.scheduleWithFixedDelay(::syncAll, 2, IDLE_SECONDS, TimeUnit.SECONDS)
     }
 
-    fun isReady(accountId: String): Boolean = lines()[accountId]?.isUsable == true
+    fun isReady(accountId: String): Boolean = portOf(accountId) != null
 
     fun requestSync() {
         worker.execute(::syncAll)
     }
 
-    /** Stores the message as SENDING and returns at once; its status follows from the relay's answer. */
+    /** Stores the message as SENDING and returns at once; its status follows from the port's answer. */
     fun send(accountId: String, canonicalRemote: String, displayName: String, text: String, pictures: List<ProviderMedia>): VoipMessage {
         val id = OUTGOING + UUID.randomUUID()
         media.addOutgoing(id, accountId, pictures)
@@ -64,7 +65,7 @@ class ProviderMessageService(
         return stored
     }
 
-    /** Same message, same reference: the relay sends it again only if the provider refused it. */
+    /** Same message, same reference: it goes out again only if the provider refused it. */
     fun retry(messageId: String) {
         worker.execute {
             val message = repository.getMessage(messageId) ?: return@execute
@@ -95,8 +96,6 @@ class ProviderMessageService(
         _pictureRevision.update { it + 1 }
     }
 
-    private fun portOf(accountId: String) = lines()[accountId]?.takeIf { it.isUsable }?.let(portFor)
-
     private fun deliver(message: VoipMessage) {
         val port = portOf(message.accountId) ?: return
         ProviderMessageSync(port, Store(message.accountId)).deliver(outgoing(message))
@@ -110,14 +109,14 @@ class ProviderMessageService(
     )
 
     private fun syncAll() {
-        for (accountId in lines().keys) {
+        for (accountId in accounts()) {
             // An exception would end the schedule; the next pass starts from stored state.
             runCatching {
                 val port = portOf(accountId) ?: return@runCatching
                 val result = ProviderMessageSync(port, Store(accountId)).run()
-                result.unavailable?.let { log("message relay unavailable: $it") }
+                result.unavailable?.let { log("provider messages unavailable: $it") }
                 result.added.forEach { added -> repository.getMessage(incomingId(accountId, added.providerId))?.let(onIncoming) }
-            }.onFailure { log("message relay sync failed: ${it.javaClass.simpleName}") }
+            }.onFailure { log("provider messages sync failed: ${it.javaClass.simpleName}") }
         }
     }
 
