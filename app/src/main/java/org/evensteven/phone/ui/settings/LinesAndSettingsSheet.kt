@@ -69,11 +69,13 @@ import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.WebPushCrypto
-import org.evensteven.phone.sms.SmsRoleAction
-import org.evensteven.phone.telecom.ScreeningRoleAction
+import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
 import org.evensteven.phone.service.shouldShowFsiExplainer
+import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.sms.SmsRoleAction
+import org.evensteven.phone.telecom.ScreeningRoleAction
 
 /**
  * Settings sheet entry point (signature preserved for callers).
@@ -102,6 +104,8 @@ fun LinesAndSettingsSheet(
     sipLoggingEnabledFlow: StateFlow<Boolean>,
     onSetSipLoggingEnabled: (Boolean) -> Unit,
     onClearSipLogs: () -> Unit,
+    sipEngineSettingsFlow: StateFlow<SipEngineSettingsState>,
+    onRequestSipEngine: (SipEngineKind) -> Unit,
     tailscaleStatus: TailscaleStatus,
     embeddedTailscaleStatus: EmbeddedTailscaleStatus,
     currentTailscaleAuthKey: String,
@@ -161,6 +165,7 @@ fun LinesAndSettingsSheet(
     val app = remember { EvenStevenApp.instance }
     val pushRuntimeState by app.pushNotificationManager.state.collectAsState()
     val featureModel by featureReadModelFlow.collectAsState()
+    val sipEngineSettings by sipEngineSettingsFlow.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     var isIgnoringBatteryOpt by remember {
         mutableStateOf(
@@ -391,6 +396,13 @@ fun LinesAndSettingsSheet(
                         isCreatingSip = true
                     },
                     onDeleteClick = onDeleteSipAccount
+                )
+            }
+
+            item(key = "sip_engine", contentType = "settings_block") {
+                SipEngineSection(
+                    state = sipEngineSettings,
+                    onSelect = onRequestSipEngine
                 )
             }
 

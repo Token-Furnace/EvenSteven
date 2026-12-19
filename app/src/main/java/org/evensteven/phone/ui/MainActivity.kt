@@ -1237,6 +1237,8 @@ private fun EvenStevenMainScreen(
             sipLoggingEnabledFlow = app.callCoordinator.sipLoggingEnabled,
             onSetSipLoggingEnabled = { app.callCoordinator.setSipLoggingEnabled(it) },
             onClearSipLogs = { app.callCoordinator.clearSipLogs() },
+            sipEngineSettingsFlow = app.callCoordinator.sipEngineSettings,
+            onRequestSipEngine = { app.callCoordinator.requestSipEngine(it) },
             tailscaleStatus = tailscaleStatus,
             embeddedTailscaleStatus = embeddedTsStatus,
             currentTailscaleAuthKey = app.sipAccountRepository.getTailscaleAuthKey(),

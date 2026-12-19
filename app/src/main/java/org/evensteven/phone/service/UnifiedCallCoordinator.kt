@@ -172,7 +172,9 @@ class UnifiedCallCoordinator(
     // successful construction, cleared on disposal. Used for category-only logs.
     private var engineLogToken: String? = null
     // Kind of the current engine instance; paired with engineLogToken.
-    private var engineKind: SipEngineKind? = null
+    // Backed by a StateFlow so the settings sheet observes the active engine
+    // (issue #47) without polling or a parallel selector.
+    private val _activeEngineKind = MutableStateFlow<SipEngineKind?>(null)
 
     // Last unavailable selection key (rawPresent + raw + available) already
     // latched/logged in ensureEngine; internal only — the raw stored value
@@ -259,6 +261,31 @@ class UnifiedCallCoordinator(
 
     private val _lastStrictError = MutableStateFlow<String?>(null)
     val lastStrictError: StateFlow<String?> = _lastStrictError.asStateFlow()
+
+    // Localized unavailable/construction message for the engine-choice UI.
+    // Sanitized only: the raw stored value and throwable text never enter it.
+    private val _sipEngineError = MutableStateFlow<String?>(null)
+
+    /**
+     * SIP engine choice state for the settings sheet (issue #47): the
+     * registry's available kinds, the running kind, the persisted request and
+     * the localized error. Derived from existing state; no parallel selector.
+     */
+    val sipEngineSettings: StateFlow<SipEngineSettingsState> =
+        combine(settingsRepository.settings, _activeEngineKind, _sipEngineError) { settings, active, error ->
+            SipEngineSettingsState.of(
+                raw = settings.sipEngineChoiceRaw,
+                active = active,
+                available = engineFactoryRegistry.availableKinds,
+                error = error,
+            )
+        }.stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = SipEngineSettingsState(
+                available = engineFactoryRegistry.availableKinds.sorted()
+            )
+        )
 
     private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
 
@@ -1166,7 +1193,8 @@ class UnifiedCallCoordinator(
                 _sipActiveCall.value != null ||
                     _sipSecondaryLeg.value != null ||
                     pendingSipOutgoing.isBusy()
-            val currentKind = engineKind ?: EngineSelection.currentKind
+            val currentKind = _activeEngineKind.value ?: EngineSelection.currentKind
+            _activeEngineKind.value = currentKind
             val decision = engineFactoryRegistry.decideSwitch(
                 rawPresent = rawChoice != null,
                 raw = rawChoice,
@@ -1178,6 +1206,21 @@ class UnifiedCallCoordinator(
                 if (key != lastEngineSwitchDecisionKey) {
                     lastEngineSwitchDecisionKey = key
                     onSipLog("engine switch ${decision.name.lowercase(Locale.ROOT)} engine=${EngineSelection.logToken(currentKind)}")
+                }
+                if (decision == EngineSelection.EngineSwitchDecision.UNAVAILABLE) {
+                    // Issue #47 gap: a switch request to an unavailable engine
+                    // used to be silent while the running engine was kept.
+                    // Surface the same localized message as the create path,
+                    // latched so ensureEngine reads do not republish it.
+                    val unavailableKey = Triple(rawChoice != null, rawChoice, availableEngines)
+                    if (unavailableKey != lastUnavailableSelectionKey) {
+                        lastUnavailableSelectionKey = unavailableKey
+                        surfaceEngineUnavailable()
+                    }
+                } else {
+                    // Requested kind is available: drop any stale error.
+                    lastUnavailableSelectionKey = null
+                    _sipEngineError.value = null
                 }
                 // Issue #46: this decided switch is the ONLY replacement
                 // disposal boundary. Never dispose while a call is live or
@@ -1200,6 +1243,9 @@ class UnifiedCallCoordinator(
                 // invalidated: fall through and install the replacement below.
             } else {
                 lastEngineSwitchDecisionKey = null
+                // Requested kind is the running one: no pending error.
+                lastUnavailableSelectionKey = null
+                _sipEngineError.value = null
                 return existing
             }
         }
@@ -1228,8 +1274,9 @@ class UnifiedCallCoordinator(
                 val instance = created.engine
                 createdInstance = instance
                 engine = instance
-                engineKind = created.kind
+                _activeEngineKind.value = created.kind
                 engineInitError = null
+                _sipEngineError.value = null
                 engineLogToken = EngineSelection.logToken(created.kind)
                 lastUnavailableSelectionKey = null
                 lastEngineSwitchDecisionKey = null
@@ -1250,9 +1297,7 @@ class UnifiedCallCoordinator(
                         else "Engine unavailable: $unavailableCategory"
                     )
                 }
-                val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
-                engineInitError = msg
-                _lastStrictError.value = msg
+                surfaceEngineUnavailable()
                 null
             }
             is SipEngineFactoryRegistry.CreateResult.Failed -> {
@@ -1261,12 +1306,38 @@ class UnifiedCallCoordinator(
                 // branch), not only a throwable simple-name in logs/account
                 // status. The sanitized category stays in the log line;
                 // no other factory is called and nothing falls back.
-                val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
-                engineInitError = msg
-                _lastStrictError.value = msg
+                surfaceEngineUnavailable()
                 onSipLog("Engine init error: ${created.errorCategory}")
                 null
             }
+        }
+    }
+
+    /**
+     * Publishes the existing localized unavailable/construction message to
+     * every consumer (strict routing error, engine-init status, settings UI).
+     * Sanitized by construction: never the raw stored value or throwable text.
+     */
+    private fun surfaceEngineUnavailable() {
+        val msg = appContext.getString(R.string.route_err_sip_engine_unavailable)
+        engineInitError = msg
+        _lastStrictError.value = msg
+        _sipEngineError.value = msg
+    }
+
+    /**
+     * Persists the user's engine choice through the existing repository
+     * writer and reuses [ensureEngine]/[EngineSelection.decideSwitch]: the
+     * switch applies immediately when idle and stays deferred while a call
+     * or outgoing request is pending. Accounts are re-synced only when the
+     * running instance actually changed.
+     */
+    fun requestSipEngine(kind: SipEngineKind) {
+        settingsRepository.setSipEngineChoiceRaw(kind.name)
+        val previous = engine
+        val current = ensureEngine()
+        if (current != null && current !== previous) {
+            current.syncAccounts(sipAccountRepository.getAccounts())
         }
     }
 
@@ -1512,7 +1583,7 @@ class UnifiedCallCoordinator(
         val activeCallId = _sipActiveCall.value?.callId
         engine = null
         engineLogToken = null
-        engineKind = null
+        _activeEngineKind.value = null
         lastEngineSwitchDecisionKey = null
         if (activeCallId != null) {
             clearSipActiveCall(activeCallId)
