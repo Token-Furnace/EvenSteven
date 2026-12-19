@@ -73,6 +73,7 @@
     <string name="route_err_sip_engine">SIP ماتورى ئۇلىنالمىدى — SIM غا ئۆتمەيدۇ.</string>
     <string name="route_err_sip_engine_unavailable">تاللانغان SIP ماتورى بۇ بايراقتا بار ئەمەس. SIP تېلېفونلىرى بىكار قىلىندى ۋە باشقا ماتور ياكى SIM غا ئالماشتۇرۇلمايدۇ.</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
+    <string name="route_err_remote_emergency">جىددىي قۇتقۇزۇش تېلېفونى يىراقتىن كونتروللاش ئارقىلىق چەكلەنگەن. بۇ ئۈسكۈنىدە تېلېفون قىلىڭ.</string>
 
     <string name="decline">رەت قىلىش</string>
     <string name="answer">قوبۇل قىلىش</string>

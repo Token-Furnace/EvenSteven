@@ -73,6 +73,7 @@
     <string name="route_err_sip_engine">فشل محرك SIP في بدء المكالمة ولن يتحول إلى SIM.</string>
     <string name="route_err_sip_engine_unavailable">محرك SIP المحدد غير متوفر في هذا الإصدار. تم إلغاء مكالمات SIP ولن تتراجع إلى محرك آخر أو شريحة SIM.</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
+    <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
 
     <string name="decline">رفض</string>
     <string name="answer">رد</string>

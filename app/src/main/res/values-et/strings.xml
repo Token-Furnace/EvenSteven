@@ -73,6 +73,7 @@
     <string name="route_err_sip_engine">SIP-mootor ei suutnud kõnet alustada. EI lülitu SIM-ile.</string>
     <string name="route_err_sip_engine_unavailable">Valitud SIP-mootor pole selles järgus saadaval. SIP-kõned tühistati ega suunata teisele mootorile ega SIM-ile ümber.</string>
     <string name="route_err_cellular_failed">SIM-kõne alustamine Android Telecomi kaudu ebaõnnestus.</string>
+    <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
 
     <string name="decline">Keeldu</string>
     <string name="answer">Vasta</string>

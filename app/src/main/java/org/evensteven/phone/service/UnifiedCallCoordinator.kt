@@ -65,6 +65,7 @@ import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
 import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
 import org.evensteven.phone.routing.ListTapDecision
@@ -94,6 +95,28 @@ import java.util.Locale
 sealed class CallPlacementResult {
     data object Placed : CallPlacementResult()
     data class Blocked(val message: String) : CallPlacementResult()
+}
+
+/**
+ * #489 P5 refusal decision: an API-originated (remote-control) dial of an
+ * emergency number is refused, while the same number dialed by touch keeps
+ * the existing emergency handling (cellular emergency routing).
+ *
+ * [number] is normalized exactly like
+ * [org.evensteven.phone.routing.RoutingPolicyEngine.route]: strip invisible
+ * bidi marks, trim, extract the dialable emergency candidate, then ask the
+ * platform [isEmergency] detector. A blank candidate is never emergency.
+ * Pure so it is unit-testable without the Android framework.
+ */
+internal fun shouldRefuseRemoteEmergency(
+    number: String,
+    remoteOriginated: Boolean,
+    isEmergency: (String) -> Boolean
+): Boolean {
+    if (!remoteOriginated) return false
+    val cleaned = CallRouter.stripInvisibleBidi(number).trim()
+    val candidate = CallRouter.extractEmergencyCandidate(cleaned)
+    return candidate.isNotEmpty() && isEmergency(candidate)
 }
 
 /**
@@ -409,6 +432,23 @@ class UnifiedCallCoordinator(
         displayName: String = rawNumber,
         withVideo: Boolean = false
     ): CallPlacementResult {
+        // #489 P5: API-originated dials of emergency numbers are refused. The
+        // dispatcher cannot always recover the number from the tapped node, so
+        // the guard lives here, keyed on dispatch origin. Touch-originated
+        // dials (context false) keep the existing emergency routing below.
+        if (shouldRefuseRemoteEmergency(
+                number = rawNumber,
+                remoteOriginated = RemoteControlDispatchContext.isRemoteDispatch(),
+                isEmergency = { emergencyDetector.isEmergencyNumber(it) }
+            )
+        ) {
+            // Category-only log: never log the dialed number.
+            onSipLog("remote emergency dial refused")
+            val msg = appContext.getString(R.string.route_err_remote_emergency)
+            _lastStrictError.value = msg
+            return CallPlacementResult.Blocked(msg)
+        }
+
         // Prevent accidental rapid double-tap duplicate calls within 800ms
         val now = System.currentTimeMillis()
         val dedupeKey = CallPlacementGuard.dedupeKey(rawNumber, requestedLine?.storageKey, withVideo)
