@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "evensteven-remote-api/489-slice-a",
   "title": "EvenSteven remote-control API (#489) \u2014 slice A catalog schema",
-  "description": "Derived from docs/remote-api/ui-catalog.json and telemetry-needs.md. Consistent with the arch-core B2 envelope amendment v2 (2026-12-18): length-prefixed JSON framing (4-byte BE length, max 1 MiB frame / 16 KiB envelope), ESRC1 Ed25519 signing over \"ESRC1\\n\"+keyId+\"\\n\"+requestId+\"\\n\"+nonce+\"\\n\"+tsMs+\"\\n\"+action+\"\\n\"+hex(sha256(payloadBytes)), payload is base64url exact bytes parsed only after verification, tsMs within +/-60s, per-key nonce replay store, (keyId,requestId) idempotency ledger (exact retry returns cached response; same id with different payload hash is refused, never executed). Emergency-number dial/call actions are refused before dispatch on every transport and engine (error code EMERGENCY_NUMBER_BLOCKED). No redaction over an authenticated session (owner decision 2026-12-18); daily-driver evidence never leaves lab hosts.",
+  "description": "Derived from docs/remote-api/ui-catalog.json and telemetry-needs.md. Consistent with the arch-core B2 envelope amendment v2 (2026-12-18): length-prefixed JSON framing (4-byte BE length, max 1 MiB frame / 16 KiB envelope), Ed25519 signing over RemoteControlEnvelope.canonicalSigningPayload() (the guard canonical bytes) (arch-core decision 2026-12-18, superseding the ESRC1 text draft): BE32 field-count (7) then per field BE32 byte-length + UTF-8 bytes for [requestId, timestampMs, nonce, keyId, action, targetNumber or empty, payloadCanonicalJson] — see test vectors in feature-api/src/test/resources/remotecontrol/kat-vectors.json (Kotlin RemoteControlKatTest + scripts/test_remote_kat.py must both pass). payloadCanonicalJson is exact JSON text parsed only after verification, timestampMs within +/-60s, per-key nonce replay store, (keyId,requestId) idempotency ledger (exact retry returns cached response; same id with different payload hash is refused, never executed). Emergency-number dial/call actions are refused before dispatch on every transport and engine (error code EMERGENCY_NUMBER_BLOCKED). No redaction over an authenticated session and full handset testing allowed (Steve owner decisions 2026-12-18 20:58Z): the only absolute rule is never dial emergency numbers; credentials/signing material never appear in packets, logs or evidence excerpts.",
   "definitions": {
     "wireRequest": {
       "type": "object",
@@ -11,10 +11,10 @@
         "keyId",
         "requestId",
         "nonce",
-        "tsMs",
+        "timestampMs",
         "action",
-        "payloadB64",
-        "sig"
+        "payloadCanonicalJson",
+        "signatureBase64"
       ],
       "properties": {
         "v": {
@@ -22,7 +22,7 @@
         },
         "keyId": {
           "type": "string",
-          "description": "Paired-key identifier (base64url of raw Ed25519 public key or its enrolled label id). Unknown key and bad signature return the same generic refusal."
+          "description": "Enrolled-key identifier (label/fingerprint of the paired Ed25519 public key; raw/X.509 public keys are exchanged at pairing time, never per request). Unknown key and bad signature return the same generic refusal."
         },
         "requestId": {
           "type": "string",
@@ -33,20 +33,24 @@
           "type": "string",
           "description": "Per-request nonce, unseen within the replay window (>=120s LRU per key)."
         },
-        "tsMs": {
+        "timestampMs": {
           "type": "integer",
-          "description": "Epoch milliseconds; server rejects |tsMs-now| > 60000."
+          "description": "Epoch milliseconds; server rejects |timestampMs-now| > 60000."
         },
         "action": {
           "$ref": "#/definitions/actionName"
         },
-        "payloadB64": {
-          "type": "string",
-          "description": "base64url exact payload bytes (one of the payload definitions below); parsed only after signature verification."
+        "targetNumber": {
+          "type": ["string", "null"],
+          "description": "Dial target when the action originates a call (signed as empty string when absent or null; emergency targets are refused pre-dispatch)."
         },
-        "sig": {
+        "payloadCanonicalJson": {
           "type": "string",
-          "description": "base64url Ed25519 signature over the ESRC1 input (see schema description)."
+          "description": "Exact payload JSON text (one of the payload definitions below), signed byte-for-byte; parsed only after signature verification."
+        },
+        "signatureBase64": {
+          "type": "string",
+          "description": "Standard-base64 Ed25519 signature over the canonical length-prefixed field bytes (see schema description and kat-vectors.json)."
         }
       },
       "additionalProperties": false
@@ -307,7 +311,7 @@
       "properties": {
         "ref": {
           "type": "string",
-          "description": "Catalog id == testTag when tagged; path ref only for interim untagged nodes."
+          "description": "Catalog id == testTag when tagged; path ref only for interim untagged nodes. DTO mapping (arch-core, #496 SeenScreenJsonModel): DTO nodeId -> ref (nodeId already equals the testTag when tagged, else the path ref), DTO tree flattened pre-order into nodes[] with parentRef from tree position, DTO checked/selected/bounds carry over verbatim."
         },
         "parentRef": {
           "type": [
@@ -334,6 +338,13 @@
             "null"
           ],
           "description": "Current field/toggle/dialled value as shown."
+        },
+        "stateDescription": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Toggle/choice state description as announced (DTO SeenNode.stateDescription)."
         },
         "contentDescription": {
           "type": [
@@ -444,6 +455,7 @@
       "additionalProperties": true
     },
     "seenTree": {
+      "description": "Wire shape translated at the handler boundary from the canonical DTO (feature-api SeenScreenJsonModel.SeenScreenSnapshot): schemaVersion->v, activityName->screen, activeTab->tab, openDialogs->dialogStack, callState->call, accounts->accounts, root tree->nodes[] (pre-order, parentRef set). DTO is the internal source of truth; this schema is the wire contract matrix test 1 validates.",
       "type": "object",
       "required": [
         "v",
