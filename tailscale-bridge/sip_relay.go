@@ -857,12 +857,12 @@ type sipRelayInstance struct {
 	lastResolveAt    time.Time
 	lastResolveEmpty bool
 
-	// SOCKS mode (issue #52 Slice A): signaling leg dials the remote via
-	// an authenticated SOCKS5 proxy (optionally over verified TLS when
-	// socksProxyTls is true) + verified SIP-over-TLS instead of tsnet.
-	// When turnMode is false, headers/SDP pass through byte-identically.
-	// When turnMode is true, media is strictly relayed via TURN allocations
-	// (fail-closed: no unrewritten SDP ever leaves the bridge).
+	// SOCKS mode (issue #52 Slice A / #53 Slice B): signaling leg dials the
+	// remote via an authenticated SOCKS5 proxy (optionally over verified TLS
+	// when socksProxyTls is true) + verified SIP-over-TLS instead of tsnet.
+	// Plain SOCKS (turnMode=false) leaves SDP bodies byte-identical while
+	// hiding/restoring SIP routing headers; TURN mode (turnMode=true) strictly
+	// relays media via TURN allocations (fail-closed on unrewritten SDP).
 	socksMode      bool
 	socksProxyTls  bool
 	socksProxyHost string
@@ -918,8 +918,27 @@ type sipRelayInstance struct {
 	// instance close() can tear down sessions that were never adopted
 	// (guarded by mu).
 	inboundSessions []*inboundFramedSession
-	cachedRemoteIP  net.IP
-	cachedResolveAt time.Time
+	// Route-hiding state (#53 Slice B): per-dialog upstream Contact /
+	// Record-Route sets and REGISTER 200 OK Service-Route URIs, hidden
+	// from the local engine and restored on outbound frames. Guarded by mu.
+	dialogRoutes          map[string]*dialogRouteEntry
+	dialogRouteSeq        uint64
+	serviceRoutes         []string
+	inboundTlsViaBranches map[string]uint64
+	inboundTlsViaSeq      uint64
+	cachedRemoteIP        net.IP
+	cachedResolveAt       time.Time
+}
+
+const maxTrackedRouteDialogs = 64
+
+type dialogRouteEntry struct {
+	upstreamRecordRoutes []string
+	remoteContactURI     string
+	isUAS                bool
+	earlyInitialized     bool
+	established          bool
+	seq                  uint64
 }
 
 type framedSession struct {
@@ -2333,10 +2352,8 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				frame = stripRelayToken(frame, tok)
 			}
 			if s.socksMode {
-				// SOCKS slice A: true signaling-only passthrough.
-				// Headers/SDP stay byte-identical to what the engine
-				// emitted (media direct) when turnMode is false.
-				if err := sess.writeRemote(frame); err != nil {
+				rewritten := s.processOutboundSocksSignalingSip(frame)
+				if err := sess.writeRemote(rewritten); err != nil {
 					sess.close()
 					return
 				}
@@ -2361,13 +2378,23 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				sess.close()
 				return
 			}
-			rewritten := frame
-			if !s.socksMode {
-				// Register before delivery so an answer racing in on
-				// a new loopback connection finds this session.
-				s.registerInboundAdoption(sess, frame)
-				rewritten = s.processInboundSip(frame)
+			if s.socksMode {
+				toClient, toRemote := s.processInboundSocksSignalingSip(frame)
+				if len(toRemote) > 0 {
+					_ = sess.writeRemote(toRemote)
+				}
+				if len(toClient) > 0 {
+					if err := sess.writeClient(toClient); err != nil {
+						sess.close()
+						return
+					}
+				}
+				continue
 			}
+			// Register before delivery so an answer racing in on
+			// a new loopback connection finds this session.
+			s.registerInboundAdoption(sess, frame)
+			rewritten := s.processInboundSip(frame)
 			if err := sess.writeClient(rewritten); err != nil {
 				sess.close()
 				return
@@ -2411,7 +2438,8 @@ func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, sess *inbou
 			frame = stripRelayToken(frame, tok)
 		}
 		if s.socksMode {
-			if err := sess.writeRemote(frame); err != nil {
+			rewritten := s.processOutboundSocksSignalingSip(frame)
+			if err := sess.writeRemote(rewritten); err != nil {
 				return
 			}
 			continue
@@ -2617,14 +2645,17 @@ func (s *sipRelayInstance) serveSocksTurnFramedConnection(ctx context.Context, c
 				reader = nil
 				continue
 			}
-			rewritten, failResp, failReason := s.processInboundSocksTurnSip(ctx, sess, frame)
+			rewritten, toRemote, failReason := s.processInboundSocksTurnSipRouted(ctx, sess, frame)
 			if failReason != "" {
 				// Fail closed: never leak raw remote peer media address to local engine.
-				if len(failResp) > 0 {
-					_ = writeRemote(failResp)
+				if len(toRemote) > 0 {
+					_ = writeRemote(toRemote)
 				}
 				emitRelayMediaFailed(s.key, failReason)
 				continue
+			}
+			if len(toRemote) > 0 {
+				_ = writeRemote(toRemote)
 			}
 			if len(rewritten) > 0 {
 				if err := sess.writeClient(rewritten); err != nil {
@@ -2825,9 +2856,7 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 		sess.rememberVia(origViaAddr, origViaProto, headerAddr)
 	}
 	newHeaders = rewriteSocksTurnOutboundHeaders(newHeaders, localClientAddr, localProxyAddr, headerAddr)
-	// ACK/BYE addressed to the rewritten inbound Contact carry the
-	// loopback endpoint as Request-URI; restore the provider target.
-	newHeaders = rewriteOutboundRequestUriRemote(newHeaders, s.localPort, s.remoteHost, s.remotePort)
+	newHeaders = s.restoreOutboundSocksRoutes(newHeaders, meta)
 
 	// Answering an inbound call establishes its dialog, like a remote 2xx does.
 	if meta.isResponse && meta.cseqMethod == "INVITE" && meta.statusCode >= 200 && meta.statusCode < 300 {
@@ -2843,6 +2872,10 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 }
 
 func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess *framedSession, raw []byte) (rewritten []byte, failResp []byte, failReason string) {
+	return s.processInboundSocksTurnSipRouted(ctx, sess, raw)
+}
+
+func (s *sipRelayInstance) processInboundSocksTurnSipRouted(ctx context.Context, sess *framedSession, raw []byte) (toClient []byte, toRemote []byte, failReason string) {
 	if isSipKeepaliveFrame(raw) {
 		// RFC 5626 keepalive: forward verbatim, never a media failure.
 		return raw, nil, ""
@@ -2863,10 +2896,15 @@ func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess 
 	} else {
 		newHeaders = rewriteInboundRequestViaTcp(newHeaders)
 	}
-	// In-dialog requests must re-enter via this loopback leg: rewrite
-	// the remote's advertised Contact to 127.0.0.1:<localPort> (#500
-	// follow-up; voip.ms 200 OK has no Record-Route to save ACK/BYE).
-	newHeaders = rewriteInboundContactLoopback(newHeaders, s.localPort, true)
+	hiddenHeaders, blockToClient, blockToRemote, blockReason := s.hideInboundSocksRoutes(headers, newHeaders, meta, true)
+	if blockReason != "" {
+		emitLog(fmt.Sprintf("SOCKS+TURN relay blocked inbound %s for %s", blockReason, s.key))
+		if len(blockToClient) > 0 && meta.callID != "" && !s.callEstablished(meta.callID) {
+			s.releaseCallMediaRelays(meta.callID)
+		}
+		return blockToClient, blockToRemote, ""
+	}
+	newHeaders = hiddenHeaders
 
 	if isSdpMessage(headers) && len(body) > 0 {
 		ep := extractSdpEndpoints(body)
@@ -2957,6 +2995,475 @@ func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess 
 	out = append(out, sep...)
 	out = append(out, newBody...)
 	return out, nil, ""
+}
+
+func (s *sipRelayInstance) processOutboundSocksSignalingSip(raw []byte) []byte {
+	if isSipKeepaliveFrame(raw) {
+		return raw
+	}
+	headers, body, sep := splitSipMessage(raw)
+	if sep == "" {
+		return raw
+	}
+	meta := parseSipMeta(headers)
+	newHeaders := headers
+	if meta.isResponse && meta.topViaBranch != "" && s.consumeInboundTlsViaBranch(meta.topViaBranch, meta.statusCode >= 200) {
+		newHeaders = rewriteOutboundResponseViaTcpToTls(newHeaders)
+	}
+	newHeaders = s.restoreOutboundSocksRoutes(newHeaders, meta)
+	if newHeaders == headers {
+		return raw
+	}
+	out := make([]byte, 0, len(newHeaders)+len(sep)+len(body))
+	out = append(out, newHeaders...)
+	out = append(out, sep...)
+	out = append(out, body...)
+	return out
+}
+
+func (s *sipRelayInstance) processInboundSocksSignalingSip(raw []byte) (toClient []byte, toRemote []byte) {
+	if isSipKeepaliveFrame(raw) {
+		return raw, nil
+	}
+	headers, body, sep := splitSipMessage(raw)
+	if sep == "" {
+		return raw, nil
+	}
+	meta := parseSipMeta(headers)
+	newHeaders := headers
+	viaFlipped := false
+	if !meta.isResponse {
+		viaHeaders := rewriteInboundRequestViaTcp(newHeaders)
+		viaFlipped = viaHeaders != newHeaders
+		newHeaders = viaHeaders
+	}
+	hiddenHeaders, blockToClient, blockToRemote, blockReason := s.hideInboundSocksRoutes(headers, newHeaders, meta, false)
+	if blockReason != "" {
+		emitLog(fmt.Sprintf("SOCKS relay blocked inbound %s for %s", blockReason, s.key))
+		return blockToClient, blockToRemote
+	}
+	if viaFlipped && meta.topViaBranch != "" {
+		s.rememberInboundTlsViaBranch(meta.topViaBranch)
+	}
+	if hiddenHeaders == headers {
+		return raw, nil
+	}
+	out := make([]byte, 0, len(hiddenHeaders)+len(sep)+len(body))
+	out = append(out, hiddenHeaders...)
+	out = append(out, sep...)
+	out = append(out, body...)
+	return out, nil
+}
+
+func (s *sipRelayInstance) rememberInboundTlsViaBranch(branch string) {
+	if branch == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.inboundTlsViaBranches == nil {
+		s.inboundTlsViaBranches = make(map[string]uint64)
+	}
+	if _, exists := s.inboundTlsViaBranches[branch]; !exists && len(s.inboundTlsViaBranches) >= maxTrackedRouteDialogs {
+		var oldestKey string
+		var oldestSeq uint64
+		for k, seq := range s.inboundTlsViaBranches {
+			if oldestKey == "" || seq < oldestSeq {
+				oldestKey = k
+				oldestSeq = seq
+			}
+		}
+		if oldestKey != "" {
+			delete(s.inboundTlsViaBranches, oldestKey)
+		}
+	}
+	s.inboundTlsViaSeq++
+	s.inboundTlsViaBranches[branch] = s.inboundTlsViaSeq
+}
+
+func (s *sipRelayInstance) consumeInboundTlsViaBranch(branch string, final bool) bool {
+	if branch == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.inboundTlsViaBranches == nil {
+		return false
+	}
+	_, ok := s.inboundTlsViaBranches[branch]
+	if ok && final {
+		delete(s.inboundTlsViaBranches, branch)
+	}
+	return ok
+}
+
+func isTargetRefreshMethod(method string) bool {
+	switch method {
+	case "INVITE", "SUBSCRIBE", "UPDATE", "NOTIFY":
+		return true
+	}
+	return false
+}
+
+func isDialogCreatingMethod(method string) bool {
+	return method == "INVITE" || method == "SUBSCRIBE"
+}
+
+func dialogRouteKeys(meta sipMeta) (fullKey, partialFromKey, partialToKey, callKey string) {
+	if meta.callID == "" {
+		return "", "", "", ""
+	}
+	callKey = meta.callID
+	if meta.fromTag != "" {
+		partialFromKey = meta.callID + "\x00" + meta.fromTag
+	}
+	if meta.toTag != "" {
+		partialToKey = meta.callID + "\x00" + meta.toTag
+	}
+	if meta.fromTag != "" && meta.toTag != "" {
+		a, b := meta.fromTag, meta.toTag
+		if b < a {
+			a, b = b, a
+		}
+		fullKey = meta.callID + "\x00" + a + "\x00" + b
+	}
+	return fullKey, partialFromKey, partialToKey, callKey
+}
+
+func targetDialogSaveKey(meta sipMeta) string {
+	fullKey, partialFromKey, _, callKey := dialogRouteKeys(meta)
+	if fullKey != "" {
+		return fullKey
+	}
+	if partialFromKey != "" {
+		return partialFromKey
+	}
+	return callKey
+}
+
+func (s *sipRelayInstance) lookupDialogRouteLocked(meta sipMeta, promote bool) (string, *dialogRouteEntry) {
+	if s.dialogRoutes == nil || meta.callID == "" {
+		return "", nil
+	}
+	fullKey, partialFrom, partialTo, callKey := dialogRouteKeys(meta)
+	if fullKey != "" {
+		if e := s.dialogRoutes[fullKey]; e != nil {
+			return fullKey, e
+		}
+	}
+	if partialFrom != "" {
+		if e := s.dialogRoutes[partialFrom]; e != nil {
+			if promote && fullKey != "" {
+				delete(s.dialogRoutes, partialFrom)
+				s.dialogRoutes[fullKey] = e
+				return fullKey, e
+			}
+			return partialFrom, e
+		}
+	}
+	if partialTo != "" {
+		if e := s.dialogRoutes[partialTo]; e != nil {
+			if promote && fullKey != "" {
+				delete(s.dialogRoutes, partialTo)
+				s.dialogRoutes[fullKey] = e
+				return fullKey, e
+			}
+			return partialTo, e
+		}
+	}
+	if e := s.dialogRoutes[callKey]; e != nil {
+		return callKey, e
+	}
+	if meta.fromTag == "" && meta.toTag == "" {
+		prefix := meta.callID + "\x00"
+		var matchKey string
+		var matchEntry *dialogRouteEntry
+		for k, e := range s.dialogRoutes {
+			if strings.HasPrefix(k, prefix) {
+				if matchEntry != nil {
+					return "", nil
+				}
+				matchKey = k
+				matchEntry = e
+			}
+		}
+		if matchEntry != nil {
+			return matchKey, matchEntry
+		}
+	}
+	return "", nil
+}
+
+var hiddenInboundRouteHeaders = map[string]bool{
+	"record-route":  true,
+	"service-route": true,
+	"path":          true,
+}
+
+func (s *sipRelayInstance) hideInboundSocksRoutes(rawHeaders, headers string, meta sipMeta, rewriteRegisterContact bool) (newHeaders string, blockToClient []byte, blockToRemote []byte, blockReason string) {
+	if meta.isResponse && meta.statusCode >= 300 && meta.statusCode < 400 {
+		s.cleanupDialogRoute(meta)
+		return "", synthesizeSipResponse(headers, "SIP/2.0 503 Service Unavailable", "socks-redirect-blocked", false), nil, "socks-redirect-blocked"
+	}
+	if !meta.isResponse && meta.method == "REFER" {
+		return "", nil, synthesizeSipResponse(rawHeaders, "SIP/2.0 501 Not Implemented", "socks-refer-blocked", false), "socks-refer-blocked"
+	}
+
+	stripped, extr := extractAndStripHeaders(headers, hiddenInboundRouteHeaders)
+
+	if meta.isResponse && meta.cseqMethod == "REGISTER" && meta.statusCode >= 200 && meta.statusCode < 300 {
+		s.mu.Lock()
+		if sr := extr["service-route"]; len(sr) > 0 {
+			s.serviceRoutes = append([]string(nil), sr...)
+		} else {
+			s.serviceRoutes = nil
+		}
+		s.mu.Unlock()
+		if rewriteRegisterContact {
+			stripped = rewriteInboundContactLoopback(stripped, s.localPort, true)
+		}
+		return stripped, nil, nil, ""
+	}
+
+	rewritten, origContactURI := rewriteInboundContactLoopbackCapture(stripped, s.localPort, true)
+	rrUpstream := extr["record-route"]
+
+	if s.localPort > 0 {
+		loopRR := fmt.Sprintf("Record-Route: <sip:127.0.0.1:%d;transport=tcp;lr>", s.localPort)
+		if !meta.isResponse && (meta.method == "INVITE" || meta.method == "SUBSCRIBE") {
+			rewritten = insertHeaderLines(rewritten, []string{loopRR}, true)
+		} else if meta.isResponse && meta.cseqMethod != "REGISTER" && meta.statusCode > 100 && meta.statusCode < 300 &&
+			(meta.cseqMethod == "INVITE" || meta.cseqMethod == "SUBSCRIBE" || meta.cseqMethod == "UPDATE") {
+			rewritten = insertHeaderLines(rewritten, []string{loopRR}, false)
+		}
+	}
+
+	contactToSave := ""
+	if origContactURI != "" {
+		if (!meta.isResponse && isTargetRefreshMethod(meta.method)) ||
+			(meta.isResponse && meta.statusCode >= 101 && meta.statusCode < 300 && isTargetRefreshMethod(meta.cseqMethod)) {
+			contactToSave = origContactURI
+		}
+	}
+
+	if meta.callID != "" {
+		if !meta.isResponse && meta.method == "BYE" {
+			s.cleanupDialogRoute(meta)
+		} else {
+			s.saveDialogRoute(meta, rrUpstream, contactToSave)
+			s.cleanupDialogRoute(meta)
+		}
+	}
+	return rewritten, nil, nil, ""
+}
+
+func (s *sipRelayInstance) restoreOutboundSocksRoutes(headers string, meta sipMeta) string {
+	var entryCopy *dialogRouteEntry
+	var serviceRoutesCopy []string
+	s.mu.Lock()
+	if _, e := s.lookupDialogRouteLocked(meta, true); e != nil {
+		cp := *e
+		cp.upstreamRecordRoutes = append([]string(nil), e.upstreamRecordRoutes...)
+		entryCopy = &cp
+	}
+	if len(s.serviceRoutes) > 0 {
+		serviceRoutesCopy = append([]string(nil), s.serviceRoutes...)
+	}
+	s.mu.Unlock()
+
+	out := headers
+	if meta.isResponse {
+		out = stripLoopbackUriHeaderEntries(out, "record-route", s.localPort)
+		if entryCopy != nil && entryCopy.isUAS && len(entryCopy.upstreamRecordRoutes) > 0 &&
+			(meta.cseqMethod == "INVITE" || meta.cseqMethod == "SUBSCRIBE" || meta.cseqMethod == "UPDATE") {
+			rrLines := make([]string, 0, len(entryCopy.upstreamRecordRoutes))
+			for _, v := range entryCopy.upstreamRecordRoutes {
+				rrLines = append(rrLines, "Record-Route: "+v)
+			}
+			out = insertHeaderLines(out, rrLines, true)
+		}
+		if meta.statusCode >= 200 && meta.statusCode < 300 && isDialogCreatingMethod(meta.cseqMethod) && meta.callID != "" {
+			s.markRouteEstablished(meta)
+		}
+		s.cleanupDialogRoute(meta)
+		return out
+	}
+
+	out = stripLoopbackUriHeaderEntries(out, "route", s.localPort)
+	savedURI := ""
+	if entryCopy != nil {
+		savedURI = entryCopy.remoteContactURI
+	}
+	out = rewriteOutboundRequestUriTarget(out, s.localPort, savedURI, s.remoteHost, s.remotePort)
+
+	var routeEntries []string
+	if entryCopy != nil && len(entryCopy.upstreamRecordRoutes) > 0 {
+		if entryCopy.isUAS {
+			routeEntries = append([]string(nil), entryCopy.upstreamRecordRoutes...)
+		} else {
+			routeEntries = make([]string, 0, len(entryCopy.upstreamRecordRoutes))
+			for i := len(entryCopy.upstreamRecordRoutes) - 1; i >= 0; i-- {
+				routeEntries = append(routeEntries, entryCopy.upstreamRecordRoutes[i])
+			}
+		}
+	} else if len(serviceRoutesCopy) > 0 && (entryCopy == nil || !entryCopy.established) &&
+		meta.method != "REGISTER" && meta.method != "BYE" {
+		routeEntries = append([]string(nil), serviceRoutesCopy...)
+	}
+
+	if len(routeEntries) > 0 {
+		var routeLines []string
+		if !routeEntryHasLr(routeEntries[0]) {
+			strictTarget := extractRouteUri(routeEntries[0])
+			var targetForRoute string
+			out, targetForRoute = rewriteOutboundRequestUriStrict(out, strictTarget)
+			routeLines = make([]string, 0, len(routeEntries))
+			for _, v := range routeEntries[1:] {
+				routeLines = append(routeLines, "Route: "+v)
+			}
+			if targetForRoute != "" {
+				routeLines = append(routeLines, "Route: <"+targetForRoute+">")
+			}
+		} else {
+			routeLines = make([]string, 0, len(routeEntries))
+			for _, v := range routeEntries {
+				routeLines = append(routeLines, "Route: "+v)
+			}
+		}
+		out = insertHeaderLines(out, routeLines, true)
+	}
+
+	s.cleanupDialogRoute(meta)
+	return out
+}
+
+func (s *sipRelayInstance) saveDialogRoute(meta sipMeta, rrUpstream []string, contactToSave string) {
+	if meta.callID == "" {
+		return
+	}
+	isDiag2xx := meta.isResponse && meta.statusCode >= 200 && meta.statusCode < 300 && isDialogCreatingMethod(meta.cseqMethod)
+	isEarly1xx := meta.isResponse && meta.statusCode >= 101 && meta.statusCode < 200 && isDialogCreatingMethod(meta.cseqMethod) && (meta.toTag != "" || meta.fromTag == "")
+	if meta.isResponse && ((meta.statusCode < 200 && !isEarly1xx) || meta.statusCode >= 300) {
+		return
+	}
+	if len(rrUpstream) == 0 && contactToSave == "" && !isDiag2xx && !isEarly1xx {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dialogRoutes == nil {
+		s.dialogRoutes = make(map[string]*dialogRouteEntry)
+	}
+	_, entry := s.lookupDialogRouteLocked(meta, true)
+	if entry == nil {
+		if len(s.dialogRoutes) >= maxTrackedRouteDialogs {
+			s.evictOldestRouteLocked()
+		}
+		entry = &dialogRouteEntry{
+			isUAS: !meta.isResponse && isDialogCreatingMethod(meta.method),
+		}
+		s.dialogRoutes[targetDialogSaveKey(meta)] = entry
+	}
+	s.dialogRouteSeq++
+	entry.seq = s.dialogRouteSeq
+	if !entry.established {
+		if meta.isResponse {
+			if isDiag2xx {
+				if len(rrUpstream) > 0 {
+					entry.upstreamRecordRoutes = append([]string(nil), rrUpstream...)
+				} else {
+					entry.upstreamRecordRoutes = nil
+				}
+				entry.established = true
+			} else if isEarly1xx {
+				if entry.earlyInitialized {
+					return
+				}
+				entry.earlyInitialized = true
+				if len(rrUpstream) > 0 {
+					entry.upstreamRecordRoutes = append([]string(nil), rrUpstream...)
+				} else {
+					entry.upstreamRecordRoutes = nil
+				}
+			}
+		} else if isDialogCreatingMethod(meta.method) {
+			if len(rrUpstream) > 0 {
+				entry.upstreamRecordRoutes = append([]string(nil), rrUpstream...)
+			}
+			entry.isUAS = true
+		}
+	} else if meta.isResponse && meta.statusCode < 200 {
+		return
+	}
+	if contactToSave != "" {
+		entry.remoteContactURI = contactToSave
+	}
+}
+
+func (s *sipRelayInstance) evictOldestRouteLocked() {
+	var oldestKey string
+	var oldestSeq uint64
+	for k, v := range s.dialogRoutes {
+		if oldestKey == "" || v.seq < oldestSeq {
+			oldestKey = k
+			oldestSeq = v.seq
+		}
+	}
+	if oldestKey != "" {
+		delete(s.dialogRoutes, oldestKey)
+	}
+}
+
+func (s *sipRelayInstance) markRouteEstablished(meta sipMeta) {
+	if meta.callID == "" {
+		return
+	}
+	s.mu.Lock()
+	if s.dialogRoutes == nil {
+		s.dialogRoutes = make(map[string]*dialogRouteEntry)
+	}
+	_, entry := s.lookupDialogRouteLocked(meta, true)
+	if entry == nil {
+		if len(s.dialogRoutes) >= maxTrackedRouteDialogs {
+			s.evictOldestRouteLocked()
+		}
+		entry = &dialogRouteEntry{}
+		s.dialogRoutes[targetDialogSaveKey(meta)] = entry
+	}
+	s.dialogRouteSeq++
+	entry.seq = s.dialogRouteSeq
+	entry.established = true
+	s.mu.Unlock()
+}
+
+func (s *sipRelayInstance) cleanupDialogRoute(meta sipMeta) {
+	isRouteEnd := isDialogEndMessage(meta) || (meta.isResponse && meta.cseqMethod == "SUBSCRIBE" && meta.statusCode >= 300)
+	if meta.callID == "" || !isRouteEnd {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dialogRoutes == nil {
+		return
+	}
+	if !meta.isResponse && meta.method == "CANCEL" {
+		prefix := meta.callID + "\x00"
+		for k, e := range s.dialogRoutes {
+			if (k == meta.callID || strings.HasPrefix(k, prefix)) && !e.established {
+				delete(s.dialogRoutes, k)
+			}
+		}
+		return
+	}
+	matchedKey, e := s.lookupDialogRouteLocked(meta, false)
+	if e == nil {
+		return
+	}
+	if !meta.isResponse && meta.method == "BYE" {
+		delete(s.dialogRoutes, matchedKey)
+	} else if !e.established {
+		delete(s.dialogRoutes, matchedKey)
+	}
 }
 
 func (s *sipRelayInstance) bindTurnPairRemote(ctx context.Context, pair *mediaRelayPair, remoteIP string, rtpPort, rtcpPort int) error {
@@ -3693,6 +4200,9 @@ func (s *sipRelayInstance) close() {
 		s.cancel()
 	}
 	s.mu.Lock()
+	s.dialogRoutes = nil
+	s.serviceRoutes = nil
+	s.inboundTlsViaBranches = nil
 	audio := s.audioRelays
 	s.audioRelays = nil
 	video := s.videoRelays
