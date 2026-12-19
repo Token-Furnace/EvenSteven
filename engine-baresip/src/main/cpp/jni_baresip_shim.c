@@ -42,6 +42,7 @@
 #include <sys/system_properties.h>
 
 #include <re.h>
+#include <re_dbg.h>
 #include <baresip.h>
 #include "menc_classify.h"
 
