@@ -1087,20 +1087,7 @@ class CellularCallManager(
         )
     }
 
-    @Suppress("DEPRECATION")
-    private fun routeClass(route: Int): CellularAudioAssertPolicy.RouteClass = when (route) {
-        CallAudioState.ROUTE_EARPIECE -> CellularAudioAssertPolicy.RouteClass.EARPIECE
-        CallAudioState.ROUTE_SPEAKER -> CellularAudioAssertPolicy.RouteClass.SPEAKER
-        CallAudioState.ROUTE_WIRED_HEADSET -> CellularAudioAssertPolicy.RouteClass.WIRED_HEADSET
-        CallAudioState.ROUTE_BLUETOOTH -> CellularAudioAssertPolicy.RouteClass.BLUETOOTH
-        // Raw framework values without a compile-SDK constant reference here:
-        // 5 = ROUTE_WIRED_OR_EARPIECE, 16 = ROUTE_STREAMING (#177 residual).
-        // Both are real routes and must never classify as UNKNOWN (the only
-        // reset-eligible class).
-        5 -> CellularAudioAssertPolicy.RouteClass.WIRED_OR_EARPIECE
-        16 -> CellularAudioAssertPolicy.RouteClass.STREAMING
-        else -> CellularAudioAssertPolicy.RouteClass.UNKNOWN
-    }
+
 
     private fun Call.stateCompat(): Int {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

@@ -48,6 +48,8 @@
     <string name="save">Захаваць</string>
     <string name="edit">Рэдагаваць</string>
     <string name="delete">Выдаліць</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Скінуць</string>
     <string name="confirm">Пацвердзіць</string>
 
@@ -454,6 +456,9 @@
     <string name="messages_mms_downloading">Спампоўваецца…</string>
     <string name="messages_mms_group_participants">Група · %1$d удзельніка</string>
     <string name="messages_mms_unsupported_attachment">Непадтрымліваны ўкладанне</string>
+    <string name="messages_mms_download">Спампаваць</string>
+    <string name="messages_mms_dismiss">Адхіліць</string>
+    <string name="messages_mms_access_unavailable">Паведамленне недаступнае</string>
     <string name="messages_mms_empty_carrier_messages">Няма аператарскіх паведамленняў</string>
     <string name="retry_button">Паўтарыць</string>
     <string name="account_caller_id_name">Імя ідэнтыфікатара выкліку:</string>

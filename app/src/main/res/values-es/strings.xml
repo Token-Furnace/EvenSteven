@@ -48,6 +48,8 @@
     <string name="save">Guardar</string>
     <string name="edit">Editar</string>
     <string name="delete">Eliminar</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Restablecer</string>
     <string name="confirm">Confirmar</string>
 
@@ -442,6 +444,9 @@
     <string name="messages_mms_downloading">Descargando…</string>
     <string name="messages_mms_group_participants">Grupo · %1$d participantes</string>
     <string name="messages_mms_unsupported_attachment">Adjunto no compatible</string>
+    <string name="messages_mms_download">Descargar</string>
+    <string name="messages_mms_dismiss">Descartar</string>
+    <string name="messages_mms_access_unavailable">Mensaje no disponible</string>
     <string name="messages_mms_empty_carrier_messages">Sin mensajes del operador</string>
     <string name="retry_button">Reintentar</string>
     <string name="account_caller_id_name">Nombre de identificación de llamada:</string>

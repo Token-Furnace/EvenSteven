@@ -48,6 +48,8 @@
     <string name="save">حفظ</string>
     <string name="edit">تعديل</string>
     <string name="delete">حذف</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">إعادة تعيين</string>
     <string name="confirm">تأكيد</string>
 
@@ -466,6 +468,9 @@
     <string name="messages_mms_downloading">جارٍ التنزيل…</string>
     <string name="messages_mms_group_participants">مجموعة · %1$d مشارك</string>
     <string name="messages_mms_unsupported_attachment">مرفق غير مدعوم</string>
+    <string name="messages_mms_download">تنزيل</string>
+    <string name="messages_mms_dismiss">إلغاء</string>
+    <string name="messages_mms_access_unavailable">الرسالة غير متاحة</string>
     <string name="messages_mms_empty_carrier_messages">لا رسائل مشغّل</string>
     <string name="retry_button">إعادة المحاولة</string>
     <string name="account_caller_id_name">اسم معرف المتصل:</string>

@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.routingPolicy
@@ -42,6 +43,10 @@ import org.evensteven.phone.data.recordingConsentGiven
 import org.evensteven.phone.data.recordingDeleteTarget
 import org.evensteven.phone.data.recordingFileName
 import org.evensteven.phone.data.recordingPartialName
+import org.evensteven.phone.diagnostics.EvenStevenCallDiff
+import org.evensteven.phone.diagnostics.EvenStevenCallSignal
+import org.evensteven.phone.diagnostics.EvenStevenEvents
+import org.evensteven.phone.diagnostics.EvenStevenEndReason
 import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.messaging.ProviderMedia
 import org.evensteven.phone.messaging.ProviderMessageService
@@ -255,6 +260,14 @@ class UnifiedCallCoordinator(
     // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
     private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
 
+    // Issue #489 debug event stream: last snapshots seen by the diff collectors
+    // and the sanitized terminal reason of a call that is about to leave the
+    // model (the reason itself is transient, never part of UnifiedCallInfo).
+    private var debugLastPrimaryCall: UnifiedCallInfo? = null
+    private var debugLastSecondaryCall: UnifiedCallInfo? = null
+    private var debugLastEngineKind: SipEngineKind? = null
+    private val debugEndReasons = LinkedHashMap<String, String>()
+
     // Issue #59: primary callId held specifically to stage a second leg for
     // merge. Only this primary auto-resumes if the staged leg ends unmerged;
     // a manually held primary is never touched.
@@ -404,6 +417,37 @@ class UnifiedCallCoordinator(
                     )
                     if (validated != effective) {
                         settingsRepository.setSelectedLine(validated, markAsUserChosen = false)
+                    }
+                }
+            }
+        }
+        // Issue #489 debug event stream. Debug builds only: release registers
+        // no collector at all, so the stream is inert there.
+        if (BuildConfig.DEBUG) {
+            scope.launch {
+                _sipActiveCall.collect { current ->
+                    emitDebugCallSignals(EvenStevenCallSignal.LEG_PRIMARY, debugLastPrimaryCall, current)
+                    debugLastPrimaryCall = current
+                }
+            }
+            scope.launch {
+                _sipSecondaryLeg.collect { current ->
+                    emitDebugCallSignals(EvenStevenCallSignal.LEG_SECONDARY, debugLastSecondaryCall, current)
+                    debugLastSecondaryCall = current
+                }
+            }
+            scope.launch {
+                _activeEngineKind.collect { kind ->
+                    val previous = debugLastEngineKind
+                    debugLastEngineKind = kind
+                    val info = _sipActiveCall.value
+                    if (previous != kind && kind != null && info != null) {
+                        EvenStevenEvents.dispatcher.callState(
+                            phase = info.phase.name,
+                            changed = "engine",
+                            engine = debugEngineToken(),
+                            screen = debugScreen(EvenStevenCallSignal.LEG_PRIMARY),
+                        )
                     }
                 }
             }
@@ -2549,6 +2593,8 @@ class UnifiedCallCoordinator(
         // engines report code+phrase in it when they have one; it is null
         // for generic ends ("Call ended", "local hangup").
         val endReason = SipEndReason.parse(reason)
+        // Issue #489: sanitized terminal reason for the debug ENDED event.
+        recordDebugEndReason(callKey, cause, endReason.code)
         // #34: a local UI/Telecom decline arrives as a pending REJECTED request;
         // thread it into history classification so a declined SIP call is not
         // recorded as missed. Peer cancel/timeout carry no local request.
@@ -2938,6 +2984,87 @@ class UnifiedCallCoordinator(
         SipForegroundService.clearCallNotification(appContext)
     }
 
+    // ---------------------------------------------------------------- Issue #489 debug events
+
+    private fun debugEngineToken(): String? = _activeEngineKind.value?.name?.lowercase(Locale.US)
+
+    /**
+     * Mute CAPABILITY, not measured state: Linphone applies
+     * `core.setMicEnabled`, while the production baresip port returns
+     * Unsupported for setMute. Neither port has a mute getter, so this is the
+     * app's request state plus what the engine can do with it.
+     */
+    private fun debugMicAvailable(): Boolean? = when (_activeEngineKind.value) {
+        SipEngineKind.LINPHONE -> true
+        SipEngineKind.BARESIP -> false
+        null -> null
+    }
+
+    private fun debugScreen(leg: String): String =
+        if (leg == EvenStevenCallSignal.LEG_PRIMARY) DEBUG_SCREEN_PRIMARY else DEBUG_SCREEN_SECONDARY
+
+    /** Turns one model diff into sanitized event lines; never values, only field names and enums. */
+    private fun emitDebugCallSignals(leg: String, previous: UnifiedCallInfo?, current: UnifiedCallInfo?) {
+        val signals = EvenStevenCallDiff.diff(leg, previous, current, micAvailable = debugMicAvailable())
+        for (signal in signals) {
+            when (signal) {
+                is EvenStevenCallSignal.State -> {
+                    // The end reason is transient: consume it exactly once when the
+                    // call leaves the model, never for ordinary field updates.
+                    val reason = if (signal.phase == EvenStevenCallSignal.PHASE_ENDED) {
+                        previous?.callId?.let { debugEndReasons.remove(it) }
+                    } else {
+                        null
+                    }
+                    EvenStevenEvents.dispatcher.callState(
+                        phase = signal.phase,
+                        previousPhase = signal.previousPhase,
+                        changed = signal.changed,
+                        reason = reason,
+                        engine = debugEngineToken(),
+                        screen = debugScreen(leg),
+                    )
+                }
+
+                is EvenStevenCallSignal.Route -> EvenStevenEvents.dispatcher.audioRoute(
+                    requested = signal.requested,
+                    playback = signal.playback,
+                    capture = signal.capture,
+                    screen = debugScreen(leg),
+                )
+
+                is EvenStevenCallSignal.Mic -> EvenStevenEvents.dispatcher.mic(
+                    muted = signal.muted,
+                    available = signal.available,
+                    screen = debugScreen(leg),
+                )
+            }
+        }
+    }
+
+    /**
+     * Caches the sanitized terminal reason for the coming ENDED event. The
+     * cause becomes a fixed label; the SIP code stays numeric; the engine's
+     * raw text (phrase, server, exception message) never enters the stream.
+     */
+    private fun recordDebugEndReason(callKey: String, cause: Int, sipCode: Int?) {
+        if (!BuildConfig.DEBUG) return
+        if (debugEndReasons.size >= DEBUG_END_REASON_CAP) debugEndReasons.clear()
+        debugEndReasons[callKey] = EvenStevenEndReason.label(debugCauseLabel(cause), sipCode)
+    }
+
+    private fun debugCauseLabel(cause: Int): String = when (cause) {
+        DisconnectCause.LOCAL -> "local"
+        DisconnectCause.REMOTE -> "remote"
+        DisconnectCause.REJECTED -> "rejected"
+        DisconnectCause.BUSY -> "busy"
+        DisconnectCause.CANCELED -> "canceled"
+        DisconnectCause.MISSED -> "missed"
+        DisconnectCause.ERROR -> "error"
+        DisconnectCause.RESTRICTED -> "restricted"
+        else -> "other"
+    }
+
     private fun launchInCallActivity() {
         val result = runCatching {
             val intent = Intent(appContext, InCallActivity::class.java).apply {
@@ -2958,5 +3085,12 @@ class UnifiedCallCoordinator(
 
         /** Issue #60: refuse recording start below this free-space floor. */
         const val RECORDING_MIN_FREE_BYTES = 1_000_000L
+
+        /** Issue #489: debug stream screens, leg-qualified (never a call id or number). */
+        const val DEBUG_SCREEN_PRIMARY = "coordinator"
+        const val DEBUG_SCREEN_SECONDARY = "coordinator:leg2"
+
+        /** Issue #489: bounded end-reason cache (a conference leg may never consume its entry). */
+        const val DEBUG_END_REASON_CAP = 16
     }
 }

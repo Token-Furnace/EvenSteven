@@ -52,6 +52,8 @@
     <string name="save">Сохранить</string>
     <string name="edit">Редактировать</string>
     <string name="delete">Удалить</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Сбросить</string>
     <string name="confirm">Подтвердить</string>
 
@@ -467,6 +469,9 @@
     <string name="messages_mms_downloading">Загрузка…</string>
     <string name="messages_mms_group_participants">Группа · %1$d участников</string>
     <string name="messages_mms_unsupported_attachment">Неподдерживаемое вложение</string>
+    <string name="messages_mms_download">Скачать</string>
+    <string name="messages_mms_dismiss">Скрыть</string>
+    <string name="messages_mms_access_unavailable">Сообщение недоступно</string>
     <string name="messages_mms_empty_carrier_messages">Нет сообщений оператора</string>
     <string name="retry_button">Повторить</string>
     <string name="account_caller_id_name">Имя идентификатора звонка:</string>

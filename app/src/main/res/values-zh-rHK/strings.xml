@@ -48,6 +48,8 @@
     <string name="save">儲存</string>
     <string name="edit">編輯</string>
     <string name="delete">刪除</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">重設</string>
     <string name="confirm">確認</string>
 
@@ -436,6 +438,9 @@
     <string name="messages_mms_downloading">正在下載…</string>
     <string name="messages_mms_group_participants">群組 · %1$d 名參加者</string>
     <string name="messages_mms_unsupported_attachment">不支援的附件</string>
+    <string name="messages_mms_download">下載</string>
+    <string name="messages_mms_dismiss">關閉</string>
+    <string name="messages_mms_access_unavailable">消息無法使用</string>
     <string name="messages_mms_empty_carrier_messages">暫無電訊商訊息</string>
     <string name="retry_button">重試</string>
     <string name="account_caller_id_name">主叫號碼名稱:</string>

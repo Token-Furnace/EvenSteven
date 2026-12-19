@@ -48,6 +48,8 @@
     <string name="save">Saglabāt</string>
     <string name="edit">Rediģēt</string>
     <string name="delete">Dzēst</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Atiestatīt</string>
     <string name="confirm">Apstiprināt</string>
 
@@ -448,6 +450,9 @@
     <string name="messages_mms_downloading">Lejupielādē…</string>
     <string name="messages_mms_group_participants">Grupa · %1$d dalībnieki</string>
     <string name="messages_mms_unsupported_attachment">Neatbalstīts pielikums</string>
+    <string name="messages_mms_download">Lejupielādēt</string>
+    <string name="messages_mms_dismiss">Aizvērt</string>
+    <string name="messages_mms_access_unavailable">Ziņojums nav pieejams</string>
     <string name="messages_mms_empty_carrier_messages">Nav operatora ziņojumu</string>
     <string name="retry_button">Mēģināt vēlreiz</string>
     <string name="account_caller_id_name">Zvanītāja ID vārds:</string>
