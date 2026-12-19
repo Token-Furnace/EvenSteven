@@ -256,4 +256,64 @@ class SocksTurnRelayPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun pluginPathsRequireMediaEncryption() {
+        // Overnight §2: SRTP REQUIRED on SOCKS+TURN plugin lines, never
+        // cleartext RTP through the relay - refused before any provider
+        // is consulted (no relay/listener side effects).
+        var turnProviderCalls = 0
+        var socksProviderCalls = 0
+        val countingTurnProvider: (SipAccount) -> Int? = { turnProviderCalls++; 5123 }
+        val countingSocksProvider: (SipAccount) -> Int? = { socksProviderCalls++; 5123 }
+
+        val pluginAcc = socksTurnAccount().copy(mediaEncryption = SipMediaEncryption.NONE)
+        val pluginRoute = SignalingRoute.resolve(pluginAcc) as SignalingRoute.Spec
+        val pluginAdmission = SocksTurnRelayPolicy.admit(
+            account = pluginAcc,
+            route = pluginRoute,
+            nativeTurnRelayCapable = false,
+            socksRelayProvider = countingSocksProvider,
+            socksTurnRelayProvider = countingTurnProvider,
+        )
+        assertEquals(
+            SocksTurnRelayPolicy.Admission.Refused(
+                SocksTurnRelayPolicy.RefusalKind.MEDIA_ENCRYPTION_REQUIRED,
+                setOf("mediaEncryption"),
+            ),
+            pluginAdmission,
+        )
+
+        val signalingAcc = socksTurnAccount(policy = MediaRelayPolicy.OFF)
+            .copy(mediaEncryption = SipMediaEncryption.NONE)
+        val signalingRoute = SignalingRoute.resolve(signalingAcc) as SignalingRoute.Spec
+        val signalingAdmission = SocksTurnRelayPolicy.admit(
+            account = signalingAcc,
+            route = signalingRoute,
+            nativeTurnRelayCapable = false,
+            socksRelayProvider = countingSocksProvider,
+            socksTurnRelayProvider = countingTurnProvider,
+        )
+        assertEquals(
+            SocksTurnRelayPolicy.Admission.Refused(
+                SocksTurnRelayPolicy.RefusalKind.MEDIA_ENCRYPTION_REQUIRED,
+                setOf("mediaEncryption"),
+            ),
+            signalingAdmission,
+        )
+        assertEquals(0, turnProviderCalls)
+        assertEquals(0, socksProviderCalls)
+
+        // DTLS also satisfies the requirement (encrypted media).
+        val dtlsAcc = socksTurnAccount().copy(mediaEncryption = SipMediaEncryption.DTLS)
+        val dtlsRoute = SignalingRoute.resolve(dtlsAcc) as SignalingRoute.Spec
+        val dtlsAdmission = SocksTurnRelayPolicy.admit(
+            account = dtlsAcc,
+            route = dtlsRoute,
+            nativeTurnRelayCapable = false,
+            socksRelayProvider = countingSocksProvider,
+            socksTurnRelayProvider = countingTurnProvider,
+        )
+        assertTrue(dtlsAdmission is SocksTurnRelayPolicy.Admission.SocksTurnPlugin)
+    }
 }
