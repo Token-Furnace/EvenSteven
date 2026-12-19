@@ -73,8 +73,8 @@ internal fun SipFixtureAccount.toSipAccount(): SipAccount = SipAccount(
     transport = transport,
     enabled = enabled,
     mediaEncryption = mediaEncryption,
-    mediaEncryptionMandatory = mediaEncryptionMandatory
-            callerIdName = callerIdName ?: ""
+    mediaEncryptionMandatory = mediaEncryptionMandatory,
+    callerIdName = callerIdName ?: ""
 )
 
 /**
