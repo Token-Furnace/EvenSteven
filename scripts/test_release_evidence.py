@@ -74,7 +74,8 @@ class ReleaseEvidenceTest(unittest.TestCase):
             "</testsuites>",
             encoding="utf-8",
         )
-        # total 9, failed 1, errors 1, skipped 2 -> passed 5
+        # total 9, failed 2 (1 failure + 1 error folded), errors 1 (subset
+        # of failed), skipped 2 -> passed 5
 
         # Synthetic gradle wrapper + fake NDK for the toolchain snapshot.
         wrapper_dir = self.root / "gradle/wrapper"
@@ -174,6 +175,14 @@ class ReleaseEvidenceTest(unittest.TestCase):
             self.results,
         )
 
+    def junit_run(self, *documents):
+        """Generate from the given JUnit XML documents; return the run totals."""
+        results = Path(tempfile.mkdtemp(dir=self.root))
+        for index, xml in enumerate(documents):
+            (results / f"TEST-{index}.xml").write_text(xml, encoding="utf-8")
+        manifest = self.generate(results=results)
+        return manifest["tests"]["runs"][0]
+
     def test_snapshot_parses_pkg_revision_and_gradle_wrapper(self):
         toolchain = self.snapshot()
         self.assertEqual(toolchain["ndk"], "27.2.12479018")
@@ -256,7 +265,7 @@ class ReleaseEvidenceTest(unittest.TestCase):
                     "name": "gradle-jvm",
                     "total": 9,
                     "passed": 5,
-                    "failed": 1,
+                    "failed": 2,
                     "errors": 1,
                     "skipped": 2,
                 }
@@ -267,6 +276,97 @@ class ReleaseEvidenceTest(unittest.TestCase):
         result = self.verify()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("OK", result.stdout)
+
+    def test_junit_testcase_nodes_win_over_lying_suite_attributes(self):
+        run = self.junit_run(
+            '<testsuite name="a" tests="99" failures="98" errors="97" skipped="96">'
+            '<testcase name="ok"/>'
+            '<testcase name="bad"><failure message="boom"/></testcase>'
+            '<testcase name="err"><error message="crash"/></testcase>'
+            '<testcase name="skip"><skipped/></testcase>'
+            "</testsuite>"
+        )
+        self.assertEqual(
+            run,
+            {
+                "name": "gradle-jvm",
+                "total": 4,
+                "passed": 1,
+                "failed": 2,
+                "errors": 1,
+                "skipped": 1,
+            },
+        )
+
+    def test_junit_error_folds_into_failed(self):
+        run = self.junit_run(
+            '<testsuite name="a" tests="1" failures="0" errors="1">'
+            '<testcase name="err"><error message="crash"/></testcase>'
+            "</testsuite>"
+        )
+        self.assertEqual(run["total"], 1)
+        self.assertEqual(run["failed"], 1)
+        self.assertEqual(run["errors"], 1)
+        self.assertEqual(run["passed"], 0)
+
+    def test_junit_failure_wins_over_skipped(self):
+        run = self.junit_run(
+            '<testsuite name="a">'
+            '<testcase name="both"><failure/><error/><skipped/></testcase>'
+            '<testcase name="skip"><skipped/></testcase>'
+            "</testsuite>"
+        )
+        self.assertEqual(
+            run,
+            {
+                "name": "gradle-jvm",
+                "total": 2,
+                "passed": 0,
+                "failed": 1,
+                "errors": 1,
+                "skipped": 1,
+            },
+        )
+
+    def test_junit_doctype_is_rejected(self):
+        run = self.junit_run(
+            '<!DOCTYPE testsuite [<!ENTITY payload "boom">]>'
+            '<testsuite name="a" tests="1">'
+            '<testcase name="a"><failure message="&payload;"/></testcase>'
+            "</testsuite>"
+        )
+        self.assertEqual(
+            run,
+            {
+                "name": "gradle-jvm",
+                "total": 0,
+                "passed": 0,
+                "failed": 0,
+                "errors": 0,
+                "skipped": 0,
+            },
+        )
+
+    def test_junit_attribute_fallback_only_for_suites_without_testcases(self):
+        run = self.junit_run(
+            "<testsuites>"
+            '<testsuite name="nodes" tests="50" failures="49">'
+            '<testcase name="ok"/>'
+            "</testsuite>"
+            '<testsuite name="attrs" tests="2" failures="1" errors="1" skipped="0"/>'
+            "</testsuites>"
+        )
+        self.assertEqual(
+            run,
+            {
+                "name": "gradle-jvm",
+                "total": 3,
+                "passed": 1,
+                "failed": 2,
+                "errors": 1,
+                "skipped": 0,
+            },
+        )
 
     def test_manifest_identity_and_variant_fields(self):
         import re
