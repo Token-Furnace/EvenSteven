@@ -109,6 +109,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -998,24 +999,28 @@ private fun EvenStevenMainScreen(
                     NavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
+                        modifier = Modifier.testTag("nav_favorites"),
                         icon = { Icon(Icons.Rounded.Star, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_favorites), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
+                        modifier = Modifier.testTag("nav_recents"),
                         icon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_recents), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
+                        modifier = Modifier.testTag("nav_contacts"),
                         icon = { Icon(Icons.Rounded.People, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_contacts), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
+                        modifier = Modifier.testTag("nav_messages"),
                         icon = {
                             BadgedBox(
                                 badge = {
@@ -1449,207 +1454,6 @@ private fun EvenStevenMainScreen(
             onDismiss = { app.callCoordinator.consumeStrictError() }
         )
     }
-}
-
-@Composable
-private fun ContactsTab(
-    contacts: List<DeviceContact>,
-    listState: LazyListState,
-    hasPermission: Boolean,
-    onRequestPermission: () -> Unit,
-    onOpenContactCard: (DeviceContact) -> Unit,
-    onQuickCall: (DeviceContact) -> Unit
-) {
-    if (!hasPermission) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(32.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.contacts_permission_msg),
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(14.dp))
-                Button(onClick = onRequestPermission) {
-                    Text(stringResource(R.string.allow))
-                }
-            }
-        }
-        return
-    }
-
-    if (contacts.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = stringResource(R.string.contacts_empty),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    } else {
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(bottom = 88.dp)
-        ) {
-            items(
-                items = contacts,
-                key = { it.id },
-                contentType = { "contact" }
-            ) { contact ->
-                ContactRowItem(
-                    contact = contact,
-                    onOpenContactCard = onOpenContactCard,
-                    onQuickCall = onQuickCall
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContactRowItem(
-    contact: DeviceContact,
-    onOpenContactCard: (DeviceContact) -> Unit,
-    onQuickCall: (DeviceContact) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onOpenContactCard(contact) }
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.secondaryContainer)
-        ) {
-            Text(
-                text = contact.initialChar,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = contact.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = contact.number,
-                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        IconButton(onClick = { onQuickCall(contact) }) {
-            Icon(
-                Icons.Rounded.Call,
-                contentDescription = stringResource(R.string.call),
-                tint = MaterialTheme.colorScheme.primary
-            )
-        }
-    }
-}
-
-@Composable
-private fun FavoriteEditorDialog(
-    existing: FavoriteContact?,
-    availableLines: AvailableLinesSnapshot,
-    onSave: (name: String, number: String, pinnedLine: CallLineId?) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
-    var number by remember(existing?.id) { mutableStateOf(existing?.number.orEmpty()) }
-    var pinnedLine by remember(existing?.id) { mutableStateOf(existing?.pinnedLineId) }
-
-    val allLineOptions: List<Pair<CallLineId?, String>> = buildList {
-        add(null to stringResource(R.string.line_any_default))
-        availableLines.sims.forEach { add(it.id to "SIM • ${it.effectiveLabel}") }
-        availableLines.enabledSips.forEach { add(it.id to "SIP • ${it.effectiveLabel}") }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (existing != null) R.string.edit_favorite_title else R.string.add_favorite_title
-                )
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.favorite_name_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = number,
-                    onValueChange = { number = it },
-                    label = { Text(stringResource(R.string.favorite_number_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (allLineOptions.size > 1) {
-                    Text(
-                        text = stringResource(R.string.favorite_line_optional),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    allLineOptions.forEach { (id, label) ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (pinnedLine == id) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { pinnedLine = id }
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = number.isNotBlank(),
-                onClick = {
-                    val cleanNum = number.trim()
-                    onSave(name.trim().ifBlank { cleanNum }, cleanNum, pinnedLine)
-                }
-            ) {
-                Text(stringResource(if (existing != null) R.string.save else R.string.add))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        }
-    )
 }
 
 private fun hasPermission(context: Context, permission: String): Boolean =

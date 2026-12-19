@@ -19,20 +19,30 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.FavoriteContact
 
 @Composable
@@ -197,4 +208,97 @@ private fun FavoriteCard(
             }
         }
     }
+}
+
+@Composable
+internal fun FavoriteEditorDialog(
+    existing: FavoriteContact?,
+    availableLines: AvailableLinesSnapshot,
+    onSave: (name: String, number: String, pinnedLine: CallLineId?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
+    var number by remember(existing?.id) { mutableStateOf(existing?.number.orEmpty()) }
+    var pinnedLine by remember(existing?.id) { mutableStateOf(existing?.pinnedLineId) }
+
+    val allLineOptions: List<Pair<CallLineId?, String>> = buildList {
+        add(null to stringResource(R.string.line_any_default))
+        availableLines.sims.forEach { add(it.id to "SIM • ${it.effectiveLabel}") }
+        availableLines.enabledSips.forEach { add(it.id to "SIP • ${it.effectiveLabel}") }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (existing != null) R.string.edit_favorite_title else R.string.add_favorite_title
+                )
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.favorite_name_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = number,
+                    onValueChange = { number = it },
+                    label = { Text(stringResource(R.string.favorite_number_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (allLineOptions.size > 1) {
+                    Text(
+                        text = stringResource(R.string.favorite_line_optional),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    allLineOptions.forEach { (id, label) ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (pinnedLine == id) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { pinnedLine = id }
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = number.isNotBlank(),
+                onClick = {
+                    val cleanNum = number.trim()
+                    onSave(name.trim().ifBlank { cleanNum }, cleanNum, pinnedLine)
+                }
+            ) {
+                Text(stringResource(if (existing != null) R.string.save else R.string.add))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }
