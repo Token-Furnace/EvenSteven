@@ -382,7 +382,18 @@ object MmsPduCodec {
                 HDR_SUBJECT -> {
                     subject = r.readEncodedStringValue() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
                 }
-                HDR_MESSAGE_CLASS, HDR_PRIORITY, HDR_DELIVERY_REPORT -> {
+                HDR_MESSAGE_CLASS -> {
+                    // Class-identifier (short-integer) or Token-text (text-string):
+                    // the value is not exposed, so consume either form (AOSP PduParser).
+                    val first = r.peekByte()?.toInt()?.and(0xFF)
+                        ?: return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
+                    if (first >= 0x80) {
+                        r.readByte()
+                    } else if (r.readTextString() == null) {
+                        return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                    }
+                }
+                HDR_PRIORITY, HDR_DELIVERY_REPORT -> {
                     // short-integer value
                     if (r.readByte() == null) return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
                 }
@@ -499,7 +510,17 @@ object MmsPduCodec {
                 HDR_SUBJECT -> {
                     subject = r.readEncodedStringValue() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
                 }
-                HDR_DELIVERY_REPORT, HDR_READ_REPORT, HDR_PRIORITY, HDR_MESSAGE_CLASS -> {
+                HDR_MESSAGE_CLASS -> {
+                    // Class-identifier or Token-text, consumed like the notification path.
+                    val first = r.peekByte()?.toInt()?.and(0xFF)
+                        ?: return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
+                    if (first >= 0x80) {
+                        r.readByte()
+                    } else if (r.readTextString() == null) {
+                        return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                    }
+                }
+                HDR_DELIVERY_REPORT, HDR_READ_REPORT, HDR_PRIORITY -> {
                     if (r.readByte() == null) return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
                 }
                 else -> {
@@ -634,6 +655,11 @@ object MmsPduCodec {
                 val v = b.toInt() and 0xFF
                 if (v == 0xC0) { // Content-Id
                     r.readByte()
+                    // WSP Quoted-string (octet 34) as written by AOSP's PduComposer for
+                    // Content-ID values: consume the delimiter before the text, like
+                    // AOSP's PduParser (QUOTED_STRING_FLAG). Deliberately local to this
+                    // branch - readQuotedString is also used for generic param values.
+                    if (r.peekByte()?.toInt()?.and(0xFF) == 34) r.readByte()
                     partContentId = r.readQuotedString() ?: r.readTextString() ?: return false
                     return true
                 } else if (v == 0x8E) { // Content-Location
@@ -797,15 +823,43 @@ object MmsPduCodec {
 
     private fun normalizeAddressForEncode(addr: String): String {
         val trimmed = addr.trim()
-        // E-mail addresses are not PLMN phone numbers; leave them untagged (AOSP does the same).
-        if ('@' in trimmed) return trimmed
-        // append /TYPE=PLMN if no /TYPE= suffix (case-insensitive)
+        // An explicit /TYPE= suffix of any kind is already typed: leave it.
         val idx = trimmed.lastIndexOf('/')
         if (idx >= 0) {
             val suffix = trimmed.substring(idx + 1)
             if (suffix.startsWith("TYPE=", ignoreCase = true)) return trimmed
         }
-        return "$trimmed/TYPE=PLMN"
+        // Mirror AOSP PduComposer.checkAddressType/appendAddressType: only a
+        // phone-number-shaped address is PLMN; IPv4/IPv6 take their own suffix;
+        // e-mail and alphanumeric short codes stay untagged (tagging them
+        // PLMN produces an invalid device-address the MMSC can reject).
+        if ('@' in trimmed) return trimmed
+        return when {
+            isPhoneNumberAddress(trimmed) -> "$trimmed/TYPE=PLMN"
+            isIpv4Address(trimmed) -> "$trimmed/TYPE=IPv4"
+            isIpv6Address(trimmed) -> "$trimmed/TYPE=IPv6"
+            else -> trimmed
+        }
+    }
+
+    // AOSP checkAddressType phone test: optional leading '+', then digits only.
+    private fun isPhoneNumberAddress(addr: String): Boolean =
+        addr.isNotEmpty() && addr.all { it.isDigit() || it == '+' } && addr.any { it.isDigit() }
+
+    // AOSP IPv4 test: four dot-separated decimal groups of 1-3 digits.
+    private fun isIpv4Address(addr: String): Boolean {
+        val groups = addr.split('.')
+        return groups.size == 4 && groups.all { it.length in 1..3 && it.all(Char::isDigit) }
+    }
+
+    // AOSP IPv6 test: eight colon-separated hex groups (abbreviated "::" forms
+    // are intentionally not typed here - AOSP also leaves them untagged).
+    private fun isIpv6Address(addr: String): Boolean {
+        if (':' !in addr) return false
+        val groups = addr.split(':')
+        return groups.size == 8 && groups.all {
+            it.length in 1..4 && it.all { c -> c.isDigit() || c in 'a'..'f' || c in 'A'..'F' }
+        }
     }
 
     private fun normalizeAddressFromDecode(addr: String): String {

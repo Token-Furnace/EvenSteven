@@ -919,4 +919,107 @@ class MmsPduCodecTest {
         assertTrue(!req.text.toString().contains("secret body"))
     }
 
+
+    // ---------------- ccpump c1 defects on 7a66e0fa (quoted-string, message-class, address type) ----------------
+
+    @Test
+    fun retrieveConf_quotedStringContentId_stripsLeading34() {
+        // Real carrier/AOSP shape: part headers are Content-Type short-int
+        // (0x83 text/plain) then Content-Id as WSP Quoted-string 34 <cid> 00.
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x84)
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x98); b.writeTextString("tx-r")
+        val ct = ByteArrayBuilder(); ct.writeByte(0xB3)
+        val ctBytes = ct.toByteArray()
+        b.writeByte(0x84); b.writeValueLength(ctBytes.size); b.writeBytes(ctBytes)
+        val headers = ByteArrayBuilder()
+        headers.writeByte(0x83) // text/plain short-int media
+        headers.writeByte(0xC0) // Content-Id
+        headers.writeByte(34) // WSP Quoted-string delimiter (double quote)
+        headers.writeTextString("<cid>")
+        val data = "Hello".toByteArray(Charsets.UTF_8)
+        b.writeUintVar(1)
+        b.writeUintVar(headers.toByteArray().size.toLong())
+        b.writeUintVar(data.size.toLong())
+        b.writeBytes(headers.toByteArray()); b.writeBytes(data)
+        val r = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(b.toByteArray()))
+        assertEquals("<cid>", r.parts[0].contentId)
+    }
+
+    private fun buildNotificationWithMessageClass(value: ByteArray): ByteArray {
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x82)
+        b.writeByte(0x98); b.writeTextString("tx-notif")
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x83); b.writeTextString("http://mmsc.example.com/mms/123")
+        b.writeByte(0x8E); b.writeLongInteger(42000)
+        b.writeByte(0x8A); b.writeBytes(value) // X-Mms-Message-Class
+        return b.toByteArray()
+    }
+
+    @Test
+    fun notificationInd_messageClassTokenText_decodes() {
+        val value = ByteArrayBuilder(); value.writeTextString("personal")
+        val n = assertDecodeOk(
+            MmsPduCodec.decodeNotificationInd(buildNotificationWithMessageClass(value.toByteArray()))
+        )
+        assertEquals("tx-notif", n.transactionId)
+    }
+
+    @Test
+    fun notificationInd_messageClassIdentifier_decodes() {
+        val value = ByteArrayBuilder(); value.writeByte(0x83) // class identifier short-int
+        val n = assertDecodeOk(
+            MmsPduCodec.decodeNotificationInd(buildNotificationWithMessageClass(value.toByteArray()))
+        )
+        assertEquals("tx-notif", n.transactionId)
+    }
+
+    @Test
+    fun retrieveConf_messageClassTokenText_decodes() {
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x84)
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x98); b.writeTextString("tx-r")
+        b.writeByte(0x8A); b.writeTextString("personal") // token-text message class
+        val ct = ByteArrayBuilder(); ct.writeByte(0xB3)
+        val ctBytes = ct.toByteArray()
+        b.writeByte(0x84); b.writeValueLength(ctBytes.size); b.writeBytes(ctBytes)
+        val headers = ByteArrayBuilder(); headers.writeByte(0x83)
+        val data = "Hello".toByteArray(Charsets.UTF_8)
+        b.writeUintVar(1)
+        b.writeUintVar(headers.toByteArray().size.toLong())
+        b.writeUintVar(data.size.toLong())
+        b.writeBytes(headers.toByteArray()); b.writeBytes(data)
+        val r = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(b.toByteArray()))
+        assertEquals(1, r.parts.size)
+    }
+
+    @Test
+    fun sendReq_addressTypes_classifiedLikeAosp() {
+        fun wireFor(addr: String): String {
+            val req = MmsPduCodec.SendReq(
+                transactionId = "tx-addr",
+                to = listOf(addr),
+                text = MmsPduCodec.TextPartInput("hi"),
+            )
+            return String(assertEncodeOk(MmsPduCodec.encodeSendReq(req, maxMessageBytes = 30_000)), Charsets.ISO_8859_1)
+        }
+        // Phone numbers (incl. short codes) are PLMN.
+        assertTrue(wireFor("+15551234567").contains("+15551234567/TYPE=PLMN"))
+        assertTrue(wireFor("12345").contains("12345/TYPE=PLMN"))
+        // IPv4 gets its own suffix, not PLMN.
+        assertTrue(wireFor("192.0.2.1").contains("192.0.2.1/TYPE=IPv4"))
+        assertTrue(!wireFor("192.0.2.1").contains("192.0.2.1/TYPE=PLMN"))
+        // Full-form IPv6 gets IPv6; abbreviated IPv6 stays untagged (AOSP).
+        assertTrue(wireFor("2001:0db8:0000:0000:0000:0000:0000:0001").contains("/TYPE=IPv6"))
+        assertTrue(!wireFor("2001:db8::1").contains("/TYPE="))
+        // Alphanumeric short codes stay untagged (invalid as device addresses).
+        assertTrue(!wireFor("BANK").contains("BANK/TYPE="))
+        // Explicit suffixes are never doubled or rewritten.
+        assertTrue(wireFor("12345/TYPE=IPV4").contains("12345/TYPE=IPV4"))
+        assertTrue(!wireFor("12345/TYPE=IPV4").contains("TYPE=PLMN"))
+    }
+
 }
