@@ -1005,6 +1005,152 @@ func TestSocksTurnCancelAndErrorResponseReleaseImmediately(t *testing.T) {
 	}
 }
 
+// TestLiveCallSurvivesOutage: a live call loses TURN, a rebind during the
+// outage fails, and the call still recovers once the network is back. If it
+// never comes back, the call ends after the grace window, not before.
+func TestLiveCallSurvivesOutage(t *testing.T) {
+	for _, comesBack := range []bool{true, false} {
+		t.Run(fmt.Sprintf("comesBack=%v", comesBack), func(t *testing.T) { testLiveCallOutage(t, comesBack) })
+	}
+}
+
+func testLiveCallOutage(t *testing.T, comesBack bool) {
+	oldGrace, oldRetry := turnFailGrace, turnRetryEvery
+	turnFailGrace, turnRetryEvery = 1500*time.Millisecond, 100*time.Millisecond
+	defer func() { turnFailGrace, turnRetryEvery = oldGrace, oldRetry }()
+	var down atomic.Bool
+	_, rc := installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+	turnSrv.advertisedIPSequence = []string{"198.51.100.10", "198.51.100.10", "198.51.100.20", "198.51.100.20"}
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	frames := make(chan string, 4)
+	go func() {
+		for {
+			conn, err := acceptSip()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer func() { _ = c.Close() }()
+				br := bufio.NewReader(c)
+				for {
+					f, err := readSipTcpFrame(br)
+					if err != nil {
+						return
+					}
+					frames <- string(f)
+				}
+			}(conn)
+		}
+	}()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:            "socksturn-outage",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "127.0.0.1",
+		remotePort:     5061,
+		localPort:      5060,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: "127.0.0.1",
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "turn-pass",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+			dialContext: func(c context.Context, n, a string) (net.Conn, error) {
+				if down.Load() {
+					return nil, fmt.Errorf("network is unreachable")
+				}
+				var d net.Dialer
+				return d.DialContext(c, n, a)
+			},
+		},
+	}
+	mu.Lock()
+	relays[inst.key] = inst
+	mu.Unlock()
+
+	before := readStats(t)
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+	inv1 := buildTestInvite("outage-1", 1, 43000, 43001, false)
+	_, _ = clientSide.Write([]byte(inv1))
+
+	var firstGot string
+	select {
+	case firstGot = <-frames:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for initial INVITE")
+	}
+	_, b1, _ := splitSipMessage([]byte(firstGot))
+	ep1 := extractSdpEndpoints(b1)
+	if ep1.Audio == nil || ep1.Audio.IP != "198.51.100.10" {
+		t.Fatalf("expected initial relayed IP 198.51.100.10, got %+v", ep1.Audio)
+	}
+
+	inst.markCallEstablished("outage-1")
+	down.Store(true)
+	inst.mu.Lock()
+	pair := inst.audioRelays[0]
+	inst.mu.Unlock()
+	a, b := pair.turnAllocs()
+	_ = a.conn.Close()
+	_ = b.conn.Close()
+	RebindSocksTurnRelays() // e.g. registration recovery, network still down
+	select {
+	case ev := <-rc.failedCh:
+		t.Fatalf("call ended during the grace window: %s", ev)
+	case <-rc.reboundCh:
+		t.Fatal("rebound reported while the network is down")
+	case <-time.After(500 * time.Millisecond):
+	}
+	if comesBack {
+		down.Store(false)
+		select {
+		case <-rc.reboundCh:
+		case ev := <-rc.failedCh:
+			t.Fatalf("call ended although the network came back: %s", ev)
+		case <-time.After(5 * time.Second):
+			t.Fatal("no rebound after the network came back")
+		}
+		select {
+		case ev := <-rc.failedCh:
+			t.Fatalf("stale grace timer ended a recovered call: %s", ev)
+		case <-time.After(2 * time.Second):
+		}
+	} else {
+		select {
+		case <-rc.failedCh:
+		case <-time.After(5 * time.Second):
+			t.Fatal("call never ended although the network stayed down")
+		}
+	}
+	StopAllRelays()
+	if after := readStats(t); after.AllocationsActive != before.AllocationsActive {
+		t.Fatalf("TURN allocations leaked: %d->%d", before.AllocationsActive, after.AllocationsActive)
+	}
+}
+
 func TestRebindSocksTurnRelaysAllocatesFreshAndRewritesReinvite(t *testing.T) {
 	_, rc := installTestCallbacks(t)
 	cert, pool := testCAAndLeaf(t)
