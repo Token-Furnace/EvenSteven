@@ -46,6 +46,15 @@ object RemoteControlIntegration {
             RemoteControlKeyLoader.remoteControlDir(context.applicationContext.filesDir),
             RemoteControlKeyLoader.ENABLED_MARKER_NAME
         )
+
+    /** Writes the enabled marker (content is opaque; presence is the signal). */
+    fun writeEnabledMarker(context: Context) {
+        val marker = enabledMarker(context)
+        marker.parentFile?.mkdirs()
+        marker.writeBytes(ENABLED_MARKER_CONTENT)
+    }
+
+    private val ENABLED_MARKER_CONTENT = byteArrayOf(101, 110, 97, 98, 108, 101, 100, 10)
 }
 
 /**

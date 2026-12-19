@@ -496,11 +496,8 @@ fun LinesAndSettingsSheet(
                                 // #489 W6: settings opt-in also arms the W1
                                 // listener (marker file = SFS keep-alive).
                                 runCatching {
-                                    val marker =
-                                        org.evensteven.phone.remote.RemoteControlIntegration
-                                            .enabledMarker(context)
-                                    marker.parentFile?.mkdirs()
-                                    marker.writeText("enabled\n")
+                                    org.evensteven.phone.remote.RemoteControlIntegration
+                                        .writeEnabledMarker(context)
                                     org.evensteven.phone.remote.RemoteControlIntegration
                                         .startServer(context)
                                 }
