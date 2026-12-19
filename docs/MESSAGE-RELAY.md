@@ -42,11 +42,16 @@ Measured on a test number on 2026-12-19:
   and a link for each picture. Receiving needs no API login.
 - It is not signed. So its address carries a 256-bit secret, and the server
   checks the number, sizes and that pictures come from voip.ms.
-- A refused webhook was not repeated within 5 minutes. The server asks the list
-  when it starts and every 5 minutes, so an outage loses nothing.
-- The picture links open without a login. The server fetches a picture at once,
+- A refused webhook was not repeated within 50 minutes (a URL callback was,
+  after 33 to 42 minutes). So the server asks the list when it starts and every
+  5 minutes. voip.ms sometimes answers the list with nothing; it asks again.
+- The picture links open without a login, still after 4 hours; how long they
+  live is not documented. The server fetches a picture at once,
   keeps it 60 days, and gives it only to the paired phone. Links are never
   logged or passed on.
+- Between two voip.ms numbers of the same account about half of the MMS (12 of
+  23) never reached the receiving number's own list, also without any webhook.
+  All messages from a mobile phone did. Test with a mobile phone.
 - voip.ms refuses a second settings change within some seconds
   (`sms_wait_message`). The switch command waits and tries again.
 
