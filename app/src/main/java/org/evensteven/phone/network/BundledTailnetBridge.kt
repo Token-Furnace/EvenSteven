@@ -27,9 +27,9 @@ internal class BundledTailnetBridge : TailnetBridge {
     override fun ensureSipRelay(host: String, port: Long, transport: String, caCertPath: String): Long =
         Tsbridge.ensureSipRelay(host, port, transport, caCertPath)
     override fun ensureSocksSipRelay(
-        proxyHost: String, proxyPort: Long, proxyUser: String, proxyPass: String,
+        proxyHost: String, proxyPort: Long, proxyUser: String, proxyPass: String, proxyTls: Boolean,
         host: String, port: Long, caCertPath: String
-    ): Long = Tsbridge.ensureSocksRelay(proxyHost, proxyPort, proxyUser, proxyPass, host, port, caCertPath)
+    ): Long = Tsbridge.ensureSocksRelay(proxyHost, proxyPort, proxyUser, proxyPass, proxyTls, host, port, caCertPath)
     override fun ensureSocksTurnSipRelay(
         proxyHost: String, proxyPort: Long, proxyUser: String, proxyPass: String, proxyTls: Boolean,
         host: String, port: Long,

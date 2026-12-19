@@ -853,6 +853,45 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun socksTurnReinviteUnsupportedTerminatesMatchingCallFailClosed() {
+        // #501 review defect 2: the shipped JNI shim has no re-INVITE
+        // export, so on real builds reinviteCall returns Unsupported.
+        // A rebind then must terminate the matching relay call
+        // fail-closed (media points at a dead allocation otherwise),
+        // never silently strand it. Direct calls are untouched.
+        port.reinviteResult = BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.REINVITE)
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksTurnRelayProvider = { 5123 },
+        )
+        val directAcc = account(id = "acc-direct")
+        val stAcc = socksTurnAccount(id = "acc-st-1", proxyUser = "alice")
+        pluginEngine.syncAccounts(listOf(directAcc, stAcc))
+
+        port.nextCallId = "call-direct"
+        val directCall = pluginEngine.makeCall("acc-direct", "sip:bob@example.com")!!
+        port.nextCallId = "call-st-1"
+        val stCall = pluginEngine.makeCall("acc-st-1", "sip:carol@example.com")!!
+
+        val route = SignalingRoute.resolve(stAcc) as SignalingRoute.Spec
+        val turn = (MediaRelayGuard.resolveTurn(stAcc) as MediaRelayGuard.TurnResult.Spec).turn
+        val goKey = SocksTurnRelayPolicy.canonicalRelayKey(route, turn)
+
+        pluginEngine.reinviteActiveRelayCalls(goKey)
+
+        assertEquals(listOf("call-st-1"), port.reinvited)
+        assertFalse(pluginEngine.hasCall(stCall))
+        assertTrue(pluginEngine.hasCall(directCall))
+        assertTrue(port.hungUp.contains("call-st-1"))
+        assertTrue(
+            listener.logs.none {
+                it.contains("socks-sentinel") || it.contains("turn-sentinel") || it.contains("SOCKS_PASS_SENTINEL")
+            }
+        )
+    }
+
+    @Test
     fun socksTurnMediaFailureTerminatesMatchingCallFailClosedWithoutLeakingSecrets() {
         val pluginEngine = BaresipSipEngine(
             port,

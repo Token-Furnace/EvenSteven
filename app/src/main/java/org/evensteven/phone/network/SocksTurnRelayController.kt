@@ -47,6 +47,7 @@ internal class SocksTurnRelayController(
         proxyPort: Int,
         proxyUser: String,
         proxyPass: String,
+        proxyTls: Boolean = false,
         remoteHost: String,
         remotePort: Int,
     ): Int? {
@@ -58,7 +59,7 @@ internal class SocksTurnRelayController(
         val caCertPath = caCertPathProvider()
         val port = runCatching {
             bridgeProvider().ensureSocksSipRelay(
-                proxy, proxyPort.toLong(), proxyUser, proxyPass,
+                proxy, proxyPort.toLong(), proxyUser, proxyPass, proxyTls,
                 host, remotePort.toLong(), caCertPath,
             ).toInt()
         }.getOrDefault(-1)

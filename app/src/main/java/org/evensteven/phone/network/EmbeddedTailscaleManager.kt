@@ -565,6 +565,7 @@ class EmbeddedTailscaleManager(
         proxyPort: Int,
         proxyUser: String,
         proxyPass: String,
+        proxyTls: Boolean = false,
         remoteHost: String,
         remotePort: Int,
     ): Int? = socksTurnController.ensureSocksSipRelay(
@@ -572,6 +573,7 @@ class EmbeddedTailscaleManager(
         proxyPort = proxyPort,
         proxyUser = proxyUser,
         proxyPass = proxyPass,
+        proxyTls = proxyTls,
         remoteHost = remoteHost,
         remotePort = remotePort,
     )

@@ -644,6 +644,15 @@ class BaresipSipEngine(
             reportPortResult(result, "reinviteCall")
             if (result is BaresipNativePort.Result.Ok) {
                 listener.onSipLog("evensteven: SOCKS+TURN relay rebound; sent re-INVITE")
+            } else {
+                // Fail closed (#501 review): without a successful
+                // re-INVITE the call's media still points at the dead
+                // allocation. The shipped JNI shim has no re-INVITE
+                // export yet, so Unsupported lands here on real builds:
+                // terminate rather than silently stranding media.
+                listener.onSipLog("evensteven: SOCKS+TURN relay rebound; re-INVITE unavailable, terminating call (no fallback)")
+                terminateRelayCallsOnFailure(relayKey, "reinvite-unsupported")
+                return@forEach
             }
         }
     }
@@ -676,8 +685,11 @@ class BaresipSipEngine(
     }
 
     private fun isMatchingSocksTurnCall(entry: CallEntry, relayKey: String): Boolean {
-        val route = entry.pinnedSocksTurnRoute ?: accounts[entry.accountId]?.socksTurnRoute ?: return false
-        val turn = entry.pinnedSocksTurnSpec ?: accounts[entry.accountId]?.socksTurnSpec ?: return false
+        // Pin-only (#501 review): match against the route/spec captured
+        // at call creation, never the live account - a mid-call account
+        // edit must not orphan or newly capture this call.
+        val route = entry.pinnedSocksTurnRoute ?: return false
+        val turn = entry.pinnedSocksTurnSpec ?: return false
         return SocksTurnRelayPolicy.matchesRelayKey(
             relayKey = relayKey,
             accountId = entry.accountId,

@@ -107,6 +107,7 @@ class EvenStevenApp : Application() {
             proxyPort = proxy.port,
             proxyUser = proxy.username,
             proxyPass = account.signalingProxyPassword,
+            proxyTls = proxy.tls,
             remoteHost = route.routeHostBare,
             remotePort = route.routePort ?: account.transport.defaultPort,
         )

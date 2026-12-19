@@ -1304,6 +1304,76 @@ func atoiStrict(t *testing.T, s string) int {
 	return n
 }
 
+// TestEnsureSocksRelayProxyTlsHonored pins defect 1 from the #501
+// review: signalingProxyTls must reach the SOCKS dial (never silently
+// cleartext), and TLS/plaintext legs to the same proxy are distinct
+// relays.
+func TestEnsureSocksRelayProxyTlsHonored(t *testing.T) {
+	plain := EnsureSocksRelay("127.0.0.1", 19082, "u", "p", false, "127.0.0.1", 5061, "")
+	if plain <= 0 {
+		t.Fatalf("plain EnsureSocksRelay = %d", plain)
+	}
+	tlsPort := EnsureSocksRelay("127.0.0.1", 19082, "u", "p", true, "127.0.0.1", 5061, "")
+	if tlsPort <= 0 {
+		t.Fatalf("TLS EnsureSocksRelay = %d", tlsPort)
+	}
+	if tlsPort == plain {
+		t.Fatal("TLS and plaintext legs collided on one relay")
+	}
+	mu.Lock()
+	plainInst := relays["socks:127.0.0.1:19082:u->127.0.0.1:5061"]
+	tlsInst := relays["socks:127.0.0.1:19082:u->127.0.0.1:5061+tls"]
+	mu.Unlock()
+	if plainInst == nil || plainInst.socksProxyTls {
+		t.Fatalf("plain instance missing or TLS-flagged: %+v", plainInst)
+	}
+	if tlsInst == nil || !tlsInst.socksProxyTls {
+		t.Fatalf("TLS instance missing or not TLS-flagged: %+v", tlsInst)
+	}
+	StopAllRelays()
+}
+
+// TestStopPreservesSocksTurnRelays pins defect 3 from the #501 review:
+// stopping the embedded tailnet must not destroy SOCKS5+TURN relays
+// (independent of tsnet); explicit StopAllRelays still closes them.
+func TestStopPreservesSocksTurnRelays(t *testing.T) {
+	turnInst := &sipRelayInstance{
+		key:       "socksturn:test-preserve",
+		transport: "SOCKS5TURN",
+		cancel:    func() {},
+	}
+	plainInst := &sipRelayInstance{
+		key:       "socks:test-preserve",
+		transport: "SOCKS5TLS",
+		cancel:    func() {},
+	}
+	mu.Lock()
+	relays[turnInst.key] = turnInst
+	relays[plainInst.key] = plainInst
+	mu.Unlock()
+
+	Stop()
+
+	mu.Lock()
+	_, turnKept := relays[turnInst.key]
+	_, plainKept := relays[plainInst.key]
+	mu.Unlock()
+	if !turnKept {
+		t.Fatal("Stop() closed the SOCKS5TURN relay")
+	}
+	if plainKept {
+		t.Fatal("Stop() kept the plain SOCKS relay (should close it)")
+	}
+
+	StopAllRelays()
+	mu.Lock()
+	_, turnKeptAfterAll := relays[turnInst.key]
+	mu.Unlock()
+	if turnKeptAfterAll {
+		t.Fatal("StopAllRelays kept the SOCKS5TURN relay (should close it)")
+	}
+}
+
 // TestSocksTurnSdpNoEndpointFailsClosed pins the strict-relay invariant
 // from the #500 review: in TURN mode an SDP offer with ACTIVE media
 // this bridge cannot relay/bind must never be forwarded unrewritten -
