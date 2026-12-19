@@ -1499,3 +1499,111 @@ Emulator visual proof: OWED to the phone/emulator lanes (no phone steps in this
 slice; claude-s20/s25 own the phones): mid-call video-toggle rejection shows the
 dialog on InCallActivity with code/phrase; dismiss consumes once; rotation after
 consume shows nothing; call end while dialog up tears down cleanly.
+
+## #643 in-call screen rotation unlock (helper44, Refs #643)
+
+Inventory at origin/main a119f5d172dab32b3c00b61ad6cd592f009704d2 (fetched
+2026-12-19 ~21:15Z; issues-b checklist anchors re-verified at same head):
+- Manifest app/src/main/AndroidManifest.xml:131-139 InCallActivity:
+  excludeFromRecents=true / exported=false / launchMode=singleTask /
+  screenOrientation="portrait" (:136) / showOnLockScreen / showWhenLocked /
+  turnScreenOn; no configChanges anywhere in the app (repo-wide grep zero hits).
+- The lock is the only orientation policy repo-wide: grep screenOrientation =
+  1 hit (the lock itself); setRequestedOrientation / onConfigurationChanged /
+  configChanges = zero hits in main sources; no layout-land resources (in-call
+  UI is Compose-only; res/ has no -land qualifiers), no docs mention.
+- Recreate-on-rotation hazards traced (why no-recreate is the hard requirement):
+  - InCallActivity.onDestroy() :412 setSipVideoWindows(null, null) unbinds the
+    engine video windows on teardown; rebind happens only after the new instance
+    composes PixelInCallScreen's LaunchedEffect (InCallScreen.kt:206-213) with
+    fresh TextureViews (AndroidView factories :288-293 remote, :1117-1122
+    preview). The unbind->rebind window is a video-surface gap with dropped
+    frames until rebind; the call itself survives recreate (audio path, Telecom
+    EvenStevenInCallService binding, app.callCoordinator singleton flows all
+    unaffected) but render does not resume seamlessly - exactly what #643's
+    "rotation must never drop/end the call" forbids risking.
+  - Compose state on recreate: rememberSaveable survives (showKeypad :80,
+    dtmfText keyed by callId :86); remember{} resets lose the recording-consent
+    dialog (:79) and pendingVideoAction mid camera-permission flow (:88-90);
+    onCreate savedInstanceState!=null skips handleActionIntent (:58) so an
+    ACTION_ANSWER racing the recreate is dropped (onNewIntent covers later
+    intents only); strict-error dialog is flow-derived so no re-show (comment
+    :365 already anticipates rotation).
+- Landscape-readiness inventory (InCallScreen.kt PixelInCallScreen): remote video
+  TextureView fillMaxSize (:293) full-screen adapts; preview PiP fixed
+  104x148dp TopEnd (:1109-1122) stays a portrait-aspect window; control tiles
+  weight(1f) reflow (PixelControlTile.kt:51, 58dp circles); hangup Button
+  fillMaxWidth(0.56f) height 60dp; DTMF keys weight(1f) height 48dp rows
+  spacedBy(12dp) widen in landscape; avatar 136dp centered via weight spacers;
+  incoming buttons weight(1f) height 64dp; AlertDialogs reflow. Host-side
+  verdict: landscape simply reflows - no fixed-width overflow found; vertical
+  crowding on short landscape screens and the portrait-aspect PiP are cosmetic.
+- Existing tests: InCallStrictErrorSurfaceTest (PR640 merged, on main) and
+  CrossTransportCoordinatorOrderingTest source-pin style with dual-path File
+  fallback; no test read AndroidManifest before this change; nothing pinned the
+  portrait lock (so removing it breaks no pin).
+
+Decision rationale: lane tasking fixes rather than closes (the issue's
+close-if-intentional fork was not taken; issues-b A/B checklist stays open with
+product-lead - this implements Fork B minimally host-side).
+- screenOrientation="fullSensor": Android semantics - the device sensor
+  determines any of the four orientations regardless of what the device supports
+  by default, and the sensor is used even if the user locked sensor-based
+  rotation. Covers portrait+landscape both directions, including the emulator
+  matrix lock legs (0 portrait / 1 landscape / 3 reverse landscape) on devices
+  that do not default to all four. Not in Android 16's ignored-value list for
+  smallestWidth>=600dp screens (targetSdk 36) unlike portrait/landscape/
+  reverse*/sensorPortrait/sensorLandscape/user*.
+- configChanges="orientation|screenSize|screenLayout": docs note - orientation
+  must ship screenLayout and screenSize for API 13+ because screen layout and
+  screen size change portrait<->landscape. Declaring them means the activity
+  does NOT recreate mid-call: no unbind/rebind window, remember{} states kept,
+  ACTION_ANSWER race gone, video surfaces keep their TextureView instances and
+  the engine keeps rendering into them across the rotate. keyboardHidden
+  omitted deliberately: hardware-keyboard slide is out of the issue's scope and
+  the rotation family is fully covered by the trio.
+- No layout changes: inventory found no breakage, so none adapted; limits
+  documented instead. Diff = 2 manifest lines + 1 test class (~100 lines,
+  well under freeze).
+
+Mechanism (files/lines): app/src/main/AndroidManifest.xml:131-139 -
+screenOrientation "portrait"->"fullSensor" (:136), +android:configChanges=
+"orientation|screenSize|screenLayout" (:134). New pin class
+app/src/test/java/org/evensteven/phone/ui/incall/InCallRotationLockTest.kt
+(3 pins): fullSensor present and portrait lock gone in the InCallActivity
+block; configChanges declared with orientation+screenSize+screenLayout tokens;
+InCallActivity never re-locks at runtime (no setRequestedOrientation /
+SCREEN_ORIENTATION_PORTRAIT in source). No logic extracted, so no pure
+orientation-policy tests beyond the manifest/source pins.
+
+Tests host-side on builder VM19400 (es-ship run, stub-AAR precedent
+-x :app:verifyDebug16kNativeInputs):
+- Targeted: gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.ui.incall.InCallRotationLockTest
+  -x :app:verifyDebug16kNativeInputs -> BUILD SUCCESSFUL 1m24s,
+  app tests=3 failures=0 errors=0 skipped=0, exit 0.
+- Full regression: gradle --console=plain :app:testDebugUnitTest
+  -x :app:verifyDebug16kNativeInputs -> BUILD SUCCESSFUL 2m4s,
+  app tests=1792 failures=0 errors=0 skipped=0, exit 0.
+- Play gate #2 merged release manifest: gradle :app:processReleaseMainManifest
+  then python3 scripts/check_play_manifest.py
+  app/build/intermediates/merged_manifest/release/processReleaseMainManifest/
+  AndroidManifest.xml -> "Verified release package, SDK floor, debug flags, call
+  screening service and 28 permissions", exit 0; grep of the merged release
+  manifest shows fullSensor+configChanges on InCallActivity. Permissions
+  unchanged (28), no SDK/permission/role/store/delivery change -> no other
+  Play-facing impact to record.
+
+Unsure: (1) visual landscape verdict (PiP aspect, control-deck crowding on
+short landscape, engine-side video TextureView aspect scaling) is emulator/
+device proof - L6/P8 both directions rerun + portrait regression per the
+issues-b fork-B checklist, owed to the emulator lane; (2) reverse portrait
+(180 deg) now rotates the UI upside down when the phone is upside down -
+fullSensor superset accepted deliberately; product-lead A/B call still open
+on the issue; (3) rotation during RINGING / on the lock screen is allowed by
+fullSensor - judged sensible for in-call; (4) engine unbind/rebind paths are
+not exercised host-side because configChanges avoids recreate entirely, which
+is the point of the no-recreate contract.
+
+Emulator rotation proof owed emulator lane (state in PR body) - no emulators
+run in the leads VM per lane rules.
