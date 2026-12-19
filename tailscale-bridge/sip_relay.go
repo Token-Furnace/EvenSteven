@@ -632,19 +632,19 @@ type sipRelayInstance struct {
 	turnMode bool
 	turnCfg  *turnConfig
 
-	mu              sync.Mutex
-	udpLocal        *net.UDPConn
-	udpTail         net.PacketConn
-	udpTailPort     string
-	tcpListen       net.Listener
-	lastClient      *net.UDPAddr
-	audioRelays     []*mediaRelayPair
-	videoRelays     []*mediaRelayPair
+	mu          sync.Mutex
+	udpLocal    *net.UDPConn
+	udpTail     net.PacketConn
+	udpTailPort string
+	tcpListen   net.Listener
+	lastClient  *net.UDPAddr
+	audioRelays []*mediaRelayPair
+	videoRelays []*mediaRelayPair
 	// failTimers tracks pending grace-period media-failure timers for
 	// established pairs (overnight §2). Guarded by mu; lazily created.
 	failTimers map[*mediaRelayPair]*time.Timer
 	// rebindMu serializes allocation rebinds (network change vs retry).
-	rebindMu sync.Mutex
+	rebindMu        sync.Mutex
 	sessions        []*framedSession
 	cachedRemoteIP  net.IP
 	cachedResolveAt time.Time
@@ -1876,6 +1876,10 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 	// loopback endpoint as Request-URI; restore the provider target.
 	newHeaders = rewriteOutboundRequestUriRemote(newHeaders, s.localPort, s.remoteHost, s.remotePort)
 
+	// Answering an inbound call establishes its dialog, like a remote 2xx does.
+	if meta.isResponse && meta.cseqMethod == "INVITE" && meta.statusCode >= 200 && meta.statusCode < 300 {
+		s.markCallEstablished(meta.callID)
+	}
 	s.releaseCallMediaIfDialogEnded(meta)
 
 	out := make([]byte, 0, len(newHeaders)+len(sep)+len(newBody))
@@ -1903,6 +1907,8 @@ func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess 
 	if meta.isResponse {
 		origAddr, origProto, headerAddr := sess.viaState()
 		newHeaders = rewriteSocksTurnInboundVia(newHeaders, origAddr, origProto, headerAddr)
+	} else {
+		newHeaders = rewriteInboundRequestViaTcp(newHeaders)
 	}
 	// In-dialog requests must re-enter via this loopback leg: rewrite
 	// the remote's advertised Contact to 127.0.0.1:<localPort> (#500
@@ -2104,32 +2110,25 @@ func (s *sipRelayInstance) onTurnAllocationFailed(pair *mediaRelayPair, reason s
 		if s.failTimers == nil {
 			s.failTimers = make(map[*mediaRelayPair]*time.Timer)
 		}
-		// A repeat loss restarts the grace window (cursor gap 3):
-		// stop any pending timer; the pointer-identity guard in the
-		// timer func suppresses superseded fires.
-		if old, exists := s.failTimers[pair]; exists {
-			old.Stop()
-		}
-		var tm *time.Timer
-		tm = time.AfterFunc(turnFailGrace, func() {
-			s.mu.Lock()
-			cur, ok := s.failTimers[pair]
-			if ok && cur == tm {
+		// The grace window starts at the FIRST loss (claude-s20
+		// fixed-window semantics): repeat failures/rebinds during the
+		// outage do not extend it. A successful rebind stops and
+		// deletes the timer (rebindPair), so a later fresh loss
+		// schedules a fresh window.
+		if _, exists := s.failTimers[pair]; !exists {
+			s.failTimers[pair] = time.AfterFunc(turnFailGrace, func() {
+				s.mu.Lock()
 				delete(s.failTimers, pair)
-			}
-			s.mu.Unlock()
-			if !ok || cur != tm {
-				return // superseded by a fresher loss/recovery
-			}
-			if pair.failed.Load() && !pair.isClosed() {
-				s.removePairIfPresent(pair)
-				pair.close()
-				emitLog("SOCKS+TURN media allocation failed for " + s.key + ": " + reason)
-				emitRelayMediaFailed(s.key, reason)
-			}
-		})
-		s.failTimers[pair] = tm
-		go s.retryFailedPair(pair, turnRetryEvery)
+				s.mu.Unlock()
+				if pair.failed.Load() && !pair.isClosed() {
+					s.removePairIfPresent(pair)
+					pair.close()
+					emitLog("SOCKS+TURN media allocation failed for " + s.key + ": " + reason)
+					emitRelayMediaFailed(s.key, reason)
+				}
+			})
+			go s.retryFailedPair(pair, turnRetryEvery)
+		}
 		s.mu.Unlock()
 		emitLog("SOCKS+TURN media allocation lost (grace before failure) for " + s.key + ": " + reason)
 		return
@@ -2547,6 +2546,13 @@ func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
 	}
 	newHeaders := headers
 	newBody := body
+
+	// Same return-path fix as the TURN leg (#53 follow-up): on framed
+	// (TCP/TLS) legs, label inbound REQUEST Vias with the loopback
+	// leg's TCP transport so engine replies stay on this connection.
+	if s.transport != "UDP" && !strings.HasPrefix(headers, "SIP/2.0") {
+		newHeaders = rewriteInboundRequestViaTcp(newHeaders)
+	}
 
 	if isSdpMessage(headers) && len(body) > 0 {
 		ep := extractSdpEndpoints(body)

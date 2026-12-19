@@ -416,6 +416,22 @@ func rewriteSocksTurnOutboundHeaders(headers, localClientAddr, localProxyAddr, h
 	return strings.Join(lines, lineEnding)
 }
 
+// rewriteInboundRequestViaTcp labels the top Via of a request from the remote TLS
+// leg with the loopback leg's transport. Engines pick the return path from it: with
+// "TLS" they open a new TLS connection to the plain TCP relay port and every reply
+// (180, 200) is lost. Replies get "TLS" back in rewriteSocksTurnOutboundHeaders.
+func rewriteInboundRequestViaTcp(headers string) string {
+	lines := strings.Split(headers, "\n")
+	for i, line := range lines {
+		lower := strings.ToLower(strings.TrimSpace(line))
+		if strings.HasPrefix(lower, "via:") || strings.HasPrefix(lower, "v:") {
+			lines[i] = replaceCaseInsensitiveOnce(line, "SIP/2.0/TLS", "SIP/2.0/TCP")
+			break
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // rewriteSocksTurnInboundVia restores the engine's original loopback Via sent-by and
 // transport token on inbound SIP responses so strict SIP stacks match transactions.
 func rewriteSocksTurnInboundVia(headers, origAddr, origTransport, headerAddr string) string {

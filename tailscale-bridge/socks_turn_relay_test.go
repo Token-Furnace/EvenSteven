@@ -1422,12 +1422,12 @@ func TestDialSocksRemoteRetriesTransientFailures(t *testing.T) {
 		transport:      "SOCKS5TLS",
 		socksProxy:     dropLn.Addr().String(),
 		socksProxyHost: "127.0.0.1",
-		socksProxyTls: true,
-		socksUser:     "socks-user",
-		socksPassword: "socks-pass",
-		remoteHost:    "127.0.0.1",
-		remotePort:    sipPort,
-		tlsRootCAs:    pool,
+		socksProxyTls:  true,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		remoteHost:     "127.0.0.1",
+		remotePort:     sipPort,
+		tlsRootCAs:     pool,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -1503,6 +1503,217 @@ func TestTurnAllocationFailedGrace(t *testing.T) {
 	}
 	if len(inst.audioRelays) != 0 {
 		t.Fatal("unestablished pair still registered")
+	}
+}
+
+func TestLiveCallEndsThoughRebindsRepeat(t *testing.T) {
+	oldGrace, oldRetry := turnFailGrace, turnRetryEvery
+	turnFailGrace, turnRetryEvery = 1500*time.Millisecond, 100*time.Millisecond
+	defer func() { turnFailGrace, turnRetryEvery = oldGrace, oldRetry }()
+	var down atomic.Bool
+	_, rc := installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+	turnSrv.advertisedIPSequence = []string{"198.51.100.10", "198.51.100.10", "198.51.100.20", "198.51.100.20"}
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	frames := make(chan string, 4)
+	go func() {
+		for {
+			conn, err := acceptSip()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer func() { _ = c.Close() }()
+				br := bufio.NewReader(c)
+				for {
+					f, err := readSipTcpFrame(br)
+					if err != nil {
+						return
+					}
+					frames <- string(f)
+				}
+			}(conn)
+		}
+	}()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:            "socksturn-outage",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "127.0.0.1",
+		remotePort:     5061,
+		localPort:      5060,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: "127.0.0.1",
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "turn-pass",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+			dialContext: func(c context.Context, n, a string) (net.Conn, error) {
+				if down.Load() {
+					return nil, fmt.Errorf("network is unreachable")
+				}
+				var d net.Dialer
+				return d.DialContext(c, n, a)
+			},
+		},
+	}
+	mu.Lock()
+	relays[inst.key] = inst
+	mu.Unlock()
+
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+	inv1 := buildTestInvite("outage-1", 1, 43000, 43001, false)
+	_, _ = clientSide.Write([]byte(inv1))
+
+	var firstGot string
+	select {
+	case firstGot = <-frames:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for initial INVITE")
+	}
+	_, b1, _ := splitSipMessage([]byte(firstGot))
+	ep1 := extractSdpEndpoints(b1)
+	if ep1.Audio == nil || ep1.Audio.IP != "198.51.100.10" {
+		t.Fatalf("expected initial relayed IP 198.51.100.10, got %+v", ep1.Audio)
+	}
+
+	inst.markCallEstablished("outage-1")
+	down.Store(true)
+	inst.mu.Lock()
+	pair := inst.audioRelays[0]
+	inst.mu.Unlock()
+	a, b := pair.turnAllocs()
+	_ = a.conn.Close()
+	_ = b.conn.Close()
+	start := time.Now()
+	for time.Since(start) < 6*time.Second { // registration retries keep calling rebind
+		RebindSocksTurnRelays()
+		select {
+		case <-rc.failedCh:
+			if d := time.Since(start); d > 3*time.Second {
+				t.Fatalf("call ended only after %v, grace is %v", d, turnFailGrace)
+			}
+			StopAllRelays()
+			return
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+	t.Fatalf("call never ended: every failed rebind restarts the %v grace window", turnFailGrace)
+}
+
+// TestInboundCallAnsweredOnLoopbackLeg: the engine must see a TCP return path (its
+// reply otherwise leaves on a new TLS connection), the remote must get its TLS Via
+// back, and the answered call counts as established.
+func TestInboundCallAnsweredOnLoopbackLeg(t *testing.T) {
+	_, _ = installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+
+	turnSrv := startFakeTurnServer(t, cert, "turn-user", "turn-pass", "lab.realm")
+	turnSrv.advertisedIPSequence = []string{"198.51.100.10", "198.51.100.10", "198.51.100.20", "198.51.100.20"}
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	remote := make(chan net.Conn, 1)
+	go func() {
+		if c, err := acceptSip(); err == nil {
+			remote <- c
+		}
+	}()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:            "socksturn-inbound",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "127.0.0.1",
+		remotePort:     5061,
+		localPort:      5060,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: "127.0.0.1",
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "turn-pass",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   pool,
+		},
+	}
+	mu.Lock()
+	relays[inst.key] = inst
+	mu.Unlock()
+
+	defer StopAllRelays()
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+	var rc net.Conn
+	select {
+	case rc = <-remote:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no remote leg")
+	}
+	inv := strings.Replace(buildTestInvite("inbound-1", 1, 43000, 43001, false), "SIP/2.0/TCP", "SIP/2.0/TLS", 1)
+	go func() { _, _ = rc.Write([]byte(inv)) }()
+	_ = clientSide.SetDeadline(time.Now().Add(5 * time.Second))
+	br := bufio.NewReader(clientSide)
+	got, err := readSipTcpFrame(br)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, body, _ := splitSipMessage(got)
+	if _, proto := extractTopVia(h); !strings.EqualFold(proto, "TCP") {
+		t.Fatalf("engine sees a %s return path, want TCP:\n%s", proto, h)
+	}
+	if inst.callEstablished("inbound-1") {
+		t.Fatal("ringing call must not count as established")
+	}
+	ok := strings.Replace(string(got), strings.SplitN(h, "\r\n", 2)[0], "SIP/2.0 200 OK", 1)
+	_ = body
+	go func() { _, _ = clientSide.Write([]byte(ok)) }()
+	_ = rc.SetDeadline(time.Now().Add(5 * time.Second))
+	back, err := readSipTcpFrame(bufio.NewReader(rc))
+	if err != nil {
+		t.Fatalf("answer never reached the remote: %v", err)
+	}
+	h, _, _ = splitSipMessage(back)
+	if _, proto := extractTopVia(h); !strings.EqualFold(proto, "TLS") || !strings.HasPrefix(h, "SIP/2.0 200") {
+		t.Fatalf("remote got:\n%s", h)
+	}
+	if !inst.callEstablished("inbound-1") {
+		t.Fatal("answered inbound call is not established")
 	}
 }
 
