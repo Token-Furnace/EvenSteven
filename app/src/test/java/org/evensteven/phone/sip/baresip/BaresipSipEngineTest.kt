@@ -892,6 +892,23 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun socksTurnPluginForcesMandatoryEncryptionOnNativeAccount() {
+        // Overnight §2: relayed lines REQUIRE SRTP - an SRTP account
+        // with mandatory=false still gets mandatory=true at the port.
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksTurnRelayProvider = { 5123 },
+        )
+        val acc = socksTurnAccount(id = "acc-st-1", proxyUser = "alice")
+            .copy(mediaEncryptionMandatory = false)
+        pluginEngine.syncAccounts(listOf(acc))
+        val native = port.added.single()
+        assertTrue(native.mediaEncryptionMandatory)
+        assertEquals(SipMediaEncryption.SRTP, native.mediaEncryption)
+    }
+
+    @Test
     fun socksTurnMediaFailureTerminatesMatchingCallFailClosedWithoutLeakingSecrets() {
         val pluginEngine = BaresipSipEngine(
             port,
