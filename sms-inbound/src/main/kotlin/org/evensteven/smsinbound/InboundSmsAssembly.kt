@@ -134,12 +134,24 @@ object InboundAssembly {
         return kept
     }
 
+    /**
+     * @deprecated receivedAt-as-age is issue #608: it reproduces the
+     * forward-jump instant expiry (a wall jump in the wire stamp ages every
+     * pending part instantly). Pass the assembly clock explicitly through
+     * [onPart] with [now]. Fail-closed: this overload never assembles.
+     */
+    @Deprecated(
+        "receivedAt-as-age is issue #608; pass the assembly clock (now) explicitly",
+        level = DeprecationLevel.ERROR,
+    )
     fun onPart(
         state: InboundState,
         part: IncomingPart,
         contactLookup: (String) -> String? = { null },
         log: (String) -> Unit = {},
-    ): AssemblyResult = onPart(state, part, part.receivedAt, contactLookup, log)
+    ): AssemblyResult =
+        throw UnsupportedOperationException(
+            "InboundAssembly.onPart receivedAt-as-age is issue #608: pass now explicitly")
 
     fun onPart(
         state: InboundState,

@@ -75,6 +75,10 @@ internal class SmsCompleteMessageIntake(
         if (!SmsRoleEntry.SMS.matches(intent)) return IntakeOutcome.Refused
         if (!roleHeld(role)) return clearPending()
         val now = elapsedTime()
+        // #606 convention: wall stamps for display, monotonic elapsed for
+        // durations/TTL math only. Display fields stay wall epoch; every TTL
+        // comparison below stays single-clock on `now`.
+        val wallNow = wallTime()
         val decoded = try {
             AndroidInboundSmsAdapter(role, { now }).decode(intent)
         } catch (e: RuntimeException) {
@@ -102,7 +106,13 @@ internal class SmsCompleteMessageIntake(
         if (durable && wireIdentity == null) return IntakeOutcome.Refused
         val key = if (!durable && standalone) wireIdentity ?: return IntakeOutcome.Refused else null
         if (key != null) {
-            standaloneReceipts.entries.removeAll { now - it.value >= REPLAY_TTL_MS }
+            // Non-stretching, same inclusive convention as the assembly purge:
+            // keep a receipt only while its age sits in 0..REPLAY_TTL_MS, so a
+            // backward fake clock (negative age) expires instead of stretching
+            // and the boundary age == REPLAY_TTL_MS stays kept. Receipts are
+            // stamped with the same captured `now`, so a fresh receipt has age
+            // 0 and is kept like a fresh purge boundary.
+            standaloneReceipts.entries.removeAll { (now - it.value) !in 0..REPLAY_TTL_MS }
             if (key in standaloneReceipts) return IntakeOutcome.Duplicate
         }
 
@@ -156,7 +166,11 @@ internal class SmsCompleteMessageIntake(
             log.logSafely("inbound_alert_suppressed mode=$mode outcome=$contactOutcome")
         }
         // Storage/unread state is unchanged by alert policy; suppression records no alert.
-        return IntakeOutcome.Complete(message, contact, wireIdentity, alertAllowed)
+        // Display stamp (#606): consumers read completedAt/receivedAt as wall
+        // epoch (journal DATE, system inbox date, blocked folder, audit);
+        // the assembly clock stays monotonic elapsed for TTL math only.
+        val display = message.copy(completedAt = wallNow)
+        return IntakeOutcome.Complete(display, contact, wireIdentity, alertAllowed)
     }
 
     private fun roleHeld(role: SmsRoleGate): Boolean = when (role.checkHeld("intake", log)) {
