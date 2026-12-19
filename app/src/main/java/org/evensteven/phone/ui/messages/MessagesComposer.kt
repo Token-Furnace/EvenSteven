@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.messages
 
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,11 +47,12 @@ fun MessageComposer(state: ThreadUiState, onDraftChanged: (String) -> Unit, onSe
             placeholder = { Text(stringResource(R.string.messages_input_hint)) },
             maxLines = 4,
             shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f).testTag("messages_composer_field")
         )
         IconButton(
             onClick = onSend,
-            enabled = state.canSend
+            enabled = state.canSend,
+            modifier = Modifier.testTag("messages_send_button")
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.Send,

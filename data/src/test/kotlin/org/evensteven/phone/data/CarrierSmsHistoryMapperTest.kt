@@ -1,0 +1,173 @@
+package org.evensteven.phone.data
+
+import org.evensteven.phone.data.CarrierSmsHistoryMapper.CarrierSmsRow
+import org.evensteven.phone.data.CarrierSmsHistoryMapper.MESSAGE_TYPE_DRAFT
+import org.evensteven.phone.data.CarrierSmsHistoryMapper.MESSAGE_TYPE_FAILED
+import org.evensteven.phone.data.CarrierSmsHistoryMapper.MESSAGE_TYPE_INBOX
+import org.evensteven.phone.data.CarrierSmsHistoryMapper.MESSAGE_TYPE_OUTBOX
+import org.evensteven.phone.data.CarrierSmsHistoryMapper.MESSAGE_TYPE_QUEUED
+import org.evensteven.phone.data.CarrierSmsHistoryMapper.MESSAGE_TYPE_SENT
+import org.evensteven.phone.model.VoipMessageDirection
+import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.model.VoipMessageTransport
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Issue #42 overnight §1-B: provider rows -> unified Messages model.
+ * Grouping (subscription + canonical digits), status mapping, unread
+ * counting, ordering, and the carrier:-namespaced ids/keys.
+ */
+class CarrierSmsHistoryMapperTest {
+
+    private fun row(
+        providerId: Long,
+        subscriptionId: Int = 1,
+        address: String = "+12125550101",
+        body: String = "hello",
+        dateMs: Long = providerId * 1_000L,
+        type: Int = MESSAGE_TYPE_INBOX,
+        read: Boolean = true,
+    ) = CarrierSmsRow(providerId, subscriptionId, address, body, dateMs, type, read)
+
+    @Test
+    fun formatVariantsGroupIntoOneThread() {
+        val rows = listOf(
+            row(1, address = "+12125550101", body = "one"),
+            row(2, address = "12125550101", body = "two"),
+            row(3, address = "+1 (212) 555-0101", body = "three"),
+            row(4, address = "2125550101", body = "four"),
+        )
+
+        val (conversations, byThread) = CarrierSmsHistoryMapper.mapHistory(rows)
+
+        assertEquals(1, conversations.size)
+        assertEquals("carrier:1|2125550101", conversations[0].threadKey)
+        assertEquals("carrier:1", conversations[0].accountId)
+        assertEquals(VoipMessageTransport.CARRIER_SMS, conversations[0].transport)
+        assertEquals(
+            listOf("one", "two", "three", "four"),
+            byThread.getValue(conversations[0].threadKey).map { it.body },
+        )
+        assertEquals(
+            "carrier:1",
+            byThread.getValue(conversations[0].threadKey)[0].accountId,
+        )
+    }
+
+    @Test
+    fun sameAddressOnTwoSubscriptionsStaysTwoThreads() {
+        val rows = listOf(
+            row(1, subscriptionId = 1),
+            row(2, subscriptionId = 2),
+        )
+
+        val (conversations, _) = CarrierSmsHistoryMapper.mapHistory(rows)
+
+        assertEquals(2, conversations.size)
+        assertEquals(
+            setOf("carrier:1", "carrier:2"),
+            conversations.map { it.accountId }.toSet(),
+        )
+    }
+
+    @Test
+    fun statusAndDirectionMappingPerProviderType() {
+        val rows = listOf(
+            row(1, type = MESSAGE_TYPE_INBOX, read = false),
+            row(2, type = MESSAGE_TYPE_SENT),
+            row(3, type = MESSAGE_TYPE_FAILED),
+            row(4, type = MESSAGE_TYPE_OUTBOX),
+            row(5, type = MESSAGE_TYPE_QUEUED),
+            row(6, type = MESSAGE_TYPE_DRAFT),
+            row(7, type = 99),
+        )
+
+        val (_, byThread) = CarrierSmsHistoryMapper.mapHistory(rows)
+        val messages = byThread.getValue("carrier:1|2125550101")
+
+        assertEquals(VoipMessageStatus.RECEIVED, messages[0].status)
+        assertEquals(VoipMessageDirection.INCOMING, messages[0].direction)
+        assertEquals(false, messages[0].isRead)
+        assertEquals(VoipMessageStatus.SENT, messages[1].status)
+        assertEquals(VoipMessageDirection.OUTGOING, messages[1].direction)
+        assertEquals(VoipMessageStatus.FAILED, messages[2].status)
+        assertEquals(VoipMessageStatus.QUEUED, messages[3].status)
+        assertEquals(VoipMessageStatus.QUEUED, messages[4].status)
+        assertEquals(VoipMessageStatus.QUEUED, messages[5].status)
+        assertEquals(VoipMessageStatus.UNKNOWN, messages[6].status)
+        assertTrue(messages.all { it.transport == VoipMessageTransport.CARRIER_SMS })
+        assertTrue(messages.all { it.threadKey == "carrier:1|2125550101" })
+    }
+
+    @Test
+    fun unreadCountsOnlyUnreadInbox() {
+        val rows = listOf(
+            row(1, type = MESSAGE_TYPE_INBOX, read = false),
+            row(2, type = MESSAGE_TYPE_INBOX, read = true),
+            row(3, type = MESSAGE_TYPE_SENT, read = false),
+            row(4, type = MESSAGE_TYPE_INBOX, read = false),
+        )
+
+        val (conversations, _) = CarrierSmsHistoryMapper.mapHistory(rows)
+
+        assertEquals(2, conversations[0].unreadCount)
+    }
+
+    @Test
+    fun conversationsSortNewestFirstMessagesAscend() {
+        val rows = listOf(
+            row(1, address = "+12125550101", dateMs = 100L, body = "a1"),
+            row(2, address = "+12125550102", dateMs = 900L, body = "b1"),
+            row(3, address = "+12125550101", dateMs = 500L, body = "a2"),
+            row(4, address = "+12125550102", dateMs = 950L, body = "b2"),
+        )
+
+        val (conversations, byThread) = CarrierSmsHistoryMapper.mapHistory(rows)
+
+        assertEquals("carrier:1|2125550102", conversations[0].threadKey)
+        assertEquals(950L, conversations[0].lastTimestampMs)
+        assertEquals("b2", conversations[0].lastMessagePreview)
+        assertEquals(
+            listOf("a1", "a2"),
+            byThread.getValue("carrier:1|2125550101").map { it.body },
+        )
+    }
+
+    @Test
+    fun previewTruncatesAndIdsAreNamespaced() {
+        val longBody = "x".repeat(150)
+        val rows = listOf(row(42, body = longBody))
+
+        val (conversations, byThread) = CarrierSmsHistoryMapper.mapHistory(rows)
+
+        assertEquals(100, conversations[0].lastMessagePreview.length)
+        val message = byThread.getValue(conversations[0].threadKey).single()
+        assertEquals("carrier:42", message.id)
+        assertEquals("carrier:1", message.accountId)
+    }
+
+    @Test
+    fun emptyHistoryMapsEmpty() {
+        val (conversations, byThread) = CarrierSmsHistoryMapper.mapHistory(emptyList())
+        assertTrue(conversations.isEmpty())
+        assertTrue(byThread.isEmpty())
+    }
+
+    @Test
+    fun nonNanpAddressDigitsPreserved() {
+        assertEquals(
+            "442071234567",
+            CarrierSmsHistoryMapper.canonicalAddressDigits("+44 20 7123 4567"),
+        )
+        assertEquals(
+            "2125550101",
+            CarrierSmsHistoryMapper.canonicalAddressDigits("+12125550101"),
+        )
+        assertEquals(
+            "2125550101",
+            CarrierSmsHistoryMapper.canonicalAddressDigits("12125550101"),
+        )
+    }
+}

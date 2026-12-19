@@ -56,8 +56,9 @@ fun MessagesTab(
     onDeleteConversation: (String) -> Unit,
     onComposeNew: () -> Unit
 ) {
-    val items = remember(conversations, sipAccounts, sipStatuses) {
-        conversations.toThreadListItems(sipAccounts, sipStatuses)
+    val carrierLabel = stringResource(org.evensteven.phone.R.string.sim_badge)
+    val items = remember(conversations, sipAccounts, sipStatuses, carrierLabel) {
+        conversations.toThreadListItems(sipAccounts, sipStatuses, carrierLabel)
     }
     val hasEnabledSip = remember(sipAccounts) { hasEnabledSipAccount(sipAccounts) }
 
@@ -229,6 +230,7 @@ fun NewSipMessageDialog(
     sipAccounts: List<SipAccount>,
     sipStatuses: Map<String, AccountStatus>,
     initialTarget: String = "",
+    carrierOptions: List<AccountOptionUi> = emptyList(),
     onSend: (accountId: String, target: String, body: String) -> VoipMessageSendResult,
     onDismiss: () -> Unit
 ) {
@@ -253,11 +255,18 @@ fun NewSipMessageDialog(
     }
 
     // Registration resolved fresh each composition, as the original derived it.
+    // Carrier (SIM) options have no SIP registration: the role gate at send
+    // time is authoritative, so they present as REGISTERED for canSend.
     val effectiveState = uiState.copy(
-        selectedRegistration = accountRegistrationKind(sipStatuses, uiState.selectedAccountId)
+        selectedRegistration = if (uiState.selectedAccountId.startsWith("carrier:")) {
+            RegistrationKind.REGISTERED
+        } else {
+            accountRegistrationKind(sipStatuses, uiState.selectedAccountId)
+        }
     )
-    val accountOptions = remember(sipAccounts, sipStatuses, uiState.selectedAccountId) {
-        sipAccounts.toEnabledAccountOptions(sipStatuses, selectedAccountId = uiState.selectedAccountId)
+    val accountOptions = remember(sipAccounts, sipStatuses, uiState.selectedAccountId, carrierOptions) {
+        sipAccounts.toEnabledAccountOptions(sipStatuses, selectedAccountId = uiState.selectedAccountId) +
+            carrierOptions.map { it.copy(isSelected = it.id == uiState.selectedAccountId) }
     }
 
     val selectedRegState = sipStatuses[effectiveState.selectedAccountId]?.state
