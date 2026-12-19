@@ -230,16 +230,17 @@ class MmsRetryPolicyTest {
     @Test
     fun preExistingRowExpiresOnceProcessUptimeExceedsWindow() {
         // Row predates the process: its only durable-enough monotonic stamp is
-        // the process start (lower bound). Even though lastAttempt is refreshed
-        // a minute ago, the unrefreshed first-seen lower bound proves >7d and
-        // expires it — no infinite retry.
+        // the process start (lower bound). The attempt is DUE (older than
+        // MIN_INTERVAL_MS) so only the window can exclude the row: the
+        // unrefreshed first-seen lower bound proves >7d and expires it
+        // — no infinite retry.
         val processStart = monoNow - 8L * 86_400_000L
         val row = pending(1, sub = 1, daysAgo = 30)
         val selected = selectWithClocks(
             listOf(row),
             wallNowMs = nowMs,
             monoNowMs = monoNow,
-            lastAttemptMono = mapOf(1L to monoNow - 60_000L),
+            lastAttemptMono = mapOf(1L to monoNow - MmsRetryPolicy.MIN_INTERVAL_MS - 1_000L),
             firstSeenMono = mapOf(1L to processStart),
         )
         assertTrue(selected.isEmpty())
