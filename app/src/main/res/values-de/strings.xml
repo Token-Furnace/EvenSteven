@@ -370,6 +370,7 @@
     <string name="history_missed">Verpasster Anruf</string>
     <string name="history_declined">Abgelehnt</string>
     <string name="history_blocked">Blockiert</string>
+    <string name="messages_blocked_folder_no_reply">Antworten im Blockiert-Ordner sind deaktiviert</string>
     <string name="history_elsewhere">Andernorts angenommen</string>
     <string name="history_voicemail">Mailbox</string>
     <string name="history_unknown">Unbekannt</string>
@@ -463,6 +464,7 @@
     <string name="messages_mms_add_picture">Bild hinzufügen</string>
     <string name="messages_mms_tap_to_retry">Tippen, um erneut herunterzuladen</string>
     <string name="messages_mms_picture_not_sent">Bild konnte nicht gesendet werden</string>
+    <string name="messages_mms_picture_unavailable">Bild nicht verfügbar</string>
     <string name="messages_mms_picture_message">Bildnachricht</string>
     <string name="messages_mms_picture_not_downloaded">Bildnachricht nicht heruntergeladen</string>
     <string name="messages_mms_picture_description">Bild %1$dx%2$d</string>

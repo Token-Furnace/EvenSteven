@@ -364,6 +364,7 @@
     <string name="history_missed">不在着信</string>
     <string name="history_declined">拒否</string>
     <string name="history_blocked">ブロック済み</string>
+    <string name="messages_blocked_folder_no_reply">ブロック済みフォルダでは返信できません</string>
     <string name="history_elsewhere">別の端末で応答</string>
     <string name="history_voicemail">留守番電話</string>
     <string name="history_unknown">不明</string>
@@ -457,6 +458,7 @@
     <string name="messages_mms_add_picture">写真を追加</string>
     <string name="messages_mms_tap_to_retry">タップして再ダウンロード</string>
     <string name="messages_mms_picture_not_sent">写真を送信できませんでした</string>
+    <string name="messages_mms_picture_unavailable">写真を利用できません</string>
     <string name="messages_mms_picture_message">写真メッセージ</string>
     <string name="messages_mms_picture_not_downloaded">写真メッセージがダウンロードされていません</string>
     <string name="messages_mms_picture_description">写真 %1$dx%2$d</string>

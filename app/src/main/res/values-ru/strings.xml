@@ -395,6 +395,7 @@
     <string name="history_missed">Пропущенный вызов</string>
     <string name="history_declined">Отклонён</string>
     <string name="history_blocked">Заблокирован</string>
+    <string name="messages_blocked_folder_no_reply">Ответы отключены в папке заблокированных</string>
     <string name="history_elsewhere">Ответ на другом устройстве</string>
     <string name="history_voicemail">Голосовая почта</string>
     <string name="history_unknown">Неизвестно</string>
@@ -488,6 +489,7 @@
     <string name="messages_mms_add_picture">Добавить фото</string>
     <string name="messages_mms_tap_to_retry">Нажмите, чтобы повторить загрузку</string>
     <string name="messages_mms_picture_not_sent">Не удалось отправить фото</string>
+    <string name="messages_mms_picture_unavailable">Изображение недоступно</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>
     <string name="messages_mms_picture_not_downloaded">Фото не загружено</string>
     <string name="messages_mms_picture_description">Фото %1$dx%2$d</string>

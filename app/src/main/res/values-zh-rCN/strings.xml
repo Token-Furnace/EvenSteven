@@ -364,6 +364,7 @@
     <string name="history_missed">未接来电</string>
     <string name="history_declined">已拒接</string>
     <string name="history_blocked">已拦截</string>
+    <string name="messages_blocked_folder_no_reply">已阻止文件夹中无法回复</string>
     <string name="history_elsewhere">已在其他设备接听</string>
     <string name="history_voicemail">语音信箱</string>
     <string name="history_unknown">未知</string>
@@ -457,6 +458,7 @@
     <string name="messages_mms_add_picture">添加图片</string>
     <string name="messages_mms_tap_to_retry">点按重新下载图片</string>
     <string name="messages_mms_picture_not_sent">图片发送失败</string>
+    <string name="messages_mms_picture_unavailable">图片不可用</string>
     <string name="messages_mms_picture_message">图片消息</string>
     <string name="messages_mms_picture_not_downloaded">图片消息未下载</string>
     <string name="messages_mms_picture_description">图片 %1$dx%2$d</string>

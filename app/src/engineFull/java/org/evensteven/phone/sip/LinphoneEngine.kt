@@ -2687,6 +2687,10 @@ internal fun SipAccount.linphoneRegistrationFields(
     useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
     turnRelayHost.trim(), turnRelayPort ?: 0, turnRelayUsername.trim(), turnRelayPassword,
     turnRelayRealm.trim(), turnRelayTransport,
-    embeddedRelayPort ?: 0, contactUriParams
+    embeddedRelayPort ?: 0, contactUriParams,
+    // Caller ID name feeds the From display name (issue #516); a name-only edit
+    // must rebuild the account identity. Compare the sanitized value so whitespace/
+    // non-ASCII-only edits that normalize to the same result don't churn registration.
+    sanitizeCallerIdName(callerIdName)
     )
 }

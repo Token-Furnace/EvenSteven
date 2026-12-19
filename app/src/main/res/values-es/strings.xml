@@ -370,6 +370,7 @@
     <string name="history_missed">Llamada perdida</string>
     <string name="history_declined">Rechazada</string>
     <string name="history_blocked">Bloqueada</string>
+    <string name="messages_blocked_folder_no_reply">Las respuestas están desactivadas en la carpeta de bloqueados</string>
     <string name="history_elsewhere">Atendida en otro dispositivo</string>
     <string name="history_voicemail">Buzón de voz</string>
     <string name="history_unknown">Desconocida</string>
@@ -463,6 +464,7 @@
     <string name="messages_mms_add_picture">Añadir imagen</string>
     <string name="messages_mms_tap_to_retry">Toca para reintentar la descarga</string>
     <string name="messages_mms_picture_not_sent">No se pudo enviar la imagen</string>
+    <string name="messages_mms_picture_unavailable">Imagen no disponible</string>
     <string name="messages_mms_picture_message">Mensaje con imagen</string>
     <string name="messages_mms_picture_not_downloaded">Imagen no descargada</string>
     <string name="messages_mms_picture_description">Imagen %1$dx%2$d</string>

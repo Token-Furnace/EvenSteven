@@ -263,13 +263,17 @@ private fun EvenStevenMainScreen(
     // proof-flavor provider reads merged over the SIP conversations.
     // Release builds have no CarrierSmsHistorySupport impl -> empty.
     var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
+    var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
     LaunchedEffect(selectedTab, carrierVersion) {
         if (selectedTab == MainTab.MESSAGES.index &&
             org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
         ) {
-            carrierConversations = withContext(Dispatchers.IO) {
-                org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app)
+            withContext(Dispatchers.IO) {
+                carrierConversations =
+                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app)
+                blockedCarrierMessages =
+                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
             }
         }
     }
@@ -279,8 +283,21 @@ private fun EvenStevenMainScreen(
             .startObserving(app) { carrierVersion++ }
         onDispose { handle?.close() }
     }
-    val conversations = remember(sipConversations, carrierConversations) {
-        (sipConversations + carrierConversations)
+    val blockedLabel = stringResource(R.string.history_blocked)
+    val conversations = remember(sipConversations, carrierConversations, blockedCarrierMessages, blockedLabel) {
+        val blockedFolder = blockedCarrierMessages.lastOrNull()?.let { last ->
+            org.evensteven.phone.model.VoipConversation(
+                threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY,
+                accountId = "carrier:blocked",
+                remoteAddress = last.remoteAddress,
+                remoteDisplayName = blockedLabel,
+                lastMessagePreview = "${last.remoteAddress} · ${last.body}".take(100),
+                lastTimestampMs = last.timestampMs,
+                unreadCount = 0,
+                transport = org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS,
+            )
+        }
+        (sipConversations + carrierConversations + listOfNotNull(blockedFolder))
             .sortedByDescending { it.lastTimestampMs }
     }
     // #9: enums need an explicit saver; name()/valueOf mirrors the persisted
@@ -1432,7 +1449,11 @@ private fun EvenStevenMainScreen(
                 account = acc,
                 accountStatus = sipStatuses[conv.accountId],
                 onSend = { accountId, target, body, displayName ->
-                    if (isCarrier) {
+                    if (threadKey == org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
+                        VoipMessageSendResult.Failed(
+                            context.getString(R.string.messages_blocked_folder_no_reply),
+                        )
+                    } else if (isCarrier) {
                         // Carrier send blocks on the sent-report latch:
                         // run off-thread, optimistic dispatch now, honest
                         // provider-row status after refresh on completion.

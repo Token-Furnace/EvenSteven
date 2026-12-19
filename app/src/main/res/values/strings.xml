@@ -389,6 +389,7 @@
     <string name="history_missed">Missed call</string>
     <string name="history_declined">Declined</string>
     <string name="history_blocked">Blocked</string>
+    <string name="messages_blocked_folder_no_reply">Replies are off in the blocked folder</string>
     <string name="history_elsewhere">Answered elsewhere</string>
     <string name="history_voicemail">Voicemail</string>
     <string name="history_unknown">Unknown</string>
@@ -482,6 +483,7 @@
     <string name="messages_mms_tap_to_retry">Tap to retry download</string>
     <string name="messages_mms_download_failed">Picture download failed</string>
     <string name="messages_mms_picture_not_sent">Picture could not be sent</string>
+    <string name="messages_mms_picture_unavailable">Picture unavailable</string>
     <string name="messages_mms_picture_message">Picture message</string>
     <string name="messages_mms_picture_not_downloaded">Picture message not downloaded</string>
     <string name="messages_mms_picture_description">Picture %1$dx%2$d</string>
@@ -489,7 +491,7 @@
     <string name="account_caller_id_name">Caller ID Name:</string>
     <string name="account_caller_id_name_hint">Optional, up to 15 characters. Shown as your caller name. Leave empty for carrier lookup.</string>
     <string name="account_caller_id_provider_note">The caller ID number is set by your provider. Many carriers show their own CNAM lookup instead of the name sent.</string>
-    <string name="account_caller_id_name_error">Use up to 15 characters, no quotes or control characters.</string>
+    <string name="account_caller_id_name_error">Use up to 15 ASCII characters, no quotes or control characters.</string>
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
     <string name="messages_mms_attachment_placeholder">Attachment</string>
     <string name="messages_mms_download_now">Download now</string>

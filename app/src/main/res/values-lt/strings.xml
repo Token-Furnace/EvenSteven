@@ -382,6 +382,7 @@
     <string name="history_missed">Praleistas skambutis</string>
     <string name="history_declined">Atmesta</string>
     <string name="history_blocked">Užblokuota</string>
+    <string name="messages_blocked_folder_no_reply">Atsakymai užblokuotame aplanke išjungti</string>
     <string name="history_elsewhere">Atsiliepta kitur</string>
     <string name="history_voicemail">Balso paštas</string>
     <string name="history_unknown">Nežinoma</string>
@@ -475,6 +476,7 @@
     <string name="messages_mms_add_picture">Pridėti paveikslėlį</string>
     <string name="messages_mms_tap_to_retry">Bakstelėkite ir bandykite atsisiųsti dar kartą</string>
     <string name="messages_mms_picture_not_sent">Nepavyko išsiųsti paveikslėlio</string>
+    <string name="messages_mms_picture_unavailable">Paveikslėlis nepasiekiamas</string>
     <string name="messages_mms_picture_message">Vaizdo žinutė</string>
     <string name="messages_mms_picture_not_downloaded">Vaizdo žinutė neatsisiųsta</string>
     <string name="messages_mms_picture_description">Vaizdas %1$dx%2$d</string>

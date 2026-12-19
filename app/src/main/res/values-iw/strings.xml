@@ -382,6 +382,7 @@
     <string name="history_missed">שיחה שלא נענתה</string>
     <string name="history_declined">נדחתה</string>
     <string name="history_blocked">נחסמה</string>
+    <string name="messages_blocked_folder_no_reply">תשובות כבויות בתיקיית החסומים</string>
     <string name="history_elsewhere">נענתה במכשיר אחר</string>
     <string name="history_voicemail">תא קולי</string>
     <string name="history_unknown">לא ידוע</string>
@@ -475,6 +476,7 @@
     <string name="messages_mms_add_picture">הוסף תמונה</string>
     <string name="messages_mms_tap_to_retry">הקישו כדי לנסות שוב את ההורדה</string>
     <string name="messages_mms_picture_not_sent">לא ניתן היה לשלוח את התמונה</string>
+    <string name="messages_mms_picture_unavailable">התמונה אינה זמינה</string>
     <string name="messages_mms_picture_message">הודעת תמונה</string>
     <string name="messages_mms_picture_not_downloaded">הודעת התמונה לא הורדה</string>
     <string name="messages_mms_picture_description">תמונה %1$dx%2$d</string>

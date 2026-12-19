@@ -370,6 +370,7 @@
     <string name="history_missed">جاۋابسىز تېلېفون</string>
     <string name="history_declined">رەت قىلىندى</string>
     <string name="history_blocked">توسۇلدى</string>
+    <string name="messages_blocked_folder_no_reply">بۇستۇرۇلغان قىسقۇچتا جاۋاب يوق</string>
     <string name="history_elsewhere">باشقا ئۈسكۈنىدە جاۋاب بېرىلدى</string>
     <string name="history_voicemail">ئاۋازلىق خەت</string>
     <string name="history_unknown">نامەلۇم</string>
@@ -463,6 +464,7 @@
     <string name="messages_mms_add_picture">رەسىم قوشۇش</string>
     <string name="messages_mms_tap_to_retry">چۈشۈرۈشنى قايتا سىناش ئۈچۈن چېكىڭ</string>
     <string name="messages_mms_picture_not_sent">رەسىم ئەۋەتىلمىدى</string>
+    <string name="messages_mms_picture_unavailable">رەسىم بار ئەمەس</string>
     <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>
     <string name="messages_mms_picture_not_downloaded">رەسىم ئۇچۇرى چۈشۈرۈلمىدى</string>
     <string name="messages_mms_picture_description">رەسىم %1$dx%2$d</string>

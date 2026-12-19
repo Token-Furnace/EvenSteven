@@ -382,6 +382,7 @@
     <string name="history_missed">Пропущений виклик</string>
     <string name="history_declined">Відхилено</string>
     <string name="history_blocked">Заблоковано</string>
+    <string name="messages_blocked_folder_no_reply">Відповіді вимкнено в папці заблокованих</string>
     <string name="history_elsewhere">Відповідь на іншому пристрої</string>
     <string name="history_voicemail">Голосова пошта</string>
     <string name="history_unknown">Невідомо</string>
@@ -475,6 +476,7 @@
     <string name="messages_mms_add_picture">Додати фото</string>
     <string name="messages_mms_tap_to_retry">Торкніться, щоб повторити завантаження</string>
     <string name="messages_mms_picture_not_sent">Не вдалося надіслати фото</string>
+    <string name="messages_mms_picture_unavailable">Зображення недоступне</string>
     <string name="messages_mms_picture_message">Фотоповідомлення</string>
     <string name="messages_mms_picture_not_downloaded">Фотоповідомлення не завантажено</string>
     <string name="messages_mms_picture_description">Фото %1$dx%2$d</string>

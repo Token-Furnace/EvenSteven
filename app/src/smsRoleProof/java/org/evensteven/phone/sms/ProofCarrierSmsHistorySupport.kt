@@ -39,11 +39,25 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     private var cache:
         Pair<List<VoipConversation>, Map<String, List<VoipMessage>>>? = null
 
+    @Volatile
+    private var blockedCache: List<VoipMessage>? = null
+
     override fun conversations(context: Context): List<VoipConversation> =
         loadHistory(context).first
 
     override fun messages(context: Context, threadKey: String): List<VoipMessage> =
-        loadHistory(context).second[threadKey].orEmpty()
+        if (threadKey == CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
+            blockedMessages(context)
+        } else {
+            loadHistory(context).second[threadKey].orEmpty()
+        }
+
+    override fun blockedMessages(context: Context): List<VoipMessage> =
+        blockedCache ?: org.evensteven.phone.sms.eligibility
+            .loadBlockedCarrierMessages(context)
+            .sortedBy { it.timestampMs }
+            .takeLast(MAX_BLOCKED_ROWS)
+            .also { blockedCache = it }
 
     override fun markRead(context: Context, threadKey: String): Boolean {
         val gate = AndroidSmsRoleGate(context)
@@ -62,7 +76,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 Telephony.Sms.CONTENT_URI, values, selection, null,
             ) > 0
         }.getOrDefault(false)
-        cache = null
+        cache = null; blockedCache = null
         return updated
     }
 
@@ -85,7 +99,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             context, subscriptionId, address, body, Telephony.Sms.MESSAGE_TYPE_OUTBOX,
         )
         row?.lastPathSegment?.toLongOrNull()?.let(inFlight::add)
-        cache = null
+        cache = null; blockedCache = null
         // Strictly one at a time, in the order the user pressed Send.
         sendLock.lock()
         val result = try {
@@ -109,7 +123,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             }
         }
         row?.lastPathSegment?.toLongOrNull()?.let(inFlight::remove)
-        cache = null
+        cache = null; blockedCache = null
         return result
     }
 
@@ -129,7 +143,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         }.getOrNull() ?: false
         val removed = retryable && takenForRetry.add(id)
         if (removed) runCatching { context.contentResolver.delete(uri, null, null) }
-        cache = null
+        cache = null; blockedCache = null
         return removed
     }
 
@@ -158,7 +172,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                         updateRow(context, row) {
                             put(Telephony.Sms.STATUS, Telephony.Sms.STATUS_COMPLETE)
                         }
-                        cache = null
+                        cache = null; blockedCache = null
                     }.start()
                 }
             },
@@ -256,11 +270,11 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     }
 
     override fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean =
-        org.evensteven.phone.sms.eligibility.MmsLive.send(context.applicationContext, subscriptionId, address.split(';'), picture, text).also { cache = null }
+        org.evensteven.phone.sms.eligibility.MmsLive.send(context.applicationContext, subscriptionId, address.split(';'), picture, text).also { cache = null; blockedCache = null }
 
     override fun retryPictureDownload(context: Context, messageId: String): Boolean {
         val row = messageId.removePrefix("mms:").substringBefore(':').toLongOrNull() ?: return false
-        return org.evensteven.phone.sms.eligibility.MmsLive.retryRow(context.applicationContext, row).also { cache = null }
+        return org.evensteven.phone.sms.eligibility.MmsLive.retryRow(context.applicationContext, row).also { cache = null; blockedCache = null }
     }
 
     override fun startObserving(
@@ -271,7 +285,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             android.os.Handler(android.os.Looper.getMainLooper()),
         ) {
             override fun onChange(selfChange: Boolean) {
-                cache = null
+                cache = null; blockedCache = null
                 onChange()
             }
         }
@@ -344,6 +358,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
 
     private companion object {
         const val MAX_ROWS = 500
+        const val MAX_BLOCKED_ROWS = 500
         const val ERROR_UNCONFIRMED = 9001
         const val DELIVERY_WINDOW_MS = 120_000L
 

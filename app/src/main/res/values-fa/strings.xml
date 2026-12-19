@@ -370,6 +370,7 @@
     <string name="history_missed">تماس از دست رفته</string>
     <string name="history_declined">رد شده</string>
     <string name="history_blocked">مسدود شده</string>
+    <string name="messages_blocked_folder_no_reply">پاسخ‌ها در پوشه مسدودشده غیرفعال هستند</string>
     <string name="history_elsewhere">پاسخ در دستگاه دیگر</string>
     <string name="history_voicemail">پست صوتی</string>
     <string name="history_unknown">نامشخص</string>
@@ -463,6 +464,7 @@
     <string name="messages_mms_add_picture">افزودن تصویر</string>
     <string name="messages_mms_tap_to_retry">برای تلاش مجدد دانلود ضربه بزنید</string>
     <string name="messages_mms_picture_not_sent">ارسال تصویر ناموفق بود</string>
+    <string name="messages_mms_picture_unavailable">تصویر در دسترس نیست</string>
     <string name="messages_mms_picture_message">پیام تصویری</string>
     <string name="messages_mms_picture_not_downloaded">پیام تصویری دانلود نشد</string>
     <string name="messages_mms_picture_description">تصویر %1$dx%2$d</string>

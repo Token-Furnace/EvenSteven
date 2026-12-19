@@ -376,6 +376,7 @@
     <string name="history_missed">Neatbildēts zvans</string>
     <string name="history_declined">Noraidīts</string>
     <string name="history_blocked">Bloķēts</string>
+    <string name="messages_blocked_folder_no_reply">Atbildes bloķētajā mapē ir izslēgtas</string>
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
     <string name="history_unknown">Nezināms</string>
@@ -469,6 +470,7 @@
     <string name="messages_mms_add_picture">Pievienot attēlu</string>
     <string name="messages_mms_tap_to_retry">Pieskarieties, lai mēģinātu lejupielādēt vēlreiz</string>
     <string name="messages_mms_picture_not_sent">Attēlu nevarēja nosūtīt</string>
+    <string name="messages_mms_picture_unavailable">Attēls nav pieejams</string>
     <string name="messages_mms_picture_message">Attēlu ziņojums</string>
     <string name="messages_mms_picture_not_downloaded">Attēlu ziņojums nav lejupielādēts</string>
     <string name="messages_mms_picture_description">Attēls %1$dx%2$d</string>
