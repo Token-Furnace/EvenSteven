@@ -135,6 +135,29 @@ class RecordingConsentTest {
         }
     }
 
+    @Test fun listRecordingsShowsOnlyFinishedWavsNewestFirst() {
+        val parent = File("build/tmp").apply { mkdirs() }
+        val dir = java.nio.file.Files.createTempDirectory(parent.toPath(), "es-rec-list").toFile()
+        try {
+            val older = File(dir, "rec-a-100.wav").apply { writeBytes(byteArrayOf(1)); setLastModified(1_000L) }
+            val newer = File(dir, "rec-b-200.wav").apply { writeBytes(byteArrayOf(1, 2, 3)); setLastModified(2_000L) }
+            File(dir, "rec-c-300.partial.wav").writeBytes(byteArrayOf(9))
+            File(dir, "notes.txt").writeText("keep")
+            File(dir, "sub").mkdirs()
+            File(dir, "sub/rec-d-400.wav").writeBytes(byteArrayOf(4))
+
+            val listed = listRecordings(dir)
+            assertEquals(listOf("rec-b-200.wav", "rec-a-100.wav"), listed.map { it.name })
+            assertEquals(3L, listed[0].sizeBytes)
+            assertEquals(2_000L, listed[0].modifiedMs)
+            assertEquals(1_000L, listed[1].modifiedMs)
+            assertTrue(older.exists() && newer.exists())
+            assertEquals(emptyList<RecordingFileEntry>(), listRecordings(File(dir, "missing")))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun holdStopsRecordingOnlyForTheRecordedActiveCall() {
         assertFalse(holdStopsRecording(recordingActive = false, recordingCallId = "a", callKey = "a"))
         assertFalse(holdStopsRecording(recordingActive = true, recordingCallId = null, callKey = "a"))

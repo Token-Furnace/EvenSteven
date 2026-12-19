@@ -438,6 +438,11 @@
     <string name="screening_disclaimer">篩選 Android 傳遞給 EvenSteven 的來電。如果無法存取聯絡人、篩選角色或來電者資訊，來電仍可能響鈴。SIP 和撥出通話不進行篩選。</string>
     <string name="recording_title">通話錄音</string>
     <string name="recording_subtitle">預設關閉。開啟後，每次錄音仍需在通話中由您確認。</string>
+    <string name="recordings_title">錄音</string>
+    <string name="recordings_subtitle">只保存在本裝置。刪除不再需要的錄音。</string>
+    <string name="recordings_size">%1$d 字節</string>
+    <string name="recordings_delete_title">刪除錄音？</string>
+    <string name="recordings_delete_message">刪除 %1$s？此操作無法復原。</string>
     <string name="recording_consent_title">錄制這通電話？</string>
     <string name="recording_consent_body">錄音只會保存在本裝置上。通話雙方的聲音都會出現在錄音中。您可以隨時停止。</string>
     <string name="recording_consent_confirm">開始錄音</string>

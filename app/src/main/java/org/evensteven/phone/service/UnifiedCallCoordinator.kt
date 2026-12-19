@@ -1113,6 +1113,18 @@ class UnifiedCallCoordinator(
         return runCatching { !target.exists() || target.delete() }.getOrDefault(false)
     }
 
+    /**
+     * Finished recordings in private storage, newest first (#60 slice B;
+     * names+sizes only). The active recording's partial is never listed
+     * (published finals only); the active final name is excluded
+     * defensively while recording.
+     */
+    fun listSipRecordings(): List<org.evensteven.phone.data.RecordingFileEntry> {
+        val activeFinal = currentRecordingName?.let { org.evensteven.phone.data.recordingFinalName(it) }
+        return org.evensteven.phone.data.listRecordings(recordingsDirectory())
+            .filter { it.name != activeFinal }
+    }
+
     fun mergeConference() {
         val primary = callState.value.primaryCall
         if (primary == null) {

@@ -456,6 +456,11 @@
     <string name="screening_disclaimer">Фільтрує вхідні мобільні дзвінки, які Android передає в EvenSteven. Дзвінки все одно можуть дзвонити, якщо недоступні контакти, роль фільтрації або відомості про абонента. Дзвінки SIP і вихідні не фільтруються.</string>
     <string name="recording_title">Запис дзвінків</string>
     <string name="recording_subtitle">За замовчуванням вимкнено. Якщо ввімкнено, кожен запис усе одно потребує вашого підтвердження в дзвінку.</string>
+    <string name="recordings_title">Записи</string>
+    <string name="recordings_subtitle">Лише на цьому пристрої. Видаляйте записи, які більше не потрібні.</string>
+    <string name="recordings_size">%1$d байт</string>
+    <string name="recordings_delete_title">Видалити запис?</string>
+    <string name="recordings_delete_message">Видалити %1$s? Цю дію не можна скасувати.</string>
     <string name="recording_consent_title">Записати цей дзвінок?</string>
     <string name="recording_consent_body">Запис залишається лише на цьому пристрої. Обидві сторони розмови буде чутно в записі. Ви можете зупинити будь-коли.</string>
     <string name="recording_consent_confirm">Почати запис</string>

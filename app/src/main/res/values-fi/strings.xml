@@ -444,6 +444,11 @@
     <string name="screening_disclaimer">Seuloo saapuvat matkapuhelut, jotka Android toimittaa EvenStevenille. Puhelut voivat silti soida, jos yhteystietojen käyttö, seulontarooli tai soittajan tiedot eivät ole käytettävissä. SIP- ja lähteviä puheluita ei seulota.</string>
     <string name="recording_title">Puhelun tallennus</string>
     <string name="recording_subtitle">Oletuksena pois päältä. Päällä ollessaan jokainen tallennus vaatii silti vahvistuksesi puhelussa.</string>
+    <string name="recordings_title">Tallenteet</string>
+    <string name="recordings_subtitle">Vain tällä laitteella. Poista tallenteet, joita et enää tarvitse.</string>
+    <string name="recordings_size">%1$d tavua</string>
+    <string name="recordings_delete_title">Poista tallenne?</string>
+    <string name="recordings_delete_message">Poista %1$s? Tätä ei voi kumota.</string>
     <string name="recording_consent_title">Tallenntaanko tämä puhelu?</string>
     <string name="recording_consent_body">Tallennus jää vain tälle laitteelle. Keskustelun molemmat osapuolet kuuluvat tallennukseen. Voit lopettaa milloin tahansa.</string>
     <string name="recording_consent_confirm">Aloita tallennus</string>

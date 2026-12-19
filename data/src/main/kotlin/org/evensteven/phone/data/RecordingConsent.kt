@@ -72,6 +72,26 @@ fun publishRecording(directory: File, partialName: String): String? {
     }
 }
 
+/** One finished recording in private storage (#60): publish name + byte size only, never content. */
+data class RecordingFileEntry(val name: String, val sizeBytes: Long, val modifiedMs: Long)
+
+/**
+ * Lists finished recordings in [directory] (#60): published `.wav` files
+ * only (no `.partial.wav`, no subdirectories), newest first by mtime.
+ * Names stay inside [directory] via [recordingDeleteTarget]; unreadable
+ * entries are skipped. Pure file listing - no content is read.
+ */
+fun listRecordings(directory: File): List<RecordingFileEntry> {
+    val entries = directory.listFiles() ?: return emptyList()
+    return entries
+        .filter { it.isFile && recordingFinalName(it.name) == null && it.name.endsWith(".wav") }
+        .mapNotNull { entry ->
+            val target = recordingDeleteTarget(directory, entry.name) ?: return@mapNotNull null
+            runCatching { RecordingFileEntry(target.name, target.length(), target.lastModified()) }.getOrNull()
+        }
+        .sortedByDescending { it.modifiedMs }
+}
+
 /** Deletes a partial recording inside [directory] without publishing it (#60). */
 fun discardRecordingPartial(directory: File, partialName: String) {
     recordingDeleteTarget(directory, partialName)?.delete()
