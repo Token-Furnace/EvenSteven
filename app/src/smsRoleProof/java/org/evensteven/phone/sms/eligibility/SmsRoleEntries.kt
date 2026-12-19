@@ -100,7 +100,20 @@ private fun Context.logMmsDescriptorOutcome(intent: Intent) {
         }
         val result = InboundMmsDescriptorParser.parse(headers, emptyList())
         when (result) {
-            is InboundMmsParseResult.Parsed -> "MMS_DESCRIPTOR category=parsed"
+            // Issue #42 Slice B: a convertible descriptor (sender +
+            // subscription present) is delivered into the proof MMS
+            // runtime. Today's bare intent never gets here: the parse
+            // fails earlier (MissingTransactionId — no transaction or
+            // message ids are sourced), and even a Parsed descriptor
+            // without sender/subscription converts to null -> "parsed".
+            // Category-only either way.
+            is InboundMmsParseResult.Parsed ->
+                if (ProofMmsRuntime.deliver(result.descriptor)) {
+                    "MMS_DESCRIPTOR category=delivered"
+                } else {
+                    "MMS_DESCRIPTOR category=parsed"
+                }
+
             else -> "MMS_DESCRIPTOR category=${result.javaClass.simpleName}"
         }
     }.getOrElse { "MMS_DESCRIPTOR category=error" }
