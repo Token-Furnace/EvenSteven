@@ -418,6 +418,25 @@ class SipForegroundService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
+            // Video answer PendingIntent: only when there's an incoming video offer.
+            // Uses request code 4 to avoid collision with answer (1) and decline (2).
+            // Mirrors answer/decline pattern: per-call sipActionUri, extras for id/transport.
+            val answerVideoIntent = if (call.incomingVideoOffer) {
+                PendingIntent.getBroadcast(
+                    context,
+                    4,
+                    Intent(context, CallActionReceiver::class.java).apply {
+                        action = CallActionReceiver.ACTION_ANSWER_WITH_VIDEO
+                        data = Uri.parse(sipActionUri(call.callId))
+                        putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
+                        putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } else {
+                null
+            }
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val caller = Person.Builder()
                     .setName(call.remoteName.ifBlank { call.remoteNumber })
@@ -441,6 +460,18 @@ class SipForegroundService : Service() {
                     .apply { if (presentation == IncomingPresentation.FULL_SCREEN) setFullScreenIntent(fullScreenIntent, true) }
                     .setCategory(Notification.CATEGORY_CALL)
                     .setOngoing(true)
+                    .apply {
+                        // CallStyle.forIncomingCall only accepts answer/decline intents.
+                        // Video answer must be added via addAction() with visibility that
+                        // may be OEM-dependent (often less prominent on lock screen).
+                        answerVideoIntent?.let {
+                            addAction(
+                                R.drawable.ic_launcher_foreground,
+                                context.getString(R.string.answer_with_video),
+                                it
+                            )
+                        }
+                    }
                     .build()
                 if (runCatching { nm.notify(CALL_NOTIFICATION_ID, notif) }.isSuccess) return
             }
@@ -463,6 +494,13 @@ class SipForegroundService : Service() {
                 .apply { if (presentation == IncomingPresentation.FULL_SCREEN) setFullScreenIntent(fullScreenIntent, true) }
                 .addAction(0, context.getString(R.string.notif_answer), answerIntent)
                 .addAction(0, context.getString(R.string.notif_decline), declineIntent)
+                .apply {
+                    if (call.incomingVideoOffer) {
+                        answerVideoIntent?.let {
+                            addAction(0, context.getString(R.string.answer_with_video), it)
+                        }
+                    }
+                }
                 .setOngoing(true)
                 .build()
             runCatching { nm.notify(CALL_NOTIFICATION_ID, fallback) }

@@ -380,9 +380,15 @@ class InCallActivity : ComponentActivity() {
     }
 
     private fun handleActionIntent(intent: Intent?) {
-        if (intent?.action == CallActionReceiver.ACTION_ANSWER) {
-            val (callId, transport) = intent.notificationTarget() ?: return
-            EvenStevenApp.instance.callCoordinator.answerCurrentOrById(callId, transport)
+        when (intent?.action) {
+            CallActionReceiver.ACTION_ANSWER -> {
+                val (callId, transport) = intent.notificationTarget() ?: return
+                EvenStevenApp.instance.callCoordinator.answerCurrentOrById(callId, transport)
+            }
+            CallActionReceiver.ACTION_ANSWER_WITH_VIDEO -> {
+                val (callId, transport) = intent.notificationTarget() ?: return
+                EvenStevenApp.instance.callCoordinator.answerCurrentOrById(callId, transport, withVideo = true)
+            }
         }
     }
 
