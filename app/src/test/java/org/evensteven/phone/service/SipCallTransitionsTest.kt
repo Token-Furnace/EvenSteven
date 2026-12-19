@@ -2191,4 +2191,81 @@ class SipCallTransitionsTest {
         assertNull(SipCallTransitions.dtmfTargetCall(primary, null, ""))
         assertNull(SipCallTransitions.dtmfTargetCall(null, null, "sip-1"))
     }
+    // ------------------------------------------------------------ issue #532
+
+    @Test
+    fun endedSipCode_parsesLinphoneAndBaresipForms() {
+        assertEquals(488, SipCallTransitions.endedSipCode("SIP 488 Not Acceptable Here"))
+        assertEquals(488, SipCallTransitions.endedSipCode("488 Not acceptable here"))
+        assertEquals(603, SipCallTransitions.endedSipCode("SIP 603 Decline"))
+        assertEquals(486, SipCallTransitions.endedSipCode("  SIP 486 Busy Here  "))
+        assertEquals(488, SipCallTransitions.endedSipCode("488"))
+    }
+
+    @Test
+    fun endedSipCode_rejectsNonCodes() {
+        assertNull(SipCallTransitions.endedSipCode(""))
+        assertNull(SipCallTransitions.endedSipCode("call ended"))
+        assertNull(SipCallTransitions.endedSipCode("SIP "))
+        assertNull(SipCallTransitions.endedSipCode("SIP 48 Busy"))
+        assertNull(SipCallTransitions.endedSipCode("SIP 4880 Weird"))
+        assertNull(SipCallTransitions.endedSipCode("error 488 happened"))
+    }
+
+    @Test
+    fun shouldRedialAudioAfterVideoReject_onlyNeverConnectedOutgoingVideo488() {
+        val video = sipCall(isVideoCall = true, connectedAtMs = 0L)
+        assertTrue(
+            SipCallTransitions.shouldRedialAudioAfterVideoReject(
+                video, "SIP 488 Not Acceptable Here"
+            )
+        )
+        // Audio call rejected 488: no video to drop, no redial.
+        assertFalse(
+            SipCallTransitions.shouldRedialAudioAfterVideoReject(
+                sipCall(isVideoCall = false), "SIP 488 Not Acceptable Here"
+            )
+        )
+        // Connected call ending 488-shaped text: never redial a live call.
+        assertFalse(
+            SipCallTransitions.shouldRedialAudioAfterVideoReject(
+                sipCall(isVideoCall = true, connectedAtMs = 5_000L),
+                "SIP 488 Not Acceptable Here"
+            )
+        )
+        // Incoming video rejected locally: no outgoing redial.
+        assertFalse(
+            SipCallTransitions.shouldRedialAudioAfterVideoReject(
+                sipCall(isVideoCall = true, isIncoming = true),
+                "SIP 488 Not Acceptable Here"
+            )
+        )
+        // Other final codes: no redial (only provider video-policy 488).
+        assertFalse(
+            SipCallTransitions.shouldRedialAudioAfterVideoReject(video, "SIP 486 Busy Here")
+        )
+        assertFalse(SipCallTransitions.shouldRedialAudioAfterVideoReject(null, "SIP 488"))
+        assertFalse(
+            SipCallTransitions.shouldRedialAudioAfterVideoReject(
+                sipCall(isVideoCall = true, transportType = CallTransportType.CELLULAR),
+                "SIP 488 Not Acceptable Here"
+            )
+        )
+    }
+
+    @Test
+    fun isAudioOnlyProviderDomain_voipMsForms() {
+        assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("voip.ms"))
+        assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("toronto3.voip.ms"))
+        assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("sip.voip.ms:5061"))
+        assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("sips://atlanta.voip.ms"))
+        assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("  TORONTO3.VOIP.MS "))
+        assertFalse(SipCallTransitions.isAudioOnlyProviderDomain("pbx.lab.example.net"))
+        assertFalse(SipCallTransitions.isAudioOnlyProviderDomain("fakevoip.ms"))
+        assertFalse(SipCallTransitions.isAudioOnlyProviderDomain("voip.ms.evil.example"))
+        assertFalse(SipCallTransitions.isAudioOnlyProviderDomain(null))
+        assertFalse(SipCallTransitions.isAudioOnlyProviderDomain(""))
+        assertFalse(SipCallTransitions.isAudioOnlyProviderDomain("[2001:db8::1]:5061"))
+    }
+
 }

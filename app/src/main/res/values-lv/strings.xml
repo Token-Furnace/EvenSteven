@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">Jau notiek cits aktīvs SIP zvans.</string>
     <string name="route_err_sip_engine">SIP dzinējam neizdevās sākt zvanu. NETIKS izmantota SIM.</string>
     <string name="route_err_sip_engine_unavailable">Izvēlētais SIP dzinējs nav pieejams šajā versijā. SIP zvani tika atcelti un netiks novirzīti uz citu dzinēju vai SIM.</string>
+    <string name="sip_video_not_supported_line">Šajā līnijā nav video</string>
+    <string name="sip_video_not_available">Video nav pieejams</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
+    <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
 
     <string name="decline">Noraidīt</string>
     <string name="answer">Atbildēt</string>

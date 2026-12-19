@@ -109,6 +109,10 @@ class EngineBinding(
         }
     }
 
+    override fun onSipVideoUpgradeRejected(callKey: String, reason: String) {
+        if (isCurrent()) delegate.onSipVideoUpgradeRejected(callKey, reason)
+    }
+
     override fun onAudioDevicesChanged() {
         if (isCurrent()) delegate.onAudioDevicesChanged()
     }
