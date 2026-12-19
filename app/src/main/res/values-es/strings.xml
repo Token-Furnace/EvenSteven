@@ -415,9 +415,17 @@
     <string name="move_codec_down_button">Mover hacia abajo</string>
     <string name="generate_topic_button">Generar tema aleatorio</string>
     <string name="reconnect_all_button">Reconectar todo</string>
+    <string name="messages_mms_add_picture">Añadir imagen</string>
+    <string name="messages_mms_tap_to_retry">Toca para reintentar la descarga</string>
+    <string name="messages_mms_download_failed">No se pudo descargar la imagen</string>
+    <string name="messages_mms_picture_not_sent">No se pudo enviar la imagen</string>
+    <string name="messages_mms_picture_message">Mensaje con imagen</string>
+    <string name="messages_mms_picture_not_downloaded">Imagen no descargada</string>
+    <string name="messages_mms_picture_description">Imagen %1$dx%2$d</string>
     <string name="retry_button">Reintentar</string>
     <string name="account_caller_id_name">Nombre de identificación de llamada:</string>
-    <string name="account_caller_id_name_hint">Opcional. Se muestra como tu nombre de llamada. Déjalo vacío para la búsqueda del operador.</string>
+    <string name="account_caller_id_name_hint">Opcional, hasta 15 caracteres. Se muestra como tu nombre de llamada. Déjalo vacío para la búsqueda del operador.</string>
     <string name="account_caller_id_provider_note">El número de identificación lo establece tu proveedor. Muchos operadores muestran su propia búsqueda CNAM en lugar del nombre enviado.</string>
-    <string name="account_caller_id_name_error">Usa hasta 32 caracteres, sin comillas ni caracteres de control.</string>
+    <string name="account_caller_id_name_error">Usa hasta 15 caracteres, sin comillas ni caracteres de control.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>

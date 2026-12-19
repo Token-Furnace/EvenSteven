@@ -5,14 +5,17 @@ import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import org.evensteven.phone.model.SignalingProxyType
+import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.sip.LinphoneEngine
+import org.evensteven.phone.sip.MediaRelayGuard
 import org.evensteven.phone.sip.baresip.BaresipNativePort
 import org.evensteven.phone.sip.baresip.BaresipSipEngine
 import org.evensteven.phone.sip.baresip.NativeBaresipDialogPort
 import org.evensteven.phone.sip.baresip.NativeBaresipPort
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.resolve
-import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.sip.resolveTurn
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.SipTrustStore
 import org.evensteven.phone.sip.VoipEngineListener
@@ -91,13 +94,10 @@ class EvenStevenApp : Application() {
         get() = callCoordinator.cellularCallManager
 
     /**
-     * Issue #52 Slice A: shared SOCKS-plugin loopback provider injected
-     * into BOTH engine adapters (engines interchangeable; the plugin is
-     * ours, below the port). Resolves the route descriptor first —
-     * a refused route or a non-proxy account yields null (no relay, no
-     * fallback). The remote leg is the descriptor route host (registrar
-     * or outbound proxy), TLS name likewise; the proxy password goes
-     * only to the bridge and is never logged.
+     * Issue #52 Slice A: shared SOCKS5 signaling-only loopback provider
+     * injected into BOTH engine adapters (engines interchangeable; plugin
+     * lives below the port). Proxy password goes only to the bridge and is
+     * never logged.
      */
     private fun socksPluginRelayPort(account: SipAccount): Int? {
         val route = SignalingRoute.resolve(account) as? SignalingRoute.Spec ?: return null
@@ -107,8 +107,39 @@ class EvenStevenApp : Application() {
             proxyPort = proxy.port,
             proxyUser = proxy.username,
             proxyPass = account.signalingProxyPassword,
+            proxyTls = proxy.tls,
             remoteHost = route.routeHostBare,
             remotePort = route.routePort ?: account.transport.defaultPort,
+        )
+    }
+
+    /**
+     * Issue #52/#53: shared SOCKS5+TURN network-plugin loopback provider
+     * injected identically into BOTH `LinphoneEngine` and `BaresipSipEngine`.
+     * Resolves both [SignalingRoute.resolve] and [MediaRelayGuard.resolveTurn]
+     * above the bridge; any refusal or absent plugin yields null (fail-closed,
+     * never direct). Passwords go only to the bridge and are never logged.
+     */
+    private fun socksTurnPluginRelayPort(account: SipAccount): Int? {
+        val route = SignalingRoute.resolve(account) as? SignalingRoute.Spec ?: return null
+        val proxy = route.proxy ?: return null
+        if (!MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)) return null
+        val turn = (MediaRelayGuard.resolveTurn(account) as? MediaRelayGuard.TurnResult.Spec)?.turn
+            ?: return null
+        return embeddedTailscaleManager.ensureSocksTurnSipRelay(
+            proxyHost = proxy.hostBare,
+            proxyPort = proxy.port,
+            proxyUser = proxy.username,
+            proxyPass = account.signalingProxyPassword,
+            proxyTls = proxy.tls,
+            remoteHost = route.routeHostBare,
+            remotePort = route.routePort ?: account.transport.defaultPort,
+            turnHost = turn.hostBare,
+            turnPort = turn.port,
+            turnUser = turn.username,
+            turnPass = account.turnRelayPassword,
+            turnRealm = turn.realm,
+            turnTransport = turn.transport.name,
         )
     }
 
@@ -153,6 +184,16 @@ class EvenStevenApp : Application() {
                     callCoordinator.onSipLog("Network switched while Tailscale active — refreshing SIP registrations")
                     callCoordinator.refreshSipRegistrations()
                 }
+            },
+            onSocksTurnRebound = { relayKey ->
+                if (::callCoordinator.isInitialized) {
+                    callCoordinator.onSocksTurnRelayRebound(relayKey)
+                }
+            },
+            onSocksTurnMediaFailed = { relayKey, reason ->
+                if (::callCoordinator.isInitialized) {
+                    callCoordinator.onSocksTurnRelayMediaFailed(relayKey, reason)
+                }
             }
         )
         pushSettingsProvider = SettingsPushSettingsProvider(settingsRepository)
@@ -163,6 +204,7 @@ class EvenStevenApp : Application() {
                     embeddedTailscaleManager.startIfEnabled()
                     embeddedTailscaleManager.rebindRelays()
                 }
+                embeddedTailscaleManager.rebindSocksTurnRelays()
                 if (::callCoordinator.isInitialized) {
                     callCoordinator.onPushWakeReceived()
                 }
@@ -229,6 +271,7 @@ class EvenStevenApp : Application() {
                             Handler(Looper.getMainLooper()).post(runnable)
                         },
                         socksRelayProvider = ::socksPluginRelayPort,
+                        socksTurnRelayProvider = ::socksTurnPluginRelayPort,
                         // Same root list as Linphone (system + bundled Mozilla +
                         // supplement, + lab CA in debug); the shim reads
                         // <dataDir>/sip-trust/roots.pem.
@@ -257,8 +300,13 @@ class EvenStevenApp : Application() {
                         }
                     },
                     socksRelayProvider = ::socksPluginRelayPort,
+                    socksTurnRelayProvider = ::socksTurnPluginRelayPort,
                     onTransportRecovery = { account ->
-                        if (account.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(account.domain)) {
+                        if (account.signalingProxyType == SignalingProxyType.SOCKS5 &&
+                            MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)
+                        ) {
+                            embeddedTailscaleManager.rebindSocksTurnRelays()
+                        } else if (account.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(account.domain)) {
                             embeddedTailscaleManager.rebindRelays()
                         }
                     },

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -408,7 +409,9 @@ func fetchTailscaleIPv4(ctx context.Context, srv *tsnet.Server) string {
 	return ""
 }
 
-// Stop shuts down all SIP/RTP relays and stops the embedded tsnet node.
+// Stop shuts down the embedded tsnet node and its tailnet relays.
+// SOCKS5+TURN relays are preserved (independent of tsnet); use
+// StopAllRelays for a full teardown including TURN relays.
 func Stop() {
 	mu.Lock()
 	runGen++
@@ -417,6 +420,13 @@ func Stop() {
 	runCancel = nil
 	server = nil
 	for k, r := range relays {
+		// SOCKS5+TURN relays are independent of the tsnet node
+		// (#501 review): stopping/logging out the embedded tailnet
+		// must not destroy active TURN calls. They close only via
+		// StopAllRelays (explicit full teardown) or relay resume.
+		if r.transport == "SOCKS5TURN" {
+			continue
+		}
 		r.close()
 		delete(relays, k)
 	}
@@ -574,7 +584,7 @@ func emitRelayMediaFailed(key, reason string) {
 // the local port (> 0), or -1 on any failure (fail-closed: callers must
 // refuse registration rather than fall back to direct). The proxy
 // password is never logged.
-func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPass string, remoteHost string, remotePort int, caCertPath string) int {
+func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPass string, proxyTls bool, remoteHost string, remotePort int, caCertPath string) int {
 	proxyHost = strings.TrimSpace(proxyHost)
 	remoteHost = strings.TrimSpace(remoteHost)
 	if proxyHost == "" || remoteHost == "" || proxyPort < 1 || proxyPort > 65535 || remotePort < 1 || remotePort > 65535 {
@@ -587,7 +597,12 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 	// or CA rotation replace the relay instead of silently reusing the
 	// old credentials.
 	key := fmt.Sprintf("socks:%s:%d:%s->%s:%d", proxyHost, proxyPort, proxyUser, remoteHost, remotePort)
-	sum := sha256.Sum256([]byte(proxyUser + "\x00" + proxyPass + "\x00" + strings.TrimSpace(caCertPath)))
+	if proxyTls {
+		// TLS-wrapped and plaintext SOCKS legs to the same proxy are
+		// distinct relays (different dial behavior + creds exposure).
+		key += "+tls"
+	}
+	sum := sha256.Sum256([]byte(proxyUser + "\x00" + proxyPass + "\x00" + strings.TrimSpace(caCertPath) + "\x00" + strconv.FormatBool(proxyTls)))
 	credHash := hex.EncodeToString(sum[:8])
 
 	// CA pool load may emitLog (takes mu), so it runs before locking.
@@ -626,6 +641,7 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 		socksUser:      proxyUser,
 		socksPassword:  proxyPass,
 		socksCredHash:  credHash,
+		socksProxyTls:  proxyTls,
 	}
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()

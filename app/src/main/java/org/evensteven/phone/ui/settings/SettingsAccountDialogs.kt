@@ -56,6 +56,7 @@ import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.sanitizeCallerIdName
+import org.evensteven.phone.model.truncateCallerIdName
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.nameRes
@@ -75,7 +76,11 @@ internal fun SipAccountEditorDialog(
 ) {
     var preset by remember(existing) { mutableStateOf(existing?.preset ?: ProviderPreset.LOCAL_PBX) }
     var displayName by remember(existing) { mutableStateOf(existing?.displayName ?: "") }
-    var callerIdName by remember(existing) { mutableStateOf(existing?.callerIdName ?: "") }
+    // Issue #557: hard cap 15 — an older saved longer value is shown (and
+    // will be saved/sent) cut to the cap, never the raw stored length.
+    var callerIdName by remember(existing) {
+        mutableStateOf(existing?.callerIdName?.let { sanitizeCallerIdName(it) } ?: "")
+    }
     var username by remember(existing) { mutableStateOf(existing?.username ?: "") }
     var password by remember(existing) { mutableStateOf(existing?.password ?: "") }
     var domain by remember(existing) { mutableStateOf(existing?.domain ?: preset.defaultDomain) }
@@ -207,20 +212,31 @@ internal fun SipAccountEditorDialog(
                 // the line label above (shown exactly as 'Caller ID Name:').
                 OutlinedTextField(
                     value = callerIdName,
-                    onValueChange = { callerIdName = it },
+                    // Hard cap 15 (issue #557): typing and paste both stop at
+                    // the limit, surrogate-safe (never splits an emoji).
+                    onValueChange = { callerIdName = truncateCallerIdName(it) },
                     label = { Text(stringResource(R.string.account_caller_id_name)) },
                     singleLine = true,
                     isError = !isValidCallerIdName(callerIdName),
                     supportingText = {
-                        Text(
-                            stringResource(
-                                if (!isValidCallerIdName(callerIdName)) {
-                                    R.string.account_caller_id_name_error
-                                } else {
-                                    R.string.account_caller_id_name_hint
-                                }
+                        Column {
+                            Text(
+                                stringResource(
+                                    if (!isValidCallerIdName(callerIdName)) {
+                                        R.string.account_caller_id_name_error
+                                    } else {
+                                        R.string.account_caller_id_name_hint
+                                    }
+                                )
                             )
-                        )
+                            Text(
+                                stringResource(
+                                    R.string.account_caller_id_name_counter,
+                                    callerIdName.length,
+                                    org.evensteven.phone.model.CALLER_ID_NAME_MAX_LENGTH
+                                )
+                            )
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 )

@@ -136,7 +136,11 @@ internal const val EXTRA_CARRIER_SUBSCRIPTION_ID = "carrier_subscription_id"
 internal const val EXTRA_CARRIER_ADDRESS = "carrier_address"
 internal const val EXTRA_CARRIER_NOTIF_ID = "carrier_notif_id"
 
-private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Complete): Boolean {
+private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Complete): Boolean = complete.message.let {
+    postCarrierAlert(context, it.key.subscriptionId, it.key.sender, it.displayName, it.body)
+}
+
+internal fun postCarrierAlert(context: Context, subscriptionId: Int, sender: String, displayName: String?, body: String): Boolean {
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
@@ -156,9 +160,6 @@ private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Comple
         NotificationManager.IMPORTANCE_NONE
     ) return false
 
-    val message = complete.message
-    val sender = message.key.sender
-    val subscriptionId = message.key.subscriptionId
     val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
         .carrierThreadKey(subscriptionId, sender)
     val notifId = threadKey.hashCode()
@@ -190,7 +191,7 @@ private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Comple
     )
     val replyAction = Notification.Action.Builder(
         android.R.drawable.ic_menu_send,
-        context.getString(R.string.messages_send),
+        context.getString(R.string.notif_carrier_reply),
         replyPending,
     ).addRemoteInput(
         android.app.RemoteInput.Builder(CARRIER_REPLY_INPUT_KEY)
@@ -200,9 +201,9 @@ private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Comple
 
     val notification = Notification.Builder(context, channel)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle(message.displayName?.takeIf { it.isNotBlank() } ?: sender)
-        .setContentText(message.body.take(120))
-        .setStyle(Notification.BigTextStyle().bigText(message.body))
+        .setContentTitle(displayName?.takeIf { it.isNotBlank() } ?: sender)
+        .setContentText(body.take(120))
+        .setStyle(Notification.BigTextStyle().bigText(body))
         .setContentIntent(openPending)
         .setAutoCancel(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -237,7 +238,33 @@ class CarrierSmsReplyReceiver : android.content.BroadcastReceiver() {
                     result?.javaClass?.simpleName?.lowercase(),
             )
             val manager = context.getSystemService(NotificationManager::class.java)
-            if (threadKey != null) manager?.cancel(threadKey, notifId)
+            if (threadKey == null || manager == null) return@Thread
+            // The system keeps a notification that was replied to until the app
+            // updates it, so a plain cancel leaves it in the shade. Update it:
+            // sent = goes away by itself, failed = stays and says so.
+            val sent = result is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched
+            val open = android.app.PendingIntent.getActivity(
+                context, notifId,
+                android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
+                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                        android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+                },
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+            )
+            manager.notify(
+                threadKey, notifId,
+                Notification.Builder(context, "sms_carrier")
+                    .setSmallIcon(android.R.drawable.stat_notify_chat)
+                    .setContentTitle(address)
+                    .setContentText(if (sent) text else context.getString(R.string.notif_carrier_not_sent, text))
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .setOnlyAlertOnce(true)
+                    .setVisibility(Notification.VISIBILITY_PRIVATE)
+                    .apply { if (sent) setTimeoutAfter(1_000) }
+                    .build(),
+            )
         }.start()
     }
 }
