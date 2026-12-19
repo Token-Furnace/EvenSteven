@@ -1,0 +1,106 @@
+# Google push option — packaging verdict (push slice 6)
+
+Owner goal (Steve, 2026-12-19): incoming calls wake the phone by the
+USER'S CHOICE in settings — always-connected, UnifiedPush (any installed
+distributor), own ntfy server, or **Google** where the build has it.
+This doc is the release lane's packaging verdict for the Google option.
+Sender-side wiring is slice 2; settings UX is slice 8; the provider
+interface is slice 7 (arch-core). Evidence: independent research audit
+(official Firebase/F-Droid docs fetched 2026-12-19) + a compile-proven
+variant implementation on a release-lane branch.
+
+## Verified facts
+
+- **No Play Store publishing required.** Firebase docs: "you are not
+  limited to deploying your Android apps through Google Play Store."
+  What IS required on the phone: Google Play services (or a Google-APIs
+  emulator image). Distribution channel is free.
+- **App needs a Firebase project.** Config via `google-services.json` +
+  Gradle plugin, **or** manual `FirebaseOptions`/string resources
+  (documented manual path). The `firebase-messaging` dependency and
+  Play services on device complete the client side.
+- **No project ⇒ no token.** Without project values (sender ID etc.)
+  there is nothing to initialize from, so no FCM registration/token on
+  any device or emulator (reasoned from documented requirements; no
+  official sentence grants a project-less token).
+- **F-Droid main repo forbids bundled Firebase/GMS** (rejected, not
+  merely flagged): "Firebase and GMS are some notable examples of
+  non-FOSS libs that are not accepted." A free flavor is the documented
+  cure; the Google flavor must be distributed outside F-Droid.
+  `NonFreeDep` covers depending on a separate installed non-free app —
+  different thing. F-Droid and developer APKs also have different
+  signers, so users cannot switch flavors in place.
+- **Embedded FCM distributor**: verification still running at time of
+  writing (UnifiedPush listings point to gCompat-UP / embedded-FCM
+  distributor repos; licensing/gateway claims are **unverified** and
+  must not be promised until the research seat lands with quotes).
+
+## Adopted packaging design (compile-proven)
+
+One new Gradle property, default OFF:
+
+- `-PfcmPush=true` creates flavor `fcm` (dimension `pushScope`, source
+  set `app/src/fcm`) exactly like `smsRoleProof`; both dimensions may
+  combine (`smsRoleProofFcm…` variants).
+- `fcmImplementation` adds `firebase-messaging` (Firebase BOM from the
+  version catalog). Default builds gain **no** Firebase dependency and
+  no manifest entry; the existing Linphone Firebase/GMS excludes stay.
+- `EvenStevenFirebaseMessagingService` (flavor manifest only) forwards
+  `onNewToken` → token storage and `onMessageReceived` → the **existing**
+  push wake path (`PushNotificationManager.handleIncomingPushWake`) —
+  no second wake implementation.
+- `EvenStevenFcmInitProvider` initializes `FirebaseApp` from
+  BuildConfig strings (untracked Gradle properties); empty values =
+  nothing initialized. **No google-services plugin, no
+  `google-services.json` needed at build time.**
+- BuildConfig mirrors: `FCM_PUSH` + `FIREBASE_APPLICATION_ID/API_KEY/
+  PROJECT_ID/SENDER_ID` (empty by default).
+- Proof (VM132, 2026-12-19): `:app:assembleFcmRelease -PfcmPush=true`
+  **BUILD SUCCESSFUL** (R8, lintVital, packaging; merged manifest
+  verified: messaging service + init provider + c2dm permission);
+  default `:app:assembleRelease` control also successful (later
+  infrastructure daemon-kill during R8 rerun is a builder limit, not
+  code). Python gates green (`test_play_policy`,
+  `test_check_sms_release_gate`, `test_feature_flags` incl. new
+  `FCM_PUSH` pin).
+
+Integration note: arch-core's `:feature-push-google` module design
+(slice 7B, `-PgooglePush`) targets the same property-gated outcome
+behind their provider interface. **One implementation ships** — the
+flavor design above is compile-proven today; if the module design is
+adopted instead, it must clear the same VM132 assemble proof and the
+property must gate its dependency identically (default build
+Google-free, dep-guard proven). Do not merge both.
+
+## Channel rules
+
+| Channel | Google option |
+|---|---|
+| Play build | Absent (no property, no dependency, no manifest entry) — unchanged |
+| F-Droid recipe build | Absent (recipe sets no push property; bundling Firebase would be rejected from the main repo) |
+| Non-Play ship builds (GitHub/lab) | Available only with `-PfcmPush=true`; published asset needs the Firebase values below plus the SMS-ship signing rules in SMS-NONPLAY-RELEASE.md |
+| Emulator (Google APIs image) | Compiles/runs; token registration impossible without project values |
+
+## Exactly what Steve must create
+
+1. A Firebase project (console.firebase.google.com). No Play Store
+   publishing is involved.
+2. An Android app in that project, package `org.evensteven.phone`
+   (plus `org.evensteven.phone.smsroleproof` only if FCM must run in
+   debug SMS-proof builds, which carry that suffix).
+3. The four project values (`mobilesdk_app_id`, `api_key.current_key`,
+   `project_id`, `project_number`/sender ID) supplied at build time
+   via untracked Gradle properties (`firebaseApplicationId`,
+   `firebaseApiKey`, `firebaseProjectId`, `firebaseSenderId`) — never
+   committed.
+4. A sender holding service-account credentials for the FCM HTTP v1
+   API (PBX script/relay side, never in the app). Who sends on an
+   incoming call is push slice 2's deliverable; until then the Google
+   choice can register and wake-test but no caller can trigger it.
+5. If the API key is app-restricted, register the test build signer's
+   SHA-1 in the Firebase app settings.
+
+Until (1)–(3) exist, everything above project creation is verifiable:
+variant compiles, defaults stay Google-free, and the settings choice
+(slice 8) can list Google as "needs setup" with its test button
+reporting that state plainly.
