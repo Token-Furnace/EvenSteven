@@ -59,11 +59,7 @@ android {
         // builds differ at runtime, not only at build time. Boolean fields.
         buildConfigField("boolean", "FDROID_WITHOUT_AMR", fdroidWithoutAmr.toString())
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
-        buildConfigField(
-            "boolean",
-            "WITHOUT_EMBEDDED_TAILSCALE",
-            withoutEmbeddedTailscale.toString(),
-        )
+        buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

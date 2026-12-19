@@ -15,14 +15,16 @@ class RegistrationFailureDetailTest {
         message: String = "",
         relayActive: Boolean = false,
         relayRequested: Boolean = false,
-        embeddedTailscaleRunning: Boolean = true
+        embeddedTailscaleRunning: Boolean = true,
+        stickyCode: Int = 0
     ): String = registrationFailureDetail(
         code = code,
         phrase = phrase,
         message = message,
         relayActive = relayActive,
         relayRequested = relayRequested,
-        embeddedTailscaleRunning = embeddedTailscaleRunning
+        embeddedTailscaleRunning = embeddedTailscaleRunning,
+        stickyCode = stickyCode
     )
 
     @Test
@@ -85,6 +87,31 @@ class RegistrationFailureDetailTest {
     @Test
     fun blankPhraseFallsBackToMessageThenGenericText() {
         assertEquals("timeout", detail(code = 0, phrase = "", message = "timeout"))
+        assertEquals(
+            "Registration failed",
+            detail(code = 0, phrase = "", message = "", embeddedTailscaleRunning = false)
+        )
+    }
+
+    @Test
+    fun stickyCodeSurfacesWhenRefreshCarriesNoSipCode() {
+        // Issue #492 follow-up: a Refreshing callback with no errorInfo must
+        // not hide the earlier SIP failure behind generic text.
+        assertEquals(
+            "SIP 503 (Enable Route via built-in Tailscale for this account)",
+            detail(code = 0, phrase = "", message = "", stickyCode = 503)
+        )
+        assertEquals(
+            "SIP 503",
+            detail(
+                code = 0,
+                phrase = "",
+                message = "",
+                stickyCode = 503,
+                embeddedTailscaleRunning = false
+            )
+        )
+        // No sticky failure: the generic fallback is unchanged.
         assertEquals(
             "Registration failed",
             detail(code = 0, phrase = "", message = "", embeddedTailscaleRunning = false)

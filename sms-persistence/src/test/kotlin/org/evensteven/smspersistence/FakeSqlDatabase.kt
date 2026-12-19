@@ -32,7 +32,11 @@ class FakeSqlDatabase : SqlDatabase {
     private val rows = linkedMapOf<Long, Row>()
     private val alerts = mutableMapOf<Long, Long>()
     private val markers = linkedMapOf<Triple<Int, String, Int>, Marker>()
+    private val blockedRows = linkedMapOf<Long, Row>()
+    private val auditEntries = mutableListOf<List<Any?>>()
+    private val keywordRuleRows = mutableListOf<Pair<String, String>>()
     private var nextId = 1L
+    private var nextBlockedId = 1L
 
     /** Throw after staging the insert, modelling a crash before COMMIT. */
     var crashBeforeCommit = false
@@ -42,8 +46,14 @@ class FakeSqlDatabase : SqlDatabase {
 
     override fun execute(sql: String, args: List<Any?>): Int = when (sql.trim()) {
         SmsSchema.CREATE.trim(), SmsSchema.CREATE_ALERTS.trim(),
-        SmsSchema.CREATE_MARKERS.trim() -> 0
+        SmsSchema.CREATE_MARKERS.trim(), SmsSchema.CREATE_BLOCKED.trim(),
+        SmsSchema.CREATE_AUDIT.trim(), SmsSchema.CREATE_KEYWORD_RULES.trim() -> 0
         SmsSchema.INSERT.trim() -> insertRow(args)
+        SmsSchema.INSERT_BLOCKED.trim() -> insertBlockedRow(args)
+        SmsSchema.INSERT_AUDIT.trim() -> {
+            auditEntries.add(args)
+            1
+        }
         SmsSchema.MARK_READ.trim() -> markRead(args)
         SmsSchema.RECORD_ALERT.trim() -> recordAlert(args)
         SmsSchema.DECIDE_ALERT.trim() -> decideAlert(args)
@@ -79,6 +89,11 @@ class FakeSqlDatabase : SqlDatabase {
                 }
             SmsSchema.COUNT_COMPLETED.trim() ->
                 listOf(mapOf("n" to markers.size))
+            SmsSchema.SELECT_BLOCKED_BY_SUBSCRIPTION.trim() ->
+                selectBlocked(args[0] as Int)
+            SmsSchema.SELECT_KEYWORD_RULES.trim() ->
+                keywordRuleRows.sortedWith(compareBy({ it.first }, { it.second }))
+                    .map { mapOf("pattern" to it.first, "action" to it.second) }
             SmsSchema.SELECT_COMPLETED.trim() -> markers
                 .filterValues { it.completedAt >= args[0] as Long }
                 .map { (key, marker) ->
@@ -97,7 +112,10 @@ class FakeSqlDatabase : SqlDatabase {
         val rowsBefore = rows.toMap()
         val alertsBefore = alerts.toMap()
         val markersBefore = markers.toMap()
+        val blockedBefore = blockedRows.toMap()
+        val auditBefore = auditEntries.toList()
         val nextIdBefore = nextId
+        val nextBlockedIdBefore = nextBlockedId
         val result = try {
             block()
         } catch (error: Throwable) {
@@ -107,7 +125,12 @@ class FakeSqlDatabase : SqlDatabase {
             alerts.putAll(alertsBefore)
             markers.clear()
             markers.putAll(markersBefore)
+            blockedRows.clear()
+            blockedRows.putAll(blockedBefore)
+            auditEntries.clear()
+            auditEntries.addAll(auditBefore)
             nextId = nextIdBefore
+            nextBlockedId = nextBlockedIdBefore
             throw error
         }
         if (crashAfterCommit) {
@@ -118,6 +141,13 @@ class FakeSqlDatabase : SqlDatabase {
     }
 
     fun alertCount(): Int = alerts.size
+
+    fun auditCount(): Int = auditEntries.size
+
+    /** Seed a keyword rule row (no writer SQL exists in the schema). */
+    fun seedKeywordRule(pattern: String, action: String) {
+        keywordRuleRows.add(pattern to action)
+    }
 
     fun markerCount(): Int = markers.size
 
@@ -207,6 +237,44 @@ class FakeSqlDatabase : SqlDatabase {
     private fun selectUnread(subscriptionId: Int?): List<Map<String, Any?>> =
         rows.values
             .filter { it.unread && (subscriptionId == null || it.subscriptionId == subscriptionId) }
+            .sortedWith(compareBy({ it.receivedAt }, { it.id }))
+            .map {
+                mapOf(
+                    "id" to it.id,
+                    "subscription_id" to it.subscriptionId,
+                    "sender" to it.sender,
+                    "reference" to it.reference,
+                    "body" to it.body,
+                    "received_at" to it.receivedAt,
+                    "generation" to it.generation,
+                    "provider_id" to it.providerId,
+                    "unread" to if (it.unread) 1 else 0,
+                )
+            }
+
+    private fun insertBlockedRow(args: List<Any?>): Int {
+        val subscriptionId = args[0] as Int
+        val sender = args[1] as String
+        val reference = args[2] as Int
+        val body = args[3] as String
+        val receivedAt = args[4] as Long
+        val generation = args[5] as Long
+        val providerId = args[6] as Long?
+        val duplicate = blockedRows.values.any {
+            it.subscriptionId == subscriptionId &&
+                it.sender == sender && it.reference == reference &&
+                it.generation == generation
+        }
+        if (duplicate) return 0
+        blockedRows[nextBlockedId] = Row(nextBlockedId, subscriptionId, sender,
+            reference, body, receivedAt, generation, providerId, unread = true)
+        nextBlockedId++
+        return 1
+    }
+
+    private fun selectBlocked(subscriptionId: Int): List<Map<String, Any?>> =
+        blockedRows.values
+            .filter { it.subscriptionId == subscriptionId }
             .sortedWith(compareBy({ it.receivedAt }, { it.id }))
             .map {
                 mapOf(

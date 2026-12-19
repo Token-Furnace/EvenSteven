@@ -102,6 +102,49 @@ object SmsSchema {
         FROM inbound_sms WHERE provider_id = ? ORDER BY id LIMIT 1"""
     const val COUNT = "SELECT COUNT(*) AS n FROM inbound_sms"
     const val COUNT_COMPLETED = "SELECT COUNT(*) AS n FROM completed_marker"
+    const val CREATE_BLOCKED = """
+        CREATE TABLE IF NOT EXISTS blocked_sms (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            subscription_id INTEGER NOT NULL,
+            sender TEXT NOT NULL,
+            reference INTEGER NOT NULL,
+            body TEXT NOT NULL,
+            received_at INTEGER NOT NULL,
+            generation INTEGER NOT NULL DEFAULT 0,
+            provider_id INTEGER,
+            unread INTEGER NOT NULL DEFAULT 1,
+            UNIQUE (subscription_id, sender, reference, generation)
+        )"""
+    const val CREATE_AUDIT = """
+        CREATE TABLE IF NOT EXISTS sms_audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            message_id TEXT NOT NULL,
+            sender TEXT NOT NULL,
+            decision TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            timestamp_ms INTEGER NOT NULL
+        )"""
+    const val CREATE_KEYWORD_RULES = """
+        CREATE TABLE IF NOT EXISTS sms_keyword_rule (
+            pattern TEXT NOT NULL,
+            action TEXT NOT NULL,
+            PRIMARY KEY (pattern, action)
+        )"""
+    const val INSERT_BLOCKED = """
+        INSERT OR IGNORE INTO blocked_sms
+            (subscription_id, sender, reference, body, received_at,
+             generation, provider_id, unread)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1)"""
+    const val SELECT_BLOCKED_BY_SUBSCRIPTION = """
+        SELECT id, subscription_id, sender, reference, body, received_at,
+               generation, provider_id, unread
+        FROM blocked_sms WHERE subscription_id = ?
+        ORDER BY received_at, id"""
+    const val INSERT_AUDIT = """
+        INSERT INTO sms_audit (message_id, sender, decision, reason, timestamp_ms)
+        VALUES (?, ?, ?, ?, ?)"""
+    const val SELECT_KEYWORD_RULES = """
+        SELECT pattern, action FROM sms_keyword_rule ORDER BY pattern, action"""
 }
 
 /**
@@ -134,6 +177,9 @@ class SqliteSmsStore(private val database: SqlDatabase) : SmsStore {
             }
             database.execute(SmsSchema.CREATE_ALERTS)
             database.execute(SmsSchema.CREATE_MARKERS)
+            database.execute(SmsSchema.CREATE_BLOCKED)
+            database.execute(SmsSchema.CREATE_AUDIT)
+            database.execute(SmsSchema.CREATE_KEYWORD_RULES)
         }
     }
 
@@ -232,6 +278,42 @@ class SqliteSmsStore(private val database: SqlDatabase) : SmsStore {
     override fun findByProviderId(providerId: Long): StoredRow? =
         database.query(SmsSchema.SELECT_BY_PROVIDER_ID, listOf(providerId))
             .firstOrNull()?.let(::row)
+
+    /**
+     * Blocked folder (issue #448): same idempotent insert shape as the
+     * inbox, into a separate table — blocked rows never enter
+     * [unread]/counts/alerts, which read only `inbound_sms`.
+     */
+    override fun saveBlockedSms(message: StoredMessage): InsertResult =
+        database.transaction {
+            val changed = database.execute(
+                SmsSchema.INSERT_BLOCKED,
+                listOf(message.subscriptionId, message.sender,
+                    message.reference, message.body, message.receivedAt,
+                    message.generation, message.providerId))
+            if (changed > 0) InsertResult.INSERTED else InsertResult.DUPLICATE
+        }
+
+    override fun blockedMessages(subscriptionId: Int): List<StoredRow> =
+        database.query(
+            SmsSchema.SELECT_BLOCKED_BY_SUBSCRIPTION, listOf(subscriptionId))
+            .map(::row)
+
+    override fun keywordRules(): List<SmsKeywordRule> =
+        database.query(SmsSchema.SELECT_KEYWORD_RULES).map {
+            SmsKeywordRule(
+                pattern = it.getValue("pattern") as String,
+                action = it.getValue("action") as String)
+        }
+
+    override fun auditSmsDecision(entry: SmsAuditEntry) {
+        database.transaction {
+            database.execute(
+                SmsSchema.INSERT_AUDIT,
+                listOf(entry.messageId, entry.sender, entry.decision.name,
+                    entry.reason, entry.timestampMs))
+        }
+    }
 
     override fun close() = Unit
 

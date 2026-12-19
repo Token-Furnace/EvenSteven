@@ -51,6 +51,34 @@ data class IncomingCall(
     val identity: CallerIdentity = CallerIdentity.Unsaved,
 )
 
+/**
+ * SMS sender and presentation for SMS-specific screening.
+ * Mirrors [IncomingCall] but named for clarity in the SMS context.
+ */
+data class IncomingSms(
+    val sender: String?,
+    val presentation: CallerPresentation = CallerPresentation.ALLOWED,
+)
+
+/** SMS screening configuration (Issue #448). */
+data class SmsScreeningConfig(
+    val enabled: Boolean = false,
+    val rejectUnknown: Boolean = false,
+    val rejectWithheld: Boolean = false,
+    val foreignPrefixes: Set<String> = emptySet(),
+    val explicitDeny: Set<String> = emptySet(),
+    val explicitAllow: Set<String> = emptySet(),
+    val keywordRules: Set<String> = emptySet(),  // comma-joined "pattern|action"
+)
+
+/** Document matching for SMS keyword rules. */
+sealed interface KeywordMatch {
+    data class Match(val action: KeywordAction) : KeywordMatch
+    data object NoMatch : KeywordMatch
+}
+
+enum class KeywordAction { SILENT_REJECT, REJECT_TO_FOLDER }
+
 enum class RejectReason { EXPLICIT_DENY, UNKNOWN, WITHHELD, FOREIGN }
 
 sealed interface ScreeningDecision {
@@ -128,6 +156,103 @@ object ScreeningRules {
                 p.isNotEmpty() && digits.startsWith(p)
             }
         ) {
+            return ScreeningDecision.Reject(RejectReason.FOREIGN)
+        }
+
+        return ScreeningDecision.AllowRing
+    }
+
+    /**
+     * SMS screening decision with per-number deny/allow and keyword rules.
+     * Precedence (highest first):
+     *  1. disabled/fail-open role gates → allow
+     *  2. withheld presentation → silent reject when opt-in, else allow
+     *  3. unknown/unavailable presentation → fail open (allow)
+     *  4. null/empty sender → fail open (allow)
+     *  5. explicit deny (NANP-canonical, wins over allow)
+     *  6. explicit allow (wins over keyword: an explicitly allowed
+     *     sender is never keyword-rejected — review HOLD #498)
+     *  7. keyword rule
+     *  8. unsaved/rejectUnknown → silent reject
+     *  9. foreign prefix → reject
+     *  10. otherwise → allow
+     *
+     * Emergency numbers (911/112/999/000) bypass all blocking rules.
+     * NANP matching reuses [canonicalNumber] (issue #36/#455): the
+     * `.removePrefix("+")` calls below are no-ops with that impl and
+     * keep the comparison in bare-digit space either way.
+     */
+    fun decideSms(sms: IncomingSms, config: SmsScreeningConfig): ScreeningDecision {
+        if (!config.enabled) return ScreeningDecision.AllowRing
+
+        if (sms.presentation == CallerPresentation.WITHHELD) {
+            return if (config.rejectWithheld) ScreeningDecision.SilentReject(RejectReason.WITHHELD)
+            else ScreeningDecision.AllowRing
+        }
+
+        // Unknown/unavailable presentation fails open
+        if (sms.presentation == CallerPresentation.UNKNOWN || sms.presentation == CallerPresentation.UNAVAILABLE) {
+            return ScreeningDecision.AllowRing
+        }
+
+        val normalized = normalize(sms.sender)
+        // Null/empty sender or lone "+" fails open
+        if (normalized.isEmpty()) return ScreeningDecision.AllowRing
+
+        // Emergency numbers (911, 112, 999, 000) always bypass ALL SMS blocking rules
+        // and return Allow unconditionally, before explicitDeny/keyword/foreign/unknown rules.
+        when (normalized) {
+            "911", "112", "999", "000" -> return ScreeningDecision.AllowRing
+        }
+
+        // Per-number deny wins over allow (NANP-canonical matching)
+        val canonical = canonicalNumber(normalized)
+        val digits = normalized.removePrefix("+")
+        val canonicalDigits = canonical.removePrefix("+")
+
+        val denyMatch = config.explicitDeny.any {
+            val d = normalize(it)
+            canonicalNumber(d).removePrefix("+") == canonicalDigits ||
+            d.removePrefix("+") == digits
+        }
+        if (denyMatch) return ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
+
+        // Explicit allow outranks keyword (review HOLD #498): a sender the
+        // user explicitly allowed is never keyword-rejected.
+        val allowMatch = config.explicitAllow.any {
+            val a = normalize(it)
+            canonicalNumber(a).removePrefix("+") == canonicalDigits ||
+            a.removePrefix("+") == digits
+        }
+        if (allowMatch) return ScreeningDecision.AllowRing
+
+        // Keyword rule check (below explicit allow, above rejectUnknown)
+        // Short codes (5 digits) bypass keyword matching
+        val isShortCode = normalized.length == 5 && normalized.all { it in '0'..'9' }
+        if (!isShortCode) {
+            for (rule in config.keywordRules) {
+                val parts = rule.split("|")
+                if (parts.size == 2) {
+                    val pattern = parts[0].trim()
+                    val action = parts[1].trim()
+                    if (pattern.isNotEmpty() && normalized.contains(pattern)) {
+                        return when (action) {
+                            "silent_reject" -> ScreeningDecision.SilentReject(RejectReason.UNKNOWN)
+                            "reject_to_folder" -> ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
+                            else -> ScreeningDecision.AllowRing
+                        }
+                    }
+                }
+            }
+        }
+
+        if (config.rejectUnknown) return ScreeningDecision.SilentReject(RejectReason.UNKNOWN)
+
+        // Foreign prefix (after higher rules pass)
+        if (config.foreignPrefixes.any { prefix ->
+            val p = normalize(prefix).removePrefix("+")
+            p.isNotEmpty() && digits.startsWith(p)
+        }) {
             return ScreeningDecision.Reject(RejectReason.FOREIGN)
         }
 
