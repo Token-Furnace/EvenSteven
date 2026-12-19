@@ -310,8 +310,11 @@ class RemoteControlEnvelopeGuard(
     }
 
     companion object {
+        // Canonical set (safety gate 2026-12-19): union of the sets the
+        // four stacked heads had diverged to, incl. 111 (NZ) and the
+        // safety-first 991.
         private val EMERGENCY_NUMBERS = setOf(
-            "911", "112", "999", "000", "08", "110", "118", "119", "995",
+            "911", "112", "999", "000", "08", "110", "118", "119", "995", "111", "991",
         )
 
         /**
@@ -333,8 +336,10 @@ class RemoteControlEnvelopeGuard(
             // but we return normalized for digit-based checks; caller handles urn separately.
             if (lower.startsWith("urn:service:sos")) return "urn:service:sos"
 
-            // strip scheme prefix tel: / sip:
-            if (lower.startsWith("tel:")) {
+            // strip scheme prefix tel: / sip: / sips: (longest first)
+            if (lower.startsWith("sips:")) {
+                s = s.substring(5)
+            } else if (lower.startsWith("tel:")) {
                 s = s.substring(4)
             } else if (lower.startsWith("sip:")) {
                 s = s.substring(4)
@@ -383,7 +388,9 @@ class RemoteControlEnvelopeGuard(
             if (raw == null) return emptyList()
             var s = raw.trim()
             val lower = s.lowercase()
-            if (lower.startsWith("tel:")) {
+            if (lower.startsWith("sips:")) {
+                s = s.substring(5)
+            } else if (lower.startsWith("tel:")) {
                 s = s.substring(4)
             } else if (lower.startsWith("sip:")) {
                 s = s.substring(4)
@@ -394,25 +401,50 @@ class RemoteControlEnvelopeGuard(
             return s.split(Regex("[,;!pPwW]")).map { it.trim() }.filter { it.isNotEmpty() }
         }
 
-        private fun percentDecode(value: String): String {
-            if ('%' !in value) return value
-            val sb = StringBuilder(value.length)
-            var i = 0
-            while (i < value.length) {
-                val c = value[i]
-                if (c == '%' && i + 2 < value.length) {
-                    val hi = Character.digit(value[i + 1], 16)
-                    val lo = Character.digit(value[i + 2], 16)
-                    if (hi >= 0 && lo >= 0) {
-                        sb.append((hi * 16 + lo).toChar())
-                        i += 3
-                        continue
-                    }
-                }
-                sb.append(c)
-                i++
+        /** Bounded 2-pass %HH decoding: double-encoded forms (%252C) decode too. */
+        /**
+         * [core] plus its international-prefix remainders. Drop-1 is
+         * unconditional (gate settlement: bare "1911" blocks); 00 and
+         * 011 prefixes strip one layer, plus a following country-1.
+         */
+        private fun intlRemainders(core: String): List<String> {
+            val out = ArrayList<String>(4)
+            out += core
+            if (core.startsWith("1")) out += core.drop(1)
+            if (core.startsWith("00")) {
+                out += core.drop(2)
+                if (core.drop(2).startsWith("1")) out += core.drop(3)
             }
-            return sb.toString()
+            if (core.startsWith("011")) {
+                out += core.drop(3)
+                if (core.drop(3).startsWith("1")) out += core.drop(4)
+            }
+            return out
+        }
+
+        private fun percentDecode(value: String): String {
+            var s = value
+            repeat(2) {
+                if ('%' !in s) return s
+                val sb = StringBuilder(s.length)
+                var i = 0
+                while (i < s.length) {
+                    val c = s[i]
+                    if (c == '%' && i + 2 < s.length) {
+                        val hi = Character.digit(s[i + 1], 16)
+                        val lo = Character.digit(s[i + 2], 16)
+                        if (hi >= 0 && lo >= 0) {
+                            sb.append((hi * 16 + lo).toChar())
+                            i += 3
+                            continue
+                        }
+                    }
+                    sb.append(c)
+                    i++
+                }
+                s = sb.toString()
+            }
+            return s
         }
 
         /** Unbypassable emergency-number hard-block. */
@@ -421,9 +453,28 @@ class RemoteControlEnvelopeGuard(
             val rawLower = rawTarget.trim().lowercase()
             if (rawLower.startsWith("urn:service:sos")) return true
 
+            // Unparseable target: refuse (gate rule). Null/blank stay
+            // false (no target present). Non-blank input that normalizes
+            // to nothing is refused UNLESS it is letter-only (a SIP user
+            // name like "alice" is not a dial target and must pass;
+            // punctuation garbage like "---" is refused).
+            if (rawTarget.isBlank()) return false
             val normalized = normalizeTarget(rawTarget)
-            if (normalized.isEmpty()) return false
+            if (normalized.isEmpty()) return rawTarget.none { it.isLetter() }
             if (normalized.lowercase().startsWith("urn:service:sos")) return true
+
+            // Percent-encoded forms are strict: if the raw target
+            // carried %HH encodings, a decoded emergency-code prefix
+            // blocks even with a digit tail ("sip:9%311@h" -> "9111").
+            val decoded = percentDecode(rawTarget)
+            if (decoded != rawTarget) {
+                val decodedCore = normalizeTarget(decoded).trimStart('#', '*')
+                if (intlRemainders(decodedCore)
+                    .any { cand -> EMERGENCY_NUMBERS.any { cand.substringBefore('#').startsWith(it) } }
+                ) {
+                    return true
+                }
+            }
 
             // Pause-separated segments dial in sequence: "tel:+1,911"
             // reaches 911 after the pause even though the pre-pause
@@ -438,27 +489,14 @@ class RemoteControlEnvelopeGuard(
             // Leading */# service prefixes do not disguise the number
             // ("#911", "*911#" dial 911 on the dial path).
             val core = normalized.trimStart('#', '*')
-            if (core.isEmpty()) return false
+            if (core.isEmpty()) return true // unparseable ("***", "#")
 
             // Candidates: the core itself plus international-prefix
-            // remainders. An explicit +1 ("+1911", "tel:+1-911"), the
-            // 00 prefix ("001911") or 011 ("011911", "0111911") dials
-            // the emergency number. Bare "1911" without '+' is NOT
-            // treated as international (ambiguous with a 4-digit number).
-            val schemeStripped = rawTarget.trim().lowercase()
-                .removePrefix("tel:").removePrefix("sip:").trimStart()
-            val hadIntlPlus = schemeStripped.startsWith("+")
-            val candidates = ArrayList<String>(4)
-            candidates += core
-            if (hadIntlPlus && core.startsWith("1")) candidates += core.drop(1)
-            if (core.startsWith("00")) {
-                candidates += core.drop(2)
-                if (core.drop(2).startsWith("1")) candidates += core.drop(3)
-            }
-            if (core.startsWith("011")) {
-                candidates += core.drop(3)
-                if (core.drop(3).startsWith("1")) candidates += core.drop(4)
-            }
+            // remainders. Gate settlement (2026-12-19): bare "1911" is
+            // BLOCK — a remote caller loses nothing, a person can still
+            // dial it by hand. The 00 prefix ("001911") and 011
+            // ("011911", "0111911") dial the emergency number too.
+            val candidates = intlRemainders(core)
 
             for (candidate in candidates) {
                 // Extension suffix after '#' is not part of the dialed
