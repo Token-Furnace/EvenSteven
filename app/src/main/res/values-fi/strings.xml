@@ -370,6 +370,7 @@
     <string name="history_missed">Vastaamaton puhelu</string>
     <string name="history_declined">Hylätty</string>
     <string name="history_blocked">Estetty</string>
+    <string name="messages_blocked_folder_no_reply">Vastaukset on pois käytöstä estetyissä</string>
     <string name="history_elsewhere">Vastattu muualla</string>
     <string name="history_voicemail">Vastaaja</string>
     <string name="history_unknown">Tuntematon</string>

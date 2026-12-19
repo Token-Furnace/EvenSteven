@@ -370,6 +370,7 @@
     <string name="history_missed">Verpasster Anruf</string>
     <string name="history_declined">Abgelehnt</string>
     <string name="history_blocked">Blockiert</string>
+    <string name="messages_blocked_folder_no_reply">Antworten im Blockiert-Ordner sind deaktiviert</string>
     <string name="history_elsewhere">Andernorts angenommen</string>
     <string name="history_voicemail">Mailbox</string>
     <string name="history_unknown">Unbekannt</string>

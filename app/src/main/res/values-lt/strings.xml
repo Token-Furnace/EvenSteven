@@ -382,6 +382,7 @@
     <string name="history_missed">Praleistas skambutis</string>
     <string name="history_declined">Atmesta</string>
     <string name="history_blocked">Užblokuota</string>
+    <string name="messages_blocked_folder_no_reply">Atsakymai užblokuotame aplanke išjungti</string>
     <string name="history_elsewhere">Atsiliepta kitur</string>
     <string name="history_voicemail">Balso paštas</string>
     <string name="history_unknown">Nežinoma</string>

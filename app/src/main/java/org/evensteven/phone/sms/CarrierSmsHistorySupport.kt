@@ -26,6 +26,12 @@ interface CarrierSmsHistorySupport {
     /** Messages of one carrier thread (`carrier:<subId>|<digits>`), ascending. */
     fun messages(context: Context, threadKey: String): List<VoipMessage>
 
+    /**
+     * Blocked-folder messages (issue #448), oldest first, all under
+     * threadKey `carrier:blocked`. Empty when no impl/role/store rows.
+     */
+    fun blockedMessages(context: Context): List<VoipMessage> = emptyList()
+
     /** Mark a carrier thread's inbox rows read in the provider. */
     fun markRead(context: Context, threadKey: String): Boolean
 
@@ -82,6 +88,9 @@ object CarrierSmsHistoryHolder {
 
     fun messages(context: Context, threadKey: String): List<VoipMessage> =
         impl?.messages(context, threadKey).orEmpty()
+
+    fun blockedMessages(context: Context): List<VoipMessage> =
+        impl?.blockedMessages(context).orEmpty()
 
     fun markRead(context: Context, threadKey: String): Boolean =
         impl?.markRead(context, threadKey) ?: false

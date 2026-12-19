@@ -16,6 +16,7 @@ import org.evensteven.phone.sms.AndroidSmsProviderGateway
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.SqliteSmsStore
+import org.evensteven.phone.screening.withSharedCallScreeningLists
 import org.evensteven.smsinbound.InboundAlertMode
 
 private const val SMS_ROLE_LOG_TAG = "SmsRoleProof"
@@ -83,6 +84,14 @@ internal fun deliverOnAndroid(
                     ),
                 )
                 log.logSafely("SMS_SCREENED category=blocked reason=${reason.name}")
+                // Blocked rows live only in our private DB: no provider URI
+                // changes, so the history ContentObserver would never fire.
+                // Nudge it so an open Messages screen shows the folder update.
+                runCatching {
+                    context.contentResolver.notifyChange(
+                        android.provider.Telephony.Sms.CONTENT_URI, null,
+                    )
+                }
                 return
             }
             else -> Unit // Allow / NoResponse: fail open, existing path
@@ -138,15 +147,65 @@ private fun screenIncomingSms(
             val prefs = context.getSharedPreferences(
                 "evensteven_sms_screening", Context.MODE_PRIVATE,
             )
-            org.evensteven.phone.data.SmsScreeningConfigCodec.decode(
+            val sms = org.evensteven.phone.data.SmsScreeningConfigCodec.decode(
                 prefs.all.filterValues { it != null },
             )
+            // Shared #36 lists (issue #448): union call-screening
+            // explicit deny/allow from the main settings prefs so one
+            // blocked-sender list governs calls and SMS. SMS toggles
+            // stay SMS-specific; deny precedence is unchanged.
+            val callPrefs = context.getSharedPreferences(
+                "evensteven_settings", Context.MODE_PRIVATE,
+            )
+            val call = org.evensteven.phone.data.ScreeningConfigCodec.decode(
+                callPrefs.all.filterValues { it != null },
+            )
+            sms.withSharedCallScreeningLists(call)
         },
         clockMs = { android.os.SystemClock.elapsedRealtime() },
     )
     return coordinator.onIncomingSms(
         org.evensteven.phone.screening.IncomingSms(sender = complete.message.key.sender),
     )
+}
+
+/**
+ * Blocked-folder rows for the Messages UI (issue #448): every blocked
+ * message across subscriptions, oldest first, presented as incoming
+ * read messages under the single blocked pseudo-thread. Role-gated;
+ * empty when the role is not held or the store is unreadable.
+ */
+internal fun loadBlockedCarrierMessages(
+    context: Context,
+): List<org.evensteven.phone.model.VoipMessage> {
+    if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return emptyList()
+    return runCatching {
+        AndroidSmsProofDatabase(context).use { helper ->
+            val sql = SmsProofSqlDatabase(helper.readableDatabase)
+            val store = SqliteSmsStore(sql)
+            val subs = sql.query(
+                "SELECT DISTINCT subscription_id FROM blocked_sms ORDER BY subscription_id",
+            ).map { (it.getValue("subscription_id") as Number).toInt() }
+            subs.flatMap { store.blockedMessages(it) }
+                .sortedWith(compareBy({ it.message.receivedAt }, { it.id }))
+                .map { row ->
+                    org.evensteven.phone.model.VoipMessage(
+                        id = "blocked:${row.id}",
+                        threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY,
+                        accountId = org.evensteven.phone.data.CarrierSmsHistoryMapper
+                            .carrierAccountId(row.message.subscriptionId),
+                        remoteAddress = row.message.sender,
+                        remoteDisplayName = row.message.sender,
+                        body = row.message.body,
+                        direction = org.evensteven.phone.model.VoipMessageDirection.INCOMING,
+                        status = org.evensteven.phone.model.VoipMessageStatus.RECEIVED,
+                        transport = org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS,
+                        timestampMs = row.message.receivedAt,
+                        isRead = true,
+                    )
+                }
+        }
+    }.getOrDefault(emptyList())
 }
 
 private class AndroidSmsProofDatabase(context: Context) :
