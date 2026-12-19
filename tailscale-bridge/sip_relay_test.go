@@ -635,21 +635,35 @@ func TestRelayStatsWindow(t *testing.T) {
 	bumpMax(&relay.txMax, 300)
 	bumpMax(&relay.txMax, 2000)
 	bumpMax(&relay.txMax, 100) // below current max: must not lower
+	if got := relay.txMax.Load(); got != 2000 {
+		t.Fatalf("txMax = %d after bumps, want 2000 (monotonic)", got)
+	}
 	relay.txSpoof.Add(1)
+	relay.txNil.Add(1)
 	relay.txWerr.Add(1)
-	// RX: one packet, one nil-target drop.
+	// RX: one packet, one drop of each kind.
 	relay.rxPkts.Add(1)
 	relay.rxBytes.Add(640)
+	relay.rxBig.Add(1)
 	bumpMax(&relay.rxMax, 640)
+	bumpMax(&relay.rxMax, 10) // must not lower
+	if got := relay.rxMax.Load(); got != 640 {
+		t.Fatalf("rxMax = %d after bumps, want 640 (monotonic)", got)
+	}
+	relay.rxSpoof.Add(1)
 	relay.rxNil.Add(1)
+	relay.rxWerr.Add(1)
 
 	relay.flushRelayStats()
 
+	// Every counter in the window must drain (checker mutation pin).
 	for name, got := range map[string]uint64{
 		"txPkts": relay.txPkts.Load(), "txBytes": relay.txBytes.Load(),
 		"txBig": relay.txBig.Load(), "txMax": relay.txMax.Load(),
-		"txSpoof": relay.txSpoof.Load(), "txWerr": relay.txWerr.Load(),
-		"rxPkts": relay.rxPkts.Load(), "rxMax": relay.rxMax.Load(),
+		"txSpoof": relay.txSpoof.Load(), "txNil": relay.txNil.Load(), "txWerr": relay.txWerr.Load(),
+		"rxPkts": relay.rxPkts.Load(), "rxBytes": relay.rxBytes.Load(),
+		"rxBig": relay.rxBig.Load(), "rxMax": relay.rxMax.Load(),
+		"rxSpoof": relay.rxSpoof.Load(), "rxNil": relay.rxNil.Load(), "rxWerr": relay.rxWerr.Load(),
 	} {
 		if got != 0 {
 			t.Fatalf("%s = %d after flush, want 0 (window drained)", name, got)
