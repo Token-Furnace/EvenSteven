@@ -24,6 +24,25 @@ fun smsSentResultForCode(resultCode: Int): SmsSendResult =
     if (resultCode == Activity.RESULT_OK) SmsSendResult.Sent else SmsSendResult.Failed
 
 /**
+ * Submit-vs-close guard (review HOLD #564): close() shuts the delivery
+ * executor down while a DELIVERED broadcast may still be in flight on
+ * the main thread. A rejected submit must drop quietly — the sender is
+ * closing anyway and the receiver is being unregistered — never crash
+ * the broadcast dispatch.
+ */
+internal fun submitDeliveredCallback(
+    executor: java.util.concurrent.Executor,
+    partId: OutgoingSmsPartId,
+    callback: (OutgoingSmsPartId) -> Unit,
+) {
+    try {
+        executor.execute { runCatching { callback(partId) } }
+    } catch (_: java.util.concurrent.RejectedExecutionException) {
+        // Sender closing; drop the late report.
+    }
+}
+
+/**
  * Live [OutgoingSmsSender] over [SmsManager] for one explicit subscription
  * and one fixed destination (proof flavor, #41 activation slice).
  *
@@ -79,10 +98,11 @@ class AndroidSmsSender(
                 }
                 DELIVERED_ACTION -> {
                     if (resultCode == Activity.RESULT_OK) {
-                        val partId = pendingPart.partId
-                        deliveryExecutor.execute {
-                            runCatching { onDelivered(partId) }
-                        }
+                        submitDeliveredCallback(
+                            deliveryExecutor,
+                            pendingPart.partId,
+                            onDelivered,
+                        )
                     }
                     pending.remove(key)
                 }
