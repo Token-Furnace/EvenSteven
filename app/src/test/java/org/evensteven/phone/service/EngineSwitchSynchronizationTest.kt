@@ -91,24 +91,38 @@ class EngineSwitchSynchronizationTest {
         )
     }
 
+    private fun appSource(rel: String): String =
+        listOf(File(rel), File("app/$rel")).first { it.exists() }.readText()
+
     @Test
-    fun appWiresLinphoneAndFailClosedBaresipFactories() {
-        val app = listOf(
-            File("src/main/java/org/evensteven/phone/EvenStevenApp.kt"),
-            File("app/src/main/java/org/evensteven/phone/EvenStevenApp.kt"),
-        ).first { it.exists() }.readText()
-        assertTrue(app.contains("sipEngineFactories = mapOf("))
-        assertTrue(app.contains("SipEngineKind.LINPHONE to"))
-        // Issue #44: BARESIP factory is registered fail-closed — the native
+    fun appDiscoversEngineProvidersInsteadOfNamingAdapters() {
+        val app = appSource("src/main/java/org/evensteven/phone/EvenStevenApp.kt")
+        assertTrue(app.contains("sipEngineFactories = discoverSipEngineFactories()"))
+        assertTrue(app.contains("ServiceLoader.load(SipEngineFactoryProvider::class.java)"))
+        assertTrue(app.contains("associate"))
+        // The shared app source must compile with no engine module present.
+        assertTrue(!app.contains("LinphoneEngine("))
+        assertTrue(!app.contains("BaresipSipEngine("))
+
+        val linphone = appSource(
+            "src/engineFull/java/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt"
+        )
+        assertTrue(linphone.contains("SipEngineKind.LINPHONE"))
+        assertTrue(linphone.contains("LinphoneEngine("))
+
+        // Issue #44: BARESIP factory registered fail-closed — the native
         // library loads lazily at initialize(); without the staged pinned
         // build the selection surfaces Unavailable with no fallback.
-        assertTrue(app.contains("SipEngineKind.BARESIP to"))
-        assertTrue(app.contains("NativeBaresipDialogPort(NativeBaresipPort())"))
+        val baresip = appSource(
+            "src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt"
+        )
+        assertTrue(baresip.contains("SipEngineKind.BARESIP"))
+        assertTrue(baresip.contains("NativeBaresipDialogPort(NativeBaresipPort())"))
         // Delivery confinement (issue #45 F2): production factory MUST
         // inject the main-looper poster, never the inline default.
         assertTrue(
             "BARESIP factory must inject the main-looper eventPoster",
-            app.contains("eventPoster"),
+            baresip.contains("eventPoster = context.postToMain"),
         )
     }
 

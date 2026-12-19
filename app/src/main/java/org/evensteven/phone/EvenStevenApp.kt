@@ -5,14 +5,12 @@ import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import org.evensteven.phone.sip.LinphoneEngine
-import org.evensteven.phone.sip.baresip.BaresipNativePort
-import org.evensteven.phone.sip.baresip.BaresipSipEngine
-import org.evensteven.phone.sip.baresip.NativeBaresipDialogPort
-import org.evensteven.phone.sip.baresip.NativeBaresipPort
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.resolve
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.sip.SipEngineFactoryContext
+import org.evensteven.phone.sip.SipEngineFactoryProvider
+import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.SipTrustStore
 import org.evensteven.phone.sip.VoipEngineListener
@@ -33,6 +31,7 @@ import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.ServiceLoader
 import org.evensteven.feature.FeatureManager
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.MapFeatureStateStore
@@ -91,6 +90,80 @@ class EvenStevenApp : Application() {
             remoteHost = route.routeHostBare,
             remotePort = route.routePort ?: account.transport.defaultPort,
         )
+    }
+
+    /**
+     * Issue #25: app-side injections for a discovered SIP engine provider.
+     * Built per engine creation so [listener] is the binding-wrapped owner
+     * for exactly that instance. Every field is explicit; an engine that
+     * does not need one ignores it rather than receiving a permissive
+     * default from the contract module.
+     */
+    private fun sipEngineContext(listener: VoipEngineListener) = SipEngineFactoryContext(
+        listener = listener,
+        // Main-looper delivery confinement (issue #45 F2): native events
+        // must land on the main thread, never inline on a port thread.
+        postToMain = { runnable -> Handler(Looper.getMainLooper()).post(runnable) },
+        socksRelayProvider = ::socksPluginRelayPort,
+        embeddedTailscaleRelayProvider = { account ->
+            // Fail-closed: a refused route yields no relay (null), never a
+            // best-effort host split. Explicit-relay accounts then stay
+            // unregistered; the adapter's descriptor gate normally refuses
+            // first.
+            when (val route = SignalingRoute.resolve(account)) {
+                is SignalingRoute.Spec -> embeddedTailscaleManager.ensureSipRelay(
+                    route.routeHostBare,
+                    route.routePort ?: account.transport.defaultPort,
+                    account.transport.name,
+                )
+                is SignalingRoute.Refused -> null
+            }
+        },
+        onTransportRecovery = { account ->
+            if (account.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(account.domain)) {
+                embeddedTailscaleManager.rebindRelays()
+            }
+        },
+        pushContactParamsProvider = {
+            pushNotificationManager.currentRfc8599Endpoint()?.let { ep ->
+                PushConfigHelper.buildRfc8599ContactUriParams(ep)
+            }
+        },
+        embeddedTailscaleRunningProvider = {
+            embeddedTailscaleManager.status.value.isRunning
+        },
+        dataDir = filesDir,
+        // Same root list for every engine (system + bundled Mozilla +
+        // supplement, + lab CA in debug); native code reads
+        // <filesDir>/sip-trust/roots.pem.
+        prepareTrustStore = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
+        // Opaque host handle: the contract module has no Android import.
+        applicationContext = this,
+    )
+
+    /**
+     * Issue #25: discover engine adapters through ServiceLoader instead of
+     * naming them here, so the same application source compiles with or
+     * without engine modules.
+     *
+     * Fail-closed: discovery never substitutes an engine. A provider that
+     * throws during construction is handled by the registry (sanitized
+     * failure, localized unavailable message); a broken service registration
+     * yields an empty map, which surfaces the same unavailable path instead
+     * of crashing startup or half-registering engines.
+     */
+    private fun discoverSipEngineFactories(): Map<SipEngineKind, (VoipEngineListener) -> SipEngine> {
+        val providers = try {
+            ServiceLoader.load(SipEngineFactoryProvider::class.java).toList()
+        } catch (t: Throwable) {
+            Log.e(TAG, "SIP engine provider discovery failed: ${t.javaClass.simpleName}")
+            emptyList()
+        }
+        return providers.associate { provider ->
+            provider.kind to { listener: VoipEngineListener ->
+                provider.create(sipEngineContext(listener))
+            }
+        }
     }
 
     override fun onCreate() {
@@ -167,77 +240,21 @@ class EvenStevenApp : Application() {
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,
             /**
-             * SIP engine factory map (issues #47/#44): Linphone is the
-             * bundled default. The BARESIP factory is registered
-             * fail-closed: its native library loads lazily at initialize,
-             * so a persisted BARESIP choice on a build without the staged
-             * pinned libbaresip surfaces the localized unavailable error
-             * (no fallback, no cellular reroute) until the library joins
-             * the build via its feature path. Absent choice keeps the
-             * Linphone default, so existing installations are unchanged.
+             * SIP engine factory map (issues #47/#44, #25): discovered from
+             * SipEngineFactoryProvider service registrations instead of
+             * naming adapter classes here, so an engine-free build compiles
+             * this class unchanged. Discovery stays fail-closed: only engines
+             * the build actually bundles join the map, a selected-but-absent
+             * engine surfaces the localized unavailable error (no fallback,
+             * no cellular reroute), and an absent persisted choice keeps the
+             * historical default kind, so existing installations are
+             * unchanged. Native initialization stays lazy inside each
+             * adapter: a missing native library is an unavailable error, never
+             * a startup crash and never a silent reroute to another engine.
              */
-            sipEngineFactories = mapOf(
-                // Issue #44: BARESIP factory registered fail-closed. The
-                // native library loads lazily at engine initialize(); while
-                // no pinned libbaresip is staged in this build, selection
-                // surfaces the localized unavailable error and NEVER falls
-                // back to Linphone or another route (registry contract).
-                SipEngineKind.BARESIP to { listener: VoipEngineListener ->
-                    BaresipSipEngine(
-                        NativeBaresipDialogPort(NativeBaresipPort()),
-                        listener,
-                        // Issue #45 F2 delivery confinement: native events
-                        // must land on the main thread via this poster,
-                        // never inline on the baresip loop thread.
-                        eventPoster = { runnable ->
-                            Handler(Looper.getMainLooper()).post(runnable)
-                        },
-                        socksRelayProvider = ::socksPluginRelayPort,
-                        // Same root list as Linphone (system + bundled Mozilla +
-                        // supplement, + lab CA in debug); the shim reads
-                        // <dataDir>/sip-trust/roots.pem.
-                        nativeConfig = {
-                            SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG)
-                            BaresipNativePort.Config(dataDir = filesDir.absolutePath)
-                        },
-                    )
-                },
-                SipEngineKind.LINPHONE to { listener: VoipEngineListener ->
-                LinphoneEngine(
-                    context = this,
-                    listener = listener,
-                    embeddedTailscaleRelayProvider = { account ->
-                        // Fail-closed: a refused route yields no relay (null),
-                        // never a best-effort host split. Explicit-relay
-                        // accounts then stay unregistered in LinphoneEngine;
-                        // descriptor gate there normally refuses first.
-                        when (val route = SignalingRoute.resolve(account)) {
-                            is SignalingRoute.Spec -> embeddedTailscaleManager.ensureSipRelay(
-                                route.routeHostBare,
-                                route.routePort ?: account.transport.defaultPort,
-                                account.transport.name,
-                            )
-                            is SignalingRoute.Refused -> null
-                        }
-                    },
-                    socksRelayProvider = ::socksPluginRelayPort,
-                    onTransportRecovery = { account ->
-                        if (account.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(account.domain)) {
-                            embeddedTailscaleManager.rebindRelays()
-                        }
-                    },
-                    pushContactParamsProvider = {
-                        pushNotificationManager.currentRfc8599Endpoint()?.let { ep ->
-                            PushConfigHelper.buildRfc8599ContactUriParams(ep)
-                        }
-                    },
-                    embeddedTailscaleRunningProvider = {
-                        embeddedTailscaleManager.status.value.isRunning
-                    }
-                )
-                }
-            )
+            sipEngineFactories = discoverSipEngineFactories(),
         )
+
         val mainHandler = Handler(Looper.getMainLooper())
         tailscaleMonitor = TailscaleMonitor(this) { connected ->
             mainHandler.post {
