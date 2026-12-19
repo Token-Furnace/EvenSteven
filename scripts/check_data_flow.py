@@ -24,8 +24,9 @@ Rules:
 
 Scanning scope:
   app/src/main/AndroidManifest.xml plus any other AndroidManifest.xml under
-  shell*/src/main/ discovered under --root. HTML comments in DATA-FLOW.md
-  are stripped before matching so comment-only mentions do not count.
+  shell*/src/main/ or feature-push-android/src/main/ discovered under
+  --root. HTML comments in DATA-FLOW.md are stripped before matching so
+  comment-only mentions do not count.
 """
 
 from __future__ import annotations
@@ -81,12 +82,16 @@ def parse_manifest(path: Path, label: str) -> ET.Element:
 
 
 def _in_scope_manifest(root: Path, path: Path) -> bool:
-    """True for app/src/main and shell*/src/main manifests under root."""
+    """True for app/src/main, shell*/src/main and feature-push-android manifests."""
     try:
         rel = path.resolve().relative_to(root.resolve()).as_posix()
     except Exception:
         rel = path.as_posix()
     if rel == "app/src/main/AndroidManifest.xml":
+        return True
+    # #19 slice 2: the push receiver/service moved out of the app manifest;
+    # keep the inventory check whole by scanning their library manifest.
+    if rel == "feature-push-android/src/main/AndroidManifest.xml":
         return True
     # shell*/src/main/AndroidManifest.xml (e.g. shell, shell-ui, shell-settings)
     parts = rel.split("/")

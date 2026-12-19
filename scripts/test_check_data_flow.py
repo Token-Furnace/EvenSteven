@@ -275,6 +275,28 @@ class CheckDataFlowTests(unittest.TestCase):
         self.assertIn("shell/src/main/AndroidManifest.xml:", out)
         self.assertIn("android.permission.ACCESS_NETWORK_STATE", out)
 
+    def test_scans_feature_push_android_manifest(self):
+        # #19 slice 2 moved the push receiver/service out of the app
+        # manifest; their library manifest stays in the inventory scope.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self.make_tree(
+                root,
+                app_manifest=make_manifest(permissions=[], components=[]),
+                doc=make_doc(permissions=[], components=[]),
+            )
+            write(
+                root / "feature-push-android/src/main/AndroidManifest.xml",
+                make_manifest(
+                    permissions=["android.permission.ACCESS_NETWORK_STATE"],
+                    components=[],
+                ),
+            )
+            code, out, err = self.run_check(root)
+        self.assertEqual(code, 1, msg=out + err)
+        self.assertIn("feature-push-android/src/main/AndroidManifest.xml:", out)
+        self.assertIn("android.permission.ACCESS_NETWORK_STATE", out)
+
     def test_discovers_shell_variant_manifest_paths(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

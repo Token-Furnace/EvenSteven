@@ -1,0 +1,318 @@
+"""Tests for check_push_android.py (#19 slice 2).
+
+Hermetic: tempfile copies of the real settings, Gradle files, manifests and
+sources are mutated only inside the copy; the real tree is also checked
+read-only. The merged-manifest assertions run against a synthetic merged
+manifest that mirrors what AGP emits (fully qualified names, the
+smsRoleProof flavor's exported SMS receiver, the removed Firebase service).
+"""
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+CHK = HERE / "check_push_android.py"
+sys.path.insert(0, str(HERE))
+import check_push_android as guard  # noqa: E402
+
+LIB_MANIFEST = "feature-push-android/src/main/AndroidManifest.xml"
+LIB_BUILD = "feature-push-android/build.gradle.kts"
+APP_MANIFEST = "app/src/main/AndroidManifest.xml"
+
+MERGED_TEMPLATE = """\
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="org.evensteven.phone">
+    <queries>
+        <package android:name="com.tailscale.ipn" />
+        <intent>
+            <action android:name="org.unifiedpush.android.distributor.REGISTER" />
+        </intent>
+    </queries>
+    <application>
+        <receiver
+            android:name="org.evensteven.phone.push.UnifiedPushReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+                <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
+                <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
+                <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name="org.evensteven.phone.push.RaiseToForegroundService"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.SmsDeliveryEligibilityReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_DELIVER" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
+"""
+
+
+def copy_tree(dest):
+    dest = Path(dest)
+    for rel in ("settings.gradle.kts", "app/build.gradle.kts", APP_MANIFEST):
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / rel, target)
+    shutil.copytree(
+        ROOT / "feature-push-android", dest / "feature-push-android",
+        ignore=shutil.ignore_patterns("build"),
+    )
+    shutil.copytree(
+        ROOT / "app/src/main/java/org/evensteven/phone/push",
+        dest / "app/src/main/java/org/evensteven/phone/push",
+    )
+    return dest
+
+
+class PushAndroidBoundary(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = copy_tree(self._tmp.name)
+
+    # -- helpers -------------------------------------------------------
+
+    def assert_problem(self, needle):
+        found = guard.problems(self.root)
+        self.assertTrue(found, "mutation must fail the checker")
+        self.assertTrue(any(needle in p for p in found), found)
+
+    def edit(self, rel, old, new, count=1):
+        p = self.root / rel
+        text = p.read_text()
+        self.assertIn(old, text)
+        p.write_text(text.replace(old, new, count))
+
+    def append(self, rel, text):
+        p = self.root / rel
+        p.write_text(p.read_text() + text)
+
+    def write_merged(self, text=MERGED_TEMPLATE):
+        path = self.root / "merged/AndroidManifest.xml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    # -- real and copied trees ----------------------------------------
+
+    def test_real_tree_is_green(self):
+        self.assertEqual(guard.problems(ROOT), [])
+
+    def test_copied_tree_is_green(self):
+        self.assertEqual(guard.problems(self.root), [])
+
+    def test_cli_exit_zero_on_real_tree(self):
+        r = subprocess.run(
+            [sys.executable, "-B", str(CHK), str(ROOT)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("0 violation(s)", r.stdout)
+
+    # -- source manifest ----------------------------------------------
+
+    def test_receiver_not_exported_fails(self):
+        self.edit(
+            LIB_MANIFEST,
+            'android:name="org.evensteven.phone.push.UnifiedPushReceiver"\n'
+            '            android:enabled="true"\n'
+            '            android:exported="true"',
+            'android:name="org.evensteven.phone.push.UnifiedPushReceiver"\n'
+            '            android:enabled="true"\n'
+            '            android:exported="false"',
+        )
+        self.assert_problem("must be exported=true")
+
+    def test_extra_receiver_action_fails(self):
+        self.edit(
+            LIB_MANIFEST,
+            '<action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />',
+            '<action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />\n'
+            '                <action android:name="org.unifiedpush.android.connector.UNKNOWN" />',
+        )
+        self.assert_problem("action set")
+
+    def test_service_foreground_type_fails(self):
+        self.edit(
+            LIB_MANIFEST,
+            'android:name="org.evensteven.phone.push.RaiseToForegroundService"',
+            'android:name="org.evensteven.phone.push.RaiseToForegroundService"\n'
+            '            android:foregroundServiceType="dataSync"',
+        )
+        self.assert_problem("foregroundServiceType")
+
+    def test_permission_in_library_manifest_fails(self):
+        self.edit(
+            LIB_MANIFEST,
+            "<application>",
+            '<uses-permission android:name="android.permission.INTERNET" />\n'
+            "    <application>",
+        )
+        self.assert_problem("no permissions")
+
+    def test_extra_query_intent_fails(self):
+        self.edit(
+            LIB_MANIFEST,
+            "</queries>",
+            '    <intent>\n'
+            '            <action android:name="org.unifiedpush.android.distributor.UNREGISTER" />\n'
+            "        </intent>\n"
+            "    </queries>",
+        )
+        self.assert_problem("<queries>")
+
+    # -- build shape and deps -----------------------------------------
+
+    def test_extra_project_dependency_fails(self):
+        self.append(
+            LIB_BUILD,
+            '\ndependencies {\n    implementation(project(":app"))\n}\n',
+        )
+        self.assert_problem("project dependencies")
+
+    def test_application_plugin_fails(self):
+        p = self.root / LIB_BUILD
+        p.write_text(
+            p.read_text().replace(
+                "alias(libs.plugins.android.library)",
+                "alias(libs.plugins.android.application)",
+            )
+        )
+        self.assert_problem("missing 'alias(libs.plugins.android.library)'")
+
+    def test_compose_token_fails(self):
+        self.append(LIB_BUILD, "\n// compose\n")
+        self.assert_problem("forbidden build token")
+
+    # -- wiring and ownership -----------------------------------------
+
+    def test_missing_app_dependency_fails(self):
+        self.edit(
+            "app/build.gradle.kts",
+            'implementation(project(":feature-push-android"))\n',
+            "",
+        )
+        self.assert_problem("app/build.gradle.kts")
+
+    def test_missing_settings_include_fails(self):
+        self.edit(
+            "settings.gradle.kts",
+            'include(":feature-push-android")\n',
+            "",
+        )
+        self.assert_problem("settings.gradle.kts")
+
+    def test_resurrected_protocol_in_app_fails(self):
+        (self.root / "app/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt").write_text(
+            "package org.evensteven.phone.push\n"
+        )
+        self.assert_problem("moved file still in app")
+
+    def test_push_receiver_back_in_app_manifest_fails(self):
+        self.edit(
+            APP_MANIFEST,
+            "</application>",
+            '    <receiver android:name=".push.UnifiedPushReceiver" '
+            'android:exported="true" />\n'
+            "    </application>",
+        )
+        self.assert_problem("still declared in app")
+
+    def test_unifiedpush_query_back_in_app_manifest_fails(self):
+        self.edit(
+            APP_MANIFEST,
+            "</queries>",
+            '    <intent>\n'
+            '            <action android:name="org.unifiedpush.android.distributor.REGISTER" />\n'
+            "        </intent>\n"
+            "    </queries>",
+        )
+        self.assert_problem("REGISTER query still declared in app")
+
+    # -- merged manifest ----------------------------------------------
+
+    def test_merged_manifest_is_green(self):
+        self.assertEqual(guard.merged_problems(self.write_merged()), [])
+
+    def test_merged_manifest_missing_fails(self):
+        self.assertTrue(
+            guard.merged_problems(self.root / "does-not-exist.xml")
+        )
+
+    def test_merged_manifest_duplicate_receiver_fails(self):
+        duplicate = (
+            '<receiver android:name="org.evensteven.phone.push.UnifiedPushReceiver" '
+            'android:exported="true" />'
+        )
+        path = self.write_merged(
+            MERGED_TEMPLATE.replace("</application>", duplicate + "\n</application>")
+        )
+        found = guard.merged_problems(path)
+        self.assertTrue(any("expected exactly one" in line for line in found), found)
+
+    def test_merged_manifest_firebase_back_fails(self):
+        path = self.write_merged(
+            MERGED_TEMPLATE.replace(
+                "</application>",
+                '<service android:name="org.linphone.core.tools.firebase.FirebaseMessaging" />\n'
+                "</application>",
+            )
+        )
+        found = guard.merged_problems(path)
+        self.assertTrue(any("must stay removed" in line for line in found), found)
+
+    def test_merged_manifest_wrong_action_fails(self):
+        path = self.write_merged(
+            MERGED_TEMPLATE.replace(
+                "org.unifiedpush.android.connector.MESSAGE",
+                "org.unifiedpush.android.connector.UNKNOWN",
+            )
+        )
+        found = guard.merged_problems(path)
+        self.assertTrue(any("action set" in line for line in found), found)
+
+    def test_merged_manifest_service_type_fails(self):
+        path = self.write_merged(
+            MERGED_TEMPLATE.replace(
+                'android:name="org.evensteven.phone.push.RaiseToForegroundService"',
+                'android:name="org.evensteven.phone.push.RaiseToForegroundService"\n'
+                '            android:foregroundServiceType="dataSync"',
+            )
+        )
+        found = guard.merged_problems(path)
+        self.assertTrue(any("foregroundServiceType" in line for line in found), found)
+
+    def test_merged_manifest_tailscale_query_lost_fails(self):
+        path = self.write_merged(
+            MERGED_TEMPLATE.replace(
+                '<package android:name="com.tailscale.ipn" />', ""
+            )
+        )
+        found = guard.merged_problems(path)
+        self.assertTrue(any("Tailscale package query" in line for line in found), found)
+
+
+if __name__ == "__main__":
+    unittest.main()
