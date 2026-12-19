@@ -266,6 +266,15 @@
     <string name="msg_err_invalid_target">Įveskite tinkamą SIP URI arba numerį</string>
     <string name="msg_err_empty_body">Žinutė negali būti tuščia</string>
     <string name="msg_err_too_large">Per ilga arba per didelė siųsti šia linija</string>
+    <string name="msgserver_title">Paveikslėliai ir ilgos žinutės</string>
+    <string name="msgserver_off">Išjungta: ši linija gauna tik trumpas žinutes</string>
+    <string name="msgserver_on">Įjungta, per %1$s</string>
+    <string name="msgserver_scan">Nuskaityti kodą</string>
+    <string name="msgserver_paste">Įklijuoti kodą</string>
+    <string name="msgserver_hint">Kodą rodo jūsų žinučių serveris. voip.ms prisijungimas lieka serveryje.</string>
+    <string name="msgserver_confirm">Gauti numerio %1$s paveikslėlius ir ilgas žinutes per %2$s?</string>
+    <string name="msgserver_bad">Tai nėra susiejimo kodas</string>
+    <string name="msgserver_failed">Susieti nepavyko. Parodykite naują kodą ir bandykite dar kartą.</string>
     <string name="msg_status_sending">Siunčiama</string>
     <string name="msg_status_sent">Išsiųsta</string>
     <string name="msg_status_delivered">Pristatyta</string>

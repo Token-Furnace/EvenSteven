@@ -397,6 +397,7 @@ fun LinesAndSettingsSheet(
                     },
                     onDeleteClick = onDeleteSipAccount
                 )
+                MessageServerRow(acc)
             }
 
             item(key = "sip_engine", contentType = "settings_block") {

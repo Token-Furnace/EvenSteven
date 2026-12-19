@@ -258,6 +258,15 @@
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
     <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
+    <string name="msgserver_title">Kuvat ja pitkät viestit</string>
+    <string name="msgserver_off">Pois: tämä linja saa vain lyhyitä viestejä</string>
+    <string name="msgserver_on">Päällä, palvelin %1$s</string>
+    <string name="msgserver_scan">Skannaa koodi</string>
+    <string name="msgserver_paste">Liitä koodi</string>
+    <string name="msgserver_hint">Viestipalvelimesi näyttää koodin. voip.ms-tunnukset pysyvät palvelimella.</string>
+    <string name="msgserver_confirm">Haetaanko numeron %1$s kuvat ja pitkät viestit palvelimelta %2$s?</string>
+    <string name="msgserver_bad">Tämä ei ole parituskoodi</string>
+    <string name="msgserver_failed">Paritus epäonnistui. Näytä uusi koodi ja yritä uudelleen.</string>
     <string name="msg_status_sending">Lähetetään</string>
     <string name="msg_status_sent">Lähetetty</string>
     <string name="msg_status_delivered">Toimitettu</string>

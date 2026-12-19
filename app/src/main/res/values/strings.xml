@@ -277,6 +277,15 @@
     <string name="msg_err_invalid_target">Enter a valid SIP URI or number</string>
     <string name="msg_err_empty_body">Message cannot be empty</string>
     <string name="msg_err_too_large">Too long or too large to send on this line</string>
+    <string name="msgserver_title">Pictures and long texts</string>
+    <string name="msgserver_off">Off: this line only gets short texts</string>
+    <string name="msgserver_on">On, through %1$s</string>
+    <string name="msgserver_scan">Scan code</string>
+    <string name="msgserver_paste">Paste code</string>
+    <string name="msgserver_hint">Your message server shows the code. The voip.ms login stays on the server.</string>
+    <string name="msgserver_confirm">Get the pictures and long texts of %1$s through %2$s?</string>
+    <string name="msgserver_bad">This is not a pairing code</string>
+    <string name="msgserver_failed">Pairing failed. Show a new code and try again.</string>
     <string name="msg_status_sending">Sending</string>
     <string name="msg_status_sent">Sent</string>
     <string name="msg_status_delivered">Delivered</string>

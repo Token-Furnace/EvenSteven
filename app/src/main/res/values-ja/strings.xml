@@ -254,6 +254,15 @@
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
     <string name="msg_err_too_large">この回線で送信するには長すぎるか大きすぎます</string>
+    <string name="msgserver_title">画像と長文メッセージ</string>
+    <string name="msgserver_off">オフ: この回線は短いメッセージのみ受信します</string>
+    <string name="msgserver_on">オン（%1$s 経由）</string>
+    <string name="msgserver_scan">コードをスキャン</string>
+    <string name="msgserver_paste">コードを貼り付け</string>
+    <string name="msgserver_hint">コードはメッセージサーバーに表示されます。voip.ms のログイン情報はサーバーに残ります。</string>
+    <string name="msgserver_confirm">%1$s の画像と長文メッセージを %2$s 経由で受信しますか？</string>
+    <string name="msgserver_bad">ペアリングコードではありません</string>
+    <string name="msgserver_failed">ペアリングできませんでした。新しいコードを表示してもう一度お試しください。</string>
     <string name="msg_status_sending">送信中</string>
     <string name="msg_status_sent">送信済み</string>
     <string name="msg_status_delivered">配達済み</string>

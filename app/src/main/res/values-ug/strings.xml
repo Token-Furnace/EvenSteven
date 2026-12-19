@@ -258,6 +258,15 @@
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
     <string name="msg_err_too_large">بۇ لىنىيەدە ئەۋەتىشكە بەك ئۇزۇن ياكى بەك چوڭ</string>
+    <string name="msgserver_title">رەسىم ۋە ئۇزۇن ئۇچۇرلار</string>
+    <string name="msgserver_off">تاقاق: بۇ لىنىيە پەقەت قىسقا ئۇچۇر تاپشۇرۇۋالىدۇ</string>
+    <string name="msgserver_on">ئوچۇق، %1$s ئارقىلىق</string>
+    <string name="msgserver_scan">كودنى سىكاننېرلاش</string>
+    <string name="msgserver_paste">كودنى چاپلاش</string>
+    <string name="msgserver_hint">كودنى ئۇچۇر مۇلازىمېتىرىڭىز كۆرسىتىدۇ. voip.ms كىرىش ئۇچۇرى مۇلازىمېتىردا قالىدۇ.</string>
+    <string name="msgserver_confirm">%1$s نىڭ رەسىم ۋە ئۇزۇن ئۇچۇرلىرى %2$s ئارقىلىق ئېلىنسۇنمۇ؟</string>
+    <string name="msgserver_bad">بۇ جۈپلەش كودى ئەمەس</string>
+    <string name="msgserver_failed">جۈپلەش مەغلۇپ بولدى. يېڭى كود كۆرسىتىپ قايتا سىناڭ.</string>
     <string name="msg_status_sending">ئەۋەتىۋاتىدۇ</string>
     <string name="msg_status_sent">ئەۋەتىلدى</string>
     <string name="msg_status_delivered">يەتكۈزۈلدى</string>

@@ -266,6 +266,15 @@
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
     <string name="msg_err_too_large">Задовге або завелике для надсилання цією лінією</string>
+    <string name="msgserver_title">Зображення та довгі повідомлення</string>
+    <string name="msgserver_off">Вимк.: ця лінія отримує лише короткі повідомлення</string>
+    <string name="msgserver_on">Увімк., через %1$s</string>
+    <string name="msgserver_scan">Сканувати код</string>
+    <string name="msgserver_paste">Вставити код</string>
+    <string name="msgserver_hint">Код показує ваш сервер повідомлень. Дані для входу у voip.ms залишаються на сервері.</string>
+    <string name="msgserver_confirm">Отримувати зображення та довгі повідомлення номера %1$s через %2$s?</string>
+    <string name="msgserver_bad">Це не код сполучення</string>
+    <string name="msgserver_failed">Не вдалося виконати сполучення. Покажіть новий код і спробуйте ще раз.</string>
     <string name="msg_status_sending">Надсилання</string>
     <string name="msg_status_sent">Надіслано</string>
     <string name="msg_status_delivered">Доставлено</string>

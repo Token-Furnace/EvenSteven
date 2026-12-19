@@ -258,6 +258,15 @@
     <string name="msg_err_invalid_target">Introduce una URI SIP o número válido</string>
     <string name="msg_err_empty_body">El mensaje no puede estar vacío</string>
     <string name="msg_err_too_large">Demasiado largo o grande para enviarlo por esta línea</string>
+    <string name="msgserver_title">Imágenes y textos largos</string>
+    <string name="msgserver_off">Desactivado: esta línea solo recibe textos cortos</string>
+    <string name="msgserver_on">Activado, a través de %1$s</string>
+    <string name="msgserver_scan">Escanear código</string>
+    <string name="msgserver_paste">Pegar código</string>
+    <string name="msgserver_hint">Tu servidor de mensajes muestra el código. Los datos de voip.ms se quedan en el servidor.</string>
+    <string name="msgserver_confirm">¿Recibir las imágenes y los textos largos de %1$s a través de %2$s?</string>
+    <string name="msgserver_bad">Esto no es un código de vinculación</string>
+    <string name="msgserver_failed">No se pudo vincular. Muestra un código nuevo e inténtalo otra vez.</string>
     <string name="msg_status_sending">Enviando</string>
     <string name="msg_status_sent">Enviado</string>
     <string name="msg_status_delivered">Entregado</string>
