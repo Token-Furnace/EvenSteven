@@ -163,11 +163,13 @@ internal fun SipAccountCard(
     onDeleteClick: (String) -> Unit
 ) {
     val state = status?.state ?: RegistrationState.UNREGISTERED
-    val statusColor = when (sipDotTone(status?.state)) {
+    val statusColor = when (sipDotTone(status?.state, acc.enabled)) {
         SipDotTone.REGISTERED -> Color(0xFF34A853)
         SipDotTone.REGISTERING -> Color(0xFFFBBC04)
         SipDotTone.ERROR -> MaterialTheme.colorScheme.error
         SipDotTone.UNREGISTERED -> MaterialTheme.colorScheme.outline
+        // Disabled (issue #546) is muted, never the error/offline reading.
+        SipDotTone.DISABLED -> MaterialTheme.colorScheme.outlineVariant
     }
 
     Card(
@@ -201,7 +203,7 @@ internal fun SipAccountCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        sipTailnetBadge(acc.useEmbeddedTailscale, TailscaleMonitor.isTailscaleAddress(acc.domain))?.let { badge ->
+                        sipTailnetBadge(acc.useEmbeddedTailscale, TailscaleMonitor.isTailscaleAddress(acc.domain), acc.enabled)?.let { badge ->
                             Spacer(Modifier.width(6.dp))
                             Surface(
                                 shape = CircleShape,
@@ -215,7 +217,7 @@ internal fun SipAccountCard(
                                 )
                             }
                         }
-                        sipEncryptionBadge(acc.mediaEncryption)?.let { badge ->
+                        sipEncryptionBadge(acc.mediaEncryption, acc.enabled)?.let { badge ->
                             Spacer(Modifier.width(6.dp))
                             Surface(
                                 shape = CircleShape,
@@ -251,7 +253,11 @@ internal fun SipAccountCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val detailText = buildString {
+                // A disabled account (issue #546) never shows Online/Offline registration
+                // wording: it is not a registration failure, and any stale detail is dropped.
+                val detailText = if (!acc.enabled) {
+                    stringResource(R.string.reg_disabled)
+                } else buildString {
                     append(stringResource(state.labelRes))
                     if (!status?.detail.isNullOrBlank()) {
                         append(" • ")

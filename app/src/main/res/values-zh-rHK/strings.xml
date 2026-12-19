@@ -110,6 +110,7 @@
     <string name="reg_registering">註冊中…</string>
     <string name="reg_registered">在線</string>
     <string name="reg_error">錯誤</string>
+    <string name="reg_disabled">已停用</string>
 
     <string name="provider_local_name">本地 PBX / 內聯網</string>
     <string name="provider_custom_name">自訂 SIP</string>

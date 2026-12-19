@@ -122,6 +122,7 @@
     <string name="reg_registering">Регистрация…</string>
     <string name="reg_registered">В сети</string>
     <string name="reg_error">Ошибка</string>
+    <string name="reg_disabled">Выключено</string>
 
     <!-- Провайдеры -->
     <string name="provider_local_name">Локальная АТС / LAN</string>

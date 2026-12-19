@@ -111,6 +111,7 @@
     <string name="reg_registering">در حال ثبت…</string>
     <string name="reg_registered">آنلاین</string>
     <string name="reg_error">خطا</string>
+    <string name="reg_disabled">غیرفعال</string>
 
     <string name="provider_local_name">سانترال محلی / LAN</string>
     <string name="provider_custom_name">SIP سفارشی</string>

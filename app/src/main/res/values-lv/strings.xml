@@ -112,6 +112,7 @@
     <string name="reg_registering">Reģistrējas…</string>
     <string name="reg_registered">Tiešsaistē</string>
     <string name="reg_error">Kļūda</string>
+    <string name="reg_disabled">Izslēgts</string>
 
     <string name="provider_local_name">Vietējā PBX / LAN</string>
     <string name="provider_custom_name">Cits SIP</string>

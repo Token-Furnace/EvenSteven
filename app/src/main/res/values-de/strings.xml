@@ -111,6 +111,7 @@
     <string name="reg_registering">Registriert…</string>
     <string name="reg_registered">Online</string>
     <string name="reg_error">Fehler</string>
+    <string name="reg_disabled">Deaktiviert</string>
 
     <string name="provider_local_name">Lokale TK-Anlage / LAN</string>
     <string name="provider_custom_name">Benutzerdefinierter SIP</string>
