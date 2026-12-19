@@ -69,7 +69,11 @@ internal object MmsLive {
         val row = store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, n.transactionId, n.location, n.from, emptyList(), emptyList())
         fetch(c, sub, n.location, row)
     }
-    private fun fetch(c: Context, sub: Int, loc: String, row: Long): Boolean {
+    // Rows tried again on our own initiative: a failure there is not news for the owner.
+    private val quiet = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+    private fun fetch(c: Context, sub: Int, loc: String, row: Long, silent: Boolean = false): Boolean {
+        if (silent) quiet.add(row) else quiet.remove(row)
         if (!fetching.add(row)) { log("FETCH category=in_flight row=$row"); return false }
         lastAttempt[row] = System.currentTimeMillis()
         val f = file(c); f.createNewFile(); val m = AndroidSmsSender.smsManagerFor(c, sub)
@@ -84,6 +88,7 @@ internal object MmsLive {
 
     /** Owner-visible failure alert for a pending (m_type=130) download row. */
     private fun notifyDownloadFailed(c: Context, row: Long, sub: Int) {
+        if (row in quiet) return
         val from = addrOf(c, row) ?: return
         postCarrierAlert(c, sub, from, null, c.getString(R.string.messages_mms_download_failed))
     }
@@ -115,20 +120,22 @@ internal object MmsLive {
         return started
     }
 
-    /** Retry pending downloads (app start / history load). Throttled per row. Returns rows started. */
+    /** Retry pending downloads (app start / history load), silently. Selection: [MmsRetryPolicy]. Returns rows started. */
     fun retryPending(c: Context): Int {
         if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return 0
-        var started = 0
-        runCatching {
-            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l"), "m_type=130", null, "date DESC LIMIT 10")?.use { q ->
-                while (q.moveToNext()) {
-                    val row = q.getLong(0); val loc = q.getString(2).orEmpty()
-                    val fresh = System.currentTimeMillis() - (lastAttempt[row] ?: 0L) < 300_000L
-                    if (loc.isNotBlank() && !fresh && fetch(c, q.getInt(1), loc, row)) started++
+        // A picture of a SIM that is gone can never be fetched; carriers drop old ones.
+        val active = runCatching { c.getSystemService(android.telephony.SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty().map { it.subscriptionId }.toSet() }.getOrDefault(emptySet())
+        val pending = runCatching {
+            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l", "date"), "m_type=130", null, "date DESC LIMIT 50")?.use { q ->
+                buildList {
+                    while (q.moveToNext()) {
+                        add(MmsRetryPolicy.Pending(q.getLong(0), q.getInt(1), q.getString(2).orEmpty(), q.getLong(3)))
+                    }
                 }
-            }
-        }
-        return started
+            }.orEmpty()
+        }.getOrDefault(emptyList())
+        val selected = MmsRetryPolicy.selectAutoRetry(pending, active, System.currentTimeMillis(), lastAttempt.toMap())
+        return selected.count { fetch(c, it.subscriptionId, it.location, it.row, silent = true) }
     }
 
     fun result(c: Context, i: Intent, code: Int) {
