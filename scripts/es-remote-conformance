@@ -1415,7 +1415,7 @@ def write_outputs(matrix: Dict[str, Any], out_dir: str, legs: Optional[List[str]
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="es-remote conformance matrix runner (#489 W6)")
     p.add_argument("--targets", help="Targets JSON file (list or {targets:[...]})")
-    p.add_argument("--schema", default="api-schema.json", help="Path to api-schema.json")
+    p.add_argument("--schema", default="docs/remote-api/api-schema.json", help="Path to api-schema.json")
     p.add_argument("--catalog", default="ui-catalog.json", help="Path to ui-catalog.json (optional)")
     p.add_argument("--es-remote", default=os.environ.get("ES_REMOTE"), help="Path to es-remote CLI (default $ES_REMOTE or scripts/es-remote)")
     p.add_argument("--out-dir", default="out", help="Output directory for matrix.json/matrix.md")
