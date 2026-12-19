@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.settings
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,6 +43,11 @@ class SipAccountDeleteConfirmGuardTest {
         )
         assertTrue("dialog must offer Cancel as the safe default", confirm.contains("R.string.cancel"))
         assertTrue("only the confirm button may delete", confirm.contains("onDeleteClick(acc.id)"))
+        assertEquals(
+            "exactly one delete call site may exist in the file (the confirm button)",
+            1,
+            source.split("onDeleteClick(acc.id)").size - 1
+        )
         assertTrue(
             "dismissing must only close the dialog",
             confirm.contains("onDismissRequest = { showDeleteConfirm = false }")
