@@ -48,6 +48,8 @@
     <string name="save">Зберегти</string>
     <string name="edit">Редагувати</string>
     <string name="delete">Видалити</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Скинути</string>
     <string name="confirm">Підтвердити</string>
 
@@ -58,6 +60,9 @@
     <string name="no_lines_available">Немає доступних SIM-карт або SIP-акаунтів</string>
     <string name="section_sim_cards">SIM-карти</string>
     <string name="section_sip_accounts">SIP-акаунти</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Через %1$s</string>
     <string name="emergency_override_hint">Екстрений номер — виклик піде через мобільну мережу</string>
 
@@ -72,7 +77,14 @@
     <string name="route_err_sip_busy">Вже триває активний SIP-дзвінок.</string>
     <string name="route_err_sip_engine">SIP-рушію не вдалося почати дзвінок. Дзвінок скасовано і НЕ піде через SIM.</string>
     <string name="route_err_sip_engine_unavailable">Вибраний SIP-рушій недоступний у цій збірці. SIP-дзвінки скасовано, і вони не перенаправлятимуться на інший рушій або SIM.</string>
+    <string name="sip_video_not_supported_line">На цій лінії немає відео</string>
+    <string name="sip_video_not_available">Відео недоступне</string>
+    <string name="in_call_camera_failed">Камера недоступна — ваше зображення не надсилається</string>
+    <string name="in_call_video_display_failed">Проблема з відео — можливо, ви не бачите співрозмовника</string>
+    <string name="in_call_camera_permission_denied">Доступ до камери заборонено — відео не розпочалося</string>
+    <string name="sip_call_rejected">Виклик відхилено: %1$s</string>
     <string name="route_err_cellular_failed">Не вдалося здійснити дзвінок через SIM в Android Telecom.</string>
+    <string name="route_err_remote_emergency">Екстрені виклики заблоковано під час віддаленого керування. Зателефонуйте з цього пристрою.</string>
 
     <string name="decline">Відхилити</string>
     <string name="answer">Відповісти</string>
@@ -110,6 +122,7 @@
     <string name="reg_registering">Реєстрація…</string>
     <string name="reg_registered">У мережі</string>
     <string name="reg_error">Помилка</string>
+    <string name="reg_disabled">Вимкнено</string>
 
     <string name="provider_local_name">Локальна АТС / LAN</string>
     <string name="provider_custom_name">Інший SIP</string>
@@ -258,6 +271,23 @@
     <string name="messages_send">Надіслати</string>
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
+    <string name="msg_err_too_large">Задовге або завелике для надсилання цією лінією</string>
+    <string name="msgserver_title">Зображення та довгі повідомлення</string>
+    <string name="msgserver_off">Вимк.: ця лінія отримує лише короткі повідомлення</string>
+    <string name="msgserver_on">Увімк., через %1$s</string>
+    <string name="msgserver_scan">Сканувати код</string>
+    <string name="msgserver_paste">Вставити код</string>
+    <string name="msgserver_hint">Код показує ваш сервер повідомлень. Дані для входу у voip.ms залишаються на сервері.</string>
+    <string name="msgserver_confirm">Отримувати зображення та довгі повідомлення номера %1$s через %2$s?</string>
+    <string name="msgserver_bad">Це не код сполучення</string>
+    <string name="msgserver_failed">Не вдалося виконати сполучення. Покажіть новий код і спробуйте ще раз.</string>
+    <string name="msg_status_sending">Надсилання</string>
+    <string name="msg_status_sent">Надіслано</string>
+    <string name="msg_status_delivered">Доставлено</string>
+    <string name="msg_status_failed">Не вдалося</string>
+    <string name="msg_status_not_confirmed">Не підтверджено</string>
+    <string name="notif_carrier_reply">Відповісти</string>
+    <string name="notif_carrier_not_sent">Не надіслано: %1$s</string>
     <string name="enter_number_or_sip">Введіть номер або SIP-адресу</string>
     <string name="dialpad_keyboard_open">Введіть SIP-адресу</string>
     <string name="dialpad_keypad_open">Показати клавіатуру</string>
@@ -347,6 +377,7 @@
     <string name="call_stats_traffic">%1$s kbps • Пакети %2$s • Втрати %3$s</string>
     <string name="privacy_policy">Політика конфіденційності</string>
     <string name="privacy_unavailable">Жоден браузер не зміг відкрити політику конфіденційності.</string>
+    <string name="sip_account_store_unreadable">Не вдалося прочитати збережені лінії, тому зміни не було збережено, а наявні лінії залишилися без змін.</string>
     <string name="history_outgoing">Вихідний виклик</string>
     <string name="history_missed">Пропущений виклик</string>
     <string name="history_declined">Відхилено</string>
@@ -354,6 +385,29 @@
     <string name="history_elsewhere">Відповідь на іншому пристрої</string>
     <string name="history_voicemail">Голосова пошта</string>
     <string name="history_unknown">Невідомо</string>
+    <string name="push_wake_choice_title">Як дзвінки будять цей телефон</string>
+    <string name="push_wake_choice_always_on">Завжди підключено</string>
+    <string name="push_wake_choice_always_on_req">Без додаткових додатків чи серверів. SIP-з\'єднання залишається відкритим увесь час, тому витрата батареї найвища.</string>
+    <string name="push_wake_choice_unified_req">Потрібен дистриб\'ютор UnifiedPush (наприклад ntfy, Sunup або NextPush). Один дистриб\'ютор обслуговує всі ваші додатки.</string>
+    <string name="push_wake_choice_ntfy">Мій власний сервер ntfy</string>
+    <string name="push_wake_choice_ntfy_req">Потрібна адреса вашого сервера ntfy та топік. Телефон тримає одне з\'єднання з цим сервером.</string>
+    <string name="push_wake_choice_google">Google push</string>
+    <string name="push_wake_choice_google_req">Використовує сервіси Google Play на телефоні. Лише збірки з Google push пропонують це.</string>
+    <string name="push_wake_state_active">Використовується</string>
+    <string name="push_wake_state_ready">Готово</string>
+    <string name="push_wake_state_needs_setup">Потрібне налаштування</string>
+    <string name="push_wake_state_unavailable">Недоступно</string>
+    <string name="push_wake_state_always_on_lines">Зареєстровано SIP-ліній: %1$d</string>
+    <string name="push_wake_state_no_sip_lines">Зараз не зареєстровано жодної SIP-лінії</string>
+    <string name="push_wake_state_no_distributor">дистриб\'ютор не встановлений</string>
+    <string name="push_wake_state_no_ntfy_config">сервер або топік не задано</string>
+    <string name="push_wake_fallback_no_distributor">Обрано UnifiedPush, але дистриб\'ютор не встановлений. Дзвінки можуть не розбудити телефон: встановіть його або оберіть інший спосіб.</string>
+    <string name="push_wake_fallback_ntfy">Обрано ваш сервер ntfy, але сервер або топік не задано. Дзвінки можуть не розбудити телефон: налаштуйте їх або оберіть інший спосіб.</string>
+    <string name="push_wake_fallback_google">Обрано Google push, але ця збірка його не містить. Дзвінки можуть не розбудити телефон: оберіть інший спосіб.</string>
+    <string name="push_wake_test_hint">Тест будить цей додаток локально. Він не доводить відправника чи дистриб\'ютора.</string>
+    <string name="push_wake_test_seen">Пробудження оброблено в додатку. Відправник досі не доведений.</string>
+    <string name="push_wake_test_not_seen">Ще не доведено: пробудження не зафіксовано.</string>
+    <string name="push_wake_configure">Налаштувати</string>
     <string name="history_name_source_contact">Контакт</string>
     <string name="history_name_source_cached">Кешована назва</string>
     <string name="caller_label_add_title">Додати мітку</string>
@@ -417,5 +471,27 @@
     <string name="move_codec_down_button">Перемістити вниз</string>
     <string name="generate_topic_button">Згенерувати випадковий топік</string>
     <string name="reconnect_all_button">Перепідключити все</string>
+    <string name="messages_mms_download_failed">Не вдалося завантажити фото</string>
+    <string name="messages_mms_add_picture">Додати фото</string>
+    <string name="messages_mms_tap_to_retry">Торкніться, щоб повторити завантаження</string>
+    <string name="messages_mms_picture_not_sent">Не вдалося надіслати фото</string>
+    <string name="messages_mms_picture_message">Фотоповідомлення</string>
+    <string name="messages_mms_picture_not_downloaded">Фотоповідомлення не завантажено</string>
+    <string name="messages_mms_picture_description">Фото %1$dx%2$d</string>
+    <string name="messages_mms_attachment_placeholder">Вкладення</string>
+    <string name="messages_mms_download_now">Завантажити зараз</string>
+    <string name="messages_mms_retry_download">Повторити завантаження</string>
+    <string name="messages_mms_downloading">Завантаження…</string>
+    <string name="messages_mms_group_participants">Група · %1$d учасників</string>
+    <string name="messages_mms_unsupported_attachment">Непідтримуване вкладення</string>
+    <string name="messages_mms_download">Завантажити</string>
+    <string name="messages_mms_dismiss">Відхилити</string>
+    <string name="messages_mms_access_unavailable">Повідомлення недоступне</string>
+    <string name="messages_mms_empty_carrier_messages">Немає повідомлень оператора</string>
     <string name="retry_button">Повторити спробу</string>
+    <string name="account_caller_id_name">Ім\'я ідентифікатора дзвінка:</string>
+    <string name="account_caller_id_name_hint">Необов\'язково, до 15 символів. Показується як ім\'я абонента. Залиште порожнім для пошуку оператора.</string>
+    <string name="account_caller_id_provider_note">Номер ідентифікатора дзвінка задає оператор. Багато операторів показують власний пошук CNAM замість надісланого імені.</string>
+    <string name="account_caller_id_name_error">До 15 символів, без лапок чи керувальних символів.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>

@@ -1,5 +1,7 @@
 package org.evensteven.phone.ui
 
+import android.content.Context
+import android.provider.ContactsContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -143,4 +145,44 @@ private fun ContactRowItem(
             )
         }
     }
+}
+
+internal fun loadDeviceContacts(context: Context): List<DeviceContact> {
+    val result = LinkedHashMap<String, DeviceContact>()
+    runCatching {
+        context.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ContactsContract.CommonDataKinds.Phone.PHOTO_URI,
+                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                ContactsContract.CommonDataKinds.Phone._ID
+            ),
+            null,
+            null,
+            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(0)?.trim().orEmpty()
+                val rawNum = cursor.getString(1)?.trim().orEmpty()
+                val photo = cursor.getString(2)
+                val contactId = cursor.getLong(3)
+                if (name.isNotBlank() && rawNum.isNotBlank()) {
+                    val normalizedKey = "$contactId:${cursor.getLong(4)}"
+                    result.putIfAbsent(
+                        normalizedKey,
+                        DeviceContact(
+                            id = normalizedKey,
+                            name = name,
+                            number = rawNum,
+                            photoUri = photo,
+                            contactId = contactId
+                        )
+                    )
+                }
+            }
+        }
+    }.onFailure { return emptyList() }
+    return result.values.toList()
 }

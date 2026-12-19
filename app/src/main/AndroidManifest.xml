@@ -47,12 +47,10 @@
         android:name="android.hardware.telephony"
         android:required="false" />
 
-    <!-- Android 11+ package visibility for Tailscale VPN & UnifiedPush distributors -->
+    <!-- Android 11+ package visibility for the Tailscale VPN. UnifiedPush
+         distributor visibility moved to :feature-push-android. -->
     <queries>
         <package android:name="com.tailscale.ipn" />
-        <intent>
-            <action android:name="org.unifiedpush.android.distributor.REGISTER" />
-        </intent>
     </queries>
 
     <application
@@ -198,29 +196,6 @@
         <receiver
             android:name=".service.CallActionReceiver"
             android:exported="false" />
-
-        <!-- UnifiedPush Connector Receiver (Zero GMS / Zero Firebase push wake-up) -->
-        <receiver
-            android:name=".push.UnifiedPushReceiver"
-            android:enabled="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="org.unifiedpush.android.connector.MESSAGE" />
-                <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
-                <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
-                <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
-            </intent-filter>
-        </receiver>
-
-        <!-- UnifiedPush AND_3: lets the distributor raise us to the foreground before a message -->
-        <service
-            android:name=".push.RaiseToForegroundService"
-            android:enabled="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
-            </intent-filter>
-        </service>
 
         <!-- Ensure Linphone's optional Firebase service is never merged (Zero GMS) -->
         <service

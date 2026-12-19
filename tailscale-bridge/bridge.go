@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +23,14 @@ import (
 type StatusCallback interface {
 	OnStateChanged(state string, ip string, loginURL string, detail string)
 	OnLog(line string)
+}
+
+// RelayEventCallback receives SOCKS+TURN plugin lifecycle events so the app layer
+// can trigger re-INVITE after network handoff or terminate calls fail-closed on
+// TURN allocation/refresh loss.
+type RelayEventCallback interface {
+	OnRelayRebound(key string)
+	OnRelayMediaFailed(key string, reason string)
 }
 
 type androidIfaceDTO struct {
@@ -40,15 +49,16 @@ var (
 	cachedIfacesJSON   string
 	registerNetmonOnce sync.Once
 
-	server      *tsnet.Server
-	runCancel   context.CancelFunc
-	runGen      uint64
-	callback    StatusCallback
-	curState    = "STOPPED"
-	curIP       = ""
-	curLoginURL = ""
-	curDetail   = ""
-	relays      = make(map[string]*sipRelayInstance)
+	server       *tsnet.Server
+	runCancel    context.CancelFunc
+	runGen       uint64
+	callback     StatusCallback
+	relayEventCb RelayEventCallback
+	curState     = "STOPPED"
+	curIP        = ""
+	curLoginURL  = ""
+	curDetail    = ""
+	relays       = make(map[string]*sipRelayInstance)
 )
 
 // UpdateInterfaces caches the current Android network interfaces JSON pushed from ConnectivityManager
@@ -399,7 +409,9 @@ func fetchTailscaleIPv4(ctx context.Context, srv *tsnet.Server) string {
 	return ""
 }
 
-// Stop shuts down all SIP/RTP relays and stops the embedded tsnet node.
+// Stop shuts down the embedded tsnet node and its tailnet relays.
+// SOCKS5+TURN relays are preserved (independent of tsnet); use
+// StopAllRelays for a full teardown including TURN relays.
 func Stop() {
 	mu.Lock()
 	runGen++
@@ -408,6 +420,13 @@ func Stop() {
 	runCancel = nil
 	server = nil
 	for k, r := range relays {
+		// SOCKS5+TURN relays are independent of the tsnet node
+		// (#501 review): stopping/logging out the embedded tailnet
+		// must not destroy active TURN calls. They close only via
+		// StopAllRelays (explicit full teardown) or relay resume.
+		if r.transport == "SOCKS5TURN" {
+			continue
+		}
 		r.close()
 		delete(relays, k)
 	}
@@ -504,10 +523,72 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	return port
 }
 
+// SipRelayToken returns the auth token for a tailnet SIP relay and
+// arms its first-frame gate (issue #491). Empty when no such relay
+// exists. The token is a credential: callers must not log it.
+func SipRelayToken(remoteHost string, remotePort int, transport string) string {
+	t := strings.ToUpper(strings.TrimSpace(transport))
+	if t != "TCP" && t != "TLS" {
+		t = "UDP"
+	}
+	key := fmt.Sprintf("%s:%d:%s", strings.ToLower(strings.TrimSpace(remoteHost)), remotePort, t)
+	mu.Lock()
+	inst, ok := relays[key]
+	mu.Unlock()
+	if !ok {
+		return ""
+	}
+	return inst.relayToken()
+}
+
+// SocksRelayToken returns the auth token for a SOCKS SIP relay and
+// arms its first-frame gate (issue #491). Empty when no such relay
+// exists. The token is a credential: callers must not log it.
+func SocksRelayToken(proxyHost string, proxyPort int, proxyUser string, proxyTls bool, remoteHost string, remotePort int) string {
+	key := fmt.Sprintf("socks:%s:%d:%s->%s:%d", strings.TrimSpace(proxyHost), proxyPort, proxyUser, strings.TrimSpace(remoteHost), remotePort)
+	if proxyTls {
+		// Mirror EnsureSocksRelay: TLS-wrapped legs are distinct relays.
+		key += "+tls"
+	}
+	mu.Lock()
+	inst, ok := relays[key]
+	mu.Unlock()
+	if !ok {
+		return ""
+	}
+	return inst.relayToken()
+}
+
+// SocksTurnRelayToken returns the auth token for a SOCKS+TURN relay and
+// arms its first-frame gate (issue #491). Empty when no such relay
+// exists. The token is a credential: callers must not log it.
+func SocksTurnRelayToken(proxyHost string, proxyPort int, proxyUser string, proxyTls bool, remoteHost string, remotePort int, turnHost string, turnPort int, turnTransport string) string {
+	tt, ok := normalizeTurnTransport(turnTransport)
+	if !ok {
+		return ""
+	}
+	userTag := "anon"
+	if proxyUser != "" {
+		uh := sha256.Sum256([]byte(proxyUser))
+		userTag = hex.EncodeToString(uh[:4])
+	}
+	key := fmt.Sprintf("socksturn:%s:%d:%t:%s->%s:%d/turn:%s:%d:%s",
+		strings.TrimSpace(proxyHost), proxyPort, proxyTls, userTag, strings.TrimSpace(remoteHost), remotePort, strings.TrimSpace(turnHost), turnPort, tt)
+	mu.Lock()
+	inst, ok := relays[key]
+	mu.Unlock()
+	if !ok {
+		return ""
+	}
+	return inst.relayToken()
+}
+
 // loadSipRelayCAPool builds the root pool for a TLS relay leg from an
-// optional PEM CA bundle. Empty path (or non-TLS transport) yields nil
-// (system roots). Unreadable/unparsable files fail closed with a log and
-// a non-nil error — never insecure fallback.
+// optional PEM CA bundle layered on top of the platform system roots so
+// staging sip-lab-ca.pem never breaks verification of public TLS servers
+// (voip.ms, Cloudflare/Metered TURN, Let's Encrypt). Empty path (or
+// non-TLS transport) yields nil (system roots). Unreadable/unparsable
+// files fail closed with a log and a non-nil error — never insecure fallback.
 func loadSipRelayCAPool(caCertPath string, tlsTransport bool, key string) (*x509.CertPool, error) {
 	if !tlsTransport || strings.TrimSpace(caCertPath) == "" {
 		return nil, nil
@@ -517,12 +598,41 @@ func loadSipRelayCAPool(caCertPath string, tlsTransport bool, key string) (*x509
 		emitLog("SIP relay CA file unreadable for " + key + ": " + err.Error())
 		return nil, err
 	}
-	pool := x509.NewCertPool()
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
 	if !pool.AppendCertsFromPEM(pem) {
 		emitLog("SIP relay CA file contains no certificates for " + key)
 		return nil, fmt.Errorf("CA file contains no certificates")
 	}
 	return pool, nil
+}
+
+// SetRelayEventCallback installs the callback notified when a SOCKS+TURN relay
+// rebinds after a network change or fails mid-call. Passing nil clears it.
+func SetRelayEventCallback(cb RelayEventCallback) {
+	mu.Lock()
+	relayEventCb = cb
+	mu.Unlock()
+}
+
+func emitRelayRebound(key string) {
+	mu.Lock()
+	cb := relayEventCb
+	mu.Unlock()
+	if cb != nil {
+		cb.OnRelayRebound(key)
+	}
+}
+
+func emitRelayMediaFailed(key, reason string) {
+	mu.Lock()
+	cb := relayEventCb
+	mu.Unlock()
+	if cb != nil {
+		cb.OnRelayMediaFailed(key, reason)
+	}
 }
 
 // EnsureSocksRelay opens (or reuses) a loopback SIP relay whose remote
@@ -534,7 +644,7 @@ func loadSipRelayCAPool(caCertPath string, tlsTransport bool, key string) (*x509
 // the local port (> 0), or -1 on any failure (fail-closed: callers must
 // refuse registration rather than fall back to direct). The proxy
 // password is never logged.
-func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPass string, remoteHost string, remotePort int, caCertPath string) int {
+func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPass string, proxyTls bool, remoteHost string, remotePort int, caCertPath string) int {
 	proxyHost = strings.TrimSpace(proxyHost)
 	remoteHost = strings.TrimSpace(remoteHost)
 	if proxyHost == "" || remoteHost == "" || proxyPort < 1 || proxyPort > 65535 || remotePort < 1 || remotePort > 65535 {
@@ -547,7 +657,12 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 	// or CA rotation replace the relay instead of silently reusing the
 	// old credentials.
 	key := fmt.Sprintf("socks:%s:%d:%s->%s:%d", proxyHost, proxyPort, proxyUser, remoteHost, remotePort)
-	sum := sha256.Sum256([]byte(proxyUser + "\x00" + proxyPass + "\x00" + strings.TrimSpace(caCertPath)))
+	if proxyTls {
+		// TLS-wrapped and plaintext SOCKS legs to the same proxy are
+		// distinct relays (different dial behavior + creds exposure).
+		key += "+tls"
+	}
+	sum := sha256.Sum256([]byte(proxyUser + "\x00" + proxyPass + "\x00" + strings.TrimSpace(caCertPath) + "\x00" + strconv.FormatBool(proxyTls)))
 	credHash := hex.EncodeToString(sum[:8])
 
 	// CA pool load may emitLog (takes mu), so it runs before locking.
@@ -573,17 +688,21 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 
 	ctx, cancel := context.WithCancel(context.Background())
 	inst := &sipRelayInstance{
-		key:           key,
-		transport:     "SOCKS5TLS",
-		remoteHost:    remoteHost,
-		remotePort:    remotePort,
-		cancel:        cancel,
-		tlsRootCAs:    tlsRootCAs,
-		socksMode:     true,
-		socksProxy:    net.JoinHostPort(proxyHost, fmt.Sprintf("%d", proxyPort)),
-		socksUser:     proxyUser,
-		socksPassword: proxyPass,
-		socksCredHash: credHash,
+		key:            key,
+		transport:      "SOCKS5TLS",
+		remoteHost:     remoteHost,
+		remotePort:     remotePort,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     tlsRootCAs,
+		socksMode:      true,
+		socksProxyHost: proxyHost,
+		socksProxy:     net.JoinHostPort(proxyHost, fmt.Sprintf("%d", proxyPort)),
+		socksUser:      proxyUser,
+		socksPassword:  proxyPass,
+		socksCredHash:  credHash,
+		socksProxyTls:  proxyTls,
+		authToken:      newRelayToken(),
 	}
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
@@ -598,6 +717,126 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 
 	emitLog(fmt.Sprintf("SOCKS SIP relay ready: 127.0.0.1:%d -> %s:%d via %s (auth=%t)", port, remoteHost, remotePort, inst.socksProxy, proxyUser != ""))
 	return port
+}
+
+// EnsureSocksTurnRelay opens (or reuses) a loopback SIP+media relay whose
+// signaling dials remoteHost:remotePort through SOCKS5 (optionally wrapped
+// in verified TLS when proxyTls is true) plus verified SIP-over-TLS, and
+// whose SDP/RTP/RTCP media is strictly relayed through an RFC 5766/8656
+// TURN allocation (default TLS, or TCP/UDP). Returns the local loopback
+// port (> 0) or -1 on any validation/setup error (fail-closed).
+// Credentials are never logged.
+func EnsureSocksTurnRelay(
+	proxyHost string, proxyPort int, proxyUser string, proxyPass string, proxyTls bool,
+	remoteHost string, remotePort int,
+	turnHost string, turnPort int, turnUser string, turnPass string, turnRealm string,
+	turnTransport string, caCertPath string,
+) int {
+	proxyHost = strings.TrimSpace(proxyHost)
+	remoteHost = strings.TrimSpace(remoteHost)
+	turnHost = strings.TrimSpace(turnHost)
+	if proxyHost == "" || remoteHost == "" || turnHost == "" {
+		return -1
+	}
+	if proxyPort < 1 || proxyPort > 65535 || remotePort < 1 || remotePort > 65535 || turnPort < 1 || turnPort > 65535 {
+		return -1
+	}
+	tt, ok := normalizeTurnTransport(turnTransport)
+	if !ok {
+		return -1
+	}
+
+	userTag := "anon"
+	if proxyUser != "" {
+		uh := sha256.Sum256([]byte(proxyUser))
+		userTag = hex.EncodeToString(uh[:4])
+	}
+	key := fmt.Sprintf("socksturn:%s:%d:%t:%s->%s:%d/turn:%s:%d:%s",
+		proxyHost, proxyPort, proxyTls, userTag, remoteHost, remotePort, turnHost, turnPort, tt)
+	sum := sha256.Sum256([]byte(
+		proxyUser + "\x00" + proxyPass + "\x00" +
+			fmt.Sprintf("%t", proxyTls) + "\x00" +
+			turnHost + "\x00" + fmt.Sprintf("%d", turnPort) + "\x00" +
+			turnUser + "\x00" + turnPass + "\x00" + turnRealm + "\x00" +
+			tt + "\x00" + strings.TrimSpace(caCertPath),
+	))
+	credHash := hex.EncodeToString(sum[:8])
+
+	tlsRootCAs, err := loadSipRelayCAPool(caCertPath, true, key)
+	if err != nil {
+		return -1
+	}
+
+	mu.Lock()
+	if existing, ok := relays[key]; ok {
+		if existing.socksCredHash == credHash {
+			port := existing.localPort
+			mu.Unlock()
+			return port
+		}
+		existing.close()
+		delete(relays, key)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	inst := &sipRelayInstance{
+		key:            key,
+		transport:      "SOCKS5TURN",
+		remoteHost:     remoteHost,
+		remotePort:     remotePort,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     tlsRootCAs,
+		socksMode:      true,
+		socksProxyTls:  proxyTls,
+		socksProxyHost: proxyHost,
+		socksProxy:     net.JoinHostPort(proxyHost, fmt.Sprintf("%d", proxyPort)),
+		socksUser:      proxyUser,
+		socksPassword:  proxyPass,
+		socksCredHash:  credHash,
+		authToken:      newRelayToken(),
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnHost,
+			port:      turnPort,
+			user:      turnUser,
+			pass:      turnPass,
+			realm:     turnRealm,
+			transport: tt,
+			rootCAs:   tlsRootCAs,
+		},
+	}
+	if err := inst.startSocksTunnel(ctx); err != nil {
+		cancel()
+		mu.Unlock()
+		emitLog("SOCKS+TURN relay error for " + key + ": " + err.Error())
+		return -1
+	}
+	go inst.cleanupLoop(ctx)
+	relays[key] = inst
+	port := inst.localPort
+	mu.Unlock()
+
+	emitLog(fmt.Sprintf("SOCKS+TURN relay ready: 127.0.0.1:%d -> %s:%d via %s (proxyTls=%t auth=%t turn=%s:%d/%s)",
+		port, remoteHost, remotePort, inst.socksProxy, proxyTls, proxyUser != "", turnHost, turnPort, tt))
+	return port
+}
+
+// RebindSocksTurnRelays tears down stale SOCKS/TURN sockets on network change,
+// allocates fresh TURN allocations for active calls, and invokes
+// RelayEventCallback.OnRelayRebound(key) so the app layer triggers re-INVITE.
+func RebindSocksTurnRelays() {
+	mu.Lock()
+	list := make([]*sipRelayInstance, 0, len(relays))
+	for _, r := range relays {
+		if r.socksMode && r.turnMode {
+			list = append(list, r)
+		}
+	}
+	mu.Unlock()
+	for _, r := range list {
+		r.rebindSocksTurn()
+	}
 }
 
 // StopAllRelays closes all active loopback SIP/RTP relays without stopping tsnet.

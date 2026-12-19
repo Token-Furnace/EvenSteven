@@ -113,6 +113,16 @@ class CoreMessagingBoundary(unittest.TestCase):
         p.write_text(p.read_text().replace("DB_VERSION = 1", "DB_VERSION = 2"))
         self.assert_problem("storage pin")
 
+    def test_missing_store_contract_fails(self):
+        p = self.root / "core-messaging/src/main/kotlin/org/evensteven/phone/messaging/VoipMessageStore.kt"
+        p.write_text(p.read_text().replace("interface VoipMessageStore", "interface RenamedStore"))
+        self.assert_problem("missing declaration")
+
+    def test_adapter_must_implement_contract_fails(self):
+        p = self.root / REPOSITORY
+        p.write_text(p.read_text().replace(": VoipMessageStore", ""))
+        self.assert_problem("implement VoipMessageStore")
+
 
 if __name__ == "__main__":
     unittest.main()

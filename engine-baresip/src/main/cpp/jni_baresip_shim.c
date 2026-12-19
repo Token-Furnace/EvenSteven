@@ -38,7 +38,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <android/log.h>
+#include <sys/system_properties.h>
+
 #include <re.h>
+#define DEBUG_MODULE "baresip_shim"
+#define DEBUG_LEVEL 7
+#include <re_dbg.h>
 #include <baresip.h>
 #include "menc_classify.h"
 
@@ -496,14 +502,83 @@ static const char *const k_modules[] = {
 /* Full teardown in baresip main.c order; safe to call after any partial
  * init stage (every closer tolerates never-initialized state), which is
  * what makes single-exit unwinding correct on every fail path. */
+static void shim_teardown_logging(void);
+
 static void shim_teardown_all(void)
 {
+    shim_teardown_logging();
     ua_close();
     module_app_unload();
     conf_close();
     baresip_close();
     mod_close();
     libre_close();
+}
+
+/* Baresip log forwarding (issue #44 Defect E): baresip's default handler
+ * writes to stderr, which Android drops. Forward to logcat under tag
+ * EvenStevenBaresip. Level gate: system property
+ * debug.evensteven.baresip.log = 1|debug enables LEVEL_DEBUG (proof/debug
+ * builds, emulator setprop); default LEVEL_WARN so production stays quiet
+ * but warnings (e.g. transport failures) are visible. Messages can carry
+ * URIs but never credentials (baresip does not log auth secrets). */
+static struct log g_baresip_log;
+static int g_baresip_log_registered;
+
+static void shim_baresip_log_h(uint32_t level, const char *msg)
+{
+    int prio = ANDROID_LOG_WARN;
+    if (level == LEVEL_DEBUG)
+        prio = ANDROID_LOG_DEBUG;
+    else if (level == LEVEL_INFO)
+        prio = ANDROID_LOG_INFO;
+    else if (level == LEVEL_ERROR)
+        prio = ANDROID_LOG_ERROR;
+    __android_log_print(prio, "EvenStevenBaresip", "%s", msg ? msg : "");
+}
+
+/* Libre's own dbg output (DNS/TCP/TLS layer — the #44 110-stall suspects)
+ * goes to libre's separate dbg system (stderr by default, dropped on
+ * Android). Forward it to the same logcat tag; level raised only under
+ * the same debug property gate. dbg_init sets level/flags only and does
+ * not clear the handler (re/src/dbg/dbg.c), so order is safe. */
+static void shim_libre_dbg_h(int level, const char *p, size_t len, void *arg)
+{
+    int prio = ANDROID_LOG_WARN;
+    (void)arg;
+    if (level >= 7)
+        prio = ANDROID_LOG_DEBUG;
+    else if (level >= 6)
+        prio = ANDROID_LOG_INFO;
+    else if (level <= 3)
+        prio = ANDROID_LOG_ERROR;
+    __android_log_print(prio, "EvenStevenBaresip", "%.*s", (int)len, p ? p : "");
+}
+
+static void shim_setup_logging(void)
+{
+    char prop[PROP_VALUE_MAX];
+    int debug_on = 0;
+    memset(&g_baresip_log, 0, sizeof(g_baresip_log));
+    g_baresip_log.h = shim_baresip_log_h;
+    log_register_handler(&g_baresip_log);
+    g_baresip_log_registered = 1;
+    log_enable_stdout(false);
+    if (__system_property_get("debug.evensteven.baresip.log", prop) > 0 &&
+        (strcmp(prop, "1") == 0 || strcmp(prop, "debug") == 0))
+        debug_on = 1;
+    log_level_set(debug_on ? LEVEL_DEBUG : LEVEL_WARN);
+    if (debug_on)
+        dbg_init(DBG_DEBUG, DBG_NONE);
+    dbg_handler_set(shim_libre_dbg_h, NULL);
+}
+
+static void shim_teardown_logging(void)
+{
+    if (g_baresip_log_registered) {
+        log_unregister_handler(&g_baresip_log);
+        g_baresip_log_registered = 0;
+    }
 }
 
 /* SIP TLS trust: SipTrustStore (Kotlin) writes the app's root list (Android
@@ -518,6 +593,7 @@ static void shim_apply_trust(const char *data_dir)
     struct config *cfg = conf_config();
     if (!cfg)
         return;
+    int have_roots = 0;
     if (data_dir && data_dir[0]) {
         char path[sizeof(cfg->sip.cafile)];
         int n = snprintf(path, sizeof(path), "%s/sip-trust/roots.pem", data_dir);
@@ -525,9 +601,17 @@ static void shim_apply_trust(const char *data_dir)
         if (f) {
             fclose(f);
             str_ncpy(cfg->sip.cafile, path, sizeof(cfg->sip.cafile));
-            cfg->sip.capath[0] = '\0';
+            have_roots = 1;
         }
     }
+    if (!have_roots)
+        cfg->sip.cafile[0] = '\0';
+    /* Unconditional (ccpump defect on #560): baresip's Android config
+     * template seeds sip_capath=/system/etc/security/cacerts; inheriting it
+     * would verify against the platform store instead of failing closed
+     * when our scoped roots file is missing. Only SipTrustStore's bundle
+     * is trusted, ever. */
+    cfg->sip.capath[0] = '\0';
     cfg->sip.verify_server = true;
 }
 
@@ -538,18 +622,64 @@ static int shim_init(const char *user_agent, const char *data_dir)
     err = libre_init();
     if (err)
         goto fail_all;
+    shim_setup_logging();
+    /* Issue #44 Defect C permanent fix: point baresip's config path at the
+     * app files dir BEFORE conf_configure. Without this, libre resolves
+     * home via getpwuid(getuid()) -> ENOENT for Android app uids (no passwd
+     * entry), and conf_configure fails before any path is usable. Kotlin
+     * already plumbs filesDir as dataDir (EvenStevenApp Config). */
+    if (data_dir && data_dir[0]) {
+        char conf_path[512];
+        int n = snprintf(conf_path, sizeof(conf_path), "%s/.baresip", data_dir);
+        if (n > 0 && (size_t)n < sizeof(conf_path)) {
+            err = conf_path_set(conf_path);
+            if (err)
+                goto fail_all;
+        }
+    }
     /* Mirror baresip main.c: conf_configure runs first and its failure
      * exits through the same teardown path (defaults only on success). */
     err = conf_configure();
     if (err)
         goto fail_all;
     shim_apply_trust(data_dir);
+    /* Inbound (claude-s20 device finding): baresip defaults to
+     * call_accept=no, so an INVITE only raises BEVENT_SIPSESS_CONN for a
+     * UI module that calls ua_accept(); no such module is loaded and no
+     * call ever rings. With it on, ua_accept() creates the call and raises
+     * BEVENT_CALL_INCOMING, which the Kotlin engine turns into the
+     * incoming-call flow (answer/decline stay UI-controlled via the
+     * dialog port — accept here creates the dialog, it does not answer). */
+    conf_config()->call.accept = true;
+    /* Direct-line DNS (error 95 root cause, claude-s20): libre's DNS client
+     * returns ENOTSUP when it has no nameserver list and getaddrinfo is off;
+     * Android exposes no /etc/resolv.conf and baresip's
+     * net.use_getaddrinfo defaults false, so every DIRECT hostname account
+     * failed registration (SOCKS lines resolve at the proxy and worked).
+     * Resolve via the system resolver. Covers A/AAAA; SRV-only names
+     * (port-less accounts) still need the libre DNS client — our accounts
+     * always carry explicit ports. */
+    conf_config()->net.use_getaddrinfo = true;
     err = baresip_init(conf_config());
     if (err)
         goto fail_all;
     err = ua_init(user_agent ? user_agent : "EvenSteven", true, true, true);
     if (err)
         goto fail_all;
+    /* Relayed inbound (claude-s20 device finding): relayed calls
+     * (SOCKS+TURN, tailnet) offer media on 127.0.0.1, which baresip leaves
+     * out of its local-address list -> incoming fails call_alloc with
+     * "ua: no laddr for 127.0.0.1" (EINVAL). Add loopback AFTER ua_init so
+     * no SIP listener is opened on it; it only matches loopback
+     * destinations as a local media address. */
+    {
+        struct sa lo;
+        err = sa_set_str(&lo, "127.0.0.1", 0);
+        if (!err)
+            err = net_add_address_ifname(baresip_network(), &lo, "lo");
+        if (err)
+            goto fail_all;
+    }
     err = bevent_register(on_bevent, NULL);
     if (err)
         goto fail_all;
@@ -657,7 +787,7 @@ static int create_account(struct account_entry **out, const char *id,
                           const char *password, const char *transport,
                           const char *media_enc, int mandatory,
                           const char *outbound,
-                          int reg_expiry, int port)
+                          int reg_expiry, int port, const char *display_name)
 {
     char aor[512];
     char tlower[16];
@@ -693,6 +823,9 @@ static int create_account(struct account_entry **out, const char *id,
     }
     if (reg_expiry > 0)
         account_set_regint(acc, (uint32_t)reg_expiry);
+    /* Issue #516: From display name (empty = no display name sent). */
+    if (display_name && display_name[0])
+        account_set_display_name(acc, display_name);
 
     int enc_ord = enc_ordinal_of(media_enc);
     if (enc_ord == 3) {
@@ -858,7 +991,7 @@ JNIEXPORT jint JNICALL
 Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeAddAccount(
     JNIEnv *env, jobject thiz, jstring id, jstring uri, jstring auth_user,
     jstring password, jstring transport, jstring media_enc, jboolean mandatory,
-    jstring outbound, jint reg_expiry, jint keepalive, jint port)
+    jstring outbound, jint reg_expiry, jint keepalive, jint port, jstring display_name)
 {
     (void)thiz;
     (void)keepalive;
@@ -870,6 +1003,8 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeAddAccount(
     const char *v_tr = jstring_get(env, transport, tr_b, sizeof(tr_b));
     const char *v_enc = jstring_get(env, media_enc, enc_b, sizeof(enc_b));
     const char *v_ob = jstring_get(env, outbound, ob_b, sizeof(ob_b));
+    char dn_b[128];
+    const char *v_dn = jstring_get(env, display_name, dn_b, sizeof(dn_b));
     if (outbound && !v_ob)
         v_ob = "";
     if (!g_initialized || !v_id || !v_uri)
@@ -881,7 +1016,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeAddAccount(
         return (jint)EEXIST;
     struct account_entry *entry = NULL;
     int err = create_account(&entry, v_id, v_uri, v_au, v_pw, v_tr, v_enc, mandatory ? 1 : 0, v_ob,
-                             reg_expiry, port);
+                             reg_expiry, port, v_dn);
     if (err)
         return (jint)err;
     err = link_account(entry);
@@ -896,7 +1031,7 @@ JNIEXPORT jint JNICALL
 Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeUpdateAccount(
     JNIEnv *env, jobject thiz, jstring id, jstring uri, jstring auth_user,
     jstring password, jstring transport, jstring media_enc, jboolean mandatory,
-    jstring outbound, jint reg_expiry, jint keepalive, jint port)
+    jstring outbound, jint reg_expiry, jint keepalive, jint port, jstring display_name)
 {
     (void)thiz;
     (void)keepalive;
@@ -916,6 +1051,8 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeUpdateAccount(
     const char *v_tr = jstring_get(env, transport, tr_b, sizeof(tr_b));
     const char *v_enc = jstring_get(env, media_enc, enc_b, sizeof(enc_b));
     const char *v_ob = jstring_get(env, outbound, ob_b, sizeof(ob_b));
+    char dn_b[128];
+    const char *v_dn = jstring_get(env, display_name, dn_b, sizeof(dn_b));
     /* Alloc the replacement FIRST (unlinked): on any failure the old
      * account stays live and linked, matching the Kotlin adapter's
      * keep-id-on-error state (soak review bug). Only on alloc success
@@ -924,7 +1061,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeUpdateAccount(
      * call terminals while call entries are still linked). */
     struct account_entry *entry = NULL;
     int err = create_account(&entry, v_id, v_uri, v_au, v_pw, v_tr, v_enc, mandatory ? 1 : 0, v_ob,
-                             reg_expiry, port);
+                             reg_expiry, port, v_dn);
     if (err)
         return (jint)err;
     struct account_entry *old = NULL;

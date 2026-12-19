@@ -24,6 +24,25 @@ fun smsSentResultForCode(resultCode: Int): SmsSendResult =
     if (resultCode == Activity.RESULT_OK) SmsSendResult.Sent else SmsSendResult.Failed
 
 /**
+ * Submit-vs-close guard (review HOLD #564): close() shuts the delivery
+ * executor down while a DELIVERED broadcast may still be in flight on
+ * the main thread. A rejected submit must drop quietly — the sender is
+ * closing anyway and the receiver is being unregistered — never crash
+ * the broadcast dispatch.
+ */
+internal fun submitDeliveredCallback(
+    executor: java.util.concurrent.Executor,
+    partId: OutgoingSmsPartId,
+    callback: (OutgoingSmsPartId) -> Unit,
+) {
+    try {
+        executor.execute { runCatching { callback(partId) } }
+    } catch (_: java.util.concurrent.RejectedExecutionException) {
+        // Sender closing; drop the late report.
+    }
+}
+
+/**
  * Live [OutgoingSmsSender] over [SmsManager] for one explicit subscription
  * and one fixed destination (proof flavor, #41 activation slice).
  *
@@ -41,17 +60,32 @@ class AndroidSmsSender(
     private val destinationAddress: String,
     private val onDelivered: (OutgoingSmsPartId) -> Unit = {},
     private val sentTimeoutMs: Long = DEFAULT_SENT_TIMEOUT_MS,
+    /** All parts of the one message this sender carries; more than one = one concatenated SMS. */
+    private val multipartBodies: List<String> = emptyList(),
 ) : OutgoingSmsSender {
 
     private val appContext = context.applicationContext
     private val registered = AtomicBoolean(false)
     private val pending = ConcurrentHashMap<String, PendingPart>()
 
+    // Kept apart from [pending]: a delivery report removes the pending entry and
+    // may arrive before the dispatcher waits for that part.
+    private val multipartEntries = ConcurrentHashMap<String, PendingPart>()
+
     private class PendingPart(
         val partId: OutgoingSmsPartId,
         val latch: CountDownLatch,
         val result: AtomicReference<SmsSendResult>,
     )
+
+    // Delivery reports must never run on the broadcast (main) thread:
+    // onDelivered takes the dispatcher lock, which dispatchMessage holds
+    // while awaiting sent reports that themselves need the main thread —
+    // a 3-part text froze the app for 2x sent-timeout (claude-mms-sim
+    // device repro). A single daemon thread preserves report order.
+    private val deliveryExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "sms-delivered-callback").apply { isDaemon = true }
+    }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(receivedContext: Context?, intent: Intent?) {
@@ -64,7 +98,11 @@ class AndroidSmsSender(
                 }
                 DELIVERED_ACTION -> {
                     if (resultCode == Activity.RESULT_OK) {
-                        runCatching { onDelivered(pendingPart.partId) }
+                        submitDeliveredCallback(
+                            deliveryExecutor,
+                            pendingPart.partId,
+                            onDelivered,
+                        )
                     }
                     pending.remove(key)
                 }
@@ -78,6 +116,7 @@ class AndroidSmsSender(
         val manager = smsManagerFor(appContext, subscriptionId) ?: return SmsSendResult.Failed
         ensureReceiverRegistered()
         val key = partKey(part.id)
+        if (multipartBodies.size > 1) return sendAsMultipart(manager, part, key)
         val entry = PendingPart(part.id, CountDownLatch(1), AtomicReference(SmsSendResult.Uncertain))
         pending[key] = entry
         val sentIntent = Intent(SENT_ACTION).apply {
@@ -109,12 +148,57 @@ class AndroidSmsSender(
         return if (completed) entry.result.get() else SmsSendResult.Uncertain
     }
 
+    /**
+     * One long text = ONE concatenated SMS (sendMultipartTextMessage), so the
+     * receiver joins it again. Part 0 hands every part to the modem; the later
+     * parts only wait for their own sent report.
+     */
+    private fun sendAsMultipart(manager: SmsManager, part: OutgoingSmsPart, key: String): SmsSendResult {
+        if (part.id.partIndex == 0) {
+            val sent = ArrayList<PendingIntent>()
+            val delivered = ArrayList<PendingIntent>()
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            multipartBodies.indices.forEach { index ->
+                val id = OutgoingSmsPartId(part.id.messageId, index)
+                val k = partKey(id)
+                val partEntry = PendingPart(id, CountDownLatch(1), AtomicReference(SmsSendResult.Uncertain))
+                pending[k] = partEntry
+                multipartEntries[k] = partEntry
+                sent += PendingIntent.getBroadcast(
+                    appContext, id.hashCode(),
+                    Intent(SENT_ACTION).setPackage(appContext.packageName).putExtra(EXTRA_PART_ID, k), flags,
+                )
+                delivered += PendingIntent.getBroadcast(
+                    appContext, id.hashCode() xor 0x5eed,
+                    Intent(DELIVERED_ACTION).setPackage(appContext.packageName).putExtra(EXTRA_PART_ID, k), flags,
+                )
+            }
+            try {
+                manager.sendMultipartTextMessage(
+                    destinationAddress, null, ArrayList(multipartBodies), sent, delivered,
+                )
+            } catch (_: RuntimeException) {
+                return SmsSendResult.Uncertain
+            }
+        }
+        val entry = multipartEntries[key] ?: return SmsSendResult.Uncertain
+        val completed = try {
+            entry.latch.await(sentTimeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        return if (completed) entry.result.get() else SmsSendResult.Uncertain
+    }
+
     /** Unregister the callback receiver; safe to call more than once. */
     fun close() {
         if (registered.getAndSet(false)) {
             runCatching { appContext.unregisterReceiver(receiver) }
         }
         pending.clear()
+        multipartEntries.clear()
+        deliveryExecutor.shutdown()
     }
 
     private fun ensureReceiverRegistered() {

@@ -1,6 +1,8 @@
 package org.evensteven.phone.sip
 
 import org.evensteven.phone.model.MediaRelayPolicy
+import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.TurnRelayTransport
 import org.evensteven.phone.sip.MediaRelayGuard.Decision
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,7 +90,33 @@ class MediaRelayGuardTest {
         assertEquals(3478, spec.port)
         assertEquals("turn-user", spec.username)
         assertEquals("turn-realm", spec.realm)
+        assertEquals(TurnRelayTransport.TLS, spec.transport)
         assertFalse(spec.hostIsIpv6Literal)
+    }
+
+    @Test fun turnEndpointPropagatesTransportAndRedactsPasswordFromAccount() {
+        for (transport in TurnRelayTransport.entries) {
+            val acc = SipAccount(
+                displayName = "Turn",
+                username = "alice",
+                password = "sip-password",
+                domain = "registrar.example",
+                mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY,
+                turnRelayHost = "turn.example",
+                turnRelayPort = 443,
+                turnRelayUsername = "turn-user",
+                turnRelayPassword = "TURN_SECRET_NEVER_IN_SPEC",
+                turnRelayRealm = "turn-realm",
+                turnRelayTransport = transport,
+            )
+            val resolved = MediaRelayGuard.resolveTurn(acc) as MediaRelayGuard.TurnResult.Spec
+            assertEquals("turn.example", resolved.turn.hostBare)
+            assertEquals(443, resolved.turn.port)
+            assertEquals("turn-user", resolved.turn.username)
+            assertEquals("turn-realm", resolved.turn.realm)
+            assertEquals(transport, resolved.turn.transport)
+            assertFalse(resolved.turn.toString().contains("TURN_SECRET_NEVER_IN_SPEC"))
+        }
     }
 
     @Test fun turnEndpointPortPrecedenceAndBracketedIpv6() {

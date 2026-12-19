@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android adapter declarations for the UnifiedPush connector (#19 slice 2).
+
+  Component names are fully qualified on purpose: AGP resolves relative
+  names against this library's namespace, and the app merges these entries
+  verbatim. No permissions live here; the app manifest owns every
+  permission and the Tailscale package query.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Android 11+ package visibility for UnifiedPush distributors. -->
+    <queries>
+        <intent>
+            <action android:name="org.unifiedpush.android.distributor.REGISTER" />
+        </intent>
+    </queries>
+
+    <application>
+        <!-- UnifiedPush Connector Receiver (Zero GMS / Zero Firebase push wake-up) -->
+        <receiver
+            android:name="org.evensteven.phone.push.UnifiedPushReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+                <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
+                <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
+                <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- UnifiedPush AND_3: lets the distributor raise us to the foreground before a message -->
+        <service
+            android:name="org.evensteven.phone.push.RaiseToForegroundService"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

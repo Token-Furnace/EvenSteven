@@ -21,7 +21,6 @@ import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
-import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -37,8 +36,8 @@ import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.AudioRoute
-import org.evensteven.phone.model.CallerPresentation
 import org.evensteven.phone.model.CallerPresentationDecision
+import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.CallPhase
@@ -58,10 +57,6 @@ import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.ui.incall.InCallActivity
 import java.util.UUID
 
-data class CellularCallsSnapshot(
-    val primary: UnifiedCallInfo? = null,
-    val secondary: SecondaryCallInfo? = null
-)
 
 private data class ResolvedContact(
     val name: String,
@@ -78,25 +73,6 @@ private data class LoggedAudioState(
     val muted: Boolean,
     val supported: Set<AudioRoute>
 )
-
-/**
- * Boundary mapping from Telecom presentation ints to the pure model.
- * TelecomManager: ALLOWED=1, RESTRICTED=2, UNKNOWN=3, PAYPHONE=4,
- * UNAVAILABLE=5. Anything else (unknown/future values) maps to UNKNOWN:
- * display follows the populated value, but no contact lookup is allowed
- * for it ([CallerPresentationDecision.allowLookup] is ALLOWED-only).
- * Top-level so JVM tests can pin the mapping without a device; the
- * TelecomManager constants are compile-time inlined ints.
- */
-internal fun mapTelecomPresentation(telecomPresentation: Int): CallerPresentation =
-    when (telecomPresentation) {
-        TelecomManager.PRESENTATION_ALLOWED -> CallerPresentation.ALLOWED
-        TelecomManager.PRESENTATION_RESTRICTED -> CallerPresentation.RESTRICTED
-        TelecomManager.PRESENTATION_UNKNOWN -> CallerPresentation.UNKNOWN
-        TelecomManager.PRESENTATION_PAYPHONE -> CallerPresentation.PAYPHONE
-        TelecomManager.PRESENTATION_UNAVAILABLE -> CallerPresentation.UNAVAILABLE
-        else -> CallerPresentation.UNKNOWN
-    }
 
 /**
  * Manages cellular (GSM / VoLTE / VoWiFi / CDMA) calls received from Android's InCallService.
@@ -613,7 +589,7 @@ class CellularCallManager(
                 null
             },
             simBadgeFallback = context.getString(R.string.sim_badge),
-            historyUnknownFallback = context.getString(R.string.history_unknown),
+            historyUnknownFallback = noIdentityLabel(details),
             contactPhotoUri = cached?.photoUri,
         )
 
@@ -705,7 +681,7 @@ class CellularCallManager(
                 null
             },
             simBadgeFallback = context.getString(R.string.sim_badge),
-            historyUnknownFallback = context.getString(R.string.history_unknown),
+            historyUnknownFallback = noIdentityLabel(call.details),
             contactPhotoUri = cached?.photoUri,
         )
         return SecondaryCallInfo(
@@ -736,6 +712,22 @@ class CellularCallManager(
             mapTelecomPresentation(details.handlePresentation),
             mapTelecomPresentation(details.callerDisplayNamePresentation),
         )
+
+    /**
+     * Localized no-identity label for this call's presentations (issue
+     * #29 AC2): the number presentation's own label (private/payphone/
+     * unavailable) when it hides identity, else the name presentation's,
+     * else the generic unknown label. Distinct from the plain
+     * history_unknown collapse the snapshot composer used before #483's
+     * localized strings existed; the notification title flows from the
+     * composed name, so it inherits the same label.
+     */
+    private fun noIdentityLabel(details: Call.Details): String {
+        val res = mapTelecomPresentation(details.handlePresentation).labelRes
+            ?: mapTelecomPresentation(details.callerDisplayNamePresentation).labelRes
+        return res?.let { context.getString(it) }
+            ?: context.getString(R.string.history_unknown)
+    }
 
     private fun canReadContacts() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
@@ -1020,22 +1012,6 @@ class CellularCallManager(
         nm.cancel(CELLULAR_NOTIFICATION_ID)
     }
 
-    @Suppress("DEPRECATION")
-    private fun mapRoute(route: Int): AudioRoute = when (route) {
-        CallAudioState.ROUTE_SPEAKER -> AudioRoute.SPEAKER
-        CallAudioState.ROUTE_BLUETOOTH -> AudioRoute.BLUETOOTH
-        CallAudioState.ROUTE_WIRED_HEADSET -> AudioRoute.WIRED_HEADSET
-        else -> AudioRoute.EARPIECE
-    }
-
-    @Suppress("DEPRECATION")
-    private fun supportedRoutes(mask: Int): Set<AudioRoute> = buildSet {
-        if ((mask and CallAudioState.ROUTE_EARPIECE) != 0) add(AudioRoute.EARPIECE)
-        if ((mask and CallAudioState.ROUTE_SPEAKER) != 0) add(AudioRoute.SPEAKER)
-        if ((mask and CallAudioState.ROUTE_BLUETOOTH) != 0) add(AudioRoute.BLUETOOTH)
-        if ((mask and CallAudioState.ROUTE_WIRED_HEADSET) != 0) add(AudioRoute.WIRED_HEADSET)
-    }
-
     /**
      * Enum-only transition log, throttled to actual changes: route class, mute
      * flag and supported route classes. Never raw route/mask ints or call
@@ -1095,31 +1071,7 @@ class CellularCallManager(
         )
     }
 
-    @Suppress("DEPRECATION")
-    private fun routeClass(route: Int): CellularAudioAssertPolicy.RouteClass = when (route) {
-        CallAudioState.ROUTE_EARPIECE -> CellularAudioAssertPolicy.RouteClass.EARPIECE
-        CallAudioState.ROUTE_SPEAKER -> CellularAudioAssertPolicy.RouteClass.SPEAKER
-        CallAudioState.ROUTE_WIRED_HEADSET -> CellularAudioAssertPolicy.RouteClass.WIRED_HEADSET
-        CallAudioState.ROUTE_BLUETOOTH -> CellularAudioAssertPolicy.RouteClass.BLUETOOTH
-        // Raw framework values without a compile-SDK constant reference here:
-        // 5 = ROUTE_WIRED_OR_EARPIECE, 16 = ROUTE_STREAMING (#177 residual).
-        // Both are real routes and must never classify as UNKNOWN (the only
-        // reset-eligible class).
-        5 -> CellularAudioAssertPolicy.RouteClass.WIRED_OR_EARPIECE
-        16 -> CellularAudioAssertPolicy.RouteClass.STREAMING
-        else -> CellularAudioAssertPolicy.RouteClass.UNKNOWN
-    }
 
-    private fun mapPhase(state: Int): CallPhase = when (state) {
-        Call.STATE_RINGING -> CallPhase.INCOMING
-        Call.STATE_DIALING -> CallPhase.DIALING
-        Call.STATE_CONNECTING -> CallPhase.CONNECTING
-        Call.STATE_ACTIVE -> CallPhase.ACTIVE
-        Call.STATE_HOLDING -> CallPhase.ON_HOLD
-        Call.STATE_DISCONNECTING -> CallPhase.DISCONNECTING
-        Call.STATE_DISCONNECTED -> CallPhase.ENDED
-        else -> CallPhase.CONNECTING
-    }
 
     private fun Call.stateCompat(): Int {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

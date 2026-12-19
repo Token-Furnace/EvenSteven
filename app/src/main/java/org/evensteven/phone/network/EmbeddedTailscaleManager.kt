@@ -61,8 +61,11 @@ class EmbeddedTailscaleManager(
     private val logSink: (String) -> Unit,
     private val onRunningChanged: (Boolean) -> Unit,
     private val onNetworkRecovered: () -> Unit = {},
+    private val onSocksTurnRebound: (String) -> Unit = {},
+    private val onSocksTurnMediaFailed: (String, String) -> Unit = { _, _ -> },
     // Null factory or bridgePresent == false means the feature split was not
-    // delivered; only TailscaleDeliveryGate.Decision.START may invoke it.
+    // delivered; only TailscaleDeliveryGate.Decision.START (or explicit
+    // SOCKS/SOCKS+TURN plugin relays) may invoke it.
     bridgeFactory: (() -> TailnetBridge)? = { BundledTailnetBridge() },
     bridgePresent: Boolean = bridgeFactory != null
 ) {
@@ -84,6 +87,20 @@ class EmbeddedTailscaleManager(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val stateDir: File = File(appContext.filesDir, "tsnet-state")
     private val relayPorts = ConcurrentHashMap<String, Int>()
+    private val socksTurnController = SocksTurnRelayController(
+        bridgeDelivered = bridgeDelivered,
+        bridgeProvider = { nativeBridge },
+        caCertPathProvider = {
+            // Same root list as the tailnet relay (#499): system store +
+            // bundled Mozilla roots + supplement, + lab CA in debug.
+            SipTrustStore.ensure(appContext, includeLabCa = BuildConfig.DEBUG)
+        },
+        ensureNetworkMonitor = ::ensureNetworkMonitor,
+        mainPoster = { runnable -> mainHandler.post(runnable) },
+        onSocksTurnRebound = onSocksTurnRebound,
+        onSocksTurnMediaFailed = onSocksTurnMediaFailed,
+        rebindExecutor = { action -> scope.launch { action() } },
+    )
 
     private val _status = MutableStateFlow(EmbeddedTailscaleStatus())
     val status: StateFlow<EmbeddedTailscaleStatus> = _status.asStateFlow()
@@ -104,6 +121,10 @@ class EmbeddedTailscaleManager(
     private val defaultNetworkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             pushInterfacesSnapshot()
+            // SOCKS+TURN rebind runs independently of embeddedTailscaleEnabled so
+            // Wi-Fi <-> LTE transitions rebind TURN and trigger re-INVITE even when
+            // embedded Tailscale is OFF.
+            socksTurnController.onNetworkAvailable(network)
             scope.launch {
                 val enabled = settingsRepository.current.embeddedTailscaleEnabled
                 if (!enabled) return@launch
@@ -128,10 +149,15 @@ class EmbeddedTailscaleManager(
 
         override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
             pushInterfacesSnapshot()
+            val addrs = linkProperties.linkAddresses
+                .mapNotNull { it.address?.hostAddress?.substringBefore('%') }
+                .toSet()
+            socksTurnController.onLinkPropertiesChanged(network, addrs)
         }
 
         override fun onLost(network: Network) {
             pushInterfacesSnapshot()
+            socksTurnController.onNetworkLost(network)
         }
     }
 
@@ -246,6 +272,7 @@ class EmbeddedTailscaleManager(
         startBlocking(hostname, authKey, controlUrl)
     }
 
+    @Synchronized
     private fun ensureNetworkMonitor() {
         if (netCallbackRegistered) return
         runCatching {
@@ -257,11 +284,13 @@ class EmbeddedTailscaleManager(
     }
 
     private fun stopBridge(logout: Boolean = false) {
-        if (netCallbackRegistered) {
-            runCatching {
-                val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-                cm.unregisterNetworkCallback(defaultNetworkCallback)
-                netCallbackRegistered = false
+        synchronized(this) {
+            if (netCallbackRegistered && !socksTurnController.shouldKeepNetworkMonitor(embeddedTailscaleEnabled = false)) {
+                runCatching {
+                    val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    cm.unregisterNetworkCallback(defaultNetworkCallback)
+                    netCallbackRegistered = false
+                }
             }
         }
         // Absent bridge: nothing was ever started, so there is nothing to
@@ -502,42 +531,127 @@ class EmbeddedTailscaleManager(
 
     /**
      * Ensures a loopback SIP relay via the SOCKS5 plugin leg (#52 Slice A):
-     * the bridge dials the remote through the authenticated SOCKS5 proxy
-     * plus verified TLS; the engine talks plaintext to 127.0.0.1:<port>.
-     * Unlike [ensureSipRelay] this is independent of tsnet state (the
-     * plugin is a sibling of the embedded tailnet; per-account profile
-     * binding decides which path an account uses). Returns null when the
-     * bridge feature is absent or the dial cannot be set up — callers
-     * must refuse the account (fail-closed), never fall back to direct.
+     * independent of tsnet state. Returns null when the bridge feature is
+     * absent or invalid — callers must refuse fail-closed, never direct.
      * The proxy password is never logged.
      */
     fun ensureSocksSipRelay(
-        proxyHost: String, proxyPort: Int, proxyUser: String, proxyPass: String,
+        proxyHost: String,
+        proxyPort: Int,
+        proxyUser: String,
+        proxyPass: String,
+        proxyTls: Boolean = false,
+        remoteHost: String,
+        remotePort: Int,
+    ): Int? = socksTurnController.ensureSocksSipRelay(
+        proxyHost = proxyHost,
+        proxyPort = proxyPort,
+        proxyUser = proxyUser,
+        proxyPass = proxyPass,
+        proxyTls = proxyTls,
+        remoteHost = remoteHost,
+        remotePort = remotePort,
+    )
+
+    /**
+     * Ensures a loopback SIP+TURN relay via the SOCKS5+TURN network plugin
+     * (#52/#53), independent of embedded Tailscale (`tsnet`) state. Registers
+     * the default network callback and relay event listener so Wi-Fi <-> LTE
+     * transitions rebind TURN and fire [onSocksTurnRebound]/[onSocksTurnMediaFailed]
+     * even when Tailnet is OFF. Returns null if the bridge feature is absent or
+     * params are invalid (fail-closed). Passwords are never logged.
+     */
+    fun ensureSocksTurnSipRelay(
+        proxyHost: String,
+        proxyPort: Int,
+        proxyUser: String,
+        proxyPass: String,
+        proxyTls: Boolean,
+        remoteHost: String,
+        remotePort: Int,
+        turnHost: String,
+        turnPort: Int,
+        turnUser: String,
+        turnPass: String,
+        turnRealm: String,
+        turnTransport: String = "TLS",
+    ): Int? = socksTurnController.ensureSocksTurnSipRelay(
+        proxyHost = proxyHost,
+        proxyPort = proxyPort,
+        proxyUser = proxyUser,
+        proxyPass = proxyPass,
+        proxyTls = proxyTls,
+        remoteHost = remoteHost,
+        remotePort = remotePort,
+        turnHost = turnHost,
+        turnPort = turnPort,
+        turnUser = turnUser,
+        turnPass = turnPass,
+        turnRealm = turnRealm,
+        turnTransport = turnTransport,
+    )
+
+    fun rebindSocksTurnRelays() {
+        socksTurnController.rebindSocksTurnRelays()
+    }
+
+    fun turnRelayStats(): String = socksTurnController.turnRelayStats()
+
+    /**
+     * Issue #491: relay auth token for a tailnet SIP relay; fetching it
+     * arms the bridge first-frame gate. Null when the bridge feature is
+     * absent or no such relay exists (gate then stays off — callers
+     * proceed without a token param). Never log the returned value.
+     */
+    fun sipRelayToken(remoteHost: String, remotePort: Int, transport: String): String? {
+        if (!bridgeDelivered) return null
+        val host = remoteHost.trim()
+        if (host.isEmpty() || remotePort !in 1..65535) return null
+        val normalized = when {
+            transport.equals("TCP", ignoreCase = true) -> "TCP"
+            transport.equals("TLS", ignoreCase = true) -> "TLS"
+            else -> "UDP"
+        }
+        return runCatching {
+            nativeBridge.sipRelayToken(host, remotePort.toLong(), normalized)
+        }.getOrDefault("").takeIf { it.isNotBlank() }
+    }
+
+    /** Issue #491: relay auth token for a SOCKS SIP relay. See [sipRelayToken]. */
+    fun socksRelayToken(
+        proxyHost: String, proxyPort: Int, proxyUser: String, proxyTls: Boolean,
         remoteHost: String, remotePort: Int,
-    ): Int? {
+    ): String? {
         if (!bridgeDelivered) return null
         val proxy = proxyHost.trim()
         val host = remoteHost.trim()
         if (proxy.isEmpty() || host.isEmpty()) return null
         if (proxyPort !in 1..65535 || remotePort !in 1..65535) return null
-        // No app-layer port cache for SOCKS: the bridge dedups by
-        // relay key + credential fingerprint, so password/CA rotation
-        // is honored on every call and concurrent callers converge on
-        // the single relay. (The tsnet relayPorts cache above keeps its
-        // existing semantics.)
-        // Full trust list, not the lab CA alone: a lab-only pool made every
-        // public provider fail verification over SOCKS too (#499).
-        val caCertPath = SipTrustStore.ensure(appContext, includeLabCa = BuildConfig.DEBUG)
-        val port = runCatching {
-            nativeBridge.ensureSocksSipRelay(
-                proxy, proxyPort.toLong(), proxyUser, proxyPass,
-                host, remotePort.toLong(), caCertPath,
-            ).toInt()
-        }.getOrDefault(-1)
-        if (port > 0) {
-            return port
-        }
-        return null
+        return runCatching {
+            nativeBridge.socksRelayToken(
+                proxy, proxyPort.toLong(), proxyUser, proxyTls, host, remotePort.toLong(),
+            )
+        }.getOrDefault("").takeIf { it.isNotBlank() }
+    }
+
+    /** Issue #491: relay auth token for a SOCKS+TURN relay. See [sipRelayToken]. */
+    fun socksTurnRelayToken(
+        proxyHost: String, proxyPort: Int, proxyUser: String, proxyTls: Boolean,
+        remoteHost: String, remotePort: Int,
+        turnHost: String, turnPort: Int, turnTransport: String,
+    ): String? {
+        if (!bridgeDelivered) return null
+        val proxy = proxyHost.trim()
+        val host = remoteHost.trim()
+        val turn = turnHost.trim()
+        if (proxy.isEmpty() || host.isEmpty() || turn.isEmpty()) return null
+        if (proxyPort !in 1..65535 || remotePort !in 1..65535 || turnPort !in 1..65535) return null
+        return runCatching {
+            nativeBridge.socksTurnRelayToken(
+                proxy, proxyPort.toLong(), proxyUser, proxyTls, host, remotePort.toLong(),
+                turn, turnPort.toLong(), turnTransport,
+            )
+        }.getOrDefault("").takeIf { it.isNotBlank() }
     }
 
     fun rebindRelays() {

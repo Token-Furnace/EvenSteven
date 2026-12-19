@@ -48,6 +48,8 @@
     <string name="save">Tallenna</string>
     <string name="edit">Muokkaa</string>
     <string name="delete">Poista</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Nollaa</string>
     <string name="confirm">Vahvista</string>
 
@@ -58,6 +60,9 @@
     <string name="no_lines_available">Ei käytettävissä olevia SIM-kortteja tai SIP-tilejä</string>
     <string name="section_sim_cards">SIM-kortit</string>
     <string name="section_sip_accounts">SIP-tilit</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Linjalla %1$s</string>
     <string name="emergency_override_hint">Hätänumero — soitetaan matkapuhelinverkon kautta</string>
 
@@ -72,7 +77,14 @@
     <string name="route_err_sip_busy">Toinen SIP-puhelu on jo käynnissä.</string>
     <string name="route_err_sip_engine">SIP-moottori ei voinut aloittaa puhelua. EI vaihdu SIM-kortille.</string>
     <string name="route_err_sip_engine_unavailable">Valittu SIP-moottori ei ole saatavilla tässä koontiversiossa. SIP-puhelut peruttiin eikä niitä ohjata toiseen moottoriin tai SIM-korttiin.</string>
+    <string name="sip_video_not_supported_line">Tässä linjassa ei ole videota</string>
+    <string name="sip_video_not_available">Video ei ole käytettävissä</string>
+    <string name="in_call_camera_failed">Kamera ei ole käytettävissä - kuvaasi ei lähetetä</string>
+    <string name="in_call_video_display_failed">Videonnäytön ongelma - et ehkä näe toista osapuolta</string>
+    <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
+    <string name="sip_call_rejected">Puhelu hylätty: %1$s</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
+    <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
 
     <string name="decline">Hylkää</string>
     <string name="answer">Vastaa</string>
@@ -108,6 +120,7 @@
     <string name="reg_registering">Rekisteröidään…</string>
     <string name="reg_registered">Verkossa</string>
     <string name="reg_error">Virhe</string>
+    <string name="reg_disabled">Pois päältä</string>
 
     <string name="provider_local_name">Paikallinen PBX / LAN</string>
     <string name="provider_custom_name">Mukautettu SIP</string>
@@ -250,6 +263,23 @@
     <string name="messages_send">Lähetä</string>
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
+    <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
+    <string name="msgserver_title">Kuvat ja pitkät viestit</string>
+    <string name="msgserver_off">Pois: tämä linja saa vain lyhyitä viestejä</string>
+    <string name="msgserver_on">Päällä, palvelin %1$s</string>
+    <string name="msgserver_scan">Skannaa koodi</string>
+    <string name="msgserver_paste">Liitä koodi</string>
+    <string name="msgserver_hint">Viestipalvelimesi näyttää koodin. voip.ms-tunnukset pysyvät palvelimella.</string>
+    <string name="msgserver_confirm">Haetaanko numeron %1$s kuvat ja pitkät viestit palvelimelta %2$s?</string>
+    <string name="msgserver_bad">Tämä ei ole parituskoodi</string>
+    <string name="msgserver_failed">Paritus epäonnistui. Näytä uusi koodi ja yritä uudelleen.</string>
+    <string name="msg_status_sending">Lähetetään</string>
+    <string name="msg_status_sent">Lähetetty</string>
+    <string name="msg_status_delivered">Toimitettu</string>
+    <string name="msg_status_failed">Epäonnistui</string>
+    <string name="msg_status_not_confirmed">Ei vahvistettu</string>
+    <string name="notif_carrier_reply">Vastaa</string>
+    <string name="notif_carrier_not_sent">Ei lähetetty: %1$s</string>
     <string name="enter_number_or_sip">Anna numero tai SIP-osoite</string>
     <string name="dialpad_keyboard_open">Anna SIP-osoite</string>
     <string name="dialpad_keypad_open">Näytä näppäimistö</string>
@@ -335,6 +365,7 @@
     <string name="call_stats_traffic">%1$s kbps • Paketit %2$s • Hävikki %3$s</string>
     <string name="privacy_policy">Tietosuojakäytäntö</string>
     <string name="privacy_unavailable">Yksikään selain ei voinut avata tietosuojakäytäntöä.</string>
+    <string name="sip_account_store_unreadable">Tallennettuja linjoja ei voitu lukea, joten muutoksia ei tallennettu ja olemassa olevat linjat jäivät muuttumattomiksi.</string>
     <string name="history_outgoing">Lähtevä puhelu</string>
     <string name="history_missed">Vastaamaton puhelu</string>
     <string name="history_declined">Hylätty</string>
@@ -342,6 +373,29 @@
     <string name="history_elsewhere">Vastattu muualla</string>
     <string name="history_voicemail">Vastaaja</string>
     <string name="history_unknown">Tuntematon</string>
+    <string name="push_wake_choice_title">Miten puhelut herättävät tämän puhelimen</string>
+    <string name="push_wake_choice_always_on">Aina yhteydessä</string>
+    <string name="push_wake_choice_always_on_req">Ei lisäsovellusta tai palvelinta. SIP-yhteys pysyy auki koko ajan, joten akun kulutus on suurin.</string>
+    <string name="push_wake_choice_unified_req">Tarvitsee UnifiedPush-jakelusovelluksen (esim. ntfy, Sunup tai NextPush). Yksi jakelija palvelee kaikkia sovelluksiasi.</string>
+    <string name="push_wake_choice_ntfy">Oma ntfy-palvelin</string>
+    <string name="push_wake_choice_ntfy_req">Tarvitsee oman ntfy-palvelinosoitteen ja aiheen. Puhelin pitää yhden yhteyden tuohon palvelimeen.</string>
+    <string name="push_wake_choice_google">Google-push</string>
+    <string name="push_wake_choice_google_req">Käyttää Google Play -palveluja puhelimessa. Vain Google-pushia sisältävät versiot tarjoavat tämän.</string>
+    <string name="push_wake_state_active">Käytössä</string>
+    <string name="push_wake_state_ready">Valmis</string>
+    <string name="push_wake_state_needs_setup">Tarvitsee asetukset</string>
+    <string name="push_wake_state_unavailable">Ei käytettävissä</string>
+    <string name="push_wake_state_always_on_lines">%1$d SIP-linjaa rekisteröity</string>
+    <string name="push_wake_state_no_sip_lines">Yhtään SIP-linjaa ei ole rekisteröity juuri nyt</string>
+    <string name="push_wake_state_no_distributor">jakelijaa ei asennettu</string>
+    <string name="push_wake_state_no_ntfy_config">palvelinta tai aihetta ei asetettu</string>
+    <string name="push_wake_fallback_no_distributor">UnifiedPush on valittu, mutta jakelijaa ei ole asennettu. Puhelut eivät välttämättä herätä puhelinta: asenna sellainen tai valitse toinen tapa.</string>
+    <string name="push_wake_fallback_ntfy">ntfy-palvelimesi on valittu, mutta palvelinta tai aihetta ei ole asetettu. Puhelut eivät välttämättä herätä puhelinta: aseta ne tai valitse toinen tapa.</string>
+    <string name="push_wake_fallback_google">Google-push on valittu, mutta tämä versio ei sisällä sitä. Puhelut eivät välttämättä herätä puhelinta: valitse toinen tapa.</string>
+    <string name="push_wake_test_hint">Testi herättää tämän sovelluksen paikallisesti. Se ei todista lähettäjää eikä jakelijaa.</string>
+    <string name="push_wake_test_seen">Herätys käsitelty sovelluksessa. Lähettäjää ei ole vielä todistettu.</string>
+    <string name="push_wake_test_not_seen">Ei vielä todistettu: herätystä ei ole tallennettu.</string>
+    <string name="push_wake_configure">Aseta</string>
     <string name="history_name_source_contact">Yhteystieto</string>
     <string name="history_name_source_cached">Tallennettu nimi</string>
     <string name="caller_label_add_title">Lisää tunniste</string>
@@ -405,5 +459,27 @@
     <string name="move_codec_down_button">Siirrä alas</string>
     <string name="generate_topic_button">Luo satunnainen aihe</string>
     <string name="reconnect_all_button">Yhdistä kaikki uudelleen</string>
+    <string name="messages_mms_download_failed">Kuvan lataus epäonnistui</string>
+    <string name="messages_mms_add_picture">Lisää kuva</string>
+    <string name="messages_mms_tap_to_retry">Napauta yrittääksesi latausta uudelleen</string>
+    <string name="messages_mms_picture_not_sent">Kuvaa ei voitu lähettää</string>
+    <string name="messages_mms_picture_message">Kuvaviesti</string>
+    <string name="messages_mms_picture_not_downloaded">Kuvaa ei ladattu</string>
+    <string name="messages_mms_picture_description">Kuva %1$dx%2$d</string>
+    <string name="messages_mms_attachment_placeholder">Liite</string>
+    <string name="messages_mms_download_now">Lataa nyt</string>
+    <string name="messages_mms_retry_download">Yritä latausta uudelleen</string>
+    <string name="messages_mms_downloading">Ladataan…</string>
+    <string name="messages_mms_group_participants">Ryhmä · %1$d osallistujaa</string>
+    <string name="messages_mms_unsupported_attachment">Ei tuettu liite</string>
+    <string name="messages_mms_download">Lataa</string>
+    <string name="messages_mms_dismiss">Hylkää</string>
+    <string name="messages_mms_access_unavailable">Viesti ei ole käytettävissä</string>
+    <string name="messages_mms_empty_carrier_messages">Ei operaattorin viestejä</string>
     <string name="retry_button">Yritä uudelleen</string>
+    <string name="account_caller_id_name">Soittajan tunnistenimi:</string>
+    <string name="account_caller_id_name_hint">Valinnainen, enintään 15 merkkiä. Näytetään soittajanimenä. Jätä tyhjäksi operaattorin haulle.</string>
+    <string name="account_caller_id_provider_note">Soittajan tunnistenumeron asettaa operaattorisi. Monet operaattorit näyttävät oman CNAM-haun lähetetyn nimen sijaan.</string>
+    <string name="account_caller_id_name_error">Enintään 15 merkkiä, ei lainausmerkkejä tai ohjausmerkkejä.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>

@@ -1102,3 +1102,332 @@ Job `helper44-issue18-reopen-r2`, tree staged from the branch worktree, AAR diag
   Prior checker AGREE was at the pre-rebase head; fresh CLEAR at the new
   head is owed (merge/review lane).
 - Still owed: instrumented execution on a device/emulator (unchanged).
+
+### Storage separation slice (2026-12-19, helper-44)
+
+Branch `refactor/issue18-message-store-contract` off `origin/main` `d2916ea1`.
+Scope: conversation storage behind a transport-free `:core-messaging`
+contract; SQLite stays in `:app` as adapter only. No DB name/version/schema
+change, no new permissions, no dependency added to any module.
+
+- New `:core-messaging` surface (`VoipMessageStore.kt`): `VoipMessageStore`
+  interface (record/update/read/delete/migrate + synchronous
+  `conversationList()`/`unreadTotal()` snapshots; only `:core-model` types,
+  no Android/coroutines/SIP) and pure `VoipMessageFactory`
+  (incoming/outgoing construction with injected `timestampMs` + `newId`;
+  normalize/thread-key delegated to `VoipMessageThreading`, so stored
+  thread-key format is unchanged).
+- `:app` adapter: `VoipMessageRepository` now `: VoipMessageStore`. Class
+  name, `DB_NAME`/`DB_VERSION` pin, private `dbHelper` field, SQLite schema
+  and StateFlow surface (`conversations`, `totalUnreadCount`,
+  `messagesVersion`) are unchanged, so existing callers, the companion
+  statics and the reopen test above compile/run unchanged. Record
+  construction delegates to the factory; the adapter supplies
+  `System.currentTimeMillis()` / `UUID.randomUUID()` and resolves a null
+  `timestampMs` to now. Adapter-only extras (provider cursor/history,
+  status queries) stay concrete-only, outside the contract.
+- Boundary guard extended in the existing tool
+  (`scripts/check_core_messaging.py`): contract/factory declarations must
+  exist in `:core-messaging`, and the adapter must implement
+  `VoipMessageStore`. Mutation tests added to
+  `scripts/test_check_core_messaging.py` (missing contract, dropped
+  `: VoipMessageStore`).
+- Design deviation from the seat sketch: no observable sub-interface with
+  StateFlow in `:core-messaging` (keeps the module coroutines-free);
+  flows remain the adapter's presentation surface, snapshots are the
+  contract surface.
+- Evidence (es-ship, VM19400 builder): `:core-messaging:test` BUILD
+  SUCCESSFUL (40 tests, 0 failures, incl. 7 new `VoipMessageFactoryTest`);
+  combined online run `:core-messaging:test
+  :app:testDebugUnitTest --tests '*VoipMessage*'
+  :app:assembleDebugAndroidTest` BUILD SUCCESSFUL in 4m 23s (app targeted
+  4/0, androidTest APK assembled); boundary checker 0 violations +
+  `test_check_core_messaging.py` 14/14 OK. Offline (`--offline`) app runs
+  fail before tests on both es-ship builders and VM132: zxing-android-
+  embedded 4.3.0 (`596b4e95`, on main since 2026-12-19 13:23Z) is absent
+  from builder caches — infra cache-miss, classified by identical-tree
+  runs on three builders; the online run above warmed the cache.
+- Still owed: instrumented reopen execution on an emulator/device
+  (unchanged); PR freeze exception requested (architecture slice for
+  main, coordinate merge lane).
+
+## Issue #492 follow-ups — `Refreshing` never re-affirms a failed registration
+
+Branch `fix/issue492-refreshing-503` off `origin/main` c686d373.
+
+The primary #492 guard already landed on main as PR #495 (`fd042c32`):
+`Refreshing` with a current code >= 400 is no longer REGISTERED.
+
+### Follow-up 1 (`a5473f1c`) — sticky SIP error across `Refreshing`
+
+A later `Refreshing` callback that no longer carries `errorInfo` could still
+re-affirm a stale "SIP Online" after a >=400 failure.
+
+- New pure `RegistrationEvidence(registered, lastErrorCode)`:
+  `Ok` sets `registered` and clears the error; `Failed`/`Refreshing`
+  keep the last >=400 code sticky; `Cleared`/`None` drop both;
+  `Progress` changes nothing.
+- `refreshingRegistrationState` refuses REGISTERED when
+  `lastErrorCode >= 400`, so `Progress -> Failed(503) -> Refreshing(503)`
+  and `Failed(503) -> Refreshing(0)` stay `ERROR` until a real `Ok`;
+  an already-registered clean background refresh still maps
+  REGISTERED, and a never-registered refresh stays REGISTERING.
+- `LinphoneEngine` keeps one evidence entry per account, reset on
+  account add/remove.
+
+### Follow-up 2 (this commit) — sticky failure with NO SIP code
+
+Rechecker residual: a `Failed` callback with no SIP code (transport failure /
+captive portal, code 0) left `RegistrationEvidence` unchanged, so
+`Ok -> Failed(0) -> Refreshing(0)` re-affirmed REGISTERED - a false "SIP
+Online" window on a dead uplink.
+
+- `RegistrationEvidence` gains `failedSinceOk`: ANY `Failed` callback sets it;
+  only `Ok` clears it (`Cleared`/`None` reset everything, `Progress` keeps it).
+  `Refreshing` still keeps a >=400 `lastErrorCode` sticky.
+- `refreshingRegistrationState` treats `failedSinceOk` like the >=400 gate:
+  `Ok -> Failed(0) -> Refreshing(0)` is ERROR, never REGISTERED; a clean
+  background refresh (no Failed since Ok, no >=400 sticky) is still
+  REGISTERED, and a never-registered refresh stays REGISTERING.
+- `registrationFailureDetail` gains an optional `stickyCode`: when the current
+  callback carries no SIP code but a >=400 failure is sticky, the detail shows
+  `SIP 503` (plus the #365 Tailscale remedy for io/503) instead of the generic
+  "Registration failed". Default 0 keeps every other caller's rendering
+  unchanged.
+- Pinned by tests: `Ok->Failed(0)->Refreshing(0)` not REGISTERED;
+  `Failed(0)->Ok->Refreshing(0)` REGISTERED; `Ok->Failed(503)->Refreshing(0)`
+  ERROR with `registered=true` (rechecker gap); `Progress` keeps the gate;
+  `Cleared` resets it; sticky-code detail surfacing.
+
+Evidence (VM132 host JVM, offline, flock-serialized; AAR `42f69610…` from PR
+#472 because the older `diag377v2 94cfc86e…` predates `ensureSocksRelay`
+required by current main #52 Slice A and cannot compile it):
+
+- Follow-up 1: targeted `RefreshingRegistrationStateTest` tests=9
+  failures=0; full `:app:testDebugUnitTest` tests=1615 failures=0.
+- Follow-up 2: targeted `RefreshingRegistrationStateTest` (14) +
+  `RegistrationFailureDetailTest` (9) + `LinphoneRegistrationFieldsTest` (8),
+  31 tests, 0 failures; full `:app:testDebugUnitTest`
+  tests=1621 failures=0 errors=0 skipped=0 (BUILD SUCCESSFUL).
+
+### Rebase onto main `84eb24ba` (owner-lane fix, PR #533)
+
+Rebased `fix/issue492-refreshing-503` (`cde1d8c8`) onto `origin/main`
+`84eb24ba`. Only `FINDINGS.md` conflicted; both sections were kept (main's
+newest first, this #492 section last). `LinphoneEngine.kt` and both test files
+auto-merged. Main still has only the primary `Refreshing` code >= 400 guard
+(`registeredAccountIds`); it has no `lastErrorCode` / `failedSinceOk` /
+`stickyCode` logic, so this PR is not redundant.
+
+Re-run on VM132 after rebase (flock-serialized, AAR `42f69610…`,
+`es-main-616` SDK): targeted
+`RefreshingRegistrationStateTest` (14) + `RegistrationFailureDetailTest` (9) +
+`LinphoneRegistrationFieldsTest` (8) = 31 tests, 0 failures; full
+`:app:testDebugUnitTest` **tests=1626 failures=0 errors=0 skipped=0**
+(suites=92, BUILD SUCCESSFUL). Counts grew from 1621 because main's newer
+tests are now included.
+
+Unsure / owed: VM138 `linphone__socks-turn-only__captive-portal`
+re-verify is still owed (device/emulator lane, not run here). Expected
+after this change: `SIP Offline (0/1)` and 0 leaks throughout the
+Progress/Failed 503/Refreshing sequence.
+
+## Issue #59 shared conference contract (media-neutrality audit gap)
+
+Source: merge-helper `in/135-subq-1797614233-FINDINGS.md` ("Audit #59 -
+three-way SIP conference neutrality audit"), verdict bullet 5 = FAIL/gap: no
+shared contract test runs the same conference assertions against both
+adapters, no Linphone conference test exists, and the Baresip
+`Capabilities.conf = true` branch had no test. Relevant fix proposals: F3
+(explicit Baresip capability + test) and F4 (shared contract).
+
+Closed host-side, with no device and no native Linphone run:
+
+- New `ConferenceCapabilityContractTest` runs one contract against both
+  engines' host-testable surfaces: `canConference()` is false, unsupported
+  merge/remove are refused, and a refusal leaves the transport and the live
+  call untouched. Baresip runs for real over `FakeBaresipPort` twice (`conf`
+  false and true). Linphone cannot be constructed on the host JVM (its
+  constructor builds the native core), so its seat pins the same answers from
+  `LinphoneEngine.kt` source: the single literal `canConference` override and
+  the empty/unknown-key guards returning false before
+  `core.addToConference`/`core.removeFromConference`. Precedent:
+  `EngineSwitchSynchronizationTest` source regressions and the pure
+  `linphoneRegistrationFields` helper.
+- `BaresipSipEngine` now states `canConference(): Boolean = false` explicitly
+  instead of inheriting the port default, so the answer cannot drift with
+  `Capabilities.conf` (the JNI shim never sets `CAP_CONF`, and the port has no
+  conference operation).
+- Coordinator parity is pinned too: the merge tile is derived from
+  `canConference()`, the merge attempt is gated by it and returns before
+  `mergeIntoConference`, and `mergeConference()` contains no engine switch,
+  factory lookup or concrete engine type.
+- `LinphoneEngine.canConference()` is pinned as-is (hardcoded false with its
+  device-proof rationale); no engine-switching fallback exists.
+
+Evidence (VM132 host JVM, offline, flock-serialized, AAR `42f69610...`,
+android-36 SDK `es-main-616/job-sdk`, base `1bf7a1c0`):
+
+- Targeted: `ConferenceCapabilityContractTest` 6 + `BaresipSipEngineTest` 129
+  + `RealInterfaceConformanceTest` 3 = 138 tests, 0 failures.
+- Full: `:app:testDebugUnitTest` tests=1655 failures=0 errors=0 skipped=0
+  (suites=96); `:sip-api:test` tests=200 failures=0 errors=0 skipped=0
+  (suites=12). `:engine-baresip:test` has no Kotlin unit tests.
+- Mutation check (not committed): Baresip `canConference` returning
+  `port.capabilities().conf` and Linphone returning true made exactly the two
+  capability seats fail (6 tests, 2 failed), so the contract is not vacuous.
+
+Unsure / not claimed:
+
+- Linphone conference SDK semantics (local mixing vs conference server, leg
+  addressability) remain unverified on device; no native Linphone test was
+  run or faked.
+- `Capabilities.conf` has no port operation behind it; the `conf = true`
+  branch is now tested to still refuse, not to merge.
+- The coordinator checks are source regressions because
+  `UnifiedCallCoordinator` needs an Android runtime.
+
+## #532 end-reason surfacing (slice 2, Refs #532)
+
+Inventory at `8260101b` (after #543 slice 1): both engines already report
+`onCallEnded(key, reason)` as free text. The linphone adapter builds
+`"SIP <code> <phrase>"` from `Call.errorInfo` on End/Error but a bare
+`Released` overwrote it with the generic core message. The baresip adapter
+forwards the pinned shim's dialog-close text verbatim (documented as
+`"486 ..."`, `"487 ..."` or plain text) and emits `"Call ended"` from its
+`reconcileEnd` query, which has no reason. The coordinator dropped the text
+entirely: it chose `sipEnds.ended(key) ?: DisconnectCause.REMOTE` and called
+`markDisconnected(cause)`, producing Telecom's empty
+`(REMOTE) Label/Description/Reason`. #543 had already added the
+upgrade-rejection event (`onSipVideoUpgradeRejected`) and the 488 video
+audio-redial, but the rejection text was not structured and the optimistic
+video toggle was never reverted.
+
+Mechanism per engine (honest availability):
+
+- linphone: `errorInfo.protocolCode` + `phrase` are available on End, Error
+  and still on Released; now mapped by the pure `callEndReasonText` used by
+  all three paths. `ErrorInfo` exposes no SIP `Server` header.
+- baresip: the reason is only the shim string passed to
+  `onCallEnded(callId, epoch, reason)`; a blank reason now becomes
+  "Call ended". `dialogState` reports alive/ended only, so `reconcileEnd`
+  cannot recover a code. `setVideoEnabled`/`respondToRemoteVideoUpgrade`
+  port refusals are native error codes, NOT SIP responses, and are
+  surfaced as `onSipVideoUpgradeRejected` with the text
+  `"video update failed (native error N)"` (only for an upgrade request).
+- server header: unavailable app-side on both engines; `SipEndReason.server`
+  is filled only if the text itself embeds `Server: ...`.
+
+Changes: new pure `SipEndReason` parser in `sip-api` (code/phrase/server +
+final-response/busy/media-rejection classification);
+`SipCallTransitions.endedSipCode` delegates to it, plus
+`shouldSurfaceOutgoingRejection` (never-connected outgoing call, final
+non-busy response) and `videoUpgradeFailed` (revert the optimistic toggle,
+never terminal). The coordinator fills Telecom Label/Description/Reason
+from the parsed final response, shows `sip_call_rejected` for other final
+rejections, keeps `sip_video_not_supported_line` (+ code) for the 488 video
+redial, and reverts video state on `onSipVideoUpgradeRejected`. All new
+strings are in EN + the 17 supported locales (machine-translated, native
+review owed).
+
+Follow-up review fixes (same slice):
+- `videoUpgradeFailed` reverted `localVideoEnabled` to
+  `remoteVideoEnabled`; on a remote-video call a refused LOCAL upgrade
+  re-claimed the camera as ON right after `emitVideoState` reported it OFF
+  (subset regression vs main). It now restores the pre-toggle local flag
+  captured by the coordinator (`null` capture -> OFF) and never copies the
+  remote flag into local; `isVideoCall` stays `local || remote`.
+- A synchronous rejection (baresip port refusal, linphone `update` rc
+  failure) runs `onSipVideoUpgradeRejected` inside the engine call, and the
+  coordinator then overwrote the applied revert with its optimistic
+  snapshot. The toggle now arms a sequence token before the engine call,
+  the rejection callback bumps it, and the optimistic write (plus speaker
+  switch) is committed only while the token is still current. The async
+  StreamsRunning verdict path is unchanged.
+- A locally-canceled/hung-up outgoing call carrying a final response
+  (487 for our CANCEL, or a 4xx racing the hangup) is no longer surfaced as
+  "Call rejected" nor audio-redialed: the coordinator passes its local end
+  cause into the surfacing decision.
+
+Evidence (VM132, offline, flock-serialized, SDK `es-main-616/job-sdk`):
+- Staged AAR: the prescribed `42f69610...` does not export the
+  `RelayEventCallback`/`ensureSocksTurnRelay` API current main compiles
+  against (`BundledTailnetBridge.kt` unresolved references), so the newest
+  compatible lab AAR `a48d5af7...` was used for this build only.
+- Full `:app:testDebugUnitTest` + `:sip-api:test` + `:engine-baresip:test`
+  green after the follow-up: app tests=1681 failures=0 errors=0 skipped=0
+  (suites=99), sip-api tests=216 failures=0 errors=0 skipped=0
+  (suites=14), engine-baresip has no Kotlin unit tests; `:core-model:test`
+  green; `scripts/check_locale_parity.py` and `scripts/check_sip_api.py`
+  PASS. Targeted SipCallTransitions (161), CrossTransportCoordinatorOrdering
+  (10), CallEndReasonText (2) and BaresipSipEngine (139) suites green.
+- New pins: remote-video-active refused local upgrade keeps
+  `remoteVideoEnabled=true`, `isVideoCall=true`, `localVideoEnabled=false`;
+  coordinator ordering pins prove the engine call precedes a
+  sequence-guarded optimistic commit, the rejection bumps the token before
+  applying the captured-flag revert, and exactly one user notice is emitted
+  per rejection. The first pin fails against `ab219213` (old code copied the
+  remote flag into local); the ordering pins fail against its unguarded
+  post-engine write.
+
+### Follow-up 3: video-toggle rejection bookkeeping
+
+Rechecker caveats: the rejection callback carries no attempt token; a late
+rejection bumped/reinserted the sequence after call end; a duplicate emitted
+a second notice and reverted again; the locallyEnded suppression had no
+behavioral pin.
+
+Mechanism: new pure `SipVideoToggleTracker` (app service) replaces the
+coordinator's `videoToggleSeq`/`preToggleLocalVideo` maps.
+- One monotonic sequence per call. `begin` captures the pre-toggle local flag
+  and whether a verdict is owed (`toggleVideo.nextEnabled`, or
+  `respondToVideoUpgrade.canAccept` - engines only reject upgrades).
+- `consumeRejection` is exact-once: it accepts only the newest attempt of an
+  active call that owes a verdict. A duplicate, a rejection after call end,
+  or a rejection for a plain video-off/declined toggle returns null: no
+  sequence insertion, no revert, no notice. The coordinator early-returns
+  before touching any state.
+- `commit` resolves an attempt that owes no verdict. An upgrade attempt keeps
+  its capture until the asynchronous StreamsRunning/End verdict: that
+  verdict arrives after the optimistic commit, so clearing on commit would
+  silently drop it (the reason the naive "clear on successful commit" was
+  not used). `clearSipActiveCall` clears the call, so nothing leaks past end.
+- Honest limit: with two outstanding upgrade attempts that both expect a
+  verdict, the older rejection can consume the newer attempt (the callback
+  cannot tell them apart). It restores the newer attempt's captured flag -
+  never an invented state - so at worst the newer verdict is lost and one
+  extra notice is shown. Every other stale case is attributed safely
+  because every new attempt bumps the sequence, and an attempt that owes no
+  verdict is never consumed.
+
+Tests: new `SipVideoToggleTrackerTest` (6 pins: late-after-end leaves no
+attempt/sequence, duplicate consumed once, stale rejection cannot invalidate
+a newer in-flight toggle, synchronous rejection invalidates the in-flight
+commit, async rejection restores the capture, non-upgrade never consumes).
+`CrossTransportCoordinatorOrderingTest` now pins that the rejection has no
+unconditional sequence/capture mutation and early-returns when the tracker
+returns null, plus call-end clearing. `SipCallTransitionsTest` pins
+`locallyEnded=true` for both `shouldSurfaceOutgoingRejection` (487/488) and
+`shouldRedialAudioAfterVideoReject` (which now takes `locallyEnded`, so the
+redial guard is testable at the pure layer).
+
+Evidence (VM132, offline, same staged AAR `a48d5af7...`, re-verified with
+`javap` that it exports `ensureSocksTurnRelay` + `RelayEventCallback`):
+- Targeted tracker + ordering + SipCallTransitions: 178 tests, 0 failures.
+- Full `:app:testDebugUnitTest` + `:sip-api:test` + `:engine-baresip:test`:
+  app tests=1688 failures=0 errors=0 skipped=0, sip-api tests=216
+  failures=0 errors=0 skipped=0.
+- Would-fail proof: the updated ordering pins run against `132e0589`
+  source fail 2/11 (`sipVideoRejectionIsNotOverwrittenByTheOptimisticToggle`,
+  `sipCallEndClearsThePendingVideoToggle`).
+
+Unavailable / not claimed:
+- No SIP code is available from baresip's `dialogState`; the exact 488 from
+  the P1 capture still depends on the shim's reason text.
+- Structured #489 seen/events JSON (code, reason, request type, rejected
+  m-lines) is not implemented here; #489 has no production capture yet.
+- liblinphone's Error state remains terminal for the call (#543 behavior
+  unchanged); the upgrade survives only on the settled-StreamsRunning
+  verdict path.
+- Device proof is owed to the phone lanes (claude-s20/s25): a real voip.ms
+  488 to a video INVITE and a mid-call upgrade rejection.

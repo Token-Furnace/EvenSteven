@@ -5,6 +5,11 @@ import java.util.UUID
 data class SipAccount(
     val id: String = UUID.randomUUID().toString(),
     val displayName: String,
+    // Per-account Caller ID name (issue #516): the SIP From display name,
+    // independent of the line label above. Empty = no display name sent
+    // (carrier/CNAM decides). The number itself always comes from the
+    // provider. Sanitized on save/read via sanitizeCallerIdName.
+    val callerIdName: String = "",
     val username: String,
     val authUsername: String = "",
     val password: String,
@@ -21,9 +26,13 @@ data class SipAccount(
     val signalingProxyUsername: String = "",
     val signalingProxyPassword: String = "",
     val signalingProxyAuthRequired: Boolean = false,
+    // When true, wrap the connection to the SOCKS5 proxy in verified TLS
+    // (e.g. SOCKS5-over-TLS on TCP 443) before the RFC 1929 handshake.
+    val signalingProxyTls: Boolean = false,
     // Required media-relay policy (issue #53), separate from the signaling
     // proxy fields above. Defaults preserve existing behavior; RELAY_ONLY
-    // is refused by both engines while no TURN relay can be configured.
+    // is satisfied via the SOCKS5+TURN network plugin when paired with
+    // SOCKS5 + a valid TURN endpoint, and refused fail-closed otherwise.
     val mediaRelayPolicy: MediaRelayPolicy = MediaRelayPolicy.OFF,
     // Selected TURN relay endpoint (issue #53), separate from signaling
     // proxy/Tailscale relay fields. Defaults preserve existing behavior
@@ -36,6 +45,7 @@ data class SipAccount(
     val turnRelayUsername: String = "",
     val turnRelayPassword: String = "",
     val turnRelayRealm: String = "",
+    val turnRelayTransport: TurnRelayTransport = TurnRelayTransport.TLS,
     val transport: SipTransport = SipTransport.UDP,
     val preset: ProviderPreset = ProviderPreset.CUSTOM,
     val enabled: Boolean = true,
@@ -66,3 +76,45 @@ data class AccountStatus(
     val state: RegistrationState = RegistrationState.UNREGISTERED,
     val detail: String = ""
 )
+
+/** Maximum Caller ID name length (issues #516/#557): hard cap 15 chars
+ * counting spaces (Steve decision 2026-12-19; voip.ms and carrier CNAM
+ * both display at most 15). One limit shared by editor, import, storage
+ * and both engines. */
+const val CALLER_ID_NAME_MAX_LENGTH = 15
+
+/**
+ * Normalizes a Caller ID name for storage and From-header use (issue #516):
+ * trims, drops control characters and the header-breaking '"' / '\'
+ * characters, and caps length at [CALLER_ID_NAME_MAX_LENGTH]. The editor
+ * rejects invalid input with a visible error; this is the defense-in-depth
+ * normalization for imported/provisioned values. Pure and engine-neutral:
+ * both engines consume the result verbatim as their From display name.
+ */
+fun sanitizeCallerIdName(raw: String): String {
+    val cleaned = truncateCallerIdName(
+        raw.filter { it.code > 0x1F && !(it.code in 0x7F..0x9F) && it != '"' && it != '\\' }
+            .trim()
+    )
+    // A cut landing on a space must not send a trailing space.
+    return cleaned.trimEnd()
+}
+
+/**
+ * Length-only cap for the editor field (typing + paste): at most
+ * [CALLER_ID_NAME_MAX_LENGTH] UTF-16 units, never splitting a surrogate
+ * pair (emoji). Does not strip characters — validity feedback stays
+ * visible via isValidCallerIdName; storage/import normalization is
+ * [sanitizeCallerIdName]'s job.
+ */
+fun truncateCallerIdName(raw: String): String {
+    val cut = raw.take(CALLER_ID_NAME_MAX_LENGTH)
+    // take() counts UTF-16 units: never emit a lone trailing surrogate.
+    val noLoneSurrogate =
+        if (cut.lastOrNull()?.isHighSurrogate() == true) cut.dropLast(1) else cut
+    // Only a CUT landing on a space trims: unconditionally trimming here
+    // would eat a just-typed space mid-composition and make multi-word
+    // names untypable in the editor (ccpump defect on #571). Under the cap
+    // the raw value is returned (surrogate-safe) untouched.
+    return if (raw.length > CALLER_ID_NAME_MAX_LENGTH) noLoneSurrogate.trimEnd() else noLoneSurrogate
+}

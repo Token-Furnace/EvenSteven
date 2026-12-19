@@ -38,6 +38,24 @@
             </intent-filter>
         </receiver>
 
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.mmspdu"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/mms_pdu_paths" />
+        </provider>
+        <receiver android:name="org.evensteven.phone.sms.eligibility.MmsResultReceiver" android:exported="false" />
+
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.CarrierSmsReplyReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.evensteven.phone.sms.CARRIER_REPLY" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name="org.evensteven.phone.sms.eligibility.ComposeEligibilityActivity"
             android:enabled="true"

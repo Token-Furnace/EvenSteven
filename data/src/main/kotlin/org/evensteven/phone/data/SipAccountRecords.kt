@@ -2,19 +2,34 @@ package org.evensteven.phone.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.SignalingProxyType
+import org.evensteven.phone.model.TurnRelayTransport
 
 /**
  * Keep untouched JSON rows intact, including fields newer clients may have
  * written. Touched rows keep unknown keys too: known fields are overlaid
  * onto the existing row object (see [save]).
+ *
+ * Issue #591: rows that fail [readAccount] (or elements that are not JSON
+ * objects at all) are quarantined in [quarantinedRowTexts] instead of
+ * aborting the whole decode, so one bad row can never drop the good ones
+ * or trick a later save into overwriting the whole store with only the
+ * touched row. Quarantined raw texts ride along in memory across
+ * [save]/[delete]; the caller persists them separately from the encoded
+ * good rows (see [encode], which contains only good rows). Whole-store
+ * failures (truncated text, a non-array root) still throw from [decode]
+ * so the caller can refuse to write at all.
  */
-class SipAccountRecords private constructor(private val rows: List<JSONObject>) {
+class SipAccountRecords private constructor(
+    private val rows: List<JSONObject>,
+    val quarantinedRowTexts: List<String> = emptyList()
+) {
     val accounts = rows.map(::readAccount)
 
     fun save(account: SipAccount): SipAccountRecords {
@@ -22,17 +37,42 @@ class SipAccountRecords private constructor(private val rows: List<JSONObject>) 
         val index = accounts.indexOfFirst { it.id == account.id }
         val next = rows.toMutableList()
         if (index < 0) next.add(writeAccount(account)) else next[index] = writeAccount(account, rows[index])
-        return SipAccountRecords(next)
+        return SipAccountRecords(next, quarantinedRowTexts)
     }
 
-    fun delete(id: String) = SipAccountRecords(rows.filterNot { it.getString("id") == id })
+    fun delete(id: String) = SipAccountRecords(
+        rows.filterNot { it.optString("id") == id },
+        quarantinedRowTexts
+    )
+
+    /** A copy carrying [texts] as its quarantined raw rows; good rows untouched. */
+    fun withQuarantinedRowTexts(texts: List<String>): SipAccountRecords =
+        SipAccountRecords(rows, texts)
 
     fun encode(): String = JSONArray(rows).toString()
 
     companion object {
         fun decode(json: String): SipAccountRecords {
+            // JSONArray construction is the whole-store gate: truncated
+            // text or a non-array root throws here, unchanged.
             val array = JSONArray(json)
-            return SipAccountRecords(List(array.length()) { array.getJSONObject(it) })
+            val good = mutableListOf<JSONObject>()
+            val quarantined = mutableListOf<String>()
+            for (i in 0 until array.length()) {
+                val element = array.get(i)
+                val row = element as? JSONObject
+                if (row == null) {
+                    quarantined.add(element.toString())
+                    continue
+                }
+                try {
+                    readAccount(row)
+                    good.add(row)
+                } catch (_: Exception) {
+                    quarantined.add(row.toString())
+                }
+            }
+            return SipAccountRecords(good, quarantined)
         }
     }
 }
@@ -45,6 +85,7 @@ private fun writeAccount(acc: SipAccount, base: JSONObject? = null): JSONObject 
     return out.apply {
     put("id", acc.id)
     put("displayName", acc.displayName)
+    put("callerIdName", sanitizeCallerIdName(acc.callerIdName))
     put("username", acc.username)
     put("authUsername", acc.authUsername)
     put("password", acc.password)
@@ -62,6 +103,7 @@ private fun writeAccount(acc: SipAccount, base: JSONObject? = null): JSONObject 
     put("signalingProxyUsername", acc.signalingProxyUsername)
     put("signalingProxyPassword", acc.signalingProxyPassword)
     put("signalingProxyAuthRequired", acc.signalingProxyAuthRequired)
+    put("signalingProxyTls", acc.signalingProxyTls)
     put("transport", acc.transport.name)
     put("preset", acc.preset.name)
     put("enabled", acc.enabled)
@@ -79,6 +121,7 @@ private fun writeAccount(acc: SipAccount, base: JSONObject? = null): JSONObject 
     put("turnRelayUsername", acc.turnRelayUsername)
     put("turnRelayPassword", acc.turnRelayPassword)
     put("turnRelayRealm", acc.turnRelayRealm)
+    put("turnRelayTransport", acc.turnRelayTransport.name)
     put("registerExpirySec", acc.registerExpirySec)
     put("keepAliveIntervalSec", acc.keepAliveIntervalSec)
     }
@@ -108,6 +151,9 @@ private fun readAccount(obj: JSONObject): SipAccount {
     val signalingProxyType = if (obj.has("signalingProxyType")) {
         SignalingProxyType.entries.singleOrNull { it.name == obj.opt("signalingProxyType") }
     } else SignalingProxyType.NONE
+    val signalingProxyTls = if (obj.has("signalingProxyTls")) {
+        obj.opt("signalingProxyTls") as? Boolean
+    } else false
     val signalingProxyPort = if (!obj.has("signalingProxyPort") || obj.isNull("signalingProxyPort")) {
         null
     } else {
@@ -120,11 +166,16 @@ private fun readAccount(obj: JSONObject): SipAccount {
     } else {
         (obj.opt("turnRelayPort") as? Number)?.toInt()
     }
+    val turnRelayTransport = if (obj.has("turnRelayTransport")) {
+        TurnRelayTransport.entries.singleOrNull { it.name == obj.opt("turnRelayTransport") }
+    } else TurnRelayTransport.TLS
     val review = transport == null || media == null || mandatory == null || signalingProxyType == null ||
-        mediaRelayPolicy == null || (mandatory && media == SipMediaEncryption.NONE)
+        signalingProxyTls == null || mediaRelayPolicy == null || turnRelayTransport == null ||
+        (mandatory && media == SipMediaEncryption.NONE)
     return SipAccount(
         id = obj.getString("id"),
         displayName = obj.optString("displayName", ""),
+        callerIdName = sanitizeCallerIdName(obj.optString("callerIdName", "")),
         username = obj.getString("username"),
         authUsername = obj.optString("authUsername", ""),
         password = obj.getString("password"),
@@ -137,6 +188,7 @@ private fun readAccount(obj: JSONObject): SipAccount {
         signalingProxyUsername = obj.optString("signalingProxyUsername", ""),
         signalingProxyPassword = obj.optString("signalingProxyPassword", ""),
         signalingProxyAuthRequired = obj.optBoolean("signalingProxyAuthRequired", false),
+        signalingProxyTls = signalingProxyTls ?: false,
         transport = transport ?: SipTransport.UDP,
         preset = runCatching {
             ProviderPreset.valueOf(obj.optString("preset", "CUSTOM"))
@@ -152,6 +204,7 @@ private fun readAccount(obj: JSONObject): SipAccount {
         turnRelayUsername = obj.optString("turnRelayUsername", ""),
         turnRelayPassword = obj.optString("turnRelayPassword", ""),
         turnRelayRealm = obj.optString("turnRelayRealm", ""),
+        turnRelayTransport = turnRelayTransport ?: TurnRelayTransport.TLS,
         registerExpirySec = obj.optInt("registerExpirySec", 180),
         keepAliveIntervalSec = obj.optInt("keepAliveIntervalSec", 25)
     )

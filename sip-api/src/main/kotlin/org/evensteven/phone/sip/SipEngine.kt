@@ -131,6 +131,27 @@ interface VoipEngineListener {
         capture: AudioRoute?
     ) = Unit
     fun onSipLog(line: String)
+    /**
+     * A mid-call audio->video upgrade re-INVITE was rejected (issue #532):
+     * the existing audio call stays up; [reason] carries the SIP code +
+     * phrase when the engine parsed one (e.g. "SIP 488 Not Acceptable
+     * Here"), else a plain engine description. Engine-neutral: engines
+     * report it, the coordinator owns the user message.
+     */
+    fun onSipVideoUpgradeRejected(callKey: String, reason: String) = Unit
+
+    /**
+     * Media item (b): the engine could not start or use the camera for
+     * [callKey]; the local picture is not being sent. Engines without a
+     * camera-failure surface keep the no-op default (no event, no banner).
+     */
+    fun onSipCameraNotWorking(callKey: String) = Unit
+
+    /**
+     * Media item (b): the engine failed to display the remote video for
+     * [callKey]. Same default no-op rule as [onSipCameraNotWorking].
+     */
+    fun onSipVideoDisplayError(callKey: String) = Unit
     fun onSipMessageReceived(
         accountId: String,
         fromAddress: String,
@@ -285,4 +306,22 @@ interface SipEngine {
      */
     fun availableCaptureRoutes(): Set<AudioRoute> = availableRoutes()
     fun currentRoute(key: String?): AudioRoute?
+
+    /**
+     * Issue #52/#53: trigger an in-dialog SIP re-INVITE on active calls whose
+     * account is bound to the rebound SOCKS5+TURN network-plugin relay
+     * identified by [relayKey] (or all active SOCKS5+TURN calls when [relayKey]
+     * is blank). Engine-neutral contract shared by Linphone and Baresip.
+     * Default no-op for engines/fakes without plugin-relayed calls.
+     */
+    fun reinviteActiveRelayCalls(relayKey: String = "") = Unit
+
+    /**
+     * Issue #52/#53: fail-closed termination of live calls bound to the
+     * SOCKS5+TURN network-plugin relay identified by [relayKey] after an
+     * unrecoverable TURN refresh/media failure. Never falls back to direct
+     * media and never logs [relayKey] or sensitive details from [reason].
+     * Default no-op for engines/fakes without plugin-relayed calls.
+     */
+    fun terminateRelayCallsOnFailure(relayKey: String, reason: String) = Unit
 }

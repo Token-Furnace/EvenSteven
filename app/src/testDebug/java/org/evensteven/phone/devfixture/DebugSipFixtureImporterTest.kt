@@ -14,6 +14,7 @@ import org.evensteven.phone.sip.sipUri
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.SignalingProxyType
+import org.evensteven.phone.model.TurnRelayTransport
 import java.io.File
 
 /**
@@ -33,12 +34,15 @@ class DebugSipFixtureImporterTest {
 
     private class FakeStore(
         initial: List<SipAccount> = emptyList(),
-        private val undecryptable: Boolean = false
+        private val undecryptable: Boolean = false,
+        private val refuseSaves: Boolean = false
     ) : FixtureAccountStore {
         val lines = initial.toMutableList()
         override fun getAccounts(): List<SipAccount> = lines.toList()
-        override fun saveAccount(account: SipAccount) {
+        override fun saveAccount(account: SipAccount): Boolean {
+            if (refuseSaves) return false
             lines.add(account)
+            return true
         }
 
         override fun hasUndecryptableStore(): Boolean = undecryptable
@@ -102,10 +106,12 @@ class DebugSipFixtureImporterTest {
                 "transport" to "\"TLS\"",
                 "enabled" to "true",
                 "mediaEncryption" to "\"SRTP\"",
-                "mediaEncryptionMandatory" to "true"
+                "mediaEncryptionMandatory" to "true",
+                "callerIdName" to "\"Bugs Bunny\""
             )
         )
         val account = SipFixtureParser.parse(text).single().toSipAccount()
+        assertEquals("Bugs Bunny", account.callerIdName)
 
         assertEquals("Lab TLS Line", account.displayName)
         assertEquals("1001", account.username)
@@ -120,6 +126,36 @@ class DebugSipFixtureImporterTest {
         assertTrue(account.mediaEncryptionMandatory)
         assertEquals("sip:1001@pbx.lab.example.net", account.sipUri)
     }
+    @Test
+    fun parse_dirtyCallerIdName_isSanitized() {
+        val text = doc(
+            obj(
+                "username" to "\"1001\"",
+                "password" to "\"p\"",
+                "domain" to "\"pbx.lab.example.net\"",
+                "callerIdName" to "\"  Bad \\\"Name\\\"  \""
+            )
+        )
+        val account = SipFixtureParser.parse(text).single().toSipAccount()
+        assertEquals("Bad Name", account.callerIdName)
+    }
+    @Test
+    fun parse_overlongCallerIdName_isCutTo15() {
+        // Issue #557: 'Cape Breton Comforts' (20) goes out as first 15.
+        val text = doc(
+            obj(
+                "username" to "\"1001\"",
+                "password" to "\"p\"",
+                "domain" to "\"pbx.lab.example.net\"",
+                "callerIdName" to "\"Cape Breton Comforts\""
+            )
+        )
+        val account = SipFixtureParser.parse(text).single().toSipAccount()
+        assertEquals("Cape Breton Com", account.callerIdName)
+        assertEquals(15, account.callerIdName.length)
+    }
+
+
 
     @Test
     fun parse_signalingProxyEntry_mapsEveryFieldOntoTheModel() {
@@ -196,6 +232,82 @@ class DebugSipFixtureImporterTest {
     }
 
     @Test
+    fun parse_socksTurnEntry_mapsAllProxyTlsAndTurnFieldsOntoModel() {
+        val longTurnToken = "cf-turn-token-" + "a".repeat(120)
+        val text = doc(
+            obj(
+                "username" to "\"1001\"",
+                "password" to "\"sip-secret\"",
+                "domain" to "\"pbx.lab.example.net\"",
+                "port" to "5061",
+                "transport" to "\"TLS\"",
+                "mediaEncryption" to "\"SRTP\"",
+                "mediaEncryptionMandatory" to "true",
+                "signalingProxyType" to "\"SOCKS5\"",
+                "signalingProxyHost" to "\"socks-tls.lab.example.net\"",
+                "signalingProxyPort" to "443",
+                "signalingProxyUsername" to "\"socks-user\"",
+                "signalingProxyPassword" to "\" socks-secret \"",
+                "signalingProxyAuthRequired" to "true",
+                "signalingProxyTls" to "true",
+                "mediaRelayPolicy" to "\"RELAY_ONLY\"",
+                "turnRelayHost" to "\"turn.lab.example.net\"",
+                "turnRelayPort" to "443",
+                "turnRelayUsername" to "\" $longTurnToken \"",
+                "turnRelayPassword" to "\" turn-secret-verbatim \"",
+                "turnRelayRealm" to "\" turn.lab.example.net \"",
+                "turnRelayTransport" to "\"TLS\""
+            )
+        )
+        val account = SipFixtureParser.parse(text).single().toSipAccount()
+
+        assertEquals(SignalingProxyType.SOCKS5, account.signalingProxyType)
+        assertEquals("socks-tls.lab.example.net", account.signalingProxyHost)
+        assertEquals(443, account.signalingProxyPort)
+        assertEquals("socks-user", account.signalingProxyUsername)
+        assertEquals(" socks-secret ", account.signalingProxyPassword)
+        assertTrue(account.signalingProxyAuthRequired)
+        assertTrue(account.signalingProxyTls)
+        assertEquals(MediaRelayPolicy.RELAY_ONLY, account.mediaRelayPolicy)
+        assertEquals("turn.lab.example.net", account.turnRelayHost)
+        assertEquals(443, account.turnRelayPort)
+        assertEquals(longTurnToken, account.turnRelayUsername)
+        assertEquals(" turn-secret-verbatim ", account.turnRelayPassword)
+        assertEquals("turn.lab.example.net", account.turnRelayRealm)
+        assertEquals(TurnRelayTransport.TLS, account.turnRelayTransport)
+    }
+
+    @Test
+    fun parse_invalidSocksTlsOrTurnFieldsRejectedWithoutEchoingValues() {
+        val secret = "lab-turn-secret-8e1c"
+        fun entry(vararg extra: Pair<String, String>) = doc(
+            obj(
+                "username" to "\"1001\"", "password" to "\"p\"",
+                "domain" to "\"pbx.lab.example.net\"", *extra
+            )
+        )
+        for ((key, value, field) in listOf(
+            Triple("signalingProxyTls", "\"true\"", "signalingProxyTls"),
+            Triple("mediaRelayPolicy", "\"FORCE\"", "mediaRelayPolicy"),
+            Triple("turnRelayHost", "\"not a turn host!\"", "turnRelayHost"),
+            Triple("turnRelayHost", "\"turn.lab.example.net:0\"", "turnRelayHost"),
+            Triple("turnRelayPort", "0", "turnRelayPort"),
+            Triple("turnRelayPort", "70000", "turnRelayPort"),
+            Triple("turnRelayPort", "\"443\"", "turnRelayPort"),
+            Triple("turnRelayUsername", "\"bad user\"", "turnRelayUsername"),
+            Triple("turnRelayRealm", "\"bad realm\"", "turnRelayRealm"),
+            Triple("turnRelayTransport", "\"QUIC\"", "turnRelayTransport"),
+            Triple("turnRelayTransport", "\"tls\"", "turnRelayTransport")
+        )) {
+            val reason = expectRejection(entry(key to value), field)
+            assertFalse("reason must not echo secret: $reason", reason.contains(secret))
+        }
+        val byTurnPassword = entry("turnRelayPassword" to "\"$secret\\u0007\"")
+        val reason = expectRejection(byTurnPassword, "turnRelayPassword")
+        assertFalse(reason.contains(secret))
+    }
+
+    @Test
     fun parse_minimalEntry_appliesModelDefaults() {
         val account = SipFixtureParser.parse(doc(minimalAccount())).single().toSipAccount()
 
@@ -208,6 +320,14 @@ class DebugSipFixtureImporterTest {
         assertEquals("", account.signalingProxyUsername)
         assertEquals("", account.signalingProxyPassword)
         assertFalse(account.signalingProxyAuthRequired)
+        assertFalse(account.signalingProxyTls)
+        assertEquals(MediaRelayPolicy.OFF, account.mediaRelayPolicy)
+        assertEquals("", account.turnRelayHost)
+        assertNull(account.turnRelayPort)
+        assertEquals("", account.turnRelayUsername)
+        assertEquals("", account.turnRelayPassword)
+        assertEquals("", account.turnRelayRealm)
+        assertEquals(TurnRelayTransport.TLS, account.turnRelayTransport)
         assertEquals(SipTransport.UDP, account.transport)
         assertEquals(5060, account.port)
         assertTrue(account.enabled)
@@ -628,6 +748,19 @@ class DebugSipFixtureImporterTest {
     fun run_undecryptableStoreFailsClosedAndKeepsTheFixtureForRetry() {
         val file = fixtureFile(doc(minimalAccount()))
         val store = FakeStore(undecryptable = true)
+
+        assertEquals(FixtureRunResult.SkippedUndecryptableStore, DebugSipFixtureImporter.run(file, store))
+
+        assertTrue("nothing may be written", store.lines.isEmpty())
+        assertTrue("fixture must be kept so the operator can retry", file.exists())
+    }
+
+    // Issue #591: a save refused by the repository (unreadable store)
+    // must fail closed the same way, keeping the fixture for a retry.
+    @Test
+    fun run_refusedSaveFailsClosedAndKeepsTheFixtureForRetry() {
+        val file = fixtureFile(doc(minimalAccount()))
+        val store = FakeStore(refuseSaves = true)
 
         assertEquals(FixtureRunResult.SkippedUndecryptableStore, DebugSipFixtureImporter.run(file, store))
 

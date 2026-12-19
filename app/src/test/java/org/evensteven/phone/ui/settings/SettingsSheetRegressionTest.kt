@@ -113,6 +113,29 @@ class SettingsSheetRegressionTest {
     }
 
     @Test
+    fun sipDotTone_disabledAccountWinsOverEveryRegistrationState() {
+        // Issue #546: a disabled account is never registered, so its (missing or stale)
+        // status must not read as a registration failure.
+        val states = listOf(
+            RegistrationState.REGISTERED,
+            RegistrationState.REGISTERING,
+            RegistrationState.ERROR,
+            RegistrationState.UNREGISTERED,
+            null
+        )
+        states.forEach { state ->
+            assertEquals("state=$state", SipDotTone.DISABLED, sipDotTone(state, enabled = false))
+        }
+    }
+
+    @Test
+    fun sipDotTone_explicitEnabledKeepsRegistrationMapping() {
+        assertEquals(SipDotTone.REGISTERED, sipDotTone(RegistrationState.REGISTERED, enabled = true))
+        assertEquals(SipDotTone.ERROR, sipDotTone(RegistrationState.ERROR, enabled = true))
+        assertEquals(SipDotTone.UNREGISTERED, sipDotTone(null, enabled = true))
+    }
+
+    @Test
     fun sipTailnetBadge_embeddedWinsAndPlainDomainGetsTailnet() {
         assertEquals("tsnet", sipTailnetBadge(useEmbeddedTailscale = true, isTailnetDomain = true))
         assertEquals("tsnet", sipTailnetBadge(useEmbeddedTailscale = true, isTailnetDomain = false))
@@ -126,6 +149,19 @@ class SettingsSheetRegressionTest {
         assertEquals("SRTP", sipEncryptionBadge(SipMediaEncryption.SRTP))
         assertEquals("DTLS", sipEncryptionBadge(SipMediaEncryption.DTLS))
         assertEquals("ZRTP", sipEncryptionBadge(SipMediaEncryption.ZRTP))
+    }
+
+    @Test
+    fun sipBadges_hiddenWhileAccountDisabled() {
+        // Issue #546: config badges are muted (hidden) on a disabled account so the card
+        // cannot be mistaken for an active registration.
+        assertNull(sipTailnetBadge(useEmbeddedTailscale = true, isTailnetDomain = true, enabled = false))
+        assertNull(sipTailnetBadge(useEmbeddedTailscale = false, isTailnetDomain = true, enabled = false))
+        assertNull(sipEncryptionBadge(SipMediaEncryption.SRTP, enabled = false))
+        assertNull(sipEncryptionBadge(SipMediaEncryption.NONE, enabled = false))
+        // Enabled accounts keep the existing badges.
+        assertEquals("tsnet", sipTailnetBadge(true, true, enabled = true))
+        assertEquals("SRTP", sipEncryptionBadge(SipMediaEncryption.SRTP, enabled = true))
     }
 
     // -----------------------------------------------------------------------------------------
@@ -396,6 +432,20 @@ class SettingsSheetRegressionTest {
         assertEquals(0, parseSignalingProxyPort("0"))
         assertEquals(99999, parseSignalingProxyPort("99999"))
         assertNull(parseSignalingProxyPort("9999999999"))
+    }
+
+    @Test
+    fun isValidCallerIdName_rules() {
+        // Issue #516/#557: empty valid (no display name), unicode OK,
+        // <=15 chars (hard cap), no control characters, quotes/backslashes.
+        assertTrue(isValidCallerIdName(""))
+        assertTrue(isValidCallerIdName("Bugs Bunny"))
+        assertTrue(isValidCallerIdName("Bügs 🐰"))
+        assertTrue(isValidCallerIdName("x".repeat(15)))
+        assertFalse(isValidCallerIdName("x".repeat(16)))
+        assertFalse(isValidCallerIdName("Bad \"Name\""))
+        assertFalse(isValidCallerIdName("Bad\\Name"))
+        assertFalse(isValidCallerIdName("Bad\u0007Name"))
     }
 
     @Test
