@@ -1,5 +1,5 @@
 """Relay tests against voip.ms answers recorded on 2026-12-19 from a test number (numbers, texts and links replaced)."""
-import base64, contextlib, hashlib, importlib.util, io, json, threading, unittest, urllib.error, urllib.request
+import base64, contextlib, hashlib, importlib.util, io, json, sys, threading, unittest, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -7,6 +7,10 @@ PATH = Path(__file__).resolve().parent.parent / "tools/voipms-mms-relay/relay.py
 spec = importlib.util.spec_from_file_location("voipms_relay", PATH)
 relay = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(relay)
+
+sys.path.insert(0, str(PATH.parent))
+sys.modules["relay"] = relay
+import manage   # noqa: E402  (the relay's own manage.py)
 
 DID, OTHER, PEER = "2265550100", "2265550101", "2265550199"
 NOW = relay.utc("2026-12-19 08:00:00")
@@ -40,6 +44,59 @@ def alert(pid, kind="MMS", text="", media=(), to=DID, at="2026-12-19T07:42:24.00
     return json.dumps({"data": {"id": pid, "event_type": "message.received", "record_type": "event", "payload": {
         "id": pid, "record_type": "message", "from": {"phone_number": PEER}, "to": [{"phone_number": to, "status": "webhook_delivered"}],
         "text": text, "received_at": at, "type": kind, "media": [{"url": u} for u in media]}}}).encode()
+
+
+class Number:
+    """voip.ms' own side of getDIDsInfo and setSMS: what is not passed on is lost, as there."""
+    def __init__(self, **now):
+        self.now = {"did": DID, "routing": "account:x", "sms_enabled": "1", "sms_email_enabled": "1", "sms_email": "owner@example.org",
+                    "sms_sipaccount_enabled": "1", "sms_sipaccount": "x_app", "sms_url_callback_enabled": "0", "sms_url_callback": "",
+                    "webhook_enabled": "0", "webhook": "", **now}
+        self.before, self.busy, self.forgets = dict(self.now), 1, None
+
+    def __call__(self, method, did, **kw):
+        if method == "getDIDsInfo":
+            return {"status": "success", "dids": [dict(self.now)]}
+        if self.busy:
+            self.busy -= 1
+            return {"status": "sms_wait_message"}
+        self.now.update({field: kw.get(name, "") for field, name in manage.KEPT.items() if field in self.now and field != self.forgets},
+                        webhook_enabled=kw["webhook_enable"], webhook=kw["webhook"])
+        if self.forgets:
+            self.now[self.forgets] = ""
+        return {"status": "success"}
+
+
+class ManageTest(unittest.TestCase):
+    def alerts(self, number):
+        return manage.Alerts(relay.Relay(":memory:", number), DID, "https://relay.example/r", wait=lambda seconds: None)
+
+    def quiet(self, work, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            work(*args)
+        return out.getvalue()
+
+    def test_on_and_off_change_only_the_webhook(self):
+        for number in (Number(), Number(webhook_enabled="1", webhook="https://other.example/x")):
+            alerts = self.alerts(number)
+            self.assertIn("nothing changed", self.quiet(alerts.on, lambda question: False))
+            self.assertEqual(number.now, number.before)
+            said = self.quiet(alerts.on, lambda question: True)
+            self.assertEqual("ATTENTION" in said, bool(number.before["webhook"]))
+            self.assertEqual(number.now, {**number.before, "webhook_enabled": "1", "webhook": alerts.ours})
+            self.assertTrue(alerts.ours.startswith("https://relay.example/r/hook/"))
+            self.assertNotIn(alerts.ours.rsplit("/", 1)[1], said)
+            self.assertNotIn("owner@example.org", said)
+            self.quiet(alerts.on, lambda question: self.fail("already on"))
+            self.quiet(alerts.off)
+            self.assertEqual(number.now, number.before)
+
+    def test_a_lost_setting_is_reported(self):
+        number = Number()
+        number.forgets = "sms_email"
+        with self.assertRaises(SystemExit) as stop:
+            self.quiet(self.alerts(number).on, lambda question: True)
+        self.assertIn("sms_email", str(stop.exception))
 
 
 class RelayTest(unittest.TestCase):
@@ -214,6 +271,49 @@ class RelayTest(unittest.TestCase):
             self.assertEqual(post("/hook/" + secret, alert(14))[0], 200)
         self.assertNotIn(secret, log.getvalue())
         self.assertEqual([m["id"] for m in self.fetch()["messages"]], ["12", "14"])
+
+    def test_a_pairing_code_works_once_and_replaces_the_old_phone(self):
+        code = self.relay.pairing_code(DID)
+        self.assertIsNone(self.relay.pair("wrong"))
+        first = self.relay.pair(code)
+        self.assertEqual((first["did"], self.relay.phones()), (DID, [(relay.sha(first["token"]), DID)]))
+        self.assertIsNone(self.relay.pair(code))
+        second = self.relay.pair(self.relay.pairing_code(DID))
+        self.assertEqual(self.relay.phones(), [(relay.sha(second["token"]), DID)])
+        late = self.relay.pairing_code(DID)
+        self.now += relay.PAIR_SECONDS
+        self.assertIsNone(self.relay.pair(late))
+        self.relay.unpair(DID)
+        self.assertEqual(self.relay.phones(), [])
+
+    def test_the_phone_is_woken_once_per_news_and_again_after_a_failure(self):
+        woken = []
+        self.relay.wake = woken.append
+        self.relay.pair(self.relay.pairing_code(DID))
+        self.assertEqual(self.relay.push(DID, "http://push.example/x")[0], 400)
+        self.relay.push(DID, "https://push.example/x")
+        self.assertEqual(self.relay.wake_phones(), 0)
+        self.relay.alert(DID, alert(12))
+        self.relay.alert(DID, alert(13))
+        self.relay.wake_phones()
+        self.relay.wake_phones()
+        self.assertEqual(woken, ["https://push.example/x"])
+
+        def down(endpoint):
+            raise OSError
+        self.relay.wake = down
+        self.relay.alert(DID, alert(14))
+        self.relay.wake_phones()
+        self.relay.wake = woken.append
+        self.assertEqual(self.relay.wake_phones(), 0)
+        self.now += 11
+        self.relay.wake_phones()
+        self.assertEqual(len(woken), 2)
+
+    def test_the_relay_never_wakes_an_address_in_the_home_network(self):
+        for address in ("https://127.0.0.1/x", "https://10.0.0.5/x", "https://[::1]/x", "http://1.1.1.1/x"):
+            with self.assertRaises(ValueError):
+                relay.wake_phone(address)
 
     def test_http_token_is_tied_to_one_number(self):
         self.provider.rows = [row("11", "1", "hello")]

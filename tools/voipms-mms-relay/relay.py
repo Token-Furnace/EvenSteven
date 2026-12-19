@@ -5,10 +5,10 @@ Why: voip.ms turns long texts and pictures into MMS and does not deliver MMS ove
 password controls the whole account (numbers, routing, balance). So that password stays here, and the app gets a
 token that can only read and send the messages of its own number.
 
-  relay.py CONFIG.json      {"api_username_file": "...", "api_password_file": "...", "db": "relay.db",
-                             "lines": [{"did": "2265550100", "token_sha256": "..."}],
+  relay.py CONFIG.json      {"public_url": "https://...", "db": "relay.db", "lines": [{"did": "2265550100"}],
+                             "api_username_file": "...", "api_password_file": "...",
                              "bind": "127.0.0.1", "port": 8790, "tls_cert": "...", "tls_key": "..."}
-  relay.py --new-token      prints a token (for the app) and its sha256 (for the config)
+  manage.py                  pairs the phone and switches the number's alert on and off
 
 New messages come from voip.ms' own alert (SMS/MMS webhook): that needs no API login. Without the two api_ files the
 relay only receives. The login is for sending and for catching up on alerts that were missed while the relay was off;
@@ -17,18 +17,21 @@ Nothing is logged except method, path kind and result code.
 
   GET  /v1/messages?after=CURSOR   new messages and status changes of this number
   GET  /v1/media/ID/N              attachment N of message ID
+  POST /v1/pair                    {"code"}: the one-time code of the QR code becomes this phone's token
+  POST /v1/push                    {"endpoint"}: the phone's UnifiedPush address, woken without any content
   POST /hook/SECRET                voip.ms' alert; SECRET is in the private database and in the number's webhook address
   POST /v1/messages                {"ref", "to", "text", "media": [{"type", "data"(base64)}]}; repeating a ref is safe
 """
-import base64, calendar, hashlib, hmac, json, mimetypes, os, re, secrets, sqlite3, ssl, sys, threading, time
+import base64, calendar, hashlib, hmac, ipaddress, json, mimetypes, os, re, secrets, socket, sqlite3, ssl, sys, threading, time
 import urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 API = "https://voip.ms/api/v1/rest.php"
 POLL_SECONDS, PAGE, FIRST_DAYS, UNKNOWN_AFTER = 15, 50, 7, 300
-CATCH_UP_SECONDS, RECEIPT_SECONDS, KEEP_DAYS = 300, 900, 60   # with alerts the list is only asked this rarely
+CATCH_UP_SECONDS, RECEIPT_SECONDS, KEEP_DAYS, PAIR_SECONDS = 300, 900, 60, 600   # with alerts the list is only asked this rarely
 MAX_ALERT, MAX_PICTURE, MEDIA_TRIES = 65_536, 8_000_000, 12
 PER_MINUTE = {"unauthorized": 60, "alert": 300, "phone": 600}
+WAKE = b"evensteven-messages"
 MAX_TEXT, MAX_MEDIA, MAX_MEDIA_BYTES = 2048, 3, 1_200_000
 MAX_BODY = MAX_MEDIA_BYTES * 4 // 3 + 20_000
 IMAGES = {"image/jpeg", "image/png", "image/gif"}
@@ -99,14 +102,34 @@ def carrier_state(row):
     return "delivered" if "delivered to handset" in (row.get("carrier_status") or "").lower() else "accepted"
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def wake_phone(endpoint):
+    """A fixed word and nothing else, so the push service learns no number, name or text. Only public addresses: a paired
+    phone must not be able to make the relay call into the home network."""
+    parts = urllib.parse.urlsplit(endpoint)
+    if parts.scheme != "https" or not all(ipaddress.ip_address(a[4][0]).is_global for a in socket.getaddrinfo(parts.hostname, parts.port or 443)):
+        raise ValueError("push_address")
+    request = urllib.request.Request(endpoint, WAKE, {"TTL": "86400", "Urgency": "high", "Content-Type": "application/octet-stream"})
+    with urllib.request.build_opener(NoRedirect).open(request, timeout=15):
+        pass
+
+
+def sha(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 class Relay:
     """All state and voip.ms traffic of the configured numbers. `api(method, **params)` returns the decoded answer."""
 
-    def __init__(self, db, api, media=fetch_media, clock=time.time, all_texts=()):
+    def __init__(self, db, api, media=fetch_media, clock=time.time, all_texts=(), wake=wake_phone):
         """`api` is None when the relay has no login. `all_texts`: numbers whose short texts come this way too, because
         voip.ms does not give them to SIP; for every other number a short text would appear twice."""
         self.api, self.media, self.clock, self.lock, self.polled = api, media, clock, threading.RLock(), {}
-        self.all_texts, self.work = set(all_texts), threading.Event()
+        self.all_texts, self.work, self.wake = set(all_texts), threading.Event(), wake
         self.db = sqlite3.connect(db, check_same_thread=False, isolation_level=None)
         self.db.executescript("""
           CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
@@ -114,6 +137,7 @@ class Relay:
           CREATE TABLE IF NOT EXISTS outbox(did TEXT, ref TEXT, digest TEXT, peer TEXT, text TEXT, media INT, started REAL,
             state TEXT, provider_id TEXT, PRIMARY KEY(did, ref));
           CREATE TABLE IF NOT EXISTS pictures(did TEXT, id TEXT, n INT, url TEXT, data BLOB, tries INT, due REAL, PRIMARY KEY(did, id, n));
+          CREATE TABLE IF NOT EXISTS phones(did TEXT PRIMARY KEY, token TEXT, push TEXT DEFAULT '', woken INT DEFAULT 0, tries INT DEFAULT 0, due REAL DEFAULT 0);
           CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, did TEXT, kind TEXT, key TEXT, state TEXT);
         """)
         self.db.execute("INSERT OR IGNORE INTO meta VALUES('epoch', ?)", (secrets.token_hex(4),))
@@ -122,6 +146,53 @@ class Relay:
     def hook_secret(self, did):
         self.db.execute("INSERT OR IGNORE INTO meta VALUES(?, ?)", ("hook" + did, secrets.token_urlsafe(32)))
         return self.db.execute("SELECT v FROM meta WHERE k=?", ("hook" + did,)).fetchone()[0]
+
+    def pairing_code(self, did):
+        code = secrets.token_urlsafe(24)
+        self.db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("pair" + did, json.dumps([sha(code), self.clock() + PAIR_SECONDS])))
+        return code
+
+    def pair(self, code):
+        """The code works once. The new phone's token replaces the old one; only its hash is kept."""
+        with self.lock:
+            for key, saved in self.db.execute("SELECT k, v FROM meta WHERE k LIKE 'pair%'").fetchall():
+                want, until = json.loads(saved)
+                if hmac.compare_digest(want, sha(code)) and self.clock() < until and self.db.execute("DELETE FROM meta WHERE k=? AND v=?", (key, saved)).rowcount:
+                    token, did = secrets.token_urlsafe(32), key.removeprefix("pair")
+                    self.db.execute("INSERT OR REPLACE INTO phones(did, token) VALUES(?,?)", (did, sha(token)))
+                    return {"did": did, "token": token}
+        return None
+
+    def unpair(self, did):
+        self.db.execute("DELETE FROM phones WHERE did=?", (did,))
+        self.db.execute("DELETE FROM meta WHERE k=?", ("pair" + did,))
+
+    def phones(self):
+        with self.lock:
+            return self.db.execute("SELECT token, did FROM phones").fetchall()
+
+    def push(self, did, endpoint):
+        if not isinstance(endpoint, str) or len(endpoint) > 1000 or endpoint and not endpoint.startswith("https://"):
+            return 400, {"error": "bad_request"}
+        with self.lock:
+            self.db.execute("UPDATE phones SET push=?, tries=0, due=0 WHERE did=?", (endpoint, did))
+        self.work.set()
+        return 200, {"push": bool(endpoint)}
+
+    def wake_phones(self):
+        """One wake for everything new, after the pictures are here. A push service that is down is tried again later."""
+        new = "(SELECT COALESCE(MAX(seq), 0) FROM events e WHERE e.did=p.did AND e.kind='in')"
+        with self.lock:
+            due = self.db.execute(f"SELECT did, push, tries, {new} FROM phones p WHERE push!='' AND due<=? AND woken<{new}", (self.clock(),)).fetchall()
+        for did, endpoint, tries, seq in due:
+            try:
+                self.wake(endpoint)
+                change, values = "woken=?, tries=0, due=0", (seq,)
+            except (OSError, ValueError):
+                change, values = "tries=?, due=?", (tries + 1, self.clock() + 10 * 2 ** min(tries, 9))
+            with self.lock:
+                self.db.execute(f"UPDATE phones SET {change} WHERE did=? AND push=?", (*values, did, endpoint))
+        return len(due)
 
     def alert(self, did, body):
         """One alert, already matched to `did` by its secret. voip.ms does not sign alerts, so every field is checked.
@@ -196,7 +267,7 @@ class Relay:
                     except Exception as error:   # the next round tries again
                         print("catch_up", type(error).__name__, flush=True)
                 self.forget_old()
-            waiting = self.download()
+            waiting = self.download() + self.wake_phones()
             self.work.wait(5 if waiting else 60)
             self.work.clear()
 
@@ -361,15 +432,15 @@ def handler(relay, lines):
         def did(self):
             token = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
             seen, found = hashlib.sha256(token.encode()).hexdigest(), None
-            for line in lines:
-                if hmac.compare_digest(seen, line["token_sha256"]):
-                    found = line["did"]
+            for known, did in [(line["token_sha256"], line["did"]) for line in lines if line.get("token_sha256")] + relay.phones():
+                if hmac.compare_digest(seen, known):
+                    found = did
             return found
 
         def answer(self, code, body, kind="application/json"):
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
             path = self.path.split("?")[0]   # never the path itself: the alert's path is its secret
-            kind_of = next((k for k in ("/v1/messages", "/v1/media", "/hook") if path.startswith(k)), "other")
+            kind_of = next((k for k in ("/v1/messages", "/v1/media", "/v1/pair", "/v1/push", "/hook") if path.startswith(k)), "other")
             print(time.strftime("%H:%M:%SZ", time.gmtime()), self.command, kind_of, code, flush=True)
             self.send_response(code)
             for name, value in (("Content-Type", kind), ("Content-Length", str(len(data))), ("Cache-Control", "no-store")):
@@ -393,6 +464,14 @@ def handler(relay, lines):
         def refuse(self):
             self.close_connection = True
             self.answer(401 if limit.ok("unauthorized") else 429, {"error": "unauthorized"})
+
+        def pair(self):
+            size = int(self.headers.get("Content-Length") or 0)
+            try:
+                paired = relay.pair(json.loads(self.rfile.read(size))["code"]) if 0 < size <= 1000 else None
+            except (ValueError, KeyError, TypeError, AttributeError):
+                paired = None
+            self.answer(200, paired) if paired else self.refuse()
 
         def hook(self):
             seen, did = hashlib.sha256(self.path.split("?")[0].removeprefix("/hook/").encode()).hexdigest(), None
@@ -423,22 +502,26 @@ def handler(relay, lines):
         def do_POST(self):
             if self.path.startswith("/hook/"):
                 return self.hook()
+            if self.path == "/v1/pair":
+                return self.pair()
 
             def work(did, url):
                 size = int(self.headers.get("Content-Length") or 0)
-                if url.path != "/v1/messages" or not 0 < size <= MAX_BODY:
+                if url.path not in ("/v1/messages", "/v1/push") or not 0 < size <= MAX_BODY:
                     self.close_connection = True
                     return 413 if size > MAX_BODY else 404, {"error": "not_accepted"}
                 m = json.loads(self.rfile.read(size))
+                if url.path == "/v1/push":
+                    return relay.push(did, m["endpoint"])
                 return relay.send(did, m["ref"], m["to"], m.get("text") or "", m.get("media") or [])
             self.serve(work)
     return Handler
 
 
 def serve(config, api):
-    lines = [line for line in config["lines"] if re.fullmatch(r"\d{10}", line["did"]) and re.fullmatch(r"[0-9a-f]{64}", line["token_sha256"])]
+    lines = [line for line in config["lines"] if re.fullmatch(r"\d{10}", line["did"]) and re.fullmatch(r"([0-9a-f]{64})?", line.get("token_sha256", ""))]
     if not lines or len(lines) != len(config["lines"]):
-        sys.exit("each line needs a 10-digit did and a token_sha256")
+        sys.exit("each line needs a 10-digit did")
     bind = config.get("bind", "127.0.0.1")
     if bind != "127.0.0.1" and not config.get("tls_cert"):
         sys.exit("refusing to listen beyond loopback without tls_cert")
@@ -453,13 +536,15 @@ def serve(config, api):
     server.serve_forever()
 
 
+def login(config):
+    """The voip.ms login, or None for a relay that only receives."""
+    if "api_password_file" not in config:
+        return None
+    return voipms_api(*(open(config[name]).read().strip() for name in ("api_username_file", "api_password_file")))
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--new-token"]:
-        new = secrets.token_urlsafe(32)
-        print("token ", new, "\nsha256", hashlib.sha256(new.encode()).hexdigest())
-    elif len(sys.argv) == 2:
-        settings = json.load(open(sys.argv[1]))
-        read = lambda name: open(settings[name]).read().strip()
-        serve(settings, voipms_api(read("api_username_file"), read("api_password_file")) if "api_password_file" in settings else None)
-    else:
+    if len(sys.argv) != 2:
         sys.exit(__doc__)
+    settings = json.load(open(sys.argv[1]))
+    serve(settings, login(settings))
