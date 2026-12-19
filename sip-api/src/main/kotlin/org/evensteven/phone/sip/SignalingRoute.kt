@@ -13,9 +13,11 @@ import org.evensteven.phone.model.SipTransport
  * explicit field port, else an embedded host-string port, else the SOCKS5
  * default port 1080.
  *
- * NOT YET DIALED: no engine consumes this spec to open a connection today.
- * Naming it must never be mistaken for enforcement; engines refuse
- * proxy-required accounts until a dialer is implemented.
+ * Consumed since issue #52 Slice A by our SOCKS plugin (below both
+ * engines): the plugin dials this spec (plus the stored password,
+ * resolved at the app layer) and engines only consume its loopback leg.
+ * When the plugin is unavailable engines refuse proxy-required
+ * accounts — never a direct connection.
  */
 data class SignalingProxySpec(
     val type: SignalingProxyType,
@@ -96,9 +98,11 @@ data class SignalingRouteInput(
  *   Bad proxy host/port refuse naming `signalingProxyHost` /
  *   `signalingProxyPort`; `signalingProxyAuthRequired` with a blank username
  *   refuses naming `signalingProxyUsername` (no silent no-auth fallback for
- *   the future dialer). The proxy password is not carried here. The spec is
- *   NOT YET DIALED staging: engines must refuse proxy-required accounts
- *   until a dialer exists, never fall back to a direct connection.
+ *   the dialer). The proxy password is not carried here. Consumed by the
+ *   SOCKS plugin (#52 Slice A) below both engines: adapters pass the spec
+ *   plus the stored password to the plugin and consume only its loopback
+ *   leg; when the plugin is unavailable they refuse the account, never
+ *   fall back to a direct connection.
  * - Bracketed IPv6 parses into bare + bracketed spec forms. Whether an
  *   engine can use an IPv6 literal is an engine-site decision (Linphone
  *   disables IPv6 core-wide and refuses there; Baresip carries it).

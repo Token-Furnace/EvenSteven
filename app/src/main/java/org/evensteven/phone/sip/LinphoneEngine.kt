@@ -45,6 +45,11 @@ class LinphoneEngine(
     context: Context,
     private val listener: VoipEngineListener,
     private val embeddedTailscaleRelayProvider: (SipAccount) -> Int? = { null },
+    // Issue #52 Slice A: SOCKS5 plugin loopback provider (our network
+    // plugin below the engines). Returns the loopback relay port for a
+    // proxy-required account, or null when unavailable (fail-closed:
+    // the account is refused, never registered direct).
+    private val socksRelayProvider: (SipAccount) -> Int? = { null },
     private val onTransportRecovery: (SipAccount) -> Unit = {},
     private val pushContactParamsProvider: () -> String? = { null },
     // Issue #365: whether the embedded Tailscale node is RUNNING right now.
@@ -59,6 +64,10 @@ class LinphoneEngine(
 
     private val accounts = HashMap<String, Account>()
     private val accountMeta = HashMap<String, SipAccount>()
+    // Issue #492: accounts that have reached Ok at least once. A later
+    // Refreshing callback only keeps them REGISTERED when it carries no
+    // error; never-registered or failed accounts never flip online.
+    private val registeredAccountIds = HashSet<String>()
     private val registrationFields = HashMap<String, List<Any>>()
     private val recoveryRunnables = HashMap<String, Runnable>()
     private val consecutive503Failures = HashMap<String, Int>()
@@ -467,17 +476,36 @@ class LinphoneEngine(
                     route
                 }
             }
-            // Required signaling proxy with no dialer (issue #52): refuse,
-            // never direct. Mirrors the tsnet gate below (removeAccount +
-            // UNREGISTERED + return@forEach), but placed before the relay
-            // provider so the provider is never called for this account.
-            // Field names only in the log; no stored proxy values.
-            if (routeSpec.proxy != null) {
+            // Required signaling proxy (issue #52 Slice A, owner decision:
+            // SOCKS5+TURN is our network plugin below both engines). The
+            // plugin owns SOCKS auth + TLS; this adapter only consumes the
+            // plaintext loopback leg. Slice A dials TLS over SOCKS, so a
+            // non-TLS proxy account refuses here. Any unavailable plugin
+            // refuses the account (same status/message as the former
+            // no-dialer gate), never a direct registration. Per-account
+            // profile binding: a SOCKS-bound account uses this path even
+            // if tailnet addressing also matches (below); other accounts
+            // are unaffected. Field names only in the log; no values.
+            val socksLoopbackPort: Int? = if (routeSpec.proxy != null) {
+                if (routeSpec.transport == SipTransport.TLS) {
+                    socksRelayProvider(acc)
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+            if (routeSpec.proxy != null && (socksLoopbackPort == null || socksLoopbackPort <= 0)) {
                 removeAccount(acc.id)
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Signaling proxy unavailable")
                 )
-                log("account signaling proxy refused: fields=signalingProxyType")
+                val refusedFields = if (routeSpec.transport != SipTransport.TLS) {
+                    "signalingProxyType,transport"
+                } else {
+                    "signalingProxyType"
+                }
+                log("account signaling proxy refused: fields=$refusedFields")
                 return@forEach
             }
             // Required media relay with no TURN configured (issue #53):
@@ -534,15 +562,19 @@ class LinphoneEngine(
             // requirement, or a tailnet route/identity host. The raw stored
             // domain may carry a scheme prefix or embedded port, which the
             // old isTailscaleAddress(acc.domain) call had to re-parse.
-            val relayWanted = routeSpec.requiresRelay ||
+            // Per-account path binding (#52 correction: named profiles per
+            // account, both plugins may run for different accounts): a
+            // SOCKS-bound account uses the plugin loopback port; tailnet
+            // relay applies only to non-proxy accounts (unchanged).
+            val relayWanted = routeSpec.proxy == null && (routeSpec.requiresRelay ||
                 TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
-                TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
-            val relayPort = if (relayWanted) {
+                TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost))
+            val relayPort = socksLoopbackPort ?: if (relayWanted) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
                 null
             }
-            if (routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
+            if (routeSpec.proxy == null && routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
                 removeAccount(acc.id)
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Built-in Tailscale offline")
@@ -553,7 +585,7 @@ class LinphoneEngine(
             val fields = acc.linphoneRegistrationFields(relayPort, contactParams)
             if (registrationFields[acc.id] == fields && accounts.containsKey(acc.id)) return@forEach
             removeAccount(acc.id)
-            addAccount(acc, fields, relayPort, contactParams, routeSpec)
+            addAccount(acc, fields, relayPort, contactParams, routeSpec, viaSocks = routeSpec.proxy != null)
         }
 
         // Purge any orphaned accounts in liblinphone Core (e.g. after editing username/domain)
@@ -732,7 +764,8 @@ class LinphoneEngine(
         fields: List<Any>,
         embeddedRelayPort: Int? = null,
         contactUriParams: String = "",
-        routeSpec: SignalingRoute.Spec
+        routeSpec: SignalingRoute.Spec,
+        viaSocks: Boolean = false
     ) {
         val user = acc.cleanUser
         // Relay branch keeps the loopback server address; routeSpec was still
@@ -790,9 +823,14 @@ class LinphoneEngine(
             params.contactUriParameters = contactUriParams
         }
 
-        val isTailnet = routeSpec.requiresRelay ||
+        // SOCKS-bound accounts (viaSocks) are not tailnet accounts even
+        // if a host looks tailnet-shaped: per-account path binding.
+        val isTailnet = !viaSocks && (routeSpec.requiresRelay ||
             TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
-            TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
+            TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost))
+        // SOCKS Slice A (#52) is signaling-only: media stays direct here
+        // (STUN as for any non-tailnet account) until the TURN slice
+        // rewrites media endpoints. RELAY_ONLY accounts refuse earlier.
         if (!isLocalAddress(routeSpec.identityHost) && !isTailnet) {
             val natPolicy = core.createNatPolicy()
             natPolicy.stunServer = "stun.zadarma.com"
@@ -815,14 +853,16 @@ class LinphoneEngine(
             relayedAccountIds.remove(acc.id)
         }
 
-        // Staging attribution only (issue #52): syncAccounts refuses proxy
-        // accounts before addAccount today, so this suffix is inert until a
-        // dialer exists. Type + host class only, never the host value.
+        // Attribution (issue #52): type + host class only, never the host
+        // value. The loopback leg above is either the tsnet relay (#377)
+        // or the SOCKS plugin (#52 Slice A), both plaintext inside the
+        // process; the plugin owns the verified TLS remote leg.
         val proxyAttribution = routeSpec.proxy?.let {
             " proxy=" + it.type.name + "/" + SignalingRoute.hostClass(it.hostBare)
         } ?: ""
         if (embeddedRelayPort != null && embeddedRelayPort > 0) {
-            log("REGISTER via tsnet (relay)" + proxyAttribution)
+            val via = if (viaSocks) "REGISTER via SOCKS plugin (loopback)" else "REGISTER via tsnet (relay)"
+            log(via + proxyAttribution)
         } else {
             log("REGISTER queued" + proxyAttribution)
         }
@@ -833,6 +873,7 @@ class LinphoneEngine(
         cancelRecovery(id)
         consecutive503Failures.remove(id)
         relayedAccountIds.remove(id)
+        registeredAccountIds.remove(id)
         val linAccount = accounts.remove(id) ?: return
         val prevMeta = accountMeta.remove(id)
         registrationFields.remove(id)
@@ -923,31 +964,48 @@ class LinphoneEngine(
         val code = errInfo?.protocolCode ?: 0
         val phrase = errInfo?.phrase.orEmpty()
 
+        fun failureDetail(): String = registrationFailureDetail(
+            code = code,
+            phrase = phrase,
+            message = message,
+            relayActive = id in relayedAccountIds,
+            relayRequested = accountMeta[id]?.useEmbeddedTailscale == true,
+            embeddedTailscaleRunning = embeddedTailscaleRunningProvider(),
+        )
+
         val mapped: RegistrationState
         var detail = ""
         when {
             state == LinRegState.Ok -> {
                 cancelRecovery(id)
                 consecutive503Failures.remove(id)
+                registeredAccountIds.add(id)
                 mapped = RegistrationState.REGISTERED
                 detail = "OK"
             }
             state == LinRegState.Progress -> mapped = RegistrationState.REGISTERING
-            state.name == "Refreshing" -> mapped = RegistrationState.REGISTERED
+            state.name == "Refreshing" -> {
+                // Issue #492: Refreshing is a re-registration attempt, not
+                // proof of registration. Only an account that has been Ok
+                // and now refreshes without an error stays REGISTERED;
+                // a failed (code >= 400) or never-registered refresh must
+                // never flip the UI online (false "SIP Online" under a
+                // captive portal / dead uplink).
+                mapped = refreshingRegistrationState(
+                    code = code,
+                    previouslyRegistered = id in registeredAccountIds,
+                )
+                if (mapped == RegistrationState.ERROR) {
+                    detail = failureDetail()
+                }
+            }
             state == LinRegState.Failed -> {
                 mapped = RegistrationState.ERROR
                 // Issue #365: a direct account failing with io/503 while the
                 // embedded node is RUNNING gets the remedy in the detail. This is
                 // a hint only, never a route change: the relay-required refusal
                 // in syncAccounts stays fail-closed and untouched.
-                detail = registrationFailureDetail(
-                    code = code,
-                    phrase = phrase,
-                    message = message,
-                    relayActive = id in relayedAccountIds,
-                    relayRequested = accountMeta[id]?.useEmbeddedTailscale == true,
-                    embeddedTailscaleRunning = embeddedTailscaleRunningProvider(),
-                )
+                detail = failureDetail()
                 val text = "$phrase $message".lowercase()
                 val isRecoverable = code == 503 || code == 408 || code == 0 ||
                     text.contains("io error") || text.contains("unavailable") || text.contains("timeout")
@@ -2110,6 +2168,23 @@ internal fun registrationFailureDetail(
     } else {
         base
     }
+}
+
+/**
+ * Issue #492: registration state for a Linphone `Refreshing` callback.
+ * Refreshing only proves a re-registration attempt is running. An
+ * account stays REGISTERED through a background refresh only when it
+ * has previously reached Ok AND the callback carries no error
+ * (code < 400); a failed refresh is ERROR, a first-ever refresh is
+ * still REGISTERING - never a false REGISTERED. Pure, table-testable.
+ */
+internal fun refreshingRegistrationState(
+    code: Int,
+    previouslyRegistered: Boolean,
+): RegistrationState = when {
+    code >= 400 -> RegistrationState.ERROR
+    previouslyRegistered -> RegistrationState.REGISTERED
+    else -> RegistrationState.REGISTERING
 }
 
 // Compare fields separately because a delimiter can occur in account values.

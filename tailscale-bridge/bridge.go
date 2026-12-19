@@ -2,7 +2,9 @@ package tsbridge
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -477,18 +479,9 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 		return -1
 	}
 
-	var tlsRootCAs *x509.CertPool
-	if t == "TLS" && strings.TrimSpace(caCertPath) != "" {
-		pem, err := os.ReadFile(strings.TrimSpace(caCertPath))
-		if err != nil {
-			emitLog("SIP relay CA file unreadable for " + key + ": " + err.Error())
-			return -1
-		}
-		tlsRootCAs = x509.NewCertPool()
-		if !tlsRootCAs.AppendCertsFromPEM(pem) {
-			emitLog("SIP relay CA file contains no certificates for " + key)
-			return -1
-		}
+	tlsRootCAs, err := loadSipRelayCAPool(caCertPath, t == "TLS", key)
+	if err != nil {
+		return -1
 	}
 
 	inst, err := startSipRelay(context.Background(), srv, GetTailscaleIP, strings.TrimSpace(remoteHost), remotePort, t, tlsRootCAs)
@@ -508,6 +501,102 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	mu.Unlock()
 
 	emitLog(fmt.Sprintf("Tailnet SIP relay ready: 127.0.0.1:%d -> %s (%s)", port, remoteHost, t))
+	return port
+}
+
+// loadSipRelayCAPool builds the root pool for a TLS relay leg from an
+// optional PEM CA bundle. Empty path (or non-TLS transport) yields nil
+// (system roots). Unreadable/unparsable files fail closed with a log and
+// a non-nil error — never insecure fallback.
+func loadSipRelayCAPool(caCertPath string, tlsTransport bool, key string) (*x509.CertPool, error) {
+	if !tlsTransport || strings.TrimSpace(caCertPath) == "" {
+		return nil, nil
+	}
+	pem, err := os.ReadFile(strings.TrimSpace(caCertPath))
+	if err != nil {
+		emitLog("SIP relay CA file unreadable for " + key + ": " + err.Error())
+		return nil, err
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		emitLog("SIP relay CA file contains no certificates for " + key)
+		return nil, fmt.Errorf("CA file contains no certificates")
+	}
+	return pool, nil
+}
+
+// EnsureSocksRelay opens (or reuses) a loopback SIP relay whose remote
+// leg dials remoteHost:remotePort through an authenticated SOCKS5 proxy
+// and then verified TLS (issue #52 Slice A; owner decision: SOCKS5+TURN
+// is our network plugin below both engines). The engine talks plaintext
+// to the loopback leg; framed SIP then flows with no SDP/media rewrite
+// in this mode (media relaying arrives with the TURN slice). Returns
+// the local port (> 0), or -1 on any failure (fail-closed: callers must
+// refuse registration rather than fall back to direct). The proxy
+// password is never logged.
+func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPass string, remoteHost string, remotePort int, caCertPath string) int {
+	proxyHost = strings.TrimSpace(proxyHost)
+	remoteHost = strings.TrimSpace(remoteHost)
+	if proxyHost == "" || remoteHost == "" || proxyPort < 1 || proxyPort > 65535 || remotePort < 1 || remotePort > 65535 {
+		return -1
+	}
+	// Username is part of the key (never the password): two accounts
+	// sharing proxy+remote but with different credentials get distinct
+	// relays, matching per-account profile binding (#52). A cred
+	// fingerprint (hash only, never logged) additionally makes password
+	// or CA rotation replace the relay instead of silently reusing the
+	// old credentials.
+	key := fmt.Sprintf("socks:%s:%d:%s->%s:%d", proxyHost, proxyPort, proxyUser, remoteHost, remotePort)
+	sum := sha256.Sum256([]byte(proxyUser + "\x00" + proxyPass + "\x00" + strings.TrimSpace(caCertPath)))
+	credHash := hex.EncodeToString(sum[:8])
+
+	// CA pool load may emitLog (takes mu), so it runs before locking.
+	tlsRootCAs, err := loadSipRelayCAPool(caCertPath, true, key)
+	if err != nil {
+		return -1
+	}
+
+	// Creation is serialized under mu: concurrent callers for the same
+	// key get the one relay (no untracked duplicate listeners), and a
+	// concurrent StopAllRelays either runs entirely before creation
+	// or closes the inserted relay.
+	mu.Lock()
+	if existing, ok := relays[key]; ok {
+		if existing.socksCredHash == credHash {
+			port := existing.localPort
+			mu.Unlock()
+			return port
+		}
+		existing.close()
+		delete(relays, key)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	inst := &sipRelayInstance{
+		key:           key,
+		transport:     "SOCKS5TLS",
+		remoteHost:    remoteHost,
+		remotePort:    remotePort,
+		cancel:        cancel,
+		tlsRootCAs:    tlsRootCAs,
+		socksMode:     true,
+		socksProxy:    net.JoinHostPort(proxyHost, fmt.Sprintf("%d", proxyPort)),
+		socksUser:     proxyUser,
+		socksPassword: proxyPass,
+		socksCredHash: credHash,
+	}
+	if err := inst.startSocksTunnel(ctx); err != nil {
+		cancel()
+		mu.Unlock()
+		emitLog("SOCKS SIP relay error for " + key + ": " + err.Error())
+		return -1
+	}
+	go inst.cleanupLoop(ctx)
+	relays[key] = inst
+	port := inst.localPort
+	mu.Unlock()
+
+	emitLog(fmt.Sprintf("SOCKS SIP relay ready: 127.0.0.1:%d -> %s:%d via %s (auth=%t)", port, remoteHost, remotePort, inst.socksProxy, proxyUser != ""))
 	return port
 }
 

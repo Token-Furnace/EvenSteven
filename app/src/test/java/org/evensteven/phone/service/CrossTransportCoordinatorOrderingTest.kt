@@ -1,0 +1,242 @@
+package org.evensteven.phone.service
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * #462 coordinator wiring regressions for the cross-transport contract.
+ *
+ * A JVM source regression is used because `UnifiedCallCoordinator` needs an
+ * Android runtime and this module only ships JUnit for host tests
+ * (precedent: EngineSwitchSynchronizationTest). Behavioural sequences live in
+ * CrossTransportHoldTrackerTest; these pins prove the coordinator actually
+ * feeds that tracker from every relevant site, in the required order:
+ *  - register BEFORE issuing a hold, so reentrant confirmation completes it;
+ *  - BOTH SIP confirmation paths (async signal + ConfirmedWhileInFlight)
+ *    feed onSipHoldConfirmed (caveat#1 bypass);
+ *  - resolveHoldExpiry feeds onSipHoldExpired scoped to the expired leg;
+ *  - a pending SIP hold (WAIT_SIP_HOLD) registers and never toggles cellular;
+ *  - outgoing dials register their contingency before acting, and failure
+ *    exits cancel it instead of leaving a stale rollback armed.
+ */
+class CrossTransportCoordinatorOrderingTest {
+
+    private val source: String = listOf(
+        File("src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
+        File("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
+    ).first { it.exists() }.readText()
+
+    private fun section(start: String, end: String): String =
+        source.substringAfter(start).substringBefore(end)
+
+    private fun assertBefore(container: String, first: String, second: String, label: String) {
+        val firstAt = container.indexOf(first)
+        val secondAt = container.indexOf(second)
+        assertTrue("$label: missing '$first'", firstAt >= 0)
+        assertTrue("$label: missing '$second'", secondAt >= 0)
+        assertTrue(
+            "$label: '$first' must precede '$second'",
+            firstAt < secondAt
+        )
+    }
+
+    @Test
+    fun sipPrimarySwap_registersBeforeIssuingHold_andWaitNeverToggles() {
+        val swap = section(
+            "UnifiedCallActionPlanner.SwapAction.SIP_HOLD_CELLULAR_TOGGLE ->",
+            "UnifiedCallActionPlanner.SwapAction.NONE"
+        )
+        // HOLD_SIP_FIRST branch only (not the earlier WAIT registration):
+        // registration (and its timeout) precede setSipHold so a reentrant
+        // ConfirmedWhileInFlight finds the continuation armed.
+        val holdBranch = swap.substringAfter("Step.HOLD_SIP_FIRST ->").substringBefore("else -> Unit")
+        assertBefore(
+            holdBranch,
+            "Kind.SIP_HOLD_THEN_CELLULAR_TOGGLE",
+            "if (!setSipHold(primary.callId, true))",
+            "sip-primary HOLD_SIP_FIRST branch"
+        )
+        // WAIT_SIP_HOLD (unconfirmed hold) registers only: the toggle call in
+        // this branch must stay inside TOGGLE_CELLULAR, before WAIT's branch.
+        val waitBranch = swap.substringAfter("Step.WAIT_SIP_HOLD ->").substringBefore("Step.HOLD_SIP_FIRST")
+        assertTrue("WAIT branch must register the continuation", waitBranch.contains("crossTransportHolds.register"))
+        assertTrue(
+            "WAIT branch must never toggle cellular on an unconfirmed hold",
+            !waitBranch.contains("cellularCallManager.toggleHold()")
+        )
+        assertTrue(
+            "TOGGLE branch remains the only immediate toggle",
+            swap.substringBefore("Step.WAIT_SIP_HOLD").contains("cellularCallManager.toggleHold()")
+        )
+    }
+
+    @Test
+    fun bothSipConfirmationPaths_feedTheTracker() {
+        val reentrant = section(
+            "is HoldOutcome.ConfirmedWhileInFlight ->",
+            "is HoldOutcome.Expired ->"
+        )
+        assertTrue(
+            "ConfirmedWhileInFlight must complete cross-transport continuations (caveat#1)",
+            reentrant.contains("crossTransportHolds.onSipHoldConfirmed(issue.callId, outcome.hold)")
+        )
+        val signal = section(
+            "override fun onSipLocalHoldChanged",
+            "private fun publishConfirmedLocalHold"
+        )
+        assertTrue(
+            "async signal must complete cross-transport continuations",
+            signal.contains("crossTransportHolds.onSipHoldConfirmed(callKey, signal.hold)")
+        )
+    }
+
+    @Test
+    fun holdExpiry_feedsScopedTrackerExpiry() {
+        val expiry = section(
+            "private fun resolveHoldExpiry",
+            "override fun onSipLocalHoldChanged"
+        )
+        assertTrue(
+            "expiry must cancel/roll back continuations scoped to the expired leg",
+            expiry.contains("crossTransportHolds.onSipHoldExpired(expiry.callId)")
+        )
+    }
+
+    @Test
+    fun outgoingCellular_registersBeforeHold_andCancelsOnRefusalAndFailedPlacement() {
+        val dial = section(
+            "is RouteDecision.PlaceCellularCall ->",
+            "is RouteDecision.PlaceEmergencyCellular ->"
+        )
+        assertBefore(
+            dial,
+            "Kind.SIP_HOLD_FOR_CELLULAR_DIAL",
+            "setSipHold(sipToHold.callId, true)",
+            "outgoing cellular"
+        )
+        assertTrue(
+            "refused SIP hold must cancel the contingency",
+            dial.contains("crossTransportHolds.cancel(token)")
+        )
+        assertTrue(
+            "unplaced cellular dial must cancel the contingency",
+            dial.contains("crossTransportHolds.cancel(it)")
+        )
+    }
+
+    @Test
+    fun outgoingSip_registersBeforeToggle_andFailureExitsCancel() {
+        val dial = section(
+            "is RouteDecision.PlaceSipCall ->",
+            "fun formatRouteError"
+        )
+        assertBefore(
+            dial,
+            "Kind.CELLULAR_HOLD_FOR_SIP_DIAL",
+            "cellularCallManager.toggleHold()",
+            "outgoing SIP"
+        )
+        // Exactly the three post-registration failure exits cancel the
+        // contingency (emergency-bypass start failure, pending-register
+        // refusal, Telecom-fallback start failure); the two pre-registration
+        // Blocked returns (busy gates) must not count toward this.
+        val cancels = dial.split("cancelOutgoingSipHoldContingency(outgoingSipHoldToken)").size - 1
+        assertTrue(
+            "expected exactly 3 post-registration failure exits to cancel, saw $cancels",
+            cancels == 3
+        )
+        val helper = section(
+            "private fun cancelOutgoingSipHoldContingency",
+            "private fun resolveHoldExpiry"
+        )
+        assertTrue(
+            "cancel helper must resume a cellular leg left ON_HOLD by the failed dial",
+            helper.contains("cell?.phase == CallPhase.ON_HOLD") && helper.contains("cellularCallManager.toggleHold()")
+        )
+    }
+
+    @Test
+    fun snapshotCollector_feedsTracker_beforeAutoResumeOnEnd() {
+        assertBefore(
+            source,
+            "crossTransportHolds.onCellularSnapshot(cell?.callId, cell?.phase)",
+            "resumeSipAfterCellularEnd",
+            "snapshot collector"
+        )
+    }
+
+    @Test
+    fun cellularToggle_revalidatesTrackedLegBeforeToggling() {
+        val executor = section(
+            "private fun executeCrossTransportActions",
+            "private fun scheduleCrossTransportTimeout"
+        )
+        val toggle = executor
+            .substringAfter("CrossTransportHoldTracker.ActionKind.TOGGLE_CELLULAR ->")
+            .substringBefore("CrossTransportHoldTracker.ActionKind.RESUME_SIP")
+        assertBefore(toggle, "snapshot.value.primary", "cellularCallManager.toggleHold()", "toggle executor")
+        assertTrue(
+            "toggle must be scoped to the tracked cellular call id",
+            toggle.contains("current?.callId == action.cellularCallId")
+        )
+        assertTrue(
+            "a mismatched target must not toggle",
+            toggle.indexOf("cellularCallManager.toggleHold()") >
+                toggle.indexOf("current?.callId == action.cellularCallId")
+        )
+    }
+
+    @Test
+    fun rollbackCellularDial_revalidatesTrackedLegBeforeHangup() {
+        val executor = section(
+            "private fun executeCrossTransportActions",
+            "private fun scheduleCrossTransportTimeout"
+        )
+        val rollback = executor
+            .substringAfter("CrossTransportHoldTracker.ActionKind.ROLLBACK_CELLULAR_DIAL ->")
+            .substringBefore("CrossTransportHoldTracker.ActionKind.CANCEL_SIP_OUTGOING")
+        assertBefore(
+            rollback,
+            "snapshot.value.primary",
+            "cellularCallManager.hangup",
+            "rollback executor"
+        )
+        assertTrue(
+            "rollback must be scoped to the tracked contingent leg",
+            rollback.contains("current.callId == action.cellularCallId")
+        )
+        assertTrue(
+            "rollback must still exclude the baseline leg",
+            rollback.contains("current.callId != action.baselineCellularCallId")
+        )
+        assertTrue(
+            "a mismatched target must log a skip",
+            rollback.contains("cross_transport_rollback_cellular_dial_skipped")
+        )
+        assertTrue(
+            "a mismatched target must not hang up",
+            rollback.indexOf("cellularCallManager.hangup") >
+                rollback.indexOf("current.callId == action.cellularCallId")
+        )
+    }
+
+    @Test
+    fun timeouts_areScheduledForContingencies() {
+        // Swap and both outgoing paths arm the shared confirm-window timeout;
+        // the scheduler re-observes the snapshot before expiring so a raced
+        // ON_HOLD still counts as confirmation.
+        val scheduled = source.split("scheduleCrossTransportTimeout(token)").size - 1
+        assertTrue("expected registrations to arm timeouts, saw $scheduled", scheduled >= 4)
+        val scheduler = section(
+            "private fun scheduleCrossTransportTimeout",
+            "private fun cancelOutgoingSipHoldContingency"
+        )
+        assertBefore(
+            scheduler,
+            "onCellularSnapshot(snap.primary?.callId, snap.primary?.phase)",
+            "expireIfTimedOut(token",
+            "cross-transport timeout scheduler"
+        )
+    }
+}

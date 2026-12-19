@@ -181,6 +181,68 @@ class UnifiedCallComposerTest {
         assertEquals(CallPhase.ACTIVE, state.secondaryCall?.phase)
     }
 
+    // #449 regression: after a swap the held cellular leg stayed primary, so a
+    // second Swap re-ran CELLULAR_HOLD_SIP_UNHOLD and left both legs ACTIVE.
+    @Test
+    fun compose_cellHeldSipActive_primarySipSoNextSwapTargetsCellular() {
+        val cell = cellCall(phase = CallPhase.ON_HOLD)
+        val sip = sipCall(phase = CallPhase.ACTIVE)
+
+        val state = UnifiedCallComposer.compose(cell, null, sip)
+
+        assertEquals("sip-1", state.primaryCall?.callId)
+        assertEquals(CallTransportType.SIP, state.primaryCall?.transportType)
+        assertEquals("cell-1", state.secondaryCall?.callId)
+        assertEquals(CallTransportType.CELLULAR, state.secondaryCall?.transportType)
+        assertEquals(CallPhase.ON_HOLD, state.secondaryCall?.phase)
+    }
+
+    @Test
+    fun compose_sipHeldCellActive_primaryCellular() {
+        val cell = cellCall(phase = CallPhase.ACTIVE)
+        val sip = sipCall(phase = CallPhase.ON_HOLD)
+
+        val state = UnifiedCallComposer.compose(cell, null, sip)
+
+        assertEquals("cell-1", state.primaryCall?.callId)
+        assertEquals(CallTransportType.CELLULAR, state.primaryCall?.transportType)
+        assertEquals("sip-1", state.secondaryCall?.callId)
+        assertEquals(CallPhase.ON_HOLD, state.secondaryCall?.phase)
+    }
+
+    @Test
+    fun compose_doubleSwap_alternatesWhichTransportIsPrimary() {
+        // Swap #1 result: cellular held, SIP active -> SIP must be primary.
+        val afterSwap1 = UnifiedCallComposer.compose(
+            cellCall(phase = CallPhase.ON_HOLD),
+            null,
+            sipCall(phase = CallPhase.ACTIVE)
+        )
+        assertEquals("sip-1", afterSwap1.primaryCall?.callId)
+        assertEquals(
+            SwapAction.SIP_HOLD_CELLULAR_TOGGLE,
+            UnifiedCallActionPlanner.planSwap(
+                afterSwap1.primaryCall?.transportType,
+                afterSwap1.secondaryCall?.transportType
+            )
+        )
+
+        // Swap #2 result: SIP held, cellular active -> cellular must be primary again.
+        val afterSwap2 = UnifiedCallComposer.compose(
+            cellCall(phase = CallPhase.ACTIVE),
+            null,
+            sipCall(phase = CallPhase.ON_HOLD)
+        )
+        assertEquals("cell-1", afterSwap2.primaryCall?.callId)
+        assertEquals(
+            SwapAction.CELLULAR_HOLD_SIP_UNHOLD,
+            UnifiedCallActionPlanner.planSwap(
+                afterSwap2.primaryCall?.transportType,
+                afterSwap2.secondaryCall?.transportType
+            )
+        )
+    }
+
     @Test
     fun compose_both_sipDialingCellRinging_primaryCellular() {
         val cell = cellCall(phase = CallPhase.RINGING)
@@ -929,6 +991,14 @@ class UnifiedCallComposerTest {
     fun isBusyForIncoming_onlyWhenActiveExists() {
         assertTrue(SipCallGuards.isBusyForIncoming(true))
         assertFalse(SipCallGuards.isBusyForIncoming(false))
+    }
+
+    // #449: a live cellular leg must also make incoming SIP busy.
+    @Test
+    fun isBusyForIncoming_crossTransportActiveExists_true() {
+        assertTrue(SipCallGuards.isBusyForIncoming(sipActiveExists = false, crossTransportActiveExists = true))
+        assertTrue(SipCallGuards.isBusyForIncoming(sipActiveExists = true, crossTransportActiveExists = true))
+        assertFalse(SipCallGuards.isBusyForIncoming(sipActiveExists = false, crossTransportActiveExists = false))
     }
 
     // #59 fix-4 staging: busy guard must decline when any SIP leg exists (primary or secondary).

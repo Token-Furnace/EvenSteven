@@ -43,11 +43,17 @@ class PlayPolicy(unittest.TestCase):
             dep = f'add("smsRoleProofImplementation", project("{module}"))'
             self.assertIn(dep, gradle)
             self.assertIn("if (smsRoleProof)", gradle[:gradle.index(dep)])
-        # Proof variants are debug-only: enabling the property still cannot
-        # produce a release (or any non-debug) proof build.
+        # Proof variants are debug-only unless the explicit non-Play ship
+        # property is set (docs/SMS-NONPLAY-RELEASE.md): the Play build
+        # sets neither property, so it still cannot produce any SMS
+        # variant. Shipping requires the proof property (fail-fast).
         self.assertRegex(
             gradle,
-            r'if \(smsRoleProof && variant\.buildType != "debug"\) \{\s*variant\.enable = false')
+            r'if \(smsRoleProof && !smsProofShip && variant\.buildType != "debug"\) \{\s*variant\.enable = false')
+        self.assertIn('if (smsProofShip && !smsRoleProof)', gradle)
+        self.assertIn(
+            'val smsProofShip = providers.gradleProperty("smsProofShip").orNull == "true"',
+            gradle)
         # Main source set: no SMS role request and no carrier provider access.
         main_java = APP / "src/main/java"
         for forbidden in ("ROLE_SMS", "Telephony.Sms", "SmsManager"):
