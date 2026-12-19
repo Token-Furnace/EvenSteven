@@ -154,16 +154,30 @@ class EvenStevenApp : Application() {
      */
     private fun discoverSipEngineFactories(): Map<SipEngineKind, (VoipEngineListener) -> SipEngine> {
         val providers = try {
-            ServiceLoader.load(SipEngineFactoryProvider::class.java).toList()
+            // Explicit app classloader: the thread-context classloader is not
+            // guaranteed on every thread that reaches Application.onCreate.
+            ServiceLoader.load(
+                SipEngineFactoryProvider::class.java,
+                javaClass.classLoader,
+            ).toList()
         } catch (t: Throwable) {
             Log.e(TAG, "SIP engine provider discovery failed: ${t.javaClass.simpleName}")
             emptyList()
         }
-        return providers.associate { provider ->
-            provider.kind to { listener: VoipEngineListener ->
-                provider.create(sipEngineContext(listener))
+        // Fail closed on duplicate providers for one kind: an ambiguous
+        // registration must surface as unavailable, never a silent pick.
+        val byKind = providers.groupBy { it.kind }
+        for ((kind, dupes) in byKind) {
+            if (dupes.size > 1) {
+                Log.e(TAG, "duplicate SIP engine providers for kind=$kind: refusing discovery")
             }
         }
+        return byKind
+            .filterValues { it.size == 1 }
+            .mapValues { (_, discovered) ->
+                val provider = discovered.single()
+                { listener: VoipEngineListener -> provider.create(sipEngineContext(listener)) }
+            }
     }
 
     override fun onCreate() {
