@@ -45,6 +45,23 @@ class RtlDisplaySafetyTest {
         // control: ASCII-only number is already LTR-safe
         assertTrue(RtlDisplaySafety.isPureLtrNumber("+1 555-0100"))
         assertTrue(RtlDisplaySafety.isBidiSafeLtr(RtlDisplaySafety.dialpadDisplayNumber("+1 555-0100")))
+
+        // discriminating assertions (mutation-proven by independent check):
+        // containsRtl/isBidiSafeLtr/isBidiSafeDisplay must actually detect RTL,
+        // not vacuously return the expected polarity.
+        assertTrue(RtlDisplaySafety.containsRtl(mixedNumber))
+        assertTrue(RtlDisplaySafety.containsRtl("שלום"))
+        assertFalse(RtlDisplaySafety.containsRtl("+1 555-0100"))
+        assertFalse(RtlDisplaySafety.isBidiSafeLtr(mixedNumber))
+        assertFalse(RtlDisplaySafety.isBidiSafeLtr("שלום"))
+        assertFalse(RtlDisplaySafety.isBidiSafeDisplay("name • " + mixedNumber))
+        assertTrue(RtlDisplaySafety.isBidiSafeDisplay(pickerLabel))
+
+        // idempotence: already-isolated input is not re-wrapped
+        assertEquals(dialpad, RtlDisplaySafety.dialpadDisplayNumber(dialpad))
+
+        // empty number segment: no trailing separator
+        assertEquals("name", RtlDisplaySafety.linePickerDisplayLabel("name", ""))
     }
 
     @Test
@@ -87,6 +104,19 @@ class RtlDisplaySafetyTest {
             // simulate locale change by re-reading the selected locale only (as a config change would)
             val changed = readStrings(File(res, "values-ar/strings.xml"))
             assertEquals("ميزة تجريبية", changed["feature_name"])
+
+            // production helpers must classify the installed feature's own
+            // strings correctly in each selected locale (ASCII hint safe,
+            // Arabic/Hebrew feature names need isolation on the dialpad path)
+            assertFalse(RtlDisplaySafety.containsRtl(inventories.getValue("en").getValue("feature_name")))
+            assertTrue(RtlDisplaySafety.containsRtl(inventories.getValue("ar").getValue("feature_name")))
+            assertTrue(RtlDisplaySafety.containsRtl(inventories.getValue("iw").getValue("feature_name")))
+            val arDialHint = inventories.getValue("ar").getValue("dial_hint")
+            assertTrue(RtlDisplaySafety.isBidiSafeLtr(RtlDisplaySafety.dialpadDisplayNumber(arDialHint)))
+            assertEquals(
+                RtlDisplaySafety.dialpadDisplayNumber(arDialHint),
+                RtlDisplaySafety.dialpadDisplayNumber(RtlDisplaySafety.dialpadDisplayNumber(arDialHint))
+            )
         } finally {
             tmp.deleteRecursively()
         }

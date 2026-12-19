@@ -47,12 +47,14 @@ object RtlDisplaySafety {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return trimmed
         if (isPureLtrNumber(trimmed)) return trimmed
+        if (isBidiSafeLtr(trimmed)) return trimmed
         return isolateLtr(trimmed)
     }
 
     /** Line-picker label: keep the name as-is, isolate the number/address segment. */
     fun linePickerDisplayLabel(nameOrLabel: String, numberOrAddress: String): String {
         val safeNumber = dialpadDisplayNumber(numberOrAddress)
+        if (safeNumber.isEmpty()) return nameOrLabel
         return nameOrLabel + LABEL_SEPARATOR + safeNumber
     }
 
