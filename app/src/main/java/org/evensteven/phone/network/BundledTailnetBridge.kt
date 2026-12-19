@@ -28,6 +28,10 @@ internal class BundledTailnetBridge : TailnetBridge {
     override fun ensureRemoteControlRelay(localPort: Long, tailnetPort: Long, requiredTag: String): Long =
         Tsbridge.ensureRemoteControlRelay(localPort, tailnetPort, requiredTag)
     override fun stopRemoteControlRelay() { Tsbridge.stopRemoteControlRelay() }
+    override fun ensureSocksSipRelay(
+        proxyHost: String, proxyPort: Long, proxyUser: String, proxyPass: String,
+        host: String, port: Long, caCertPath: String
+    ): Long = Tsbridge.ensureSocksRelay(proxyHost, proxyPort, proxyUser, proxyPass, host, port, caCertPath)
     override fun rebindRelays() { Tsbridge.rebindRelays() }
     override fun stop() { Tsbridge.stop() }
     override fun logout() { Tsbridge.logout() }

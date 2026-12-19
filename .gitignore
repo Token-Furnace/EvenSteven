@@ -19,3 +19,6 @@ app/libs/*.jar
 engine-baresip/src/main/jniLibs/
 .DS_Store
 Thumbs.db
+
+__pycache__/
+*.py[cod]
