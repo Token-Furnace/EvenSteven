@@ -748,7 +748,11 @@ def match_v2(findings, entries):
                 continue
             hit = None
             for i, e in enumerate(ents):
-                if cap[i] > 0 and tag_matches(e, fd.tag):
+                # "<expr>" sites carry a non-literal tag (const/function/
+                # parameter): statically unverifiable, so the fingerprint
+                # mapping's presence is the match. Literal tags still must
+                # equal the mapped tagname/template expansion.
+                if cap[i] > 0 and (tag_matches(e, fd.tag) or fd.tag == "<expr>"):
                     hit = i
                     break
             if hit is None:
