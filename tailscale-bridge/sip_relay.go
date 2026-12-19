@@ -53,12 +53,20 @@ type rtpRelay struct {
 	remoteBound   bool
 	loggedSpoofTx bool
 	loggedSpoofRx bool
+	// loggedUnverifiedLocal makes the one-shot unverified-source log
+	// in pumpLocalToTailnet fire once per relay (#491 UDP note).
+	loggedUnverifiedLocal bool
 }
 
 // peerIsLoopback reports whether addr is a loopback peer. Loopback
 // listeners only ever serve the in-process engine leg, so every
 // accepted connection and every local-leg packet source must be
-// loopback; anything else is rejected before handling.
+// loopback; anything else is rejected before handling. IP-only is
+// not same-process proof (any local UID can dial 127.0.0.1): TCP legs
+// are additionally gated by relayPeerUIDRefused (peer_cred.go /
+// peer_inode.go, #491 v2: /proc inode ownership is primary on
+// TCP, SO_PEERCRED — sentinel-only on TCP — is an extra signal),
+// and UDP legs by the SDP/token-bound source logic at their pumps.
 func peerIsLoopback(addr net.Addr) bool {
 	if addr == nil {
 		return false
@@ -359,6 +367,23 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 		// in-process engine. Non-loopback sources drop; once SDP bound
 		// the local target, only that exact source is accepted (no
 		// blind re-learning from packet sources).
+		//
+		// Peer-UID note (#491), UDP legs: SO_PEERCRED cannot gate this
+		// pump. The kernel records peer credentials only for AF_UNIX
+		// sockets (net/unix/af_unix.c sets sk_peer_cred); on UDP (and
+		// TCP) getsockopt returns the pid=0/uid=-1 sentinel — see
+		// peer_cred.go — and the source here is a packet address, not
+		// a connected socket. A /proc/net/udp scan (client entry's uid
+		// column, matched by local port == packet source port) was
+		// evaluated and rejected as an enforcement control: it is a
+		// per-packet-cost race against socket close/port reuse on the
+		// RTP hot path, and its visibility to an Android app process
+		// for other UIDs' sockets (SELinux/proc restrictions) is
+		// unverified with no device lane in this change. The control
+		// for UDP remains this SDP-bound source logic (plus the relay
+		// token on SIP-UDP legs); the one-shot unverified log below
+		// marks the pre-binding window where any loopback UID's first
+		// packet is learned. No behavior change.
 		if !peerIsLoopback(src) ||
 			(r.localBound && !udpAddrEqual(src, r.localTarget)) {
 			logLine := ""
@@ -372,8 +397,17 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 			}
 			continue
 		}
+		unverifiedLine := ""
 		if !r.localBound {
 			r.localTarget = src
+			// Loopback-but-unbound source (#491 UDP note): packet
+			// passes the IP check but no SDP binding (and no peer
+			// UID) has authenticated this exact source yet. Log
+			// once per relay; forwarding behavior is unchanged.
+			if !r.loggedUnverifiedLocal {
+				r.loggedUnverifiedLocal = true
+				unverifiedLine = fmt.Sprintf("SIP relay TX unverified-loopback-source kind=%s src=%s (UDP has no peer-UID credential; SDP-bound source is the control, #491)", r.kind, src)
+			}
 		}
 		dst := r.remoteTarget
 		tc := r.tailConn
@@ -388,6 +422,9 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 			}
 		}
 		r.mu.Unlock()
+		if unverifiedLine != "" {
+			emitLog(unverifiedLine)
+		}
 		if logLine != "" {
 			emitLog(logLine)
 		}
@@ -740,6 +777,10 @@ type sipRelayInstance struct {
 	authToken      string
 	authTokenArmed bool
 	udpAuthSource  *net.UDPAddr
+	// loggedUdpUnverified makes the one-shot unverified-source log
+	// in startUdp fire once per relay instance (#491 UDP note).
+	// Guarded by mu.
+	loggedUdpUnverified bool
 
 	mu          sync.Mutex
 	udpLocal    *net.UDPConn
@@ -1263,6 +1304,12 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 				emitLog("SIP relay rejected non-loopback UDP peer: " + src.String())
 				continue
 			}
+			// Peer-UID note (#491), UDP SIP leg: SO_PEERCRED cannot
+			// gate UDP packet sources (kernel records peer creds only
+			// for AF_UNIX; unconnected UDP has no peer socket at all —
+			// see peer_cred.go and pumpLocalToTailnet). The controls
+			// here are the loopback check above plus the token gate /
+			// authorized-source binding below. No behavior change.
 			// Auth gate (#491): when armed, a packet from a source that
 			// has not presented the relay token is dropped; presenting
 			// it authorizes that exact source for the relay's lifetime.
@@ -1285,6 +1332,19 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 				// Strip before the outbound transform as well as after
 				// it, so a rewrite that re-emits the param cannot leak it.
 				packet = stripRelayToken(packet, token)
+			} else {
+				// Loopback-but-unbound/unverified source (#491 UDP
+				// note): the token gate is not armed, so this packet
+				// is accepted on the loopback IP check alone and no
+				// authorized source is bound. Log once per relay;
+				// forwarding behavior is unchanged.
+				s.mu.Lock()
+				firstUnverified := !s.loggedUdpUnverified
+				s.loggedUdpUnverified = true
+				s.mu.Unlock()
+				if firstUnverified {
+					emitLog("SIP relay UDP unverified-loopback-source accepted (token gate unarmed; UDP has no peer-UID credential) src=" + src.String())
+				}
 			}
 			s.mu.Lock()
 			s.lastClient = src
@@ -1436,6 +1496,15 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 				_ = clientConn.Close()
 				continue
 			}
+			// Peer gate (#491 v2): refuse any dialer that is not
+			// this process (/proc inode ownership, peer_inode.go;
+			// real foreign SO_PEERCRED UIDs also refuse) here,
+			// before the handler reads a byte or dials upstream.
+			// See peer_cred.go.
+			if relayPeerUIDRefused(clientConn) {
+				_ = clientConn.Close()
+				continue
+			}
 			go s.handleTcpConnection(ctx, clientConn, localProxyAddr)
 		}
 	}()
@@ -1476,6 +1545,11 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 				_ = clientConn.Close()
 				continue
 			}
+			// Peer gate (#491 v2), as in startTcp. See peer_cred.go.
+			if relayPeerUIDRefused(clientConn) {
+				_ = clientConn.Close()
+				continue
+			}
 			go s.handleTlsConnection(ctx, clientConn, localProxyAddr)
 		}
 	}()
@@ -1499,6 +1573,14 @@ func (s *sipRelayInstance) dialTCPImpl(ctx context.Context, remoteTarget string)
 func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn net.Conn, localProxyAddr string) {
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
+
+	// Peer gate (#491 v2): refuse non-same-process dialers (/proc
+	// inode ownership; see peer_cred.go) before peeking a frame or
+	// dialing upstream (accept loop checks too; direct handler
+	// calls get the same gate).
+	if relayPeerUIDRefused(clientConn) {
+		return
+	}
 
 	// Peek the engine's first frame before dialing: if it answers an
 	// inbound request delivered on another session, splice it onto
@@ -1561,6 +1643,11 @@ func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
 			}
 			if !peerIsLoopback(clientConn.RemoteAddr()) {
 				emitLog("SIP relay rejected non-loopback peer: " + clientConn.RemoteAddr().String())
+				_ = clientConn.Close()
+				continue
+			}
+			// Peer gate (#491 v2), as in startTcp. See peer_cred.go.
+			if relayPeerUIDRefused(clientConn) {
 				_ = clientConn.Close()
 				continue
 			}
@@ -1633,6 +1720,14 @@ func (s *sipRelayInstance) dialSocksRemoteOnce(ctx context.Context) (net.Conn, e
 func (s *sipRelayInstance) handleSocksConnection(ctx context.Context, clientConn net.Conn, localProxyAddr string) {
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
+
+	// Peer gate (#491 v2): refuse non-same-process dialers (/proc
+	// inode ownership; see peer_cred.go) before reading any client
+	// byte (the TURN dial path reads the client while dialing) or
+	// dialing the SOCKS leg.
+	if relayPeerUIDRefused(clientConn) {
+		return
+	}
 
 	var tlsConn net.Conn
 	var err error
@@ -1970,6 +2065,14 @@ func dialRemoteTLSLegacy(ctx context.Context, plainConn net.Conn, serverName str
 func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn net.Conn, localProxyAddr string) {
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
+
+	// Peer gate (#491 v2): refuse non-same-process dialers (/proc
+	// inode ownership; see peer_cred.go) before peeking a frame or
+	// dialing upstream (accept loop checks too; direct handler
+	// calls get the same gate).
+	if relayPeerUIDRefused(clientConn) {
+		return
+	}
 
 	// Same peek-and-adopt as the TLS-terminating handler (see
 	// handleTlsConnection): replies to inbound requests leave on the
