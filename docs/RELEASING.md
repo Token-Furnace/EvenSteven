@@ -6,6 +6,7 @@ merge. Everyday test builds come from CI artifacts
 published as releases. Steve (the owner) approves and publishes every release.
 
 Related documents: [CHANGELOG.md](../CHANGELOG.md),
+[RELEASE-BUILD-LIST.md](RELEASE-BUILD-LIST.md) (artifact list + account-fix gates),
 [SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md) (non-Play SMS asset,
 added by #471),
 [FDROID-RECIPE.md](FDROID-RECIPE.md),
