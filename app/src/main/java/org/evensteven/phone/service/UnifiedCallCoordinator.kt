@@ -36,7 +36,9 @@ import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
 import org.evensteven.phone.data.RECORDINGS_DIR_NAME
+import org.evensteven.phone.data.deleteOrphanedRecordingPartials
 import org.evensteven.phone.data.discardRecordingPartial
+import org.evensteven.phone.data.holdStopsRecording
 import org.evensteven.phone.data.publishRecording
 import org.evensteven.phone.data.recordingConsentGiven
 import org.evensteven.phone.data.recordingDeleteTarget
@@ -977,6 +979,12 @@ class UnifiedCallCoordinator(
         // writes a `.partial.wav`; it becomes a `.wav` only after a
         // confirmed stop with a non-empty file (publishRecording).
         val dir = recordingsDirectory()
+        // Issue #60 orphan cleanup: no recording is active here (the active
+        // branch above already stopped it), so every leftover `.partial.wav`
+        // is from an interrupted earlier session and can never be published.
+        // Count only: file names carry call ids/timestamps.
+        val orphans = deleteOrphanedRecordingPartials(dir)
+        if (orphans > 0) onSipLog("sip_recording_orphans_cleaned count=$orphans")
         val freeBytes = runCatching { StatFs(dir.path).availableBytes }.getOrDefault(0L)
         if (freeBytes < RECORDING_MIN_FREE_BYTES) {
             onSipLog("sip_recording_start_refused_storage")
@@ -1057,6 +1065,19 @@ class UnifiedCallCoordinator(
         }
         onSipLog("sip_recording_stopped")
         return true
+    }
+
+    /**
+     * Issue #60: recording is ACTIVE-only, so a hold of the recorded call
+     * stops it through [stopSipRecording] (publish only on an engine-confirmed
+     * stop) no matter which side initiated the hold. Shared by the confirmed
+     * local hold and the remote hold callback; a signal for another leg or
+     * after the stop is a no-op.
+     */
+    private fun stopRecordingForHold(callKey: String) {
+        if (holdStopsRecording(_sipRecordingActive.value, recordingCallId, callKey)) {
+            stopSipRecording()
+        }
     }
 
     /**
@@ -2283,10 +2304,9 @@ class UnifiedCallCoordinator(
         when (val signal = pendingHolds.onLocalSignal(callKey, onHold)) {
             is HoldSignalResult.Confirmed -> {
                 // Issue #60: recording is ACTIVE-only; a confirmed hold
-                // stops it before the phase leaves ACTIVE.
-                if (signal.hold && recordingCallId == callKey && _sipRecordingActive.value) {
-                    stopSipRecording()
-                }
+                // stops it before the phase leaves ACTIVE (the remote-hold
+                // callback uses the same shared stop path).
+                if (signal.hold) stopRecordingForHold(callKey)
                 publishConfirmedLocalHold(callKey, signal.hold, late = signal.late)
                 // #449/#462: cross-transport continuations wait for this
                 // confirmation before touching the other transport. A late
@@ -2751,6 +2771,11 @@ class UnifiedCallCoordinator(
     }
 
     override fun onRemoteHoldChanged(callKey: String, onHold: Boolean) {
+        // Issue #60: a peer-initiated hold pauses the media exactly like a
+        // local hold, so the active recording stops through the same path
+        // (publish only on an engine-confirmed stop) before the phase leaves
+        // ACTIVE. A remote resume never restarts it.
+        if (onHold) stopRecordingForHold(callKey)
         updateSipCallById(callKey) { current -> SipCallTransitions.remoteHold(current, callKey, onHold) }
     }
 

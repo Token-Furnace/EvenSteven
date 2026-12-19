@@ -77,6 +77,34 @@ fun discardRecordingPartial(directory: File, partialName: String) {
     recordingDeleteTarget(directory, partialName)?.delete()
 }
 
+/**
+ * Orphan cleanup (issue #60): deletes every `*.partial.wav` left in
+ * [directory] by an interrupted earlier recording and returns how many were
+ * removed. Callers run this only when no recording is active, so every
+ * existing partial is an orphan by definition. Final `.wav` files and
+ * unrelated entries are never touched; subdirectories are not descended and
+ * names that do not stay inside [directory] are skipped.
+ */
+fun deleteOrphanedRecordingPartials(directory: File): Int {
+    val entries = directory.listFiles() ?: return 0
+    var deleted = 0
+    for (entry in entries) {
+        if (recordingFinalName(entry.name) == null) continue
+        val target = recordingDeleteTarget(directory, entry.name) ?: continue
+        if (target.isFile && target.delete()) deleted++
+    }
+    return deleted
+}
+
+/**
+ * Whether a hold for [callKey] must stop the active recording (issue #60).
+ * Recording is ACTIVE-only and belongs to exactly one call, so both a
+ * confirmed local hold and a peer-initiated remote hold stop it, while a
+ * signal for another leg or any signal after the stop is a no-op.
+ */
+fun holdStopsRecording(recordingActive: Boolean, recordingCallId: String?, callKey: String): Boolean =
+    recordingActive && recordingCallId == callKey
+
 fun recordingDeleteTarget(directory: File, fileName: String): File? {
     if (fileName.isBlank() || fileName.contains('/') || fileName.contains('\\') ||
         fileName.contains("..")
