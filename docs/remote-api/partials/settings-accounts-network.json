@@ -142,16 +142,16 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:173",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:175",
       "dataSource": "ProviderPreset",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:47",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:58",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
       "conditions": "One item per ProviderPreset.entries (17). LOCAL_PBX/CUSTOM use nameRes; others render brandName plus regionTag. Selection applies domain, port, transport (unless policy review), tailnet switch (TAILSCALE_PBX forces on, OR global enabled) and display name via applySipPreset.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:187"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:183"
     },
     {
       "id": "sip_account_editor_display_name_field",
@@ -183,6 +183,40 @@
       },
       "conditions": "Optional label. Saved trimmed; blank is replaced by the trimmed domain via effectiveSipDisplayName. effectiveLabel falls back displayName -> domain -> cleanUser.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:243"
+    },
+    {
+      "id": "sip_account_editor_caller_id_name_field",
+      "parent": "sip_account_editor_dialog",
+      "kind": "text_field",
+      "role": "TextField",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.account_caller_id_name",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingTextResource": "R.string.account_caller_id_name_error|R.string.account_caller_id_name_hint",
+        "helperTextResource": "R.string.account_caller_id_provider_note"
+      },
+      "states": [
+        "empty",
+        "filled",
+        "error_invalid_caller_id"
+      ],
+      "actions": [
+        "text_input",
+        "clear"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#SipAccountEditorDialog.callerIdName",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:208",
+      "dataSource": "callerIdName (SipAccount.callerIdName)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:78",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "applied via identity.setDisplayName (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:915)",
+        "parity": "linphone-only"
+      },
+      "conditions": "Optional caller-ID name, separate from the line label. Validated by isValidCallerIdName; sanitized with sanitizeCallerIdName on save; provider-support note shown below.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:254"
     },
     {
       "id": "sip_account_editor_username_field",
@@ -1178,7 +1212,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:536",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:566",
       "dataSource": "moveAudioCodecUp(list, index)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:107",
       "enginePaths": {
@@ -1187,7 +1221,7 @@
         "parity": "identical"
       },
       "conditions": "Enabled only when index > 0; swaps the row with the previous one.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:538"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:567"
     },
     {
       "id": "audio_codec_move_down_button",
@@ -1208,7 +1242,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:547",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:577",
       "dataSource": "moveAudioCodecDown(list, index)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:116",
       "enginePaths": {
@@ -1217,7 +1251,7 @@
         "parity": "identical"
       },
       "conditions": "Enabled only when index < lastIndex; swaps the row with the next one.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:549"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:578"
     },
     {
       "id": "audio_codec_enable_switch",
@@ -1269,16 +1303,16 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:573",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:603",
       "dataSource": "codecs list",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:575",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:605",
       "enginePaths": {
         "baresip": "saved as AudioCodecPreference",
         "linphone": "saved as AudioCodecPreference",
         "parity": "identical"
       },
       "conditions": "Enabled only when at least one codec row exists; calls onSave(codecs).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:572"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:604"
     },
     {
       "id": "audio_codecs_cancel_button",
@@ -1298,16 +1332,16 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:581",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:611",
       "dataSource": "onDismiss callback",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:581",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:611",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
       "conditions": "Discards codec edits and closes the dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:580"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:611"
     },
     {
       "id": "tailscale_settings_card",
