@@ -1,5 +1,9 @@
 package org.evensteven.phone.messaging
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
@@ -27,6 +31,11 @@ class ProviderMessageService(
     private val portFor: (MessageRelayConfig) -> ProviderMessagePort = ::RelayMessagePort,
 ) {
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "provider-messages").apply { isDaemon = true } }
+
+    private val _pictureRevision = MutableStateFlow(0)
+
+    /** Changes when a picture arrives: the message row itself stays the same, so a screen must watch this. */
+    val pictureRevision: StateFlow<Int> = _pictureRevision.asStateFlow()
 
     fun start() {
         worker.scheduleWithFixedDelay(::syncAll, 2, IDLE_SECONDS, TimeUnit.SECONDS)
@@ -76,10 +85,14 @@ class ProviderMessageService(
             val message = repository.getMessage(messageId) ?: return@execute
             val port = portOf(message.accountId) ?: return@execute
             media.items(messageId).filterNot { it.isReady }.forEach { item ->
-                port.media(item.ref)?.takeIf { it.isNotEmpty() }?.let { media.save(message.accountId, item.ref, it) }
+                port.media(item.ref)?.takeIf { it.isNotEmpty() }?.let { savePicture(message.accountId, item.ref, it) }
             }
-            repository.refreshConversations()
         }
+    }
+
+    private fun savePicture(accountId: String, ref: String, bytes: ByteArray) {
+        media.save(accountId, ref, bytes)
+        _pictureRevision.update { it + 1 }
     }
 
     private fun portOf(accountId: String) = lines()[accountId]?.takeIf { it.isUsable }?.let(portFor)
@@ -142,8 +155,7 @@ class ProviderMessageService(
         override fun missingMedia() = media.missing(accountId, AUTOMATIC_PICTURE_AGE_MS)
 
         override fun saveMedia(ref: String, bytes: ByteArray) {
-            media.save(accountId, ref, bytes)
-            repository.refreshConversations()
+            savePicture(accountId, ref, bytes)
         }
     }
 
