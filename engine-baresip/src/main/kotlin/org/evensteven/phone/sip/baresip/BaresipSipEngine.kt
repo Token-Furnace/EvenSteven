@@ -105,20 +105,17 @@ class BaresipSipEngine(
     // NOTE: must not be the last parameter - existing trailing-lambda
     // callsites bind delayedScheduler below.
     private val socksRelayProvider: (SipAccount) -> Int? = { null },
-<<<<<<< HEAD
+    // Issue #52/#53: SOCKS5+TURN network-plugin loopback provider (identical
+    // contract to LinphoneEngine). Used when signalingProxyType==SOCKS5 and
+    // mediaRelayPolicy==RELAY_ONLY after SignalingRoute + MediaRelayGuard
+    // validation above the port. Returns loopback port or null (fail-closed).
+    private val socksTurnRelayProvider: (SipAccount) -> Int? = { null },
     // SIP TLS trust: supplies the native config at each init attempt. The app
     // passes dataDir = filesDir after SipTrustStore has written
     // <filesDir>/sip-trust/roots.pem, which the shim loads as sip.cafile with
     // server verification forced on. Default (no dataDir) keeps verification on
     // and fails TLS closed. Must not be the last parameter (see above).
     private val nativeConfig: () -> BaresipNativePort.Config = { BaresipNativePort.Config() },
-=======
-    // Issue #52/#53: SOCKS5+TURN network-plugin loopback provider (identical
-    // contract to LinphoneEngine). Used when signalingProxyType==SOCKS5 and
-    // mediaRelayPolicy==RELAY_ONLY after SignalingRoute + MediaRelayGuard
-    // validation above the port. Returns loopback port or null (fail-closed).
-    private val socksTurnRelayProvider: (SipAccount) -> Int? = { null },
->>>>>>> 17d89b79 (feat(sip-net): wire engine-neutral SOCKS5+TURN plugin into both engines (#53))
     // Issue #50: delayed-task seam for the pending-connected encryption
     // timeout. Default is a shared daemon scheduler; JVM tests inject a
     // capturing fake. Stale firings are harmless (identity/epoch guards).
@@ -1795,18 +1792,6 @@ class BaresipSipEngine(
         signalingProxyUsername = if (viaSocksLoopback) "" else spec.proxy?.username ?: "",
         signalingProxyAuthRequired = if (viaSocksLoopback) false else spec.proxy?.authRequired ?: false,
         signalingProxyPassword = if (viaSocksLoopback || spec.proxy == null) "" else signalingProxyPassword,
-<<<<<<< HEAD
-        // Staged (issue #53): RELAY_ONLY reaches the port only when
-        // validateAccount saw a valid endpoint + Capabilities.turnRelay;
-        // the endpoint fields below are that validated selection.
-        mediaRelayPolicy = mediaRelayPolicy,
-        displayName = sanitizeCallerIdName(callerIdName),
-        turnRelayHost = turn?.hostBare ?: "",
-        turnRelayPort = turn?.port,
-        turnRelayUsername = turn?.username ?: "",
-        turnRelayPassword = if (turn != null) turnRelayPassword else "",
-        turnRelayRealm = turn?.realm ?: "",
-=======
         // On the SOCKS+TURN plugin path, mediaRelayPolicy and TURN specs/passwords
         // are cleared at the port boundary (STUN/ICE/native TURN disabled: baresip
         // talks solely to 127.0.0.1:<loopbackPort>, plugin enforces TURN).
@@ -1817,7 +1802,7 @@ class BaresipSipEngine(
         turnRelayUsername = if (viaSocksTurnPlugin) "" else nativeTurn?.username ?: "",
         turnRelayPassword = if (viaSocksTurnPlugin || nativeTurn == null) "" else turnRelayPassword,
         turnRelayRealm = if (viaSocksTurnPlugin) "" else nativeTurn?.realm ?: "",
->>>>>>> 17d89b79 (feat(sip-net): wire engine-neutral SOCKS5+TURN plugin into both engines (#53))
+        displayName = sanitizeCallerIdName(callerIdName),
         )
     }
 

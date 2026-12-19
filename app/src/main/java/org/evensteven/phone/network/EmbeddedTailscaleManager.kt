@@ -91,8 +91,9 @@ class EmbeddedTailscaleManager(
         bridgeDelivered = bridgeDelivered,
         bridgeProvider = { nativeBridge },
         caCertPathProvider = {
-            File(appContext.filesDir, "sip-lab-ca.pem")
-                .takeIf { it.isFile }?.absolutePath.orEmpty()
+            // Same root list as the tailnet relay (#499): system store +
+            // bundled Mozilla roots + supplement, + lab CA in debug.
+            SipTrustStore.ensure(appContext, includeLabCa = BuildConfig.DEBUG)
         },
         ensureNetworkMonitor = ::ensureNetworkMonitor,
         mainPoster = { runnable -> mainHandler.post(runnable) },
@@ -535,32 +536,6 @@ class EmbeddedTailscaleManager(
      * The proxy password is never logged.
      */
     fun ensureSocksSipRelay(
-        proxyHost: String, proxyPort: Int, proxyUser: String, proxyPass: String,
-        remoteHost: String, remotePort: Int,
-    ): Int? {
-        if (!bridgeDelivered) return null
-        val proxy = proxyHost.trim()
-        val host = remoteHost.trim()
-        if (proxy.isEmpty() || host.isEmpty()) return null
-        if (proxyPort !in 1..65535 || remotePort !in 1..65535) return null
-        // No app-layer port cache for SOCKS: the bridge dedups by
-        // relay key + credential fingerprint, so password/CA rotation
-        // is honored on every call and concurrent callers converge on
-        // the single relay. (The tsnet relayPorts cache above keeps its
-        // existing semantics.)
-        // Full trust list, not the lab CA alone: a lab-only pool made every
-        // public provider fail verification over SOCKS too (#499).
-        val caCertPath = SipTrustStore.ensure(appContext, includeLabCa = BuildConfig.DEBUG)
-        val port = runCatching {
-            nativeBridge.ensureSocksSipRelay(
-                proxy, proxyPort.toLong(), proxyUser, proxyPass,
-                host, remotePort.toLong(), caCertPath,
-            ).toInt()
-        }.getOrDefault(-1)
-        if (port > 0) {
-            return port
-        }
-        return null
         proxyHost: String,
         proxyPort: Int,
         proxyUser: String,
@@ -587,7 +562,13 @@ class EmbeddedTailscaleManager(
      * params are invalid (fail-closed). Passwords are never logged.
      */
     fun ensureSocksTurnSipRelay(
+        proxyHost: String,
+        proxyPort: Int,
+        proxyUser: String,
+        proxyPass: String,
         proxyTls: Boolean,
+        remoteHost: String,
+        remotePort: Int,
         turnHost: String,
         turnPort: Int,
         turnUser: String,
@@ -595,13 +576,20 @@ class EmbeddedTailscaleManager(
         turnRealm: String,
         turnTransport: String = "TLS",
     ): Int? = socksTurnController.ensureSocksTurnSipRelay(
+        proxyHost = proxyHost,
+        proxyPort = proxyPort,
+        proxyUser = proxyUser,
+        proxyPass = proxyPass,
         proxyTls = proxyTls,
+        remoteHost = remoteHost,
+        remotePort = remotePort,
         turnHost = turnHost,
         turnPort = turnPort,
         turnUser = turnUser,
         turnPass = turnPass,
         turnRealm = turnRealm,
         turnTransport = turnTransport,
+    )
 
     fun rebindSocksTurnRelays() {
         socksTurnController.rebindSocksTurnRelays()

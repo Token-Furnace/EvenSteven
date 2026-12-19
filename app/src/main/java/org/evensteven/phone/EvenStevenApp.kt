@@ -8,8 +8,8 @@ import android.os.SystemClock
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.sip.LinphoneEngine
-import org.evensteven.phone.sip.baresip.BaresipNativePort
 import org.evensteven.phone.sip.MediaRelayGuard
+import org.evensteven.phone.sip.baresip.BaresipNativePort
 import org.evensteven.phone.sip.baresip.BaresipSipEngine
 import org.evensteven.phone.sip.baresip.NativeBaresipDialogPort
 import org.evensteven.phone.sip.baresip.NativeBaresipPort
@@ -268,6 +268,7 @@ class EvenStevenApp : Application() {
                             Handler(Looper.getMainLooper()).post(runnable)
                         },
                         socksRelayProvider = ::socksPluginRelayPort,
+                        socksTurnRelayProvider = ::socksTurnPluginRelayPort,
                         // Same root list as Linphone (system + bundled Mozilla +
                         // supplement, + lab CA in debug); the shim reads
                         // <dataDir>/sip-trust/roots.pem.
@@ -275,7 +276,6 @@ class EvenStevenApp : Application() {
                             SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG)
                             BaresipNativePort.Config(dataDir = filesDir.absolutePath)
                         },
-                        socksTurnRelayProvider = ::socksTurnPluginRelayPort,
                     )
                 },
                 SipEngineKind.LINPHONE to { listener: VoipEngineListener ->

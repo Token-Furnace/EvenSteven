@@ -1012,6 +1012,7 @@ class LinphoneEngine(
         registrationEvidence.remove(id)
         registeredAccountIds.remove(id)
         socksTurnBindings.remove(id)
+        registeredAccountIds.remove(id)
         val linAccount = accounts.remove(id) ?: return
         val prevMeta = accountMeta.remove(id)
         registrationFields.remove(id)
