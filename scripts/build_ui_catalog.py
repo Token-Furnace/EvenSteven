@@ -25,11 +25,18 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from check_testtags import mask_kotlin
+
 REQUIRED = ["id", "parent", "kind", "role", "label", "states", "actions",
             "codePath", "codeRef", "dataSource", "dataRef", "enginePaths",
             "conditions", "sourceRef"]
 REF_RE = re.compile(r"([A-Za-z0-9_./-]+\.(?:kt|xml)):(\d+)")
-INTERACTIVE_RE = re.compile(r"onClick\s*=|\.(?:combinedClickable|clickable)\b")
+# Interactive sites only: a clickable/combinedClickable MODIFIER call, or a
+# named argument `onClick =`. A bare `.clickable` property read (e.g.
+# node.clickable) and a local `val onClick = ...` declaration are not sites.
+# String/comment contents are masked before matching (mask_kotlin).
+INTERACTIVE_RE = re.compile(
+    r"\.(?:combinedClickable|clickable)\s*[({]|(?<!val )(?<!var )onClick\s*=")
 STRING_RE = re.compile(r"R\.string\.([A-Za-z0-9_]+)")
 TOLERANCE = 8
 
@@ -135,11 +142,14 @@ def main(argv=None):
     code_strings = set()
     for f in app_kt:
         rel = f.relative_to(root).as_posix()
-        for i, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
+        text = f.read_text(errors="ignore")
+        masked = mask_kotlin(text).splitlines()
+        for i, line in enumerate(text.splitlines(), 1):
             code_strings.update(STRING_RE.findall(line))
             if line.lstrip().startswith("import "):
                 continue  # import ...clickable is not an interactive site
-            if INTERACTIVE_RE.search(line):
+            scan = masked[i - 1] if i - 1 < len(masked) else ""
+            if INTERACTIVE_RE.search(scan):
                 cited = ref_lines.get(rel, [])
                 if not any(abs(i - c) <= TOLERANCE for c in cited):
                     uncovered_sites.append(f"{rel}:{i}: {line.strip()[:80]}")

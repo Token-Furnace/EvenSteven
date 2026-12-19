@@ -428,7 +428,8 @@
         "text": "<stringResource(state.labelRes)> • <status.detail>",
         "stringResource": "R.string.reg_unregistered | R.string.reg_registering | R.string.reg_registered | R.string.reg_error",
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceRegDisabled": "R.string.reg_disabled"
       },
       "states": [
         "color = statusColor from sipDotTone",
@@ -465,7 +466,7 @@
         "click -> onEditClick(acc) -> editingSip = acc; isCreatingSip = true (opens xref_sip_account_editor_dialog)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:269",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:287",
       "dataSource": "SipAccount",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:389",
       "enginePaths": {
@@ -496,7 +497,7 @@
         "click -> onDeleteClick(acc.id) -> onDeleteSipAccount(id)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:279",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:297",
       "dataSource": "SipAccount.id",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:127",
       "enginePaths": {
@@ -1628,7 +1629,7 @@
         "click -> onClick -> showPrivacyNotice = true (opens settings_privacy_dialog)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:404",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:418",
       "dataSource": "static",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:389",
       "enginePaths": {
@@ -3866,6 +3867,417 @@
       "conditions": "opened by settings_audio_codecs; detailed entry owned by the account dialogs area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:479)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:479",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:573-582"
+    },
+    {
+      "id": "remote_control_settings_block",
+      "parent": "settings_sheet",
+      "kind": "section",
+      "role": "settings block",
+      "label": {
+        "text": "Remote control",
+        "stringResource": "R.string.remote_control_settings_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceSubtitle": "R.string.remote_control_settings_subtitle",
+        "stringResourcePairedKeys": "R.string.remote_control_paired_keys"
+      },
+      "states": [
+        "toggle_on",
+        "toggle_off",
+        "paired_key_count"
+      ],
+      "actions": [],
+      "codePath": "item(key = \"remote_control\") Column: SettingsSectionHeader + SettingsSwitchRow(remote_control_enabled) + paired-keys Text",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:500",
+      "dataSource": "RemoteControlSessionManager.state.isEnabled; RemoteControlKeyStore.listKeys().size",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:497",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Always in the settings sheet (feature block)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:494"
+    },
+    {
+      "id": "remote_control_enabled_switch",
+      "parent": "remote_control_settings_block",
+      "kind": "switch",
+      "role": "Switch",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.remote_control_settings_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceSubtitle": "R.string.remote_control_settings_subtitle"
+      },
+      "states": [
+        "checked",
+        "unchecked"
+      ],
+      "actions": [
+        "toggle -> enable()/stopAll() and enabled marker file"
+      ],
+      "codePath": "SettingsSwitchRow(testTag = \"remote_control_enabled\") onCheckedChange",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:525",
+      "dataSource": "app.remoteControlSessionManager.state.isEnabled",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:497",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Always in the remote-control settings block",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:502"
+    },
+    {
+      "id": "settings_sip_engine_section",
+      "parent": "settings_sheet",
+      "kind": "section",
+      "role": "section header",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.section_sip_engine",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "SettingsSectionHeader(title = stringResource(R.string.section_sip_engine))",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:360",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:360",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Always in the settings sheet when the SIP engine section is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:359"
+    },
+    {
+      "id": "settings_sip_engine_option",
+      "parent": "settings_sip_engine_section",
+      "kind": "radio_row",
+      "role": "radio button row",
+      "label": {
+        "text": "sipEngineLabel(kind)",
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceUnavailable": "R.string.sip_engine_unavailable_option"
+      },
+      "states": [
+        "selected",
+        "unselected",
+        "available",
+        "unavailable"
+      ],
+      "actions": [
+        "tap row -> onSelect(kind)",
+        "tap radio -> onSelect(kind)"
+      ],
+      "codePath": "SipEngineKind.entries Row clickable(enabled = available) + RadioButton(onClick)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:368",
+      "dataSource": "SipEngineSettingsState.available/requested/active; SipEngineKind.entries",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:363",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "one row per SipEngineKind",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:374"
+    },
+    {
+      "id": "settings_sip_engine_active_hint",
+      "parent": "settings_sip_engine_section",
+      "kind": "text",
+      "role": "status text",
+      "label": {
+        "text": "Active engine: <label>",
+        "stringResource": "R.string.sip_engine_active_hint",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_switch_pending_and_active"
+      ],
+      "actions": [],
+      "codePath": "Text(stringResource(R.string.sip_engine_active_hint, sipEngineLabel(active)))",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:396",
+      "dataSource": "SipEngineSettingsState.switchPending/active",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:393",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "state.switchPending && state.active != null",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:395"
+    },
+    {
+      "id": "settings_delete_line_confirm_dialog",
+      "parent": "settings_sip_card",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.delete_line_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceMessage": "R.string.delete_line_message",
+        "stringResourceTitle": "R.string.delete_line_title"
+      },
+      "states": [
+        "shown_when_showDeleteConfirm"
+      ],
+      "actions": [],
+      "codePath": "AlertDialog(onDismissRequest = { showDeleteConfirm = false })",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:317",
+      "dataSource": "showDeleteConfirm local state; acc.effectiveLabel",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:320",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "showDeleteConfirm",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:316"
+    },
+    {
+      "id": "settings_delete_line_confirm_button",
+      "parent": "settings_delete_line_confirm_dialog",
+      "kind": "button",
+      "role": "confirm button (error colors)",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.delete",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "error colored text"
+      ],
+      "actions": [
+        "tap -> onDeleteClick(acc.id)"
+      ],
+      "codePath": "TextButton onClick { showDeleteConfirm = false; onDeleteClick(acc.id) }",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:324",
+      "dataSource": "acc.id",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:326",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "inside the delete-line dialog",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:323"
+    },
+    {
+      "id": "settings_delete_line_cancel_button",
+      "parent": "settings_delete_line_confirm_dialog",
+      "kind": "text_button",
+      "role": "dismiss button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap -> showDeleteConfirm = false"
+      ],
+      "codePath": "TextButton(onClick = { showDeleteConfirm = false })",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:336",
+      "dataSource": "showDeleteConfirm",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:336",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "inside the delete-line dialog",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:335"
+    },
+    {
+      "id": "msgserver_row",
+      "parent": "settings_sheet",
+      "kind": "row",
+      "role": "settings_row",
+      "label": {
+        "text": "Message server",
+        "stringResource": "R.string.msgserver_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceOff": "R.string.msgserver_off",
+        "stringResourceOn": "R.string.msgserver_on",
+        "stringResourceHint": "R.string.msgserver_hint",
+        "stringResourceBad": "R.string.msgserver_bad",
+        "stringResourceFailed": "R.string.msgserver_failed"
+      },
+      "states": [
+        "relay_paired",
+        "relay_unpaired",
+        "pairing_in_progress"
+      ],
+      "actions": [],
+      "codePath": "MessageServerRow Column(testTag = \"msgserver_row\") for voip.ms accounts",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:56",
+      "dataSource": "sipAccountRepository.getMessageRelays()[account.id]; RelayPairingOffer.parse",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:44",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "relay != null || isVoipMs(account.domain)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:405"
+    },
+    {
+      "id": "msgserver_scan_button",
+      "parent": "msgserver_row",
+      "kind": "text_button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.msgserver_scan",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled_unless_pairing",
+        "disabled_while_pairing"
+      ],
+      "actions": [
+        "tap -> scanner.launch(QR scan)"
+      ],
+      "codePath": "TextButton(enabled = !pairing, onClick = { scanner.launch(...) })",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:75",
+      "dataSource": "pairing; ScanContract launcher",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:50",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "relay == null",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:74"
+    },
+    {
+      "id": "msgserver_paste_button",
+      "parent": "msgserver_row",
+      "kind": "text_button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.msgserver_paste",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled_unless_pairing",
+        "disabled_while_pairing"
+      ],
+      "actions": [
+        "tap -> read clipboard pairing offer"
+      ],
+      "codePath": "TextButton(enabled = !pairing, onClick = { read(clipboard...) })",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:84",
+      "dataSource": "pairing; clipboard primary clip",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:85",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "relay == null",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:83"
+    },
+    {
+      "id": "msgserver_remove_button",
+      "parent": "msgserver_row",
+      "kind": "text_button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.remove",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap -> wakeAt(\"\"), setMessageRelay(account.id, null), relay = null"
+      ],
+      "codePath": "TextButton(onClick = { ... setMessageRelay(account.id, null) ... })",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:90",
+      "dataSource": "relay; account.id",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:91",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "relay != null",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:89"
+    },
+    {
+      "id": "msgserver_pair_cancel_button",
+      "parent": "msgserver_row",
+      "kind": "text_button",
+      "role": "dismiss button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap -> offer = null"
+      ],
+      "codePath": "AlertDialog dismissButton TextButton(onClick = { offer = null })",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:104",
+      "dataSource": "offer",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:104",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "pairing offer dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:101"
+    },
+    {
+      "id": "msgserver_pair_confirm_button",
+      "parent": "msgserver_row",
+      "kind": "text_button",
+      "role": "confirm button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.confirm",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceMessage": "R.string.msgserver_confirm"
+      },
+      "states": [
+        "pairing_in_progress"
+      ],
+      "actions": [
+        "tap -> RelayMessagePort.pair(scanned)"
+      ],
+      "codePath": "AlertDialog confirmButton TextButton(onClick = { offer = null; pairing = true; pair(scanned) })",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:106",
+      "dataSource": "scanned RelayPairingOffer; pairing",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:107",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "pairing offer dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:102"
     }
   ]
 }

@@ -771,7 +771,7 @@
         "long_press: haptic feedback then open message action dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:187",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:208",
       "dataSource": "MessageItemUi with isOutgoing = false (direction INCOMING), status RECEIVED",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:95",
       "enginePaths": {
@@ -855,7 +855,8 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceSending": "R.string.msg_status_sending"
       },
       "states": [
         "queued",
@@ -884,7 +885,10 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceDelivered": "R.string.msg_status_delivered",
+        "stringResourceSent": "R.string.msg_status_sent",
+        "stringResourceNotConfirmed": "R.string.msg_status_not_confirmed"
       },
       "states": [
         "sent",
@@ -913,7 +917,8 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceFailed": "R.string.msg_status_failed"
       },
       "states": [
         "failed"
@@ -941,7 +946,8 @@
         "text": "errorDetail",
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceTooLarge": "R.string.msg_err_too_large"
       },
       "states": [
         "hidden_when_blank",
@@ -981,7 +987,7 @@
         "tap: resend the original body verbatim over SIP"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:260",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:308",
       "dataSource": "MessageItemUi.canRetry + ThreadUiState.isOnline",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:116",
       "enginePaths": {
@@ -1001,7 +1007,8 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceAddPicture": "R.string.messages_mms_add_picture"
       },
       "states": [
         "online",
@@ -1163,7 +1170,7 @@
         "tap: copy body to clipboard, show copied toast, dismiss dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:310",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:366",
       "dataSource": "MessageItemUi.body",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:100",
       "enginePaths": {
@@ -1220,7 +1227,7 @@
         "tap: delete single message and dismiss dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:331",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:387",
       "dataSource": "MessageItemUi.id -> VoipMessageRepository.deleteMessage",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:152",
       "enginePaths": {
@@ -1249,7 +1256,7 @@
         "tap: dismiss dialog without side effects"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:355",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:411",
       "dataSource": "ThreadUiEvent.ActionDismissed",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:257",
       "enginePaths": {
@@ -1628,7 +1635,15 @@
         "text": "MMS part previews (presence only; no participant, name, locator or body printed)",
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceAccessUnavailable": "R.string.messages_mms_access_unavailable",
+        "stringResourceDownloadFailed": "R.string.messages_mms_download_failed",
+        "stringResourceDownloading": "R.string.messages_mms_downloading",
+        "stringResourcePictureDescription": "R.string.messages_mms_picture_description",
+        "stringResourcePictureMessage": "R.string.messages_mms_picture_message",
+        "stringResourcePictureNotDownloaded": "R.string.messages_mms_picture_not_downloaded",
+        "stringResourcePictureNotSent": "R.string.messages_mms_picture_not_sent",
+        "stringResourceTapToRetry": "R.string.messages_mms_tap_to_retry"
       },
       "states": [
         "pending_download",
@@ -1661,7 +1676,8 @@
         "text": "Download now",
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceAction": "R.string.messages_mms_download"
       },
       "states": [
         "visible_pending_download",
@@ -1673,7 +1689,7 @@
         "tap: MmsMessageUiEvent.DownloadNow -> reducer sets DOWNLOADING and emits START_DOWNLOAD"
       ],
       "codePath": "feature-api/src/main/kotlin/org/evensteven/phone/ui/messages/MmsMessageUiState.kt",
-      "codeRef": "feature-api/src/main/kotlin/org/evensteven/phone/ui/messages/MmsMessageUiState.kt:118",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:144",
       "dataSource": "MmsMessageUiState.primaryAction == DOWNLOAD_NOW",
       "dataRef": "feature-api/src/main/kotlin/org/evensteven/phone/ui/messages/MmsMessageUiState.kt:114",
       "enginePaths": {
@@ -1705,7 +1721,7 @@
         "tap: MmsMessageUiEvent.Retry -> reducer sets DOWNLOADING and emits START_DOWNLOAD"
       ],
       "codePath": "feature-api/src/main/kotlin/org/evensteven/phone/ui/messages/MmsMessageUiState.kt",
-      "codeRef": "feature-api/src/main/kotlin/org/evensteven/phone/ui/messages/MmsMessageUiState.kt:120",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:148",
       "dataSource": "MmsMessageUiState.primaryAction == RETRY",
       "dataRef": "feature-api/src/main/kotlin/org/evensteven/phone/ui/messages/MmsMessageUiState.kt:114",
       "enginePaths": {
@@ -1758,7 +1774,8 @@
         "text": "Dismiss",
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceAction": "R.string.messages_mms_dismiss"
       },
       "states": [
         "available",
@@ -1769,7 +1786,7 @@
         "role loss: MmsMessageUiEvent.RoleLost -> RELEASE_TEMP exactly once per lineage"
       ],
       "codePath": "feature-api/src/main/kotlin/org/evensteven/phone/ui/messages/MmsMessageUiState.kt",
-      "codeRef": "feature-api/src/main/kotlin/org/evensteven/phone/ui/messages/MmsMessageUiState.kt:257",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:157",
       "dataSource": "MmsMessageUiState.dismissed / tempReleaseRequested",
       "dataRef": "feature-api/src/main/kotlin/org/evensteven/phone/ui/messages/MmsMessageUiState.kt:110",
       "enginePaths": {
@@ -1779,6 +1796,35 @@
       },
       "conditions": "smsRoleProof flavour / default-SMS role only; the caller owns invoking the temp release callback for the RELEASE_TEMP effect. No string resource exists yet (proposed text).",
       "sourceRef": "feature-api/src/main/kotlin/org/evensteven/phone/ui/messages/MmsMessageUiState.kt:267"
+    },
+    {
+      "id": "messages_mms_cancel_button",
+      "parent": "messages_mms_row",
+      "kind": "outlined_button",
+      "role": "outlined button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown_when_downloading"
+      ],
+      "actions": [
+        "tap -> onCancel"
+      ],
+      "codePath": "OutlinedButton(onClick = onCancel) while transferState == DOWNLOADING",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:152",
+      "dataSource": "state.transferState == InboundMmsTransferState.DOWNLOADING",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:151",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "state.primaryAction == null && downloading",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:135"
     }
   ]
 }

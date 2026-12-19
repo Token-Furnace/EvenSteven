@@ -11,7 +11,12 @@
         "text": null,
         "stringResource": "R.string.new_account_title|R.string.edit_account_title",
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceCallerIdName": "R.string.account_caller_id_name",
+        "stringResourceCallerIdNameCounter": "R.string.account_caller_id_name_counter",
+        "stringResourceCallerIdNameError": "R.string.account_caller_id_name_error",
+        "stringResourceCallerIdNameHint": "R.string.account_caller_id_name_hint",
+        "stringResourceCallerIdProviderNote": "R.string.account_caller_id_provider_note"
       },
       "states": [
         "new_account",
@@ -142,7 +147,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:173",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:188",
       "dataSource": "ProviderPreset",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:47",
       "enginePaths": {
@@ -1208,7 +1213,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:547",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:594",
       "dataSource": "moveAudioCodecDown(list, index)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:116",
       "enginePaths": {
@@ -1269,7 +1274,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:573",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:620",
       "dataSource": "codecs list",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:575",
       "enginePaths": {
@@ -1298,7 +1303,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:581",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:627",
       "dataSource": "onDismiss callback",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:581",
       "enginePaths": {
