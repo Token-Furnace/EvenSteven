@@ -614,6 +614,63 @@ func TestPumpRxWriteErrorLoggedOnce(t *testing.T) {
 	}
 }
 
+// TestRelayStatsWindow pins the per-second counter window: pump
+// bumps (incl. max/big thresholds) drain to zero on flush, an idle
+// closed relay unregisters from the live set, and a second flush of
+// an empty window is a no-op.
+func TestRelayStatsWindow(t *testing.T) {
+	relay := &rtpRelay{kind: "audio-rtp", closed: true}
+	trackRelayLive(relay)
+	relayLiveMu.Lock()
+	_, tracked := relayLive[relay]
+	relayLiveMu.Unlock()
+	if !tracked {
+		t.Fatal("relay not tracked after trackRelayLive")
+	}
+
+	// TX: two packets (one over the 1252 threshold), one drop each kind.
+	relay.txPkts.Add(2)
+	relay.txBytes.Add(300 + 2000)
+	relay.txBig.Add(1)
+	bumpMax(&relay.txMax, 300)
+	bumpMax(&relay.txMax, 2000)
+	bumpMax(&relay.txMax, 100) // below current max: must not lower
+	relay.txSpoof.Add(1)
+	relay.txWerr.Add(1)
+	// RX: one packet, one nil-target drop.
+	relay.rxPkts.Add(1)
+	relay.rxBytes.Add(640)
+	bumpMax(&relay.rxMax, 640)
+	relay.rxNil.Add(1)
+
+	relay.flushRelayStats()
+
+	for name, got := range map[string]uint64{
+		"txPkts": relay.txPkts.Load(), "txBytes": relay.txBytes.Load(),
+		"txBig": relay.txBig.Load(), "txMax": relay.txMax.Load(),
+		"txSpoof": relay.txSpoof.Load(), "txWerr": relay.txWerr.Load(),
+		"rxPkts": relay.rxPkts.Load(), "rxMax": relay.rxMax.Load(),
+	} {
+		if got != 0 {
+			t.Fatalf("%s = %d after flush, want 0 (window drained)", name, got)
+		}
+	}
+
+	// The busy window above was emitted, not unregistered; the next
+	// (idle) flush unregisters the closed relay — same sequence the
+	// 1s ticker drives in production.
+	relay.flushRelayStats()
+	relayLiveMu.Lock()
+	_, tracked = relayLive[relay]
+	relayLiveMu.Unlock()
+	if tracked {
+		t.Fatal("closed relay still tracked after idle flush")
+	}
+
+	// Empty window flush is a harmless no-op.
+	relay.flushRelayStats()
+}
+
 type testAddr string
 
 func (a testAddr) Network() string { return "test" }
