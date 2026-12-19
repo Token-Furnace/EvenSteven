@@ -73,8 +73,10 @@ internal object MmsLive {
     private val quiet = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     private fun fetch(c: Context, sub: Int, loc: String, row: Long, silent: Boolean = false): Boolean {
-        if (silent) quiet.add(row) else quiet.remove(row)
+        // Acquire the in-flight slot BEFORE touching quiet: a tap during a silent
+        // auto-retry must not clear the silent mark of the attempt still running.
         if (!fetching.add(row)) { log("FETCH category=in_flight row=$row"); return false }
+        if (silent) quiet.add(row) else quiet.remove(row)
         lastAttempt[row] = System.currentTimeMillis()
         val f = file(c); f.createNewFile(); val m = AndroidSmsSender.smsManagerFor(c, sub)
         if (m == null) { fetching.remove(row); log("FETCH category=no_manager"); notifyDownloadFailed(c, row, sub); return false }
@@ -160,7 +162,7 @@ internal object MmsLive {
                 if (tid != null) { val a = file(c); a.writeBytes(MmsWire.retrieved(tid)); AndroidSmsSender.smsManagerFor(c, sub)?.sendMultimediaMessage(c, uri(c, a), i.getStringExtra("loc"), null, pending(c, "ACKED", a, -1, sub)) }
             }
             else -> log("ACK category=${if (ok) "sent" else "failed"} code=$code http=$http")
-        } } finally { f.delete() }
+        } } finally { f.delete(); quiet.remove(row) }
     }
 
     private fun box(c: Context, row: Long, b: Int) { if (row >= 0) c.contentResolver.update(ContentUris.withAppendedId(MMS, row), ContentValues().apply { put("msg_box", b) }, null, null) }
