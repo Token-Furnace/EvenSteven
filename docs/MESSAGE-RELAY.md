@@ -74,6 +74,21 @@ Funnel, with one random path. Nothing is opened on the router.
 - The app knows only a message source, not this server, so another source can
   take its place.
 
+### Running it
+
+In `tools/voipms-mms-relay`, with `config.json` (see the top of `relay.py`) and
+the two login files in `/srv/relay`, owned by user 1000. `bind` stays loopback:
+
+```
+docker build -t relay . && docker run -d --restart unless-stopped --name relay --network host -v /srv/relay:/data relay
+tailscale funnel --bg --set-path=/SOME-RANDOM-PATH http://127.0.0.1:8790
+docker exec -it relay python3 /app/manage.py config.json alerts NUMBER on
+docker exec -it relay python3 /app/manage.py config.json pair NUMBER
+```
+
+The address with that path is `public_url`. Switch off: `alerts NUMBER off`,
+then `tailscale funnel reset` (this removes every Funnel path of that computer).
+
 ### The number's settings
 
 `manage.py CONFIG alerts NUMBER on` shows what it will change, asks, changes only
