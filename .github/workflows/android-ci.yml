@@ -61,6 +61,9 @@ jobs:
       - name: Check foreground service types
         run: python3 scripts/check_foreground_service_types.py --root .
 
+      - name: Check SIP TLS root bundle freshness (offline)
+        run: python3 -I scripts/check_ca_bundle.py
+
       - name: Check release tag against the Android version
         if: startsWith(github.ref, 'refs/tags/')
         run: |
@@ -272,6 +275,32 @@ jobs:
           name: android-lint
           path: "**/build/reports/lint-results-release.*"
           if-no-files-found: warn
+
+  # SIP TLS trust release gate: bundled roots match the latest Mozilla list and
+  # verify real SIP-over-TLS providers. Runs weekly, on demand and on release tags.
+  # Network failures are warnings; certificate verification failures fail the job.
+  sip-tls-trust:
+    name: SIP TLS trust (Mozilla freshness + providers)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Bundled roots equal latest Mozilla bundle
+        run: |
+          rc=0; python3 -I scripts/check_ca_bundle.py --online || rc=$?
+          if [ "$rc" -eq 3 ]; then echo "::warning::curl.se unreachable; Mozilla freshness not compared online"; exit 0; fi
+          exit "$rc"
+
+      - name: Multi-provider SIP TLS handshake and chain verification
+        run: |
+          rc=0; python3 -I scripts/sip_tls_provider_check.py || rc=$?
+          if [ "$rc" -eq 2 ]; then echo "::warning::no SIP TLS endpoint reachable from the runner; provider check gave no evidence"; exit 0; fi
+          exit "$rc"
 
   # Required release gate: this job must succeed before the workflow run is
   # green. It verifies the exact release APK artifact uploaded above, per
