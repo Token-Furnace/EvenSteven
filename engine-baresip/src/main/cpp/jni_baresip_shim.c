@@ -534,6 +534,24 @@ static void shim_baresip_log_h(uint32_t level, const char *msg)
     __android_log_print(prio, "EvenStevenBaresip", "%s", msg ? msg : "");
 }
 
+/* Libre's own dbg output (DNS/TCP/TLS layer — the #44 110-stall suspects)
+ * goes to libre's separate dbg system (stderr by default, dropped on
+ * Android). Forward it to the same logcat tag; level raised only under
+ * the same debug property gate. dbg_init sets level/flags only and does
+ * not clear the handler (re/src/dbg/dbg.c), so order is safe. */
+static void shim_libre_dbg_h(int level, const char *p, size_t len, void *arg)
+{
+    int prio = ANDROID_LOG_WARN;
+    (void)arg;
+    if (level >= 7)
+        prio = ANDROID_LOG_DEBUG;
+    else if (level >= 6)
+        prio = ANDROID_LOG_INFO;
+    else if (level <= 3)
+        prio = ANDROID_LOG_ERROR;
+    __android_log_print(prio, "EvenStevenBaresip", "%.*s", (int)len, p ? p : "");
+}
+
 static void shim_setup_logging(void)
 {
     char prop[PROP_VALUE_MAX];
@@ -547,6 +565,9 @@ static void shim_setup_logging(void)
         (strcmp(prop, "1") == 0 || strcmp(prop, "debug") == 0))
         debug_on = 1;
     log_level_set(debug_on ? LEVEL_DEBUG : LEVEL_WARN);
+    if (debug_on)
+        dbg_init(DBG_DEBUG, DBG_NONE);
+    dbg_handler_set(shim_libre_dbg_h, NULL);
 }
 
 static void shim_teardown_logging(void)
@@ -569,6 +590,7 @@ static void shim_apply_trust(const char *data_dir)
     struct config *cfg = conf_config();
     if (!cfg)
         return;
+    int have_roots = 0;
     if (data_dir && data_dir[0]) {
         char path[sizeof(cfg->sip.cafile)];
         int n = snprintf(path, sizeof(path), "%s/sip-trust/roots.pem", data_dir);
@@ -576,9 +598,17 @@ static void shim_apply_trust(const char *data_dir)
         if (f) {
             fclose(f);
             str_ncpy(cfg->sip.cafile, path, sizeof(cfg->sip.cafile));
-            cfg->sip.capath[0] = '\0';
+            have_roots = 1;
         }
     }
+    if (!have_roots)
+        cfg->sip.cafile[0] = '\0';
+    /* Unconditional (ccpump defect on #560): baresip's Android config
+     * template seeds sip_capath=/system/etc/security/cacerts; inheriting it
+     * would verify against the platform store instead of failing closed
+     * when our scoped roots file is missing. Only SipTrustStore's bundle
+     * is trusted, ever. */
+    cfg->sip.capath[0] = '\0';
     cfg->sip.verify_server = true;
 }
 
