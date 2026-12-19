@@ -73,6 +73,7 @@
     <string name="route_err_sip_engine">SIP-moottori ei voinut aloittaa puhelua. EI vaihdu SIM-kortille.</string>
     <string name="route_err_sip_engine_unavailable">Valittu SIP-moottori ei ole saatavilla tässä koontiversiossa. SIP-puhelut peruttiin eikä niitä ohjata toiseen moottoriin tai SIM-korttiin.</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
+    <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
 
     <string name="decline">Hylkää</string>
     <string name="answer">Vastaa</string>
