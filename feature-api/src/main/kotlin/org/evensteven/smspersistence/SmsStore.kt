@@ -45,6 +45,24 @@ data class CompletedMarker(
     val completedAt: Long,
 )
 
+/** Audit entry for SMS screening decisions. */
+data class SmsAuditEntry(
+    val id: Long? = null,
+    val messageId: String,  // providerId from StoredMessage
+    val sender: String,
+    val decision: SmsDecision,
+    val reason: String,
+    val timestampMs: Long,
+)
+
+enum class SmsDecision { BLOCKED, ALLOWED }
+
+/** Keyword rule entry (stored as "pattern|action" string in config). */
+data class SmsKeywordRule(
+    val pattern: String,
+    val action: String  // "silent_reject" or "reject_to_folder"
+)
+
 data class StoredRow(
     val id: Long,
     val message: StoredMessage,
@@ -100,6 +118,29 @@ interface SmsStore {
      * Returns true when an alert row was removed. The inbox row is kept.
      */
     fun cancelAlert(message: StoredMessage): Boolean
+
+    /**
+     * Save a blocked SMS to the blocked folder.
+     * The blocked message is kept visible in a blocked folder (not silently dropped/lost).
+     * Returns INSERTED if the message was stored, DUPLICATE if already present.
+     */
+    fun saveBlockedSms(message: StoredMessage): InsertResult
+
+    /**
+     * Query blocked messages for a given subscription.
+     */
+    fun blockedMessages(subscriptionId: Int): List<StoredRow>
+
+    /**
+     * Query keyword rules from persistent storage.
+     */
+    fun keywordRules(): List<SmsKeywordRule>
+
+    /**
+     * Record an SMS screening decision for audit purposes.
+     * Every blocked SMS writes a row so nothing is silently lost.
+     */
+    fun auditSmsDecision(entry: SmsAuditEntry)
 
     fun close()
 }
