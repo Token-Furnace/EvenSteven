@@ -54,6 +54,7 @@ MOVED_DECLS = (
     "fun mapTelecomPresentation(",
     "fun mapPhase(",
     "fun routeClass(",
+    "fun mapRoute(",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",
