@@ -176,8 +176,8 @@ class MmsWireTest {
         for (f in fixtures) for (cut in 0..f.size) inputs += f.copyOf(cut)
         val rnd = java.util.Random(42)
         repeat(200) { inputs += ByteArray(rnd.nextInt(120)).also(rnd::nextBytes) }
-        inputs += byteArrayOf(0x8C, 0x82, 0x89, 0x00)          // zero-length From value
-        inputs += byteArrayOf(0x8C, 0x84, 0x97, 0x00, 0x7F)   // zero-length encoded address
+        inputs += byteArrayOf(0x8C.toByte(), 0x82.toByte(), 0x89.toByte(), 0x00)          // zero-length From value
+        inputs += byteArrayOf(0x8C.toByte(), 0x84.toByte(), 0x97.toByte(), 0x00, 0x7F)   // zero-length encoded address
         for (input in inputs) {
             for (parse in listOf<(ByteArray) -> Any>({ MmsWire.notice(it) }, { MmsWire.received(it) }, { MmsWire.sendStatus(it) })) {
                 try {
