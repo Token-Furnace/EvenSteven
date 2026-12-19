@@ -309,6 +309,13 @@ class RemoteControlEnvelopeGuard(
         if (envelope.keyId.isBlank()) return GuardOutcome.RejectedInvalidEnvelope(envelope.requestId, "keyId blank")
         if (envelope.action.isBlank()) return GuardOutcome.RejectedInvalidEnvelope(envelope.requestId, "action blank")
         if (envelope.signatureBase64.isBlank()) return GuardOutcome.RejectedInvalidEnvelope(envelope.requestId, "signatureBase64 blank")
+        // SAFETY GATE (2026-12-19): unparseable target refuses. A present
+        // targetNumber that normalizes to nothing (letters-only, symbols
+        // only) must never reach dispatch as an "empty = no target" case.
+        val target = envelope.targetNumber
+        if (target != null && normalizeTarget(target).isEmpty()) {
+            return GuardOutcome.RejectedInvalidEnvelope(envelope.requestId, "targetNumber unparseable")
+        }
         return null
     }
 
@@ -421,7 +428,6 @@ class RemoteControlEnvelopeGuard(
         }
 
         /**
-        /**
          * Fold percent-encoded sequences (bounded, 2 passes), Unicode
          * decimal digits to ASCII, and strip format characters
          * (zero-width space/BOM/ZWJ etc.) so encoded forms cannot slip
@@ -506,14 +512,21 @@ class RemoteControlEnvelopeGuard(
         // Candidates: the core itself plus international-prefix
         // remainders. An explicit +1 ("+1911", "tel:+1-911"), the
         // 00 prefix ("001911") or 011 ("011911", "0111911") dials
-        // the emergency number. Bare "1911" without '+' is NOT
-        // treated as international (ambiguous with a 4-digit number).
+        // the emergency number. Bare "1911" (no '+') is ALSO blocked:
+        // SAFETY GATE 2026-12-19 settles the #506/#507 contradiction as
+        // BLOCK — a remote caller loses nothing; a person can still
+        // dial it by hand on the phone itself.
         val schemeStripped = rawForIntl.trim().lowercase()
             .removePrefix("tel:").removePrefix("sip:").trimStart()
         val hadIntlPlus = schemeStripped.startsWith("+")
         val candidates = ArrayList<String>(4)
         candidates += core
         if (hadIntlPlus && core.startsWith("1")) candidates += core.drop(1)
+        // Bare NANP form "1911" blocks per SAFETY GATE (see above).
+        if (core.length == 4 && core[0] == '1' &&
+            core.substring(1) in EMERGENCY_NUMBERS) {
+            candidates += core.substring(1)
+        }
         if (core.startsWith("00")) {
             candidates += core.drop(2)
             if (core.drop(2).startsWith("1")) candidates += core.drop(3)
