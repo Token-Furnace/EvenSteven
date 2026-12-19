@@ -19,12 +19,14 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class PushNotificationManager(
     context: Context,
-    settings: PushSettingsProvider,
+    private val settings: PushSettingsProvider,
     webPushKeys: WebPushKeyProvider,
     wakeCallbacks: PushWakeCallbacks,
 ) {
 
     private val appContext = context.applicationContext
+
+    private val unifiedPush = UnifiedPushConnectorOps(appContext)
 
     private val _state = MutableStateFlow(PushRuntimeState())
     val state: StateFlow<PushRuntimeState> = _state.asStateFlow()
@@ -32,7 +34,7 @@ class PushNotificationManager(
     private val session = PushSession(
         settings = settings,
         wakeCallbacks = wakeCallbacks,
-        unifiedPush = UnifiedPushConnectorOps(appContext),
+        unifiedPush = unifiedPush,
         clientFactory = PushClientFactory { sseUrl, authToken, onStateChanged, onWake, logSink ->
             DirectNtfyClient(sseUrl, authToken, onStateChanged, onWake, logSink)
         },
@@ -41,6 +43,19 @@ class PushNotificationManager(
         clock = PushClock { System.currentTimeMillis() },
         webPushKeys = webPushKeys,
         onStateChanged = { _state.value = it },
+    )
+
+    /**
+     * Every wake provider behind the one [PushProvider] interface, keyed by
+     * id. The settings choice and TEST button (slice 8) read this registry;
+     * an unavailable provider stays listed and reports its state instead of
+     * falling back silently to another one.
+     */
+    val providers = PushProviderRegistry(
+        listOf<PushProvider>(
+            UnifiedPushProvider(session, settings, unifiedPush),
+            DirectNtfyProvider(session, settings),
+        )
     )
 
     fun startOrUpdate() = session.startOrUpdate()

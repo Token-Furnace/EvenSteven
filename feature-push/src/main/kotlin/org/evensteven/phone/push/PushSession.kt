@@ -33,21 +33,21 @@ class PushSession(
     private val webPushKeys: WebPushKeyProvider,
     private val decrypt: (ByteArray, WebPushCrypto.Keys) -> ByteArray? = WebPushCrypto::decrypt,
     private val onStateChanged: (PushRuntimeState) -> Unit = {},
-) {
+) : PushProviderHost {
 
     private var currentState = PushRuntimeState()
     private var directClient: PushClient? = null
     private var activeSseSignature: String = ""
 
     /** Latest published runtime state. */
-    val state: PushRuntimeState get() = currentState
+    override val state: PushRuntimeState get() = currentState
 
     private fun publish(state: PushRuntimeState) {
         currentState = state
         onStateChanged(state)
     }
 
-    fun startOrUpdate() {
+    override fun startOrUpdate() {
         if (!settings.pushEnabled) {
             stopDirectClient()
             publish(
@@ -78,7 +78,7 @@ class PushSession(
                     active = true,
                     connected = false,
                     endpointUrl = settings.pushUnifiedEndpoint,
-                    statusDetail = "No UnifiedPush distributor installed",
+                    statusDetail = PushStatusText.NO_DISTRIBUTOR,
                 )
             )
             return
@@ -117,7 +117,7 @@ class PushSession(
                     active = true,
                     connected = false,
                     endpointUrl = "",
-                    statusDetail = "Invalid ntfy server URL",
+                    statusDetail = PushStatusText.INVALID_NTFY_SERVER,
                 )
             )
             return
@@ -181,7 +181,7 @@ class PushSession(
         unifiedPush.unregister(previousDistributor, token)
     }
 
-    fun stop() {
+    override fun stop() {
         stopDirectClient()
         publish(currentState.copy(active = false, connected = false))
     }
@@ -281,6 +281,12 @@ class PushSession(
             wakeCallbacks.onWakeSip()
         }
     }
+
+    /** [PushProviderHost]: a provider wake is the historical bare wake. */
+    override fun deliverWake() = handleIncomingPushWake()
+
+    /** [PushProviderHost]: a provider payload keeps the decrypt/cancel rules. */
+    override fun deliverMessage(payload: ByteArray) = handleUnifiedPushMessage(payload)
 
     fun currentRfc8599Endpoint(): String? {
         if (!settings.pushEnabled || !settings.pushRfc8599Enabled) return null

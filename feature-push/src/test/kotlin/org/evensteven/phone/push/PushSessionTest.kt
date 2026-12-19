@@ -439,4 +439,40 @@ class PushSessionTest {
         assertEquals(0, callbacks.wakes)
         assertTrue(callbacks.logs.any { it.contains("cancelled") })
     }
+
+    // -- provider host delegation (#19 slice 7) -------------------------
+
+    @Test
+    fun providerHost_deliverWake_isTheNormalWakePath() {
+        val session = newSession()
+        val host: PushProviderHost = session
+
+        host.deliverWake()
+        scheduler.runAll()
+
+        // Same observable wake as handleIncomingPushWake(): one lock, one
+        // service start, one SIP wake, one published lastWakeAt.
+        assertEquals(1, wakeLock.acquisitions)
+        assertEquals(1, callbacks.serviceStarts)
+        assertEquals(1, callbacks.wakes)
+        assertEquals(1_000L, session.state.lastWakeAtMs)
+        assertEquals(session.state, host.state)
+    }
+
+    @Test
+    fun providerHost_deliverMessage_keepsTheCancelRule() {
+        val session = newSession()
+        val host: PushProviderHost = session
+
+        host.deliverMessage(byteArrayOf(1, 2, 3))
+        scheduler.runAll()
+        assertEquals(1, callbacks.wakes)
+
+        settings.webPushEncrypted = true
+        decryptResult = "{\"type\":\"cancel\"}".toByteArray()
+        host.deliverMessage(byteArrayOf(1))
+        scheduler.runAll()
+        assertEquals(1, callbacks.wakes)
+        assertTrue(callbacks.logs.any { it.contains("cancelled") })
+    }
 }
