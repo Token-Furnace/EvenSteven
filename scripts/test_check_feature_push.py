@@ -20,7 +20,7 @@ import check_feature_push as core  # noqa: E402
 CRYPTO = "feature-push/src/main/kotlin/org/evensteven/phone/push/WebPushCrypto.kt"
 NTFY = "feature-push/src/main/kotlin/org/evensteven/phone/push/DirectNtfyClient.kt"
 MODELS = "feature-push/src/main/kotlin/org/evensteven/phone/push/PushModels.kt"
-PROTOCOL = "app/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt"
+PROTOCOL = "feature-push-android/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt"
 
 
 def copy_tree(dest):
@@ -36,6 +36,10 @@ def copy_tree(dest):
     shutil.copytree(
         ROOT / "app/src/main/java/org/evensteven/phone/push",
         dest / "app/src/main/java/org/evensteven/phone/push",
+    )
+    shutil.copytree(
+        ROOT / "feature-push-android", dest / "feature-push-android",
+        ignore=shutil.ignore_patterns("build"),
     )
     return dest
 
@@ -121,6 +125,11 @@ class FeaturePushBoundary(unittest.TestCase):
         p = self.root / "app/src/main/java/org/evensteven/phone/push/WebPushCrypto.kt"
         p.write_text("package org.evensteven.phone.push\n")
         self.assert_problem("moved file still in app")
+
+    def test_resurrected_protocol_in_app_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt"
+        p.write_text("package org.evensteven.phone.push\n")
+        self.assert_problem("belongs to :feature-push-android")
 
     def test_androidx_import_in_models_fails(self):
         self.append(MODELS, "\nimport androidx.compose.runtime.Immutable\n")

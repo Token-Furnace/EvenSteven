@@ -233,6 +233,9 @@ class EvenStevenApp : Application() {
         // Process-lifetime host for the UnifiedPush receiver. Registered once
         // in onCreate and never unregistered: it lives as long as the process.
         PushHostRegistry.register(PushNotificationHost(pushNotificationManager))
+        // The UnifiedPush receiver lives in :feature-push-android and cannot
+        // reach app settings; it reads the stable token through this supplier.
+        PushHostRegistry.registerTokenSupplier { settingsRepository.getOrCreatePushToken() }
         callCoordinator = UnifiedCallCoordinator(
             context = this,
             simRepository = simRepository,

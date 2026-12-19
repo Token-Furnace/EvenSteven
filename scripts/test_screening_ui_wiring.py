@@ -129,10 +129,17 @@ class ScreeningUiWiring(unittest.TestCase):
             ["git", "rev-parse", "--verify", "--quiet", BASE + "^{commit}"],
             cwd=ROOT, capture_output=True)
         if base.returncode == 0:
-            diff = subprocess.run(
-                ["git", "diff", BASE, "--", "app/src/main/AndroidManifest.xml"],
-                cwd=ROOT, capture_output=True, text=True)
-            self.assertEqual("", diff.stdout)
+            base_text = subprocess.run(
+                ["git", "show", f"{BASE}:app/src/main/AndroidManifest.xml"],
+                cwd=ROOT, capture_output=True, text=True).stdout
+            # #19 slice 2 moved the UnifiedPush receiver/service and the
+            # distributor REGISTER query to :feature-push-android; every
+            # other manifest change since BASE is still a screening-guard
+            # failure.
+            self.assertEqual(
+                self._without_push(base_text),
+                self._without_push(manifest.read_text()),
+            )
         # Hermetic shape check independent of git history.
         root = ET.parse(manifest).getroot()
         screening = [
@@ -145,6 +152,32 @@ class ScreeningUiWiring(unittest.TestCase):
         actions = [a.get(ANDROID + "name")
                    for a in service.iter("action")]
         self.assertIn("android.telecom.CallScreeningService", actions)
+
+    @staticmethod
+    def _without_push(text):
+        """Serialize a manifest with push-owned declarations removed."""
+        root = ET.fromstring(text)
+        for app in root.findall("application"):
+            for tag in ("receiver", "service"):
+                for node in list(app.findall(tag)):
+                    name = node.get(ANDROID + "name") or ""
+                    if ".push." in name or name.endswith(
+                            ("UnifiedPushReceiver", "RaiseToForegroundService")):
+                        app.remove(node)
+        for queries in root.findall("queries"):
+            for intent in list(queries.findall("intent")):
+                if any(
+                    a.get(ANDROID + "name")
+                    == "org.unifiedpush.android.distributor.REGISTER"
+                    for a in intent.findall("action")
+                ):
+                    queries.remove(intent)
+        for node in root.iter():
+            if node.text is not None and not node.text.strip():
+                node.text = None
+            if node.tail is not None and not node.tail.strip():
+                node.tail = None
+        return ET.tostring(root)
 
 
 if __name__ == "__main__":
