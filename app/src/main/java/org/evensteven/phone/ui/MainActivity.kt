@@ -109,6 +109,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -998,24 +999,28 @@ private fun EvenStevenMainScreen(
                     NavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
+                        modifier = Modifier.testTag("nav_favorites"),
                         icon = { Icon(Icons.Rounded.Star, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_favorites), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
+                        modifier = Modifier.testTag("nav_recents"),
                         icon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_recents), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
+                        modifier = Modifier.testTag("nav_contacts"),
                         icon = { Icon(Icons.Rounded.People, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_contacts), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
+                        modifier = Modifier.testTag("nav_messages"),
                         icon = {
                             BadgedBox(
                                 badge = {
@@ -1449,99 +1454,6 @@ private fun EvenStevenMainScreen(
             onDismiss = { app.callCoordinator.consumeStrictError() }
         )
     }
-}
-
-@Composable
-private fun FavoriteEditorDialog(
-    existing: FavoriteContact?,
-    availableLines: AvailableLinesSnapshot,
-    onSave: (name: String, number: String, pinnedLine: CallLineId?) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
-    var number by remember(existing?.id) { mutableStateOf(existing?.number.orEmpty()) }
-    var pinnedLine by remember(existing?.id) { mutableStateOf(existing?.pinnedLineId) }
-
-    val allLineOptions: List<Pair<CallLineId?, String>> = buildList {
-        add(null to stringResource(R.string.line_any_default))
-        availableLines.sims.forEach { add(it.id to "SIM • ${it.effectiveLabel}") }
-        availableLines.enabledSips.forEach { add(it.id to "SIP • ${it.effectiveLabel}") }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (existing != null) R.string.edit_favorite_title else R.string.add_favorite_title
-                )
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.favorite_name_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = number,
-                    onValueChange = { number = it },
-                    label = { Text(stringResource(R.string.favorite_number_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (allLineOptions.size > 1) {
-                    Text(
-                        text = stringResource(R.string.favorite_line_optional),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    allLineOptions.forEach { (id, label) ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (pinnedLine == id) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { pinnedLine = id }
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = number.isNotBlank(),
-                onClick = {
-                    val cleanNum = number.trim()
-                    onSave(name.trim().ifBlank { cleanNum }, cleanNum, pinnedLine)
-                }
-            ) {
-                Text(stringResource(if (existing != null) R.string.save else R.string.add))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        }
-    )
 }
 
 private fun hasPermission(context: Context, permission: String): Boolean =
