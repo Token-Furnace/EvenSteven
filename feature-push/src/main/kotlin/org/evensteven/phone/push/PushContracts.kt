@@ -65,19 +65,36 @@ interface PushHost {
 }
 
 /**
- * Process-wide holder for the one [PushHost] the receiver talks to.
+ * Process-wide holder for the one [PushHost] the receiver talks to, plus the
+ * stable-token supplier used to filter distributor broadcasts.
  *
- * `EvenStevenApp` registers its host during `onCreate` and never unregisters:
- * the host lives exactly as long as the process. [clear] exists for tests and
- * for a deliberate process teardown, not for normal app flow.
+ * The app registers its host and token supplier during `onCreate` and never
+ * unregisters: both live exactly as long as the process. The token is read
+ * lazily through the supplier so it is only persisted when a broadcast that
+ * needs it arrives. [clear] exists for tests and for a deliberate process
+ * teardown, not for normal app flow.
  */
 object PushHostRegistry {
 
     @Volatile
     private var host: PushHost? = null
 
+    @Volatile
+    private var tokenSupplier: (() -> String)? = null
+
     fun register(host: PushHost) {
         this.host = host
+    }
+
+    /**
+     * Registers the supplier of this device's stable UnifiedPush token.
+     *
+     * The Android receiver lives in `:feature-push-android` and cannot reach
+     * app settings directly, so the app delegates token access here next to
+     * [register].
+     */
+    fun registerTokenSupplier(supplier: () -> String) {
+        tokenSupplier = supplier
     }
 
     /** Removes [host] only if it is still the registered one. */
@@ -87,9 +104,13 @@ object PushHostRegistry {
 
     fun current(): PushHost? = host
 
+    /** The expected token, or "" when no supplier is registered. */
+    fun currentToken(): String = tokenSupplier?.invoke().orEmpty()
+
     /** Test/teardown reset; the app itself never calls this. */
     fun clear() {
         host = null
+        tokenSupplier = null
     }
 }
 

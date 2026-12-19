@@ -221,6 +221,7 @@ dependencies {
     implementation(project(":core-routing"))
     implementation(project(":core-messaging"))
     implementation(project(":feature-push"))
+    implementation(project(":feature-push-android"))
     implementation(project(":data"))
     implementation(project(":telecom-sim"))
     implementation(project(":feature-api"))

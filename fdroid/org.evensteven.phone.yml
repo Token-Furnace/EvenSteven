@@ -31,6 +31,13 @@ Builds:
     srclibs:
       - go@go1.27.4
       - linphone-sdk@5.4.129
+    # CI-only init scripts (not shipped): the scanner's Maven-URL regex
+    # captures `new` from Groovy `new File(...)` and flags both files as
+    # unknown repos. Verified false positives (fdroidserver 2.4.6 scanner
+    # run 2026-12-19: 2 problems, both these files; 0 with this ignore).
+    scanignore:
+      - .github/ci/json.init.gradle
+      - .github/ci/sms-jdbc.init.gradle
     prebuild:
       - rm -f src/main/jniLibs/*/libmsamr.so
       - echo fdroidWithoutAmr=true >> ../gradle.properties

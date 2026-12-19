@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.screening.ScreeningRules
 
 /**
  * Immutable inputs for the call-screening settings block (#36). Mirrors the
@@ -44,13 +45,14 @@ internal data class ScreeningSectionState(
 )
 
 /**
- * Digits-only identity for mutual exclusion, matching the rules matcher.
- * ASCII `'0'..'9'` ONLY, mirroring `ScreeningRules.normalize()`: Unicode
- * digits (Persian/Arabic-Indic/fullwidth) never match caller digits, so
- * counting them (Kotlin `Char.isDigit()`) would admit dead entries that
- * look blocked/allowed but can never fire.
+ * Canonical identity for mutual exclusion, using the same rule as the
+ * screening matcher: `ScreeningRules.normalize()` (ASCII digits only,
+ * so Unicode digits never match caller digits) followed by
+ * `ScreeningRules.canonicalNumber()` (NANP country-code folding, so
+ * `1-519-555-1234`, `+15195551234`, and `5195551234` are one entry).
  */
-private fun screeningNumberKey(entry: String): String = entry.filter { it in '0'..'9' }
+internal fun screeningNumberKey(entry: String): String =
+    ScreeningRules.canonicalNumber(ScreeningRules.normalize(entry))
 
 /**
  * Call-screening policy block (#36). All writes go through the sheet

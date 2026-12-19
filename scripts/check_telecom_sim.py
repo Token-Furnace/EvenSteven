@@ -51,6 +51,7 @@ MOVED_DECLS = (
     "fun cellularNotificationIdentity(",
     "fun screeningCallKey(",
     "data class CellularCallsSnapshot",
+    "fun mapTelecomPresentation(",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",

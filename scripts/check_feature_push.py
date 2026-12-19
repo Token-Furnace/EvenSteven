@@ -3,8 +3,8 @@
 
 Push crypto, models, wake decision and wire constants are a plain JVM
 module: JDK only, never Android, org.json, a SIP engine or app-layer
-packages. Registration, receivers and credential storage stay in `:app`
-(Android adapters over protected storage).
+packages. Registration and credential storage stay in `:app`; the Android
+receiver/service adapter lives in `:feature-push-android` (#19 slice 2).
 
 Checks:
   1. source purity: no forbidden imports (android.*, androidx.*,
@@ -15,8 +15,10 @@ Checks:
   3. wiring: settings.gradle.kts includes :feature-push;
      app/build.gradle.kts depends on it
   4. anti-resurrection: moved files are gone from app's push package and
-     their declarations exist in :feature-push
-  5. const delegation: app UnifiedPushProtocol aliases
+     their declarations exist in :feature-push; the Android adapter file
+     UnifiedPushProtocol.kt is gone from app and present in
+     :feature-push-android (#19 slice 2)
+  5. const delegation: :feature-push-android's UnifiedPushProtocol aliases
      UnifiedPushConstants (single source of wire-constant truth)
 
 Usage: python3 scripts/check_feature_push.py [ROOT]
@@ -32,7 +34,8 @@ CORE = Path("feature-push")
 SRC = CORE / "src/main/kotlin"
 BUILD = CORE / "build.gradle.kts"
 APP_PUSH = Path("app/src/main/java/org/evensteven/phone/push")
-APP_PROTOCOL = APP_PUSH / "UnifiedPushProtocol.kt"
+PUSH_ANDROID = Path("feature-push-android/src/main/java/org/evensteven/phone/push")
+APP_PROTOCOL = PUSH_ANDROID / "UnifiedPushProtocol.kt"
 MOVED_FILES = ("WebPushCrypto.kt", "PushModels.kt", "PushWakeDecision.kt", "DirectNtfyClient.kt")
 MOVED_DECLS = (
     "object WebPushCrypto",
@@ -108,7 +111,7 @@ def problems(root):
             out.append(f"{BUILD}: forbidden project( dependency; :feature-push is a leaf")
 
     settings = root / "settings.gradle.kts"
-    if not settings.is_file() or ":feature-push" not in settings.read_text(encoding="utf-8", errors="replace"):
+    if not settings.is_file() or 'include(":feature-push")' not in settings.read_text(encoding="utf-8", errors="replace"):
         out.append("settings.gradle.kts: missing :feature-push include")
     app_build = root / "app/build.gradle.kts"
     if not app_build.is_file() or 'implementation(project(":feature-push"))' not in app_build.read_text(encoding="utf-8", errors="replace"):
@@ -117,6 +120,8 @@ def problems(root):
     for name in MOVED_FILES:
         if (root / APP_PUSH / name).is_file():
             out.append(f"{APP_PUSH}/{name}: moved file still in app")
+    if (root / APP_PUSH / "UnifiedPushProtocol.kt").is_file():
+        out.append(f"{APP_PUSH}/UnifiedPushProtocol.kt: moved file still in app (belongs to :feature-push-android)")
     joined = "\n".join(texts.values())
     for decl in MOVED_DECLS:
         if decl not in joined:

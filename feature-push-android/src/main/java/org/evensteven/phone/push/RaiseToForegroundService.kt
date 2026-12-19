@@ -8,8 +8,8 @@ import android.os.IBinder
 /**
  * UnifiedPush AND_3 "raise to foreground": a distributor in the foreground binds here just before
  * it delivers a message, which lends this process foreground importance so that the wake-up may
- * start [org.evensteven.phone.service.SipForegroundService] (Android 12+ forbids that from the
- * background). Being bound is the whole job.
+ * start EvenSteven's SIP foreground service (Android 12+ forbids that from the background).
+ * Being bound is the whole job.
  * See https://unifiedpush.org/developers/spec/android/#service-to-raise-to-the-foreground
  */
 class RaiseToForegroundService : Service() {

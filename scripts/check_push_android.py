@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""Boundary check for :feature-push-android (#19 slice 2).
+
+The Android adapter module owns the UnifiedPush receiver, the
+raise-to-foreground service and the Android-only protocol helpers. It is an
+Android library that may depend only on `:feature-push`: it must never reach
+into `:app` or another feature module, and the app manifest must not
+re-declare the components it owns.
+
+Source checks (always, against ROOT):
+  1. feature-push-android/src/main/AndroidManifest.xml declares exactly the
+     moved components: UnifiedPushReceiver and RaiseToForegroundService,
+     both enabled and exported, with exactly the UnifiedPush connector
+     actions (MESSAGE/UNREGISTERED/NEW_ENDPOINT/REGISTRATION_FAILED for the
+     receiver, RAISE_TO_FOREGROUND for the service). The service declares no
+     android:foregroundServiceType, the manifest declares no permissions,
+     and its <queries> holds only the UnifiedPush distributor REGISTER
+     intent.
+  2. build shape: com.android.library + kotlin.android, namespace
+     org.evensteven.phone.push, compileSdk 36, minSdk 26, JVM 17, no Compose.
+  3. dependencies: exactly one project dependency, :feature-push.
+  4. wiring: settings.gradle.kts includes :feature-push-android inside the
+     !shellOnly guard; app/build.gradle.kts depends on it.
+  5. ownership: UnifiedPushProtocol.kt, UnifiedPushReceiver.kt and
+     RaiseToForegroundService.kt exist in the module and are gone from the
+     app push package; the app manifest keeps its permissions, Tailscale
+     package query and Firebase removal but declares no push component or
+     UnifiedPush REGISTER query.
+
+Merged-manifest check (--merged-manifest PATH, run by Android CI after the
+release assembly):
+  Android CI already reviews the merged release manifest with
+  scripts/check_play_manifest.py. This script adds the push-owned
+  assertions on the same file
+  (app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml):
+  exactly one receiver and one service whose names start with
+  org.evensteven.phone.push., with the source attributes and action sets,
+  no foreground-service type on the raise service, the UnifiedPush REGISTER
+  query and the Tailscale package query both surviving the merge, and the
+  Linphone Firebase service still removed. Components are filtered by that
+  package prefix so the smsRoleProof flavor's legitimately exported SMS
+  receivers never trip the assertions.
+
+Usage: python3 scripts/check_push_android.py [ROOT] [--merged-manifest PATH]
+Exit: 0 = PASS, 1 = VIOLATION(s).
+"""
+
+import argparse
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+MODULE = Path("feature-push-android")
+MANIFEST = MODULE / "src/main/AndroidManifest.xml"
+BUILD = MODULE / "build.gradle.kts"
+SRC = MODULE / "src/main/java/org/evensteven/phone/push"
+APP_PUSH = Path("app/src/main/java/org/evensteven/phone/push")
+APP_MANIFEST = Path("app/src/main/AndroidManifest.xml")
+NAMESPACE = "org.evensteven.phone.push"
+RECEIVER = NAMESPACE + ".UnifiedPushReceiver"
+SERVICE = NAMESPACE + ".RaiseToForegroundService"
+FIREBASE_SERVICE = "org.linphone.core.tools.firebase.FirebaseMessaging"
+REGISTER_ACTION = "org.unifiedpush.android.distributor.REGISTER"
+TAILSCALE_PACKAGE = "com.tailscale.ipn"
+RECEIVER_ACTIONS = {
+    "org.unifiedpush.android.connector.MESSAGE",
+    "org.unifiedpush.android.connector.UNREGISTERED",
+    "org.unifiedpush.android.connector.NEW_ENDPOINT",
+    "org.unifiedpush.android.connector.REGISTRATION_FAILED",
+}
+SERVICE_ACTIONS = {"org.unifiedpush.android.connector.RAISE_TO_FOREGROUND"}
+MOVED = ("UnifiedPushProtocol.kt", "UnifiedPushReceiver.kt", "RaiseToForegroundService.kt")
+COMPONENT_TAGS = ("activity", "service", "receiver", "provider")
+PROJECT_DEP = re.compile(r'project\(\s*"([^"]+)"\s*\)')
+
+
+def _parse(path, out, label):
+    try:
+        return ET.parse(path).getroot()
+    except (ET.ParseError, OSError) as exc:
+        out.append(f"{label}: unreadable or unparsable manifest {path}: {exc}")
+        return None
+
+
+def _actions(node):
+    return {
+        action.get(ANDROID + "name")
+        for action in node.findall("intent-filter/action")
+        if action.get(ANDROID + "name")
+    }
+
+
+def _intent_actions(intent):
+    return {
+        action.get(ANDROID + "name")
+        for action in intent.findall("action")
+        if action.get(ANDROID + "name")
+    }
+
+
+def _components(app, tag):
+    return app.findall(tag) if app is not None else []
+
+
+def _is_push_component(name):
+    # Source app manifests may use the relative ".push." form; merged
+    # manifests are always fully qualified.
+    return name.startswith(NAMESPACE + ".") or name.startswith(".push.")
+
+
+def _check_component(node, name, actions, out, *, source):
+    label = f"manifest component {name}"
+    if node.get(ANDROID + "name") != name:
+        out.append(f"{label}: unexpected name {node.get(ANDROID + 'name')!r}")
+    if node.get(ANDROID + "exported") != "true":
+        out.append(f"{label}: must be exported=true")
+    enabled = node.get(ANDROID + "enabled")
+    if (source and enabled != "true") or (not source and enabled not in (None, "true")):
+        out.append(f"{label}: must be enabled (got {enabled!r})")
+    if _actions(node) != actions:
+        out.append(
+            f"{label}: action set {sorted(_actions(node))} != {sorted(actions)}"
+        )
+    if node.get(ANDROID + "permission"):
+        out.append(f"{label}: must not declare an android:permission")
+    if node.get(ANDROID + "foregroundServiceType"):
+        out.append(f"{label}: must not declare android:foregroundServiceType")
+
+
+def _check_source_manifest(root):
+    out = []
+    path = root / MANIFEST
+    if not path.is_file():
+        return [f"missing {MANIFEST}"]
+    tree = _parse(path, out, MANIFEST.as_posix())
+    if tree is None:
+        return out
+
+    names = []
+    for tag in COMPONENT_TAGS:
+        for node in tree.iter(tag):
+            names.append(node.get(ANDROID + "name"))
+    if sorted(filter(None, names)) != sorted([RECEIVER, SERVICE]):
+        out.append(
+            f"{MANIFEST}: expected exactly [{RECEIVER}, {SERVICE}], got {names}"
+        )
+
+    app = tree.find("application")
+    receivers = [n for n in _components(app, "receiver")
+                 if n.get(ANDROID + "name") == RECEIVER]
+    services = [n for n in _components(app, "service")
+                if n.get(ANDROID + "name") == SERVICE]
+    if len(receivers) != 1:
+        out.append(f"{MANIFEST}: expected exactly one {RECEIVER} receiver")
+    else:
+        _check_component(receivers[0], RECEIVER, RECEIVER_ACTIONS, out, source=True)
+    if len(services) != 1:
+        out.append(f"{MANIFEST}: expected exactly one {SERVICE} service")
+    else:
+        _check_component(services[0], SERVICE, SERVICE_ACTIONS, out, source=True)
+
+    permissions = [n for n in tree if n.tag.startswith("uses-permission")]
+    if permissions:
+        out.append(f"{MANIFEST}: library manifests must declare no permissions")
+
+    queries = tree.findall("queries")
+    if len(queries) != 1:
+        out.append(f"{MANIFEST}: expected exactly one <queries> block")
+    else:
+        children = list(queries[0])
+        intents = [c for c in children if c.tag == "intent"]
+        if len(intents) != 1 or len(children) != 1:
+            out.append(
+                f"{MANIFEST}: <queries> must hold only the UnifiedPush REGISTER intent"
+            )
+        elif _intent_actions(intents[0]) != {REGISTER_ACTION}:
+            out.append(
+                f"{MANIFEST}: <queries> intent actions {sorted(_intent_actions(intents[0]))} "
+                f"!= {sorted({REGISTER_ACTION})}"
+            )
+    return out
+
+
+def _dependencies_block(build_text):
+    start = build_text.find("dependencies {")
+    if start < 0:
+        return ""
+    depth = 0
+    for index in range(start, len(build_text)):
+        if build_text[index] == "{":
+            depth += 1
+        elif build_text[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return build_text[start:index + 1]
+    return build_text[start:]
+
+
+def _check_build(root):
+    out = []
+    path = root / BUILD
+    if not path.is_file():
+        return [f"missing {BUILD}"]
+    text = path.read_text(encoding="utf-8", errors="replace")
+    for required in (
+        "alias(libs.plugins.android.library)",
+        "alias(libs.plugins.kotlin.android)",
+        'namespace = "org.evensteven.phone.push"',
+        "compileSdk = 36",
+        "minSdk = 26",
+    ):
+        if required not in text:
+            out.append(f"{BUILD}: missing {required!r}")
+    if 'jvmTarget = "17"' not in text:
+        out.append(f"{BUILD}: must target JVM 17")
+    lowered = text.lower()
+    for forbidden in ("compose", "com.android.application", "linphone"):
+        if forbidden in lowered:
+            out.append(f"{BUILD}: forbidden build token {forbidden!r}")
+
+    deps = _dependencies_block(text)
+    project_deps = PROJECT_DEP.findall(text)
+    if project_deps != [":feature-push"]:
+        out.append(
+            f"{BUILD}: project dependencies {project_deps} != [':feature-push']"
+        )
+    if "testImplementation" in deps or "androidTestImplementation" in deps:
+        out.append(f"{BUILD}: unexpected test dependency in the adapter module")
+    return out
+
+
+def _mask_kts_strings_comments(text):
+    """Blank string/comment contents, preserving offsets (for brace matching)."""
+    out = list(text)
+    i = 0
+    while i < len(text):
+        if text.startswith("//", i):
+            while i < len(text) and text[i] != "\n":
+                out[i] = " "
+                i += 1
+        elif text[i] == '"':
+            out[i] = " "
+            i += 1
+            while i < len(text) and text[i] != '"':
+                if text[i] == "\\" and i + 1 < len(text):
+                    out[i] = " "
+                    i += 1
+                if i < len(text) and text[i] != "\n":
+                    out[i] = " "
+                i += 1
+            if i < len(text):
+                out[i] = " "
+                i += 1
+        else:
+            i += 1
+    return "".join(out)
+
+
+def _check_wiring(root):
+    out = []
+    settings_path = root / "settings.gradle.kts"
+    settings = settings_path.read_text(encoding="utf-8", errors="replace") \
+        if settings_path.is_file() else ""
+    include = settings.find('include(":feature-push-android")')
+    if include < 0:
+        out.append("settings.gradle.kts: missing :feature-push-android include")
+    else:
+        # The include must sit inside the exact negated shellOnly guard block
+        # (brace-matched): substring order alone would pass an include moved
+        # after the block or an inverted condition (ccpump defect on #562).
+        guard_line = 'if (!providers.gradleProperty("shellOnly").isPresent) {'
+        guard_at = settings.find(guard_line)
+        inside = False
+        if guard_at >= 0:
+            masked = _mask_kts_strings_comments(settings)
+            open_brace = masked.find("{", guard_at)
+            if open_brace >= 0:
+                depth = 0
+                close_brace = -1
+                for idx in range(open_brace, len(masked)):
+                    if masked[idx] == "{":
+                        depth += 1
+                    elif masked[idx] == "}":
+                        depth -= 1
+                        if depth == 0:
+                            close_brace = idx
+                            break
+                inside = close_brace >= 0 and open_brace < include < close_brace
+        if not inside:
+            out.append(
+                "settings.gradle.kts: :feature-push-android must be inside the !shellOnly guard"
+            )
+
+    app_build = root / "app/build.gradle.kts"
+    if not app_build.is_file() or \
+            'implementation(project(":feature-push-android"))' not in \
+            app_build.read_text(encoding="utf-8", errors="replace"):
+        out.append(
+            'app/build.gradle.kts: missing implementation(project(":feature-push-android"))'
+        )
+    return out
+
+
+def _check_ownership(root):
+    out = []
+    for name in MOVED:
+        if not (root / SRC / name).is_file():
+            out.append(f"{SRC}/{name}: missing from :feature-push-android")
+        if (root / APP_PUSH / name).is_file():
+            out.append(f"{APP_PUSH}/{name}: moved file still in app")
+
+    path = root / APP_MANIFEST
+    if not path.is_file():
+        return out + [f"missing {APP_MANIFEST}"]
+    tree = _parse(path, out, APP_MANIFEST.as_posix())
+    if tree is None:
+        return out
+    app = tree.find("application")
+    for tag in COMPONENT_TAGS:
+        for node in _components(app, tag):
+            name = node.get(ANDROID + "name") or ""
+            if _is_push_component(name):
+                out.append(f"{APP_MANIFEST}: push component {name} still declared in app")
+    register = [action for action in tree.iter("action")
+                if action.get(ANDROID + "name") == REGISTER_ACTION]
+    if register:
+        out.append(f"{APP_MANIFEST}: UnifiedPush REGISTER query still declared in app")
+    packages = [node.get(ANDROID + "name") for node in tree.iter("package")]
+    if TAILSCALE_PACKAGE not in packages:
+        out.append(f"{APP_MANIFEST}: Tailscale package query must stay in app")
+    firebase = [node for node in _components(app, "service")
+                if node.get(ANDROID + "name") == FIREBASE_SERVICE]
+    if len(firebase) != 1 or firebase[0].get("{http://schemas.android.com/tools}node") != "remove":
+        out.append(f"{APP_MANIFEST}: Firebase service removal entry must stay in app")
+    return out
+
+
+def merged_problems(merged_manifest):
+    """Assertions on the merged release manifest; see the module docstring."""
+    out = []
+    path = Path(merged_manifest)
+    if not path.is_file():
+        return [f"merged manifest not found: {path}"]
+    tree = _parse(path, out, "merged manifest")
+    if tree is None:
+        return out
+    app = tree.find("application")
+    if app is None:
+        return out + ["merged manifest: missing <application>"]
+
+    push_receivers = [n for n in _components(app, "receiver")
+                      if (n.get(ANDROID + "name") or "").startswith(NAMESPACE + ".")]
+    push_services = [n for n in _components(app, "service")
+                     if (n.get(ANDROID + "name") or "").startswith(NAMESPACE + ".")]
+    if [n.get(ANDROID + "name") for n in push_receivers] != [RECEIVER]:
+        out.append(
+            f"merged manifest: expected exactly one {RECEIVER}, got "
+            f"{[n.get(ANDROID + 'name') for n in push_receivers]}"
+        )
+    else:
+        _check_component(push_receivers[0], RECEIVER, RECEIVER_ACTIONS, out, source=False)
+    if [n.get(ANDROID + "name") for n in push_services] != [SERVICE]:
+        out.append(
+            f"merged manifest: expected exactly one {SERVICE}, got "
+            f"{[n.get(ANDROID + 'name') for n in push_services]}"
+        )
+    else:
+        _check_component(push_services[0], SERVICE, SERVICE_ACTIONS, out, source=False)
+
+    firebase = [n for n in _components(app, "service")
+                if n.get(ANDROID + "name") == FIREBASE_SERVICE]
+    if firebase:
+        out.append(f"merged manifest: {FIREBASE_SERVICE} must stay removed")
+
+    intents = [a for a in tree.iter("action") if a.get(ANDROID + "name") == REGISTER_ACTION]
+    if len(intents) != 1:
+        out.append(
+            f"merged manifest: expected one UnifiedPush REGISTER query action, "
+            f"got {len(intents)}"
+        )
+    packages = [n.get(ANDROID + "name") for n in tree.iter("package")]
+    if TAILSCALE_PACKAGE not in packages:
+        out.append("merged manifest: Tailscale package query disappeared")
+    return out
+
+
+def problems(root):
+    root = Path(root)
+    return (
+        _check_source_manifest(root)
+        + _check_build(root)
+        + _check_wiring(root)
+        + _check_ownership(root)
+    )
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("root", nargs="?", default=".", metavar="ROOT")
+    ap.add_argument(
+        "--merged-manifest",
+        metavar="PATH",
+        help="merged release AndroidManifest.xml to verify after assembly",
+    )
+    args = ap.parse_args(argv)
+    found = problems(args.root)
+    if args.merged_manifest:
+        found += merged_problems(args.merged_manifest)
+    for line in found:
+        print(line)
+    print(f"push-android-boundary: {len(found)} violation(s)")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

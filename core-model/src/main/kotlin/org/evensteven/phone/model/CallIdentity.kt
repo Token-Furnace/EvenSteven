@@ -12,13 +12,24 @@ sealed class CallIdentity {
     data class Sip(val address: String) : CallIdentity()
 
     companion object {
+        /**
+         * [raw] without a leading SIP or SIPS scheme, matched in any letter case.
+         * Shared with :core-messaging's thread-key policy so both agree on
+         * what a scheme is.
+         */
+        fun stripSipScheme(raw: String): String = when {
+            raw.startsWith("sip:", ignoreCase = true) -> raw.substring(4)
+            raw.startsWith("sips:", ignoreCase = true) -> raw.substring(5)
+            else -> raw
+        }
+
         /** Parses an address, or null when it carries no usable identity. */
         fun parse(raw: String): CallIdentity? {
             val text = raw.trim()
             if (text.isEmpty()) return null
+            val withoutScheme = stripSipScheme(text)
             val sip = when {
-                text.startsWith("sip:", ignoreCase = true) -> text.substring(4)
-                text.startsWith("sips:", ignoreCase = true) -> text.substring(5)
+                withoutScheme != text -> withoutScheme
                 text.contains('@') -> text
                 else -> null
             }
