@@ -309,6 +309,19 @@ private class RegistryRequestHandler(
         else -> "INVALID_PAYLOAD"
     }
 
-    private fun escapeJson(value: String): String =
-        value.replace("\\", "\\\\").replace("\"", "\\\"")
+    private fun escapeJson(value: String): String = buildString {
+        for (c in value) {
+            when {
+                c == '"' -> append("\\\"")
+                c == '\\' -> append("\\\\")
+                c == '\b' -> append("\\b")
+                c == '' -> append("\\f")
+                c == '\n' -> append("\\n")
+                c == '\r' -> append("\\r")
+                c == '\t' -> append("\\t")
+                c < ' ' -> append("\\u%04x".format(c.code))
+                else -> append(c)
+            }
+        }
+    }
 }
