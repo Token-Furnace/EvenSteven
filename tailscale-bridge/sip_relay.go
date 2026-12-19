@@ -2661,7 +2661,7 @@ func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
 
 		if changed {
 			newBody = rewriteSdpEndpoints(body, spec)
-			newHeaders = updateContentLength(headers, len(newBody))
+			newHeaders = updateContentLength(newHeaders, len(newBody))
 		}
 	}
 
