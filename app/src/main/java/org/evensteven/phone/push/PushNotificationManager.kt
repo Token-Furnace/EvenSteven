@@ -214,7 +214,9 @@ class PushNotificationManager(
      * of starting one; otherwise the message itself is the wake-up, as before.
      */
     fun handleUnifiedPushMessage(bytes: ByteArray) {
-        if (!settingsRepository.current.pushWebPushEncrypted) {
+        // "Look for new messages": a fixed word without content. It only makes the app ask its own server, so it
+        // needs no encryption; whoever knows the push address could cause that check and nothing else.
+        if (!settingsRepository.current.pushWebPushEncrypted || bytes.contentEquals(MESSAGE_WAKE)) {
             handleIncomingPushWake()
             return
         }
@@ -281,5 +283,9 @@ class PushNotificationManager(
             wl.setReferenceCounted(false)
             wl.acquire(12_000L)
         }
+    }
+
+    private companion object {
+        val MESSAGE_WAKE = "evensteven-messages".toByteArray()
     }
 }

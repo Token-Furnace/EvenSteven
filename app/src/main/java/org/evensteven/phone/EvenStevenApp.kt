@@ -143,6 +143,8 @@ class EvenStevenApp : Application() {
                     ?.takeIf { it.isUsable && sipAccountRepository.getAccount(id)?.enabled == true }
                     ?.let(::RelayMessagePort)
             },
+            // Only UnifiedPush has an address that others can call; direct ntfy has the same shape.
+            wakeEndpoint = { if (settingsRepository.current.pushEnabled) pushNotificationManager.currentDisplayEndpoint() else "" },
             domainOf = { id -> sipAccountRepository.getAccount(id)?.domain.orEmpty() },
             onIncoming = { message -> Handler(Looper.getMainLooper()).post { callCoordinator.announceIncomingMessage(message) } },
             log = { line -> Log.i(TAG, line) },

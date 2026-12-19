@@ -130,4 +130,39 @@ class RelayMessagePortTest {
         store.delete("relay:a:1")
         assertTrue(store.items("relay:a:1").isEmpty())
     }
+
+    @Test
+    fun `a scanned code says where, which number and the one-time code`() {
+        val offer = RelayPairingOffer.parse(" evensteven-pair:?u=https%3A%2F%2Fhome.example%2Fr-1%2F&d=2265550100&c=abcdefghijklmnopqrstuvwx\n")!!
+        assertEquals(listOf("https://home.example/r-1", "home.example", "2265550100"), listOf(offer.url, offer.host, offer.number))
+        assertFalse(offer.toString().contains("abcdef"))
+        for (bad in listOf(
+            "https://home.example",
+            "evensteven-pair:?u=http%3A%2F%2Fhome.example&d=2265550100&c=abcdefghijklmnopqrstuvwx",
+            "evensteven-pair:?u=https%3A%2F%2Fa%40home.example&d=2265550100&c=abcdefghijklmnopqrstuvwx",
+            "evensteven-pair:?u=https%3A%2F%2Fhome.example&d=911&c=abcdefghijklmnopqrstuvwx",
+            "evensteven-pair:?u=https%3A%2F%2Fhome.example&d=2265550100&c=short",
+            "evensteven-pair:?u=https%3A%2F%2Fhome.example&d=2265550100",
+        )) assertNull(bad, RelayPairingOffer.parse(bad))
+    }
+
+    @Test
+    fun `pairing turns the code into a token, only for the number on the code`() {
+        val offer = RelayPairingOffer("http://127.0.0.1:${server.localPort}", "2265550100", "abcdefghijklmnopqrstuvwx")
+        body = """{"did": "2265550100", "token": "$token"}""".toByteArray()
+        assertEquals(MessageRelayConfig(offer.url, token), RelayMessagePort.pair(offer))
+        assertTrue(requests.single().startsWith("POST /v1/pair ") && requests.single().endsWith("""{"code":"abcdefghijklmnopqrstuvwx"}"""))
+        body = """{"did": "2265550101", "token": "$token"}""".toByteArray()
+        assertNull(RelayMessagePort.pair(offer))
+        code = 401
+        assertNull(RelayMessagePort.pair(offer))
+    }
+
+    @Test
+    fun `the relay is told where to wake the phone`() {
+        assertTrue(port.wakeAt("https://push.example/x"))
+        assertTrue(requests.single().startsWith("POST /v1/push ") && requests.single().contains("push.example"))
+        code = 502
+        assertFalse(port.wakeAt(""))
+    }
 }

@@ -74,6 +74,12 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
         ProviderSendOutcome.NoAnswer
     }
 
+    override fun wakeAt(endpoint: String): Boolean = try {
+        request("/v1/push", JSONObject().put("endpoint", endpoint).toString().toByteArray(), MAX_JSON).code == 200
+    } catch (_: IOException) {
+        false
+    }
+
     private fun request(path: String, body: ByteArray?, maxBytes: Int): Answer {
         if (!config.isUsable) throw IOException("config")
         val connection = URL(config.url.trimEnd('/') + path).openConnection() as HttpURLConnection
@@ -109,12 +115,27 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
         }
     }
 
-    private companion object {
-        const val MAX_JSON = 2_000_000
-        const val MAX_MEDIA = 8_000_000
+    companion object {
+        /** Turns the one-time code into this phone's token. Null: wrong, used or expired code, or no connection. */
+        fun pair(offer: RelayPairingOffer): MessageRelayConfig? = try {
+            // The code is the only secret so far; the relay ignores the Authorization header here.
+            val answer = RelayMessagePort(MessageRelayConfig(offer.url, NO_TOKEN))
+                .request("/v1/pair", JSONObject().put("code", offer.code).toString().toByteArray(), MAX_JSON)
+            val paired = if (answer.code == 200) JSONObject(String(answer.body)) else null
+            paired?.takeIf { it.getString("did") == offer.number }
+                ?.let { MessageRelayConfig(offer.url, it.getString("token")) }?.takeIf { it.isUsable }
+        } catch (_: IOException) {
+            null
+        } catch (_: org.json.JSONException) {
+            null
+        }
+
+        private val NO_TOKEN = "-".repeat(32)
+        private const val MAX_JSON = 2_000_000
+        private const val MAX_MEDIA = 8_000_000
 
         /** Exactly one certificate is trusted, so its name does not matter. Stricter than the system list, never an addition to it. */
-        fun pin(connection: HttpsURLConnection, sha256: String) {
+        private fun pin(connection: HttpsURLConnection, sha256: String) {
             val onlyThis = object : X509TrustManager {
                 override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) =
                     throw CertificateException("client")

@@ -28,10 +28,14 @@ class ProviderMessageService(
     /** Where this line's messages come from, or null when it has no such source. The only place that knows the source. */
     private val portOf: (accountId: String) -> ProviderMessagePort?,
     private val domainOf: (accountId: String) -> String,
+    /** This phone's own push address, empty without push. The sources are told again whenever it changes. */
+    private val wakeEndpoint: () -> String,
     private val onIncoming: (VoipMessage) -> Unit,
     private val log: (String) -> Unit,
 ) {
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "provider-messages").apply { isDaemon = true } }
+
+    private val toldWake = HashMap<String, String>() // worker thread only
 
     private val _pictureRevision = MutableStateFlow(0)
 
@@ -43,6 +47,12 @@ class ProviderMessageService(
     }
 
     fun isReady(accountId: String): Boolean = portOf(accountId) != null
+
+    /** The line has a new source, or none: forget what the old one was told. */
+    fun sourceChanged(accountId: String) = worker.execute {
+        toldWake.remove(accountId)
+        syncAll()
+    }
 
     fun requestSync() {
         worker.execute(::syncAll)
@@ -113,6 +123,8 @@ class ProviderMessageService(
             // An exception would end the schedule; the next pass starts from stored state.
             runCatching {
                 val port = portOf(accountId) ?: return@runCatching
+                val endpoint = wakeEndpoint()
+                if (toldWake[accountId] != endpoint && port.wakeAt(endpoint)) toldWake[accountId] = endpoint
                 val result = ProviderMessageSync(port, Store(accountId)).run()
                 result.unavailable?.let { log("provider messages unavailable: $it") }
                 result.added.forEach { added -> repository.getMessage(incomingId(accountId, added.providerId))?.let(onIncoming) }

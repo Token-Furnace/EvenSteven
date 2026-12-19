@@ -17,6 +17,9 @@ interface ProviderMessagePort {
 
     /** Idempotent per [ProviderOutgoing.clientRef]: repeating it never sends a second message. */
     fun send(message: ProviderOutgoing): ProviderSendOutcome
+
+    /** Asks the source to wake this phone at [endpoint] when something arrives; empty stops it. False: try again later, or not supported. */
+    fun wakeAt(endpoint: String): Boolean = false
 }
 
 data class ProviderMediaRef(val ref: String, val contentType: String)
