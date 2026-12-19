@@ -79,6 +79,9 @@ class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         context.inspect(SmsRoleEntry.MMS, intent)
         context.logMmsDescriptorOutcome(intent)
+        val app = context.applicationContext
+        val pending = goAsync()
+        Thread { try { MmsLive.arrived(app, intent) } catch (e: Exception) { MmsLive.log("PUSH category=${e.javaClass.simpleName}") } finally { pending.finish() } }.start()
     }
 }
 

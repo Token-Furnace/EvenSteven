@@ -427,6 +427,13 @@
     <string name="move_codec_down_button">Перемістити вниз</string>
     <string name="generate_topic_button">Згенерувати випадковий топік</string>
     <string name="reconnect_all_button">Перепідключити все</string>
+    <string name="messages_mms_add_picture">Додати фото</string>
+    <string name="messages_mms_tap_to_retry">Торкніться, щоб повторити завантаження</string>
+    <string name="messages_mms_download_failed">Не вдалося завантажити фото</string>
+    <string name="messages_mms_picture_not_sent">Не вдалося надіслати фото</string>
+    <string name="messages_mms_picture_message">Фотоповідомлення</string>
+    <string name="messages_mms_picture_not_downloaded">Фотоповідомлення не завантажено</string>
+    <string name="messages_mms_picture_description">Фото %1$dx%2$d</string>
     <string name="retry_button">Повторити спробу</string>
     <string name="account_caller_id_name">Ім\'я ідентифікатора дзвінка:</string>
     <string name="account_caller_id_name_hint">Необов\'язково. Показується як ім\'я абонента. Залиште порожнім для пошуку оператора.</string>

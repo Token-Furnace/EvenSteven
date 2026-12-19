@@ -409,6 +409,13 @@
     <string name="move_codec_down_button">下移</string>
     <string name="generate_topic_button">生成随机主题</string>
     <string name="reconnect_all_button">全部重新连接</string>
+    <string name="messages_mms_add_picture">添加图片</string>
+    <string name="messages_mms_tap_to_retry">点按重新下载图片</string>
+    <string name="messages_mms_download_failed">圖片下載失敗</string>
+    <string name="messages_mms_picture_not_sent">图片发送失败</string>
+    <string name="messages_mms_picture_message">图片消息</string>
+    <string name="messages_mms_picture_not_downloaded">图片消息未下载</string>
+    <string name="messages_mms_picture_description">图片 %1$dx%2$d</string>
     <string name="retry_button">重试</string>
     <string name="account_caller_id_name">主叫号码名称:</string>
     <string name="account_caller_id_name_hint">可选。会作为您的主叫名称显示。留空则由运营商查询决定。</string>
