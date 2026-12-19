@@ -610,6 +610,23 @@ static int shim_init(const char *user_agent, const char *data_dir)
     if (err)
         goto fail_all;
     shim_apply_trust(data_dir);
+    /* Inbound (claude-s20 device finding): baresip defaults to
+     * call_accept=no, so an INVITE only raises BEVENT_SIPSESS_CONN for a
+     * UI module that calls ua_accept(); no such module is loaded and no
+     * call ever rings. With it on, ua_accept() creates the call and raises
+     * BEVENT_CALL_INCOMING, which the Kotlin engine turns into the
+     * incoming-call flow (answer/decline stay UI-controlled via the
+     * dialog port — accept here creates the dialog, it does not answer). */
+    conf_config()->call.accept = true;
+    /* Direct-line DNS (error 95 root cause, claude-s20): libre's DNS client
+     * returns ENOTSUP when it has no nameserver list and getaddrinfo is off;
+     * Android exposes no /etc/resolv.conf and baresip's
+     * net.use_getaddrinfo defaults false, so every DIRECT hostname account
+     * failed registration (SOCKS lines resolve at the proxy and worked).
+     * Resolve via the system resolver. Covers A/AAAA; SRV-only names
+     * (port-less accounts) still need the libre DNS client — our accounts
+     * always carry explicit ports. */
+    conf_config()->net.use_getaddrinfo = true;
     err = baresip_init(conf_config());
     if (err)
         goto fail_all;
