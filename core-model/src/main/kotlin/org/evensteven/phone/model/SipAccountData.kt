@@ -85,15 +85,16 @@ const val CALLER_ID_NAME_MAX_LENGTH = 15
 
 /**
  * Normalizes a Caller ID name for storage and From-header use (issue #516):
- * trims, drops control characters and the header-breaking '"' / '\'
- * characters, and caps length at [CALLER_ID_NAME_MAX_LENGTH]. The editor
- * rejects invalid input with a visible error; this is the defense-in-depth
- * normalization for imported/provisioned values. Pure and engine-neutral:
- * both engines consume the result verbatim as their From display name.
+ * trims, drops non-ASCII and control characters and the header-breaking '"' / '\'
+ * characters (keeps printable ASCII 0x20..0x7E only), and caps length at
+ * [CALLER_ID_NAME_MAX_LENGTH]. The editor rejects invalid input with a visible
+ * error; this is the defense-in-depth normalization for imported/provisioned
+ * values. Pure and engine-neutral: both engines consume the result verbatim as
+ * their From display name.
  */
 fun sanitizeCallerIdName(raw: String): String {
     val cleaned = truncateCallerIdName(
-        raw.filter { it.code > 0x1F && !(it.code in 0x7F..0x9F) && it != '"' && it != '\\' }
+        raw.filter { it.code in 0x20..0x7E && it != '"' && it != '\\' }
             .trim()
     )
     // A cut landing on a space must not send a trailing space.

@@ -489,7 +489,7 @@
     <string name="account_caller_id_name">Caller ID Name:</string>
     <string name="account_caller_id_name_hint">Optional, up to 15 characters. Shown as your caller name. Leave empty for carrier lookup.</string>
     <string name="account_caller_id_provider_note">The caller ID number is set by your provider. Many carriers show their own CNAM lookup instead of the name sent.</string>
-    <string name="account_caller_id_name_error">Use up to 15 characters, no quotes or control characters.</string>
+    <string name="account_caller_id_name_error">Use up to 15 ASCII characters, no quotes or control characters.</string>
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
     <string name="messages_mms_attachment_placeholder">Attachment</string>
     <string name="messages_mms_download_now">Download now</string>

@@ -31,15 +31,19 @@ class SipAccountDataTest {
     }
 
     @Test
-    fun sanitize_neverSplitsEmoji() {
-        // 14 ASCII + emoji (2 units): pair straddles the cap -> dropped whole.
-        val value = "12345678901234" + "🐰" + "tail"
+    fun sanitize_dropsNonAsciiBeforeCap_neverSplitsEmoji() {
+        // Non-ASCII is dropped (ASCII-only policy). Emoji (surrogate pair, both > 0x7E)
+        // is removed, then remaining ASCII is capped at 15.
+        val value = "12345678901234" + "🐰" + "tail" // 14 ASCII + emoji + 4 ASCII
         val out = sanitizeCallerIdName(value)
-        assertEquals("12345678901234", out)
+        assertEquals("12345678901234t", out) // "12345678901234" + "tail" capped to 15
         assertFalse(out.any { it.isHighSurrogate() || it.isLowSurrogate() })
-        // 13 ASCII + emoji = exactly 15 units: pair kept intact.
+        // 13 ASCII + emoji + "tail" -> "1234567890123tail" capped to 15.
         val kept = sanitizeCallerIdName("1234567890123" + "🐰" + "tail")
-        assertEquals("1234567890123🐰", kept)
+        assertEquals("1234567890123ta", kept)
+        // Non-ASCII dropped, remaining ASCII kept (then capped/trimmed).
+        assertEquals("Bgs", sanitizeCallerIdName("Bügs 🐰"))
+        assertEquals("", sanitizeCallerIdName("🐰ü"))
     }
 
     @Test
