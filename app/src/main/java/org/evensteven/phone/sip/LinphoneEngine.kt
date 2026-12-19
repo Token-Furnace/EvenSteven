@@ -1976,7 +1976,7 @@ class LinphoneEngine(
                             if (code > 0) append("SIP $code ")
                             append(info?.phrase.orEmpty().ifBlank { "video upgrade rejected" })
                         }.trim()
-                        log("Video upgrade rejected: $reason")
+                        log("Video upgrade rejected code=$code")
                         listener.onSipVideoUpgradeRejected(key, reason)
                     }
                 }

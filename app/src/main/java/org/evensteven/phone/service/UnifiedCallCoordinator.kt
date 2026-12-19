@@ -2456,7 +2456,7 @@ class UnifiedCallCoordinator(
         if (audioRedial) {
             val msg = appContext.getString(R.string.sip_video_not_supported_line)
             _lastStrictError.value = msg
-            onSipLog("sip_video_488_audio_redial account=$accountId")
+            onSipLog("sip_video_488_audio_redial")
             placeCall(
                 rawNumber = info.remoteNumber,
                 requestedLine = CallLineId.Sip(accountId),
@@ -2472,7 +2472,7 @@ class UnifiedCallCoordinator(
         val base = appContext.getString(R.string.sip_video_not_available)
         val msg = if (SipCallTransitions.endedSipCode(reason) != null) "$base: $reason" else base
         _lastStrictError.value = msg
-        onSipLog("sip_video_upgrade_rejected $msg")
+        onSipLog("sip_video_upgrade_rejected")
     }
 
     override fun onRemoteHoldChanged(callKey: String, onHold: Boolean) {
