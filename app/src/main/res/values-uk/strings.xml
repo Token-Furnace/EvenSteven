@@ -262,6 +262,7 @@
     <string name="messages_send">Надіслати</string>
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
+    <string name="msg_err_too_large">Задовге або завелике для надсилання цією лінією</string>
     <string name="msg_status_sending">Надсилання</string>
     <string name="msg_status_sent">Надіслано</string>
     <string name="msg_status_delivered">Доставлено</string>

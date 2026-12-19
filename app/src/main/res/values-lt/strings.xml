@@ -262,6 +262,7 @@
     <string name="messages_send">Siųsti</string>
     <string name="msg_err_invalid_target">Įveskite tinkamą SIP URI arba numerį</string>
     <string name="msg_err_empty_body">Žinutė negali būti tuščia</string>
+    <string name="msg_err_too_large">Per ilga arba per didelė siųsti šia linija</string>
     <string name="msg_status_sending">Siunčiama</string>
     <string name="msg_status_sent">Išsiųsta</string>
     <string name="msg_status_delivered">Pristatyta</string>

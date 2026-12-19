@@ -8,7 +8,9 @@ import android.net.Uri
 import android.util.Base64
 import android.util.Log
 import org.evensteven.phone.data.SipAccountRepository
+import org.evensteven.phone.messaging.MessageRelayConfig
 import org.evensteven.phone.model.SipAccount
+import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -42,7 +44,31 @@ class DebugSipFixtureProvider : ContentProvider() {
             // A debug helper must never take the app down at startup.
             Log.w(TAG, "Fixture import failed: ${e.javaClass.simpleName}")
         }
+        importStagedRelay(ctx)
         return true
+    }
+
+    /**
+     * Debug-only, one use: `files/dev_message_relay.json` gives the line with
+     * that SIP username its message relay (issue #42). The token opens one test
+     * number's messages; there is no field for a provider login.
+     */
+    private fun importStagedRelay(ctx: Context) {
+        val file = File(ctx.filesDir, "dev_message_relay.json")
+        if (!file.exists()) return
+        try {
+            val json = JSONObject(file.readText())
+            val repository = SipAccountRepository(ctx)
+            val account = repository.getAccounts().first { it.username == json.getString("username") }
+            val relay = MessageRelayConfig(json.getString("url"), json.getString("token"), json.optString("cert"))
+            require(relay.isUsable)
+            repository.setMessageRelay(account.id, relay)
+            Log.i(TAG, "Message relay set for one line")
+        } catch (e: Exception) {
+            Log.w(TAG, "Message relay rejected: ${e.javaClass.simpleName}")
+        } finally {
+            file.delete()
+        }
     }
 
     override fun query(

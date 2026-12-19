@@ -254,6 +254,7 @@
     <string name="messages_send">Saada</string>
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
+    <string name="msg_err_too_large">Selle liini kaudu saatmiseks liiga pikk või liiga suur</string>
     <string name="msg_status_sending">Saatmine</string>
     <string name="msg_status_sent">Saadetud</string>
     <string name="msg_status_delivered">Edastatud</string>

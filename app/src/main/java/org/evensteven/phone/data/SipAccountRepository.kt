@@ -7,8 +7,10 @@ import android.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.evensteven.phone.messaging.MessageRelayConfig
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.push.WebPushCrypto
+import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -27,6 +29,7 @@ class SipAccountRepository(context: Context) {
     val accounts: StateFlow<List<SipAccount>> = _accounts.asStateFlow()
 
     private var records = loadAccounts()
+    private var messageRelays: Map<String, MessageRelayConfig>? = null
 
     init {
         _accounts.value = records.accounts
@@ -40,7 +43,10 @@ class SipAccountRepository(context: Context) {
     fun saveAccount(account: SipAccount) = persistAccounts(records.save(account))
 
     @Synchronized
-    fun deleteAccount(accountId: String) = persistAccounts(records.delete(accountId))
+    fun deleteAccount(accountId: String) {
+        persistAccounts(records.delete(accountId))
+        if (accountId in getMessageRelays()) setMessageRelay(accountId, null)
+    }
 
     fun getTailscaleAuthKey(): String {
         val raw = prefs.getString(KEY_TS_AUTH_KEY_ENC, null) ?: return ""
@@ -68,6 +74,30 @@ class SipAccountRepository(context: Context) {
         } else {
             prefs.edit().putString(KEY_NTFY_AUTH_TOKEN_ENC, encrypt(trimmed)).apply()
         }
+    }
+
+    /**
+     * Message relays by account id (issue #42), encrypted like the tokens
+     * above. A relay token opens one number's messages; provider logins are
+     * never stored here.
+     */
+    @Synchronized
+    fun getMessageRelays(): Map<String, MessageRelayConfig> = messageRelays ?: run {
+        val json = prefs.getString(KEY_MESSAGE_RELAYS_ENC, null)?.let(::decrypt)
+        val all = runCatching { JSONObject(json ?: "{}") }.getOrDefault(JSONObject())
+        all.keys().asSequence().associateWith { id ->
+            all.getJSONObject(id).let { MessageRelayConfig(it.getString("url"), it.getString("token"), it.optString("cert")) }
+        }.also { messageRelays = it }
+    }
+
+    /** Null removes the relay of [accountId]. */
+    @Synchronized
+    fun setMessageRelay(accountId: String, relay: MessageRelayConfig?) {
+        val updated = if (relay == null) getMessageRelays() - accountId else getMessageRelays() + (accountId to relay)
+        val json = JSONObject()
+        updated.forEach { (id, r) -> json.put(id, JSONObject().put("url", r.url).put("token", r.token).put("cert", r.certSha256)) }
+        prefs.edit().putString(KEY_MESSAGE_RELAYS_ENC, encrypt(json.toString())).apply()
+        messageRelays = updated
     }
 
     /** This device's encrypted Web Push (RFC 8291) keys, made on first use; kept encrypted like the tokens. */
@@ -163,6 +193,7 @@ class SipAccountRepository(context: Context) {
         private const val KEY_TS_AUTH_KEY_ENC = "ts_auth_key_enc"
         private const val KEY_NTFY_AUTH_TOKEN_ENC = "ntfy_auth_token_enc"
         private const val KEY_WEBPUSH_KEYS_ENC = "webpush_keys_enc"
+        private const val KEY_MESSAGE_RELAYS_ENC = "message_relays_enc"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "evensteven_sip_key_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"

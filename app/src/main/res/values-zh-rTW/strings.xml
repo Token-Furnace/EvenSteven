@@ -250,6 +250,7 @@
     <string name="messages_send">傳送</string>
     <string name="msg_err_invalid_target">請輸入有效的 SIP URI 或號碼</string>
     <string name="msg_err_empty_body">訊息不能為空</string>
+    <string name="msg_err_too_large">內容過長或過大，無法透過此線路傳送</string>
     <string name="msg_status_sending">傳送中</string>
     <string name="msg_status_sent">已傳送</string>
     <string name="msg_status_delivered">已送達</string>

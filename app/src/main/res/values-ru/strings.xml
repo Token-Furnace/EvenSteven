@@ -275,6 +275,7 @@
     <string name="messages_send">Отправить</string>
     <string name="msg_err_invalid_target">Введите корректный SIP URI или номер</string>
     <string name="msg_err_empty_body">Сообщение не может быть пустым</string>
+    <string name="msg_err_too_large">Слишком длинное или большое для отправки по этой линии</string>
     <string name="msg_status_sending">Отправка</string>
     <string name="msg_status_sent">Отправлено</string>
     <string name="msg_status_delivered">Доставлено</string>

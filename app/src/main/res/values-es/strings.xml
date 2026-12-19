@@ -254,6 +254,7 @@
     <string name="messages_send">Enviar</string>
     <string name="msg_err_invalid_target">Introduce una URI SIP o número válido</string>
     <string name="msg_err_empty_body">El mensaje no puede estar vacío</string>
+    <string name="msg_err_too_large">Demasiado largo o grande para enviarlo por esta línea</string>
     <string name="msg_status_sending">Enviando</string>
     <string name="msg_status_sent">Enviado</string>
     <string name="msg_status_delivered">Entregado</string>
