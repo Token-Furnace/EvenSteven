@@ -64,6 +64,10 @@ class LinphoneEngine(
 
     private val accounts = HashMap<String, Account>()
     private val accountMeta = HashMap<String, SipAccount>()
+    // Issue #492: accounts that have reached Ok at least once. A later
+    // Refreshing callback only keeps them REGISTERED when it carries no
+    // error; never-registered or failed accounts never flip online.
+    private val registeredAccountIds = HashSet<String>()
     private val registrationFields = HashMap<String, List<Any>>()
     private val recoveryRunnables = HashMap<String, Runnable>()
     private val consecutive503Failures = HashMap<String, Int>()
@@ -869,6 +873,7 @@ class LinphoneEngine(
         cancelRecovery(id)
         consecutive503Failures.remove(id)
         relayedAccountIds.remove(id)
+        registeredAccountIds.remove(id)
         val linAccount = accounts.remove(id) ?: return
         val prevMeta = accountMeta.remove(id)
         registrationFields.remove(id)
@@ -959,31 +964,48 @@ class LinphoneEngine(
         val code = errInfo?.protocolCode ?: 0
         val phrase = errInfo?.phrase.orEmpty()
 
+        fun failureDetail(): String = registrationFailureDetail(
+            code = code,
+            phrase = phrase,
+            message = message,
+            relayActive = id in relayedAccountIds,
+            relayRequested = accountMeta[id]?.useEmbeddedTailscale == true,
+            embeddedTailscaleRunning = embeddedTailscaleRunningProvider(),
+        )
+
         val mapped: RegistrationState
         var detail = ""
         when {
             state == LinRegState.Ok -> {
                 cancelRecovery(id)
                 consecutive503Failures.remove(id)
+                registeredAccountIds.add(id)
                 mapped = RegistrationState.REGISTERED
                 detail = "OK"
             }
             state == LinRegState.Progress -> mapped = RegistrationState.REGISTERING
-            state.name == "Refreshing" -> mapped = RegistrationState.REGISTERED
+            state.name == "Refreshing" -> {
+                // Issue #492: Refreshing is a re-registration attempt, not
+                // proof of registration. Only an account that has been Ok
+                // and now refreshes without an error stays REGISTERED;
+                // a failed (code >= 400) or never-registered refresh must
+                // never flip the UI online (false "SIP Online" under a
+                // captive portal / dead uplink).
+                mapped = refreshingRegistrationState(
+                    code = code,
+                    previouslyRegistered = id in registeredAccountIds,
+                )
+                if (mapped == RegistrationState.ERROR) {
+                    detail = failureDetail()
+                }
+            }
             state == LinRegState.Failed -> {
                 mapped = RegistrationState.ERROR
                 // Issue #365: a direct account failing with io/503 while the
                 // embedded node is RUNNING gets the remedy in the detail. This is
                 // a hint only, never a route change: the relay-required refusal
                 // in syncAccounts stays fail-closed and untouched.
-                detail = registrationFailureDetail(
-                    code = code,
-                    phrase = phrase,
-                    message = message,
-                    relayActive = id in relayedAccountIds,
-                    relayRequested = accountMeta[id]?.useEmbeddedTailscale == true,
-                    embeddedTailscaleRunning = embeddedTailscaleRunningProvider(),
-                )
+                detail = failureDetail()
                 val text = "$phrase $message".lowercase()
                 val isRecoverable = code == 503 || code == 408 || code == 0 ||
                     text.contains("io error") || text.contains("unavailable") || text.contains("timeout")
@@ -2146,6 +2168,23 @@ internal fun registrationFailureDetail(
     } else {
         base
     }
+}
+
+/**
+ * Issue #492: registration state for a Linphone `Refreshing` callback.
+ * Refreshing only proves a re-registration attempt is running. An
+ * account stays REGISTERED through a background refresh only when it
+ * has previously reached Ok AND the callback carries no error
+ * (code < 400); a failed refresh is ERROR, a first-ever refresh is
+ * still REGISTERING - never a false REGISTERED. Pure, table-testable.
+ */
+internal fun refreshingRegistrationState(
+    code: Int,
+    previouslyRegistered: Boolean,
+): RegistrationState = when {
+    code >= 400 -> RegistrationState.ERROR
+    previouslyRegistered -> RegistrationState.REGISTERED
+    else -> RegistrationState.REGISTERING
 }
 
 // Compare fields separately because a delimiter can occur in account values.
