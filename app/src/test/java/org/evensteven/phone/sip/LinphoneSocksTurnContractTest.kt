@@ -132,7 +132,7 @@ class LinphoneSocksTurnContractTest {
 
     @Test
     fun linphoneEngineWiringDisablesStunIceNeverUsesCoreGlobalForcedRelayAndImplementsRelayLifecycle() {
-        val linphone = readRepoFile("src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt")
+        val linphone = readRepoFile("src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt")
 
         // Uses shared engine-neutral admission with nativeTurnRelayCapable = false.
         assertTrue(linphone.contains("socksTurnRelayProvider: (SipAccount) -> Int?"))
@@ -179,9 +179,19 @@ class LinphoneSocksTurnContractTest {
         val coordinator = readRepoFile("src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
         val manager = readRepoFile("src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt")
 
-        // Exact same shared provider reference injected into BOTH engines.
+        // Exact same shared provider reference injected into BOTH engines
+        // (#25 provider seam): the app injects it once into the shared
+        // factory context; both providers pass it to their adapters.
         val occurrences = Regex("socksTurnRelayProvider\\s*=\\s*::socksTurnPluginRelayPort").findAll(app).count()
-        assertEquals("both Linphone and Baresip must receive ::socksTurnPluginRelayPort", 2, occurrences)
+        assertEquals("shared context must inject ::socksTurnPluginRelayPort exactly once", 1, occurrences)
+        val linphoneProvider = readRepoFile(
+            "src/engineFull/java/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt"
+        )
+        val baresipProvider = readRepoFile(
+            "src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt"
+        )
+        assertTrue(linphoneProvider.contains("socksTurnRelayProvider = context.socksTurnRelayProvider"))
+        assertTrue(baresipProvider.contains("socksTurnRelayProvider = context.socksTurnRelayProvider"))
 
         // Relay lifecycle callbacks wired through coordinator to active SipEngine.
         assertTrue(app.contains("onSocksTurnRebound ="))
