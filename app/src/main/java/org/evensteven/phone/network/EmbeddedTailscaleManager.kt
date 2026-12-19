@@ -525,6 +525,7 @@ class EmbeddedTailscaleManager(
         runCatching { nativeBridge.stopRemoteControlRelay() }
     }
 
+    /**
      * Ensures a loopback SIP relay via the SOCKS5 plugin leg (#52 Slice A):
      * the bridge dials the remote through the authenticated SOCKS5 proxy
      * plus verified TLS; the engine talks plaintext to 127.0.0.1:<port>.

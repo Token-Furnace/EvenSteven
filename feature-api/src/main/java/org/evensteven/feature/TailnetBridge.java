@@ -28,6 +28,7 @@ public interface TailnetBridge {
      */
     long ensureRemoteControlRelay(long localPort, long tailnetPort, String requiredTag);
     void stopRemoteControlRelay();
+    /**
      * Opens/reuses a loopback SIP relay whose remote leg dials
      * host:port through an authenticated SOCKS5 proxy and then verified
      * TLS (#52 Slice A: SOCKS5+TURN is our network plugin below both
