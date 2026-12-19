@@ -51,10 +51,13 @@ private const val MAX_PICK_BYTES = 16 * 1024 * 1024
 internal fun ProviderPictures(items: List<ProviderMediaStore.Item>) {
     var viewerFile by remember(items) { mutableStateOf<File?>(null) }
     items.filter { it.isReady }.forEach { item ->
+        var decodeAttempted by remember(item.file) { mutableStateOf(false) }
         val picture by produceState<ImageBitmap?>(null, item.file) {
-            value = withContext(Dispatchers.IO) { decodeBounded(item.file) }
+            val decoded = withContext(Dispatchers.IO) { decodeBounded(item.file) }
+            value = decoded
+            decodeAttempted = true
         }
-        if (picture == null) {
+        if (picture == null && decodeAttempted) {
             PictureUnavailableRow(Modifier.testTag("line_message_picture_unavailable"))
         } else {
             picture?.let { bmp ->

@@ -220,12 +220,15 @@ private fun MessageBubble(
                 item.id.takeIf { it.startsWith("mms:") }?.substringAfterLast(':')?.toLongOrNull()?.takeIf { it > 0 }?.let { part ->
                     val ctx = androidx.compose.ui.platform.LocalContext.current
                     var viewerPart by remember(part) { mutableStateOf<Long?>(null) }
+                    var decodeAttempted by remember(part) { mutableStateOf(false) }
                     val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, part) {
-                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             decodeBoundedUri(ctx, android.net.Uri.parse("content://mms/part/$part"))
                         }
+                        value = decoded
+                        decodeAttempted = true
                     }
-                    if (picture == null && !item.id.endsWith(":pending")) {
+                    if (picture == null && decodeAttempted && !item.id.endsWith(":pending")) {
                         PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
                     } else {
                         picture?.let { bmp ->
