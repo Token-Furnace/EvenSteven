@@ -8,6 +8,8 @@ import org.evensteven.phone.screening.ScreeningRoleOptIn
  *
  * This decision is deliberately separate from the default-dialer, phone and
  * SMS roles: screening is opt-in and never changes those defaults.
+ *
+ * Moved to :telecom-sim in #17 slice18.
  */
 enum class ScreeningRoleAction {
     /** Role is available but not held: an explicit request entry point may be shown. */
