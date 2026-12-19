@@ -34,10 +34,10 @@
     },
     {
       "area": "settings-main",
-      "entries": 144
+      "entries": 148
     }
   ],
-  "entryCount": 590,
+  "entryCount": 594,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -15259,6 +15259,102 @@
       "area": "settings-main"
     },
     {
+      "id": "settings_push_wake_choice_option",
+      "parent": "settings_push_wake_section",
+      "kind": "clickable surface",
+      "role": "radio row",
+      "label": {
+        "text": "Always-on wake choice (choice label)",
+        "stringResource": "R.string.push_wake_choice_always_on",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceGoogle": "R.string.push_wake_choice_google",
+        "stringResourceGoogleReq": "R.string.push_wake_choice_google_req",
+        "stringResourceNtfy": "R.string.push_wake_choice_ntfy",
+        "stringResourceNtfyReq": "R.string.push_wake_choice_ntfy_req",
+        "stringResourceAlwaysOnReq": "R.string.push_wake_choice_always_on_req",
+        "stringResourceUnifiedReq": "R.string.push_wake_choice_unified_req"
+      },
+      "states": [],
+      "actions": [
+        "click -> onSelect(choice) -> push wake choice persisted"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:196",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:196",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "one row per PushWakeChoice (always-on/google/ntfy): labels requirement lines ",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:199",
+      "area": "settings-main"
+    },
+    {
+      "id": "settings_push_wake_configure_button",
+      "parent": "settings_push_wake_section",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": "Configure (configure button)",
+        "stringResource": "R.string.push_wake_configure",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> onConfigure() -> opens push distributor configuration"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:241",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:241",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible under the choice list",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:241",
+      "area": "settings-main"
+    },
+    {
+      "id": "settings_push_wake_test_button",
+      "parent": "settings_push_wake_section",
+      "kind": "button",
+      "role": "TextButton",
+      "label": {
+        "text": "Test wake-up (test button)",
+        "stringResource": "R.string.push_test_wake",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceTestHint": "R.string.push_wake_test_hint",
+        "stringResourceTestSeen": "R.string.push_wake_test_seen",
+        "stringResourceTestNotSeen": "R.string.push_wake_test_not_seen"
+      },
+      "states": [],
+      "actions": [
+        "click -> onTest() -> sends a test wake; result line R.string.push_wake_test_seen / R.string.push_wake_test_not_seen under R.string.push_wake_test_hint"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:244",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:244",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible next to Configure",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:244",
+      "area": "settings-main"
+    },
+    {
       "id": "settings_text_push_webpush_subtitle",
       "parent": "settings_push_webpush_switch",
       "kind": "text",
@@ -16010,6 +16106,46 @@
       "conditions": "shown from the push card configure action (xref_push_card)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:257",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:160,532-571",
+      "area": "settings-main"
+    },
+    {
+      "id": "settings_push_wake_section",
+      "parent": "settings_sheet",
+      "kind": "section",
+      "role": "section header",
+      "label": {
+        "text": "Push wake-up choice (title)",
+        "stringResource": "R.string.push_wake_choice_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceStateActive": "R.string.push_wake_state_active",
+        "stringResourceStateAlwaysOnLines": "R.string.push_wake_state_always_on_lines",
+        "stringResourceStateNeedsSetup": "R.string.push_wake_state_needs_setup",
+        "stringResourceStateNoDistributor": "R.string.push_wake_state_no_distributor",
+        "stringResourceStateNoNtfyConfig": "R.string.push_wake_state_no_ntfy_config",
+        "stringResourceStateNoSipLines": "R.string.push_wake_state_no_sip_lines",
+        "stringResourceStateReady": "R.string.push_wake_state_ready",
+        "stringResourceStateUnavailable": "R.string.push_wake_state_unavailable",
+        "stringResourceFallbackGoogle": "R.string.push_wake_fallback_google",
+        "stringResourceFallbackNoDistributor": "R.string.push_wake_fallback_no_distributor",
+        "stringResourceFallbackNtfy": "R.string.push_wake_fallback_ntfy"
+      },
+      "states": [],
+      "actions": [
+        "renders PushWakeSection choices, fallback line and test row"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:190",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:190",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible in Lines & Settings; state line uses state lines; fallback line uses fallback lines",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:180",
       "area": "settings-main"
     },
     {

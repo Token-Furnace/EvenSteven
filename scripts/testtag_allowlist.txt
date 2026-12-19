@@ -104,3 +104,7 @@ untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MmsMessa
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:OutlinedButton(onClick=onCancel){ # baseline from main merge (MMS card): tag per ui-catalog follow-up, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:OutlinedButton(onClick=onDismiss){ # baseline from main merge (MMS card): tag per ui-catalog follow-up, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:TextButton( # baseline from main merge: tag per ui-catalog follow-up, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:RadioButton( # baseline from main merge (push-wake settings): tag per ui-catalog follow-up, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:OutlinedButton( # baseline from main merge (push-wake settings): tag per ui-catalog follow-up, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:TextButton( # baseline from main merge (push-wake settings): tag per ui-catalog follow-up, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsPushWakeSection.kt:.clickable{onSelect(choice)} # baseline from main merge (push-wake settings): tag per ui-catalog follow-up, then delete entry
