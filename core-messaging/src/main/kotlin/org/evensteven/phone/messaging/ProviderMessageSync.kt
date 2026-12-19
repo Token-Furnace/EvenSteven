@@ -69,8 +69,9 @@ class ProviderMessageSync(
     fun deliver(message: ProviderOutgoing) {
         when (val outcome = port.send(message)) {
             is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status)
-            // Stays SENDING; the next pass repeats it with the same reference.
-            ProviderSendOutcome.NoAnswer -> Unit
+            ProviderSendOutcome.NoAnswer ->
+                if (port.retriesNoAnswer) Unit // stays SENDING; the next pass repeats it with the same reference
+                else apply(message.clientRef, ProviderStatus.UNKNOWN) // may have been sent; never retried, user resend only
         }
     }
 
