@@ -59,7 +59,9 @@ class LinphoneEngine(
     // loopback relay (tailnet or SOCKS), the token rides in Contact URI
     // params; the bridge refuses first frames without it and strips it
     // before egress. Null/blank = no token param (gate stays off).
-    private val relayTokenProvider: (SipAccount) -> String? = { null },
+    // Null = token gate not wired (IP-only gate, legacy/test engines).
+    // Wired + relay account + blank token = fail-closed refusal (#509 HOLD).
+    private val relayTokenProvider: ((SipAccount) -> String?)? = null,
     private val onTransportRecovery: (SipAccount) -> Unit = {},
     private val pushContactParamsProvider: () -> String? = { null },
     // Issue #365: whether the embedded Tailscale node is RUNNING right now.
@@ -647,9 +649,31 @@ class LinphoneEngine(
                 )
                 return@forEach
             }
+            // Fail-closed token gate (#509 HOLD): a wired token provider
+            // that cannot supply a token for a relay account refuses the
+            // account (same statuses as relay-unavailable) instead of
+            // silently registering tokenless with the gate unarmed.
+            val relayToken = if (relayPort != null && relayPort > 0) {
+                relayTokenProvider?.invoke(acc)
+            } else {
+                null
+            }
+            if (relayTokenGate(relayPort, relayToken, relayTokenProvider != null) ==
+                RelayTokenGate.MissingToken
+            ) {
+                removeAccount(acc.id)
+                listener.onRegistrationChanged(
+                    AccountStatus(
+                        acc.id, RegistrationState.UNREGISTERED,
+                        if (routeSpec.proxy != null) "Signaling proxy unavailable" else "Built-in Tailscale offline",
+                    )
+                )
+                log("account relay token unavailable: fields=relayToken")
+                return@forEach
+            }
             val contactParams = relayContactUriParams(
                 pushContactParamsProvider().orEmpty(),
-                if (relayPort != null && relayPort > 0) relayTokenProvider(acc) else null,
+                relayToken,
             )
             val fields = effectiveAcc.linphoneRegistrationFields(relayPort, contactParams)
             if (registrationFields[acc.id] == fields && accounts.containsKey(acc.id)) return@forEach
@@ -2546,6 +2570,20 @@ internal fun refreshingRegistrationState(
  * checks the first frame on the loopback connection and strips the
  * param before egress). Pure so the join is table-testable.
  */
+/** Fail-closed token gate decision (#509 HOLD). Pure, table-testable. */
+internal enum class RelayTokenGate { NotRelay, TokenPresent, MissingToken }
+
+internal fun relayTokenGate(
+    relayPort: Int?,
+    token: String?,
+    providerWired: Boolean,
+): RelayTokenGate = when {
+    relayPort == null || relayPort <= 0 -> RelayTokenGate.NotRelay
+    !providerWired -> RelayTokenGate.NotRelay
+    token.isNullOrBlank() -> RelayTokenGate.MissingToken
+    else -> RelayTokenGate.TokenPresent
+}
+
 internal fun relayContactUriParams(pushParams: String, relayToken: String?): String {
     val token = relayToken?.trim().orEmpty()
     if (token.isEmpty()) return pushParams

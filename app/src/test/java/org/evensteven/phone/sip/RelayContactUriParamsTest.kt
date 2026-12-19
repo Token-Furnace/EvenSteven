@@ -33,4 +33,21 @@ class RelayContactUriParamsTest {
     fun tokenIsTrimmed() {
         assertEquals("xev=tok123", relayContactUriParams("", " tok123 "))
     }
+
+    @Test
+    fun gateRefusesRelayAccountWhenWiredProviderYieldsNoToken() {
+        // #509 HOLD failure path: wired provider + relay + blank token
+        // must refuse (never register tokenless with gate unarmed).
+        assertEquals(RelayTokenGate.MissingToken, relayTokenGate(5123, null, providerWired = true))
+        assertEquals(RelayTokenGate.MissingToken, relayTokenGate(5123, "", providerWired = true))
+        assertEquals(RelayTokenGate.MissingToken, relayTokenGate(5123, "  ", providerWired = true))
+    }
+
+    @Test
+    fun gatePassesWithTokenAndIgnoresNonRelayOrUnwired() {
+        assertEquals(RelayTokenGate.TokenPresent, relayTokenGate(5123, "tok", providerWired = true))
+        assertEquals(RelayTokenGate.NotRelay, relayTokenGate(null, null, providerWired = true))
+        assertEquals(RelayTokenGate.NotRelay, relayTokenGate(0, null, providerWired = true))
+        assertEquals(RelayTokenGate.NotRelay, relayTokenGate(5123, null, providerWired = false))
+    }
 }
