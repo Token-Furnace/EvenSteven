@@ -99,6 +99,14 @@ class ManageTest(unittest.TestCase):
         self.quiet(alerts.off)
         self.assertEqual(number.now, number.before)
 
+    def test_off_never_wipes_a_hand_set_webhook_of_ours(self):
+        number = Number(webhook_enabled="1", webhook="https://relay.example/r/hook/x")
+        alerts = self.alerts(number)
+        number.now["webhook"] = alerts.ours
+        self.quiet(alerts.off)
+        self.assertEqual(number.now["webhook_enabled"], "0")
+        self.assertEqual(number.now["webhook"], alerts.ours)
+
     def test_wrong_commands_explain_themselves(self):
         for args in ([], ["c"], ["c", "alerts", DID], ["c", "alerts", DID, "maybe"], ["c", "pair"], ["c", "pair", DID, "x"]):
             with self.assertRaises(SystemExit) as stop:

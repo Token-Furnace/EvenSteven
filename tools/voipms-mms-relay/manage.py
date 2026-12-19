@@ -84,7 +84,15 @@ class Alerts:
         if whose != "this relay":
             return print("not ours, nothing changed")
         saved = self.relay.db.execute("SELECT v FROM meta WHERE k=?", ("before" + self.did,)).fetchone()
-        self.put(now, *(json.loads(saved[0]) if saved else ("0", "")))
+        if saved:
+            before = json.loads(saved[0])
+        elif now.get("webhook") == self.ours:
+            # Hand-set in the portal with no saved row: keep our address,
+            # only switch it off, so off never wipes the relay's own URL.
+            before = ("0", self.ours)
+        else:
+            before = ("0", "")
+        self.put(now, *before)
         self.relay.db.execute("DELETE FROM meta WHERE k=?", ("before" + self.did,))
         print("the old webhook setting is back")
 
