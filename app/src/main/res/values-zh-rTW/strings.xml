@@ -457,6 +457,7 @@
     <string name="messages_mms_add_picture">加入圖片</string>
     <string name="messages_mms_tap_to_retry">按一下重新下載圖片</string>
     <string name="messages_mms_picture_not_sent">圖片傳送失敗</string>
+    <string name="messages_mms_picture_unavailable">圖片無法使用</string>
     <string name="messages_mms_picture_message">圖片訊息</string>
     <string name="messages_mms_picture_not_downloaded">圖片訊息未下載</string>
     <string name="messages_mms_picture_description">圖片 %1$dx%2$d</string>

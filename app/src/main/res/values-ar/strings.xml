@@ -487,6 +487,7 @@
     <string name="messages_mms_add_picture">إضافة صورة</string>
     <string name="messages_mms_tap_to_retry">انقر لإعادة تنزيل الصورة</string>
     <string name="messages_mms_picture_not_sent">تعذّر إرسال الصورة</string>
+    <string name="messages_mms_picture_unavailable">الصورة غير متاحة</string>
     <string name="messages_mms_picture_message">رسالة صورة</string>
     <string name="messages_mms_picture_not_downloaded">لم يتم تنزيل رسالة الصورة</string>
     <string name="messages_mms_picture_description">صورة %1$dx%2$d</string>
