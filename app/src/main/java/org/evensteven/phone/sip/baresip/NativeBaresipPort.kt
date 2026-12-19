@@ -166,23 +166,45 @@ internal class JniBaresipBridge : BaresipNativeBridge {
     override fun nativeInitialize(userAgent: String, dataDir: String?): Int =
         nativeInit(userAgent, dataDir)
 
-    override fun nativeAddAccount(account: BaresipNativePort.Account): Int =
-        nativeAddAccount(
+    override fun nativeAddAccount(account: BaresipNativePort.Account): Int {
+        val routePort = account.routePort
+        val isLoopbackPlugin = account.transport == SipTransport.TCP &&
+            account.routeHostBare == "127.0.0.1" &&
+            routePort != null && routePort > 0
+        val effectiveOutbound = if (isLoopbackPlugin) {
+            "sip:127.0.0.1:$routePort;transport=tcp"
+        } else {
+            account.outboundProxy
+        }
+        val effectivePort = if (isLoopbackPlugin) 0 else account.port
+        return nativeAddAccount(
             account.id, account.uri, account.authUser, account.password,
             account.transport.name, account.mediaEncryption.name,
             account.mediaEncryptionMandatory,
-            account.outboundProxy, account.registerExpirySec,
-            account.keepAliveIntervalSec, account.port,
+            effectiveOutbound, account.registerExpirySec,
+            account.keepAliveIntervalSec, effectivePort, account.displayName,
         )
+    }
 
-    override fun nativeUpdateAccount(account: BaresipNativePort.Account): Int =
-        nativeUpdateAccount(
+    override fun nativeUpdateAccount(account: BaresipNativePort.Account): Int {
+        val routePort = account.routePort
+        val isLoopbackPlugin = account.transport == SipTransport.TCP &&
+            account.routeHostBare == "127.0.0.1" &&
+            routePort != null && routePort > 0
+        val effectiveOutbound = if (isLoopbackPlugin) {
+            "sip:127.0.0.1:$routePort;transport=tcp"
+        } else {
+            account.outboundProxy
+        }
+        val effectivePort = if (isLoopbackPlugin) 0 else account.port
+        return nativeUpdateAccount(
             account.id, account.uri, account.authUser, account.password,
             account.transport.name, account.mediaEncryption.name,
             account.mediaEncryptionMandatory,
-            account.outboundProxy, account.registerExpirySec,
-            account.keepAliveIntervalSec, account.port,
+            effectiveOutbound, account.registerExpirySec,
+            account.keepAliveIntervalSec, effectivePort, account.displayName,
         )
+    }
 
     override fun nativeRemoveAccount(accountId: String): Int = nativeRemoveAccountOp(accountId)
 
@@ -204,13 +226,13 @@ internal class JniBaresipBridge : BaresipNativeBridge {
         id: String, uri: String, authUser: String, password: String,
         transport: String, mediaEncryption: String, mandatory: Boolean,
         outboundProxy: String?, registerExpirySec: Int,
-        keepAliveIntervalSec: Int, port: Int,
+        keepAliveIntervalSec: Int, port: Int, displayName: String,
     ): Int
     private external fun nativeUpdateAccount(
         id: String, uri: String, authUser: String, password: String,
         transport: String, mediaEncryption: String, mandatory: Boolean,
         outboundProxy: String?, registerExpirySec: Int,
-        keepAliveIntervalSec: Int, port: Int,
+        keepAliveIntervalSec: Int, port: Int, displayName: String,
     ): Int
     private external fun nativeRemoveAccountOp(accountId: String): Int
     private external fun nativeRegisterOp(accountId: String, refresh: Boolean, attemptId: Long): Int
@@ -367,6 +389,25 @@ class NativeBaresipPort internal constructor(
         val active = bridge ?: return BaresipNativePort.Result.Error(
             ERROR_LIBRARY_UNAVAILABLE, "baresip native library unavailable",
         )
+        // ABI handshake (issue #44/#516): the real JNI bridge must report
+        // the pinned shim revision. A stale staged .so paired with newer
+        // Kotlin (or vice versa) otherwise binds by short JNI name and
+        // silently drops trailing parameters — fail loudly instead.
+        // Fake bridges in tests are exempt (only JniBaresipBridge checked).
+        if (active is JniBaresipBridge && PINNED_REVISION != null) {
+            val loadedRevision = runCatching { active.nativeRevision() }.getOrNull()
+            if (loadedRevision != PINNED_REVISION) {
+                runCatching {
+                    android.util.Log.w(
+                        TAG,
+                        "baresip ABI revision mismatch loaded=${loadedRevision} pinned=$PINNED_REVISION",
+                    )
+                }
+                return BaresipNativePort.Result.Error(
+                    ERROR_NATIVE_LINK_MISSING, "baresip native ABI revision mismatch",
+                )
+            }
+        }
         val code = try {
             active.nativeInitialize(config.userAgent, config.dataDir)
         } catch (_: UnsatisfiedLinkError) {
@@ -464,7 +505,11 @@ class NativeBaresipPort internal constructor(
         if (account.mediaEncryptionMandatory &&
             account.mediaEncryption == SipMediaEncryption.NONE
         ) return unsupported("mandatory encryption requires a media encryption mode")
-        if (account.mediaEncryptionMandatory && account.transport != SipTransport.TLS) {
+        val routePort = account.routePort
+        val isLoopbackPluginLeg = account.transport == SipTransport.TCP &&
+            account.routeHostBare == "127.0.0.1" &&
+            routePort != null && routePort > 0
+        if (account.mediaEncryptionMandatory && account.transport != SipTransport.TLS && !isLoopbackPluginLeg) {
             return unsupported("mandatory encryption requires TLS signalling")
         }
         val encryptionSupported = when (account.mediaEncryption) {
@@ -530,6 +575,9 @@ class NativeBaresipPort internal constructor(
 
     override fun hold(callId: String, hold: Boolean) =
         BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.HOLD)
+
+    override fun reinviteCall(callId: String) =
+        BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.REINVITE)
 
     override fun setMute(muted: Boolean) =
         BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.AUDIO_CALL)

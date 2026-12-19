@@ -1,0 +1,347 @@
+{
+  "_comment": "SIP-over-TLS endpoints checked by scripts/sip_tls_provider_check.py with the app's bundled roots. Add entries freely: provider, host, port (TLS), optional notes. Only list hosts confirmed to answer TLS. Probed OK 2026-12-18. Callcentric, Anveo, OnSIP, sip2sip, RingCentral did not answer TLS on 5061 from the lab and are not listed.",
+  "endpoints": [
+    {
+      "provider": "voip.ms",
+      "host": "toronto1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "toronto2.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "toronto3.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "toronto4.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "montreal1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "montreal2.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "montreal3.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "montreal4.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "newyork1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "newyork2.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "newyork3.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "newyork4.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "chicago1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "chicago2.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "chicago3.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "chicago4.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "dallas1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "dallas2.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "atlanta1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "atlanta2.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "seattle1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "seattle2.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "seattle3.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "losangeles1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "losangeles2.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "losangeles3.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "losangeles4.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "vancouver1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "vancouver2.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "vancouver3.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "amsterdam1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "london1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "paris1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "sanjose1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "sanjose2.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "denver1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "denver2.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "houston1.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "voip.ms",
+      "host": "houston2.voip.ms",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y (YR2 <- Root YR)"
+    },
+    {
+      "provider": "Linphone",
+      "host": "sip.linphone.org",
+      "port": 5061,
+      "notes": "Let's Encrypt gen-Y"
+    },
+    {
+      "provider": "Telnyx",
+      "host": "sip.telnyx.com",
+      "port": 5061,
+      "notes": ""
+    },
+    {
+      "provider": "Telnyx",
+      "host": "sip.telnyx.ca",
+      "port": 5061,
+      "notes": ""
+    },
+    {
+      "provider": "Flowroute",
+      "host": "us-west-or.sip.flowroute.com",
+      "port": 5061,
+      "notes": "Amazon Trust Services"
+    },
+    {
+      "provider": "Flowroute",
+      "host": "us-east-va.sip.flowroute.com",
+      "port": 5061,
+      "notes": "Amazon Trust Services"
+    },
+    {
+      "provider": "Zadarma",
+      "host": "sip.zadarma.com",
+      "port": 5061,
+      "notes": "Sectigo"
+    },
+    {
+      "provider": "Zadarma",
+      "host": "pbx.zadarma.com",
+      "port": 5061,
+      "notes": "Sectigo"
+    },
+    {
+      "provider": "Plivo",
+      "host": "phone.plivo.com",
+      "port": 5061,
+      "notes": "DigiCert"
+    },
+    {
+      "provider": "Twilio",
+      "host": "example.pstn.twilio.com",
+      "port": 5061,
+      "notes": "DigiCert; *.pstn.twilio.com wildcard, real trunks use <name>.pstn.twilio.com"
+    },
+    {
+      "provider": "Vonage",
+      "host": "sip.vonage.com",
+      "port": 5061,
+      "notes": "DigiCert"
+    },
+    {
+      "provider": "iptel.org",
+      "host": "sip.iptel.org",
+      "port": 5061,
+      "notes": "Let's Encrypt"
+    },
+    {
+      "provider": "AG Projects SIP Thor",
+      "host": "proxy.sipthor.net",
+      "port": 5061,
+      "notes": "Let's Encrypt"
+    },
+    {
+      "provider": "Antisip",
+      "host": "sip.antisip.com",
+      "port": 5061,
+      "notes": "Let's Encrypt ECDSA (YE1)"
+    },
+    {
+      "provider": "DIDWW",
+      "host": "sip.didww.com",
+      "port": 5061,
+      "notes": "SSL2BUY/Sectigo"
+    },
+    {
+      "provider": "easybell",
+      "host": "sip.easybell.de",
+      "port": 5061,
+      "notes": "GeoTrust/DigiCert"
+    },
+    {
+      "provider": "sipgate",
+      "host": "sip.sipgate.de",
+      "port": 5061,
+      "notes": "GeoTrust/DigiCert"
+    },
+    {
+      "provider": "CallWithUs",
+      "host": "sip.callwithus.com",
+      "port": 5061,
+      "notes": "Let's Encrypt ECDSA"
+    },
+    {
+      "provider": "VoipBuster",
+      "host": "sip.voipbuster.com",
+      "port": 5061,
+      "notes": "Let's Encrypt"
+    }
+  ]
+}

@@ -55,6 +55,7 @@ class FakeBaresipPort(
     /** Alive/Ended per minted incarnation; only [callEpochs]' current epoch is addressable. */
     private val incarnationStates = mutableMapOf<Pair<String, Long>, BaresipNativePort.DialogState>()
     val held = mutableListOf<Pair<String, Boolean>>()
+    val reinvited = mutableListOf<String>()
     val muted = mutableListOf<Boolean>()
     var dtmfResult: () -> BaresipNativePort.Result = { BaresipNativePort.Result.Ok() }
     val dtmf = mutableListOf<Pair<String, Char>>()
@@ -103,8 +104,11 @@ class FakeBaresipPort(
 
     override fun capabilities() = caps
 
+    var lastConfig: BaresipNativePort.Config? = null
+
     override fun initialize(config: BaresipNativePort.Config): BaresipNativePort.Result {
         initCount++
+        lastConfig = config
         return initResult
     }
 
@@ -269,6 +273,14 @@ class FakeBaresipPort(
         held += callId to hold
         onHoldHook?.invoke(callId, hold)
         return holdResult
+    }
+
+    var reinviteResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()
+
+    override fun reinviteCall(callId: String): BaresipNativePort.Result {
+        portCallThreads += Thread.currentThread()
+        reinvited += callId
+        return reinviteResult
     }
 
     var muteResult: BaresipNativePort.Result = BaresipNativePort.Result.Ok()

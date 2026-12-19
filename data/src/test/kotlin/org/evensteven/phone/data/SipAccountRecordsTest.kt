@@ -4,6 +4,7 @@ import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.SignalingProxyType
+import org.evensteven.phone.model.TurnRelayTransport
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -27,12 +28,40 @@ class SipAccountRecordsTest {
         assertEquals("", account.signalingProxyUsername)
         assertEquals("", account.signalingProxyPassword)
         assertFalse(account.signalingProxyAuthRequired)
+        assertFalse(account.signalingProxyTls)
         // TURN endpoint fields (issue #53) predate legacy rows.
         assertEquals("", account.turnRelayHost)
         assertNull(account.turnRelayPort)
         assertEquals("", account.turnRelayUsername)
         assertEquals("", account.turnRelayPassword)
         assertEquals("", account.turnRelayRealm)
+        assertEquals(TurnRelayTransport.TLS, account.turnRelayTransport)
+        // Caller ID name (issue #516) predates legacy rows: absent = empty.
+        assertEquals("", account.callerIdName)
+    }
+
+    @Test fun callerIdNameRoundTripsAndSanitizes() {
+        val records = SipAccountRecords.decode(JSONArray().put(line("a")).toString())
+        val named = records.accounts.single().copy(callerIdName = "Bugs Bunny")
+        val saved = records.save(named).encode()
+        val reread = SipAccountRecords.decode(saved).accounts.single()
+        assertEquals("Bugs Bunny", reread.callerIdName)
+        // Sanitization on save: quotes/controls stripped, length capped.
+        val dirty = records.accounts.single().copy(
+            callerIdName = "  Bad \"Name\"\u0007" + "x".repeat(40),
+        )
+        val encodedDirty = records.save(dirty).encode()
+        // Pin SAVE-side sanitization in the encoded JSON itself (decode
+        // sanitizes again, so a round-trip alone cannot isolate save).
+        val rawCallerId = JSONArray(encodedDirty).getJSONObject(0)
+            .getString("callerIdName")
+        assertEquals(32, rawCallerId.length)
+        assertFalse(rawCallerId.contains('"'))
+        assertFalse(rawCallerId.contains('\u0007'))
+        val rereadDirty = SipAccountRecords.decode(encodedDirty).accounts.single()
+        assertEquals(32, rereadDirty.callerIdName.length)
+        assertFalse(rereadDirty.callerIdName.contains('"'))
+        assertFalse(rereadDirty.callerIdName.contains('\u0007'))
     }
 
     @Test fun turnRelayFieldsRoundTripIncludingPassword() {
@@ -226,6 +255,59 @@ class SipAccountRecordsTest {
             assertEquals(listOf("b"), restored.accounts.filter { it.enabled }.map { it.id })
             assertEquals("Office", restored.accounts.last().displayName)
             assertEquals("b", restored.delete("a").accounts.single().id)
+        }
+    }
+
+    @Test fun signalingProxyTlsAndTurnRelayTransportRoundTrip() {
+        val records = SipAccountRecords.decode(JSONArray().put(line("a")).toString())
+        for (turnTransport in TurnRelayTransport.entries) {
+            val acc = records.accounts.single().copy(
+                signalingProxyType = SignalingProxyType.SOCKS5,
+                signalingProxyHost = "socks-tls.example",
+                signalingProxyPort = 443,
+                signalingProxyUsername = "socks-user",
+                signalingProxyPassword = "PROXY_TLS_SECRET_SENTINEL",
+                signalingProxyAuthRequired = true,
+                signalingProxyTls = true,
+                mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY,
+                turnRelayHost = "turn-tls.example",
+                turnRelayPort = 443,
+                turnRelayUsername = "turn-user",
+                turnRelayPassword = "TURN_TLS_SECRET_SENTINEL",
+                turnRelayRealm = "turn.example",
+                turnRelayTransport = turnTransport,
+            )
+            val encoded = records.save(acc).encode()
+            val stored = JSONArray(encoded).getJSONObject(0)
+            assertTrue(stored.getBoolean("signalingProxyTls"))
+            assertEquals(turnTransport.name, stored.getString("turnRelayTransport"))
+            val restored = SipAccountRecords.decode(encoded).accounts.single()
+            assertEquals(acc, restored)
+            assertTrue(restored.enabled)
+            assertFalse(restored.requiresPolicyReview)
+        }
+    }
+
+    @Test fun unknownSignalingProxyTlsOrTurnRelayTransportFailsClosed() {
+        for ((key, value) in listOf(
+            "signalingProxyTls" to "true",
+            "signalingProxyTls" to 1,
+            "signalingProxyTls" to JSONObject.NULL,
+            "turnRelayTransport" to "QUIC",
+            "turnRelayTransport" to 3,
+            "turnRelayTransport" to JSONObject.NULL,
+        )) {
+            val raw = JSONArray().put(line("a").put(key, value)).put(line("b"))
+            val records = SipAccountRecords.decode(raw.toString())
+            val bad = records.accounts.first()
+            assertTrue("$key=$value", bad.requiresPolicyReview)
+            assertFalse("$key=$value", bad.enabled)
+            assertSame(records, records.save(bad.copy(enabled = true)))
+            val saved = records.save(records.accounts.last().copy(displayName = "Office"))
+            val encoded = saved.encode()
+            assertEquals(value, JSONArray(encoded).getJSONObject(0).get(key))
+            val restored = SipAccountRecords.decode(encoded)
+            assertEquals(listOf("b"), restored.accounts.filter { it.enabled }.map { it.id })
         }
     }
 }

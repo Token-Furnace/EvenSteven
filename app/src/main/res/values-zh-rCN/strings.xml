@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">当前已有正在进行的 SIP 通话。</string>
     <string name="route_err_sip_engine">SIP 引擎未能发起呼叫，不会回落至 SIM。</string>
     <string name="route_err_sip_engine_unavailable">所选 SIP 引擎在此版本中不可用。SIP 通话已取消，不会回退到其他引擎或 SIM 卡。</string>
+    <string name="sip_video_not_supported_line">此线路不支持视频</string>
+    <string name="sip_video_not_available">视频不可用</string>
     <string name="route_err_cellular_failed">通过 Android Telecom 发起 SIM 呼叫失败。</string>
+    <string name="route_err_remote_emergency">远程控制无法拨打紧急电话。请在本设备上拨打。</string>
 
     <string name="decline">拒接</string>
     <string name="answer">接听</string>
@@ -246,6 +249,13 @@
     <string name="messages_send">发送</string>
     <string name="msg_err_invalid_target">请输入有效的 SIP URI 或号码</string>
     <string name="msg_err_empty_body">消息不能为空</string>
+    <string name="msg_status_sending">发送中</string>
+    <string name="msg_status_sent">已发送</string>
+    <string name="msg_status_delivered">已送达</string>
+    <string name="msg_status_failed">失败</string>
+    <string name="msg_status_not_confirmed">未确认</string>
+    <string name="notif_carrier_reply">回复</string>
+    <string name="notif_carrier_not_sent">未发送: %1$s</string>
     <string name="enter_number_or_sip">输入号码或 SIP 地址</string>
     <string name="dialpad_keyboard_open">输入 SIP 地址</string>
     <string name="dialpad_keypad_open">显示拨号键盘</string>
@@ -400,4 +410,8 @@
     <string name="generate_topic_button">生成随机主题</string>
     <string name="reconnect_all_button">全部重新连接</string>
     <string name="retry_button">重试</string>
+    <string name="account_caller_id_name">主叫号码名称:</string>
+    <string name="account_caller_id_name_hint">可选。会作为您的主叫名称显示。留空则由运营商查询决定。</string>
+    <string name="account_caller_id_provider_note">主叫号码由运营商设置。许多运营商会显示其自有CNAM查询结果，而不是发送的名称。</string>
+    <string name="account_caller_id_name_error">最多32个字符，不要使用引号或控制字符。</string>
 </resources>

@@ -65,6 +65,7 @@ import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
 import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.routing.CallRouter
 import org.evensteven.phone.routing.ListTapDecision
@@ -94,6 +95,28 @@ import java.util.Locale
 sealed class CallPlacementResult {
     data object Placed : CallPlacementResult()
     data class Blocked(val message: String) : CallPlacementResult()
+}
+
+/**
+ * #489 P5 refusal decision: an API-originated (remote-control) dial of an
+ * emergency number is refused, while the same number dialed by touch keeps
+ * the existing emergency handling (cellular emergency routing).
+ *
+ * [number] is normalized exactly like
+ * [org.evensteven.phone.routing.RoutingPolicyEngine.route]: strip invisible
+ * bidi marks, trim, extract the dialable emergency candidate, then ask the
+ * platform [isEmergency] detector. A blank candidate is never emergency.
+ * Pure so it is unit-testable without the Android framework.
+ */
+internal fun shouldRefuseRemoteEmergency(
+    number: String,
+    remoteOriginated: Boolean,
+    isEmergency: (String) -> Boolean
+): Boolean {
+    if (!remoteOriginated) return false
+    val cleaned = CallRouter.stripInvisibleBidi(number).trim()
+    val candidate = CallRouter.extractEmergencyCandidate(cleaned)
+    return candidate.isNotEmpty() && isEmergency(candidate)
 }
 
 /**
@@ -409,6 +432,23 @@ class UnifiedCallCoordinator(
         displayName: String = rawNumber,
         withVideo: Boolean = false
     ): CallPlacementResult {
+        // #489 P5: API-originated dials of emergency numbers are refused. The
+        // dispatcher cannot always recover the number from the tapped node, so
+        // the guard lives here, keyed on dispatch origin. Touch-originated
+        // dials (context false) keep the existing emergency routing below.
+        if (shouldRefuseRemoteEmergency(
+                number = rawNumber,
+                remoteOriginated = RemoteControlDispatchContext.isRemoteDispatch(),
+                isEmergency = { emergencyDetector.isEmergencyNumber(it) }
+            )
+        ) {
+            // Category-only log: never log the dialed number.
+            onSipLog("remote emergency dial refused")
+            val msg = appContext.getString(R.string.route_err_remote_emergency)
+            _lastStrictError.value = msg
+            return CallPlacementResult.Blocked(msg)
+        }
+
         // Prevent accidental rapid double-tap duplicate calls within 800ms
         val now = System.currentTimeMillis()
         val dedupeKey = CallPlacementGuard.dedupeKey(rawNumber, requestedLine?.storageKey, withVideo)
@@ -1352,6 +1392,30 @@ class UnifiedCallCoordinator(
         eng.onNetworkAvailable()
     }
 
+    /**
+     * Issue #52/#53: invoked on the main thread when the SOCKS5+TURN network
+     * plugin has rebound its sockets/TURN allocations after a network change.
+     * Triggers an in-dialog re-INVITE on active calls bound to [relayKey] and
+     * refreshes registrations on whichever SIP engine is active.
+     */
+    fun onSocksTurnRelayRebound(relayKey: String) {
+        onSipLog("SOCKS+TURN relay rebound — refreshing active calls")
+        val eng = engine ?: return
+        eng.reinviteActiveRelayCalls(relayKey)
+        eng.refreshRegistrations()
+    }
+
+    /**
+     * Issue #52/#53: invoked on the main thread when the SOCKS5+TURN network
+     * plugin suffers an unrecoverable TURN media/refresh failure. Terminates
+     * affected calls fail-closed on whichever SIP engine is active; never
+     * falls back to direct media and never logs [relayKey] or raw [reason].
+     */
+    fun onSocksTurnRelayMediaFailed(relayKey: String, reason: String) {
+        onSipLog("SOCKS+TURN media relay lost — terminating affected calls (fail-closed)")
+        engine?.terminateRelayCallsOnFailure(relayKey, reason)
+    }
+
     fun onPushWakeReceived() {
         val accounts = sipAccountRepository.getAccounts()
         if (accounts.none { it.enabled }) return
@@ -1548,7 +1612,11 @@ class UnifiedCallCoordinator(
             return false
         }
         val account = lookedUp!!
+        // Issue #532: audio-only providers (voip.ms) 488 video INVITEs —
+        // never offer video there; the call goes out audio-first instead
+        // of a guaranteed rejection + redial round-trip.
         val canVideo = withVideo &&
+            !SipCallTransitions.isAudioOnlyProviderDomain(account.domain) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val key = eng.makeCall(account.id, number, withVideo = canVideo) { id ->
             if (conn != null) {
@@ -1663,7 +1731,11 @@ class UnifiedCallCoordinator(
             onSipLog("answer refused: incoming call no longer live")
             return
         }
+        val answerAccountId = (info.lineId as? CallLineId.Sip)?.accountId
         val canVideo = withVideo &&
+            !SipCallTransitions.isAudioOnlyProviderDomain(
+                answerAccountId?.let { sipAccountRepository.getAccount(it)?.domain }
+            ) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
         if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
@@ -2413,6 +2485,12 @@ class UnifiedCallCoordinator(
         }
 
         val accountId = (info.lineId as? CallLineId.Sip)?.accountId.orEmpty()
+        // Issue #532: 488 to a never-connected outgoing VIDEO invite ->
+        // one automatic AUDIO redial (same account via normal placement,
+        // so encryption policy is unchanged). Decided here from the
+        // pre-cleanup snapshot; executed after clearSipActiveCall below.
+        val audioRedial = !info.isConference &&
+            SipCallTransitions.shouldRedialAudioAfterVideoReject(info, reason)
         callLogRepository.addSipCallRecord(
             remoteNumber = info.remoteNumber,
             remoteName = info.remoteName,
@@ -2439,6 +2517,26 @@ class UnifiedCallCoordinator(
             }
         }
         clearSipActiveCall(callKey)
+        if (audioRedial) {
+            val msg = appContext.getString(R.string.sip_video_not_supported_line)
+            _lastStrictError.value = msg
+            onSipLog("sip_video_488_audio_redial")
+            placeCall(
+                rawNumber = info.remoteNumber,
+                requestedLine = CallLineId.Sip(accountId),
+                displayName = info.remoteName,
+                withVideo = false
+            )
+        }
+    }
+
+    override fun onSipVideoUpgradeRejected(callKey: String, reason: String) {
+        // Issue #532: the audio call stays up (engine kept it); surface why
+        // the video upgrade did not land instead of a silent no-op.
+        val base = appContext.getString(R.string.sip_video_not_available)
+        val msg = if (SipCallTransitions.endedSipCode(reason) != null) "$base: $reason" else base
+        _lastStrictError.value = msg
+        onSipLog("sip_video_upgrade_rejected")
     }
 
     override fun onRemoteHoldChanged(callKey: String, onHold: Boolean) {

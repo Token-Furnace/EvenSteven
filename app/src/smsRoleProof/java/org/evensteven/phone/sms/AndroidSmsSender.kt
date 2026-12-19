@@ -41,11 +41,17 @@ class AndroidSmsSender(
     private val destinationAddress: String,
     private val onDelivered: (OutgoingSmsPartId) -> Unit = {},
     private val sentTimeoutMs: Long = DEFAULT_SENT_TIMEOUT_MS,
+    /** All parts of the one message this sender carries; more than one = one concatenated SMS. */
+    private val multipartBodies: List<String> = emptyList(),
 ) : OutgoingSmsSender {
 
     private val appContext = context.applicationContext
     private val registered = AtomicBoolean(false)
     private val pending = ConcurrentHashMap<String, PendingPart>()
+
+    // Kept apart from [pending]: a delivery report removes the pending entry and
+    // may arrive before the dispatcher waits for that part.
+    private val multipartEntries = ConcurrentHashMap<String, PendingPart>()
 
     private class PendingPart(
         val partId: OutgoingSmsPartId,
@@ -78,6 +84,7 @@ class AndroidSmsSender(
         val manager = smsManagerFor(appContext, subscriptionId) ?: return SmsSendResult.Failed
         ensureReceiverRegistered()
         val key = partKey(part.id)
+        if (multipartBodies.size > 1) return sendAsMultipart(manager, part, key)
         val entry = PendingPart(part.id, CountDownLatch(1), AtomicReference(SmsSendResult.Uncertain))
         pending[key] = entry
         val sentIntent = Intent(SENT_ACTION).apply {
@@ -109,12 +116,56 @@ class AndroidSmsSender(
         return if (completed) entry.result.get() else SmsSendResult.Uncertain
     }
 
+    /**
+     * One long text = ONE concatenated SMS (sendMultipartTextMessage), so the
+     * receiver joins it again. Part 0 hands every part to the modem; the later
+     * parts only wait for their own sent report.
+     */
+    private fun sendAsMultipart(manager: SmsManager, part: OutgoingSmsPart, key: String): SmsSendResult {
+        if (part.id.partIndex == 0) {
+            val sent = ArrayList<PendingIntent>()
+            val delivered = ArrayList<PendingIntent>()
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            multipartBodies.indices.forEach { index ->
+                val id = OutgoingSmsPartId(part.id.messageId, index)
+                val k = partKey(id)
+                val partEntry = PendingPart(id, CountDownLatch(1), AtomicReference(SmsSendResult.Uncertain))
+                pending[k] = partEntry
+                multipartEntries[k] = partEntry
+                sent += PendingIntent.getBroadcast(
+                    appContext, id.hashCode(),
+                    Intent(SENT_ACTION).setPackage(appContext.packageName).putExtra(EXTRA_PART_ID, k), flags,
+                )
+                delivered += PendingIntent.getBroadcast(
+                    appContext, id.hashCode() xor 0x5eed,
+                    Intent(DELIVERED_ACTION).setPackage(appContext.packageName).putExtra(EXTRA_PART_ID, k), flags,
+                )
+            }
+            try {
+                manager.sendMultipartTextMessage(
+                    destinationAddress, null, ArrayList(multipartBodies), sent, delivered,
+                )
+            } catch (_: RuntimeException) {
+                return SmsSendResult.Uncertain
+            }
+        }
+        val entry = multipartEntries[key] ?: return SmsSendResult.Uncertain
+        val completed = try {
+            entry.latch.await(sentTimeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        return if (completed) entry.result.get() else SmsSendResult.Uncertain
+    }
+
     /** Unregister the callback receiver; safe to call more than once. */
     fun close() {
         if (registered.getAndSet(false)) {
             runCatching { appContext.unregisterReceiver(receiver) }
         }
         pending.clear()
+        multipartEntries.clear()
     }
 
     private fun ensureReceiverRegistered() {

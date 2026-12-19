@@ -249,4 +249,50 @@ class CellularSnapshotComposerTest {
         assertEquals("Carrier CNAP", result.displayName)
         assertEquals(CallerNameSource.NETWORK, result.nameSource)
     }
+
+    @Test
+    fun allowedToRestrictedTransitionDropsPopulatedIdentity() {
+        // Issue #29 AC3: an allowed->restricted mid-call transition must not
+        // retain the previously shown contact/network/photo. Composition is
+        // stateless per snapshot; the manager re-derives per build (and
+        // forgets the cached contact), so the second compose with the
+        // restricted decision must collapse to the distinct no-identity
+        // label even when populated inputs are passed in.
+        val allowed = presentationAllowsIdentity(
+            CallerPresentation.ALLOWED,
+            CallerPresentation.ALLOWED,
+        )
+        val before = CellularSnapshotComposer.compose(
+            presentation = allowed,
+            gatedNumber = "+15550003333",
+            contactName = "Alice",
+            callerDisplayName = "Carrier CNAP",
+            conferenceLabel = null,
+            simBadgeFallback = simBadge,
+            historyUnknownFallback = unknown,
+            contactPhotoUri = "content://contacts/photo/7",
+        )
+        assertEquals("Alice", before.displayName)
+        assertEquals(CallerNameSource.CONTACT, before.nameSource)
+        assertEquals("content://contacts/photo/7", before.contactPhotoUri)
+
+        val restricted = presentationAllowsIdentity(
+            CallerPresentation.RESTRICTED,
+            CallerPresentation.RESTRICTED,
+        )
+        val after = CellularSnapshotComposer.compose(
+            presentation = restricted,
+            gatedNumber = "+15550003333",
+            contactName = "Alice",
+            callerDisplayName = "Carrier CNAP",
+            conferenceLabel = null,
+            simBadgeFallback = simBadge,
+            historyUnknownFallback = "Private number",
+            contactPhotoUri = "content://contacts/photo/7",
+        )
+        assertEquals("Private number", after.displayName)
+        assertEquals(CallerNameSource.UNKNOWN, after.nameSource)
+        assertEquals("", after.remoteNumber)
+        assertEquals(null, after.contactPhotoUri)
+    }
 }

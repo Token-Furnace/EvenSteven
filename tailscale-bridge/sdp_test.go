@@ -162,3 +162,73 @@ func TestTailnetUdpBindAddr(t *testing.T) {
 		t.Fatalf("expected error for IPv6 when binding udp4")
 	}
 }
+
+func TestSdpTurnStripCandidatesAndForceRtcpAddress(t *testing.T) {
+	sdp := strings.Join([]string{
+		"v=0",
+		"o=101 1 1 IN IP4 127.0.0.1",
+		"s=Call",
+		"c=IN IP4 127.0.0.1",
+		"t=0 0",
+		"m=audio 40000 RTP/SAVP 0",
+		"a=rtcp:40001",
+		"a=candidate:1 1 UDP 2130706431 192.168.1.5 40000 typ host",
+		"a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:d0RmdmcmVCspeEc3QGZiNWpVLFJhQX1cfHAwJSoj",
+		"",
+	}, "\r\n")
+	rewritten := string(rewriteSdpEndpoints([]byte(sdp), sdpRewriteSpec{
+		IP:               "203.0.113.5",
+		Audio:            &sdpMediaRewrite{IP: "203.0.113.5", Port: 50000, RtcpIP: "203.0.113.6", RtcpPort: 50001},
+		StripCandidates:  true,
+		ForceRtcpAddress: true,
+	}))
+	if strings.Contains(rewritten, "a=candidate:") {
+		t.Fatalf("candidate line leaked:\n%s", rewritten)
+	}
+	if !strings.Contains(rewritten, "a=rtcp:50001 IN IP4 203.0.113.6\r\n") {
+		t.Fatalf("expected forced a=rtcp with IN IP4:\n%s", rewritten)
+	}
+	if !strings.Contains(rewritten, "a=crypto:1 AES_CM_128_HMAC_SHA1_80") {
+		t.Fatalf("crypto line lost:\n%s", rewritten)
+	}
+}
+
+func TestSynthesizeSip503AndDialogEndMeta(t *testing.T) {
+	req := strings.Join([]string{
+		"INVITE sip:200@pbx.example SIP/2.0",
+		"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-1",
+		"From: <sip:101@pbx.example>;tag=a",
+		"To: <sip:200@pbx.example>",
+		"Call-ID: call-1",
+		"CSeq: 1 INVITE",
+		"Content-Type: application/sdp",
+		"Content-Length: 10",
+	}, "\r\n")
+	resp := string(synthesizeSip503(req, "turn-allocate-failed"))
+	for _, want := range []string{
+		"SIP/2.0 503 Service Unavailable\r\n",
+		"Via: SIP/2.0/TCP 127.0.0.1:50612;branch=z9hG4bK-1\r\n",
+		"Call-ID: call-1\r\n",
+		"CSeq: 1 INVITE\r\n",
+		"Content-Length: 0\r\n\r\n",
+	} {
+		if !strings.Contains(resp, want) {
+			t.Fatalf("missing %q in synthesized 503:\n%s", want, resp)
+		}
+	}
+	if !isDialogEndMessage(parseSipMeta("BYE sip:200@pbx SIP/2.0\r\nCSeq: 2 BYE\r\nCall-ID: c1")) {
+		t.Fatal("BYE should end dialog")
+	}
+	if !isDialogEndMessage(parseSipMeta("CANCEL sip:200@pbx SIP/2.0\r\nCSeq: 1 CANCEL\r\nCall-ID: c1")) {
+		t.Fatal("CANCEL should end dialog")
+	}
+	if !isDialogEndMessage(parseSipMeta("SIP/2.0 486 Busy Here\r\nCSeq: 1 INVITE\r\nCall-ID: c1")) {
+		t.Fatal("486 INVITE should end dialog")
+	}
+	if isDialogEndMessage(parseSipMeta("SIP/2.0 183 Session Progress\r\nCSeq: 1 INVITE\r\nCall-ID: c1")) {
+		t.Fatal("183 INVITE must not end dialog")
+	}
+	if isDialogEndMessage(parseSipMeta("SIP/2.0 200 OK\r\nCSeq: 1 INVITE\r\nCall-ID: c1")) {
+		t.Fatal("200 INVITE must not end dialog")
+	}
+}

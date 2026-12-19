@@ -76,6 +76,9 @@ interface BaresipDialogBridge {
     /** 0 = alive, 1 = ended, anything else = unknown (fail-closed default). */
     fun nativeDialogState(callId: String, epoch: Long): Int = 2
 
+    /** Trigger in-dialog SIP re-INVITE on [callId]. Null = no native entry point. */
+    fun nativeReinviteCall(callId: String): Int? = null
+
     /**
      * Attach the dialog event source (incoming-call and call-state
      * callbacks). Default: no event source, which is the case until a
@@ -185,12 +188,22 @@ internal class JniBaresipDialogBridge : BaresipDialogBridge {
         }
     }
 
+    override fun nativeReinviteCall(callId: String): Int? {
+        if (!ensureLoaded()) return null
+        return try {
+            nativeReinviteCallOp(callId)
+        } catch (_: UnsatisfiedLinkError) {
+            null
+        }
+    }
+
     // JNI entry points a pinned shim must export; absent until staged.
     private external fun nativeMakeCallOp(accountId: String, target: String, video: Boolean, epoch: Long): String?
     private external fun nativeAnswerOp(callId: String, video: Boolean): Int
     private external fun nativeDeclineOp(callId: String, epoch: Long, busy: Boolean): Int
     private external fun nativeHangupOp(callId: String, epoch: Long): Int
     private external fun nativeDialogStateOp(callId: String, epoch: Long): Int
+    private external fun nativeReinviteCallOp(callId: String): Int
 
     // Extra symbol beyond the packet's 13 (listed separately per packet §5.2):
     // primes the shim's callback state (JavaVM + sink class cache).
@@ -287,6 +300,16 @@ class NativeBaresipDialogPort(
             1 -> BaresipNativePort.DialogState.Ended
             else -> BaresipNativePort.DialogState.Unknown
         }
+
+    override fun reinviteCall(callId: String): BaresipNativePort.Result {
+        if (!delegate.capabilities().audio) {
+            return BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.REINVITE)
+        }
+        val code = bridge.nativeReinviteCall(callId)
+            ?: return BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.REINVITE)
+        return if (code == 0) BaresipNativePort.Result.Ok() else
+            BaresipNativePort.Result.Error(code, "baresip dialog reinvite failed")
+    }
 
     /**
      * One listener, delivered from both sources: registration events from

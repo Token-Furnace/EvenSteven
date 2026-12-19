@@ -506,7 +506,32 @@ static void shim_teardown_all(void)
     libre_close();
 }
 
-static int shim_init(const char *user_agent)
+/* SIP TLS trust: SipTrustStore (Kotlin) writes the app's root list (Android
+ * system store + bundled Mozilla roots + supplement, + lab CA in debug) to
+ * <filesDir>/sip-trust/roots.pem before init. baresip's config parser turns
+ * verify_server OFF when no CA file/path is configured, and Android has no
+ * OpenSSL default store, so point sip.cafile at that file and force
+ * verification on. Without the file, verification stays on and TLS fails
+ * closed rather than trusting anything. */
+static void shim_apply_trust(const char *data_dir)
+{
+    struct config *cfg = conf_config();
+    if (!cfg)
+        return;
+    if (data_dir && data_dir[0]) {
+        char path[sizeof(cfg->sip.cafile)];
+        int n = snprintf(path, sizeof(path), "%s/sip-trust/roots.pem", data_dir);
+        FILE *f = (n > 0 && (size_t)n < sizeof(path)) ? fopen(path, "r") : NULL;
+        if (f) {
+            fclose(f);
+            str_ncpy(cfg->sip.cafile, path, sizeof(cfg->sip.cafile));
+            cfg->sip.capath[0] = '\0';
+        }
+    }
+    cfg->sip.verify_server = true;
+}
+
+static int shim_init(const char *user_agent, const char *data_dir)
 {
     int err;
     g_mod_srtp = g_mod_dtls = g_mod_aaudio = 0;
@@ -518,6 +543,7 @@ static int shim_init(const char *user_agent)
     err = conf_configure();
     if (err)
         goto fail_all;
+    shim_apply_trust(data_dir);
     err = baresip_init(conf_config());
     if (err)
         goto fail_all;
@@ -631,7 +657,7 @@ static int create_account(struct account_entry **out, const char *id,
                           const char *password, const char *transport,
                           const char *media_enc, int mandatory,
                           const char *outbound,
-                          int reg_expiry, int port)
+                          int reg_expiry, int port, const char *display_name)
 {
     char aor[512];
     char tlower[16];
@@ -667,6 +693,9 @@ static int create_account(struct account_entry **out, const char *id,
     }
     if (reg_expiry > 0)
         account_set_regint(acc, (uint32_t)reg_expiry);
+    /* Issue #516: From display name (empty = no display name sent). */
+    if (display_name && display_name[0])
+        account_set_display_name(acc, display_name);
 
     int enc_ord = enc_ordinal_of(media_enc);
     if (enc_ord == 3) {
@@ -815,13 +844,14 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeInit(JNIEnv *env, j
                                                                   jstring user_agent, jstring data_dir)
 {
     (void)thiz;
-    (void)data_dir;
     remember_vm(env);
     if (g_initialized)
         return 0;
     char ua_buf[128] = "EvenSteven";
+    char dir_buf[200];
     const char *ua_name = jstring_get(env, user_agent, ua_buf, sizeof(ua_buf));
-    int err = shim_init(ua_name);
+    const char *dir = data_dir ? jstring_get(env, data_dir, dir_buf, sizeof(dir_buf)) : NULL;
+    int err = shim_init(ua_name, dir);
     if (!err)
         g_initialized = 1;
     return (jint)err;
@@ -831,7 +861,7 @@ JNIEXPORT jint JNICALL
 Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeAddAccount(
     JNIEnv *env, jobject thiz, jstring id, jstring uri, jstring auth_user,
     jstring password, jstring transport, jstring media_enc, jboolean mandatory,
-    jstring outbound, jint reg_expiry, jint keepalive, jint port)
+    jstring outbound, jint reg_expiry, jint keepalive, jint port, jstring display_name)
 {
     (void)thiz;
     (void)keepalive;
@@ -843,6 +873,8 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeAddAccount(
     const char *v_tr = jstring_get(env, transport, tr_b, sizeof(tr_b));
     const char *v_enc = jstring_get(env, media_enc, enc_b, sizeof(enc_b));
     const char *v_ob = jstring_get(env, outbound, ob_b, sizeof(ob_b));
+    char dn_b[128];
+    const char *v_dn = jstring_get(env, display_name, dn_b, sizeof(dn_b));
     if (outbound && !v_ob)
         v_ob = "";
     if (!g_initialized || !v_id || !v_uri)
@@ -854,7 +886,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeAddAccount(
         return (jint)EEXIST;
     struct account_entry *entry = NULL;
     int err = create_account(&entry, v_id, v_uri, v_au, v_pw, v_tr, v_enc, mandatory ? 1 : 0, v_ob,
-                             reg_expiry, port);
+                             reg_expiry, port, v_dn);
     if (err)
         return (jint)err;
     err = link_account(entry);
@@ -869,7 +901,7 @@ JNIEXPORT jint JNICALL
 Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeUpdateAccount(
     JNIEnv *env, jobject thiz, jstring id, jstring uri, jstring auth_user,
     jstring password, jstring transport, jstring media_enc, jboolean mandatory,
-    jstring outbound, jint reg_expiry, jint keepalive, jint port)
+    jstring outbound, jint reg_expiry, jint keepalive, jint port, jstring display_name)
 {
     (void)thiz;
     (void)keepalive;
@@ -889,6 +921,8 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeUpdateAccount(
     const char *v_tr = jstring_get(env, transport, tr_b, sizeof(tr_b));
     const char *v_enc = jstring_get(env, media_enc, enc_b, sizeof(enc_b));
     const char *v_ob = jstring_get(env, outbound, ob_b, sizeof(ob_b));
+    char dn_b[128];
+    const char *v_dn = jstring_get(env, display_name, dn_b, sizeof(dn_b));
     /* Alloc the replacement FIRST (unlinked): on any failure the old
      * account stays live and linked, matching the Kotlin adapter's
      * keep-id-on-error state (soak review bug). Only on alloc success
@@ -897,7 +931,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeUpdateAccount(
      * call terminals while call entries are still linked). */
     struct account_entry *entry = NULL;
     int err = create_account(&entry, v_id, v_uri, v_au, v_pw, v_tr, v_enc, mandatory ? 1 : 0, v_ob,
-                             reg_expiry, port);
+                             reg_expiry, port, v_dn);
     if (err)
         return (jint)err;
     struct account_entry *old = NULL;

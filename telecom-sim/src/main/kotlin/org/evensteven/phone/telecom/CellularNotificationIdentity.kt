@@ -1,7 +1,7 @@
 package org.evensteven.phone.telecom
 
 /** Title/body pair for the cellular call notification (issue #29/#30). */
-internal data class CellularNotificationIdentity(
+data class CellularNotificationIdentity(
     val title: String,
     val body: String,
 )
@@ -14,7 +14,7 @@ internal data class CellularNotificationIdentity(
  * is actually shown; with no shown number the bullet and number are omitted
  * entirely, so a restricted number cannot leak through the body.
  */
-internal fun cellularNotificationIdentity(
+fun cellularNotificationIdentity(
     remoteName: String,
     remoteNumber: String,
     lineLabel: String,

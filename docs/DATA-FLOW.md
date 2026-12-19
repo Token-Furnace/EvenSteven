@@ -15,10 +15,10 @@ with what would resolve them (see §9). Nothing here invents an endpoint.
 - HTTP(S) hosts: case-insensitive regex
   `https?://([A-Za-z0-9.\-]+)(?::\d+)?` over text files in `app/src/main`
   plus `scripts/*.sh` (the method encoded in
-  `scripts/test_data_flow_inventory.py`). That finds **6** hosts:
-  `github.com`, `ntfy.example.com`, `ntfy.sh`, `schemas.android.com`,
-  `unifiedpush.org`, `www.aitokenfurnace.com` (public privacy policy +
-  contact form, owner decision 2026-12-18). (The `https://host[:port]` format literal moved to
+  `scripts/test_data_flow_inventory.py`). That finds **8** hosts:
+  `curl.se`, `github.com`, `letsencrypt.org`, `ntfy.example.com`, `ntfy.sh`,
+  `schemas.android.com`, `unifiedpush.org`, `www.aitokenfurnace.com` (public
+  privacy policy + contact form, owner decision 2026-12-18). (The `https://host[:port]` format literal moved to
   `:feature-push` with `PushModels.kt` in #19 slice 2, outside this scan
   scope; see the §2 `host` row.) `scripts/*.sh` contributes
   **0** hosts. A supplemental crude scan that also reads binary `.so` files
@@ -125,6 +125,8 @@ requires every manifest component to be mentioned here):
 | HTTP host found by grep but **not** an endpoint | `ntfy.example.com` | Example placeholder in a settings hint string (all locales) | No | `app/src/main/res/values/strings.xml:287` |
 | HTTP host found by grep but **not** an endpoint | `unifiedpush.org` | Documentation comment link to the UnifiedPush Android spec | No | `app/src/main/java/org/evensteven/phone/push/RaiseToForegroundService.kt:13` |
 | HTTP host found by grep but **not** an endpoint | `host` (literal `https://host[:port][/basePath]`) | Generic format description in a code comment; the code accepts any user-entered host (direct-ntfy row above). Now in `:feature-push` (outside the `app/src/main` scan scope) | No | `feature-push/src/main/kotlin/org/evensteven/phone/push/PushModels.kt:31` |
+| HTTP host found by grep but **not** an endpoint | `curl.se` | Provenance URL of the bundled Mozilla root list (`assets/ca/mozilla-cacert.pem` header and `assets/ca/BUNDLE-INFO.json`); fetched only by the developer script `scripts/update-ca-bundle.py`, never by the app | No | `app/src/main/assets/ca/BUNDLE-INFO.json` |
+| HTTP host found by grep but **not** an endpoint | `letsencrypt.org` | Provenance URLs of the SIP trust supplement roots (`assets/ca/BUNDLE-INFO.json`); fetched only by `scripts/update-ca-bundle.py`, never by the app | No | `app/src/main/assets/ca/BUNDLE-INFO.json` |
 | HTTP host found by grep but **not** an endpoint | `github.com` | Upstream source-attribution constant for the baresip native port (`https://github.com/baresip/baresip`); a compile-time provenance string, never fetched at runtime | No | `app/src/main/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:162` |
 | Binary-only string (outside the text test scope) | `android.googlesource.com` | String embedded in `app/src/main/jniLibs/arm64-v8a/libmsamr.so` and `armeabi-v7a/libmsamr.so` (AMR plugin); no source-text reference | **UNKNOWN** — resolve by native-library string audit / runtime capture (U5) | `app/src/main/jniLibs/arm64-v8a/libmsamr.so` (binary string); crude binary grep only |
 
@@ -138,7 +140,7 @@ requires every manifest component to be mentioned here):
 | `evensteven_sim_prefs` | SharedPreferences (`MODE_PRIVATE`) | User-set custom names for SIM lines only (`sim_name_<line>`) | No | `app/src/main/java/org/evensteven/phone/data/SimRepository.kt:33`; `app/src/main/java/org/evensteven/phone/data/SimRepository.kt:65-70` |
 | `feature_state` | SharedPreferences (`commit()` write-ahead store) | Feature-manager records (installation state per optional feature), encoded by the pure `FeatureRecordCodec` | No (plain preferences) | `app/src/main/java/org/evensteven/phone/feature/AppFeatureWiring.kt:36-54`, `:53`, `:179` |
 | `recordings/` under `filesDir` | Files (private app dir) | Consent-gated call recordings (`rec-<callId>-<ts>.wav`), created only on an explicit recording tap with consent + `RECORD_AUDIO` + engine support; deletable from the in-call UI | No (private files, not separately encrypted) | `data/src/main/kotlin/org/evensteven/phone/data/RecordingConsent.kt:19`, `:27-36`; `app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:606-618`, `:645-678`, `:702-707` |
-| `evensteven.db` | SQLite (`SQLiteOpenHelper`) | Tables `sip_call_logs` (remote number/name, account id/label, direction, timestamp, duration) and `favorites` (name, number, pinned line key) | No separate encryption shown in code | `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:41`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:69-91`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:547` |
+| `evensteven.db` | SQLite (`SQLiteOpenHelper`) | Tables `sip_call_logs` (remote number/name, account id/label, direction, timestamp, duration), `favorites` (name, number, pinned line key), and `caller_labels` (personal caller labels: number key, label, updated-at — local-only, no network path in the repository) | No separate encryption shown in code | `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:41`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:69-91`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:308-344`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:544-572` |
 | `evensteven_voip_messages.db` | SQLite (`SQLiteOpenHelper`) | Table `voip_messages` (thread key, account id, remote address/display name, body, direction/status/transport, timestamp, read flag, error detail) | No separate encryption shown in code | `app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:282-302`; `app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:309` |
 | `tsnet-state/` under `filesDir` | Files (tsnet state directory) | Embedded Tailscale node state (`Dir` passed to `tsnet.Server`) | Managed by tsnet; contents **UNKNOWN** from Kotlin source | `app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:82`; `tailscale-bridge/bridge.go:201-206` |
 | `custom_ringback/` under `filesDir` | Files | User-selected ringback audio copied to `ringback.<ext>` | No | `app/src/main/java/org/evensteven/phone/service/CustomRingbackManager.kt:28-34` |
@@ -240,7 +242,9 @@ user copies them to the clipboard (§7).
   when the user taps them; carrier SMS/MMS (proof flavour only, §4) via
   the mobile carrier when the default-SMS role is held. Citations: §2 rows.
 - **Stays local:** contacts and system call-log reads (except deletion of
-  selected system entries); local SQLite history/favourites/messages;
+  selected system entries); local SQLite history/favourites/messages and
+  personal caller labels (never uploaded — the label store has no network
+  code path, §3 `caller_labels` row);
   SIM custom names; plain settings preferences; Keystore-encrypted SIP
   accounts/secrets; call audio/video with the headset path; in-memory SIP
   logs unless the user copies them. Citations: §3–§7 rows.

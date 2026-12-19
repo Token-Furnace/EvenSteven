@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">קיימת כבר שיחת SIP פעילה.</string>
     <string name="route_err_sip_engine">מנוע ה-SIP נכשל בהוצאת השיחה. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_engine_unavailable">מנוע ה-SIP שנבחר אינו זמין בבנייה זו. שיחות SIP בוטלו ולא יעברו למנוע אחר או ל-SIM.</string>
+    <string name="sip_video_not_supported_line">בקו זה אין וידאו</string>
+    <string name="sip_video_not_available">הווידאו אינו זמין</string>
     <string name="route_err_cellular_failed">הוצאת שיחת SIM דרך Android Telecom נכשלה.</string>
+    <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
 
     <string name="decline">דחה</string>
     <string name="answer">ענה</string>
@@ -258,6 +261,13 @@
     <string name="messages_send">שלח</string>
     <string name="msg_err_invalid_target">הזן כתובת SIP URI או מספר תקין</string>
     <string name="msg_err_empty_body">ההודעה לא יכולה להיות ריקה</string>
+    <string name="msg_status_sending">שולח</string>
+    <string name="msg_status_sent">נשלח</string>
+    <string name="msg_status_delivered">נמסר</string>
+    <string name="msg_status_failed">נכשל</string>
+    <string name="msg_status_not_confirmed">לא אושר</string>
+    <string name="notif_carrier_reply">השב</string>
+    <string name="notif_carrier_not_sent">לא נשלח: %1$s</string>
     <string name="enter_number_or_sip">הזן מספר או כתובת SIP</string>
     <string name="dialpad_keyboard_open">הזן כתובת SIP</string>
     <string name="dialpad_keypad_open">הצג לוח חיוג</string>
@@ -418,4 +428,8 @@
     <string name="generate_topic_button">צור נושא אקראי</string>
     <string name="reconnect_all_button">חבר את הכול מחדש</string>
     <string name="retry_button">נסה שוב</string>
+    <string name="account_caller_id_name">שם מזהה המתקשר:</string>
+    <string name="account_caller_id_name_hint">אופציונלי. מוצג כשם המתקשר. השאר ריק לחיפוש הספק.</string>
+    <string name="account_caller_id_provider_note">מספר מזהה המתקשר נקבע על ידי הספק. ספקים רבים מציגים חיפוש CNAM משלהם במקום השם שנשלח.</string>
+    <string name="account_caller_id_name_error">עד 32 תווים, בלי מירכאות או תווי בקרה.</string>
 </resources>
