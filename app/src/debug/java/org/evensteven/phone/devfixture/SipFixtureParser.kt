@@ -99,6 +99,7 @@ internal object SipFixtureParser {
     const val MAX_ACCOUNTS = 32
     const val MAX_USERNAME_LENGTH = 64
     const val MAX_PASSWORD_LENGTH = 256
+    const val MAX_TURN_CREDENTIAL_LENGTH = 512
     const val MAX_DISPLAY_NAME_LENGTH = 64
     const val MAX_HOST_LENGTH = 253
     const val MIN_PORT = 1
@@ -269,9 +270,15 @@ internal object SipFixtureParser {
             } ?: MediaRelayPolicy.OFF,
             turnRelayHost = validateOutboundProxy(turnRelayHost, "$path.turnRelayHost"),
             turnRelayPort = turnRelayPort,
-            turnRelayUsername = validateOptionalIdentifier(turnRelayUsername, "$path.turnRelayUsername"),
-            turnRelayPassword = validateOptionalSecret(turnRelayPassword, "$path.turnRelayPassword"),
-            turnRelayRealm = validateOptionalIdentifier(turnRelayRealm, "$path.turnRelayRealm"),
+            turnRelayUsername = validateTurnRelayUsername(
+                turnRelayUsername, "$path.turnRelayUsername"
+            ),
+            turnRelayPassword = validateTurnRelayPassword(
+                turnRelayPassword, "$path.turnRelayPassword"
+            ),
+            turnRelayRealm = validateTurnRelayRealm(
+                turnRelayRealm, "$path.turnRelayRealm"
+            ),
             turnRelayTransport = turnRelayTransport?.let { raw ->
                 TurnRelayTransport.entries.firstOrNull { it.name == raw }
                     ?: throw SipFixtureFormatException("$path.turnRelayTransport must be one of TLS, TCP, UDP")
@@ -350,6 +357,44 @@ internal object SipFixtureParser {
     /** Proxy username: trimmed like `authUsername`, blank allowed (auth may be off). */
     internal fun validateSignalingProxyUsername(raw: String?, path: String): String =
         validateOptionalIdentifier(raw, path)
+
+    /** TURN username: trimmed, long minted credentials allowed (cap 512). */
+    internal fun validateTurnRelayUsername(raw: String?, path: String): String {
+        raw ?: return ""
+        val trimmed = raw.trim()
+        if (trimmed.length > MAX_TURN_CREDENTIAL_LENGTH) {
+            throw SipFixtureFormatException("$path must be at most $MAX_TURN_CREDENTIAL_LENGTH characters")
+        }
+        if (trimmed.any { it.code <= 0x20 || it.code == 0x7F }) {
+            throw SipFixtureFormatException("$path must not contain whitespace or control characters")
+        }
+        return trimmed
+    }
+
+    /** TURN password: kept verbatim (never trimmed), may be empty or a long minted credential. */
+    internal fun validateTurnRelayPassword(raw: String?, path: String): String {
+        raw ?: return ""
+        if (raw.length > MAX_TURN_CREDENTIAL_LENGTH) {
+            throw SipFixtureFormatException("$path must be at most $MAX_TURN_CREDENTIAL_LENGTH characters")
+        }
+        if (raw.any { it.code < 0x20 || it.code == 0x7F }) {
+            throw SipFixtureFormatException("$path must not contain control characters")
+        }
+        return raw
+    }
+
+    /** TURN realm: optional, trimmed, no whitespace/control characters. */
+    internal fun validateTurnRelayRealm(raw: String?, path: String): String {
+        raw ?: return ""
+        val trimmed = raw.trim()
+        if (trimmed.length > MAX_HOST_LENGTH) {
+            throw SipFixtureFormatException("$path must be at most $MAX_HOST_LENGTH characters")
+        }
+        if (trimmed.any { it.code <= 0x20 || it.code == 0x7F }) {
+            throw SipFixtureFormatException("$path must not contain whitespace or control characters")
+        }
+        return trimmed
+    }
 
     private fun validateOptionalIdentifier(raw: String?, path: String): String {
         raw ?: return ""
