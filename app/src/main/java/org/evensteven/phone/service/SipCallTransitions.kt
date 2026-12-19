@@ -550,6 +550,56 @@ object SipCallTransitions {
         return current.lineId == CallLineId.Sip(connectionAccountId)
     }
 
+    /**
+     * Issue #532: extract the SIP final-response code from an engine
+     * ended-reason string ("SIP 488 Not Acceptable Here" from Linphone,
+     * bare "488 ..." from baresip close text). Null when unparseable.
+     */
+    fun endedSipCode(reason: String): Int? {
+        val body = reason.trim().removePrefix("SIP").trimStart()
+        val digits = body.takeWhile { it.isDigit() }
+        if (digits.length != 3) return null
+        val nextOk = body.length == digits.length || !body[digits.length].isDigit()
+        return if (nextOk) digits.toIntOrNull() else null
+    }
+
+    /**
+     * Issue #532: a never-connected outgoing VIDEO call rejected with
+     * 488 gets exactly one automatic audio redial (same line/account via
+     * the normal placement path, so encryption policy is unchanged).
+     * Audio redials have isVideoCall=false and never re-enter this rule.
+     */
+    fun shouldRedialAudioAfterVideoReject(info: UnifiedCallInfo?, reason: String): Boolean =
+        info != null &&
+            info.transportType == CallTransportType.SIP &&
+            info.isVideoCall &&
+            !info.isIncoming &&
+            info.connectedAtMs == 0L &&
+            endedSipCode(reason) == 488
+
+    /**
+     * Issue #532: providers that reject video outright (voip.ms serves
+     * audio-only; video INVITEs get 488). Domain-only check on the stored
+     * account domain (scheme/port/brackets stripped). Pure and total.
+     */
+    fun isAudioOnlyProviderDomain(domain: String?): Boolean {
+        if (domain.isNullOrBlank()) return false
+        var host = domain.trim().lowercase()
+        for (scheme in listOf("sips://", "sip://", "https://", "http://")) {
+            if (host.startsWith(scheme)) {
+                host = host.removePrefix(scheme)
+                break
+            }
+        }
+        host = host.substringBefore('/').substringBefore('?')
+        host = if (host.startsWith("[")) {
+            host.substringAfter('[').substringBefore(']')
+        } else {
+            host.substringBefore(':')
+        }
+        return host == "voip.ms" || host.endsWith(".voip.ms")
+    }
+
     fun shouldResetIncomingUiShown(shownForCallId: String?, endingCallKey: String?): Boolean =
         shownForCallId != null && shownForCallId == endingCallKey
 

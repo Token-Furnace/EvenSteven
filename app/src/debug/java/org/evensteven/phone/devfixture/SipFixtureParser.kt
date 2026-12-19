@@ -1,5 +1,7 @@
 package org.evensteven.phone.devfixture
 
+import org.evensteven.phone.model.sanitizeCallerIdName
+import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
@@ -31,15 +33,24 @@ internal data class SipFixtureAccount(
     val signalingProxyUsername: String,
     val signalingProxyPassword: String,
     val signalingProxyAuthRequired: Boolean,
+    val useEmbeddedTailscale: Boolean,
+    val mediaRelayPolicy: MediaRelayPolicy,
+    val turnRelayHost: String,
+    val turnRelayPort: Int?,
+    val turnRelayUsername: String,
+    val turnRelayPassword: String,
+    val turnRelayRealm: String,
     val transport: SipTransport,
     val enabled: Boolean,
     val mediaEncryption: SipMediaEncryption,
-    val mediaEncryptionMandatory: Boolean
+    val mediaEncryptionMandatory: Boolean,
+    val callerIdName: String = ""
 )
 
 /** Converts a validated entry into the model the existing repository already persists. */
 internal fun SipFixtureAccount.toSipAccount(): SipAccount = SipAccount(
     displayName = displayName,
+    callerIdName = sanitizeCallerIdName(callerIdName),
     username = username,
     authUsername = authUsername,
     password = password,
@@ -52,6 +63,13 @@ internal fun SipFixtureAccount.toSipAccount(): SipAccount = SipAccount(
     signalingProxyUsername = signalingProxyUsername,
     signalingProxyPassword = signalingProxyPassword,
     signalingProxyAuthRequired = signalingProxyAuthRequired,
+    useEmbeddedTailscale = useEmbeddedTailscale,
+    mediaRelayPolicy = mediaRelayPolicy,
+    turnRelayHost = turnRelayHost,
+    turnRelayPort = turnRelayPort,
+    turnRelayUsername = turnRelayUsername,
+    turnRelayPassword = turnRelayPassword,
+    turnRelayRealm = turnRelayRealm,
     transport = transport,
     enabled = enabled,
     mediaEncryption = mediaEncryption,
@@ -150,10 +168,18 @@ internal object SipFixtureParser {
         var signalingProxyUsername: String? = null
         var signalingProxyPassword: String? = null
         var signalingProxyAuthRequired: Boolean? = null
+        var useEmbeddedTailscale: Boolean? = null
+        var mediaRelayPolicy: String? = null
+        var turnRelayHost: String? = null
+        var turnRelayPort: Int? = null
+        var turnRelayUsername: String? = null
+        var turnRelayPassword: String? = null
+        var turnRelayRealm: String? = null
         var transport: String? = null
         var enabled: Boolean? = null
         var mediaEncryption: String? = null
         var mediaEncryptionMandatory: Boolean? = null
+        var callerIdName: String? = null
         for ((key, value) in node.members) {
             when (key) {
                 "displayName" -> displayName = requireString(value, "$path.displayName")
@@ -175,11 +201,26 @@ internal object SipFixtureParser {
                     signalingProxyPassword = requireString(value, "$path.signalingProxyPassword")
                 "signalingProxyAuthRequired" ->
                     signalingProxyAuthRequired = requireBool(value, "$path.signalingProxyAuthRequired")
+                "useEmbeddedTailscale" ->
+                    useEmbeddedTailscale = requireBool(value, "$path.useEmbeddedTailscale")
+                "mediaRelayPolicy" ->
+                    mediaRelayPolicy = requireString(value, "$path.mediaRelayPolicy")
+                "turnRelayHost" ->
+                    turnRelayHost = requireString(value, "$path.turnRelayHost")
+                "turnRelayPort" ->
+                    turnRelayPort = requireIntOrNull(value, "$path.turnRelayPort")
+                "turnRelayUsername" ->
+                    turnRelayUsername = requireString(value, "$path.turnRelayUsername")
+                "turnRelayPassword" ->
+                    turnRelayPassword = requireString(value, "$path.turnRelayPassword")
+                "turnRelayRealm" ->
+                    turnRelayRealm = requireString(value, "$path.turnRelayRealm")
                 "transport" -> transport = requireString(value, "$path.transport")
                 "enabled" -> enabled = requireBool(value, "$path.enabled")
                 "mediaEncryption" -> mediaEncryption = requireString(value, "$path.mediaEncryption")
                 "mediaEncryptionMandatory" ->
                     mediaEncryptionMandatory = requireBool(value, "$path.mediaEncryptionMandatory")
+                "callerIdName" -> callerIdName = requireString(value, "$path.callerIdName")
                 else -> throw SipFixtureFormatException("$path has an unsupported key")
             }
         }
@@ -209,13 +250,24 @@ internal object SipFixtureParser {
                 signalingProxyPassword, "$path.signalingProxyPassword"
             ),
             signalingProxyAuthRequired = signalingProxyAuthRequired ?: false,
+            useEmbeddedTailscale = useEmbeddedTailscale ?: false,
+            mediaRelayPolicy = mediaRelayPolicy?.let { raw ->
+                MediaRelayPolicy.entries.firstOrNull { it.name == raw }
+                    ?: throw SipFixtureFormatException("$path.mediaRelayPolicy must be one of OFF, RELAY_PREFERRED, RELAY_ONLY")
+            } ?: MediaRelayPolicy.OFF,
+            turnRelayHost = validateOutboundProxy(turnRelayHost, "$path.turnRelayHost"),
+            turnRelayPort = turnRelayPort,
+            turnRelayUsername = validateOptionalIdentifier(turnRelayUsername, "$path.turnRelayUsername"),
+            turnRelayPassword = validateOptionalSecret(turnRelayPassword, "$path.turnRelayPassword"),
+            turnRelayRealm = validateOptionalIdentifier(turnRelayRealm, "$path.turnRelayRealm"),
             transport = transportValue,
             enabled = enabled ?: true,
             mediaEncryption = mediaEncryption?.let { raw ->
                 SipMediaEncryption.entries.firstOrNull { it.name == raw }
                     ?: throw SipFixtureFormatException("$path.mediaEncryption must be one of NONE, SRTP, DTLS, ZRTP")
             } ?: SipMediaEncryption.NONE,
-            mediaEncryptionMandatory = mediaEncryptionMandatory ?: false
+            mediaEncryptionMandatory = mediaEncryptionMandatory ?: false,
+            callerIdName = sanitizeCallerIdName(callerIdName ?: "")
         )
     }
 
@@ -280,26 +332,32 @@ internal object SipFixtureParser {
     }
 
     /** Proxy username: trimmed like `authUsername`, blank allowed (auth may be off). */
-    internal fun validateSignalingProxyUsername(raw: String?, path: String): String {
+    internal fun validateSignalingProxyUsername(raw: String?, path: String): String =
+        validateOptionalIdentifier(raw, path)
+
+    private fun validateOptionalIdentifier(raw: String?, path: String): String {
         raw ?: return ""
         val trimmed = raw.trim()
         if (trimmed.length > MAX_USERNAME_LENGTH) {
-            throw SipFixtureFormatException("$path.signalingProxyUsername must be at most $MAX_USERNAME_LENGTH characters")
+            throw SipFixtureFormatException("$path must be at most $MAX_USERNAME_LENGTH characters")
         }
         if (trimmed.any { it.code <= 0x20 || it.code == 0x7F }) {
-            throw SipFixtureFormatException("$path.signalingProxyUsername must not contain whitespace or control characters")
+            throw SipFixtureFormatException("$path must not contain whitespace or control characters")
         }
         return trimmed
     }
 
     /** Proxy password: may be empty (no-auth proxy), otherwise like `password`, kept verbatim. */
-    internal fun validateSignalingProxyPassword(raw: String?, path: String): String {
+    internal fun validateSignalingProxyPassword(raw: String?, path: String): String =
+        validateOptionalSecret(raw, path)
+
+    private fun validateOptionalSecret(raw: String?, path: String): String {
         raw ?: return ""
         if (raw.length > MAX_PASSWORD_LENGTH) {
-            throw SipFixtureFormatException("$path.signalingProxyPassword must be at most $MAX_PASSWORD_LENGTH characters")
+            throw SipFixtureFormatException("$path must be at most $MAX_PASSWORD_LENGTH characters")
         }
         if (raw.any { it.code < 0x20 || it.code == 0x7F }) {
-            throw SipFixtureFormatException("$path.signalingProxyPassword must not contain control characters")
+            throw SipFixtureFormatException("$path must not contain control characters")
         }
         return raw
     }

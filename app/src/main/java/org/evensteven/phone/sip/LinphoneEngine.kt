@@ -20,6 +20,7 @@ import org.linphone.core.Reason
 import org.evensteven.feature.BundledFeatures
 import org.evensteven.feature.OptionalFeature
 import org.evensteven.phone.BuildConfig
+import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
@@ -32,7 +33,6 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.network.TailscaleMonitor
 import org.evensteven.phone.routing.SipTarget
-import java.io.File
 import java.util.UUID
 import org.linphone.core.RegistrationState as LinRegState
 
@@ -45,6 +45,11 @@ class LinphoneEngine(
     context: Context,
     private val listener: VoipEngineListener,
     private val embeddedTailscaleRelayProvider: (SipAccount) -> Int? = { null },
+    // Issue #52 Slice A: SOCKS5 plugin loopback provider (our network
+    // plugin below the engines). Returns the loopback relay port for a
+    // proxy-required account, or null when unavailable (fail-closed:
+    // the account is refused, never registered direct).
+    private val socksRelayProvider: (SipAccount) -> Int? = { null },
     private val onTransportRecovery: (SipAccount) -> Unit = {},
     private val pushContactParamsProvider: () -> String? = { null },
     // Issue #365: whether the embedded Tailscale node is RUNNING right now.
@@ -59,6 +64,10 @@ class LinphoneEngine(
 
     private val accounts = HashMap<String, Account>()
     private val accountMeta = HashMap<String, SipAccount>()
+    // Issue #492: per-account evidence. `registered` survives a later failure
+    // so a healthy background refresh can stay online, while `lastErrorCode`
+    // blocks Refreshing until a real success clears it.
+    private val registrationEvidence = HashMap<String, RegistrationEvidence>()
     private val registrationFields = HashMap<String, List<Any>>()
     private val recoveryRunnables = HashMap<String, Runnable>()
     private val consecutive503Failures = HashMap<String, Int>()
@@ -84,10 +93,16 @@ class LinphoneEngine(
     private val encryptionTerminateRunnables = HashMap<String, DeferredEncryptionTermination>()
     private val incomingPins = HashMap<String, Pair<String, SipMediaEncryption>>()
     private val connectedKeys = HashSet<String>()
+    // Issue #532: keys with a sent-but-unsettled mid-call video upgrade
+    // re-INVITE. The next settled StreamsRunning (or an Error) resolves it:
+    // video params enabled = accepted; otherwise the upgrade was rejected
+    // and the listener is told (audio call stays up per RFC 3261).
+    private val pendingVideoUpgradeKeys = HashSet<String>()
     private val remoteHeldKeys = HashSet<String>()
     // Calls the core reported locally paused; StreamsRunning only confirms a
     // resume when the call was actually paused first.
-    private val locallyPausedKeys = HashSet<String>()
+    // Issue #57/#58: asymmetric local-pause marker (see LinphoneLocalPauseMarker).
+    private val localPauseMarker = LinphoneLocalPauseMarker()
     private val endedKeys = HashSet<String>()
 
     private var lastBluetoothDeviceRefresh: Long? = null
@@ -169,14 +184,11 @@ class LinphoneEngine(
             runCatching { factory.mspluginsDir = nativeLibDir }
         }
         core = factory.createCore(null, null, context.applicationContext)
-        if (BuildConfig.DEBUG) {
-            val labCaFile = File(context.applicationContext.filesDir, "sip-lab-ca.pem")
-            if (labCaFile.isFile) {
-                core.setRootCa(labCaFile.absolutePath)
-                core.verifyServerCertificates(true)
-                core.verifyServerCn(true)
-            }
-        }
+        // System store + bundled Mozilla roots + supplement (+ lab CA in debug), never
+        // the lab CA alone: replacing the list broke every public TLS provider.
+        core.setRootCa(SipTrustStore.ensure(context, includeLabCa = BuildConfig.DEBUG))
+        core.verifyServerCertificates(true)
+        core.verifyServerCn(true)
         core.setUserAgent("EvenSteven", "1.0")
         core.setIpv6Enabled(false)
         core.setVideoCaptureEnabled(true)
@@ -192,7 +204,12 @@ class LinphoneEngine(
         core.setPushNotificationEnabled(false)
         core.setRegisterOnlyWhenNetworkIsUp(false)
         core.setSipTransportTimeout(10000)
-        core.isAdaptiveRateControlEnabled = true
+        // Adaptive-rate audio-stop defect: ARC switches G.711 to 40 ms packets
+        // that far ends drop (audio dies 35-130 s in, call looks healthy).
+        // Fixed 20 ms packetization instead; video keeps jitter compensation.
+        // See LinphoneMediaRatePolicy.
+        core.isAdaptiveRateControlEnabled = LinphoneMediaRatePolicy.ENABLE_ADAPTIVE_RATE_CONTROL
+        core.isVideoAdaptiveJittcompEnabled = LinphoneMediaRatePolicy.ENABLE_VIDEO_ADAPTIVE_JITTCOMP
         core.config.setBool("sip", "use_rport", true)
         core.config.setBool("sip", "guess_hostname", true)
         core.config.setBool("sip", "only_one_codec", false)
@@ -328,6 +345,9 @@ class LinphoneEngine(
      * Compatible with Asterisk res_pjsip_messaging / MessageSend() and SIP-based VoIP SMS gateways.
      * Returns the message ID if dispatched, or null on failure.
      */
+    private val outgoingMessages =
+        java.util.concurrent.ConcurrentHashMap<String, Pair<ChatMessage, ChatMessageListenerStub>>()
+
     override fun sendSipMessage(accountId: String, target: String, body: String): String? {
         val meta = accountMeta[accountId]
         val linAccount = accounts[accountId]
@@ -364,12 +384,17 @@ class LinphoneEngine(
                     ChatMessage.State.PendingDelivery -> {
                         listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.SENDING, "")
                     }
+                    // Linphone "Delivered" = SIP 200 OK for MESSAGE. For SMS
+                    // gateways (voip.ms) that only proves the provider
+                    // accepted the message, not endpoint delivery — show
+                    // SENT honestly (overnight §1-B.6), never DELIVERED.
                     ChatMessage.State.Delivered,
                     ChatMessage.State.DeliveredToUser,
                     ChatMessage.State.Displayed -> {
-                        log("SIP MESSAGE delivered")
-                        listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.DELIVERED, "")
+                        log("SIP MESSAGE accepted by provider (SENT)")
+                        listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.SENT, "")
                         runCatching { message.removeListener(this) }
+                        outgoingMessages.remove(trackedId)
                     }
                     ChatMessage.State.NotDelivered -> {
                         val err = message.errorInfo
@@ -382,11 +407,15 @@ class LinphoneEngine(
                         log("SIP MESSAGE failed: SIP $code")
                         listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.FAILED, detail)
                         runCatching { message.removeListener(this) }
+                        outgoingMessages.remove(trackedId)
                     }
                     else -> Unit
                 }
             }
         }
+        // The SDK keeps no strong reference to our listener: without this the
+        // message can be collected and its bubble shows "sending" for ever.
+        outgoingMessages[trackedId] = msg to msgListener
         msg.addListener(msgListener)
         msg.send()
         log("-> SIP MESSAGE sent")
@@ -467,17 +496,36 @@ class LinphoneEngine(
                     route
                 }
             }
-            // Required signaling proxy with no dialer (issue #52): refuse,
-            // never direct. Mirrors the tsnet gate below (removeAccount +
-            // UNREGISTERED + return@forEach), but placed before the relay
-            // provider so the provider is never called for this account.
-            // Field names only in the log; no stored proxy values.
-            if (routeSpec.proxy != null) {
+            // Required signaling proxy (issue #52 Slice A, owner decision:
+            // SOCKS5+TURN is our network plugin below both engines). The
+            // plugin owns SOCKS auth + TLS; this adapter only consumes the
+            // plaintext loopback leg. Slice A dials TLS over SOCKS, so a
+            // non-TLS proxy account refuses here. Any unavailable plugin
+            // refuses the account (same status/message as the former
+            // no-dialer gate), never a direct registration. Per-account
+            // profile binding: a SOCKS-bound account uses this path even
+            // if tailnet addressing also matches (below); other accounts
+            // are unaffected. Field names only in the log; no values.
+            val socksLoopbackPort: Int? = if (routeSpec.proxy != null) {
+                if (routeSpec.transport == SipTransport.TLS) {
+                    socksRelayProvider(acc)
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+            if (routeSpec.proxy != null && (socksLoopbackPort == null || socksLoopbackPort <= 0)) {
                 removeAccount(acc.id)
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Signaling proxy unavailable")
                 )
-                log("account signaling proxy refused: fields=signalingProxyType")
+                val refusedFields = if (routeSpec.transport != SipTransport.TLS) {
+                    "signalingProxyType,transport"
+                } else {
+                    "signalingProxyType"
+                }
+                log("account signaling proxy refused: fields=$refusedFields")
                 return@forEach
             }
             // Required media relay with no TURN configured (issue #53):
@@ -534,15 +582,19 @@ class LinphoneEngine(
             // requirement, or a tailnet route/identity host. The raw stored
             // domain may carry a scheme prefix or embedded port, which the
             // old isTailscaleAddress(acc.domain) call had to re-parse.
-            val relayWanted = routeSpec.requiresRelay ||
+            // Per-account path binding (#52 correction: named profiles per
+            // account, both plugins may run for different accounts): a
+            // SOCKS-bound account uses the plugin loopback port; tailnet
+            // relay applies only to non-proxy accounts (unchanged).
+            val relayWanted = routeSpec.proxy == null && (routeSpec.requiresRelay ||
                 TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
-                TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
-            val relayPort = if (relayWanted) {
+                TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost))
+            val relayPort = socksLoopbackPort ?: if (relayWanted) {
                 embeddedTailscaleRelayProvider(acc)
             } else {
                 null
             }
-            if (routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
+            if (routeSpec.proxy == null && routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
                 removeAccount(acc.id)
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.UNREGISTERED, "Built-in Tailscale offline")
@@ -553,7 +605,7 @@ class LinphoneEngine(
             val fields = acc.linphoneRegistrationFields(relayPort, contactParams)
             if (registrationFields[acc.id] == fields && accounts.containsKey(acc.id)) return@forEach
             removeAccount(acc.id)
-            addAccount(acc, fields, relayPort, contactParams, routeSpec)
+            addAccount(acc, fields, relayPort, contactParams, routeSpec, viaSocks = routeSpec.proxy != null)
         }
 
         // Purge any orphaned accounts in liblinphone Core (e.g. after editing username/domain)
@@ -732,7 +784,8 @@ class LinphoneEngine(
         fields: List<Any>,
         embeddedRelayPort: Int? = null,
         contactUriParams: String = "",
-        routeSpec: SignalingRoute.Spec
+        routeSpec: SignalingRoute.Spec,
+        viaSocks: Boolean = false
     ) {
         val user = acc.cleanUser
         // Relay branch keeps the loopback server address; routeSpec was still
@@ -765,8 +818,11 @@ class LinphoneEngine(
             log("invalid identity/server address")
             return
         }
-        if (acc.displayName.isNotBlank()) {
-            identity.setDisplayName(acc.displayName)
+        // Issue #516: From display name is the per-account Caller ID name,
+        // NOT the line label. Empty = no display name (carrier/CNAM decides).
+        val callerIdName = sanitizeCallerIdName(acc.callerIdName)
+        if (callerIdName.isNotBlank()) {
+            identity.setDisplayName(callerIdName)
         }
 
         core.findAuthInfo(null, user, routeSpec.identityHost)?.let { core.removeAuthInfo(it) }
@@ -790,9 +846,14 @@ class LinphoneEngine(
             params.contactUriParameters = contactUriParams
         }
 
-        val isTailnet = routeSpec.requiresRelay ||
+        // SOCKS-bound accounts (viaSocks) are not tailnet accounts even
+        // if a host looks tailnet-shaped: per-account path binding.
+        val isTailnet = !viaSocks && (routeSpec.requiresRelay ||
             TailscaleMonitor.isTailscaleAddress(routeSpec.routeHostBare) ||
-            TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost)
+            TailscaleMonitor.isTailscaleAddress(routeSpec.identityHost))
+        // SOCKS Slice A (#52) is signaling-only: media stays direct here
+        // (STUN as for any non-tailnet account) until the TURN slice
+        // rewrites media endpoints. RELAY_ONLY accounts refuse earlier.
         if (!isLocalAddress(routeSpec.identityHost) && !isTailnet) {
             val natPolicy = core.createNatPolicy()
             natPolicy.stunServer = "stun.zadarma.com"
@@ -809,20 +870,23 @@ class LinphoneEngine(
         accounts[acc.id] = linAccount
         accountMeta[acc.id] = acc
         registrationFields[acc.id] = fields
+        registrationEvidence.remove(acc.id)
         if (embeddedRelayPort != null && embeddedRelayPort > 0) {
             relayedAccountIds.add(acc.id)
         } else {
             relayedAccountIds.remove(acc.id)
         }
 
-        // Staging attribution only (issue #52): syncAccounts refuses proxy
-        // accounts before addAccount today, so this suffix is inert until a
-        // dialer exists. Type + host class only, never the host value.
+        // Attribution (issue #52): type + host class only, never the host
+        // value. The loopback leg above is either the tsnet relay (#377)
+        // or the SOCKS plugin (#52 Slice A), both plaintext inside the
+        // process; the plugin owns the verified TLS remote leg.
         val proxyAttribution = routeSpec.proxy?.let {
             " proxy=" + it.type.name + "/" + SignalingRoute.hostClass(it.hostBare)
         } ?: ""
         if (embeddedRelayPort != null && embeddedRelayPort > 0) {
-            log("REGISTER via tsnet (relay)" + proxyAttribution)
+            val via = if (viaSocks) "REGISTER via SOCKS plugin (loopback)" else "REGISTER via tsnet (relay)"
+            log(via + proxyAttribution)
         } else {
             log("REGISTER queued" + proxyAttribution)
         }
@@ -833,6 +897,7 @@ class LinphoneEngine(
         cancelRecovery(id)
         consecutive503Failures.remove(id)
         relayedAccountIds.remove(id)
+        registrationEvidence.remove(id)
         val linAccount = accounts.remove(id) ?: return
         val prevMeta = accountMeta.remove(id)
         registrationFields.remove(id)
@@ -923,6 +988,19 @@ class LinphoneEngine(
         val code = errInfo?.protocolCode ?: 0
         val phrase = errInfo?.phrase.orEmpty()
 
+        fun failureDetail(): String = registrationFailureDetail(
+            code = code,
+            phrase = phrase,
+            message = message,
+            relayActive = id in relayedAccountIds,
+            relayRequested = accountMeta[id]?.useEmbeddedTailscale == true,
+            embeddedTailscaleRunning = embeddedTailscaleRunningProvider(),
+        )
+
+        val evidence = (registrationEvidence[id] ?: RegistrationEvidence())
+            .after(state.name, code)
+        registrationEvidence[id] = evidence
+
         val mapped: RegistrationState
         var detail = ""
         when {
@@ -933,21 +1011,41 @@ class LinphoneEngine(
                 detail = "OK"
             }
             state == LinRegState.Progress -> mapped = RegistrationState.REGISTERING
-            state.name == "Refreshing" -> mapped = RegistrationState.REGISTERED
+            state.name == "Refreshing" -> {
+                // Issue #492: Refreshing is a re-registration attempt, not
+                // proof of registration. Only an account that has been Ok
+                // and now refreshes without an error stays REGISTERED;
+                // a failed (code >= 400) or never-registered refresh must
+                // never flip the UI online (false "SIP Online" under a
+                // captive portal / dead uplink). The last error and any
+                // Failed callback are sticky so a refresh that no longer
+                // carries errorInfo cannot re-affirm a failed registration
+                // before a real success.
+                mapped = refreshingRegistrationState(
+                    code = code,
+                    previouslyRegistered = evidence.registered,
+                    lastErrorCode = evidence.lastErrorCode,
+                    failedSinceOk = evidence.failedSinceOk,
+                )
+                if (mapped == RegistrationState.ERROR) {
+                    detail = registrationFailureDetail(
+                        code = code,
+                        phrase = phrase,
+                        message = message,
+                        relayActive = id in relayedAccountIds,
+                        relayRequested = accountMeta[id]?.useEmbeddedTailscale == true,
+                        embeddedTailscaleRunning = embeddedTailscaleRunningProvider(),
+                        stickyCode = evidence.lastErrorCode,
+                    )
+                }
+            }
             state == LinRegState.Failed -> {
                 mapped = RegistrationState.ERROR
                 // Issue #365: a direct account failing with io/503 while the
                 // embedded node is RUNNING gets the remedy in the detail. This is
                 // a hint only, never a route change: the relay-required refusal
                 // in syncAccounts stays fail-closed and untouched.
-                detail = registrationFailureDetail(
-                    code = code,
-                    phrase = phrase,
-                    message = message,
-                    relayActive = id in relayedAccountIds,
-                    relayRequested = accountMeta[id]?.useEmbeddedTailscale == true,
-                    embeddedTailscaleRunning = embeddedTailscaleRunningProvider(),
-                )
+                detail = failureDetail()
                 val text = "$phrase $message".lowercase()
                 val isRecoverable = code == 503 || code == 408 || code == 0 ||
                     text.contains("io error") || text.contains("unavailable") || text.contains("timeout")
@@ -1111,7 +1209,16 @@ class LinphoneEngine(
                 else -> MediaDirection.Inactive
             }
             call.isCameraEnabled = enabled
-            call.update(params)
+            val updateRc = call.update(params)
+            if (!enabled) pendingVideoUpgradeKeys.remove(key) // #532: user cancelled the pending upgrade; no verdict owed
+            if (enabled && key in connectedKeys) {
+                if (updateRc == 0) {
+                    pendingVideoUpgradeKeys += key
+                } else {
+                    log("Video upgrade send failed rc=$updateRc")
+                    listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                }
+            }
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             log("Video ${if (enabled) "enabled" else "disabled"} (re-INVITE)")
             emitVideoState(key, call, incomingVideoOffer = false)
@@ -1488,7 +1595,10 @@ class LinphoneEngine(
             // between pause() == 0 and the core's Paused callback the SDK would
             // still return 0 from sendDtmf while transmitting nothing, so the
             // DTMF guard must see the hold immediately (mirrors Baresip).
-            if (hold) locallyPausedKeys.add(key) else locallyPausedKeys.remove(key)
+            // Resume acceptance deliberately does NOT clear the marker: it
+            // clears only at StreamsRunning, which emits the confirmation
+            // callback (issue #57 step6 defect — see LinphoneLocalPauseMarker).
+            if (hold) localPauseMarker.onHoldAccepted(key) else localPauseMarker.onResumeAccepted(key)
         }
         return confirmed
     }
@@ -1619,7 +1729,7 @@ class LinphoneEngine(
         // which conflates remote hold into its held flag).
         return listener.sendDtmfOnce(
             digit,
-            held = key in locallyPausedKeys || key in remoteHeldKeys
+            held = localPauseMarker.isLocallyPaused(key) || key in remoteHeldKeys
         ) { call.sendDtmf(it) == 0 }
     }
 
@@ -1887,10 +1997,27 @@ class LinphoneEngine(
                         listener.onCallConnected(key, badge)
                     } else {
                         if (remoteHeldKeys.remove(key)) listener.onRemoteHoldChanged(key, false)
-                        if (locallyPausedKeys.remove(key)) listener.onSipLocalHoldChanged(key, false)
+                        if (localPauseMarker.onStreamsRunning(key)) listener.onSipLocalHoldChanged(key, false)
                     }
                 }
                 emitVideoState(key, call, incomingVideoOffer = false)
+                // Issue #532: settled StreamsRunning is the verdict on a
+                // pending video-upgrade re-INVITE. Video params on = the
+                // upgrade landed; off = rejected (488 class) — surface it
+                // instead of the old silent no-op. Audio call unaffected.
+                if (state == Call.State.StreamsRunning && pendingVideoUpgradeKeys.remove(key)) {
+                    val videoOn = call.currentParams?.isVideoEnabled == true
+                    if (!videoOn) {
+                        val info = call.errorInfo
+                        val code = info?.protocolCode ?: 0
+                        val reason = buildString {
+                            if (code > 0) append("SIP $code ")
+                            append(info?.phrase.orEmpty().ifBlank { "video upgrade rejected" })
+                        }.trim()
+                        log("Video upgrade rejected code=$code")
+                        listener.onSipVideoUpgradeRejected(key, reason)
+                    }
+                }
             }
 
             Call.State.UpdatedByRemote -> {
@@ -1916,7 +2043,7 @@ class LinphoneEngine(
                 // Local pause confirmed by the core. Remote pause is a
                 // different state (PausedByRemote) and stays remote-only.
                 val key = keyOf(call) ?: return
-                locallyPausedKeys.add(key)
+                localPauseMarker.onPausedConfirmed(key)
                 listener.onSipLocalHoldChanged(key, true)
             }
 
@@ -1930,6 +2057,16 @@ class LinphoneEngine(
                 val key = keyOf(call) ?: return
                 val info = call.errorInfo
                 val code = info?.protocolCode ?: 0
+                // Issue #532: an Error resolving a pending video upgrade is
+                // reported as an upgrade rejection too (reason surfacing);
+                // the pre-existing end handling below is unchanged.
+                if (pendingVideoUpgradeKeys.remove(key) && key in connectedKeys) {
+                    val upReason = buildString {
+                        if (code > 0) append("SIP $code ")
+                        append(info?.phrase.orEmpty().ifBlank { message })
+                    }.trim()
+                    listener.onSipVideoUpgradeRejected(key, upReason)
+                }
                 val reason = buildString {
                     if (code > 0) append("SIP $code ")
                     append(info?.phrase.orEmpty().ifBlank { message })
@@ -1957,8 +2094,9 @@ class LinphoneEngine(
         relayRequiredByKey.remove(key)
         relayFirstNonRelayAtMsByKey.remove(key)
         connectedKeys.remove(key)
+        pendingVideoUpgradeKeys.remove(key) // #532
         remoteHeldKeys.remove(key)
-        locallyPausedKeys.remove(key)
+        localPauseMarker.onCallEnded(key)
         incomingPins.remove(key)
         // Best-effort: never let a live recording outlive its call (issue #60 S2 staging).
         val endingCall = calls[key]
@@ -2098,18 +2236,78 @@ internal fun registrationFailureDetail(
     message: String,
     relayActive: Boolean,
     relayRequested: Boolean,
-    embeddedTailscaleRunning: Boolean
+    embeddedTailscaleRunning: Boolean,
+    stickyCode: Int = 0
 ): String {
+    // Issue #492 follow-up: a refresh that carries no SIP code still shows the
+    // sticky failure instead of the generic text. stickyCode = 0 keeps every
+    // other caller's rendering unchanged.
+    val sticky = code == 0 && stickyCode >= 400
+    val effectiveCode = if (sticky) stickyCode else code
     val base = buildString {
-        if (code > 0) append("SIP $code ")
-        append(phrase.ifBlank { message }.ifBlank { "Registration failed" })
+        if (effectiveCode > 0) append("SIP $effectiveCode ")
+        append(
+            (if (sticky) "" else phrase)
+                .ifBlank { message }
+                .ifBlank { if (sticky) "" else "Registration failed" }
+        )
     }.trim()
-    val ioLike = code == 503 || "$phrase $message".lowercase().contains("io error")
+    val ioLike = effectiveCode == 503 || "$phrase $message".lowercase().contains("io error")
     return if (ioLike && !relayActive && !relayRequested && embeddedTailscaleRunning) {
         "$base (Enable Route via built-in Tailscale for this account)"
     } else {
         base
     }
+}
+
+/**
+ * Issue #492: per-account registration evidence. [registered] is historical
+ * (set by a successful Ok and kept through later failures so a healthy
+ * background refresh can stay online); [lastErrorCode] is the last SIP
+ * failure since that success and gates `Refreshing` until a real success
+ * resets it. [failedSinceOk] is sticky for ANY Failed callback since the last
+ * Ok - a transport failure or captive portal can report Failed with no SIP
+ * code (code 0), which must still block `Refreshing` from re-affirming
+ * REGISTERED. Pure, table-testable.
+ */
+internal data class RegistrationEvidence(
+    val registered: Boolean = false,
+    val lastErrorCode: Int = 0,
+    val failedSinceOk: Boolean = false,
+) {
+    /** Evidence after one liblinphone callback; never clears a failure without an Ok. */
+    fun after(stateName: String, code: Int): RegistrationEvidence = when (stateName) {
+        "Ok" -> RegistrationEvidence(registered = true)
+        "Failed" -> copy(
+            failedSinceOk = true,
+            lastErrorCode = if (code >= 400) code else lastErrorCode,
+        )
+        // A failed refresh carries the same error as a Failed callback.
+        "Refreshing" -> copy(lastErrorCode = if (code >= 400) code else lastErrorCode)
+        // Explicit teardown: the next Refreshing must not reuse old success.
+        "Cleared", "None" -> RegistrationEvidence()
+        else -> this
+    }
+}
+
+/**
+ * Issue #492: registration state for a Linphone `Refreshing` callback.
+ * Refreshing only proves a re-registration attempt is running. An
+ * account stays REGISTERED through a background refresh only when it
+ * has previously reached Ok AND neither this callback nor the last
+ * failure carries an error (code < 400) AND no Failed callback happened
+ * since that Ok; a failed refresh is ERROR, a first-ever refresh is still
+ * REGISTERING - never a false REGISTERED. Pure, table-testable.
+ */
+internal fun refreshingRegistrationState(
+    code: Int,
+    previouslyRegistered: Boolean,
+    lastErrorCode: Int = 0,
+    failedSinceOk: Boolean = false,
+): RegistrationState = when {
+    code >= 400 || lastErrorCode >= 400 || failedSinceOk -> RegistrationState.ERROR
+    previouslyRegistered -> RegistrationState.REGISTERED
+    else -> RegistrationState.REGISTERING
 }
 
 // Compare fields separately because a delimiter can occur in account values.

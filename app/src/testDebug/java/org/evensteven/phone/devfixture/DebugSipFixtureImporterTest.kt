@@ -8,6 +8,7 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.sip.sipUri
 import org.evensteven.phone.model.SipMediaEncryption
@@ -101,10 +102,12 @@ class DebugSipFixtureImporterTest {
                 "transport" to "\"TLS\"",
                 "enabled" to "true",
                 "mediaEncryption" to "\"SRTP\"",
-                "mediaEncryptionMandatory" to "true"
+                "mediaEncryptionMandatory" to "true",
+                "callerIdName" to "\"Bugs Bunny\""
             )
         )
         val account = SipFixtureParser.parse(text).single().toSipAccount()
+        assertEquals("Bugs Bunny", account.callerIdName)
 
         assertEquals("Lab TLS Line", account.displayName)
         assertEquals("1001", account.username)
@@ -119,6 +122,20 @@ class DebugSipFixtureImporterTest {
         assertTrue(account.mediaEncryptionMandatory)
         assertEquals("sip:1001@pbx.lab.example.net", account.sipUri)
     }
+    @Test
+    fun parse_dirtyCallerIdName_isSanitized() {
+        val text = doc(
+            obj(
+                "username" to "\"1001\"",
+                "password" to "\"p\"",
+                "domain" to "\"pbx.lab.example.net\"",
+                "callerIdName" to "\"  Bad \\\"Name\\\"  \""
+            )
+        )
+        val account = SipFixtureParser.parse(text).single().toSipAccount()
+        assertEquals("Bad Name", account.callerIdName)
+    }
+
 
     @Test
     fun parse_signalingProxyEntry_mapsEveryFieldOntoTheModel() {
@@ -670,5 +687,71 @@ class DebugSipFixtureImporterTest {
         val reason = (result as FixtureRunResult.Rejected).reason
         assertFalse(reason.contains(secret))
         assertTrue(reason.contains("accounts[0].port"))
+    }
+
+    @Test
+    fun parse_tailnetAndTurnRelayFields_mapAndValidateWithoutEchoingSecrets() {
+        val text = doc(
+            obj(
+                "username" to "\"1001\"",
+                "password" to "\"lab-use-only-l1\"",
+                "domain" to "\"pbx.lab.example.net\"",
+                "port" to "5061",
+                "transport" to "\"TLS\"",
+                "useEmbeddedTailscale" to "true",
+                "mediaRelayPolicy" to "\"RELAY_ONLY\"",
+                "turnRelayHost" to "\"turn.lab.example.net\"",
+                "turnRelayPort" to "443",
+                "turnRelayUsername" to "\"turn-user\"",
+                "turnRelayPassword" to "\"lab-turn-pass\"",
+                "turnRelayRealm" to "\"lab.example.net\""
+            )
+        )
+        val account = SipFixtureParser.parse(text).single().toSipAccount()
+        assertTrue(account.useEmbeddedTailscale)
+        assertEquals(MediaRelayPolicy.RELAY_ONLY, account.mediaRelayPolicy)
+        assertEquals("turn.lab.example.net", account.turnRelayHost)
+        assertEquals(443, account.turnRelayPort)
+        assertEquals("turn-user", account.turnRelayUsername)
+        assertEquals("lab-turn-pass", account.turnRelayPassword)
+        assertEquals("lab.example.net", account.turnRelayRealm)
+
+        val badPolicy = doc(
+            obj(
+                "username" to "\"1001\"",
+                "password" to "\"p\"",
+                "domain" to "\"pbx.lab.example.net\"",
+                "mediaRelayPolicy" to "\"DIRECT_SECRET\""
+            )
+        )
+        val policyReason = expectRejection(badPolicy, "accounts[0].mediaRelayPolicy")
+        assertFalse(policyReason.contains("DIRECT_SECRET"))
+
+        val badTurnPort = doc(
+            obj(
+                "username" to "\"1001\"",
+                "password" to "\"p\"",
+                "domain" to "\"pbx.lab.example.net\"",
+                "turnRelayPort" to "70000"
+            )
+        )
+        expectRejection(badTurnPort, "accounts[0].turnRelayPort")
+
+        val badTurnPw = doc(
+            obj(
+                "username" to "\"1001\"",
+                "password" to "\"p\"",
+                "domain" to "\"pbx.lab.example.net\"",
+                "turnRelayPassword" to "\"bad\\u0007secret\""
+            )
+        )
+        val pwReason = expectRejection(badTurnPw, "accounts[0].turnRelayPassword")
+        assertFalse(pwReason.contains("secret"))
+
+        val defaults = SipFixtureParser.parse(doc(minimalAccount())).single().toSipAccount()
+        assertFalse(defaults.useEmbeddedTailscale)
+        assertEquals(MediaRelayPolicy.OFF, defaults.mediaRelayPolicy)
+        assertEquals("", defaults.turnRelayHost)
+        assertNull(defaults.turnRelayPort)
     }
 }

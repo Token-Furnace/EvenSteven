@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">Teine SIP-kõne on juba aktiivne.</string>
     <string name="route_err_sip_engine">SIP-mootor ei suutnud kõnet alustada. EI lülitu SIM-ile.</string>
     <string name="route_err_sip_engine_unavailable">Valitud SIP-mootor pole selles järgus saadaval. SIP-kõned tühistati ega suunata teisele mootorile ega SIM-ile ümber.</string>
+    <string name="sip_video_not_supported_line">Sell liinil pole videot</string>
+    <string name="sip_video_not_available">Video pole saadaval</string>
     <string name="route_err_cellular_failed">SIM-kõne alustamine Android Telecomi kaudu ebaõnnestus.</string>
+    <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
 
     <string name="decline">Keeldu</string>
     <string name="answer">Vasta</string>
@@ -250,6 +253,13 @@
     <string name="messages_send">Saada</string>
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
+    <string name="msg_status_sending">Saatmine</string>
+    <string name="msg_status_sent">Saadetud</string>
+    <string name="msg_status_delivered">Edastatud</string>
+    <string name="msg_status_failed">Ebaõnnestus</string>
+    <string name="msg_status_not_confirmed">Kinnitamata</string>
+    <string name="notif_carrier_reply">Vasta</string>
+    <string name="notif_carrier_not_sent">Ei saadetud: %1$s</string>
     <string name="enter_number_or_sip">Sisesta number või SIP-aadress</string>
     <string name="dialpad_keyboard_open">Sisesta SIP-aadress</string>
     <string name="dialpad_keypad_open">Näita klaviatuuri</string>
@@ -350,6 +360,10 @@
     <string name="caller_label_remove">Eemalda silt</string>
     <string name="caller_source_contact">Salvestatud kontakt</string>
     <string name="caller_source_network">Võrgu pakutud nimi</string>
+    <string name="caller_presentation_private">Privaatnumber</string>
+    <string name="caller_presentation_withheld">Varjatud number</string>
+    <string name="caller_presentation_unavailable">Number pole saadaval</string>
+    <string name="caller_presentation_payphone">Avalik telefon</string>
     <string name="recording_start">Salvesta kõne</string>
     <string name="recording_stop">Peata salvestamine</string>
     <string name="recording_active">Salvestamine</string>
@@ -402,4 +416,8 @@
     <string name="generate_topic_button">Loo juhuslik teema</string>
     <string name="reconnect_all_button">Ühenda kõik uuesti</string>
     <string name="retry_button">Proovi uuesti</string>
+    <string name="account_caller_id_name">Helistaja ID nimi:</string>
+    <string name="account_caller_id_name_hint">Valikuline. Kuvatakse teie helistajanimega. Jätke tühjaks operaatori otsingu jaoks.</string>
+    <string name="account_caller_id_provider_note">Helistaja ID numbri määrab teie operaator. Paljud operaatorid näitavad oma CNAM-otsingut saadetud nime asemel.</string>
+    <string name="account_caller_id_name_error">Kasutage kuni 32 tähemärki, ilma jutumärkide ja juhtimismärkideta.</string>
 </resources>

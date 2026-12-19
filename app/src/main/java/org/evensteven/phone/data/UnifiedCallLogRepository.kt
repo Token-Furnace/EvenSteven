@@ -24,8 +24,10 @@ import kotlinx.coroutines.withContext
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.callLogPresentationLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.R
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -353,8 +355,9 @@ class UnifiedCallLogRepository(
         ) {
             return emptyMap()
         }
-        val map = HashMap<String, String>()
-        runCatching {
+        // Row collection only; keying/dedupe policy lives in :data
+        // buildContactNameLookup so tests exercise the real loop (#517).
+        return runCatching {
             appContext.contentResolver.query(
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 arrayOf(
@@ -365,22 +368,13 @@ class UnifiedCallLogRepository(
                 null,
                 null
             )?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    val number = cursor.getString(0)?.trim().orEmpty()
-                    val name = cursor.getString(1)?.trim().orEmpty()
-                    if (number.isBlank() || name.isBlank()) continue
-                    val key = canonicalFavoriteNumber(number)
-                    if (key.isNotEmpty()) {
-                        map.putIfAbsent(key, name)
+                buildContactNameLookup(sequence {
+                    while (cursor.moveToNext()) {
+                        yield(cursor.getString(0).orEmpty() to cursor.getString(1).orEmpty())
                     }
-                    val digits = number.filter { it in '0'..'9' }
-                    if (digits.length >= 7) {
-                        map.putIfAbsent("s:${digits.takeLast(9)}", name)
-                    }
-                }
-            }
-        }
-        return map
+                })
+            } ?: emptyMap()
+        }.getOrElse { emptyMap() }
     }
 
     /**
@@ -497,7 +491,17 @@ class UnifiedCallLogRepository(
                                 lineId = simLineId,
                                 lineLabel = simLabel,
                                 numberPresentation = numberPresentation
-                            )
+                            ),
+                            // Issue #29 AC2: a row with no showable identity
+                            // is labelled with the presentation's own
+                            // localized string when the provider int maps to
+                            // one (private/withheld/payphone/unavailable),
+                            // and with the generic unknown label otherwise.
+                            // The :data mapper stays Android-free: the label
+                            // is resolved here and injected.
+                            noIdentityLabel = callLogPresentationLabelRes(numberPresentation)
+                                ?.let { appContext.getString(it) }
+                                ?: appContext.getString(R.string.history_unknown),
                         )
                     )
                     count++

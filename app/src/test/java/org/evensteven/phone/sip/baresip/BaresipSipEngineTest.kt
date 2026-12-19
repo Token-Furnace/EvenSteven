@@ -90,6 +90,21 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun nativeInitReceivesTrustDataDir() {
+        // SIP TLS trust: the shim loads <dataDir>/sip-trust/roots.pem, so the
+        // app-supplied config must reach port.initialize unchanged.
+        var supplied = 0
+        val trustEngine = BaresipSipEngine(
+            port,
+            listener,
+            nativeConfig = { supplied++; BaresipNativePort.Config(dataDir = "/data/files") },
+        )
+        trustEngine.syncAccounts(listOf(account()))
+        assertEquals(1, supplied)
+        assertEquals("/data/files", port.lastConfig?.dataDir)
+    }
+
+    @Test
     fun unchangedAccountIsNotReadded() {
         engine.syncAccounts(listOf(account()))
         engine.syncAccounts(listOf(account()))
@@ -332,12 +347,24 @@ class BaresipSipEngineTest {
     }
 
     @Test
-    fun socks5CapablePortReceivesProxySpecAndRedactedPassword() {
-        // Issue #52 capability gate: only a build claiming socks5 may receive
-        // the required-proxy account, with the password carried for the
-        // dialer but never rendered by Account.toString()/logs.
-        port.caps = port.caps.copy(socks5 = true)
-        engine.syncAccounts(
+    fun socks5PluginLoopbackReceivesLoopbackRouteWithoutProxySpec() {
+        // Issue #52 Slice A (owner decision: SOCKS5 is our network plugin
+        // below both engines): admission comes from the injected plugin
+        // loopback port, NOT a native socks5 capability. The native
+        // account routes plaintext TCP to 127.0.0.1:<loopback> with the
+        // proxy spec/password cleared (plugin owns them); identity, auth
+        // and the TLS server name stay the registrar route host. No log
+        // line or rendering leaks proxy values.
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksRelayProvider = { account ->
+                assertEquals("acc-1", account.id)
+                assertEquals(SignalingProxyType.SOCKS5, account.signalingProxyType)
+                5099
+            },
+        )
+        pluginEngine.syncAccounts(
             listOf(
                 account().copy(
                     signalingProxyType = SignalingProxyType.SOCKS5,
@@ -350,12 +377,18 @@ class BaresipSipEngineTest {
             ),
         )
         val native = port.added.single()
-        assertEquals(SignalingProxyType.SOCKS5, native.signalingProxyType)
-        assertEquals("socks-sentinel.example", native.signalingProxyHost)
-        assertEquals(1081, native.signalingProxyPort)
-        assertEquals("SOCKS_USER_SENTINEL", native.signalingProxyUsername)
-        assertEquals("SOCKS_PASS_SENTINEL", native.signalingProxyPassword)
-        assertTrue(native.signalingProxyAuthRequired)
+        // Loopback consumption identical to Linphone's: TCP to the plugin
+        // leg, proxy spec/password cleared at the port boundary.
+        assertEquals("127.0.0.1", native.routeHostBare)
+        assertEquals(5099, native.routePort)
+        assertEquals(5099, native.port)
+        assertEquals(SipTransport.TCP, native.transport)
+        assertEquals(SignalingProxyType.NONE, native.signalingProxyType)
+        assertEquals("", native.signalingProxyHost)
+        assertNull(native.signalingProxyPort)
+        assertEquals("", native.signalingProxyUsername)
+        assertEquals("", native.signalingProxyPassword)
+        assertFalse(native.signalingProxyAuthRequired)
         // TLS name stays the route host, never the proxy host, and no
         // rendering or log line leaks the password (or proxy values).
         assertEquals("example.com", native.tlsServerName)
@@ -367,6 +400,93 @@ class BaresipSipEngineTest {
                     it.contains("SOCKS_PASS_SENTINEL")
             }
         )
+    }
+
+    @Test
+    fun socks5OverNonTlsIsRefusedEvenWithPluginProvider() {
+        // Slice A plugin leg is TLS-over-SOCKS only: a UDP/TCP proxy
+        // account refuses (naming transport) and the provider is never
+        // consulted — fail-closed, port never called.
+        var providerCalls = 0
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksRelayProvider = { providerCalls++; 5099 },
+        )
+        pluginEngine.syncAccounts(
+            listOf(
+                account(transport = SipTransport.UDP).copy(
+                    signalingProxyType = SignalingProxyType.SOCKS5,
+                    signalingProxyHost = "socks-sentinel.example",
+                    signalingProxyUsername = "SOCKS_USER_SENTINEL",
+                    signalingProxyPassword = "SOCKS_PASS_SENTINEL",
+                    signalingProxyAuthRequired = true,
+                )
+            ),
+        )
+        assertEquals(0, providerCalls)
+        assertTrue(port.added.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("SOCKS5"))
+        assertTrue(status.detail.contains("transport"))
+        assertTrue(
+            listener.logs.none {
+                it.contains("socks-sentinel") || it.contains("SOCKS_PASS_SENTINEL")
+            }
+        )
+    }
+
+    @Test
+    fun socksBoundAccountWithEmbeddedRelayFlagUsesPluginLeg() {
+        // Per-account binding mirrors LinphoneEngine: an account with
+        // BOTH a SOCKS proxy and useEmbeddedTailscale uses the plugin
+        // loopback leg (valid provider port) instead of the embedded
+        // relay refusal.
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksRelayProvider = { 5099 },
+        )
+        pluginEngine.syncAccounts(
+            listOf(
+                account().copy(
+                    useEmbeddedTailscale = true,
+                    signalingProxyType = SignalingProxyType.SOCKS5,
+                    signalingProxyHost = "socks.example",
+                    signalingProxyUsername = "socks-user",
+                    signalingProxyPassword = "SOCKS_PASS_SENTINEL",
+                    signalingProxyAuthRequired = true,
+                )
+            ),
+        )
+        val native = port.added.single()
+        assertEquals("127.0.0.1", native.routeHostBare)
+        assertEquals(5099, native.routePort)
+    }
+
+    @Test
+    fun socksLoopbackPortChangeUpdatesExistingAccount() {
+        // Provider port change on an unchanged stored account must flow
+        // to the port (updateAccount with the new loopback route).
+        var providerPort: Int? = 5099
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksRelayProvider = { providerPort },
+        )
+        val acc = account().copy(
+            signalingProxyType = SignalingProxyType.SOCKS5,
+            signalingProxyHost = "socks.example",
+            signalingProxyUsername = "socks-user",
+            signalingProxyPassword = "SOCKS_PASS_SENTINEL",
+            signalingProxyAuthRequired = true,
+        )
+        pluginEngine.syncAccounts(listOf(acc))
+        assertEquals(5099, port.added.single().routePort)
+        providerPort = 5100
+        pluginEngine.syncAccounts(listOf(acc))
+        assertEquals(5100, port.updated.single().routePort)
     }
 
     @Test

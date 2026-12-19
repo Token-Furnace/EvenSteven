@@ -55,6 +55,7 @@ import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.nameRes
@@ -74,6 +75,7 @@ internal fun SipAccountEditorDialog(
 ) {
     var preset by remember(existing) { mutableStateOf(existing?.preset ?: ProviderPreset.LOCAL_PBX) }
     var displayName by remember(existing) { mutableStateOf(existing?.displayName ?: "") }
+    var callerIdName by remember(existing) { mutableStateOf(existing?.callerIdName ?: "") }
     var username by remember(existing) { mutableStateOf(existing?.username ?: "") }
     var password by remember(existing) { mutableStateOf(existing?.password ?: "") }
     var domain by remember(existing) { mutableStateOf(existing?.domain ?: preset.defaultDomain) }
@@ -200,6 +202,32 @@ internal fun SipAccountEditorDialog(
                     label = { Text(stringResource(R.string.account_name_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
+                )
+                // Issue #516: Caller ID name is a SEPARATE attribute from
+                // the line label above (shown exactly as 'Caller ID Name:').
+                OutlinedTextField(
+                    value = callerIdName,
+                    onValueChange = { callerIdName = it },
+                    label = { Text(stringResource(R.string.account_caller_id_name)) },
+                    singleLine = true,
+                    isError = !isValidCallerIdName(callerIdName),
+                    supportingText = {
+                        Text(
+                            stringResource(
+                                if (!isValidCallerIdName(callerIdName)) {
+                                    R.string.account_caller_id_name_error
+                                } else {
+                                    R.string.account_caller_id_name_hint
+                                }
+                            )
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    stringResource(R.string.account_caller_id_provider_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = username,
@@ -412,6 +440,7 @@ internal fun SipAccountEditorDialog(
         },
         confirmButton = {
             val valid = isValidSipAccountForm(username, domain) &&
+                isValidCallerIdName(callerIdName) &&
                 transport != null && mediaEncryption != null
             Button(
                 enabled = valid,
@@ -426,6 +455,7 @@ internal fun SipAccountEditorDialog(
                         domain = ""
                     )).copy(
                         displayName = effectiveSipDisplayName(displayName, domain),
+                        callerIdName = sanitizeCallerIdName(callerIdName),
                         username = username.trim(),
                         authUsername = authUsername.trim(),
                         password = password,

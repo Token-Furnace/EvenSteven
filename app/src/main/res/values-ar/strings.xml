@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">توجد مكالمة SIP نشطة بالفعل.</string>
     <string name="route_err_sip_engine">فشل محرك SIP في بدء المكالمة ولن يتحول إلى SIM.</string>
     <string name="route_err_sip_engine_unavailable">محرك SIP المحدد غير متوفر في هذا الإصدار. تم إلغاء مكالمات SIP ولن تتراجع إلى محرك آخر أو شريحة SIM.</string>
+    <string name="sip_video_not_supported_line">هذا الخط لا يدعم الفيديو</string>
+    <string name="sip_video_not_available">الفيديو غير متاح</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
+    <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
 
     <string name="decline">رفض</string>
     <string name="answer">رد</string>
@@ -266,6 +269,13 @@
     <string name="messages_send">إرسال</string>
     <string name="msg_err_invalid_target">أدخل عنوان SIP URI أو رقماً صالحاً</string>
     <string name="msg_err_empty_body">لا يمكن أن تكون الرسالة فارغة</string>
+    <string name="msg_status_sending">جارٍ الإرسال</string>
+    <string name="msg_status_sent">تم الإرسال</string>
+    <string name="msg_status_delivered">تم التسليم</string>
+    <string name="msg_status_failed">فشل</string>
+    <string name="msg_status_not_confirmed">غير مؤكد</string>
+    <string name="notif_carrier_reply">رد</string>
+    <string name="notif_carrier_not_sent">لم يُرسل: %1$s</string>
     <string name="enter_number_or_sip">أدخل رقمًا أو عنوان SIP</string>
     <string name="dialpad_keyboard_open">أدخل عنوان SIP</string>
     <string name="dialpad_keypad_open">إظهار لوحة الأرقام</string>
@@ -374,6 +384,10 @@
     <string name="caller_label_remove">إزالة التسمية</string>
     <string name="caller_source_contact">جهة اتصال محفوظة</string>
     <string name="caller_source_network">اسم مقدم من الشبكة</string>
+    <string name="caller_presentation_private">رقم خاص</string>
+    <string name="caller_presentation_withheld">رقم محجوب</string>
+    <string name="caller_presentation_unavailable">الرقم غير متوفر</string>
+    <string name="caller_presentation_payphone">هاتف عمومي</string>
     <string name="recording_start">تسجيل المكالمة</string>
     <string name="recording_stop">إيقاف التسجيل</string>
     <string name="recording_active">جارٍ التسجيل</string>
@@ -426,4 +440,8 @@
     <string name="generate_topic_button">إنشاء موضوع عشوائي</string>
     <string name="reconnect_all_button">إعادة اتصال الكل</string>
     <string name="retry_button">إعادة المحاولة</string>
+    <string name="account_caller_id_name">اسم معرف المتصل:</string>
+    <string name="account_caller_id_name_hint">اختياري. يُعرض كاسم المتصل. اتركه فارغًا لبحث المشغل.</string>
+    <string name="account_caller_id_provider_note">رقم معرف المتصل يحدده المشغل. كثير من المشغلين يعرضون بحث CNAM الخاص بهم بدلاً من الاسم المرسل.</string>
+    <string name="account_caller_id_name_error">استخدم 32 حرفًا كحد أقصى، دون علامات اقتباس أو أحرف تحكم.</string>
 </resources>

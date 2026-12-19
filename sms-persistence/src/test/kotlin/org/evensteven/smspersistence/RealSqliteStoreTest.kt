@@ -465,4 +465,67 @@ class RealSqliteStoreTest {
         assertTrue(winner == 1L || winner == 2L)
         assertEquals(70, store().findByProviderId(requireNotNull(winner))?.message?.reference)
     }
+
+    // ------------------------------------------------- blocked/audit (#448)
+
+    @Test
+    fun blockedSmsIsIdempotentScopedAndOutsideInbox() {
+        val store = store()
+
+        assertEquals(InsertResult.INSERTED, store.saveBlockedSms(message()))
+        assertEquals(InsertResult.DUPLICATE, store.saveBlockedSms(message()))
+        assertEquals(
+            InsertResult.INSERTED,
+            store.saveBlockedSms(message(subscriptionId = 2, reference = 8)))
+
+        val blocked = store.blockedMessages(1)
+        assertEquals(1, blocked.size)
+        assertEquals("+100", blocked.single().message.sender)
+        assertEquals(1, store.blockedMessages(2).size)
+        // Blocked folder never enters inbox counts or unread.
+        assertEquals(0, store.count())
+        assertTrue(store.unread().isEmpty())
+        assertTrue(store.unread(1).isEmpty())
+    }
+
+    @Test
+    fun auditDecisionAppendsRows() {
+        val store = store()
+        val connection = connections.last()
+
+        store.auditSmsDecision(SmsAuditEntry(
+            messageId = "42", sender = "+100", decision = SmsDecision.BLOCKED,
+            reason = "EXPLICIT_DENY", timestampMs = 99L))
+        store.auditSmsDecision(SmsAuditEntry(
+            messageId = "43", sender = "+200", decision = SmsDecision.ALLOWED,
+            reason = "explicit_allow", timestampMs = 100L))
+
+        assertEquals(2L, scalar(connection, "SELECT COUNT(*) FROM sms_audit"))
+        assertEquals(
+            1L,
+            scalar(connection,
+                "SELECT COUNT(*) FROM sms_audit WHERE decision = 'BLOCKED'"))
+    }
+
+    @Test
+    fun keywordRulesReadsSeededRowsInOrder() {
+        val store = store()
+        assertTrue(store.keywordRules().isEmpty())
+
+        // No writer method exists yet (config codec owns rules today);
+        // seed via SQL to prove the query mapping and ordering.
+        connections.last().createStatement().use { statement ->
+            statement.execute(
+                "INSERT INTO sms_keyword_rule (pattern, action) " +
+                    "VALUES ('BANK', 'reject_to_folder'), ('555', 'silent_reject')")
+        }
+
+        assertEquals(
+            listOf(
+                SmsKeywordRule("555", "silent_reject"),
+                SmsKeywordRule("BANK", "reject_to_folder"),
+            ),
+            store.keywordRules(),
+        )
+    }
 }

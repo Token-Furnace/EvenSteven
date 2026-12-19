@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">تماس SIP دیگری هم‌اکنون فعال است.</string>
     <string name="route_err_sip_engine">موتور SIP نتوانست تماس را برقرار کند و روی SIM نمی‌رود.</string>
     <string name="route_err_sip_engine_unavailable">موتور SIP انتخاب‌شده در این بیلد در دسترس نیست. تماس‌های SIP لغو شدند و به موتور یا سیم‌کارت دیگری برنمی‌گردند.</string>
+    <string name="sip_video_not_supported_line">این خط ویدیو ندارد</string>
+    <string name="sip_video_not_available">ویدیو در دسترس نیست</string>
     <string name="route_err_cellular_failed">برقراری تماس سیم‌کارت از طریق Android Telecom ناموفق بود.</string>
+    <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
 
     <string name="decline">رد تماس</string>
     <string name="answer">پاسخ</string>
@@ -250,6 +253,13 @@
     <string name="messages_send">ارسال</string>
     <string name="msg_err_invalid_target">یک نشانی SIP URI یا شماره معتبر وارد کنید</string>
     <string name="msg_err_empty_body">پیام نمی‌تواند خالی باشد</string>
+    <string name="msg_status_sending">در حال ارسال</string>
+    <string name="msg_status_sent">ارسال شد</string>
+    <string name="msg_status_delivered">تحویل داده شد</string>
+    <string name="msg_status_failed">ناموفق</string>
+    <string name="msg_status_not_confirmed">تأییدنشده</string>
+    <string name="notif_carrier_reply">پاسخ</string>
+    <string name="notif_carrier_not_sent">ارسال نشد: %1$s</string>
     <string name="enter_number_or_sip">شماره یا نشانی SIP را وارد کنید</string>
     <string name="dialpad_keyboard_open">نشانی SIP را وارد کنید</string>
     <string name="dialpad_keypad_open">نمایش صفحه‌شماره‌گیر</string>
@@ -350,6 +360,10 @@
     <string name="caller_label_remove">حذف برچسب</string>
     <string name="caller_source_contact">مخاطب ذخیره‌شده</string>
     <string name="caller_source_network">نام ارائه‌شده توسط شبکه</string>
+    <string name="caller_presentation_private">شماره خصوصی</string>
+    <string name="caller_presentation_withheld">شماره مخفی</string>
+    <string name="caller_presentation_unavailable">شماره در دسترس نیست</string>
+    <string name="caller_presentation_payphone">تلفن عمومی</string>
     <string name="recording_start">ضبط تماس</string>
     <string name="recording_stop">توقف ضبط</string>
     <string name="recording_active">در حال ضبط</string>
@@ -402,4 +416,8 @@
     <string name="generate_topic_button">ایجاد موضوع تصادفی</string>
     <string name="reconnect_all_button">اتصال مجدد همه</string>
     <string name="retry_button">تلاش مجدد</string>
+    <string name="account_caller_id_name">نام شناسه تماس‌گیرنده:</string>
+    <string name="account_caller_id_name_hint">اختیاری. به‌عنوان نام تماس‌گیرنده نشان داده می‌شود. برای جستجوی اپراتور خالی بگذارید.</string>
+    <string name="account_caller_id_provider_note">شماره شناسه تماس‌گیرنده را اپراتور شما تعیین می‌کند. بسیاری از اپراتورها به‌جای نام ارسال‌شده، جستجوی CNAM خود را نشان می‌دهند.</string>
+    <string name="account_caller_id_name_error">حداکثر ۳۲ نویسه، بدون علامت نقل‌قول یا نویسه کنترلی.</string>
 </resources>

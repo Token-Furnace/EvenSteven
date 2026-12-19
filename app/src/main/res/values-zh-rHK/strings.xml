@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">已有另一個 SIP 通話進行中。</string>
     <string name="route_err_sip_engine">SIP 引擎未能撥出，不會轉用 SIM。</string>
     <string name="route_err_sip_engine_unavailable">所選 SIP 引擎在此版本中不可用。SIP 通話已取消，不會回退到其他引擎或 SIM 卡。</string>
+    <string name="sip_video_not_supported_line">此線路不支援視訊</string>
+    <string name="sip_video_not_available">視訊不可用</string>
     <string name="route_err_cellular_failed">經 Android Telecom 撥打 SIM 電話失敗。</string>
+    <string name="route_err_remote_emergency">遙控無法撥打緊急電話。請在本裝置上撥打。</string>
 
     <string name="decline">拒接</string>
     <string name="answer">接聽</string>
@@ -246,6 +249,13 @@
     <string name="messages_send">傳送</string>
     <string name="msg_err_invalid_target">請輸入有效的 SIP URI 或號碼</string>
     <string name="msg_err_empty_body">訊息不能為空</string>
+    <string name="msg_status_sending">傳送中</string>
+    <string name="msg_status_sent">已傳送</string>
+    <string name="msg_status_delivered">已送達</string>
+    <string name="msg_status_failed">失敗</string>
+    <string name="msg_status_not_confirmed">未確認</string>
+    <string name="notif_carrier_reply">回覆</string>
+    <string name="notif_carrier_not_sent">未傳送: %1$s</string>
     <string name="enter_number_or_sip">輸入號碼或 SIP 地址</string>
     <string name="dialpad_keyboard_open">輸入 SIP 地址</string>
     <string name="dialpad_keypad_open">顯示撥號鍵盤</string>
@@ -344,6 +354,10 @@
     <string name="caller_label_remove">移除標籤</string>
     <string name="caller_source_contact">已儲存的聯絡人</string>
     <string name="caller_source_network">網絡提供的名稱</string>
+    <string name="caller_presentation_private">私人號碼</string>
+    <string name="caller_presentation_withheld">已隱藏的號碼</string>
+    <string name="caller_presentation_unavailable">號碼無法使用</string>
+    <string name="caller_presentation_payphone">公共電話</string>
     <string name="recording_start">錄製通話</string>
     <string name="recording_stop">停止錄音</string>
     <string name="recording_active">錄音中</string>
@@ -396,4 +410,8 @@
     <string name="generate_topic_button">生成隨機主題</string>
     <string name="reconnect_all_button">全部重新連線</string>
     <string name="retry_button">重試</string>
+    <string name="account_caller_id_name">主叫號碼名稱:</string>
+    <string name="account_caller_id_name_hint">可選。會作為您的主叫名稱顯示。留空則由營運商查詢決定。</string>
+    <string name="account_caller_id_provider_note">主叫號碼由營運商設定。許多營運商會顯示其自有CNAM查詢結果，而不是傳送的名稱。</string>
+    <string name="account_caller_id_name_error">最多32個字元，不要使用引號或控制字元。</string>
 </resources>

@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">Jau notiek cits aktīvs SIP zvans.</string>
     <string name="route_err_sip_engine">SIP dzinējam neizdevās sākt zvanu. NETIKS izmantota SIM.</string>
     <string name="route_err_sip_engine_unavailable">Izvēlētais SIP dzinējs nav pieejams šajā versijā. SIP zvani tika atcelti un netiks novirzīti uz citu dzinēju vai SIM.</string>
+    <string name="sip_video_not_supported_line">Šajā līnijā nav video</string>
+    <string name="sip_video_not_available">Video nav pieejams</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
+    <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
 
     <string name="decline">Noraidīt</string>
     <string name="answer">Atbildēt</string>
@@ -254,6 +257,13 @@
     <string name="messages_send">Sūtīt</string>
     <string name="msg_err_invalid_target">Ievadiet derīgu SIP URI vai numuru</string>
     <string name="msg_err_empty_body">Ziņa nevar būt tukša</string>
+    <string name="msg_status_sending">Sūta</string>
+    <string name="msg_status_sent">Nosūtīts</string>
+    <string name="msg_status_delivered">Piegādāts</string>
+    <string name="msg_status_failed">Neizdevās</string>
+    <string name="msg_status_not_confirmed">Nepārbaudīts</string>
+    <string name="notif_carrier_reply">Atbildēt</string>
+    <string name="notif_carrier_not_sent">Nav nosūtīts: %1$s</string>
     <string name="enter_number_or_sip">Ievadiet numuru vai SIP adresi</string>
     <string name="dialpad_keyboard_open">Ievadiet SIP adresi</string>
     <string name="dialpad_keypad_open">Rādīt tastatūru</string>
@@ -356,6 +366,10 @@
     <string name="caller_label_remove">Noņemt etiķeti</string>
     <string name="caller_source_contact">Saglabātais kontakts</string>
     <string name="caller_source_network">Tīkla sniegtais vārds</string>
+    <string name="caller_presentation_private">Privāts numurs</string>
+    <string name="caller_presentation_withheld">Slēpts numurs</string>
+    <string name="caller_presentation_unavailable">Numurs nav pieejams</string>
+    <string name="caller_presentation_payphone">Publisks tālrunis</string>
     <string name="recording_start">Ierakstīt zvanu</string>
     <string name="recording_stop">Apturēt ierakstu</string>
     <string name="recording_active">Ierakstīšana</string>
@@ -408,4 +422,8 @@
     <string name="generate_topic_button">Ģenerēt nejaušu tēmu</string>
     <string name="reconnect_all_button">Atkārtoti savienot visus</string>
     <string name="retry_button">Mēģināt vēlreiz</string>
+    <string name="account_caller_id_name">Zvanītāja ID vārds:</string>
+    <string name="account_caller_id_name_hint">Neobligāti. Tiek rādīts kā zvanītāja vārds. Atstājiet tukšu operatora meklēšanai.</string>
+    <string name="account_caller_id_provider_note">Zvanītāja ID numuru nosaka jūsu operators. Daudzi operatori rāda savu CNAM meklēšanu, nevis nosūtīto vārdu.</string>
+    <string name="account_caller_id_name_error">Līdz 32 rakstzīmēm, bez pēdiņām vai vadības rakstzīmēm.</string>
 </resources>

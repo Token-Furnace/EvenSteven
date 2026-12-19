@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">Jau vyksta kitas aktyvus SIP skambutis.</string>
     <string name="route_err_sip_engine">SIP varikliui nepavyko pradėti skambučio. NEPERJUNGIAMA į SIM.</string>
     <string name="route_err_sip_engine_unavailable">Pasirinktas SIP variklis nepasiekiamas šioje versijoje. SIP skambučiai atšaukti ir nebus nukreipti į kitą variklį ar SIM.</string>
+    <string name="sip_video_not_supported_line">Šioje linijoje nėra vaizdo</string>
+    <string name="sip_video_not_available">Vaizdas nepasiekiamas</string>
     <string name="route_err_cellular_failed">Nepavyko atlikti SIM skambučio per Android Telecom.</string>
+    <string name="route_err_remote_emergency">Skubūs iškvietimai užblokuoti nuotolinio valdymo metu. Skambinkite šiame įrenginyje.</string>
 
     <string name="decline">Atmesti</string>
     <string name="answer">Atsiliepti</string>
@@ -258,6 +261,13 @@
     <string name="messages_send">Siųsti</string>
     <string name="msg_err_invalid_target">Įveskite tinkamą SIP URI arba numerį</string>
     <string name="msg_err_empty_body">Žinutė negali būti tuščia</string>
+    <string name="msg_status_sending">Siunčiama</string>
+    <string name="msg_status_sent">Išsiųsta</string>
+    <string name="msg_status_delivered">Pristatyta</string>
+    <string name="msg_status_failed">Nepavyko</string>
+    <string name="msg_status_not_confirmed">Nepatvirtinta</string>
+    <string name="notif_carrier_reply">Atsakyti</string>
+    <string name="notif_carrier_not_sent">Neišsiųsta: %1$s</string>
     <string name="enter_number_or_sip">Įveskite numerį arba SIP adresą</string>
     <string name="dialpad_keyboard_open">Įveskite SIP adresą</string>
     <string name="dialpad_keypad_open">Rodyti klaviatūrą</string>
@@ -362,6 +372,10 @@
     <string name="caller_label_remove">Pašalinti etiketę</string>
     <string name="caller_source_contact">Išsaugotas kontaktas</string>
     <string name="caller_source_network">Tinklo pateiktas vardas</string>
+    <string name="caller_presentation_private">Privatus numeris</string>
+    <string name="caller_presentation_withheld">Slepiamas numeris</string>
+    <string name="caller_presentation_unavailable">Numeris nepasiekiamas</string>
+    <string name="caller_presentation_payphone">Visuomeninis telefonas</string>
     <string name="recording_start">Įrašyti skambutį</string>
     <string name="recording_stop">Stabdyti įrašymą</string>
     <string name="recording_active">Įrašoma</string>
@@ -414,4 +428,8 @@
     <string name="generate_topic_button">Sugeneruoti atsitiktinę temą</string>
     <string name="reconnect_all_button">Vėl prisijungti prie visų</string>
     <string name="retry_button">Bandyti dar kartą</string>
+    <string name="account_caller_id_name">Skambinančiojo ID vardas:</string>
+    <string name="account_caller_id_name_hint">Pasirinktinai. Rodoma kaip skambinančiojo vardas. Palikite tuščią operatoriaus paieškai.</string>
+    <string name="account_caller_id_provider_note">Skambinančiojo ID numerį nustato jūsų operatorius. Daugelis operatorių rodo CNAM paiešką vietoj išsiųsto vardo.</string>
+    <string name="account_caller_id_name_error">Naudokite iki 32 simbolių, be kabučių ar valdymo simbolių.</string>
 </resources>

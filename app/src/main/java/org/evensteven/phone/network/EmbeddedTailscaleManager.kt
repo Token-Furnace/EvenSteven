@@ -25,6 +25,7 @@ import org.json.JSONObject
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SipAccountRepository
+import org.evensteven.phone.sip.SipTrustStore
 import org.evensteven.feature.TailnetBridge
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -484,17 +485,56 @@ class EmbeddedTailscaleManager(
         relayPorts[key]?.let { if (it > 0) return it }
         if (st != EmbeddedTailscaleState.RUNNING) return null
 
-        // Lab CA staged by provisioning (same file LinphoneEngine trusts):
-        // the bridge verifies the remote TLS leg against it (#377). Empty
-        // when absent -> bridge uses system roots. Never insecure.
-        val caCertPath = File(appContext.filesDir, "sip-lab-ca.pem")
-            .takeIf { it.isFile }?.absolutePath.orEmpty()
+        // Same root list LinphoneEngine trusts (#499): system store + bundled
+        // Mozilla roots + supplement, plus the lab CA in debug builds. The
+        // bridge verifies the remote TLS leg against it (#377). Never insecure.
+        val caCertPath = SipTrustStore.ensure(appContext, includeLabCa = BuildConfig.DEBUG)
         val port = runCatching {
             nativeBridge.ensureSipRelay(host, remotePort.toLong(), normalizedTransport, caCertPath).toInt()
         }.getOrDefault(-1)
 
         if (port > 0) {
             relayPorts[key] = port
+            return port
+        }
+        return null
+    }
+
+    /**
+     * Ensures a loopback SIP relay via the SOCKS5 plugin leg (#52 Slice A):
+     * the bridge dials the remote through the authenticated SOCKS5 proxy
+     * plus verified TLS; the engine talks plaintext to 127.0.0.1:<port>.
+     * Unlike [ensureSipRelay] this is independent of tsnet state (the
+     * plugin is a sibling of the embedded tailnet; per-account profile
+     * binding decides which path an account uses). Returns null when the
+     * bridge feature is absent or the dial cannot be set up — callers
+     * must refuse the account (fail-closed), never fall back to direct.
+     * The proxy password is never logged.
+     */
+    fun ensureSocksSipRelay(
+        proxyHost: String, proxyPort: Int, proxyUser: String, proxyPass: String,
+        remoteHost: String, remotePort: Int,
+    ): Int? {
+        if (!bridgeDelivered) return null
+        val proxy = proxyHost.trim()
+        val host = remoteHost.trim()
+        if (proxy.isEmpty() || host.isEmpty()) return null
+        if (proxyPort !in 1..65535 || remotePort !in 1..65535) return null
+        // No app-layer port cache for SOCKS: the bridge dedups by
+        // relay key + credential fingerprint, so password/CA rotation
+        // is honored on every call and concurrent callers converge on
+        // the single relay. (The tsnet relayPorts cache above keeps its
+        // existing semantics.)
+        // Full trust list, not the lab CA alone: a lab-only pool made every
+        // public provider fail verification over SOCKS too (#499).
+        val caCertPath = SipTrustStore.ensure(appContext, includeLabCa = BuildConfig.DEBUG)
+        val port = runCatching {
+            nativeBridge.ensureSocksSipRelay(
+                proxy, proxyPort.toLong(), proxyUser, proxyPass,
+                host, remotePort.toLong(), caCertPath,
+            ).toInt()
+        }.getOrDefault(-1)
+        if (port > 0) {
             return port
         }
         return null

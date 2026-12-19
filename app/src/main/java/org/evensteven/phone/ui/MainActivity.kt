@@ -253,7 +253,7 @@ private fun EvenStevenMainScreen(
     val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
     val strictError by app.callCoordinator.lastStrictError.collectAsState()
-    val conversations by app.voipMessageRepository.conversations.collectAsState()
+    val sipConversations by app.voipMessageRepository.conversations.collectAsState()
     val totalUnreadMessages by app.voipMessageRepository.totalUnreadCount.collectAsState()
     val messagesVersion by app.voipMessageRepository.messagesVersion.collectAsState()
 
@@ -263,6 +263,30 @@ private fun EvenStevenMainScreen(
     // writes the corrected index back via applyNav().
     var selectedTab by rememberSaveable {
         mutableIntStateOf(MainNavigationDefaults.DEFAULT_TAB.index)
+    }
+    // Carrier SMS history in Messages (issue #42 overnight §1-B):
+    // proof-flavor provider reads merged over the SIP conversations.
+    // Release builds have no CarrierSmsHistorySupport impl -> empty.
+    var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
+    var carrierVersion by remember { mutableIntStateOf(0) }
+    LaunchedEffect(selectedTab, carrierVersion) {
+        if (selectedTab == MainTab.MESSAGES.index &&
+            org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
+        ) {
+            carrierConversations = withContext(Dispatchers.IO) {
+                org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app)
+            }
+        }
+    }
+    // New carrier texts appear without reopening Messages (overnight §1-B.1).
+    DisposableEffect(Unit) {
+        val handle = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+            .startObserving(app) { carrierVersion++ }
+        onDispose { handle?.close() }
+    }
+    val conversations = remember(sipConversations, carrierConversations) {
+        (sipConversations + carrierConversations)
+            .sortedByDescending { it.lastTimestampMs }
     }
     // #9: enums need an explicit saver; name()/valueOf mirrors the persisted
     // settings pattern (SettingsSnapshotMapper.enum). Unknown names fall back
@@ -1187,11 +1211,25 @@ private fun EvenStevenMainScreen(
                     sipStatuses = sipStatuses,
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
-                        app.voipMessageRepository.markThreadRead(conv.threadKey)
+                        if (conv.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
+                            Thread {
+                                org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                                    .markRead(app, conv.threadKey)
+                                android.os.Handler(android.os.Looper.getMainLooper())
+                                    .post { carrierVersion++ }
+                            }.start()
+                        } else {
+                            app.voipMessageRepository.markThreadRead(conv.threadKey)
+                        }
                     },
                     onDeleteConversation = { key ->
                         applyNav(snapshotNav().onConversationDeleted(key))
-                        app.voipMessageRepository.deleteThread(key)
+                        // Carrier rows are system-provider-owned; deletion is
+                        // out of scope for the history merge (close-only).
+                        val conv = conversations.firstOrNull { it.threadKey == key }
+                        if (conv?.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
+                            app.voipMessageRepository.deleteThread(key)
+                        }
                     },
                     onComposeNew = { showNewMessageDialog = true }
                 )
@@ -1394,8 +1432,14 @@ private fun EvenStevenMainScreen(
     activeMessageThreadKey?.let { threadKey ->
         val conv = conversations.firstOrNull { it.threadKey == threadKey }
         if (shellPlan.showMessageThread && conv != null) {
-            val threadMessages = remember(threadKey, messagesVersion) {
-                app.voipMessageRepository.getMessagesForThread(threadKey)
+            val isCarrier = conv.transport ==
+                org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS
+            val threadMessages = remember(threadKey, messagesVersion, carrierVersion) {
+                if (isCarrier) {
+                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.messages(app, threadKey)
+                } else {
+                    app.voipMessageRepository.getMessagesForThread(threadKey)
+                }
             }
             val acc = sipAccounts.firstOrNull { it.id == conv.accountId }
             MessageThreadSheet(
@@ -1404,18 +1448,34 @@ private fun EvenStevenMainScreen(
                 account = acc,
                 accountStatus = sipStatuses[conv.accountId],
                 onSend = { accountId, target, body, displayName ->
-                    app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
+                    if (isCarrier) {
+                        // Carrier send blocks on the sent-report latch:
+                        // run off-thread, optimistic dispatch now, honest
+                        // provider-row status after refresh on completion.
+                        val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
+                        Thread {
+                            org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                                .send(app, subId, target, body)
+                            android.os.Handler(android.os.Looper.getMainLooper())
+                                .post { carrierVersion++ }
+                        }.start()
+                        VoipMessageSendResult.Dispatched("carrier-pending", threadKey)
+                    } else {
+                        app.callCoordinator.sendSipMessage(accountId, target, body, displayName)
+                    }
                 },
                 onCallPeer = { accountId, target, displayName ->
                     applyNav(snapshotNav().closeMessageThread())
                     app.callCoordinator.placeCall(target, CallLineId.Sip(accountId), displayName)
                 },
                 onDeleteMessage = { msgId ->
-                    app.voipMessageRepository.deleteMessage(msgId)
+                    // Carrier rows are provider-owned; deletion is out of
+                    // scope for the history merge (no-op, close-only UI).
+                    if (!isCarrier) app.voipMessageRepository.deleteMessage(msgId)
                 },
                 onDeleteThread = {
                     applyNav(snapshotNav().closeMessageThread())
-                    app.voipMessageRepository.deleteThread(threadKey)
+                    if (!isCarrier) app.voipMessageRepository.deleteThread(threadKey)
                 },
                 onActiveThreadChanged = { openKey ->
                     app.callCoordinator.activeMessageThreadKey = openKey
@@ -1429,8 +1489,42 @@ private fun EvenStevenMainScreen(
         NewSipMessageDialog(
             sipAccounts = sipAccounts,
             sipStatuses = sipStatuses,
+            carrierOptions = remember(simInventory) {
+                if (org.evensteven.phone.sms.CarrierSmsHistoryHolder.available() &&
+                    org.evensteven.phone.sms.SmsRoleSupportHolder.actionFor(app) ==
+                    org.evensteven.phone.sms.SmsRoleAction.ALREADY_HELD
+                ) {
+                    simInventory.bindings.mapNotNull { binding ->
+                        val subId = binding.subscriptionId?.takeIf { it >= 0 }
+                            ?: return@mapNotNull null
+                        org.evensteven.phone.ui.messages.AccountOptionUi(
+                            id = "carrier:$subId",
+                            label = binding.descriptor.effectiveLabel,
+                            registrationKind = org.evensteven.phone.ui.messages.RegistrationKind.REGISTERED,
+                            isSelected = false,
+                        )
+                    }
+                } else {
+                    emptyList()
+                }
+            },
             onSend = { accountId, target, body ->
-                val result = app.callCoordinator.sendSipMessage(accountId, target, body)
+                val result = if (accountId.startsWith("carrier:")) {
+                    val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
+                    Thread {
+                        org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                            .send(app, subId, target, body)
+                        android.os.Handler(android.os.Looper.getMainLooper())
+                            .post { carrierVersion++ }
+                    }.start()
+                    VoipMessageSendResult.Dispatched(
+                        externalMessageId = "carrier-pending",
+                        threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
+                            .carrierThreadKey(subId, target),
+                    )
+                } else {
+                    app.callCoordinator.sendSipMessage(accountId, target, body)
+                }
                 if (result is VoipMessageSendResult.Dispatched) {
                     applyNav(
                         snapshotNav().openMessageThread(
@@ -1485,207 +1579,6 @@ private fun EvenStevenMainScreen(
             onDismiss = { app.callCoordinator.consumeStrictError() }
         )
     }
-}
-
-@Composable
-private fun ContactsTab(
-    contacts: List<DeviceContact>,
-    listState: LazyListState,
-    hasPermission: Boolean,
-    onRequestPermission: () -> Unit,
-    onOpenContactCard: (DeviceContact) -> Unit,
-    onQuickCall: (DeviceContact) -> Unit
-) {
-    if (!hasPermission) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(32.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.contacts_permission_msg),
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(14.dp))
-                Button(onClick = onRequestPermission) {
-                    Text(stringResource(R.string.allow))
-                }
-            }
-        }
-        return
-    }
-
-    if (contacts.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = stringResource(R.string.contacts_empty),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    } else {
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(bottom = 88.dp)
-        ) {
-            items(
-                items = contacts,
-                key = { it.id },
-                contentType = { "contact" }
-            ) { contact ->
-                ContactRowItem(
-                    contact = contact,
-                    onOpenContactCard = onOpenContactCard,
-                    onQuickCall = onQuickCall
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContactRowItem(
-    contact: DeviceContact,
-    onOpenContactCard: (DeviceContact) -> Unit,
-    onQuickCall: (DeviceContact) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onOpenContactCard(contact) }
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.secondaryContainer)
-        ) {
-            Text(
-                text = contact.initialChar,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = contact.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = contact.number,
-                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        IconButton(onClick = { onQuickCall(contact) }) {
-            Icon(
-                Icons.Rounded.Call,
-                contentDescription = stringResource(R.string.call),
-                tint = MaterialTheme.colorScheme.primary
-            )
-        }
-    }
-}
-
-@Composable
-private fun FavoriteEditorDialog(
-    existing: FavoriteContact?,
-    availableLines: AvailableLinesSnapshot,
-    onSave: (name: String, number: String, pinnedLine: CallLineId?) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var name by remember(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
-    var number by remember(existing?.id) { mutableStateOf(existing?.number.orEmpty()) }
-    var pinnedLine by remember(existing?.id) { mutableStateOf(existing?.pinnedLineId) }
-
-    val allLineOptions: List<Pair<CallLineId?, String>> = buildList {
-        add(null to stringResource(R.string.line_any_default))
-        availableLines.sims.forEach { add(it.id to "SIM • ${it.effectiveLabel}") }
-        availableLines.enabledSips.forEach { add(it.id to "SIP • ${it.effectiveLabel}") }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (existing != null) R.string.edit_favorite_title else R.string.add_favorite_title
-                )
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.favorite_name_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = number,
-                    onValueChange = { number = it },
-                    label = { Text(stringResource(R.string.favorite_number_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (allLineOptions.size > 1) {
-                    Text(
-                        text = stringResource(R.string.favorite_line_optional),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    allLineOptions.forEach { (id, label) ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (pinnedLine == id) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { pinnedLine = id }
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = number.isNotBlank(),
-                onClick = {
-                    val cleanNum = number.trim()
-                    onSave(name.trim().ifBlank { cleanNum }, cleanNum, pinnedLine)
-                }
-            ) {
-                Text(stringResource(if (existing != null) R.string.save else R.string.add))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        }
-    )
 }
 
 private fun hasPermission(context: Context, permission: String): Boolean =

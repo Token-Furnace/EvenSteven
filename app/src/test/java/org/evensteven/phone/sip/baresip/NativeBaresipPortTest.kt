@@ -176,6 +176,26 @@ class NativeBaresipPortTest {
         assertEquals(2, bridge.registerCount)
     }
 
+    // Issue #44 peer-proof defect B: concurrent initialize() calls race
+    // the lazy load. Single-flight: library loads exactly once.
+    @Test
+    fun concurrentInitializeLoadsLibraryOnce() {
+        val bridge = FakeBridge()
+        val loadCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val port = NativeBaresipPort({
+            loadCount.incrementAndGet()
+            Thread.sleep(30)
+        }) { bridge }
+        val results = java.util.Collections.synchronizedList(mutableListOf<BaresipNativePort.Result>())
+        val threads = (1..4).map {
+            Thread { results += port.initialize(BaresipNativePort.Config()) }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertEquals(1, loadCount.get())
+        assertTrue(results.all { it == BaresipNativePort.Result.Ok() })
+    }
+
     // Issue #44 soak bug (product-lead): a FAILED native update must leave
     // port/native state consistent. The shim's update is atomic-in-effect
     // (alloc-new-then-swap: old account intact on failure), so keeping the

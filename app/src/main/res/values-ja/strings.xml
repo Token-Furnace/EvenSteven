@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">別のSIP通話がすでに進行中です。</string>
     <string name="route_err_sip_engine">SIPエンジンが発信を開始できませんでした。SIMへフォールバックしません。</string>
     <string name="route_err_sip_engine_unavailable">選択したSIPエンジンはこのビルドでは利用できません。SIP通話はキャンセルされ、別のエンジンやSIMにフォールバックしません。</string>
+    <string name="sip_video_not_supported_line">この回線はビデオに対応していません</string>
+    <string name="sip_video_not_available">ビデオは利用できません</string>
     <string name="route_err_cellular_failed">Android Telecom経由のSIM発信に失敗しました。</string>
+    <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
 
     <string name="decline">拒否</string>
     <string name="answer">応答</string>
@@ -246,6 +249,13 @@
     <string name="messages_send">送信</string>
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
+    <string name="msg_status_sending">送信中</string>
+    <string name="msg_status_sent">送信済み</string>
+    <string name="msg_status_delivered">配達済み</string>
+    <string name="msg_status_failed">失敗</string>
+    <string name="msg_status_not_confirmed">未確認</string>
+    <string name="notif_carrier_reply">返信</string>
+    <string name="notif_carrier_not_sent">未送信: %1$s</string>
     <string name="enter_number_or_sip">番号またはSIPアドレスを入力</string>
     <string name="dialpad_keyboard_open">SIPアドレスを入力</string>
     <string name="dialpad_keypad_open">ダイヤルパッドを表示</string>
@@ -344,6 +354,10 @@
     <string name="caller_label_remove">ラベルを削除</string>
     <string name="caller_source_contact">保存済みの連絡先</string>
     <string name="caller_source_network">ネットワーク提供の名前</string>
+    <string name="caller_presentation_private">プライベート番号</string>
+    <string name="caller_presentation_withheld">番号非通知</string>
+    <string name="caller_presentation_unavailable">利用可能な番号がありません</string>
+    <string name="caller_presentation_payphone">公衆電話</string>
     <string name="recording_start">通話を録音</string>
     <string name="recording_stop">録音を停止</string>
     <string name="recording_active">録音中</string>
@@ -396,4 +410,8 @@
     <string name="generate_topic_button">ランダムなトピックを生成</string>
     <string name="reconnect_all_button">すべて再接続</string>
     <string name="retry_button">再試行</string>
+    <string name="account_caller_id_name">発信者ID名:</string>
+    <string name="account_caller_id_name_hint">任意。発信者名として表示されます。空欄の場合はキャリア検索になります。</string>
+    <string name="account_caller_id_provider_note">発信者番号はプロバイダが設定します。多くのキャリアは送信された名前ではなく独自のCNAM検索を表示します。</string>
+    <string name="account_caller_id_name_error">32文字以内で、引用符や制御文字は使えません。</string>
 </resources>

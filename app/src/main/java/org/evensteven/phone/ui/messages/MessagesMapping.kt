@@ -107,12 +107,18 @@ fun VoipConversation.toThreadListItemUi(
  */
 fun List<VoipConversation>.toThreadListItems(
     sipAccounts: List<SipAccount>,
-    sipStatuses: Map<String, AccountStatus>
+    sipStatuses: Map<String, AccountStatus>,
+    carrierAccountLabel: String? = null,
 ): List<ThreadListItemUi> {
     val accountLabels = sipAccounts.toAccountLabels()
     return map { conversation ->
         conversation.toThreadListItemUi(
-            accountLabel = accountLabels[conversation.accountId],
+            // Carrier threads have no SIP account; label them from the
+            // caller-resolved SIM badge instead of the "SIP" fallback.
+            accountLabel = accountLabels[conversation.accountId]
+                ?: carrierAccountLabel?.takeIf {
+                    conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS
+                },
             registrationKind = accountRegistrationKind(sipStatuses, conversation.accountId)
         )
     }

@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">Toinen SIP-puhelu on jo käynnissä.</string>
     <string name="route_err_sip_engine">SIP-moottori ei voinut aloittaa puhelua. EI vaihdu SIM-kortille.</string>
     <string name="route_err_sip_engine_unavailable">Valittu SIP-moottori ei ole saatavilla tässä koontiversiossa. SIP-puhelut peruttiin eikä niitä ohjata toiseen moottoriin tai SIM-korttiin.</string>
+    <string name="sip_video_not_supported_line">Tässä linjassa ei ole videota</string>
+    <string name="sip_video_not_available">Video ei ole käytettävissä</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
+    <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
 
     <string name="decline">Hylkää</string>
     <string name="answer">Vastaa</string>
@@ -250,6 +253,13 @@
     <string name="messages_send">Lähetä</string>
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
+    <string name="msg_status_sending">Lähetetään</string>
+    <string name="msg_status_sent">Lähetetty</string>
+    <string name="msg_status_delivered">Toimitettu</string>
+    <string name="msg_status_failed">Epäonnistui</string>
+    <string name="msg_status_not_confirmed">Ei vahvistettu</string>
+    <string name="notif_carrier_reply">Vastaa</string>
+    <string name="notif_carrier_not_sent">Ei lähetetty: %1$s</string>
     <string name="enter_number_or_sip">Anna numero tai SIP-osoite</string>
     <string name="dialpad_keyboard_open">Anna SIP-osoite</string>
     <string name="dialpad_keypad_open">Näytä näppäimistö</string>
@@ -350,6 +360,10 @@
     <string name="caller_label_remove">Poista tunniste</string>
     <string name="caller_source_contact">Tallennettu yhteystieto</string>
     <string name="caller_source_network">Verkon antama nimi</string>
+    <string name="caller_presentation_private">Yksityinen numero</string>
+    <string name="caller_presentation_withheld">Salattu numero</string>
+    <string name="caller_presentation_unavailable">Numero ei saatavilla</string>
+    <string name="caller_presentation_payphone">Yleinen puhelin</string>
     <string name="recording_start">Tallenna puhelu</string>
     <string name="recording_stop">Lopeta tallennus</string>
     <string name="recording_active">Tallennus käynnissä</string>
@@ -402,4 +416,8 @@
     <string name="generate_topic_button">Luo satunnainen aihe</string>
     <string name="reconnect_all_button">Yhdistä kaikki uudelleen</string>
     <string name="retry_button">Yritä uudelleen</string>
+    <string name="account_caller_id_name">Soittajan tunnistenimi:</string>
+    <string name="account_caller_id_name_hint">Valinnainen. Näytetään soittajanimenä. Jätä tyhjäksi operaattorin haulle.</string>
+    <string name="account_caller_id_provider_note">Soittajan tunnistenumeron asettaa operaattorisi. Monet operaattorit näyttävät oman CNAM-haun lähetetyn nimen sijaan.</string>
+    <string name="account_caller_id_name_error">Enintään 32 merkkiä, ei lainausmerkkejä tai ohjausmerkkejä.</string>
 </resources>

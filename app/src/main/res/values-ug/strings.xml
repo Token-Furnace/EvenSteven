@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">ھازىر باشقا بىر SIP سۆزلىشىش داۋاملىشىۋاتىدۇ.</string>
     <string name="route_err_sip_engine">SIP ماتورى ئۇلىنالمىدى — SIM غا ئۆتمەيدۇ.</string>
     <string name="route_err_sip_engine_unavailable">تاللانغان SIP ماتورى بۇ بايراقتا بار ئەمەس. SIP تېلېفونلىرى بىكار قىلىندى ۋە باشقا ماتور ياكى SIM غا ئالماشتۇرۇلمايدۇ.</string>
+    <string name="sip_video_not_supported_line">بۇ خەتتە كۆرۈنۈش يوق</string>
+    <string name="sip_video_not_available">كۆرۈنۈش قولايسىز</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
+    <string name="route_err_remote_emergency">جىددىي قۇتقۇزۇش تېلېفونى يىراقتىن كونتروللاش ئارقىلىق چەكلەنگەن. بۇ ئۈسكۈنىدە تېلېفون قىلىڭ.</string>
 
     <string name="decline">رەت قىلىش</string>
     <string name="answer">قوبۇل قىلىش</string>
@@ -250,6 +253,13 @@
     <string name="messages_send">ئەۋەتىش</string>
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
+    <string name="msg_status_sending">ئەۋەتىۋاتىدۇ</string>
+    <string name="msg_status_sent">ئەۋەتىلدى</string>
+    <string name="msg_status_delivered">يەتكۈزۈلدى</string>
+    <string name="msg_status_failed">مەغلۇپ بولدى</string>
+    <string name="msg_status_not_confirmed">جەزملەشتۈرۈلمىدى</string>
+    <string name="notif_carrier_reply">جاۋاب</string>
+    <string name="notif_carrier_not_sent">ئەۋەتىلمىدى: %1$s</string>
     <string name="enter_number_or_sip">نومۇر ياكى SIP ئادرېسى كىرگۈزۈڭ</string>
     <string name="dialpad_keyboard_open">SIP ئادرېسى كىرگۈزۈڭ</string>
     <string name="dialpad_keypad_open">نومۇر تاختىسىنى كۆرسىتىش</string>
@@ -350,6 +360,10 @@
     <string name="caller_label_remove">بەلگىنى ئېلىۋېتىش</string>
     <string name="caller_source_contact">ساقلانغان ئالاقىدار</string>
     <string name="caller_source_network">تور تەمىنلىگەن ئىسىم</string>
+    <string name="caller_presentation_private">شەخسىي نومۇر</string>
+    <string name="caller_presentation_withheld">يوشۇرۇلغان نومۇر</string>
+    <string name="caller_presentation_unavailable">نومۇر يوق</string>
+    <string name="caller_presentation_payphone">ئاممىۋى تېلېفون</string>
     <string name="recording_start">جاڭىراشنى خاتىرىلەش</string>
     <string name="recording_stop">خاتىرىلەشنى توختىتىش</string>
     <string name="recording_active">خاتىرىلەۋاتىدۇ</string>
@@ -402,4 +416,8 @@
     <string name="generate_topic_button">تاسادىفىي تېما قۇرۇش</string>
     <string name="reconnect_all_button">ھەممىسىنى قايتا ئۇلاش</string>
     <string name="retry_button">قايتا سىنا</string>
+    <string name="account_caller_id_name">چاقىرغۇچى ID ئىسمى:</string>
+    <string name="account_caller_id_name_hint">ئىختىيارى. چاقىرغۇچى ئىسمى سۈپىتىدە كۆرسىتىلىدۇ. ئوپېراتور ئىزدەش ئۈچۈن بوش قويۇڭ.</string>
+    <string name="account_caller_id_provider_note">چاقىرغۇچى ID نومۇرىنى ئوپېراتور بېكىتىدۇ. نۇرغۇن ئوپېراتورلار يوللانغان ئىسىمنىڭ ئورنىغا ئۆز CNAM ئىزدىشىنى كۆرسىتىدۇ.</string>
+    <string name="account_caller_id_name_error">32 خەتكىچە، نەقىل بەلگىسى ياكى كونترول خەتلىرىسىز.</string>
 </resources>

@@ -5,6 +5,11 @@ import java.util.UUID
 data class SipAccount(
     val id: String = UUID.randomUUID().toString(),
     val displayName: String,
+    // Per-account Caller ID name (issue #516): the SIP From display name,
+    // independent of the line label above. Empty = no display name sent
+    // (carrier/CNAM decides). The number itself always comes from the
+    // provider. Sanitized on save/read via sanitizeCallerIdName.
+    val callerIdName: String = "",
     val username: String,
     val authUsername: String = "",
     val password: String,
@@ -66,3 +71,24 @@ data class AccountStatus(
     val state: RegistrationState = RegistrationState.UNREGISTERED,
     val detail: String = ""
 )
+
+/** Maximum Caller ID name length (issue #516): CNAM displays ~15 chars;
+ * up to 32 accepted. */
+const val CALLER_ID_NAME_MAX_LENGTH = 32
+
+/**
+ * Normalizes a Caller ID name for storage and From-header use (issue #516):
+ * trims, drops control characters and the header-breaking '"' / '\'
+ * characters, and caps length at [CALLER_ID_NAME_MAX_LENGTH]. The editor
+ * rejects invalid input with a visible error; this is the defense-in-depth
+ * normalization for imported/provisioned values. Pure and engine-neutral:
+ * both engines consume the result verbatim as their From display name.
+ */
+fun sanitizeCallerIdName(raw: String): String {
+    val cleaned = raw
+        .filter { it.code > 0x1F && !(it.code in 0x7F..0x9F) && it != '"' && it != '\\' }
+        .trim()
+        .take(CALLER_ID_NAME_MAX_LENGTH)
+    // take() counts UTF-16 units: never emit a lone trailing surrogate.
+    return if (cleaned.lastOrNull()?.isHighSurrogate() == true) cleaned.dropLast(1) else cleaned
+}

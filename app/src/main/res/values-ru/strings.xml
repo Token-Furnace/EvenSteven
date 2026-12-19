@@ -78,7 +78,10 @@
     <string name="route_err_sip_busy">Уже идёт активный SIP-вызов.</string>
     <string name="route_err_sip_engine">SIP-движку не удалось начать вызов. Вызов отменён и НЕ пойдёт через SIM.</string>
     <string name="route_err_sip_engine_unavailable">Выбранный SIP-движок недоступен в этой сборке. SIP-вызовы отменены и не будут перенаправлены на другой движок или SIM.</string>
+    <string name="sip_video_not_supported_line">На этой линии нет видео</string>
+    <string name="sip_video_not_available">Видео недоступно</string>
     <string name="route_err_cellular_failed">Не удалось выполнить звонок через SIM в Android Telecom.</string>
+    <string name="route_err_remote_emergency">Экстренные вызовы заблокированы при удалённом управлении. Наберите номер на этом устройстве.</string>
 
     <!-- Экран вызова -->
     <string name="decline">Отклонить</string>
@@ -271,6 +274,13 @@
     <string name="messages_send">Отправить</string>
     <string name="msg_err_invalid_target">Введите корректный SIP URI или номер</string>
     <string name="msg_err_empty_body">Сообщение не может быть пустым</string>
+    <string name="msg_status_sending">Отправка</string>
+    <string name="msg_status_sent">Отправлено</string>
+    <string name="msg_status_delivered">Доставлено</string>
+    <string name="msg_status_failed">Не удалось</string>
+    <string name="msg_status_not_confirmed">Не подтверждено</string>
+    <string name="notif_carrier_reply">Ответить</string>
+    <string name="notif_carrier_not_sent">Не отправлено: %1$s</string>
     <string name="enter_number_or_sip">Введите номер или SIP-адрес</string>
     <string name="dialpad_keyboard_open">Введите SIP-адрес</string>
     <string name="dialpad_keypad_open">Показать клавиатуру</string>
@@ -375,6 +385,10 @@
     <string name="caller_label_remove">Удалить метку</string>
     <string name="caller_source_contact">Сохранённый контакт</string>
     <string name="caller_source_network">Имя, предоставленное сетью</string>
+    <string name="caller_presentation_private">Частный номер</string>
+    <string name="caller_presentation_withheld">Скрытый номер</string>
+    <string name="caller_presentation_unavailable">Номер недоступен</string>
+    <string name="caller_presentation_payphone">Таксофон</string>
     <string name="recording_start">Записать звонок</string>
     <string name="recording_stop">Остановить запись</string>
     <string name="recording_active">Идёт запись</string>
@@ -427,4 +441,8 @@
     <string name="generate_topic_button">Сгенерировать случайный топик</string>
     <string name="reconnect_all_button">Переподключить все</string>
     <string name="retry_button">Повторить</string>
+    <string name="account_caller_id_name">Имя идентификатора звонка:</string>
+    <string name="account_caller_id_name_hint">Необязательно. Показывается как имя звонящего. Оставьте пустым для поиска оператора.</string>
+    <string name="account_caller_id_provider_note">Номер идентификатора звонка задаёт оператор. Многие операторы показывают собственный поиск CNAM вместо отправленного имени.</string>
+    <string name="account_caller_id_name_error">До 32 символов, без кавычек и управляющих символов.</string>
 </resources>

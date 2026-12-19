@@ -55,8 +55,8 @@ internal interface BaresipNativeBridge {
  * JNI bridge to a pinned libbaresip build (issue #43).
  *
  * No pinned build is vendored in this tree yet, and none is added to the
- * base payload here: the library named [LIBRARY_NAME] is loaded lazily and
- * only when this port initializes, and every operation fails closed with an
+ * base payload here: the library named [LIBRARY_NAME] is loaded lazily at
+ * first attach/initialize, and every operation fails closed with an
  * explicit error while the library (or its JNI entry points) is absent.
  * The `external` functions below declare the exact symbols a future
  * VM132-built, attributed libbaresip shim must export; until such a build
@@ -134,10 +134,20 @@ internal class JniBaresipBridge : BaresipNativeBridge {
 
     override fun attachEventListener(listener: (BaresipNativePort.Event) -> Unit) {
         BaresipNativeCallbackSink.accountListener = listener
+        // Same load-before-attach ordering as the dialog bridge (#44 peer
+        // proof): never prime native callback state before the library
+        // that owns the symbol is loaded. Failure stays honest-silent.
+        try {
+            System.loadLibrary(NativeBaresipPort.LIBRARY_NAME)
+        } catch (_: UnsatisfiedLinkError) {
+            return
+        } catch (_: SecurityException) {
+            return
+        }
         try {
             nativeAttachAccountListener()
         } catch (_: UnsatisfiedLinkError) {
-            // No pinned shim staged: sink-only delivery (none) stays honest.
+            // Library loaded but entry point absent: sink-only (none).
         }
     }
 
@@ -162,7 +172,7 @@ internal class JniBaresipBridge : BaresipNativeBridge {
             account.transport.name, account.mediaEncryption.name,
             account.mediaEncryptionMandatory,
             account.outboundProxy, account.registerExpirySec,
-            account.keepAliveIntervalSec, account.port,
+            account.keepAliveIntervalSec, account.port, account.displayName,
         )
 
     override fun nativeUpdateAccount(account: BaresipNativePort.Account): Int =
@@ -171,7 +181,7 @@ internal class JniBaresipBridge : BaresipNativeBridge {
             account.transport.name, account.mediaEncryption.name,
             account.mediaEncryptionMandatory,
             account.outboundProxy, account.registerExpirySec,
-            account.keepAliveIntervalSec, account.port,
+            account.keepAliveIntervalSec, account.port, account.displayName,
         )
 
     override fun nativeRemoveAccount(accountId: String): Int = nativeRemoveAccountOp(accountId)
@@ -194,13 +204,13 @@ internal class JniBaresipBridge : BaresipNativeBridge {
         id: String, uri: String, authUser: String, password: String,
         transport: String, mediaEncryption: String, mandatory: Boolean,
         outboundProxy: String?, registerExpirySec: Int,
-        keepAliveIntervalSec: Int, port: Int,
+        keepAliveIntervalSec: Int, port: Int, displayName: String,
     ): Int
     private external fun nativeUpdateAccount(
         id: String, uri: String, authUser: String, password: String,
         transport: String, mediaEncryption: String, mandatory: Boolean,
         outboundProxy: String?, registerExpirySec: Int,
-        keepAliveIntervalSec: Int, port: Int,
+        keepAliveIntervalSec: Int, port: Int, displayName: String,
     ): Int
     private external fun nativeRemoveAccountOp(accountId: String): Int
     private external fun nativeRegisterOp(accountId: String, refresh: Boolean, attemptId: Long): Int
@@ -239,6 +249,8 @@ class NativeBaresipPort internal constructor(
     constructor() : this({ System.loadLibrary(it) }, { JniBaresipBridge() })
 
     companion object {
+        private const val TAG = "NativeBaresipPort"
+
         /** Native library name, loaded lazily behind this adapter only. */
         const val LIBRARY_NAME = "baresip"
 
@@ -281,6 +293,8 @@ class NativeBaresipPort internal constructor(
     }
 
     private var bridge: BaresipNativeBridge? = null
+
+    @Volatile
     private var libraryLoaded = false
     private var initialized = false
     private val accountIds = mutableSetOf<String>()
@@ -312,17 +326,36 @@ class NativeBaresipPort internal constructor(
         )
     }
 
+    // Load-failure cause logging (issue #44 peer proof): throwable
+    // simple-name + message only (library paths/reasons, no secrets);
+    // guarded so JVM tests (android.util.Log stub) cannot throw here.
+    private fun logLoadFailure(t: Throwable) {
+        runCatching {
+            android.util.Log.w(
+                TAG,
+                "baresip loadLibrary failed cause=${t.javaClass.simpleName} msg=${t.message}",
+            )
+        }
+    }
+
+    // Single-flight (issue #44 peer-proof defect B): concurrent initialize
+    // calls (service collector vs engine sync on startup) raced the lazy
+    // load and deterministically surfaced -4301 with the cause discarded.
+    // Synchronized + sanitized cause logging makes the next capture name it.
+    @Synchronized
     override fun initialize(config: BaresipNativePort.Config): BaresipNativePort.Result {
         if (initialized) return BaresipNativePort.Result.Ok()
         if (!libraryLoaded) {
             val candidate = bridgeFactory()
             try {
                 libraryLoader(LIBRARY_NAME)
-            } catch (_: UnsatisfiedLinkError) {
+            } catch (e: UnsatisfiedLinkError) {
+                logLoadFailure(e)
                 return BaresipNativePort.Result.Error(
                     ERROR_LIBRARY_UNAVAILABLE, "baresip native library unavailable",
                 )
-            } catch (_: SecurityException) {
+            } catch (e: SecurityException) {
+                logLoadFailure(e)
                 return BaresipNativePort.Result.Error(
                     ERROR_LIBRARY_UNAVAILABLE, "baresip native library unavailable",
                 )
@@ -334,6 +367,25 @@ class NativeBaresipPort internal constructor(
         val active = bridge ?: return BaresipNativePort.Result.Error(
             ERROR_LIBRARY_UNAVAILABLE, "baresip native library unavailable",
         )
+        // ABI handshake (issue #44/#516): the real JNI bridge must report
+        // the pinned shim revision. A stale staged .so paired with newer
+        // Kotlin (or vice versa) otherwise binds by short JNI name and
+        // silently drops trailing parameters — fail loudly instead.
+        // Fake bridges in tests are exempt (only JniBaresipBridge checked).
+        if (active is JniBaresipBridge && PINNED_REVISION != null) {
+            val loadedRevision = runCatching { active.nativeRevision() }.getOrNull()
+            if (loadedRevision != PINNED_REVISION) {
+                runCatching {
+                    android.util.Log.w(
+                        TAG,
+                        "baresip ABI revision mismatch loaded=${loadedRevision} pinned=$PINNED_REVISION",
+                    )
+                }
+                return BaresipNativePort.Result.Error(
+                    ERROR_NATIVE_LINK_MISSING, "baresip native ABI revision mismatch",
+                )
+            }
+        }
         val code = try {
             active.nativeInitialize(config.userAgent, config.dataDir)
         } catch (_: UnsatisfiedLinkError) {
@@ -348,6 +400,7 @@ class NativeBaresipPort internal constructor(
         return BaresipNativePort.Result.Ok()
     }
 
+    @Synchronized
     override fun shutdown() {
         if (initialized) {
             try {

@@ -61,10 +61,10 @@ interface BaresipNativePort {
         // True only when this build can restrict media to a TURN relay
         // (issue #53). Default false: RELAY_ONLY accounts are refused.
         val turnRelay: Boolean = false,
-        // True only when this build can dial signaling through the
-        // required SOCKS5 proxy (issue #52, e.g. via Socks5TlsDialer-shaped
-        // socket injection). Default false: SOCKS5-required accounts are
-        // refused before the port, never registered direct.
+        // Native capability reporting only (issue #52 Slice A): SOCKS5
+        // dialing is our network plugin below both engines, so account
+        // admission no longer gates on this bit; the engine consumes the
+        // plugin loopback leg instead. Retained for native reporting.
         val socks5: Boolean = false,
     )
 
@@ -93,11 +93,11 @@ interface BaresipNativePort {
      * (see validateAccount) until a relay-aware port exists.
      *
      * The `signalingProxy*` fields carry the descriptor's required network
-     * proxy spec (issue #52) when a future port can dial it; today the
-     * engine refuses proxy-required accounts before the port unless the
-     * build reports [Capabilities.socks5], so they are NONE/empty at this
-     * boundary today, mirroring [requiresRelay]. [tlsServerName] comes from
-     * the route spec and is never the proxy host.
+     * proxy spec (issue #52). Since Slice A the SOCKS plugin below the
+     * engines consumes that spec, so at this boundary proxy-required
+     * accounts arrive as loopback routes with these fields cleared
+     * (NONE/empty); they are never dialed direct. [tlsServerName] comes
+     * from the route spec and is never the proxy host.
      *
      * The `mediaRelayPolicy` field (issue #53) is staged/unconsumed beyond
      * validation: the engine refuses RELAY_ONLY accounts before the port
@@ -141,6 +141,9 @@ interface BaresipNativePort {
         val turnRelayUsername: String = "",
         val turnRelayPassword: String = "",
         val turnRelayRealm: String = "",
+        // From display name (issue #516): empty = no display name sent
+        // (carrier/CNAM decides), mirroring the port-level Linphone rule.
+        val displayName: String = "",
     ) {
         override fun toString() = "Account(redacted)"
     }

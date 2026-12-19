@@ -9,6 +9,9 @@ on:
     - cron: '23 5 * * 1'
   pull_request:
     branches: [ main, master ]
+  # GitHub merge queue: run the same required checks on each queued batch.
+  merge_group:
+    types: [ checks_requested ]
 
 permissions:
   contents: read
@@ -57,6 +60,12 @@ jobs:
 
       - name: Check foreground service types
         run: python3 scripts/check_foreground_service_types.py --root .
+
+      - name: Check SMS release gate
+        run: python3 scripts/check_sms_release_gate.py --root .
+
+      - name: Check SIP TLS root bundle freshness (offline)
+        run: python3 -I scripts/check_ca_bundle.py
 
       - name: Check release tag against the Android version
         if: startsWith(github.ref, 'refs/tags/')
@@ -124,6 +133,10 @@ jobs:
       - name: Build Debug & Release APKs
         run: gradle assembleDebug :app:assembleDebugAndroidTest assembleRelease bundleRelease lintRelease --no-daemon --console=plain
 
+      - name: Build debug SMS proof variant and run its unit tests
+        run: |
+          gradle :app:assembleSmsRoleProofDebug :app:testSmsRoleProofDebugUnitTest -PsmsRoleProof=true --no-daemon --console=plain
+
       # Non-Play SMS artifact candidate (owner decision 2026-12-18):
       # tags and manual dispatch only, never on PRs. The smsRoleProof
       # flavor exists only with -PsmsRoleProof=true and its release
@@ -134,6 +147,10 @@ jobs:
       - name: Build non-Play SMS proof artifact (tags/dispatch only)
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: |
+          if gradle :app:help -PsmsProofShip=true --no-daemon --console=plain; then
+            echo "expected configuration failure: -PsmsProofShip=true requires -PsmsRoleProof=true" >&2
+            exit 1
+          fi
           gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true --no-daemon --console=plain
           ls app/build/outputs/apk/smsRoleProof/release/
 
@@ -199,7 +216,7 @@ jobs:
 
       - name: Verify the standalone shell
         run: |
-          gradle -PshellOnly :shell:dependencies --configuration releaseRuntimeClasspath --console=plain > "$RUNNER_TEMP/shell-deps.txt"
+          gradle -PshellOnly :shell:assembleRelease :shell:dependencies --configuration releaseRuntimeClasspath --console=plain > "$RUNNER_TEMP/shell-deps.txt"
           python3 scripts/check_shell.py \
             --deps "$RUNNER_TEMP/shell-deps.txt" \
             --manifest shell/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml \
@@ -269,6 +286,32 @@ jobs:
           name: android-lint
           path: "**/build/reports/lint-results-release.*"
           if-no-files-found: warn
+
+  # SIP TLS trust release gate: bundled roots match the latest Mozilla list and
+  # verify real SIP-over-TLS providers. Runs weekly, on demand and on release tags.
+  # Network failures are warnings; certificate verification failures fail the job.
+  sip-tls-trust:
+    name: SIP TLS trust (Mozilla freshness + providers)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Bundled roots equal latest Mozilla bundle
+        run: |
+          rc=0; python3 -I scripts/check_ca_bundle.py --online || rc=$?
+          if [ "$rc" -eq 3 ]; then echo "::warning::curl.se unreachable; Mozilla freshness not compared online"; exit 0; fi
+          exit "$rc"
+
+      - name: Multi-provider SIP TLS handshake and chain verification
+        run: |
+          rc=0; python3 -I scripts/sip_tls_provider_check.py || rc=$?
+          if [ "$rc" -eq 2 ]; then echo "::warning::no SIP TLS endpoint reachable from the runner; provider check gave no evidence"; exit 0; fi
+          exit "$rc"
 
   # Required release gate: this job must succeed before the workflow run is
   # green. It verifies the exact release APK artifact uploaded above, per

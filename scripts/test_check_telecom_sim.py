@@ -26,6 +26,8 @@ BINDING = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/InCallBindin
 CONTACTS = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CallContacts.kt"
 DUPLICATE_GUARD = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/ScreeningDuplicateGuard.kt"
 RESPOND_ONCE = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/ScreeningRespondOnce.kt"
+NOTIF = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularNotificationIdentity.kt"
+SNAPSHOT = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularCallsSnapshot.kt"
 
 
 def copy_tree(dest):
@@ -186,6 +188,24 @@ class TelecomSimBoundary(unittest.TestCase):
         p = self.root / DUPLICATE_GUARD
         p.write_text(p.read_text().replace("fun screeningCallKey(", "fun screeningCallKeyRemoved("))
         self.assert_problem("missing declaration")
+
+    def test_android_import_in_notification_identity_fails(self):
+        self.append(NOTIF, "\nimport android.telecom.Call\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_notification_identity_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CellularNotificationIdentity.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_snapshot_fails(self):
+        self.append(SNAPSHOT, "\nimport android.telecom.TelecomManager\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_snapshot_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CellularCallsSnapshot.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
 
     def test_resurrected_screening_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CallScreeningDecision.kt"
