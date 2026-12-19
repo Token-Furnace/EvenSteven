@@ -124,6 +124,7 @@
     <string name="reg_registering">جارٍ التسجيل…</string>
     <string name="reg_registered">متصل</string>
     <string name="reg_error">خطأ</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">معطل</string>
 
     <string name="provider_local_name">بدالة محلية / LAN</string>
