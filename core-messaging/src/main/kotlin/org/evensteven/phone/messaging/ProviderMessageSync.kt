@@ -1,0 +1,86 @@
+package org.evensteven.phone.messaging
+
+import org.evensteven.phone.model.VoipMessageStatus
+
+/** What the sync needs from the app's message storage, for one line. */
+interface ProviderMessageStore {
+    fun cursor(): String
+    fun saveCursor(cursor: String)
+
+    /** False when the message is already stored. Must not touch a stored message (its read state stays). */
+    fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean
+    fun status(clientRef: String): VoipMessageStatus?
+    fun setStatus(clientRef: String, status: VoipMessageStatus)
+
+    /** Messages handed to [ProviderMessagePort.send] without an answer yet. */
+    fun unanswered(): List<ProviderOutgoing>
+
+    /** Attachments known but not stored yet. */
+    fun missingMedia(): List<ProviderMediaRef>
+    fun saveMedia(ref: String, bytes: ByteArray)
+}
+
+/**
+ * One pass over one line: send what had no answer, take new messages and
+ * statuses, fetch missing pictures. Callers must not run two passes of the
+ * same line at once. Safe to stop anywhere: the cursor is saved only after
+ * its page is stored, and stored messages are recognised by id.
+ */
+class ProviderMessageSync(
+    private val port: ProviderMessagePort,
+    private val store: ProviderMessageStore,
+) {
+    data class Result(val added: List<ProviderIncoming>, val unavailable: String? = null)
+
+    fun run(): Result {
+        store.unanswered().forEach(::deliver)
+        val added = mutableListOf<ProviderIncoming>()
+        val firstSync = store.cursor().isEmpty()
+        for (round in 0 until MAX_PAGES) {
+            val before = store.cursor()
+            val page = when (val answer = port.fetch(before)) {
+                is ProviderFetch.Unavailable -> return Result(added, answer.reason)
+                is ProviderFetch.Page -> answer
+            }
+            page.incoming.forEach { if (store.addIncoming(it, firstSync) && !firstSync) added += it }
+            page.statuses.forEach { apply(it.clientRef, it.status) }
+            if (page.cursor.isNotEmpty()) store.saveCursor(page.cursor)
+            if (!page.more || page.cursor == before) break
+        }
+        fetchMedia()
+        return Result(added)
+    }
+
+    /** Pictures not stored yet; also the action behind "tap to retry". Returns how many are still missing. */
+    fun fetchMedia(): Int = store.missingMedia().count { wanted ->
+        val bytes = port.media(wanted.ref)
+        if (bytes != null && bytes.isNotEmpty()) store.saveMedia(wanted.ref, bytes)
+        bytes == null || bytes.isEmpty()
+    }
+
+    fun deliver(message: ProviderOutgoing) {
+        when (val outcome = port.send(message)) {
+            is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status)
+            // Stays SENDING; the next pass repeats it with the same reference.
+            ProviderSendOutcome.NoAnswer -> Unit
+        }
+    }
+
+    private fun apply(clientRef: String, status: ProviderStatus) {
+        val current = store.status(clientRef) ?: return
+        val next = when (status) {
+            ProviderStatus.PENDING -> return
+            ProviderStatus.ACCEPTED -> VoipMessageStatus.SENT
+            ProviderStatus.DELIVERED -> VoipMessageStatus.DELIVERED
+            ProviderStatus.REFUSED -> VoipMessageStatus.FAILED
+            ProviderStatus.UNKNOWN -> VoipMessageStatus.UNKNOWN
+        }
+        // A late "accepted" never takes back a proven delivery.
+        if (next == current || current == VoipMessageStatus.DELIVERED) return
+        store.setStatus(clientRef, next)
+    }
+
+    private companion object {
+        const val MAX_PAGES = 20
+    }
+}
