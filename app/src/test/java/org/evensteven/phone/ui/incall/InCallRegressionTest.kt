@@ -85,7 +85,9 @@ class InCallRegressionTest {
         localVideoEnabled: Boolean = false,
         remoteVideoEnabled: Boolean = false,
         incomingVideoOffer: Boolean = false,
-        isConference: Boolean = false
+        isConference: Boolean = false,
+        localHold: LocalHoldState = LocalHoldState.IDLE,
+        remoteHold: Boolean = false
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = callId,
         transportType = transportType,
@@ -100,7 +102,9 @@ class InCallRegressionTest {
         localVideoEnabled = localVideoEnabled,
         remoteVideoEnabled = remoteVideoEnabled,
         incomingVideoOffer = incomingVideoOffer,
-        isConference = isConference
+        isConference = isConference,
+        localHold = localHold,
+        remoteHold = remoteHold
     )
 
     // ---------------------------------------------------------------- DTMF input
@@ -1207,6 +1211,98 @@ class InCallRegressionTest {
                 unifiedCall(transportType = CallTransportType.CELLULAR, localVideoEnabled = true)
             )
         )
+    }
+
+    @Test
+    fun remoteVideoSurfaceFollowsNegotiatedVideoAndHold() {
+        // Issue #631 table: remote video on/off x hold on/off x recvonly.
+        // recvonly is the row with local video off and remote video on; the
+        // sendrecv row has both on; sendonly has only local on.
+        val cases = buildList {
+            for (remote in listOf(false, true)) {
+                for (held in listOf(false, true)) {
+                    for (local in listOf(false, true)) {
+                        add(Triple(local, remote, held))
+                    }
+                }
+            }
+        }
+
+        for ((local, remote, held) in cases) {
+            val call = unifiedCall(
+                phase = CallPhase.ACTIVE,
+                localVideoEnabled = local,
+                remoteVideoEnabled = remote,
+                localHold = if (held) LocalHoldState.HELD else LocalHoldState.IDLE
+            )
+            val direction = when {
+                local && remote -> "sendrecv"
+                !local && remote -> "recvonly"
+                local && !remote -> "sendonly"
+                else -> "inactive"
+            }
+            val label = "$direction remote=$remote held=$held"
+            val stage = shouldShowVideoStage(call)
+            val active = remote && !held
+
+            assertEquals("stage $label", local || remote, stage)
+            assertEquals("remote active $label", active, remoteVideoActive(call))
+            assertEquals("surface $label", stage && active, shouldShowRemoteVideoSurface(call))
+            assertEquals("placeholder $label", stage && !active, shouldShowRemoteVideoOffPlaceholder(call))
+        }
+    }
+
+    @Test
+    fun remoteHoldAndPendingResumeKeepRemoteVideoHidden() {
+        // Issue #631: a peer-initiated hold hides the picture even though the
+        // negotiated remote video flag is still on.
+        val remoteHeld = unifiedCall(remoteVideoEnabled = true, remoteHold = true)
+        assertTrue(remoteHeld.isOnHold)
+        assertFalse(remoteVideoActive(remoteHeld))
+        assertFalse(shouldShowRemoteVideoSurface(remoteHeld))
+        assertTrue(shouldShowRemoteVideoOffPlaceholder(remoteHeld))
+
+        // A pending resume keeps the held display (no early publish), so the
+        // picture stays hidden until resume is confirmed.
+        val pendingResume = unifiedCall(
+            remoteVideoEnabled = true,
+            localHold = LocalHoldState.PENDING_RESUME
+        )
+        assertTrue(pendingResume.isOnHold)
+        assertFalse(remoteVideoActive(pendingResume))
+
+        // Confirmed resume brings the picture back.
+        val resumed = unifiedCall(remoteVideoEnabled = true, localHold = LocalHoldState.IDLE)
+        assertTrue(remoteVideoActive(resumed))
+        assertTrue(shouldShowRemoteVideoSurface(resumed))
+        assertFalse(shouldShowRemoteVideoOffPlaceholder(resumed))
+    }
+
+    @Test
+    fun remoteVideoDerivationNullAndAudioOnlyCalls() {
+        assertFalse(remoteVideoActive(null))
+        assertFalse(shouldShowRemoteVideoSurface(null))
+        assertFalse(shouldShowRemoteVideoOffPlaceholder(null))
+
+        // Plain audio call: no video stage, so no "video is off" placeholder.
+        val audioOnly = unifiedCall()
+        assertFalse(shouldShowVideoStage(audioOnly))
+        assertFalse(shouldShowRemoteVideoSurface(audioOnly))
+        assertFalse(shouldShowRemoteVideoOffPlaceholder(audioOnly))
+
+        // Incoming phase never shows the stage/placeholder.
+        val incoming = unifiedCall(
+            phase = CallPhase.INCOMING,
+            localVideoEnabled = true,
+            remoteVideoEnabled = true
+        )
+        assertFalse(shouldShowRemoteVideoSurface(incoming))
+        assertFalse(shouldShowRemoteVideoOffPlaceholder(incoming))
+
+        // Primitive form: recvonly remote picture is active until held.
+        assertTrue(remoteVideoActive(remoteVideoEnabled = true, onHold = false))
+        assertFalse(remoteVideoActive(remoteVideoEnabled = true, onHold = true))
+        assertFalse(remoteVideoActive(remoteVideoEnabled = false, onHold = false))
     }
 
     @Test

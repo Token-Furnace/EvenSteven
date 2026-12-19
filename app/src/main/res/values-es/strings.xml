@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">Video no disponible</string>
     <string name="in_call_camera_failed">Cámara no disponible: tu imagen no se está enviando</string>
     <string name="in_call_video_display_failed">Problema de vídeo: puede que no veas a la otra persona</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Permiso de cámara denegado: el vídeo no se inició</string>
     <string name="sip_call_rejected">Llamada rechazada: %1$s</string>
     <string name="route_err_cellular_failed">Error al realizar llamada SIM vía Android Telecom.</string>

@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">הווידאו אינו זמין</string>
     <string name="in_call_camera_failed">המצלמה אינה זמינה - התמונה שלך אינה נשלחית</string>
     <string name="in_call_video_display_failed">בעיית תצוגת וידאו - ייתכן שלא תראו את הצד השני</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">הרשאת המצלמה נדחתה - הווידאו לא התחיל</string>
     <string name="sip_call_rejected">השיחה נדחתה: %1$s</string>
     <string name="route_err_cellular_failed">הוצאת שיחת SIM דרך Android Telecom נכשלה.</string>
