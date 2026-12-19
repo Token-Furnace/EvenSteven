@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -1185,6 +1186,182 @@ func TestDialSipRemoteTLSModernPreferred(t *testing.T) {
 	suite := conn.(*tls.Conn).ConnectionState().CipherSuite
 	if suite == tls.TLS_RSA_WITH_AES_256_GCM_SHA384 {
 		t.Fatal("modern server negotiated legacy RSA suite (must prefer ECDHE)")
+	}
+}
+
+// TestInboundAnswerAdoptedOntoInviteConnection pins the 32s inbound
+// bug cure: when the engine answers an inbound INVITE on a NEW local
+// connection (instead of reusing the INVITE's connection), the relay
+// must splice that reply onto the original session's remote leg —
+// not dial a second remote connection (the PBX kills reply-only
+// connections after 32s, losing hold/BYE). Fails before the fix:
+// the 200 arrives on a second dialed remote connection.
+func TestInboundAnswerAdoptedOntoInviteConnection(t *testing.T) {
+	var dials atomic.Int32
+	registrarConns := make(chan net.Conn, 4)
+	inst := &sipRelayInstance{
+		transport:  "TCP",
+		remoteHost: "127.0.0.1",
+		remotePort: 5061,
+		dialTCP: func(ctx context.Context, _ string) (net.Conn, error) {
+			dials.Add(1)
+			a, b := net.Pipe()
+			registrarConns <- b
+			return a, nil
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst.ctx = ctx
+	inst.cancel = cancel
+	if err := inst.startTcp(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer inst.close()
+	relayAddr := fmt.Sprintf("127.0.0.1:%d", inst.localPort)
+
+	// Engine connection A: like a real engine it REGISTERs first; the
+	// INVITE later arrives on this connection's remote leg.
+	engineA, err := net.Dial("tcp", relayAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = engineA.Close() }()
+	register := "REGISTER sip:127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK-reg1\r\n" +
+		"From: <sip:100@127.0.0.1>;tag=e0\r\n" +
+		"To: <sip:100@127.0.0.1>\r\n" +
+		"Call-ID: reg-1\r\nCSeq: 1 REGISTER\r\nContent-Length: 0\r\n\r\n"
+	go func() { _, _ = engineA.Write([]byte(register)) }()
+
+	var registrar net.Conn
+	select {
+	case registrar = <-registrarConns:
+	case <-time.After(5 * time.Second):
+		t.Fatal("relay never dialed the remote leg")
+	}
+	defer func() { _ = registrar.Close() }()
+
+	_ = registrar.SetReadDeadline(time.Now().Add(5 * time.Second))
+	regGot, err := readSipTcpFrame(bufio.NewReader(registrar))
+	if err != nil {
+		t.Fatalf("registrar never received REGISTER: %v", err)
+	}
+	if !strings.Contains(string(regGot), "REGISTER") {
+		t.Fatalf("registrar got:\n%s", regGot)
+	}
+	reg200 := "SIP/2.0 200 OK\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK-reg1\r\n" +
+		"From: <sip:100@127.0.0.1>;tag=e0\r\n" +
+		"To: <sip:100@127.0.0.1>\r\n" +
+		"Call-ID: reg-1\r\nCSeq: 1 REGISTER\r\nContent-Length: 0\r\n\r\n"
+	go func() { _, _ = registrar.Write([]byte(reg200)) }()
+	_ = engineA.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := readSipTcpFrame(bufio.NewReader(engineA)); err != nil {
+		t.Fatalf("engine A never received REGISTER 200: %v", err)
+	}
+
+	invite := "INVITE sip:100@127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TLS 10.0.0.1:5061;branch=z9hG4bK-inv1\r\n" +
+		"From: <sip:200@10.0.0.1>;tag=p1\r\n" +
+		"To: <sip:100@127.0.0.1>\r\n" +
+		"Call-ID: adopt-1\r\nCSeq: 1 INVITE\r\n" +
+		"Contact: <sip:200@10.0.0.1:5061;transport=tls>\r\nContent-Length: 0\r\n\r\n"
+	go func() { _, _ = registrar.Write([]byte(invite)) }()
+
+	_ = engineA.SetReadDeadline(time.Now().Add(5 * time.Second))
+	gotInv, err := readSipTcpFrame(bufio.NewReader(engineA))
+	if err != nil {
+		t.Fatalf("engine A never received INVITE: %v", err)
+	}
+	if !strings.Contains(string(gotInv), "INVITE") {
+		t.Fatalf("engine A got:\n%s", gotInv)
+	}
+
+	// Engine answers on a NEW connection (the bug shape).
+	engineB, err := net.Dial("tcp", relayAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = engineB.Close() }()
+	ok200 := "SIP/2.0 200 OK\r\n" +
+		"Via: SIP/2.0/TLS 10.0.0.1:5061;branch=z9hG4bK-inv1\r\n" +
+		"From: <sip:200@10.0.0.1>;tag=p1\r\n" +
+		"To: <sip:100@127.0.0.1>;tag=e1\r\n" +
+		"Call-ID: adopt-1\r\nCSeq: 1 INVITE\r\n" +
+		"Contact: <sip:100@127.0.0.1:5060;transport=tcp>\r\nContent-Length: 0\r\n\r\n"
+	go func() { _, _ = engineB.Write([]byte(ok200)) }()
+
+	_ = registrar.SetReadDeadline(time.Now().Add(5 * time.Second))
+	back, err := readSipTcpFrame(bufio.NewReader(registrar))
+	if err != nil {
+		t.Fatalf("answer never reached registrar on first leg: %v (dials=%d)", err, dials.Load())
+	}
+	if !strings.Contains(string(back), "200 OK") {
+		t.Fatalf("registrar first leg got:\n%s", back)
+	}
+	if n := dials.Load(); n != 1 {
+		t.Fatalf("relay dialed remote %d times, want exactly 1 (adoption)", n)
+	}
+
+	// BYE from the registrar on the first leg must reach engine B.
+	bye := "BYE sip:100@127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TLS 10.0.0.1:5061;branch=z9hG4bK-bye1\r\n" +
+		"From: <sip:200@10.0.0.1>;tag=p1\r\n" +
+		"To: <sip:100@127.0.0.1>;tag=e1\r\n" +
+		"Call-ID: adopt-1\r\nCSeq: 2 BYE\r\nContent-Length: 0\r\n\r\n"
+	go func() { _, _ = registrar.Write([]byte(bye)) }()
+	_ = engineB.SetReadDeadline(time.Now().Add(5 * time.Second))
+	gotBye, err := readSipTcpFrame(bufio.NewReader(engineB))
+	if err != nil {
+		t.Fatalf("engine B never received BYE: %v", err)
+	}
+	if !strings.Contains(string(gotBye), "BYE") {
+		t.Fatalf("engine B got:\n%s", gotBye)
+	}
+}
+
+// TestIdleConnectionDialsAfterPeekGrace pins the grace path: a
+// loopback connection whose engine sends nothing first still gets
+// its remote leg dialed after adoptPeekGrace (checker find on #574:
+// peek-before-dial must not strand send-nothing-first connections).
+func TestIdleConnectionDialsAfterPeekGrace(t *testing.T) {
+	oldGrace := adoptPeekGrace
+	adoptPeekGrace = 30 * time.Millisecond
+	defer func() { adoptPeekGrace = oldGrace }()
+
+	registrarConns := make(chan net.Conn, 2)
+	inst := &sipRelayInstance{
+		transport:  "TCP",
+		remoteHost: "127.0.0.1",
+		remotePort: 5061,
+		dialTCP: func(ctx context.Context, _ string) (net.Conn, error) {
+			a, b := net.Pipe()
+			registrarConns <- b
+			return a, nil
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst.ctx = ctx
+	inst.cancel = cancel
+	if err := inst.startTcp(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer inst.close()
+
+	// Connect and send nothing.
+	engine, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = engine.Close() }()
+
+	select {
+	case registrar := <-registrarConns:
+		_ = registrar.Close()
+	case <-time.After(3 * time.Second):
+		t.Fatal("idle connection never dialed its remote leg after the peek grace")
 	}
 }
 
