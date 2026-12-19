@@ -59,12 +59,25 @@ fun applyPersonalLabel(
 }
 
 /**
- * Contact-name upgrade for a history row (issue #37 step 1).
+ * Contact-name join for a history row (issue #37 step 1; deletion
+ * contract corrected per #517 review HOLD).
  *
  * A non-blank contact hit always upgrades the source to CONTACT, even
  * when the contact name equals the cached/stored name: the name string
  * is unchanged in that case, but the provenance is now verified
  * against the user's contacts instead of merely system-cached.
+ *
+ * An empty lookup means no judgment is possible (permission not
+ * granted): the record is returned unchanged, stored provenance kept.
+ *
+ * A non-empty lookup that misses means the contact no longer resolves
+ * (deleted): a row whose stored name claims CONTACT provenance is
+ * downgraded truthfully to the presented number with NUMBER source —
+ * the same fallback the live-call resolver applies — instead of
+ * presenting a stale deleted-contact name as contact-verified.
+ * Non-CONTACT rows (system-cached CNAP etc.) are untouched on miss:
+ * their name did not come from contacts, so contacts say nothing
+ * about it.
  */
 fun applyContactName(
     record: UnifiedCallRecord,
@@ -75,11 +88,47 @@ fun applyContactName(
     val digits = record.remoteNumber.filter { it in '0'..'9' }
     val resolved = contactLookup[exactKey]
         ?: if (digits.length >= 7) contactLookup["s:${digits.takeLast(9)}"] else null
-    return if (!resolved.isNullOrBlank()) {
-        record.copy(remoteName = resolved, nameSource = CallerNameSource.CONTACT)
-    } else {
-        record
+    return when {
+        !resolved.isNullOrBlank() ->
+            record.copy(remoteName = resolved, nameSource = CallerNameSource.CONTACT)
+        record.nameSource == CallerNameSource.CONTACT ->
+            record.copy(
+                remoteName = record.remoteNumber,
+                nameSource = CallerNameSource.NUMBER,
+            )
+        else -> record
     }
+}
+
+/**
+ * Builds the contact-name lookup from provider rows (issue #37;
+ * extracted from the app builder so the join policy is testable
+ * against the real production loop, #517 review HOLD).
+ *
+ * First hit wins per key (`putIfAbsent`): duplicate provider rows
+ * for one canonical number resolve deterministically to the first
+ * name seen. Blank numbers/names are skipped. An `s:<last9digits>`
+ * alias is also registered for numbers with at least 7 digits,
+ * matching [applyContactName]'s fallback key.
+ */
+fun buildContactNameLookup(
+    rows: Sequence<Pair<String, String>>
+): Map<String, String> {
+    val map = HashMap<String, String>()
+    for ((rawNumber, rawName) in rows) {
+        val number = rawNumber.trim()
+        val name = rawName.trim()
+        if (number.isBlank() || name.isBlank()) continue
+        val key = canonicalFavoriteNumber(number)
+        if (key.isNotEmpty()) {
+            map.putIfAbsent(key, name)
+        }
+        val digits = number.filter { it in '0'..'9' }
+        if (digits.length >= 7) {
+            map.putIfAbsent("s:${digits.takeLast(9)}", name)
+        }
+    }
+    return map
 }
 
 fun cellularCallDirection(type: Int): CallDirection =
