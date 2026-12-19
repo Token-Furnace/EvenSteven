@@ -266,7 +266,8 @@ internal object SipFixtureParser {
                 SipMediaEncryption.entries.firstOrNull { it.name == raw }
                     ?: throw SipFixtureFormatException("$path.mediaEncryption must be one of NONE, SRTP, DTLS, ZRTP")
             } ?: SipMediaEncryption.NONE,
-            mediaEncryptionMandatory = mediaEncryptionMandatory ?: false
+            mediaEncryptionMandatory = mediaEncryptionMandatory ?: false,
+            callerIdName = sanitizeCallerIdName(callerIdName ?: "")
         )
     }
 
