@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.incall
 
 import android.graphics.BitmapFactory
+import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.view.HapticFeedbackConstants
 import android.view.TextureView
@@ -93,8 +94,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import org.evensteven.phone.R
+import org.evensteven.phone.diagnostics.EvenStevenFrameObserver
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
@@ -103,6 +108,7 @@ import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.labelRes
+import org.evensteven.remotecontrol.EvenStevenFrameStream
 
 @Composable
 internal fun PixelInCallScreen(
@@ -194,6 +200,25 @@ internal fun PixelInCallScreen(
         }
     }
 
+    // Issue #489: renderer frame evidence for the debug event stream. The
+    // watchdog only counts while frames are expected; the Track 3 figures
+    // ticker drives EvenStevenFrameObserver.tick() and reads fps()/frameCount().
+    val frameObserver = EvenStevenFrameObserver
+    val videoExpectingFrames = showVideoStage && (call.remoteVideoEnabled || call.localVideoEnabled)
+    LaunchedEffect(videoExpectingFrames) { frameObserver.setExpectingFrames(videoExpectingFrames) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> frameObserver.onPause()
+                Lifecycle.Event.ON_RESUME -> frameObserver.onResume()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // Issue #29/#30: the photo decode follows the name presentation; a
     // disallowed name presentation never opens the photo URI.
     val photoBitmap = remember(call.contactPhotoUri, presentationAllowsName) {
@@ -233,7 +258,11 @@ internal fun PixelInCallScreen(
             // Full-screen remote video surface
             AndroidView(
                 factory = { ctx ->
-                    TextureView(ctx).also { remoteTextureView = it }
+                    TextureView(ctx).also {
+                        remoteTextureView = it
+                        // Issue #489: remote texture cadence = frames actually shown.
+                        it.surfaceTextureListener = frameObserver.listener(EvenStevenFrameStream.SHOWN)
+                    }
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -966,7 +995,11 @@ internal fun PixelInCallScreen(
             ) {
                 AndroidView(
                     factory = { ctx ->
-                        TextureView(ctx).also { previewTextureView = it }
+                        TextureView(ctx).also {
+                            previewTextureView = it
+                            // Issue #489: preview texture cadence = frames the camera produced (sent).
+                            it.surfaceTextureListener = frameObserver.listener(EvenStevenFrameStream.SENT)
+                        }
                     },
                     modifier = Modifier.fillMaxSize()
                 )
