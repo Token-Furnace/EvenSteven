@@ -218,7 +218,14 @@ private fun MessageBubble(
                     val ctx = androidx.compose.ui.platform.LocalContext.current
                     val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, part) {
                         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            runCatching { ctx.contentResolver.openInputStream(android.net.Uri.parse("content://mms/part/$part"))?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }) }?.let { it.asImageBitmap() } }.getOrNull()
+                            runCatching {
+                                val uri = android.net.Uri.parse("content://mms/part/$part")
+                                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                                var sample = 1
+                                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1280) sample *= 2
+                                ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }?.let { it.asImageBitmap() }
+                            }.getOrNull()
                         }
                     }
                     picture?.let {

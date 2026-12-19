@@ -72,7 +72,20 @@ private fun sampleSize(bounds: BitmapFactory.Options, maxSide: Int): Int {
  * Off-main-thread only.
  */
 internal fun readPictureForSending(context: Context, uri: Uri): ProviderMedia? = runCatching {
-    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+    // Bounded read: a hostile/huge pick must not allocate unbounded bytes before any cap check.
+    val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        var total = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > MAX_PICK_BYTES) return@use null
+            out.write(buf, 0, n)
+        }
+        out.toByteArray()
+    } ?: return null
     val type = context.contentResolver.getType(uri).orEmpty()
     if (type in setOf("image/jpeg", "image/png", "image/gif") && bytes.size <= ProviderSendPolicy.MAX_MEDIA_BYTES) {
         return ProviderMedia(type, bytes)
