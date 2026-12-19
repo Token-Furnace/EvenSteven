@@ -42,11 +42,6 @@ def _resolve_catalog() -> Path:
 
 
 CATALOG_PATH = _resolve_catalog()
-# Count-sensitive assertions (571 entries) only hold for the real catalog.
-REAL_CATALOG = CATALOG_PATH.name != "mini_catalog.json"
-needs_real_catalog = unittest.skipUnless(
-    REAL_CATALOG, "real ui-catalog.json not present (mini fixture in use)"
-)
 DTO_FIXTURE = BASE_DIR / "fixtures" / "seen_dto_v2.json"
 WIRE_FIXTURE = BASE_DIR / "fixtures" / "seen_wire_seen_tree.json"
 SCRIPT = BASE_DIR / "catalog_parity.py"
@@ -69,10 +64,9 @@ def run_cli(*args: str) -> subprocess.CompletedProcess:
 
 
 class CatalogLoadTests(unittest.TestCase):
-    @needs_real_catalog
     def test_attached_catalog_is_valid(self):
         index = cp.load_catalog(CATALOG_PATH)
-        self.assertEqual(len(index.entries), 571)
+        self.assertEqual(len(index.entries), load_json(CATALOG_PATH)["entryCount"])
         self.assertEqual(index.duplicate_ids, [])
         self.assertEqual(index.invalid_ids, [])
         self.assertEqual(index.missing_id_entries, 0)
@@ -124,11 +118,10 @@ class CatalogLoadTests(unittest.TestCase):
         self.assertEqual(index.entries["alpha"]["id"], "alpha")
         self.assertEqual(index.invalid_ids, [])
 
-    @needs_real_catalog
     def test_summary_reports_entry_count(self):
         index = cp.load_catalog(CATALOG_PATH)
         summary = index.summary()
-        self.assertEqual(summary["entries"], 571)
+        self.assertEqual(summary["entries"], len(index.entries))
         self.assertEqual(summary["duplicate_ids"], [])
 
 
@@ -418,14 +411,33 @@ class CliTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("unknown or missing --screen", proc.stderr)
 
-    @needs_real_catalog
+    def test_exit_1_on_unexpected_on_screen(self):
+        # ccpump c7 unsure-item: a catalog id seen on the wrong screen is
+        # a parity defect and must fail the CLI (exit 1), not just report.
+        seen = self.write_seen(
+            {"nodes": [{"ref": "dialpad_key_1"}, {"ref": "dialpad_backspace"}]}
+        )
+        proc = run_cli(
+            "--catalog",
+            str(CATALOG_PATH),
+            "--seen",
+            seen,
+            "--expect",
+            "dialpad_key_1",
+        )
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        report = json.loads(proc.stdout)
+        self.assertEqual(report["unexpected_on_screen"], ["dialpad_backspace"])
+
     def test_check_expectations_cli(self):
         proc = run_cli(
             "--catalog", str(CATALOG_PATH), "--check-expectations"
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         payload = json.loads(proc.stdout)
-        self.assertEqual(payload["catalog"]["entries"], 571)
+        self.assertEqual(
+            payload["catalog"]["entries"], load_json(CATALOG_PATH)["entryCount"]
+        )
         self.assertEqual(
             set(payload["screens"]), set(cp.SCREEN_EXPECTATIONS)
         )

@@ -454,11 +454,40 @@ class TestSubprocessAdbArgvBuilders(unittest.TestCase):
         )
 
     def test_text_argv_escapes(self):
+        # ccpump c7 defect: AOSP input-text has NO %25 decoding — only %s
+        # means space, a literal % types as %. (%25 would type "%25".)
         adb = ae.SubprocessAdbTransport()
         argv = adb.build_text_argv("S3", "hi there%")
         self.assertEqual(argv[:6], ["adb", "-s", "S3", "shell", "input", "text"])
-        # space -> %s, % -> %25
-        self.assertEqual(argv[6], "hi%sthere%25")
+        self.assertEqual(argv[6], "hi%sthere%")
+
+    def test_text_segments_roundtrip_through_aosp_model(self):
+        def aosp_decode_segment(seg: str) -> str:
+            out = []
+            i = 0
+            while i < len(seg):
+                if seg[i] == "%" and i + 1 < len(seg) and seg[i + 1] == "s":
+                    out.append(" ")
+                    i += 2
+                else:
+                    out.append(seg[i])
+                    i += 1
+            return "".join(out)
+
+        adb = ae.SubprocessAdbTransport()
+        for text in [
+            "hi there%", "100%", "50%sale", "a b", "%", "%s", "%%s",
+            "%s%", "100% done", "%s sale %s", "9025550100", "",
+        ]:
+            argvs = adb.build_text_argvs("S3", text)
+            decoded = "".join(
+                aosp_decode_segment(a[6]) for a in argvs
+            )
+            self.assertEqual(decoded, text, f"segments for {text!r}: {argvs}")
+        # Literal %s must split into two invocations.
+        self.assertEqual(len(adb.build_text_argvs("S3", "50%sale")), 2)
+        with self.assertRaises(ValueError):
+            adb.build_text_argv("S3", "50%sale")
 
 
 if __name__ == "__main__":

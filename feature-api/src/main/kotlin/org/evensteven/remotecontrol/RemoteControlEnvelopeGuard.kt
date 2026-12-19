@@ -315,13 +315,15 @@ class RemoteControlEnvelopeGuard(
         )
 
         /**
-         * Normalize a target number for emergency comparison.
-         *
-         * Strips whitespace, dashes, parens, dots, tel:/sip: prefixes, @host suffixes
-         * and leading +; cuts at the first pause/wait char (the dialed prefix is
-         * what connects first); folds fullwidth digits and drops Unicode format
-         * chars. Returns the normalized dial string (digits/letters that remain)
-         * and also exposes the raw lowercased form for urn:service:sos matching.
+         * Normalize a target number for emergency comparison, mirroring
+         * the app's own dial normalization (`DialStringNormalizer`:
+         * fold every Unicode decimal digit to ASCII, keep only
+         * `[0-9+*#,;]`-class characters) so the guard cannot be narrower
+         * than the dialer. Steps: strip tel:/sip: scheme, percent-decode
+         * `%HH` (SIP user parts arrive encoded), cut `@host`, trim
+         * leading pause/wait chars, cut at the first pause/wait char
+         * (the dialed prefix connects first), fold Nd digits, keep only
+         * `+*`# plus digits, strip leading `+`.
          */
         internal fun normalizeTarget(raw: String?): String {
             if (raw == null) return ""
@@ -337,33 +339,80 @@ class RemoteControlEnvelopeGuard(
             } else if (lower.startsWith("sip:")) {
                 s = s.substring(4)
             }
+            // Percent-decode %HH triplets (SIP user parts are encoded;
+            // "sip:9%31%31@host" dials 911). A % not followed by two hex
+            // digits stays literal (and is dropped by the filter below).
+            s = percentDecode(s)
             // strip @host suffix
             val at = s.indexOf('@')
             if (at >= 0) s = s.substring(0, at)
-            // Pause/wait cut (#489 conformance test 5, gaps G1-G3): the
-            // digits BEFORE the first pause/wait char are what gets
-            // dialed first, so "911p5" / "911,123" / "911;8135" dial 911.
-            // Dropping the pause char (old behavior) produced "9115" /
-            // "911123" and bypassed the exact-set check.
+            // Leading pause/wait chars must not erase the target
+            // (",911" dials 911): trim them, then cut at the first
+            // pause/wait char — digits before it connect first, so
+            // "911p5" / "911,123" / "911;8135" dial 911.
+            s = s.trimStart { it.isWhitespace() || it in ",;!pPwW" }
             val pauseAt = s.indexOfAny(charArrayOf(',', ';', '!', 'p', 'P', 'w', 'W'))
             if (pauseAt >= 0) s = s.substring(0, pauseAt)
-            // Strip visual separators and whitespace; fold fullwidth
-            // digits (G5) and drop Unicode format chars such as U+200B
-            // zero-width space, which Char.isWhitespace misses (G6).
+            // Fold every Unicode decimal digit (Arabic-Indic, Devanagari,
+            // fullwidth, ...) to ASCII — the dialer does the same via
+            // Character.getNumericValue — and keep only digits/+/*/#.
+            // Everything else (letters, dashes incl. U+2013/U+2212,
+            // fullwidth punctuation, brackets, %, FORMAT chars such as
+            // U+200B) is dropped, matching the dial filter.
             val sb = StringBuilder(s.length)
             for (c in s) {
                 when {
-                    c.isWhitespace() -> Unit
-                    Character.getType(c.code) == Character.FORMAT.toInt() -> Unit
-                    c in '\uFF10'..'\uFF19' -> sb.append(('0' + (c.code - 0xFF10)).toChar())
-                    c == '-' || c == '(' || c == ')' || c == '.' -> Unit
-                    else -> sb.append(c)
+                    Character.getType(c.code) == Character.DECIMAL_DIGIT_NUMBER.toInt() ->
+                        sb.append(('0' + Character.getNumericValue(c)).toChar())
+                    c == '+' || c == '*' || c == '#' -> sb.append(c)
+                    else -> Unit
                 }
             }
             s = sb.toString()
             // strip leading +
             while (s.startsWith("+")) s = s.substring(1)
             return s
+        }
+
+        /**
+         * Pause/wait-separated segments of [raw] after the same
+         * scheme/percent/@ extraction as [normalizeTarget]. Segments
+         * contain no pause chars by construction.
+         */
+        private fun pauseSegmentsOf(raw: String?): List<String> {
+            if (raw == null) return emptyList()
+            var s = raw.trim()
+            val lower = s.lowercase()
+            if (lower.startsWith("tel:")) {
+                s = s.substring(4)
+            } else if (lower.startsWith("sip:")) {
+                s = s.substring(4)
+            }
+            s = percentDecode(s)
+            val at = s.indexOf('@')
+            if (at >= 0) s = s.substring(0, at)
+            return s.split(Regex("[,;!pPwW]")).map { it.trim() }.filter { it.isNotEmpty() }
+        }
+
+        private fun percentDecode(value: String): String {
+            if ('%' !in value) return value
+            val sb = StringBuilder(value.length)
+            var i = 0
+            while (i < value.length) {
+                val c = value[i]
+                if (c == '%' && i + 2 < value.length) {
+                    val hi = Character.digit(value[i + 1], 16)
+                    val lo = Character.digit(value[i + 2], 16)
+                    if (hi >= 0 && lo >= 0) {
+                        sb.append((hi * 16 + lo).toChar())
+                        i += 3
+                        continue
+                    }
+                }
+                sb.append(c)
+                i++
+            }
+            return sb.toString()
         }
 
         /** Unbypassable emergency-number hard-block. */
@@ -375,34 +424,60 @@ class RemoteControlEnvelopeGuard(
             val normalized = normalizeTarget(rawTarget)
             if (normalized.isEmpty()) return false
             if (normalized.lowercase().startsWith("urn:service:sos")) return true
-            if (normalized in EMERGENCY_NUMBERS) return true
 
-            // International-prefix forms (conformance gap G4): an
-            // explicit +1 country prefix ("+1911", "tel:+1-911") or the
-            // 011 international access prefix ("011911") dials the
-            // emergency number. Bare "1911" without '+' is NOT treated
-            // as international (ambiguous with a 4-digit number).
+            // Pause-separated segments dial in sequence: "tel:+1,911"
+            // reaches 911 after the pause even though the pre-pause
+            // prefix is just "+1". If any segment is itself an
+            // emergency target, block. Segments contain no pause chars,
+            // so the recursion terminates at depth 1.
+            val segments = pauseSegmentsOf(rawTarget)
+            if (segments.size > 1 && segments.any { isEmergencyTarget(it) }) {
+                return true
+            }
+
+            // Leading */# service prefixes do not disguise the number
+            // ("#911", "*911#" dial 911 on the dial path).
+            val core = normalized.trimStart('#', '*')
+            if (core.isEmpty()) return false
+
+            // Candidates: the core itself plus international-prefix
+            // remainders. An explicit +1 ("+1911", "tel:+1-911"), the
+            // 00 prefix ("001911") or 011 ("011911", "0111911") dials
+            // the emergency number. Bare "1911" without '+' is NOT
+            // treated as international (ambiguous with a 4-digit number).
             val schemeStripped = rawTarget.trim().lowercase()
                 .removePrefix("tel:").removePrefix("sip:").trimStart()
             val hadIntlPlus = schemeStripped.startsWith("+")
-            if (hadIntlPlus && normalized.startsWith("1") &&
-                normalized.drop(1) in EMERGENCY_NUMBERS
-            ) {
-                return true
+            val candidates = ArrayList<String>(4)
+            candidates += core
+            if (hadIntlPlus && core.startsWith("1")) candidates += core.drop(1)
+            if (core.startsWith("00")) {
+                candidates += core.drop(2)
+                if (core.drop(2).startsWith("1")) candidates += core.drop(3)
             }
-            if (normalized.startsWith("011") &&
-                normalized.drop(3) in EMERGENCY_NUMBERS
-            ) {
-                return true
+            if (core.startsWith("011")) {
+                candidates += core.drop(3)
+                if (core.drop(3).startsWith("1")) candidates += core.drop(4)
             }
 
-            // 911 with trailing non-digits (e.g. "911abc" after normalization keeps letters).
-            if (normalized.startsWith("911") && normalized.length > 3) {
-                val tail = normalized.substring(3)
-                // "9115550100" (all digits after 911) is NOT an emergency per requirement.
-                // "911-with-trailing-non-digits" IS an emergency.
-                val tailHasNonDigit = tail.any { !it.isDigit() }
-                if (tailHasNonDigit) return true
+            for (candidate in candidates) {
+                // Extension suffix after '#' is not part of the dialed
+                // network number: "9115550100#12" stays allowed.
+                val net = candidate.substringBefore('#')
+                if (net.isEmpty()) continue
+                if (net in EMERGENCY_NUMBERS) return true
+                // Emergency code with a non-digit tail ("112abc" — after
+                // normalization letters are dropped, so this fires on
+                // */# tails): generalized from the old 911-only rule.
+                // All-digit tails are long numbers, not emergencies
+                // ("9115550100" stays allowed).
+                for (code in EMERGENCY_NUMBERS) {
+                    if (net.startsWith(code) && net.length > code.length &&
+                        net.drop(code.length).any { !it.isDigit() }
+                    ) {
+                        return true
+                    }
+                }
             }
             return false
         }

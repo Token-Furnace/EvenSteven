@@ -433,6 +433,7 @@ def main(argv: list[str] | None = None) -> int:
         not report["missing"]
         and not report["extra_global"]
         and not report["duplicates"]
+        and not report["unexpected_on_screen"]
     )
     return 0 if ok else 1
 

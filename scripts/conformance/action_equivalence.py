@@ -159,13 +159,21 @@ class SubprocessAdbTransport:
         return [self.adb, "-s", serial, "shell", "input", "tap", str(int(x)), str(int(y))]
 
     def build_text_argv(self, serial: str, text: str) -> List[str]:
-        # adb input text treats spaces/% specially; escape % as %s? No - adb
-        # expects %s for space, and %% is not standard; the portable escape is to
-        # replace space with %s and percent with \\% in some shells, but adb input
-        # text's escaping is quirky. We escape space->%s and '%'-prefixed forms by
-        # using %25 for literal percent; backslash-escape handled minimally.
-        escaped = _escape_adb_text(text)
-        return [self.adb, "-s", serial, "shell", "input", "text", escaped]
+        # Single-invocation form; only valid when the text needs one segment
+        # (see _adb_text_segments). Raises ValueError otherwise.
+        segments = _adb_text_segments(text)
+        if len(segments) != 1:
+            raise ValueError(
+                "text needs multiple input-text invocations "
+                f"({len(segments)} segments); use build_text_argvs()"
+            )
+        return [self.adb, "-s", serial, "shell", "input", "text", segments[0]]
+
+    def build_text_argvs(self, serial: str, text: str) -> List[List[str]]:
+        return [
+            [self.adb, "-s", serial, "shell", "input", "text", segment]
+            for segment in _adb_text_segments(text)
+        ]
 
     def build_screencap_argv(self, serial: str) -> List[str]:
         return [self.adb, "-s", serial, "exec-out", "screencap", "-p"]
@@ -181,9 +189,10 @@ class SubprocessAdbTransport:
             raise RuntimeError(f"adb tap failed rc={proc.returncode}: {getattr(proc, 'stderr', '')}")
 
     def input_text(self, serial: str, text: str) -> None:
-        proc = self.runner(self.build_text_argv(serial, text))
-        if getattr(proc, "returncode", 0) != 0:
-            raise RuntimeError(f"adb input text failed rc={proc.returncode}: {getattr(proc, 'stderr', '')}")
+        for argv in self.build_text_argvs(serial, text):
+            proc = self.runner(argv)
+            if getattr(proc, "returncode", 0) != 0:
+                raise RuntimeError(f"adb input text failed rc={proc.returncode}: {getattr(proc, 'stderr', '')}")
 
     def screencap(self, serial: str) -> bytes:
         # screencap is binary; default runner uses text=True which mangles bytes.
@@ -209,23 +218,41 @@ class SubprocessAdbTransport:
         return cat.stdout
 
 
-def _escape_adb_text(text: str) -> str:
-    """Escape text for `adb shell input text`.
-    Spaces -> %s, literal % -> %25, some shell-sensitive chars backslash-escaped.
-    This is a best-effort stdlib-only helper; documented as a limitation for
-    non-ASCII/complex input (real IME path may differ)."""
-    # Order matters: escape % first.
-    out = []
-    for ch in text:
-        if ch == '%':
-            out.append('%25')
-        elif ch == ' ':
+def _adb_text_segments(text: str) -> List[str]:
+    """Split text into `input text` segments that type exactly `text`.
+
+    AOSP Input.sendText converts ONLY the two-char sequence "%s" to a
+    space; a literal '%' is typed as-is and '%25' is typed literally as
+    "%25" (there is no URL decoding). So: spaces encode as %s, a literal
+    '%' passes through UNLESS followed by 's' — a literal "%s" would be
+    mistyped as a space, so segments split right after that '%' (each
+    segment is a separate invocation; a trailing '%' types literally).
+    Shell-sensitive chars are backslash-escaped as before."""
+    segments: List[str] = []
+    out: List[str] = []
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == '%' and i + 1 < len(text) and text[i + 1] == 's':
+            out.append('%')
+            segments.append(''.join(out))
+            out = []
+            i += 1  # '%' consumed; the 's' starts the next segment
+            continue
+        if ch == ' ':
             out.append('%s')
         elif ch in "\\'\"()&|;<>\t":
             out.append('\\' + ch)
         else:
             out.append(ch)
-    return ''.join(out)
+        i += 1
+    segments.append(''.join(out))
+    return segments
+
+
+def _escape_adb_text(text: str) -> str:
+    """Legacy single-string form: first segment only (see _adb_text_segments)."""
+    return _adb_text_segments(text)[0]
 
 
 # ---------------------------------------------------------------------------
