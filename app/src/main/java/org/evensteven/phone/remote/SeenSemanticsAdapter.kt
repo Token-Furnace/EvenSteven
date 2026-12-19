@@ -6,51 +6,66 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.state.ToggleableState
+import org.evensteven.remotecontrol.SeenBounds
+import org.evensteven.remotecontrol.SeenNode
 
 /**
- * Converts a Compose semantics tree (unmerged) into [RawSeenNode]s for
- * the seen export (issue #489 slice A). Thin extraction only: all ref
- * derivation and JSON shaping lives in the pure [RawSeenNode.toSeenNode]
- * / [SeenSnapshot.toJson] layer so it stays JVM-unit-testable.
+ * Compose semantics tree -> canonical seen DTO (`:feature-api`
+ * `SeenScreenJsonModel`, issue #489 slice A/B integration) for the
+ * remote-control seen export. Thin extraction: stable refs are the
+ * node's testTag when present, otherwise a path ref
+ * (`parent/role[index]`) that stays addressable but visibly unstable
+ * until slice A tagging completes (scripts/check_test_tags.py guards
+ * the regression direction).
  *
+ * Public Compose 1.7 surface only (`config`/`children`/`boundsInRoot`;
+ * `unmergedConfig` is internal in 1.7 — verified via javap). On an
+ * unmerged-tree walk each node's `config` is its own configuration.
  * Production capture (live `state.get` over the API transport) lands
- * with slice B; this adapter is exercised today by instrumentation
- * tests capturing `onRoot().fetchSemanticsNode()`.
+ * with slice B; exercised today by instrumentation tests.
  */
-fun SemanticsNode.toRawSeenNode(): RawSeenNode {
-    // Public merged config: on an unmerged-tree walk (fetchSemanticsNode
-    // with useUnmergedTree, or an unmerged root) each node's config is
-    // its own unmerged configuration. unmergedConfig is internal in 1.7.
+fun SemanticsNode.toSeenNode(): SeenNode = toSeenNode(parentRef = "", index = 0)
+
+private fun SemanticsNode.toSeenNode(parentRef: String, index: Int): SeenNode {
     val config = this.config
+    val tag = config.orNull(SemanticsProperties.TestTag)?.takeIf { it.isNotBlank() }
+    val role = config.orNull(SemanticsProperties.Role)?.toString()?.lowercase()
+    val nodeId = tag ?: buildString {
+        if (parentRef.isNotEmpty()) append(parentRef).append('/')
+        append(role ?: "node").append('[').append(index).append(']')
+    }
     val bounds = boundsInRoot
-    return RawSeenNode(
-        testTag = config.orNull(SemanticsProperties.TestTag),
-        role = config.orNull(SemanticsProperties.Role)?.toString()?.lowercase(),
+    return SeenNode(
+        nodeId = nodeId,
+        testTag = tag,
+        role = role,
         text = config.orNull(SemanticsProperties.Text)
             ?.joinToString(separator = "") { it.text }
             ?.takeIf { it.isNotEmpty() },
-        value = config.orNull(SemanticsProperties.EditableText)?.text?.toString(),
         contentDescription = config.orNull(SemanticsProperties.ContentDescription)
             ?.firstOrNull(),
+        value = config.orNull(SemanticsProperties.EditableText)?.text?.toString(),
         stateDescription = config.orNull(SemanticsProperties.StateDescription),
-        toggleState = when (config.orNull(SemanticsProperties.ToggleableState)) {
+        focused = config.orNull(SemanticsProperties.Focused) == true,
+        enabled = config.orNull(SemanticsProperties.Disabled) == null,
+        clickable = config.orNull(SemanticsActions.OnClick) != null,
+        editable = config.orNull(SemanticsActions.SetText) != null ||
+            config.orNull(SemanticsProperties.EditableText) != null,
+        checked = when (config.orNull(SemanticsProperties.ToggleableState)) {
             ToggleableState.On -> true
             ToggleableState.Off -> false
             else -> null
         },
-        selected = config.orNull(SemanticsProperties.Selected) == true,
-        focused = config.orNull(SemanticsProperties.Focused) == true,
-        disabled = config.orNull(SemanticsProperties.Disabled) != null,
-        clickable = config.orNull(SemanticsActions.OnClick) != null,
-        editable = config.orNull(SemanticsActions.SetText) != null ||
-            config.orNull(SemanticsProperties.EditableText) != null,
-        bounds = intArrayOf(
-            bounds.left.toInt(),
-            bounds.top.toInt(),
-            bounds.right.toInt(),
-            bounds.bottom.toInt(),
+        selected = config.orNull(SemanticsProperties.Selected),
+        bounds = SeenBounds(
+            left = bounds.left.toInt(),
+            top = bounds.top.toInt(),
+            right = bounds.right.toInt(),
+            bottom = bounds.bottom.toInt(),
         ),
-        children = children.map { it.toRawSeenNode() },
+        children = children.mapIndexed { childIndex, child ->
+            child.toSeenNode(nodeId, childIndex)
+        },
     )
 }
 
