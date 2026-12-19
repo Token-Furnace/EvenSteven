@@ -1021,13 +1021,13 @@ func (c *recordingConn) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// replayConn serves a recorded prefix first, then the live conn.
-type replayConn struct {
+// peekReplayConn serves a recorded prefix first, then the live conn.
+type peekReplayConn struct {
 	net.Conn
 	prefix *bytes.Reader
 }
 
-func (c *replayConn) Read(p []byte) (int, error) {
+func (c *peekReplayConn) Read(p []byte) (int, error) {
 	if c.prefix.Len() > 0 {
 		return c.prefix.Read(p)
 	}
@@ -1067,7 +1067,7 @@ func peekFirstFrame(clientConn net.Conn) (*bufio.Reader, []byte, error) {
 		rec.mu.Lock()
 		prefix := append([]byte(nil), rec.rec...)
 		rec.mu.Unlock()
-		replay := &replayConn{Conn: clientConn, prefix: bytes.NewReader(prefix)}
+		replay := &peekReplayConn{Conn: clientConn, prefix: bytes.NewReader(prefix)}
 		return bufio.NewReader(replay), nil, nil
 	}
 }
