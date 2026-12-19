@@ -440,6 +440,7 @@
     <string name="messages_mms_add_picture">Lisää kuva</string>
     <string name="messages_mms_tap_to_retry">Napauta yrittääksesi latausta uudelleen</string>
     <string name="messages_mms_picture_not_sent">Kuvaa ei voitu lähettää</string>
+    <string name="messages_mms_picture_unavailable">Kuva ei ole käytettävissä</string>
     <string name="messages_mms_picture_message">Kuvaviesti</string>
     <string name="messages_mms_picture_not_downloaded">Kuvaa ei ladattu</string>
     <string name="messages_mms_picture_description">Kuva %1$dx%2$d</string>

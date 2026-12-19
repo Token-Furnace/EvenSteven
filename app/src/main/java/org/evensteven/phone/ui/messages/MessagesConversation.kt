@@ -216,25 +216,27 @@ private fun MessageBubble(
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 item.id.takeIf { it.startsWith("mms:") }?.substringAfterLast(':')?.toLongOrNull()?.takeIf { it > 0 }?.let { part ->
                     val ctx = androidx.compose.ui.platform.LocalContext.current
+                    var viewerPart by androidx.compose.runtime.remember(part) {
+                        androidx.compose.runtime.mutableStateOf<Long?>(null)
+                    }
                     val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, part) {
                         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            runCatching {
-                                val uri = android.net.Uri.parse("content://mms/part/$part")
-                                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                                ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
-                                var sample = 1
-                                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1280) sample *= 2
-                                ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }?.let { it.asImageBitmap() }
-                            }.getOrNull()
+                            decodeBoundedUri(ctx, android.net.Uri.parse("content://mms/part/$part"))
                         }
                     }
-                    picture?.let {
+                    if (picture != null) {
                         androidx.compose.foundation.Image(
-                            it,
-                            stringResource(R.string.messages_mms_picture_description, it.width, it.height),
-                            Modifier.testTag("message_picture").widthIn(max = 240.dp)
+                            picture,
+                            stringResource(R.string.messages_mms_picture_description, picture.width, picture.height),
+                            Modifier
+                                .testTag("message_picture")
+                                .widthIn(max = 240.dp)
+                                .clickable { viewerPart = part },
                         )
+                    } else if (!item.id.endsWith(":pending")) {
+                        PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
                     }
+                    viewerPart?.let { CarrierPictureViewerDialog(it) { viewerPart = null } }
                 }
                 ProviderPictures(pictures)
                 if (item.body.isNotBlank()) Text(
@@ -247,12 +249,7 @@ private fun MessageBubble(
                     }
                 )
                 if (item.id.endsWith(":pending")) {
-                    Text(
-                        text = stringResource(R.string.messages_mms_tap_to_retry),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("message_picture_retry_hint")
-                    )
+                    PicturePendingRow(Modifier.testTag("message_picture_retry_hint"))
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(

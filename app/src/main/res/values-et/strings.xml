@@ -440,6 +440,7 @@
     <string name="messages_mms_add_picture">Lisa pilt</string>
     <string name="messages_mms_tap_to_retry">Allalaadimise uuesti proovimiseks puuduta</string>
     <string name="messages_mms_picture_not_sent">Pilti ei saanud saata</string>
+    <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>
     <string name="messages_mms_picture_message">Pilditeade</string>
     <string name="messages_mms_picture_not_downloaded">Pilt on alla laadimata</string>
     <string name="messages_mms_picture_description">Pilt %1$dx%2$d</string>

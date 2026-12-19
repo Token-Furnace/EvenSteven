@@ -5,7 +5,18 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BrokenImage
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,11 +26,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.ProviderMedia
 import org.evensteven.phone.messaging.ProviderMediaStore
@@ -30,36 +46,130 @@ import java.io.File
 private const val MAX_SHOWN_PIXELS = 1280
 private const val MAX_PICK_BYTES = 16 * 1024 * 1024
 
-/** Pictures of a provider message; a picture that has not arrived says so, and tapping the bubble tries again. */
+/** Pictures of a provider message. Ready ones open full-screen on tap; missing ones show progress + retry hint. */
 @Composable
 internal fun ProviderPictures(items: List<ProviderMediaStore.Item>) {
+    var viewerFile by remember(items) { mutableStateOf<File?>(null) }
     items.filter { it.isReady }.forEach { item ->
         val picture by produceState<ImageBitmap?>(null, item.file) {
             value = withContext(Dispatchers.IO) { decodeBounded(item.file) }
         }
-        picture?.let {
+        if (picture != null) {
             Image(
-                it,
-                stringResource(R.string.messages_mms_picture_description, it.width, it.height),
-                Modifier.testTag("line_message_picture").widthIn(max = 240.dp),
+                picture,
+                stringResource(R.string.messages_mms_picture_description, picture.width, picture.height),
+                Modifier
+                    .testTag("line_message_picture")
+                    .widthIn(max = 240.dp)
+                    .clickable { viewerFile = item.file },
             )
+        } else {
+            PictureUnavailableRow(Modifier.testTag("line_message_picture_unavailable"))
         }
     }
     if (remember(items) { items.any { !it.isReady } }) {
+        PicturePendingRow(Modifier.testTag("line_message_picture_retry_hint"))
+    }
+    viewerFile?.let { file -> PictureViewerDialog(file) { viewerFile = null } }
+}
+
+/** Full-screen viewer for a received picture file; decode is bounded (max side 2048). */
+@Composable
+internal fun PictureViewerDialog(file: File, onDismiss: () -> Unit) {
+    val picture by produceState<ImageBitmap?>(null, file) {
+        value = withContext(Dispatchers.IO) { decodeBounded(file, VIEWER_MAX_PIXELS) }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxSize().padding(16.dp).clickable { onDismiss() },
+            contentAlignment = Alignment.Center,
+        ) {
+            picture?.let {
+                Image(
+                    it,
+                    stringResource(R.string.messages_mms_picture_description, it.width, it.height),
+                    Modifier.testTag("message_picture_viewer").fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+/** Downloading/pending look: spinner + the existing tap-to-retry hint. */
+@Composable
+internal fun PicturePendingRow(modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+        Spacer(Modifier.width(6.dp))
         Text(
             text = stringResource(R.string.messages_mms_tap_to_retry),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("line_message_picture_retry_hint"),
         )
     }
 }
 
-private fun decodeBounded(file: File): ImageBitmap? = runCatching {
+/** Unavailable look for a picture that cannot be decoded/shown. */
+@Composable
+internal fun PictureUnavailableRow(modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            Icons.Rounded.BrokenImage,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.error,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.messages_mms_picture_unavailable),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+private const val VIEWER_MAX_PIXELS = 2048
+
+private fun decodeBounded(file: File, maxSide: Int = MAX_SHOWN_PIXELS): ImageBitmap? = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.path, bounds)
-    BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds, MAX_SHOWN_PIXELS) })?.asImageBitmap()
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds, maxSide) })?.asImageBitmap()
 }.getOrNull()
+
+/** Bounds-first sampled decode of a content:// picture part (carrier MMS), max side capped. */
+internal fun decodeBoundedUri(context: Context, uri: Uri, maxSide: Int = MAX_SHOWN_PIXELS): ImageBitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds, maxSide) })
+    }?.asImageBitmap()
+}.getOrNull()
+
+/** Viewer dialog for a carrier MMS picture part; re-decodes bounded at viewer size. */
+@Composable
+internal fun CarrierPictureViewerDialog(part: Long, onDismiss: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val uri = remember(part) { Uri.parse("content://mms/part/$part") }
+    val picture by produceState<ImageBitmap?>(null, part) {
+        value = withContext(Dispatchers.IO) { decodeBoundedUri(ctx, uri, VIEWER_MAX_PIXELS) }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxSize().padding(16.dp).clickable { onDismiss() },
+            contentAlignment = Alignment.Center,
+        ) {
+            picture?.let {
+                Image(
+                    it,
+                    stringResource(R.string.messages_mms_picture_description, it.width, it.height),
+                    Modifier.testTag("message_picture_viewer_carrier").fillMaxSize(),
+                )
+            }
+        }
+    }
+}
 
 private fun sampleSize(bounds: BitmapFactory.Options, maxSide: Int): Int {
     var sample = 1
