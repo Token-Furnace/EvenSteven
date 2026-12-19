@@ -1,6 +1,7 @@
-// Android adapter slice of :feature-push (#19 slice 2): manifest, UnifiedPush
-// protocol/receiver and the raise-to-foreground service live here so the
-// pure-JVM contracts module stays dependency-free for :data consumers.
+// Android adapter slice of :feature-push (#19 slices 2-3): manifest,
+// UnifiedPush protocol/receiver, raise-to-foreground service and the push
+// notification manager (session state machine in :feature-push) live here so
+// the pure-JVM contracts module stays dependency-free for :data consumers.
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
@@ -27,4 +28,6 @@ android {
 dependencies {
     // Contracts, wire constants and pure routing live in the JVM leaf.
     implementation(project(":feature-push"))
+    // StateFlow bridge for the settings UI over the pure session state.
+    implementation(libs.kotlinx.coroutines.android)
 }

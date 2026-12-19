@@ -99,4 +99,12 @@ object PushConfigHelper {
         val encoded = URLEncoder.encode(clean, "UTF-8").replace("+", "%20")
         return "pn-provider=unifiedpush;pn-prid=$encoded"
     }
+
+    /**
+     * True when direct-ntfy push is enabled: the SIP foreground service must
+     * stay alive to keep the SSE stream. Single predicate shared by the service
+     * lifecycle adapter and `BootReceiver`.
+     */
+    fun isDirectPushEnabled(pushEnabled: Boolean, mode: PushMode): Boolean =
+        pushEnabled && mode == PushMode.DIRECT_NTFY
 }

@@ -128,7 +128,7 @@ class SipForegroundService : Service() {
 
         val app = EvenStevenApp.instance
         app.embeddedTailscaleManager.startIfEnabled()
-        app.pushNotificationManager.startOrUpdate()
+        app.pushLifecycle.startOrUpdate()
         scope.launch {
             app.sipAccountRepository.accounts.collectLatest { accounts ->
                 // Pre-unlock CE reads can spuriously emit empty: never sync
@@ -139,7 +139,7 @@ class SipForegroundService : Service() {
                 app.callCoordinator.syncSipAccounts(accounts)
                 val cfg = app.settingsRepository.current
                 val tsEnabled = cfg.embeddedTailscaleEnabled
-                val directPushEnabled = cfg.pushEnabled && cfg.pushMode == org.evensteven.phone.push.PushMode.DIRECT_NTFY
+                val directPushEnabled = app.pushLifecycle.keepsServiceAlive()
                 // Pre-unlock the CE stores are unreadable and the accounts
                 // flow can spuriously emit empty: never stopSelf on that
                 // evidence (issue #2 coldboot) — wait for unlock, when the
@@ -165,7 +165,7 @@ class SipForegroundService : Service() {
         val cfg = app.settingsRepository.current
         val shouldStayAlive = app.sipAccountRepository.getAccounts().any { it.enabled } ||
             cfg.embeddedTailscaleEnabled ||
-            (cfg.pushEnabled && cfg.pushMode == org.evensteven.phone.push.PushMode.DIRECT_NTFY)
+            app.pushLifecycle.keepsServiceAlive()
         if (shouldStayAlive) {
             start(applicationContext)
             updateStatusNotification(applicationContext)
@@ -179,7 +179,7 @@ class SipForegroundService : Service() {
         if (activeInstance === this) activeInstance = null
         unregisterNetworkRecoveryCallback()
         releaseWifiLock()
-        EvenStevenApp.instance.pushNotificationManager.stop()
+        EvenStevenApp.instance.pushLifecycle.stop()
         EvenStevenApp.instance.embeddedTailscaleManager.stop()
         EvenStevenApp.instance.callCoordinator.stopAllSip()
         scope.cancel()
@@ -227,7 +227,7 @@ class SipForegroundService : Service() {
                         runCatching {
                             val app = EvenStevenApp.instance
                             app.callCoordinator.onNetworkAvailable()
-                            app.pushNotificationManager.onNetworkAvailable()
+                            app.pushLifecycle.onNetworkAvailable()
                         }
                     }
                     pendingNetworkRefresh = task

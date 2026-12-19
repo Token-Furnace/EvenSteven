@@ -221,13 +221,9 @@ class EvenStevenApp : Application() {
         )
         pushNotificationManager = PushNotificationManager(
             context = this,
-            settingsRepository = settingsRepository,
-            sipAccountRepository = sipAccountRepository,
-            logSink = { line -> pushWakeCallbacks.log(line) },
-            onEndpointChanged = {
-                pushWakeCallbacks.onEndpointChanged(settingsRepository.current.pushUnifiedEndpoint)
-            },
-            onWakeSip = { pushWakeCallbacks.onWakeSip() }
+            settings = pushSettingsProvider,
+            webPushKeys = webPushKeyProvider,
+            wakeCallbacks = pushWakeCallbacks,
         )
         pushLifecycle = PushManagerLifecycle(pushNotificationManager, pushSettingsProvider)
         // Process-lifetime host for the UnifiedPush receiver. Registered once
