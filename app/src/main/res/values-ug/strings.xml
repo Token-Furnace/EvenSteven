@@ -58,6 +58,9 @@
     <string name="no_lines_available">ئىشلىتىشكە بولىدىغان SIM كارتا ياكى SIP ھېساباتى يوق</string>
     <string name="section_sim_cards">SIM كارتىلار</string>
     <string name="section_sip_accounts">SIP ھېساباتلىرى</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">%1$s ئارقىلىق</string>
     <string name="emergency_override_hint">جىددىي نومۇر — كۆچمە تور ئارقىلىق ئۇلىنىدۇ</string>
 
