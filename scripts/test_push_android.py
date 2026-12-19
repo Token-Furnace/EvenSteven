@@ -362,6 +362,28 @@ class PushAndroidBoundary(unittest.TestCase):
         found = guard.merged_problems(path)
         self.assertTrue(any("Tailscale package query" in line for line in found), found)
 
+    def test_app_manifest_fcm_service_fails(self):
+        # Google-slice exact-set equivalent: no FCM messaging service may be
+        # declared in the app (the Linphone removal entry excepted).
+        self.edit(
+            APP_MANIFEST,
+            "</application>",
+            '    <service android:name="org.evensteven.phone.googlepush.EvenStevenFirebaseMessagingService" />\n'
+            "    </application>",
+        )
+        self.assert_problem("FCM messaging service still declared in app")
+
+    def test_merged_manifest_fcm_service_fails(self):
+        path = self.write_merged(
+            MERGED_TEMPLATE.replace(
+                "</application>",
+                '<service android:name="org.evensteven.phone.googlepush.EvenStevenFirebaseMessagingService" />\n'
+                "</application>",
+            )
+        )
+        found = guard.merged_problems(path)
+        self.assertTrue(any("must not merge" in line for line in found), found)
+
 
 if __name__ == "__main__":
     unittest.main()

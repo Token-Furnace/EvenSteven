@@ -355,6 +355,164 @@ class DepGuardTests(unittest.TestCase):
         self.assert_fail(self.run_guard(tree),
                          "shell/build.gradle.kts", ":sipengine")
 
+    # -- Google push artifacts (#19 slice 7): the free build stays Google-free --
+
+    def test_google_firebase_direct_in_base_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation("com.google.firebase:firebase-messaging:24.0.0")'))
+        self.assert_fail(self.run_guard(tree),
+                         "shell/build.gradle.kts", "google",
+                         "com.google.firebase")
+
+    def test_google_gms_direct_in_base_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation("com.google.android.gms:play-services-base:18.0.0")'))
+        self.assert_fail(self.run_guard(tree),
+                         "shell/build.gradle.kts", "google",
+                         "com.google.android.gms")
+
+    def test_google_hidden_behind_innocent_alias_fails(self):
+        def mutate(t):
+            catalog = Path(t) / "gradle/libs.versions.toml"
+            catalog.write_text(catalog.read_text().replace(
+                "[plugins]",
+                'innocent-push = { group = "com.google.firebase", '
+                'name = "firebase-messaging", version = "1" }\n\n'
+                "[plugins]"))
+            append_dependency(t, "shell/build.gradle.kts",
+                              "implementation(libs.innocent.push)")
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "shell/build.gradle.kts", "google",
+                         "com.google.firebase")
+
+    def test_google_find_library_hidden_alias_fails(self):
+        def mutate(t):
+            catalog = Path(t) / "gradle/libs.versions.toml"
+            catalog.write_text(catalog.read_text().replace(
+                "[plugins]",
+                'hiddenpush = { group = "com.google.android.gms", '
+                'name = "play-services-base", version = "1" }\n\n'
+                "[plugins]"))
+            append_dependency(t, "shell/build.gradle.kts",
+                              'implementation(libs.findLibrary("hiddenpush").get())')
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "shell/build.gradle.kts", "google",
+                         "com.google.android.gms")
+
+    def test_google_val_binding_in_base_fails(self):
+        def mutate(t):
+            p = Path(t) / "shell/build.gradle.kts"
+            p.write_text(p.read_text()
+                         + '\nval hiddenPush = '
+                         + '"com.google.firebase:firebase-messaging:1"\n'
+                         + 'dependencies {\n    implementation(hiddenPush)\n}\n')
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "shell/build.gradle.kts", "google")
+
+    def test_google_root_subprojects_dep_fails(self):
+        def mutate(t):
+            p = Path(t) / "build.gradle.kts"
+            p.write_text(p.read_text()
+                         + '\nsubprojects {\n    dependencies {\n'
+                         + '        implementation("com.google.firebase:firebase-messaging:1")\n'
+                         + '    }\n}\n')
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "build.gradle.kts", "subprojects", "google")
+
+    def test_google_root_allprojects_dep_fails(self):
+        def mutate(t):
+            p = Path(t) / "build.gradle.kts"
+            p.write_text(p.read_text()
+                         + '\nallprojects {\n    dependencies {\n'
+                         + '        implementation("com.google.android.gms:play-services-base:1")\n'
+                         + '    }\n}\n')
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "build.gradle.kts", "allprojects", "google")
+
+    def test_google_bom_platform_in_base_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation(platform("com.google.firebase:firebase-bom:32.0.0"))'))
+        self.assert_fail(self.run_guard(tree),
+                         "shell/build.gradle.kts", "google", "firebase-bom")
+
+    def test_google_android_material_is_not_flagged(self):
+        # Token scoping: com.google.android.material is a UI library, not a
+        # push artifact. Only gms/firebase/gcm/embedded-fcm tokens count.
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation("com.google.android.material:material:1.11.0")'))
+        self.assert_pass(self.run_guard(tree))
+
+    def test_google_unknown_config_fails_closed(self):
+        def mutate(t):
+            p = Path(t) / "shell/build.gradle.kts"
+            p.write_text(p.read_text()
+                         + '\nconfigurations { create("bundled") }\n'
+                         + 'dependencies {\n    bundled("com.google.firebase:firebase-messaging:1")\n}\n')
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "shell/build.gradle.kts", "google")
+
+    def test_google_in_test_config_passes_with_note(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'testImplementation("com.google.firebase:firebase-messaging:1")'))
+        result = self.run_guard(tree)
+        self.assert_pass(result)
+        self.assertIn("non-shipping(test)", result.stdout)
+        self.assertIn("google", result.stdout)
+
+    def test_google_outside_base_closure_is_a_note(self):
+        # C's original assertion: a shipping Google declaration in :app
+        # (outside the base closure, the full engine app that is
+        # deliberately not the default base) stays informational NOTE,
+        # exactly like its engine deps.
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "app/build.gradle.kts",
+            'implementation("com.google.firebase:firebase-messaging:1")'))
+        result = self.run_guard(tree)
+        self.assert_pass(result)
+        self.assertIn("outside base closure", result.stdout)
+        self.assertIn("google", result.stdout)
+
+    def test_google_project_module_in_base_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation(project(":feature-push-google"))'))
+        self.assert_fail(self.run_guard(tree),
+                         "shell/build.gradle.kts", ":feature-push-google")
+
+    def test_google_push_aar_in_base_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation(files("libs/google-push.aar"))'))
+        self.assert_fail(self.run_guard(tree),
+                         "shell/build.gradle.kts", ".aar", "google")
+
+    def test_embedded_fcm_distributor_in_base_fails(self):
+        # UnifiedPush's FCM-backed distributor must never reach the free
+        # build either: it is Google push wearing a UnifiedPush name.
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation("org.unifiedpush.android:embedded-fcm-distributor:1.0")'))
+        self.assert_fail(self.run_guard(tree),
+                         "shell/build.gradle.kts", "google")
+
+    def test_transitive_google_in_base_library_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell-settings/build.gradle.kts",
+            'implementation("com.google.firebase:firebase-messaging:1")'))
+        self.assert_fail(self.run_guard(tree),
+                         "shell-settings/build.gradle.kts",
+                         ":shell -> :shell-ui -> :shell-settings", "google")
+
+    def test_current_tree_has_no_google_violation(self):
+        result = self.run_guard(ROOT)
+        self.assert_pass(result)
+        self.assertNotIn("VIOLATION", result.stdout)
+
     # -- input errors: exit 2, never a fake pass ---------------------------
 
     def test_missing_settings_exit2(self):
@@ -367,6 +525,64 @@ class DepGuardTests(unittest.TestCase):
                                          / "build.gradle.kts").unlink())
         result = self.run_guard(tree)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    # -- Google (FCM) confinement: optional push module only ---------------
+
+    def test_google_push_module_is_confined(self):
+        result = self.run_guard(ROOT)
+        self.assert_pass(result)
+        self.assertIn("Google (FCM) artifacts confined to: "
+                      ":feature-push-google", result.stdout)
+        self.assertIn("confined to a module included only with "
+                      "-PgooglePush", result.stdout)
+
+    def test_google_include_outside_guard_fails(self):
+        def mutate(tree):
+            p = Path(tree) / "settings.gradle.kts"
+            text = p.read_text()
+            old = ('    if (providers.gradleProperty("googlePush").isPresent) {\n'
+                   '        include(":feature-push-google")\n'
+                   '    }\n')
+            self.assertIn(old, text)
+            p.write_text(text.replace(old, "")
+                         + '\ninclude(":feature-push-google")\n')
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google",
+                         "not gated by a Gradle property")
+
+    def test_google_app_dependency_unconditional_fails(self):
+        def mutate(tree):
+            p = Path(tree) / "app/build.gradle.kts"
+            text = p.read_text()
+            self.assertIn("if (googlePush) {", text)
+            p.write_text(text.replace("if (googlePush) {", "if (true) {", 1))
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ':feature-push-google',
+                         "declared outside a -PgooglePush guard")
+
+    def test_google_coordinate_in_free_module_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "feature-push-android/build.gradle.kts",
+            'implementation("com.google.firebase:firebase-messaging:26.0.3")'))
+        self.assert_fail(self.run_guard(tree),
+                         "feature-push-android",
+                         "not gated by a Gradle property",
+                         "com.google.firebase")
+
+    def test_gms_coordinate_in_base_shell_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation("com.google.android.gms:play-services-basement:18.0.0")'))
+        self.assert_fail(self.run_guard(tree),
+                         "shell/build.gradle.kts", "com.google.android.gms")
+
+    def test_google_catalog_alias_in_free_module_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "feature-push-android/build.gradle.kts",
+            "implementation(libs.firebase.messaging)"))
+        self.assert_fail(self.run_guard(tree),
+                         "libs.firebase.messaging",
+                         "com.google.firebase:firebase-messaging")
 
 
 if __name__ == "__main__":

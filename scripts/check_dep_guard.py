@@ -52,6 +52,22 @@ Rules (static, lexical; no Gradle invocation, read-only):
   base-closure declaration that resolves through it is (that is what pulls
   the artifact into the base APK).
 
+Google (FCM) confinement (optional Google push module): any shipping
+declaration of com.google.firebase* / com.google.android.gms* -- by catalog
+alias, libs.findLibrary alias, or literal coordinate -- is a VIOLATION unless
+its module's every settings include(...) sits inside `if (... gradleProperty
+("NAME") ...) { }` blocks AND every project dependency reaching that module
+from another module sits inside a guard testing one of those properties.
+`val googlePush = providers.gradleProperty("googlePush").isPresent` bindings
+are followed. A declaration itself may also carry the opt-in guard (e.g. a
+project dependency inside `if (googlePush) { }`). The token set is broad on
+purpose: com.google.firebase, com.google.android.gms, com.google.android.gcm,
+firebase, play-services, embedded-fcm/embedded_fcm and google-push, matching
+module names, catalog aliases, files and string bindings too. A Google
+artifact in the base closure, or under root subprojects/allprojects, is
+always a violation. This proves statically that the default build (no
+properties) has no Google artifact.
+
 Covered indirection (#12 audit): string-form catalog entries
 (`alias = "g:n:v"`), `libs.findLibrary("alias")`, .aar via `fileTree(...)`,
 simple `val NAME = <dep expression>` bindings (an unresolvable bare
@@ -93,6 +109,19 @@ except ImportError:  # pragma: no cover - regex fallback below
 
 DEFAULT_BASES = (":shell",)
 STRONG_ENGINE_WORDS = ("linphone", "baresip")
+GOOGLE_GROUPS = ("com.google.firebase", "com.google.android.gms")
+# Broad Google push tokens (union of the two slice-7 guard proposals): the
+# free/default build must contain none of them. Google push is an OPTIONAL
+# module that only a Google build variant may put on its classpath.
+GOOGLE_PUSH_TOKENS = (
+    "com.google.firebase",      # all Firebase, incl. firebase-messaging
+    "com.google.android.gms",    # Play services / GMS
+    "com.google.android.gcm",    # legacy GCM
+    "firebase",                 # local aar/file names, bare module names
+    "play-services",
+    "embedded-fcm", "embedded_fcm",  # UnifiedPush's FCM-backed distributor
+    "google-push",
+)
 KNOWN_DECL = {
     "implementation", "api", "runtimeonly", "runtime", "compileonly",
     "compileonlyapi", "kapt", "annotationprocessor",
@@ -181,6 +210,29 @@ def is_engine_module(path):
         if any(w in low for w in STRONG_ENGINE_WORDS):
             return True
         if low.startswith("engine") or low.endswith("engine"):
+            return True
+    return False
+
+
+def is_google_group(group):
+    """True for com.google.firebase/com.google.android.gms and sub-groups."""
+    g = group.lower()
+    return any(g == p or g.startswith(p + ".") for p in GOOGLE_GROUPS)
+
+
+def has_google_push_token(text):
+    """True when [text] names any Google push artifact (broad token set)."""
+    low = text.lower()
+    return any(w in low for w in GOOGLE_PUSH_TOKENS)
+
+
+def is_google_push_module(path):
+    """True when a project path names a Google push module."""
+    for part in (p for p in path.split(":") if p):
+        low = part.lower()
+        if any(w in low for w in ("firebase", "gms", "fcm")):
+            return True
+        if "google" in low and "push" in low:
             return True
     return False
 
@@ -296,8 +348,8 @@ def parse_catalog(path):
 
 class Decl:
     __slots__ = ("config", "line", "text", "projects", "aliases", "files",
-                 "strings", "engine_reasons", "triple", "applied_all",
-                 "unresolved")
+                 "strings", "engine_reasons", "google_reasons", "triple",
+                 "applied_all", "unresolved")
 
     def __init__(self, config, line, text):
         self.config, self.line, self.text = config, line, text
@@ -323,6 +375,7 @@ class Decl:
                 if s.lower().endswith(".aar") and s not in self.files:
                     self.files.append(s)
         self.engine_reasons = []
+        self.google_reasons = []
         self.triple = ""  # resolved coordinates, filled by caller
         self.applied_all = False  # inside root subprojects{}/allprojects{}
         self.unresolved = False  # bare-identifier arg with no val binding
@@ -352,6 +405,129 @@ def _block_spans(clean_text, keyword):
             i += 1
         spans.append((m.start(), i))
     return spans
+
+
+def _cond_props(cond, bindings):
+    """property -> required_present for a guard condition.
+
+    `gradleProperty("p").isPresent` needs p set; `!...gradleProperty("p")`
+    (or `!bound`) needs it unset. A `!` only counts when no `&&`/`||` sits
+    between it and the expression.
+    """
+    props = {}
+
+    def record(prop, pos):
+        prefix = cond[:pos]
+        bang = prefix.rfind("!")
+        negated = bang >= 0 and not re.search(r"&&|\|\|", prefix[bang:])
+        props[prop] = props.get(prop, True) and not negated
+
+    for m in re.finditer(r'gradleProperty\(\s*["\']([\w.-]+)["\']\s*\)',
+                         cond):
+        record(m.group(1), m.start())
+    for m in re.finditer(r"[A-Za-z_]\w*", cond):
+        if m.group(0) in bindings:
+            record(bindings[m.group(0)], m.start())
+    return props
+
+
+def if_property_spans(text):
+    """(start_line, end_line, {property: required_present}) per guarded
+    `if (...) { ... }` block.
+
+    Directly (`if (providers.gradleProperty("googlePush").isPresent)`) or
+    through a file-local binding (`val googlePush = providers.gradleProperty(
+    "googlePush").isPresent; if (googlePush) { ... }`). Spans are 1-based
+    line ranges over [text]; the checker never evaluates the condition, it
+    only records which property, and which polarity, a block depends on.
+    """
+    bindings = {}
+    for m in re.finditer(r"\b(?:val|var)\s+([A-Za-z_]\w*)\s*=\s*([^\n]*)",
+                         text):
+        pm = re.search(r'gradleProperty\(\s*["\']([\w.-]+)["\']\s*\)',
+                       m.group(2))
+        if pm:
+            bindings[m.group(1)] = pm.group(1)
+    spans = []
+    for m in re.finditer(r"\bif\s*\(", text):
+        i, depth = m.end() - 1, 0
+        while i < len(text):
+            if text[i] == "(":
+                depth += 1
+            elif text[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        j = i + 1
+        while j < len(text) and text[j].isspace():
+            j += 1
+        if j >= len(text) or text[j] != "{":
+            continue
+        k, depth = j, 0
+        while k < len(text):
+            if text[k] == "{":
+                depth += 1
+            elif text[k] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            k += 1
+        props = _cond_props(text[m.start():j], bindings)
+        if props:
+            spans.append((text.count("\n", 0, m.start()) + 1,
+                          text.count("\n", 0, k) + 1, props))
+    return spans
+
+
+def enclosing_props(text, line):
+    """Merged {property: required_present} of the guarded if-blocks at [line]."""
+    props = {}
+    for start, end, ps in if_property_spans(text):
+        if start <= line <= end:
+            for prop, present in ps.items():
+                props[prop] = props.get(prop, True) and present
+    return props
+
+
+def gated_modules(settings_text):
+    """module -> {property: required_present} when every include(...) of it
+    sits inside property-guarded if-blocks; module -> None when included
+    unguarded.
+
+    A module is only present in a build when all its guard properties match
+    their polarity (e.g. -PgooglePush set, shellOnly unset).
+    """
+    spans = if_property_spans(settings_text)
+    gated = {}
+    for m in re.finditer(r"\binclude\s*\((.*?)\)", settings_text, re.S):
+        line = settings_text.count("\n", 0, m.start()) + 1
+        props = {}
+        for start, end, ps in spans:
+            if start <= line <= end:
+                for prop, present in ps.items():
+                    props[prop] = props.get(prop, True) and present
+        for q in re.findall(r"""["'](:[^"']*)["']""", m.group(1)):
+            q = q.rstrip(":") if q != ":" else q
+            if q not in gated:
+                gated[q] = dict(props) if props else None
+            elif gated[q] is not None:
+                if not props:
+                    gated[q] = None
+                else:
+                    for prop, present in props.items():
+                        gated[q][prop] = gated[q].get(prop, True) and present
+    return gated
+
+
+def gated_label(props):
+    """-PgooglePush and no -PshellOnly from a property->present map (or a
+    plain iterable of required-present names)."""
+    if not isinstance(props, dict):
+        props = {prop: True for prop in props}
+    parts = [f"-P{p}" for p in sorted(props) if props[p]]
+    parts += [f"no -P{p}" for p in sorted(props) if not props[p]]
+    return " and ".join(parts)
 
 
 def dependencies_blocks(clean_text):
@@ -461,22 +637,41 @@ def parse_build_file(path, catalog):
                         decl.engine_reasons.append(
                             f"engine artifact libs.{a} -> "
                             f"{hit[0]}:{hit[1]}")
-                elif has_engine_token(a.replace(".", "-")):
-                    decl.engine_reasons.append(
-                        f"engine artifact alias libs.{a} (unresolved)")
+                    if is_google_group(hit[0]) or \
+                            has_google_push_token(f"{hit[0]}:{hit[1]}") or \
+                            has_google_push_token(a.replace(".", "-")):
+                        decl.google_reasons.append(
+                            f"Google artifact libs.{a} -> "
+                            f"{hit[0]}:{hit[1]}")
+                else:
+                    if has_engine_token(a.replace(".", "-")):
+                        decl.engine_reasons.append(
+                            f"engine artifact alias libs.{a} (unresolved)")
+                    if has_google_push_token(a.replace(".", "-")):
+                        decl.google_reasons.append(
+                            f"Google artifact alias libs.{a} (unresolved)")
             decl.triple = "; ".join(
                 f"libs.{a} -> {g}:{n}" for a, g, n, _ln in coords)
             for p in decl.projects:
                 if is_engine_module(p):
                     decl.engine_reasons.append(f"engine project {p}")
+                if is_google_push_module(p):
+                    decl.google_reasons.append(f"Google push project {p}")
             for f in decl.files:
                 if has_engine_token(f):
                     decl.engine_reasons.append(f"engine file {f!r}")
+                if has_google_push_token(f):
+                    decl.google_reasons.append(f"Google push file {f!r}")
             for st in decl.strings:
                 if ":" in st and has_engine_token(st) and \
                         st not in decl.projects:
                     decl.engine_reasons.append(
                         f"engine coordinate {st!r}")
+                if ":" in st and \
+                        (is_google_group(st.split(":")[0]) or
+                         has_google_push_token(st)) and \
+                        st not in decl.projects:
+                    decl.google_reasons.append(f"Google coordinate {st!r}")
             decls.append(decl)
             idx += 1
     return decls
@@ -505,7 +700,7 @@ def check_tree(root, bases):
     root = Path(root)
     result = {"violations": [], "notes": [], "errors": [],
               "modules": [], "records": {}, "closure": [],
-              "root_name": None}
+              "root_name": None, "google_owners": {}}
     if not root.is_dir():
         result["errors"].append(f"root not a directory: {root}")
         return result
@@ -521,6 +716,7 @@ def check_tree(root, bases):
     modules, root_name = parse_settings(settings_text)
     result["root_name"] = root_name
     catalog = parse_catalog(catalog_p)
+    gated = gated_modules(settings_text)
 
     all_modules = []
     if find_build(root, ":"):
@@ -588,6 +784,9 @@ def check_tree(root, bases):
                 f"module declares it)")
 
     # BFS the base closure through shipping project() deps.
+    # (mod, line) of Google declarations already reported here, so the
+    # confinement section does not report the same declaration twice.
+    google_violated = set()
     closure, parent, queue = [], {}, [b for b in bases if b in module_set]
     seen = set(queue)
     chains = {b: b for b in queue}
@@ -598,6 +797,11 @@ def check_tree(root, bases):
         for d in decls:
             ships, label = classify_config(d.config)
             reasons = list(d.engine_reasons)
+            if not gated.get(mod):
+                # A module included only under a Gradle-property guard is
+                # not part of the default build; its Google deps are judged
+                # by the confinement rule below instead.
+                reasons += d.google_reasons
             if ships:
                 for f in d.files:
                     if f.lower().endswith(".aar"):
@@ -622,10 +826,12 @@ def check_tree(root, bases):
                          + "; ".join(sorted(set(reasons))))
                 if ships:
                     result["violations"].append(entry)
+                    if d.google_reasons and not gated.get(mod):
+                        google_violated.add((mod, d.line))
                 else:
                     result["notes"].append(
-                        f"{mod} {d.config} [{where}; {label}]: engine ref "
-                        f"not in a shipping configuration: {d.text}")
+                        f"{mod} {d.config} [{where}; {label}]: engine/google "
+                        f"ref not in a shipping configuration: {d.text}")
             if ships:
                 for p in d.projects:
                     if is_engine_module(p) or p not in module_set:
@@ -641,6 +847,105 @@ def check_tree(root, bases):
                         queue.append(p)
     result["closure"] = closure
 
+    # Google (FCM) confinement: the free/default build must contain zero
+    # com.google.firebase / com.google.android.gms artifacts. Every Google
+    # declaration must live in a module whose settings include is guarded by
+    # a Gradle property, and every project dependency reaching that module
+    # must sit inside a guard of one of those properties: either guard alone
+    # keeps the artifact out of a build that does not set the property.
+    google_owners = {}
+    for mod in all_modules:
+        rel, decls = result["records"].get(mod, (None, []))
+        for d in decls:
+            if not d.google_reasons:
+                continue
+            if d.applied_all:
+                continue  # root subprojects/allprojects loop reports it once
+            ships, label = classify_config(d.config)
+            where = f"{rel}:{d.line}" if rel else f"{mod} (no build file)"
+            reasons = "; ".join(sorted(set(d.google_reasons)))
+            if not ships:
+                result["notes"].append(
+                    f"{mod} {d.config} [{where}; {label}]: Google artifact "
+                    f"not in a shipping configuration: {d.text} ({reasons})")
+                continue
+            # Opt-in guards, two levels: the module's settings include
+            # (B's rule) or the declaration itself (a project dependency
+            # declared inside `if (googlePush) { ... }`). Either keeps the
+            # artifact out of a build that does not set the property.
+            module_props = gated.get(mod) or {}
+            opt_in = {p for p, present in module_props.items() if present}
+            decl_guard = enclosing_props(
+                strip_comments((root / rel).read_text(errors="replace")),
+                d.line) if rel else {}
+            decl_opt_in = {p for p, present in decl_guard.items() if present}
+            required = opt_in or decl_opt_in
+            if not required:
+                if (mod, d.line) in google_violated:
+                    continue  # already reported by the base-closure walk
+                if mod == ":app" and mod not in closure and ":app" not in bases:
+                    continue  # full app outside the base closure stays
+                    # informational (NOTE), like its engine deps: it is
+                    # deliberately not the default base module
+                result["violations"].append(
+                    f"VIOLATION {mod} {d.config}: Google artifact in a "
+                    f"module not gated by a Gradle property that opts it in "
+                    f"(the default build would contain it): {d.text} "
+                    f"[{where}; {label}] -- {reasons}")
+                continue
+            if opt_in:
+                # Only module-gated owners are tracked: every project
+                # dependency that reaches them must be guarded too.
+                google_owners.setdefault(mod, set()).update(required)
+                confinement = ("confined to a module included only with "
+                               + gated_label(module_props))
+            else:
+                confinement = ("confined by a declaration guard: "
+                               + gated_label(decl_guard))
+            result["notes"].append(
+                f"{mod} {d.config} [{where}; {label}]: Google artifact "
+                + confinement + f": {d.text} ({reasons})")
+    owner_mods = dict(google_owners)
+    for mod in all_modules:
+        if mod in owner_mods or not is_google_push_module(mod):
+            continue
+        props = {p for p, present in (gated.get(mod) or {}).items() if present}
+        owner_mods[mod] = props
+    for mod in sorted(owner_mods):
+        props = owner_mods[mod]
+        for src in all_modules:
+            if src == mod:
+                continue
+            rel, decls = result["records"].get(src, (None, []))
+            for d in decls:
+                if mod not in d.projects:
+                    continue
+                if d.applied_all:
+                    continue  # root subprojects/allprojects loop reports it
+                ships, label = classify_config(d.config)
+                if not ships:
+                    continue
+                guard = enclosing_props(
+                    strip_comments((root / rel).read_text(errors="replace")),
+                    d.line) if rel else {}
+                if (src, d.line) in google_violated:
+                    continue  # base-closure walk already reported this decl
+                # any(): one opt-in property on the declaration is enough.
+                # With conjunctive gating (A and B) a dep guarded by only A
+                # is accepted; when A is set but B is not, Gradle fails on
+                # the missing project instead of silently adding Google.
+                if not any(guard.get(prop) is True for prop in props):
+                    props_label = ("a -P" + "/".join(sorted(props)) + " guard"
+                                   if props else "any guard")
+                    result["violations"].append(
+                        f"VIOLATION {src} {d.config}: project {mod} "
+                        f"(Google push) declared outside {props_label}; the "
+                        f"default "
+                        f"build would reach Google artifacts: {d.text} "
+                        f"[{rel}:{d.line}; {label}; guard properties: "
+                        f"{gated_label(guard) or 'none'}]")
+    result["google_owners"] = google_owners
+
     # Root subprojects{}/allprojects{} declarations apply to every
     # module, the base included: shipping ones with engine/unknown
     # payloads are violations, not root-only notes.
@@ -652,6 +957,9 @@ def check_tree(root, bases):
         if not ships:
             continue
         reasons = list(d.engine_reasons)
+        # Root subprojects/allprojects applies to every module including the
+        # base, so a Google artifact there is never gated out: violation.
+        reasons += d.google_reasons
         for f in d.files:
             if f.lower().endswith(".aar"):
                 reasons.append(f"opaque .aar carrier {f!r}")
@@ -663,6 +971,8 @@ def check_tree(root, bases):
                     f"unknown project {p} (not in "
                     f"settings.gradle.kts; cannot verify clean)")
         if reasons:
+            if (":", d.line) in google_violated:
+                continue  # base-closure walk already reported this decl
             result["violations"].append(
                 f"VIOLATION : {d.config}: {d.text} "
                 f"[{root_rel}:{d.line}; {label}; applied via root "
@@ -675,13 +985,13 @@ def check_tree(root, bases):
             continue
         rel, decls = result["records"].get(mod, (None, []))
         for d in decls:
-            if d.engine_reasons:
+            if d.engine_reasons or d.google_reasons:
                 ships, label = classify_config(d.config)
                 result["notes"].append(
                     f"{mod} (outside base closure) {d.config} "
-                    f"[{rel}:{d.line}; {label}]: engine dep in "
+                    f"[{rel}:{d.line}; {label}]: engine/google dep in "
                     f"non-base module (informational): {d.text} "
-                    f"({'; '.join(sorted(set(d.engine_reasons)))})")
+                    f"({'; '.join(sorted(set(d.engine_reasons + d.google_reasons)))})")
     return result
 
 
@@ -703,6 +1013,13 @@ def main(argv=None):
         print(f"dep-guard: rootProject.name={res['root_name']}")
     print(f"dep-guard: modules (settings.gradle.kts): "
           f"{', '.join(res['modules']) or '(none)'}")
+    if res["google_owners"]:
+        print("dep-guard: Google (FCM) artifacts confined to: "
+              + ", ".join(
+                  f"{m} (only with {gated_label(ps)})"
+                  for m, ps in sorted(res["google_owners"].items())))
+    else:
+        print("dep-guard: Google (FCM) artifacts: none declared")
     print("dep-guard: declared dependencies by module:")
     for mod in res["modules"]:
         rel, decls = res["records"].get(mod, (None, []))
@@ -715,8 +1032,9 @@ def main(argv=None):
             ships, clabel = classify_config(d.config)
             extra = f" -> {d.triple}" if d.triple else ""
             eng = " [engine]" if d.engine_reasons else ""
+            gtag = " [google-push]" if d.google_reasons else ""
             print(f"    {d.config}: {d.text}{extra} "
-                  f"[{rel}:{d.line}] ({clabel}){eng}")
+                  f"[{rel}:{d.line}] ({clabel}){eng}{gtag}")
     for note in res["notes"]:
         print(f"NOTE {note}")
     for v in res["violations"]:
