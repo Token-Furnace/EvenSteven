@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -41,6 +42,8 @@ internal fun RowScope.PixelControlTile(
     active: Boolean,
     enabled: Boolean = true,
     stateDescription: String? = null,
+    // Issue #489 slice A: stable remote-control ref for the seen export.
+    testTag: String? = null,
     onClick: () -> Unit
 ) {
     Column(
@@ -58,6 +61,7 @@ internal fun RowScope.PixelControlTile(
                 .size(58.dp)
                 .clip(CircleShape)
                 .clickable(enabled = enabled, onClick = onClick)
+                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
                 // After clickable (slices 1-3 pattern): merges the icon's label
                 // CD into the clickable node and attaches the on/off state.
                 // Conditional so null-state tiles keep their exact old shape.
