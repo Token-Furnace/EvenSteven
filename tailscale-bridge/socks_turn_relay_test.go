@@ -1686,6 +1686,13 @@ func TestInboundCallAnsweredOnLoopbackLeg(t *testing.T) {
 		t.Fatal("no remote leg")
 	}
 	inv := strings.Replace(buildTestInvite("inbound-1", 1, 43000, 43001, false), "SIP/2.0/TCP", "SIP/2.0/TLS", 1)
+	const sentVia = "203.0.113.9:5061"
+	if addr, _ := extractTopVia(inv); addr != "" {
+		inv = strings.Replace(inv, addr, sentVia, 1) // Via is the first address in the message
+	}
+	if addr, _ := extractTopVia(inv); addr != sentVia {
+		t.Fatalf("test setup: Via %q", addr)
+	}
 	go func() { _, _ = rc.Write([]byte(inv)) }()
 	_ = clientSide.SetDeadline(time.Now().Add(5 * time.Second))
 	br := bufio.NewReader(clientSide)
@@ -1709,6 +1716,10 @@ func TestInboundCallAnsweredOnLoopbackLeg(t *testing.T) {
 		t.Fatalf("answer never reached the remote: %v", err)
 	}
 	h, _, _ = splitSipMessage(back)
+	// RFC 3261 18.1.2: the remote drops a response whose top Via sent-by is not its own.
+	if addr, _ := extractTopVia(h); addr != sentVia {
+		t.Fatalf("remote sent Via %q, its answer carries %q", sentVia, addr)
+	}
 	if _, proto := extractTopVia(h); !strings.EqualFold(proto, "TLS") || !strings.HasPrefix(h, "SIP/2.0 200") {
 		t.Fatalf("remote got:\n%s", h)
 	}
@@ -1716,28 +1727,6 @@ func TestInboundCallAnsweredOnLoopbackLeg(t *testing.T) {
 		t.Fatal("answered inbound call is not established")
 	}
 }
-
-func TestRewriteInboundRequestViaTcpAndSentBy(t *testing.T) {
-	// Overnight §2 baresip inbound: sent-by must be the loopback leg
-	// (baresip dials the sent-by for replies; Linphone reuses the conn).
-	got := rewriteInboundRequestViaTcp("Via: SIP/2.0/TLS 208.100.60.52:5061;branch=z9hG4bK-x;rport\r\n", 5123)
-	want := "Via: SIP/2.0/TCP 127.0.0.1:5123;branch=z9hG4bK-x;rport\r\n"
-	if got != want {
-		t.Fatalf("got %q want %q", got, want)
-	}
-	// Secondary Via values preserved.
-	got = rewriteInboundRequestViaTcp("Via: SIP/2.0/TLS 10.0.0.1:5061;branch=z9hG4bK-y, SIP/2.0/TCP 10.0.0.2:5060;branch=z9hG4bK-z\r\n", 5123)
-	want = "Via: SIP/2.0/TCP 127.0.0.1:5123;branch=z9hG4bK-y, SIP/2.0/TCP 10.0.0.2:5060;branch=z9hG4bK-z\r\n"
-	if got != want {
-		t.Fatalf("secondary Via:\ngot  %q\nwant %q", got, want)
-	}
-	// No localPort: label only, sent-by untouched.
-	got = rewriteInboundRequestViaTcp("Via: SIP/2.0/TLS 10.0.0.1:5061;branch=z9hG4bK-y\r\n", 0)
-	if got != "Via: SIP/2.0/TCP 10.0.0.1:5061;branch=z9hG4bK-y\r\n" {
-		t.Fatalf("zero port: got %q", got)
-	}
-}
-
 func atoiStrict(t *testing.T, s string) int {
 	t.Helper()
 	var n int
@@ -1990,5 +1979,51 @@ func TestPruneRelaysReturnsExpired(t *testing.T) {
 	}
 	if len(list) != 1 || list[0] != fresh {
 		t.Fatalf("kept = %v, want [fresh]", list)
+	}
+}
+
+// TestHangupWhileSocksDead: the proxy is down, so the BYE cannot reach the remote; the
+// call's media must be released all the same.
+func TestHangupWhileSocksDead(t *testing.T) {
+	_, _ = installTestCallbacks(t)
+	dead, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := dead.Addr().String()
+	_ = dead.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key: "socks-dead", transport: "SOCKS5TURN", remoteHost: "127.0.0.1", remotePort: 5061,
+		ctx: ctx, cancel: cancel, socksMode: true, turnMode: true, turnCfg: &turnConfig{},
+		socksProxyHost: "127.0.0.1", socksProxy: proxy,
+	}
+	ended, other := stubRelayPair(t, "ended-call"), stubRelayPair(t, "other-call")
+	defer other.close()
+	ended.markEstablished()
+	other.markEstablished()
+	inst.audioRelays = []*mediaRelayPair{ended, other}
+
+	engine, relaySide := net.Pipe()
+	defer func() { _ = engine.Close() }()
+	done := make(chan struct{})
+	go func() { inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060"); close(done) }()
+	bye := "BYE sip:echo@example.invalid SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1:40000;branch=z9hG4bK-bye\r\n" +
+		"Call-ID: ended-call\r\nCSeq: 3 BYE\r\nContent-Length: 0\r\n\r\n"
+	_ = engine.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	if _, err := engine.Write([]byte(bye)); err != nil {
+		t.Fatalf("BYE not read while the proxy is down: %v", err)
+	}
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("connection not closed after the dial failed")
+	}
+	if !ended.isClosed() {
+		t.Fatal("media of the ended call still allocated")
+	}
+	if other.isClosed() {
+		t.Fatal("media of another call released")
 	}
 }
