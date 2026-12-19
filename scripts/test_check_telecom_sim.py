@@ -33,6 +33,7 @@ PHASE = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomCallPha
 AUDIO = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularAudioAssertPolicy.kt"
 ROUTE = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomAudioRoute.kt"
 SCREENING_ACTION = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/ScreeningRoleAction.kt"
+MODELS = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularCallModels.kt"
 
 
 def copy_tree(dest):
@@ -249,6 +250,15 @@ class TelecomSimBoundary(unittest.TestCase):
 
     def test_resurrected_screening_role_action_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/ScreeningRoleAction.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_call_models_fails(self):
+        self.append(MODELS, "\nimport android.telecom.Call\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_call_models_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CellularCallModels.kt"
         p.write_text("package org.evensteven.phone.telecom\n")
         self.assert_problem("moved file still in app")
 
