@@ -24,6 +24,16 @@ class VoipMessageThreadingTest {
     }
 
     @Test
+    fun normalizeRemoteAddressStripsSchemeInAnyLetterCase() {
+        assertEquals("alice@pbx.local", VoipMessageThreading.normalizeRemoteAddress("SIP:alice@pbx.local"))
+        assertEquals("alice@pbx.local", VoipMessageThreading.normalizeRemoteAddress("Sip:alice@pbx.local"))
+        assertEquals("alice@pbx.local", VoipMessageThreading.normalizeRemoteAddress("sIp:alice@pbx.local"))
+        assertEquals("100@100.64.0.5", VoipMessageThreading.normalizeRemoteAddress("Sips:100@100.64.0.5;transport=tcp"))
+        assertEquals("100@100.64.0.5", VoipMessageThreading.normalizeRemoteAddress("sIPs:100@100.64.0.5"))
+        assertEquals("alice@pbx.local", VoipMessageThreading.normalizeRemoteAddress("sip:alice@pbx.local"))
+    }
+
+    @Test
     fun threadKeyIsCaseInsensitiveAndScopedByAccount() {
         val k1 = VoipMessageThreading.threadKeyOf("acc-1", "sip:Alice@PBX.Local;transport=udp")
         val k2 = VoipMessageThreading.threadKeyOf("acc-1", "alice@pbx.local")
