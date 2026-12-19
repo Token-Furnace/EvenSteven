@@ -185,8 +185,6 @@ internal class EvenStevenTickPlanner(
     }
 }
 
-}
-
 /**
  * Runtime half of T3: owns the dispatcher gate, the frame watchdog and the
  * cadence planner; the coordinator supplies the loop scope and the call state.

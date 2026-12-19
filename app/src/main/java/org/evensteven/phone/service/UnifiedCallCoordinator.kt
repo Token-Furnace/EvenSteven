@@ -30,7 +30,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.R
-import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.diagnostics.EvenStevenCallEventStream
 import org.evensteven.phone.diagnostics.EvenStevenEvents
@@ -49,7 +48,6 @@ import org.evensteven.phone.data.recordingFileName
 import org.evensteven.phone.data.recordingPartialName
 import org.evensteven.phone.diagnostics.EvenStevenCallDiff
 import org.evensteven.phone.diagnostics.EvenStevenCallSignal
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.diagnostics.EvenStevenEndReason
 import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.messaging.ProviderMedia
