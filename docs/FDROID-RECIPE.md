@@ -6,9 +6,10 @@ Status at the pin recorded below: **draft and disabled**
 `READY` means "the texts in this tree are mutually consistent with the
 recipe's stated intentions" — it does **not** mean submittable. The full
 source build in F-Droid's build environment is still unproven (see
-README), no source-scanner run is recorded anywhere in this repo, and
-the recipe must not lose its `disable:` field until the rehearsal in
-§3 has actually been run and its receipts recorded in §4.
+README), and the recipe must not lose its `disable:` field until the
+rehearsal in §3 has actually been run and its receipts recorded in §4.
+Lint and scanner were executed 2026-12-19 (fdroidserver 2.4.6; see §3
+items 1–2) — the remaining unproven step is the clean buildserver build.
 
 ## 1. The pin
 
@@ -55,11 +56,22 @@ both assumptions on the target buildserver image size.
 
 1. **Metadata lint** — `bash scripts/lint-fdroid.sh` with
    fdroidserver 2.4.6 (as CI does); record output.
-2. **Source scanner** — run the F-Droid submission source scanner over
-   the pinned tree and record tool version + output. No scanner run is
-   recorded in this repo today; in particular confirm how the tracked
-   prebuilt `libmsamr.so` files (deleted in recipe prebuild) are
-   treated, since the scanner has never been exercised against them.
+2. **Source scanner** — **executed 2026-12-19** (fdroidserver 2.4.6,
+   local venv; evidence in release lane record): raw scan of the pinned
+   tree flags 5 problems (both `libmsamr.so` as shared libraries, the
+   Linphone Maven URL, and 2 false positives in `.github/ci/*.gradle`
+   init scripts where the URL regex captures `new` from `new File(`).
+   In the real `fdroid scanner --force` flow, `prepare_source()` runs
+   the recipe prebuild **before** scanning: the `rm` of `libmsamr.so`
+   and the `mavenLocal()` sed execute in situ (srclib clones + prebuild
+   observed end-to-end), leaving exactly the 2 `.github/ci` false
+   positives — now covered by `scanignore:` in the recipe (verified:
+   full CLI scanner re-run reports both files Ignoring…, 0 problems). Caveats: a raw-tree scan without
+   prebuild still flags the `.so` files (reviewers see them in git
+   history regardless), and srclib sources themselves are not scanned
+   as part of the app scan. Re-run after any recipe change:
+   `fdroid scanner --force --verbose org.evensteven.phone` in a tree
+   with `srclibs/go.yml` + `srclibs/linphone-sdk.yml` from fdroiddata.
 3. **Clean buildserver build** — build the recipe end-to-end in an
    F-Droid buildserver image from the pinned commit: Linphone SDK
    cmake build for `arm64,armv7`, the `mavenLocal()` redirect, the

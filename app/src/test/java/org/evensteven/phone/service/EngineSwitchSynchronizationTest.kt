@@ -120,18 +120,29 @@ class EngineSwitchSynchronizationTest {
     fun failedEngineConstructionSurfacesLocalizedUnavailableMessage() {
         val failedBranch = source.indexOf("CreateResult.Failed ->")
         assertTrue("missing Failed branch", failedBranch >= 0)
-        val window = source.substring(failedBranch, minOf(source.length, failedBranch + 900))
+        val window = source.substring(failedBranch, minOf(source.length, failedBranch + 600))
         assertTrue(
-            "Failed branch must publish the localized unavailable message",
-            window.contains("route_err_sip_engine_unavailable"),
-        )
-        assertTrue(
-            "Failed branch must set the strict-error state",
-            window.contains("_lastStrictError.value = msg"),
+            "Failed branch must surface through the shared sanitized helper",
+            window.contains("surfaceEngineUnavailable()"),
         )
         assertTrue(
             "Failed branch keeps the sanitized category in logs only",
             window.contains("Engine init error:"),
+        )
+        val helper = source.indexOf("private fun surfaceEngineUnavailable()")
+        assertTrue("missing surfaceEngineUnavailable helper", helper >= 0)
+        val helperWindow = source.substring(helper, minOf(source.length, helper + 500))
+        assertTrue(
+            "helper must publish the localized unavailable message",
+            helperWindow.contains("route_err_sip_engine_unavailable"),
+        )
+        assertTrue(
+            "helper must set the strict-error state",
+            helperWindow.contains("_lastStrictError.value = msg"),
+        )
+        assertTrue(
+            "helper must feed the settings-sheet state",
+            helperWindow.contains("_sipEngineError.value = msg"),
         )
     }
 
@@ -151,5 +162,58 @@ class EngineSwitchSynchronizationTest {
             "replacement installs only after the dispose boundary",
             disposeCall < install
         )
+    }
+
+    // --- Issue #47 gap 1/2: settings writer + unavailable-on-switch surfacing ---
+
+    @Test
+    fun settingsWriterPersistsExactKindAndReusesSwitchMachinery() {
+        val writer = source.indexOf("fun requestSipEngine(")
+        assertTrue("missing requestSipEngine writer", writer >= 0)
+        val window = source.substring(writer, minOf(source.length, writer + 1400))
+        assertTrue(
+            "writer must persist through the existing repository path",
+            window.contains("setSipEngineChoiceRaw(kind.name)")
+        )
+        assertTrue(
+            "writer must reuse ensureEngine/decideSwitch",
+            window.contains("ensureEngine()")
+        )
+        assertTrue(
+            "writer must not invent a parallel selector",
+            !window.contains("SipEngineSelector")
+        )
+    }
+
+    @Test
+    fun unavailableSwitchWhileRunningIsSurfacedNotSilent() {
+        val window = ensureWindow()
+        val unavailable = window.indexOf("EngineSwitchDecision.UNAVAILABLE")
+        assertTrue("switch-unavailable branch missing", unavailable >= 0)
+        val branch = window.substring(unavailable, minOf(window.length, unavailable + 700))
+        assertTrue(
+            "running engine must surface the localized unavailable message",
+            branch.contains("surfaceEngineUnavailable")
+        )
+        assertTrue(
+            "surfacing must publish the sanitized localized message",
+            source.contains("R.string.route_err_sip_engine_unavailable")
+        )
+    }
+
+    @Test
+    fun settingsSheetWiresTheProductionWriter() {
+        val main = listOf(
+            File("src/main/java/org/evensteven/phone/ui/MainActivity.kt"),
+            File("app/src/main/java/org/evensteven/phone/ui/MainActivity.kt")
+        ).first { it.exists() }.readText()
+        val sheet = listOf(
+            File("src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt"),
+            File("app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt")
+        ).first { it.exists() }.readText()
+        assertTrue(main.contains("onRequestSipEngine = { app.callCoordinator.requestSipEngine(it) }"))
+        assertTrue(main.contains("sipEngineSettingsFlow = app.callCoordinator.sipEngineSettings"))
+        assertTrue(sheet.contains("SipEngineSection("))
+        assertTrue(sheet.contains("sipEngineSettingsFlow.collectAsState()"))
     }
 }

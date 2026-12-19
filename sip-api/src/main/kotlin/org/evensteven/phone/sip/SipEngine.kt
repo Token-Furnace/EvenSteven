@@ -293,4 +293,22 @@ interface SipEngine {
      */
     fun availableCaptureRoutes(): Set<AudioRoute> = availableRoutes()
     fun currentRoute(key: String?): AudioRoute?
+
+    /**
+     * Issue #52/#53: trigger an in-dialog SIP re-INVITE on active calls whose
+     * account is bound to the rebound SOCKS5+TURN network-plugin relay
+     * identified by [relayKey] (or all active SOCKS5+TURN calls when [relayKey]
+     * is blank). Engine-neutral contract shared by Linphone and Baresip.
+     * Default no-op for engines/fakes without plugin-relayed calls.
+     */
+    fun reinviteActiveRelayCalls(relayKey: String = "") = Unit
+
+    /**
+     * Issue #52/#53: fail-closed termination of live calls bound to the
+     * SOCKS5+TURN network-plugin relay identified by [relayKey] after an
+     * unrecoverable TURN refresh/media failure. Never falls back to direct
+     * media and never logs [relayKey] or sensitive details from [reason].
+     * Default no-op for engines/fakes without plugin-relayed calls.
+     */
+    fun terminateRelayCallsOnFailure(relayKey: String, reason: String) = Unit
 }

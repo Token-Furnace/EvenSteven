@@ -41,10 +41,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.messaging.ProviderMediaStore
 
 /** Registration dot color for the pure [RegistrationKind] (no model/Android-res dependency). */
 @Composable
@@ -83,7 +86,9 @@ fun ThreadConversation(
     onCall: () -> Unit,
     onDeleteThread: () -> Unit,
     onLongPressMessage: (MessageItemUi) -> Unit,
-    onRetryMessage: (MessageItemUi) -> Unit
+    onRetryMessage: (MessageItemUi) -> Unit,
+    onTapMessage: (MessageItemUi) -> Unit = {},
+    picturesOf: @Composable (MessageItemUi) -> List<ProviderMediaStore.Item> = { emptyList() }
 ) {
     val statusDot = registrationKindColor(
         registrationKind,
@@ -166,7 +171,9 @@ fun ThreadConversation(
                 item = msg,
                 isOnline = isOnline,
                 onLongPress = { onLongPressMessage(msg) },
-                onRetry = { onRetryMessage(msg) }
+                onRetry = { onRetryMessage(msg) },
+                onTap = { onTapMessage(msg) },
+                pictures = picturesOf(msg)
             )
         }
     }
@@ -178,7 +185,9 @@ private fun MessageBubble(
     item: MessageItemUi,
     isOnline: Boolean,
     onLongPress: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onTap: () -> Unit = {},
+    pictures: List<ProviderMediaStore.Item> = emptyList()
 ) {
     val view = LocalView.current
     Row(
@@ -197,7 +206,7 @@ private fun MessageBubble(
                 .widthIn(max = 280.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .combinedClickable(
-                    onClick = {},
+                    onClick = onTap,
                     onLongClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         onLongPress()
@@ -205,7 +214,30 @@ private fun MessageBubble(
                 )
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text(
+                item.id.takeIf { it.startsWith("mms:") }?.substringAfterLast(':')?.toLongOrNull()?.takeIf { it > 0 }?.let { part ->
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, part) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                val uri = android.net.Uri.parse("content://mms/part/$part")
+                                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+                                var sample = 1
+                                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1280) sample *= 2
+                                ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }?.let { it.asImageBitmap() }
+                            }.getOrNull()
+                        }
+                    }
+                    picture?.let {
+                        androidx.compose.foundation.Image(
+                            it,
+                            stringResource(R.string.messages_mms_picture_description, it.width, it.height),
+                            Modifier.testTag("message_picture").widthIn(max = 240.dp)
+                        )
+                    }
+                }
+                ProviderPictures(pictures)
+                if (item.body.isNotBlank()) Text(
                     text = item.body,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (item.isOutgoing) {
@@ -214,6 +246,14 @@ private fun MessageBubble(
                         MaterialTheme.colorScheme.onSurface
                     }
                 )
+                if (item.id.endsWith(":pending")) {
+                    Text(
+                        text = stringResource(R.string.messages_mms_tap_to_retry),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("message_picture_retry_hint")
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -229,7 +269,7 @@ private fun MessageBubble(
                             item.showSendingIndicator -> {
                                 Icon(
                                     Icons.Rounded.Schedule,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.msg_status_sending),
                                     modifier = Modifier.size(13.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -237,7 +277,13 @@ private fun MessageBubble(
                             item.showSentIndicator -> {
                                 Icon(
                                     Icons.Rounded.Done,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(
+                                        if (item.status == MessageStatusKind.DELIVERED) {
+                                            R.string.msg_status_delivered
+                                        } else {
+                                            R.string.msg_status_sent
+                                        },
+                                    ),
                                     modifier = Modifier.size(14.dp),
                                     tint = Color(0xFF34A853)
                                 )
@@ -245,7 +291,7 @@ private fun MessageBubble(
                             item.canRetry -> {
                                 Icon(
                                     Icons.Rounded.ErrorOutline,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.msg_status_failed),
                                     modifier = Modifier.size(14.dp),
                                     tint = MaterialTheme.colorScheme.error
                                 )
@@ -270,6 +316,14 @@ private fun MessageBubble(
                                         tint = MaterialTheme.colorScheme.error
                                     )
                                 }
+                            }
+                            item.status == MessageStatusKind.UNKNOWN -> {
+                                Icon(
+                                    Icons.Rounded.ErrorOutline,
+                                    contentDescription = stringResource(R.string.msg_status_not_confirmed),
+                                    modifier = Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                             else -> Unit
                         }

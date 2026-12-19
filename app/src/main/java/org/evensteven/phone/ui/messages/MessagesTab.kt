@@ -18,15 +18,21 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
@@ -89,10 +95,14 @@ fun MessageThreadSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val app = org.evensteven.phone.EvenStevenApp.instance
+    val pictureRevision by app.providerMessages.pictureRevision.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
 
-    val online = isOnline(account, accountStatus)
+    // Carrier thread: no SIP registration; role + subscription are checked at send.
+    val isCarrier = conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS
+    val online = isCarrier || isOnline(account, accountStatus)
     var threadState by remember(conversation.threadKey) {
         mutableStateOf(ThreadUiState(isOnline = online))
     }
@@ -112,6 +122,8 @@ fun MessageThreadSheet(
     LaunchedEffect(messageItems.size) {
         if (messageItems.isNotEmpty()) {
             listState.animateScrollToItem(messageItems.lastIndex)
+            kotlinx.coroutines.delay(500) // pictures load after the first layout
+            listState.scrollToItem(messageItems.lastIndex, Int.MAX_VALUE / 2)
         }
     }
 
@@ -138,12 +150,12 @@ fun MessageThreadSheet(
             ThreadConversation(
                 title = conversation.remoteDisplayName,
                 headerSubtitle = threadHeaderSubtitle(
-                    accountLabel = account?.effectiveLabel,
+                    accountLabel = if (isCarrier) stringResource(R.string.sim_badge) else account?.effectiveLabel,
                     remoteAddress = conversation.remoteAddress
                 ),
                 registrationKind = regState.toRegistrationKind(),
                 bannerText = if (online) null else offlineBanner,
-                canCall = effectiveState.canCall,
+                canCall = effectiveState.canCall && !isCarrier,
                 items = messageItems,
                 listState = listState,
                 isOnline = online,
@@ -157,7 +169,27 @@ fun MessageThreadSheet(
                         ThreadUiEvent.MessageLongPressed(messageId = item.id, stableKey = item.stableKey)
                     )
                 },
-                onRetryMessage = { item ->
+                onTapMessage = { item ->
+                    if (item.id.startsWith("mms:") && item.id.endsWith(":pending")) {
+                        Thread {
+                            org.evensteven.phone.sms.CarrierSmsHistoryHolder.retryPictureDownload(context, item.id)
+                        }.start()
+                    } else if (app.providerMessages.pictures(item.id).any { !it.isReady }) {
+                        app.providerMessages.retryPictures(item.id)
+                    }
+                },
+                picturesOf = { item -> remember(pictureRevision, item.id) { app.providerMessages.pictures(item.id) } },
+                onRetryMessage = retry@{ item ->
+                    if (ProviderMessageService.isOutgoing(item.id)) {
+                        app.providerMessages.retry(item.id)
+                        return@retry
+                    }
+                    if (isCarrier) {
+                        // The new attempt replaces the failed bubble.
+                        if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.takeFailed(context, item.id)) return@retry
+                    } else {
+                        onDeleteMessage(item.id)
+                    }
                     val res = onSend(
                         conversation.accountId,
                         conversation.remoteAddress,
@@ -173,6 +205,77 @@ fun MessageThreadSheet(
                     )
                 }
             )
+
+            if (conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
+                val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+                ) { picked ->
+                    if (picked != null) {
+                        val words = effectiveState.draftForSendOrNull().orEmpty()
+                        val sub = conversation.accountId.removePrefix("carrier:").toIntOrNull() ?: -1
+                        Thread {
+                            val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
+                                context, sub, conversation.remoteAddress, picked, words,
+                            )
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                if (sent) {
+                                    threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(""))
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.messages_mms_picture_not_sent),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        }.start()
+                    }
+                }
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        pick.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                            ),
+                        )
+                    },
+                    modifier = Modifier.testTag("messages_add_picture"),
+                ) { androidx.compose.material3.Text(stringResource(R.string.messages_mms_add_picture)) }
+            }
+
+            if (conversation.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
+                app.providerMessages.isReady(conversation.accountId)
+            ) {
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+                ) { picked ->
+                    if (picked != null) {
+                        val words = effectiveState.draftForSendOrNull().orEmpty()
+                        scope.launch {
+                            val picture = withContext(Dispatchers.IO) { readPictureForSending(context, picked) }
+                            val res = app.callCoordinator.sendPictures(
+                                conversation.accountId, conversation.remoteAddress, words,
+                                conversation.remoteDisplayName, listOfNotNull(picture),
+                            )
+                            threadState = reduceThreadUiState(
+                                threadState,
+                                ThreadUiEvent.SendOutcomeReceived(outcome = res.toSendOutcome(), clearDraftOnSuccess = true),
+                            )
+                        }
+                    }
+                }
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        pick.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                            ),
+                        )
+                    },
+                    modifier = Modifier.testTag("line_messages_add_picture"),
+                ) { androidx.compose.material3.Text(stringResource(R.string.messages_mms_add_picture)) }
+            }
 
             MessageComposer(
                 state = effectiveState,

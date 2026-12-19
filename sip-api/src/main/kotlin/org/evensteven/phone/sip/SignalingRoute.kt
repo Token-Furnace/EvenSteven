@@ -13,11 +13,11 @@ import org.evensteven.phone.model.SipTransport
  * explicit field port, else an embedded host-string port, else the SOCKS5
  * default port 1080.
  *
- * Consumed since issue #52 Slice A by our SOCKS plugin (below both
- * engines): the plugin dials this spec (plus the stored password,
+ * Consumed since issue #52 Slice A by our SOCKS5(+TURN) network plugin
+ * (below both engines): the plugin dials this spec (plus the stored password,
  * resolved at the app layer) and engines only consume its loopback leg.
- * When the plugin is unavailable engines refuse proxy-required
- * accounts — never a direct connection.
+ * When the plugin is unavailable engines refuse proxy-required accounts —
+ * never a direct connection.
  */
 data class SignalingProxySpec(
     val type: SignalingProxyType,
@@ -25,6 +25,7 @@ data class SignalingProxySpec(
     val port: Int,
     val username: String,
     val authRequired: Boolean,
+    val tls: Boolean = false,
 )
 
 /**
@@ -49,6 +50,7 @@ data class SignalingRouteInput(
     val signalingProxyPort: Int? = null,
     val signalingProxyUsername: String = "",
     val signalingProxyAuthRequired: Boolean = false,
+    val signalingProxyTls: Boolean = false,
     val transport: SipTransport = SipTransport.UDP,
     val useEmbeddedTailscale: Boolean = false,
     val registerExpirySec: Int = 180,
@@ -99,10 +101,10 @@ data class SignalingRouteInput(
  *   `signalingProxyPort`; `signalingProxyAuthRequired` with a blank username
  *   refuses naming `signalingProxyUsername` (no silent no-auth fallback for
  *   the dialer). The proxy password is not carried here. Consumed by the
- *   SOCKS plugin (#52 Slice A) below both engines: adapters pass the spec
- *   plus the stored password to the plugin and consume only its loopback
- *   leg; when the plugin is unavailable they refuse the account, never
- *   fall back to a direct connection.
+ *   SOCKS5(+TURN) network plugin (#52/#53) below both engines: adapters pass
+ *   the spec plus the stored password to the plugin and consume only its
+ *   loopback leg; when the plugin is unavailable they refuse the account,
+ *   never fall back to a direct connection.
  * - Bracketed IPv6 parses into bare + bracketed spec forms. Whether an
  *   engine can use an IPv6 literal is an engine-site decision (Linphone
  *   disables IPv6 core-wide and refuses there; Baresip carries it).
@@ -178,6 +180,7 @@ object SignalingRoute {
                     port = proxyFieldPort ?: proxyParsed.embeddedPort ?: 1080,
                     username = input.signalingProxyUsername,
                     authRequired = input.signalingProxyAuthRequired,
+                    tls = input.signalingProxyTls,
                 )
             }
         }
@@ -351,6 +354,7 @@ fun SipAccount.toSignalingRouteInput() = SignalingRouteInput(
     signalingProxyPort = signalingProxyPort,
     signalingProxyUsername = signalingProxyUsername,
     signalingProxyAuthRequired = signalingProxyAuthRequired,
+    signalingProxyTls = signalingProxyTls,
     transport = transport,
     useEmbeddedTailscale = useEmbeddedTailscale,
     registerExpirySec = registerExpirySec,

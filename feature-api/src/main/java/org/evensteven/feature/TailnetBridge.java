@@ -7,6 +7,11 @@ public interface TailnetBridge {
         void onLog(String line);
     }
 
+    interface RelayEventListener {
+        void onRelayRebound(String key);
+        void onRelayMediaFailed(String key, String reason);
+    }
+
     void start(String stateDirectory, String hostname, String authKey, String controlUrl,
                Listener listener);
     void updateInterfaces(String json);
@@ -36,8 +41,30 @@ public interface TailnetBridge {
      * caCertPath as above. Returns the loopback port (> 0) or -1 on any
      * failure (fail-closed). The proxy password must never be logged.
      */
-    long ensureSocksSipRelay(String proxyHost, long proxyPort, String proxyUser,
-                             String proxyPass, String host, long port, String caCertPath);
+    default long ensureSocksSipRelay(String proxyHost, long proxyPort, String proxyUser,
+                                     String proxyPass, boolean proxyTls,
+                                     String host, long port, String caCertPath) {
+        return -1L;
+    }
+    /**
+     * Opens/reuses a loopback SIP+TURN relay whose signaling leg dials
+     * host:port through an authenticated SOCKS5 proxy (optionally wrapped
+     * in verified TLS when proxyTls is true) and verified SIP TLS, while
+     * rewriting SDP and relaying RTP/RTCP through the configured TURN server.
+     * Returns the loopback port (> 0) or -1 on any failure (fail-closed).
+     * Passwords must never be logged.
+     */
+    default long ensureSocksTurnSipRelay(
+        String proxyHost, long proxyPort, String proxyUser, String proxyPass, boolean proxyTls,
+        String host, long port,
+        String turnHost, long turnPort, String turnUser, String turnPass, String turnRealm,
+        String turnTransport, String caCertPath
+    ) {
+        return -1L;
+    }
+    default void rebindSocksTurnRelays() {}
+    default void setRelayEventListener(RelayEventListener listener) {}
+    default String turnRelayStats() { return "{}"; }
     void rebindRelays();
     void stop();
     void logout();

@@ -420,56 +420,16 @@ func rewriteSocksTurnOutboundHeaders(headers, localClientAddr, localProxyAddr, h
 // leg with the loopback leg's transport. Engines pick the return path from it: with
 // "TLS" they open a new TLS connection to the plain TCP relay port and every reply
 // (180, 200) is lost. Replies get "TLS" back in rewriteSocksTurnOutboundHeaders.
-func rewriteInboundRequestViaTcp(headers string, localPort int) string {
+func rewriteInboundRequestViaTcp(headers string) string {
 	lines := strings.Split(headers, "\n")
 	for i, line := range lines {
 		lower := strings.ToLower(strings.TrimSpace(line))
 		if strings.HasPrefix(lower, "via:") || strings.HasPrefix(lower, "v:") {
 			lines[i] = replaceCaseInsensitiveOnce(line, "SIP/2.0/TLS", "SIP/2.0/TCP")
-			if localPort > 0 {
-				lines[i] = rewriteTopViaSentByLoopback(lines[i], localPort)
-			}
 			break
 		}
 	}
 	return strings.Join(lines, "\n")
-}
-
-// rewriteTopViaSentByLoopback replaces the sent-by host:port of a Via
-// header line with the loopback relay endpoint, preserving protocol,
-// params (branch/rport), and any secondary Via values. Baresip picks
-// the return path from the sent-by (unlike Linphone's connection
-// reuse), so an inbound INVITE addressed to the provider's sent-by
-// never rang on baresip (overnight §2 live finding).
-func rewriteTopViaSentByLoopback(line string, localPort int) string {
-	colon := strings.IndexByte(line, ':')
-	if colon < 0 {
-		return line
-	}
-	val := line[colon+1:]
-	// Skip leading whitespace, then the protocol token (SIP/2.0/TCP).
-	leadWS := len(val) - len(strings.TrimLeft(val, " \t"))
-	after := val[leadWS:]
-	protoEnd := strings.IndexByte(after, ' ')
-	if protoEnd < 0 {
-		return line
-	}
-	rest := after[protoEnd+1:]
-	lead := len(rest) - len(strings.TrimLeft(rest, " \t"))
-	rest = rest[lead:]
-	hostEnd := len(rest)
-	for j := 0; j < len(rest); j++ {
-		if rest[j] == ';' || rest[j] == ',' || rest[j] == ' ' || rest[j] == '\t' {
-			hostEnd = j
-			break
-		}
-	}
-	if hostEnd == 0 {
-		return line
-	}
-	repl := "127.0.0.1:" + strconv.Itoa(localPort)
-	// val[:leadWS+protoEnd+1] is " SIP/2.0/TCP " (incl. separator).
-	return line[:colon+1] + val[:leadWS+protoEnd+1] + rest[:lead] + repl + rest[hostEnd:]
 }
 
 // rewriteSocksTurnInboundVia restores the engine's original loopback Via sent-by and

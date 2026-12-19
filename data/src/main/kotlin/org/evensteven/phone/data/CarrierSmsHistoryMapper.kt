@@ -50,6 +50,8 @@ object CarrierSmsHistoryMapper {
         val delivered: Boolean = false,
         /** The radio never answered: sent or not is unknown. */
         val unconfirmed: Boolean = false,
+        /** Set for rows that are not from the SMS table (picture messages). */
+        val externalId: String? = null,
     )
 
     fun carrierAccountId(subscriptionId: Int): String = "carrier:$subscriptionId"
@@ -86,7 +88,7 @@ object CarrierSmsHistoryMapper {
         }
 
     fun toMessage(row: CarrierSmsRow): VoipMessage = VoipMessage(
-        id = carrierMessageId(row.providerId),
+        id = row.externalId ?: carrierMessageId(row.providerId),
         threadKey = carrierThreadKey(row.subscriptionId, row.address),
         accountId = carrierAccountId(row.subscriptionId),
         remoteAddress = row.address,

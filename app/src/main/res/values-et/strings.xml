@@ -58,6 +58,9 @@
     <string name="no_lines_available">Saadaolevaid SIM-kaarte ega SIP-kontosid pole</string>
     <string name="section_sim_cards">SIM-kaardid</string>
     <string name="section_sip_accounts">SIP-kontod</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Kaudu: %1$s</string>
     <string name="emergency_override_hint">Hädaabinumber — valitakse mobiilivõrgu kaudu</string>
 
@@ -74,6 +77,7 @@
     <string name="route_err_sip_engine_unavailable">Valitud SIP-mootor pole selles järgus saadaval. SIP-kõned tühistati ega suunata teisele mootorile ega SIM-ile ümber.</string>
     <string name="sip_video_not_supported_line">Sell liinil pole videot</string>
     <string name="sip_video_not_available">Video pole saadaval</string>
+    <string name="sip_call_rejected">Kõne tagasi lükatud: %1$s</string>
     <string name="route_err_cellular_failed">SIM-kõne alustamine Android Telecomi kaudu ebaõnnestus.</string>
     <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
 
@@ -253,6 +257,16 @@
     <string name="messages_send">Saada</string>
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
+    <string name="msg_err_too_large">Selle liini kaudu saatmiseks liiga pikk või liiga suur</string>
+    <string name="msgserver_title">Pildid ja pikad sõnumid</string>
+    <string name="msgserver_off">Väljas: see liin saab ainult lühikesi sõnumeid</string>
+    <string name="msgserver_on">Sees, serveri %1$s kaudu</string>
+    <string name="msgserver_scan">Skanni kood</string>
+    <string name="msgserver_paste">Kleebi kood</string>
+    <string name="msgserver_hint">Koodi näitab sinu sõnumiserver. voip.ms-i sisselogimisandmed jäävad serverisse.</string>
+    <string name="msgserver_confirm">Kas tuua numbri %1$s pildid ja pikad sõnumid serveri %2$s kaudu?</string>
+    <string name="msgserver_bad">See ei ole sidumiskood</string>
+    <string name="msgserver_failed">Sidumine ebaõnnestus. Kuva uus kood ja proovi uuesti.</string>
     <string name="msg_status_sending">Saatmine</string>
     <string name="msg_status_sent">Saadetud</string>
     <string name="msg_status_delivered">Edastatud</string>
@@ -415,11 +429,26 @@
     <string name="move_codec_down_button">Liiguta alla</string>
     <string name="generate_topic_button">Loo juhuslik teema</string>
     <string name="reconnect_all_button">Ühenda kõik uuesti</string>
+    <string name="messages_mms_download_failed">Pildi allalaadimine nurjus</string>
+    <string name="messages_mms_add_picture">Lisa pilt</string>
+    <string name="messages_mms_tap_to_retry">Allalaadimise uuesti proovimiseks puuduta</string>
+    <string name="messages_mms_picture_not_sent">Pilti ei saanud saata</string>
+    <string name="messages_mms_picture_message">Pilditeade</string>
+    <string name="messages_mms_picture_not_downloaded">Pilt on alla laadimata</string>
+    <string name="messages_mms_picture_description">Pilt %1$dx%2$d</string>
+    <string name="messages_mms_attachment_placeholder">Manus</string>
+    <string name="messages_mms_download_now">Laadi alla</string>
+    <string name="messages_mms_retry_download">Proovi uuesti alla laadida</string>
+    <string name="messages_mms_downloading">Laadimine…</string>
+    <string name="messages_mms_group_participants">Rühm · %1$d osalejat</string>
+    <string name="messages_mms_unsupported_attachment">Toetamata manus</string>
+    <string name="messages_mms_empty_carrier_messages">Operaatori sõnumeid pole</string>
     <string name="retry_button">Proovi uuesti</string>
     <string name="account_caller_id_name">Helistaja ID nimi:</string>
-    <string name="account_caller_id_name_hint">Valikuline. Kuvatakse teie helistajanimega. Jätke tühjaks operaatori otsingu jaoks.</string>
+    <string name="account_caller_id_name_hint">Valikuline, kuni 15 tähemärki. Kuvatakse teie helistajanimega. Jätke tühjaks operaatori otsingu jaoks.</string>
     <string name="account_caller_id_provider_note">Helistaja ID numbri määrab teie operaator. Paljud operaatorid näitavad oma CNAM-otsingut saadetud nime asemel.</string>
-    <string name="account_caller_id_name_error">Kasutage kuni 32 tähemärki, ilma jutumärkide ja juhtimismärkideta.</string>
+    <string name="account_caller_id_name_error">Kasutage kuni 15 tähemärki, ilma jutumärkide ja juhtimismärkideta.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
     <string name="remote_control_banner_tap_to_end">Tap to end session</string>

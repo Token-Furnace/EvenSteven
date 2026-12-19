@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,9 +22,11 @@ import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -46,6 +49,8 @@ import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.service.SipEngineSettingsState
+import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.network.TailscaleMonitor
 
@@ -289,5 +294,72 @@ internal fun SipAccountCard(
                 }
             }
         }
+    }
+}
+
+// ---------- SIP engine choice section (issue #47) ----------
+
+/**
+ * Global SIP engine choice. Lists every known kind, disables the ones this
+ * build cannot construct, shows the persisted request (or the running engine
+ * when nothing is persisted), and surfaces deferral plus the localized
+ * unavailable/construction error. Stateless: the sheet owns coordinator state.
+ */
+@Composable
+internal fun SipEngineSection(
+    state: SipEngineSettingsState,
+    onSelect: (SipEngineKind) -> Unit
+) {
+    Spacer(Modifier.height(16.dp))
+    HorizontalDivider()
+    Spacer(Modifier.height(14.dp))
+    SettingsSectionHeader(title = stringResource(R.string.section_sip_engine))
+    Spacer(Modifier.height(4.dp))
+    SipEngineKind.entries.forEach { kind ->
+        val available = kind in state.available
+        val selected = (state.requested ?: state.active) == kind
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = available) { onSelect(kind) }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(
+                selected = selected,
+                onClick = { onSelect(kind) },
+                enabled = available
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = sipEngineLabel(kind),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium
+                )
+                if (!available) {
+                    Text(
+                        text = stringResource(R.string.sip_engine_unavailable_option),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+    val active = state.active
+    if (state.switchPending && active != null) {
+        Text(
+            text = stringResource(R.string.sip_engine_active_hint, sipEngineLabel(active)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    state.error?.let { message ->
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error
+        )
     }
 }

@@ -1,5 +1,7 @@
 package org.evensteven.phone.messaging
 
+import org.evensteven.phone.model.CallIdentity
+
 /**
  * Pure conversation/threading policy for VoIP messages (#18).
  *
@@ -12,11 +14,7 @@ package org.evensteven.phone.messaging
 object VoipMessageThreading {
 
     fun normalizeRemoteAddress(raw: String): String {
-        val noScheme = raw.trim()
-            .removePrefix("sip:")
-            .removePrefix("SIP:")
-            .removePrefix("sips:")
-            .removePrefix("SIPS:")
+        val noScheme = CallIdentity.stripSipScheme(raw.trim())
             .substringBefore(';')
             .trim()
         // Strip optional :port on IPv4/domain host so 100@pbx:5060 and 100@pbx share one thread

@@ -577,4 +577,33 @@ class SipAudioDevicePolicyTest {
         }
         assertEquals(AudioRoute.values().toSet(), seen)
     }
+    // BT-SCO silent-call guard (device defect): a non-Bluetooth request
+    // must release a stuck BT communication device; if it stays stuck,
+    // nothing may be reported confirmed.
+
+    @Test
+    fun shouldReleaseBluetoothCommDevice_onlyForNonBluetoothWhenCommIsBluetooth() {
+        assertTrue(SipAudioDevicePolicy.shouldReleaseBluetoothCommDevice(AudioRoute.EARPIECE, true))
+        assertTrue(SipAudioDevicePolicy.shouldReleaseBluetoothCommDevice(AudioRoute.SPEAKER, true))
+        assertFalse(SipAudioDevicePolicy.shouldReleaseBluetoothCommDevice(AudioRoute.BLUETOOTH, true))
+        assertFalse(SipAudioDevicePolicy.shouldReleaseBluetoothCommDevice(AudioRoute.EARPIECE, false))
+        assertFalse(SipAudioDevicePolicy.shouldReleaseBluetoothCommDevice(AudioRoute.BLUETOOTH, false))
+    }
+
+    @Test
+    fun effectiveRouteClasses_stuckBluetoothCommDeviceReportsNothingConfirmed() {
+        val confirmed = SipAudioDevicePolicy.routeClasses(
+            AudioRoute.EARPIECE,
+            select(AudioRoute.EARPIECE, listOf(builtinMic, earpiece, speaker)),
+            { it.type }
+        )
+        assertEquals(AudioRoute.EARPIECE, confirmed.playback)
+        val honest = SipAudioDevicePolicy.effectiveRouteClasses(confirmed, commDeviceStillBluetooth = true)
+        assertEquals(AudioRoute.EARPIECE, honest.requested)
+        assertNull(honest.playback)
+        assertNull(honest.capture)
+        // Released (or never BT): classes pass through untouched.
+        assertEquals(confirmed, SipAudioDevicePolicy.effectiveRouteClasses(confirmed, false))
+    }
+
 }

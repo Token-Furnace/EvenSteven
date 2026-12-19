@@ -189,6 +189,7 @@ dependencies {
     implementation(project(":core-routing"))
     implementation(project(":core-messaging"))
     implementation(project(":feature-push"))
+    implementation(project(":feature-push-android"))
     implementation(project(":data"))
     implementation(project(":telecom-sim"))
     implementation(project(":feature-api"))
@@ -210,6 +211,7 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.zxing.embedded) // QR scanner, Apache-2.0, decodes on the device
     implementation(libs.linphone.sdk) {
         exclude(group = "com.google.firebase")
         exclude(group = "com.google.android.gms")

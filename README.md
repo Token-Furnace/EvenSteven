@@ -56,15 +56,16 @@ bridge via `scripts/build-tailscale-bridge.sh`
 and forbidden in the F-Droid variant, and `libgojni.so`/`liblinphone.so`
 required in both (`scripts/check-distribution.sh`); Firebase/GMS groups
 excluded in `app/build.gradle.kts` and the Firebase service removed at
-manifest merge (`app/src/main/AndroidManifest.xml`); push lives in the
-`:app` push package (`UnifiedPushProtocol`, `DirectNtfyClient`); carrier
+manifest merge (`app/src/main/AndroidManifest.xml`); push contracts live in
+`:feature-push` and the Android adapter (`UnifiedPushProtocol`, receiver and
+raise service) in `:feature-push-android`; carrier
 SMS modules are linked only by the debug-only `smsRoleProof` flavor
 (`app/build.gradle.kts`); the shell closure is
 `:shell` -> `:shell-ui` -> `:shell-settings` with no permissions, roles or
 services in its manifest (`shell/build.gradle.kts`,
 `shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
-`-PshellOnly` drops `:app`, `:feature-api`, `:screening-core`, `:data` and
-`:sms-*` in `settings.gradle.kts`.
+`-PshellOnly` drops `:app`, `:feature-api`, `:screening-core`, `:data`,
+`:feature-push-android` and `:sms-*` in `settings.gradle.kts`.
 
 Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 `:app` -> `:feature-api` directly); the `:sms-*` modules also declare
@@ -217,7 +218,7 @@ app/src/main/java/org/evensteven/phone/
 ├── telecom/    EvenStevenInCallService, CellularCallManager (3-layer SIP isolation), VoipConnectionService
 ├── sip/        SipEngine, LinphoneEngine (liblinphone GPLv3, SRTP/DTLS/ZRTP, Video, Audio Codecs + libmsamr)
 ├── messaging/  VoipMessageRepository (SQLite), VoipMessageGateway (RFC 3428 SIP MESSAGE)
-├── push/       UnifiedPushReceiver, UnifiedPushProtocol, DirectNtfyClient (SSE), PushNotificationManager
+├── push/       PushNotificationManager, PushAppAdapters (receiver/service/protocol live in :feature-push-android)
 ├── network/    EmbeddedTailscaleManager (tsnet), TailscaleMonitor
 ├── service/    UnifiedCallCoordinator, SipForegroundService, CustomRingbackManager, NothingGlyphManager
 ├── data/       SimRepository, SipAccountRepository (AES-256-GCM), SettingsRepository, UnifiedCallLogRepository

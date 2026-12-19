@@ -58,6 +58,9 @@
     <string name="no_lines_available">Ei käytettävissä olevia SIM-kortteja tai SIP-tilejä</string>
     <string name="section_sim_cards">SIM-kortit</string>
     <string name="section_sip_accounts">SIP-tilit</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Linjalla %1$s</string>
     <string name="emergency_override_hint">Hätänumero — soitetaan matkapuhelinverkon kautta</string>
 
@@ -74,6 +77,7 @@
     <string name="route_err_sip_engine_unavailable">Valittu SIP-moottori ei ole saatavilla tässä koontiversiossa. SIP-puhelut peruttiin eikä niitä ohjata toiseen moottoriin tai SIM-korttiin.</string>
     <string name="sip_video_not_supported_line">Tässä linjassa ei ole videota</string>
     <string name="sip_video_not_available">Video ei ole käytettävissä</string>
+    <string name="sip_call_rejected">Puhelu hylätty: %1$s</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
     <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
 
@@ -253,6 +257,16 @@
     <string name="messages_send">Lähetä</string>
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
+    <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
+    <string name="msgserver_title">Kuvat ja pitkät viestit</string>
+    <string name="msgserver_off">Pois: tämä linja saa vain lyhyitä viestejä</string>
+    <string name="msgserver_on">Päällä, palvelin %1$s</string>
+    <string name="msgserver_scan">Skannaa koodi</string>
+    <string name="msgserver_paste">Liitä koodi</string>
+    <string name="msgserver_hint">Viestipalvelimesi näyttää koodin. voip.ms-tunnukset pysyvät palvelimella.</string>
+    <string name="msgserver_confirm">Haetaanko numeron %1$s kuvat ja pitkät viestit palvelimelta %2$s?</string>
+    <string name="msgserver_bad">Tämä ei ole parituskoodi</string>
+    <string name="msgserver_failed">Paritus epäonnistui. Näytä uusi koodi ja yritä uudelleen.</string>
     <string name="msg_status_sending">Lähetetään</string>
     <string name="msg_status_sent">Lähetetty</string>
     <string name="msg_status_delivered">Toimitettu</string>
@@ -415,11 +429,26 @@
     <string name="move_codec_down_button">Siirrä alas</string>
     <string name="generate_topic_button">Luo satunnainen aihe</string>
     <string name="reconnect_all_button">Yhdistä kaikki uudelleen</string>
+    <string name="messages_mms_download_failed">Kuvan lataus epäonnistui</string>
+    <string name="messages_mms_add_picture">Lisää kuva</string>
+    <string name="messages_mms_tap_to_retry">Napauta yrittääksesi latausta uudelleen</string>
+    <string name="messages_mms_picture_not_sent">Kuvaa ei voitu lähettää</string>
+    <string name="messages_mms_picture_message">Kuvaviesti</string>
+    <string name="messages_mms_picture_not_downloaded">Kuvaa ei ladattu</string>
+    <string name="messages_mms_picture_description">Kuva %1$dx%2$d</string>
+    <string name="messages_mms_attachment_placeholder">Liite</string>
+    <string name="messages_mms_download_now">Lataa nyt</string>
+    <string name="messages_mms_retry_download">Yritä latausta uudelleen</string>
+    <string name="messages_mms_downloading">Ladataan…</string>
+    <string name="messages_mms_group_participants">Ryhmä · %1$d osallistujaa</string>
+    <string name="messages_mms_unsupported_attachment">Ei tuettu liite</string>
+    <string name="messages_mms_empty_carrier_messages">Ei operaattorin viestejä</string>
     <string name="retry_button">Yritä uudelleen</string>
     <string name="account_caller_id_name">Soittajan tunnistenimi:</string>
-    <string name="account_caller_id_name_hint">Valinnainen. Näytetään soittajanimenä. Jätä tyhjäksi operaattorin haulle.</string>
+    <string name="account_caller_id_name_hint">Valinnainen, enintään 15 merkkiä. Näytetään soittajanimenä. Jätä tyhjäksi operaattorin haulle.</string>
     <string name="account_caller_id_provider_note">Soittajan tunnistenumeron asettaa operaattorisi. Monet operaattorit näyttävät oman CNAM-haun lähetetyn nimen sijaan.</string>
-    <string name="account_caller_id_name_error">Enintään 32 merkkiä, ei lainausmerkkejä tai ohjausmerkkejä.</string>
+    <string name="account_caller_id_name_error">Enintään 15 merkkiä, ei lainausmerkkejä tai ohjausmerkkejä.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
     <string name="remote_control_banner_tap_to_end">Tap to end session</string>

@@ -81,6 +81,10 @@ class NativeBaresipPortTest {
         requiresRelay: Boolean = false,
         proxyType: SignalingProxyType = SignalingProxyType.NONE,
         relayPolicy: MediaRelayPolicy = MediaRelayPolicy.OFF,
+        outboundProxy: String? = null,
+        routeHostBare: String = "example.com",
+        routePort: Int? = 5061,
+        port: Int = 5061,
     ) = BaresipNativePort.Account(
         id = "acc-1",
         uri = "sip:alice@example.com",
@@ -89,12 +93,12 @@ class NativeBaresipPortTest {
         transport = transport,
         mediaEncryption = mediaEncryption,
         mediaEncryptionMandatory = mandatory,
-        outboundProxy = null,
+        outboundProxy = outboundProxy,
         registerExpirySec = 3600,
         keepAliveIntervalSec = 60,
-        port = 5061,
-        routeHostBare = "example.com",
-        routePort = 5061,
+        port = port,
+        routeHostBare = routeHostBare,
+        routePort = routePort,
         tlsServerName = "example.com",
         requiresRelay = requiresRelay,
         signalingProxyType = proxyType,
@@ -105,6 +109,54 @@ class NativeBaresipPortTest {
         val port = NativeBaresipPort(loader) { bridge }
         assertEquals(BaresipNativePort.Result.Ok(), port.initialize(BaresipNativePort.Config()))
         return port
+    }
+
+    // ---- loopback-plugin effective route (single helper, dup hunt item 4) ----
+
+    @Test
+    fun loopbackPluginAccountUsesLoopbackOutboundAndZeroPort() {
+        val loopback = account(
+            transport = SipTransport.TCP,
+            outboundProxy = "sip:proxy.example.com",
+            routeHostBare = "127.0.0.1",
+            routePort = 5080,
+        )
+        assertTrue(loopback.isLoopbackPluginAccount())
+        assertEquals("sip:127.0.0.1:5080;transport=tcp", loopback.effectiveOutboundProxy())
+        assertEquals(0, loopback.effectivePort())
+    }
+
+    @Test
+    fun nonLoopbackAccountsKeepOutboundAndPort() {
+        val tlsLoopbackHost = account(
+            transport = SipTransport.TLS,
+            outboundProxy = "sip:proxy.example.com",
+            routeHostBare = "127.0.0.1",
+            routePort = 5080,
+        )
+        assertFalse(tlsLoopbackHost.isLoopbackPluginAccount())
+        assertEquals("sip:proxy.example.com", tlsLoopbackHost.effectiveOutboundProxy())
+        assertEquals(5061, tlsLoopbackHost.effectivePort())
+
+        val tcpNoRoutePort = account(
+            transport = SipTransport.TCP,
+            outboundProxy = "sip:proxy.example.com",
+            routeHostBare = "127.0.0.1",
+            routePort = null,
+        )
+        assertFalse(tcpNoRoutePort.isLoopbackPluginAccount())
+        assertEquals("sip:proxy.example.com", tcpNoRoutePort.effectiveOutboundProxy())
+        assertEquals(5061, tcpNoRoutePort.effectivePort())
+
+        val tcpRemoteHost = account(
+            transport = SipTransport.TCP,
+            outboundProxy = null,
+            routeHostBare = "example.com",
+            routePort = 5080,
+        )
+        assertFalse(tcpRemoteHost.isLoopbackPluginAccount())
+        assertNull(tcpRemoteHost.effectiveOutboundProxy())
+        assertEquals(5061, tcpRemoteHost.effectivePort())
     }
 
     // ---- missing library ----
@@ -339,6 +391,31 @@ class NativeBaresipPortTest {
         assertEquals(0, bridge.addCount)
     }
 
+    @Test
+    fun loopbackPluginTcpWithMandatorySrtpPassesPreflightWhileDirectTcpRefuses() {
+        val bridge = FakeBridge()
+        val port = loadedPort(bridge)
+        val loopbackAccount = account(
+            transport = SipTransport.TCP,
+            mediaEncryption = SipMediaEncryption.SRTP,
+            mandatory = true,
+        ).copy(
+            routeHostBare = "127.0.0.1",
+            routePort = 5099,
+            port = 5099,
+        )
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(loopbackAccount))
+        assertEquals(1, bridge.addCount)
+
+        val directTcpMandatory = account(
+            transport = SipTransport.TCP,
+            mediaEncryption = SipMediaEncryption.SRTP,
+            mandatory = true,
+        ).copy(routeHostBare = "example.com", routePort = 5060, port = 5060)
+        assertTrue(port.addAccount(directTcpMandatory) is BaresipNativePort.Result.Error)
+        assertEquals(1, bridge.addCount)
+    }
+
     // ---- unimplemented operations are explicit, never silent Ok ----
 
     @Test
@@ -355,6 +432,10 @@ class NativeBaresipPortTest {
         assertEquals(
             BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.HOLD),
             port.hold("c1", true),
+        )
+        assertEquals(
+            BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.REINVITE),
+            port.reinviteCall("c1"),
         )
         assertEquals(
             BaresipNativePort.Result.Unsupported(BaresipNativePort.Feature.DTMF),

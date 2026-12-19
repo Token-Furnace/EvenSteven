@@ -64,6 +64,9 @@ jobs:
       - name: Check foreground service types
         run: python3 scripts/check_foreground_service_types.py --root .
 
+      - name: Check push Android boundary (#19)
+        run: python3 scripts/check_push_android.py .
+
       - name: Check SMS release gate
         run: python3 scripts/check_sms_release_gate.py --root .
 
@@ -139,7 +142,12 @@ jobs:
           if-no-files-found: error
 
       - name: Build Debug & Release APKs
-        run: gradle assembleDebug :app:assembleDebugAndroidTest assembleRelease bundleRelease lintRelease --no-daemon --console=plain
+        # --stacktrace: surface the real cause when :app:packageRelease
+        # fails (IncrementalSplitterRunnable flakes hid it until now).
+        # -Xmx4g: CI-only daemon heap (project default is -Xmx1536m in
+        # gradle.properties; this one combined invocation packs debug +
+        # release + androidTest + bundle in a single daemon).
+        run: gradle --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleDebug :app:assembleDebugAndroidTest assembleRelease bundleRelease lintRelease --no-daemon --console=plain
 
       - name: Build debug SMS proof variant and run its unit tests
         run: |
@@ -236,6 +244,11 @@ jobs:
 
       - name: Check merged Play release permissions
         run: python3 scripts/check_play_manifest.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+
+      - name: Check merged Play release push components (#19)
+        run: |
+          python3 scripts/check_push_android.py . \
+            --merged-manifest app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
 
       - name: Check the base native dependency inventory
         run: |

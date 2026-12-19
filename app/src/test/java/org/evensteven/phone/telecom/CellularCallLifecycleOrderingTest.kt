@@ -12,6 +12,11 @@ import org.junit.Test
  * A JVM source regression is used because `CellularCallManager` needs an
  * Android runtime (InCallService, Call, Handler/Looper) and this module only
  * ships JUnit for host tests.
+ *
+ * Also guards issue #30's late-number trigger: the harness tests in
+ * CallerIdentityLookupSequenceTest mirror the manager and cannot see the
+ * `onDetailsChanged` wiring, so the trigger call is asserted in source here
+ * (checker 134-subq-1797682754 mutation gap).
  */
 class CellularCallLifecycleOrderingTest {
     private val source: String = listOf(
@@ -28,6 +33,12 @@ class CellularCallLifecycleOrderingTest {
     private val refreshBody: String
         get() = section("private fun refreshState(removed: Call? = null)", "\n    private fun ")
 
+    private val detailsChangedBody: String
+        get() = section(
+            "override fun onDetailsChanged(c: Call, details: Call.Details)",
+            "override fun onChildrenChanged",
+        )
+
     @Test
     fun removalReleasesTheCallbackBeforeAnyEarlyReturn() {
         val release = listOf(removalBody.indexOf("releaseCall"), removalBody.indexOf("unregisterCallback"))
@@ -38,6 +49,16 @@ class CellularCallLifecycleOrderingTest {
             "callback release must precede any early return (release=$release, return=$earlyReturn)",
             earlyReturn < 0 || release < earlyReturn
         )
+    }
+
+    @Test
+    fun detailsChangedStartsLookupForLateNumbers() {
+        // Issue #30 AC(1): a permitted number that arrives or changes after
+        // onCallAdded must start a lookup from onDetailsChanged.
+        assertTrue("onDetailsChanged must refresh the snapshot",
+            detailsChangedBody.contains("refreshState()"))
+        assertTrue("onDetailsChanged must start the identity lookup for late/changed numbers",
+            detailsChangedBody.contains("maybeStartIdentityLookup(call)"))
     }
 
     @Test
