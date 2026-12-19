@@ -12,9 +12,8 @@ import java.security.MessageDigest
  */
 class ProviderMediaStore(private val root: File) {
 
-    data class Item(val ref: String, val contentType: String, val file: File) {
-        val isReady: Boolean get() = file.isFile
-    }
+    /** A snapshot: [isReady] is part of it, so an arrived picture makes a different item. */
+    data class Item(val ref: String, val contentType: String, val file: File, val isReady: Boolean)
 
     fun add(messageId: String, accountId: String, media: List<ProviderMediaRef>, nowMs: Long = System.currentTimeMillis()) {
         if (media.isEmpty()) return
@@ -54,7 +53,8 @@ class ProviderMediaStore(private val root: File) {
         val items = head.getJSONArray("items")
         head to (0 until items.length()).map { n ->
             val item = items.getJSONObject(n)
-            Item(item.getString("ref"), item.getString("type"), File(dir, "$n$DATA"))
+            val file = File(dir, "$n$DATA")
+            Item(item.getString("ref"), item.getString("type"), file, file.isFile)
         }
     }.getOrNull()
 
