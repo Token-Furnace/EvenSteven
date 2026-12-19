@@ -99,3 +99,8 @@ untagged-interactive shell-ui/src/main/java/org/evensteven/shell/ui/ShellScreen.
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/MessageServerRow.kt:TextButton( # baseline from main merge (message-server settings): tag per ui-catalog follow-up, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:.clickable(enabled=available){onSelect(kind)} # baseline from main merge: tag per ui-catalog follow-up, then delete entry
 untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:RadioButton( # baseline from main merge: tag per ui-catalog follow-up, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:Button(onClick=onDownload){ # baseline from main merge (MMS card): tag per ui-catalog follow-up, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:Button(onClick=onRetry){ # baseline from main merge (MMS card): tag per ui-catalog follow-up, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:OutlinedButton(onClick=onCancel){ # baseline from main merge (MMS card): tag per ui-catalog follow-up, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:OutlinedButton(onClick=onDismiss){ # baseline from main merge (MMS card): tag per ui-catalog follow-up, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:TextButton( # baseline from main merge: tag per ui-catalog follow-up, then delete entry
