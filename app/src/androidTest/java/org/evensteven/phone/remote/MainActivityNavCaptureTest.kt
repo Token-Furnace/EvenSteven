@@ -1,5 +1,7 @@
 package org.evensteven.phone.remote
 
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.SystemClock
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsSelected
@@ -93,7 +95,9 @@ class MainActivityNavCaptureTest {
         )
 
         // REAL tap: the semantics click action is the same handler a finger
-        // triggers. Nothing writes selectedTab directly.
+        // triggers. Nothing writes selectedTab directly. Re-check the overlay
+        // immediately before tapping so a late dialog cannot swallow the tap.
+        assertNoBlockingSystemDialog()
         composeRule.onNodeWithTag("nav_messages").performClick()
         composeRule.waitForIdle()
 
@@ -165,7 +169,8 @@ class MainActivityNavCaptureTest {
         val target = InstrumentationRegistry.getInstrumentation().targetContext.packageName
         val deadline = SystemClock.uptimeMillis() + OVERLAY_GRACE_MS
         var pkg = activeWindowPackage()
-        while (pkg != null && pkg != target && SystemClock.uptimeMillis() < deadline) {
+        // Null (transient no-window) keeps polling: only the target window passes.
+        while (pkg != target && SystemClock.uptimeMillis() < deadline) {
             SystemClock.sleep(100)
             pkg = activeWindowPackage()
         }
@@ -173,7 +178,7 @@ class MainActivityNavCaptureTest {
             "A system overlay is on top of MainActivity (active window package=$pkg, " +
                 "expected $target). Dismiss keyguard/permission dialogs; the test " +
                 "refuses to tap through an overlay.",
-            pkg == null || pkg == target,
+            pkg == target,
         )
     }
 
@@ -195,10 +200,19 @@ class MainActivityNavCaptureTest {
         fun wakeAndGrantLaunchPermissions() {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             val automation = instrumentation.uiAutomation
-            automation.executeShellCommand("input keyevent KEYCODE_WAKEUP").close()
-            automation.executeShellCommand("wm dismiss-keyguard").close()
+            // executeShellCommand().close() does NOT wait for completion
+            // (checker HIGH finding): drain output to EOF so wake/dismiss/
+            // grants actually finish before the rule launches MainActivity.
+            fun shellBlocking(command: String) {
+                automation.executeShellCommand(command).use { pfd ->
+                    java.io.FileInputStream(pfd.fileDescriptor).use { it.readBytes() }
+                }
+            }
+            shellBlocking("input keyevent KEYCODE_WAKEUP")
+            shellBlocking("wm dismiss-keyguard")
             Thread.sleep(500)
-            val target = instrumentation.targetContext.packageName
+            val context = instrumentation.targetContext
+            val target = context.packageName
             val permissions = listOf(
                 "android.permission.RECORD_AUDIO",
                 "android.permission.READ_CONTACTS",
@@ -211,7 +225,24 @@ class MainActivityNavCaptureTest {
                 "android.permission.NEARBY_WIFI_DEVICES",
             )
             for (permission in permissions) {
-                automation.executeShellCommand("pm grant $target $permission").close()
+                shellBlocking("pm grant $target $permission")
+            }
+            // Fail loudly if a startup permission from MainPermissionDecisions
+            // is still missing (undeclared on this API level, grant raced, ...).
+            val startup = buildList {
+                add("android.permission.RECORD_AUDIO")
+                add("android.permission.READ_CONTACTS")
+                add("android.permission.READ_PHONE_STATE")
+                add("android.permission.CALL_PHONE")
+                add("android.permission.ANSWER_PHONE_CALLS")
+                if (Build.VERSION.SDK_INT >= 33) add("android.permission.POST_NOTIFICATIONS")
+                if (Build.VERSION.SDK_INT >= 31) add("android.permission.BLUETOOTH_CONNECT")
+            }
+            val missing = startup.filter {
+                context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+            }
+            check(missing.isEmpty()) {
+                "Startup permissions still not granted after pm grant: $missing"
             }
         }
     }
