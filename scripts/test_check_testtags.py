@@ -302,6 +302,29 @@ fun F(a: () -> Unit, b: () -> Unit) {
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("0 stale", r.stdout)
 
+    def test_v2_expr_tagged_mapped_passes(self):
+        src = """\
+@Composable
+fun F(go: () -> Unit) {
+    Button(onClick = go, modifier = Modifier.testTag(SOME_CONST_TAG)) { Text("Go") }
+}
+"""
+        fp = "F|call:Button|onClick=go"
+        allow = f"untagged-interactive go_button {fp} # fixture\n"
+        r = run_fixture(src, allow)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_v2_expr_tagged_unmapped_fails(self):
+        src = """\
+@Composable
+fun F(go: () -> Unit) {
+    Button(onClick = go, modifier = Modifier.testTag(SOME_CONST_TAG)) { Text("Go") }
+}
+"""
+        r = run_fixture(src, "")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("unmapped-site-tagged", r.stdout)
+
     def test_v2_stale_tagname_fails(self):
         allow = ("untagged-interactive gone_tag "
                  "NoSuchFun|call:Button|onClick=x # fixture\n")
