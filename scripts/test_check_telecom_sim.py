@@ -32,6 +32,8 @@ PRESENTATION = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/Telecom
 PHASE = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomCallPhase.kt"
 AUDIO = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularAudioAssertPolicy.kt"
 ROUTE = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomAudioRoute.kt"
+SCREENING_ACTION = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/ScreeningRoleAction.kt"
+MODELS = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularCallModels.kt"
 
 
 def copy_tree(dest):
@@ -193,6 +195,11 @@ class TelecomSimBoundary(unittest.TestCase):
         p.write_text(p.read_text().replace("fun screeningCallKey(", "fun screeningCallKeyRemoved("))
         self.assert_problem("missing declaration")
 
+    def test_missing_presentation_decision_fails(self):
+        p = self.root / PRESENTATION
+        p.write_text(p.read_text().replace("fun presentationDecision(", "fun presentationDecisionRemoved("))
+        self.assert_problem("missing declaration")
+
     def test_android_import_in_notification_identity_fails(self):
         self.append(NOTIF, "\nimport android.telecom.Call\n")
         self.assert_problem("forbidden import")
@@ -239,6 +246,24 @@ class TelecomSimBoundary(unittest.TestCase):
 
     def test_resurrected_audio_policy_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CellularAudioAssertPolicy.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_screening_role_action_fails(self):
+        self.append(SCREENING_ACTION, "\nimport android.telecom.TelecomManager\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_screening_role_action_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/ScreeningRoleAction.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_call_models_fails(self):
+        self.append(MODELS, "\nimport android.telecom.Call\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_call_models_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CellularCallModels.kt"
         p.write_text("package org.evensteven.phone.telecom\n")
         self.assert_problem("moved file still in app")
 

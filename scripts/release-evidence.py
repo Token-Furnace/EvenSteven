@@ -473,7 +473,7 @@ def _int_attr(element, name):
     except ValueError:
         try:
             return int(float(raw))
-        except ValueError:
+        except (ValueError, OverflowError):
             return 0
 
 
@@ -508,7 +508,9 @@ def _junit_sums(test_results_dir):
         except OSError as exc:
             _warn(f"cannot read JUnit XML {xml_path}: {exc} (skipping)")
             continue
-        if b"<!doctype" in payload.lower():
+        # Strip NULs so UTF-16LE/BE DOCTYPEs (BOM or declared), whose
+        # "<!doctype" bytes are interleaved with NULs, are caught too.
+        if b"<!doctype" in payload.replace(b"\x00", b"").lower():
             # The salvaged Kotlin parser sets disallow-doctype-decl and
             # expand-entity-references=false. Reject the document rather than
             # let expat resolve entities (XXE / entity expansion).
@@ -519,7 +521,7 @@ def _junit_sums(test_results_dir):
             continue
         try:
             document = ET.fromstring(payload)
-        except ET.ParseError as exc:
+        except (ET.ParseError, LookupError) as exc:
             _warn(f"cannot parse JUnit XML {xml_path}: {exc} (skipping)")
             continue
         # Count actual <testcase> elements: suite attributes can be truncated
@@ -567,7 +569,9 @@ def _with_passed(totals):
     result = dict(totals)
     # errors are already folded into failed; subtracting them again here
     # would double-count them.
-    result["passed"] = result["total"] - result["failed"] - result["skipped"]
+    # Clamp: inconsistent suite attributes (fallback mode) can sum
+    # failed/skipped past total; passed must never go negative.
+    result["passed"] = max(0, result["total"] - result["failed"] - result["skipped"])
     return {
         "name": "gradle-jvm",
         "total": result["total"],
@@ -785,10 +789,20 @@ def cmd_verify(args):
                             f"tests.runs[gradle-jvm].{field}: missing in manifest"
                         )
                     elif run[field] != fresh_run[field]:
-                        mismatches.append(
-                            f"tests.runs[gradle-jvm].{field}: "
-                            f"manifest={run[field]!r} recomputed={fresh_run[field]!r}"
-                        )
+                        # Pre-#587 manifests stored failed excluding errors
+                        # (same schema string). Accept that convention too;
+                        # generate always writes the new one.
+                        if not (
+                            field == "failed"
+                            and isinstance(run[field], int)
+                            and not isinstance(run[field], bool)
+                            and run[field]
+                            == fresh_run["failed"] - fresh_run["errors"]
+                        ):
+                            mismatches.append(
+                                f"tests.runs[gradle-jvm].{field}: "
+                                f"manifest={run[field]!r} recomputed={fresh_run[field]!r}"
+                            )
 
     commit_path = Path(args.dist) / "commit.txt"
     if commit_path.is_file():

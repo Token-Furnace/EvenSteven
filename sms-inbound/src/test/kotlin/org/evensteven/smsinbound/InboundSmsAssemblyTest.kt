@@ -208,4 +208,121 @@ class InboundSmsAssemblyTest {
         assertEquals((0 until 40).map { "[$it:0][$it:1][$it:2]" }.toSet(),
             saved.map { it.body }.toSet())
     }
+
+    // ---- Issue #608: elapsed-clock TTL decisions under wall-clock jumps ----
+
+    private fun part(index: Int, body: String, receivedAt: Long, elapsedReceivedAt: Long,
+                     total: Int = 2): IncomingPart =
+        IncomingPart(1, "+100", 1, index, total, body, receivedAt, elapsedReceivedAt)
+
+    private val hour = 60L * 60 * 1000
+    private val ttlConfig = InboundConfig(partTtlMillis = hour, completedTtlMillis = hour)
+
+    private fun submit(state: InboundState, part: IncomingPart,
+                       wallNow: Long, elapsedNow: Long): AssemblyResult =
+        InboundAssembly.onPart(state, part, wallNow, elapsedNow)
+
+    @Test
+    fun forwardWallJumpKeepsPendingPartsWithinRealTtl() {
+        // Wall clock jumps forward a year; only 10 min of real (monotonic) time passes.
+        // Pending parts must still assemble within the real TTL.
+        var state = InboundAssembly.initial(ttlConfig)
+        val wall0 = 1_700_000_000_000L
+        val e0 = 1000L
+        state = submit(state, part(0, "A", wall0, e0), wall0, e0).state
+        val wall1 = wall0 + 365L * 24 * 60 * 60 * 1000
+        val e1 = e0 + 10L * 60 * 1000
+        val result = submit(state, part(1, "B", wall1, e1), wall1, e1)
+        assertEquals(PartOutcome.ACCEPTED, result.outcome)
+        assertEquals("AB", result.assembled?.body)
+    }
+
+    @Test
+    fun backwardWallJumpStillPurgesAtRealElapsedTtl() {
+        // 90 min of real time passes (> 1h TTL) even though the wall jumps backward 30 min.
+        // The day-0 part must be purged on its real elapsed age.
+        var state = InboundAssembly.initial(ttlConfig)
+        val wall0 = 1_700_000_000_000L
+        val e0 = 1000L
+        state = submit(state, part(0, "A", wall0, e0), wall0, e0).state
+        val wall1 = wall0 - 30L * 60 * 1000
+        val e1 = e0 + 90L * 60 * 1000
+        val result = submit(state, part(1, "B", wall1, e1), wall1, e1)
+        assertNull(result.assembled)
+        assertEquals(mapOf(1 to "B"),
+            result.state.pending[MessageKey(1, "+100", 1)]?.parts)
+    }
+
+    @Test
+    fun normalExpiryUnchangedWithElapsedClock() {
+        // Wall and elapsed advance together; real TTL expiry behaves as before.
+        var state = InboundAssembly.initial(ttlConfig)
+        val wall0 = 1_700_000_000_000L
+        val e0 = 1000L
+        state = submit(state, part(0, "A", wall0, e0), wall0, e0).state
+        val wall1 = wall0 + 90L * 60 * 1000
+        val e1 = e0 + 90L * 60 * 1000
+        val result = submit(state, part(1, "B", wall1, e1), wall1, e1)
+        assertNull(result.assembled)
+        assertEquals(mapOf(1 to "B"),
+            result.state.pending[MessageKey(1, "+100", 1)]?.parts)
+    }
+
+    @Test
+    fun completedKeySurvivesForwardWallJumpReplayStaysDuplicate() {
+        // Forward wall jump must not expire a completed key early, else a replayed
+        // reference would be accepted as new ("replayed reference accepted early").
+        var state = InboundAssembly.initial(ttlConfig)
+        val wall0 = 1_700_000_000_000L
+        val e0 = 1000L
+        state = submit(state, part(0, "A", wall0, e0, total = 1), wall0, e0).state
+        assertEquals(1, state.completed.size)
+        val wall1 = wall0 + 365L * 24 * 60 * 60 * 1000
+        val e1 = e0 + 10L * 60 * 1000
+        val result = submit(state, part(0, "A", wall1, e1, total = 1), wall1, e1)
+        assertEquals(PartOutcome.DUPLICATE, result.outcome)
+        assertEquals(1, state.saved.size)
+    }
+
+    @Test
+    fun completedKeyExpiresAtRealElapsedTtlDespiteBackwardWallJump() {
+        // 90 min of real time passes (> TTL) though the wall jumps backward;
+        // the completed key expires and the reference assembles again.
+        var state = InboundAssembly.initial(ttlConfig)
+        val wall0 = 1_700_000_000_000L
+        val e0 = 1000L
+        state = submit(state, part(0, "A", wall0, e0, total = 1), wall0, e0).state
+        assertEquals(1, state.completed.size)
+        val wall1 = wall0 - 30L * 60 * 1000
+        val e1 = e0 + 90L * 60 * 1000
+        val result = submit(state, part(0, "A", wall1, e1, total = 1), wall1, e1)
+        assertEquals(PartOutcome.ACCEPTED, result.outcome)
+        assertEquals(2, result.state.saved.size)
+    }
+
+    @Test
+    fun intakeSeamOldOverloadMonotonicStampsCompleteTwoPartMessage() {
+        // Simulates SmsCompleteMessageIntake.accept: parts from AndroidInboundSmsAdapter
+        // carry monotonic elapsedReceivedAt stamps, and the intake calls the old
+        // 3-arg onPart overload (onPart(state, part, log = {})). The old overload
+        // must derive elapsedNow from the part's monotonic stamp, so purge() never
+        // mixes wall now with monotonic stamps and part0 survives until part1
+        // completes the message. Pre-fix: wall now (~1.7e12) - monotonic stamp (~1e6)
+        // >> part TTL => part0 purged => multipart never completes.
+        var state = InboundAssembly.initial(ttlConfig)
+        val wall0 = 1_700_000_000_000L
+        val e0 = 1_000_000L // monotonic (elapsedRealtime-scale)
+        val r0 = InboundAssembly.onPart(state, part(0, "A", wall0, e0), log = {})
+        assertEquals(PartOutcome.ACCEPTED, r0.outcome)
+        assertEquals("part0 must survive purge: old overload must derive elapsedNow from part stamp",
+            1, r0.state.pending.size)
+
+        // A year of wall time passes; only 10 min of real (monotonic) time.
+        val wall1 = wall0 + 365L * 24 * 60 * 60 * 1000
+        val e1 = e0 + 10L * 60 * 1000
+        val result = InboundAssembly.onPart(r0.state, part(1, "B", wall1, e1), log = {})
+        assertEquals(PartOutcome.ACCEPTED, result.outcome)
+        assertEquals("pre-fix regression: part0 purged on seam, 2-part message never completes",
+            "AB", result.assembled?.body)
+    }
 }

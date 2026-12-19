@@ -150,6 +150,8 @@ fun LinesAndSettingsSheet(
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
     onSetRecordingConsentEnabled: (Boolean) -> Unit, // #60 persisted opt-in producer
+    recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
+    onDeleteRecording: (String) -> Unit = {},
     featureReadModelFlow: StateFlow<FeatureReadModel>,
     onFeatureAction: (OptionalFeature, FeatureAction) -> Unit,
     onDismiss: () -> Unit
@@ -507,6 +509,8 @@ fun LinesAndSettingsSheet(
                     onSetAutoStartSip = onSetAutoStartSip,
                     onSetGlyphEnabled = onSetGlyphEnabled,
                     onSetRecordingConsentEnabled = onSetRecordingConsentEnabled,
+                    recordings = recordings,
+                    onDeleteRecording = onDeleteRecording,
                     onShowFaq = { showFaq = true },
                     onShowPrivacyNotice = { showPrivacyNotice = true },
                     showSipLogs = showSipLogs,

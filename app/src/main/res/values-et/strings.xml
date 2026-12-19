@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">Video pole saadaval</string>
     <string name="in_call_camera_failed">Kaamera pole saadaval - teie pilti ei saadeta</string>
     <string name="in_call_video_display_failed">Videokuva probleem - te ei pruugi teist inimest näha</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kaamera luba keelatud - videot ei alustatud</string>
     <string name="sip_call_rejected">Kõne tagasi lükatud: %1$s</string>
     <string name="route_err_cellular_failed">SIM-kõne alustamine Android Telecomi kaudu ebaõnnestus.</string>
@@ -120,6 +121,7 @@
     <string name="reg_registering">Registreerimine…</string>
     <string name="reg_registered">Võrgus</string>
     <string name="reg_error">Viga</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">Keelatud</string>
 
     <string name="provider_local_name">Kohalik PBX / LAN</string>
@@ -370,6 +372,7 @@
     <string name="history_missed">Vastamata kõne</string>
     <string name="history_declined">Tagasi lükatud</string>
     <string name="history_blocked">Blokeeritud</string>
+    <string name="messages_blocked_folder_no_reply">Vastused on blokeeritud kaustas keelatud</string>
     <string name="history_elsewhere">Vastatud mujal</string>
     <string name="history_voicemail">Kõnepost</string>
     <string name="history_unknown">Teadmata</string>
@@ -443,6 +446,13 @@
     <string name="screening_disclaimer">Sõelub sissetulevaid mobiilikõnesid, mille Android EvenStevenile edastab. Kõned võivad siiski heliseda, kui kontaktidele juurdepääs, sõelumisroll või helistaja andmed puuduvad. SIP- ja väljaminevaid kõnesid ei sõeluta.</string>
     <string name="recording_title">Kõnede salvestamine</string>
     <string name="recording_subtitle">Vaikimisi väljas. Kui sisse lülitatud, vajab iga salvestus siiski teie kinnitust kõnes.</string>
+    <string name="recordings_delete_for">Kustuta %1$s</string>
+    <string name="recording_title_with_marker">%1$s • Salvestamine</string>
+    <string name="recordings_title">Salvestised</string>
+    <string name="recordings_subtitle">Ainult selles seadmes. Kustuta salvestised, mida enam ei vaja.</string>
+    <string name="recordings_size">%1$d baiti</string>
+    <string name="recordings_delete_title">Kustuta salvestis?</string>
+    <string name="recordings_delete_message">Kustuta %1$s? Seda ei saa tühistää.</string>
     <string name="recording_consent_title">Salvestada see kõne?</string>
     <string name="recording_consent_body">Salvestus jääb ainult sellesse seadmesse. Vestluse mõlemad pooled on salvestuses kuulda. Saate igal ajal peatada.</string>
     <string name="recording_consent_confirm">Alusta salvestamist</string>
@@ -463,6 +473,7 @@
     <string name="messages_mms_add_picture">Lisa pilt</string>
     <string name="messages_mms_tap_to_retry">Allalaadimise uuesti proovimiseks puuduta</string>
     <string name="messages_mms_picture_not_sent">Pilti ei saanud saata</string>
+    <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>
     <string name="messages_mms_picture_message">Pilditeade</string>
     <string name="messages_mms_picture_not_downloaded">Pilt on alla laadimata</string>
     <string name="messages_mms_picture_description">Pilt %1$dx%2$d</string>

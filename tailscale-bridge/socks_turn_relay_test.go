@@ -1297,7 +1297,37 @@ func TestRewriteInboundContactLoopback(t *testing.T) {
 			name:     "display name angle uri",
 			headers:  "Contact: \"VoIP\"<sip:bob@10.203.63.1:5060>\r\n",
 			forceTcp: true,
-			want:     "Contact: \"VoIP\"<sip:bob@127.0.0.1:5123>\r\n",
+			want:     "Contact: \"VoIP\"<sip:bob@127.0.0.1:5123;transport=tcp>\r\n",
+		},
+		{
+			name:     "sips scheme normalized to sip with tcp transport",
+			headers:  "Contact: <sips:bob@208.100.60.52:5061>\r\n",
+			forceTcp: true,
+			want:     "Contact: <sip:bob@127.0.0.1:5123;transport=tcp>\r\n",
+		},
+		{
+			name:     "sips scheme compact m header with tls normalized",
+			headers:  "m: <sips:alice@208.100.60.52:5061;transport=tls;ob>\r\n",
+			forceTcp: true,
+			want:     "m: <sip:alice@127.0.0.1:5123;transport=tcp;ob>\r\n",
+		},
+		{
+			name:     "bare sips with transport=tls avoids duplicate transport param",
+			headers:  "Contact: sips:bob@208.100.60.52:5061;transport=tls;expires=300\r\n",
+			forceTcp: true,
+			want:     "Contact: sip:bob@127.0.0.1:5123;transport=tcp;expires=300\r\n",
+		},
+		{
+			name:     "bare sips with transport=tls preserves URI query headers",
+			headers:  "Contact: sips:bob@208.100.60.52:5061;transport=tls?subject=keep\r\n",
+			forceTcp: true,
+			want:     "Contact: sip:bob@127.0.0.1:5123;transport=tcp?subject=keep\r\n",
+		},
+		{
+			name:     "folded multi-entry Contact rewrites continuation URI",
+			headers:  "Contact: <sip:a@208.100.60.51:5061;transport=tls>,\r\n <sips:b@208.100.60.52:5061>\r\n",
+			forceTcp: true,
+			want:     "Contact: <sip:a@127.0.0.1:5123;transport=tcp>, <sip:b@127.0.0.1:5123;transport=tcp>\r\n",
 		},
 		{
 			name:     "bare uri keeps udp transport when not forced",

@@ -19,6 +19,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * behavioral regression tests for the in-call screen.
@@ -85,7 +87,9 @@ class InCallRegressionTest {
         localVideoEnabled: Boolean = false,
         remoteVideoEnabled: Boolean = false,
         incomingVideoOffer: Boolean = false,
-        isConference: Boolean = false
+        isConference: Boolean = false,
+        localHold: LocalHoldState = LocalHoldState.IDLE,
+        remoteHold: Boolean = false
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = callId,
         transportType = transportType,
@@ -100,7 +104,9 @@ class InCallRegressionTest {
         localVideoEnabled = localVideoEnabled,
         remoteVideoEnabled = remoteVideoEnabled,
         incomingVideoOffer = incomingVideoOffer,
-        isConference = isConference
+        isConference = isConference,
+        localHold = localHold,
+        remoteHold = remoteHold
     )
 
     // ---------------------------------------------------------------- DTMF input
@@ -946,6 +952,136 @@ class InCallRegressionTest {
         )
     }
 
+    @Test
+    fun monotonicElapsedBackwardWallJumpKeepsDisplayUnchanged() {
+        // #606: stamp 5s after boot, wall connect at T=10s wall. At mono now
+        // 25s the real elapsed is 20s; a backward wall jump (nowMs before the
+        // wall connect moment) must not shrink the display.
+        val normal = elapsedSeconds(
+            connectedAtMs = 10_000L,
+            connectedElapsedMs = 5_000L,
+            nowMs = 25_000L,
+            elapsedNowMs = 25_000L
+        )
+        val jumped = elapsedSeconds(
+            connectedAtMs = 10_000L,
+            connectedElapsedMs = 5_000L,
+            nowMs = 5_000L,
+            elapsedNowMs = 25_000L
+        )
+        assertEquals(20L, normal)
+        assertEquals(20L, jumped)
+        assertEquals(normal, jumped)
+    }
+
+    @Test
+    fun monotonicElapsedForwardWallJumpUsesRealElapsedOnly() {
+        // A forward wall jump must not inflate the display: only the monotonic
+        // diff counts while the stamp is present.
+        assertEquals(
+            20L,
+            elapsedSeconds(
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 5_000L,
+                nowMs = 100_000L,
+                elapsedNowMs = 25_000L
+            )
+        )
+    }
+
+    @Test
+    fun monotonicElapsedFallbackToWallWhenNoStamp() {
+        // Legacy/stampless call keeps exactly the old wall arithmetic.
+        assertEquals(
+            10L,
+            elapsedSeconds(
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 0L,
+                nowMs = 20_000L,
+                elapsedNowMs = 20_000L
+            )
+        )
+        assertEquals(
+            0L,
+            elapsedSeconds(
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 0L,
+                nowMs = 5_000L,
+                elapsedNowMs = 5_000L
+            )
+        )
+    }
+
+    @Test
+    fun monotonicElapsedRebootedUptimeFallsBackToWall() {
+        // Uptime reset: the monotonic now precedes the stamp, so the wall diff
+        // runs instead of freezing at 0; negative skew still coerces to 0.
+        assertEquals(
+            10L,
+            elapsedSeconds(
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 5_000L,
+                nowMs = 20_000L,
+                elapsedNowMs = 1_000L
+            )
+        )
+        assertEquals(
+            0L,
+            elapsedSeconds(
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 5_000L,
+                nowMs = 1_000L,
+                elapsedNowMs = 4_999L
+            )
+        )
+    }
+
+    @Test
+    fun monotonicElapsedNeverConnectedYieldsZero() {
+        assertEquals(
+            0L,
+            elapsedSeconds(
+                connectedAtMs = 0L,
+                connectedElapsedMs = 5_000L,
+                nowMs = 25_000L,
+                elapsedNowMs = 25_000L
+            )
+        )
+        assertEquals(
+            0L,
+            elapsedSeconds(
+                connectedAtMs = -5L,
+                connectedElapsedMs = 5_000L,
+                nowMs = 25_000L,
+                elapsedNowMs = 25_000L
+            )
+        )
+    }
+
+    @Test
+    fun monotonicElapsedFacadeMemberDelegatesSameClockOrder() {
+        // Pins the InCallLogic facade overload the timer composable calls:
+        // member clock order (nowMs, connectedAtMs) plus stamp/elapsedNow.
+        assertEquals(
+            20L,
+            InCallLogic.elapsedSeconds(
+                nowMs = 25_000L,
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 5_000L,
+                elapsedNowMs = 25_000L
+            )
+        )
+        assertEquals(
+            10L,
+            InCallLogic.elapsedSeconds(
+                nowMs = 20_000L,
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 0L,
+                elapsedNowMs = 20_000L
+            )
+        )
+    }
+
     // ---------------------------------------------------------------- stale-call guard
 
     @Test
@@ -1207,6 +1343,249 @@ class InCallRegressionTest {
                 unifiedCall(transportType = CallTransportType.CELLULAR, localVideoEnabled = true)
             )
         )
+    }
+
+    // ---------------------- video overlay: identity scrim + control auto-hide
+
+    /** WCAG 2.x relative luminance of one 8-bit sRGB channel. */
+    private fun channelLuminance(value: Int): Double {
+        val c = value / 255.0
+        return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    }
+
+    /** WCAG 2.x relative luminance of an opaque sRGB color. */
+    private fun relativeLuminance(r: Int, g: Int, b: Int): Double =
+        0.2126 * channelLuminance(r) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b)
+
+    /** WCAG 2.x contrast ratio, symmetric in its arguments. */
+    private fun contrastRatio(a: Double, b: Double): Double =
+        (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+
+    @Test
+    fun headerScrimOnlyWhileVideoStageShows() {
+        assertTrue(InCallLogic.headerOnVideoScrim(showVideoStage = true))
+        assertFalse(InCallLogic.headerOnVideoScrim(showVideoStage = false))
+        // It follows the stage predicate: SIP video ACTIVE is scrimmed ...
+        assertTrue(
+            headerOnVideoScrim(
+                shouldShowVideoStage(
+                    CallTransportType.SIP, CallPhase.ACTIVE,
+                    localVideoEnabled = false, remoteVideoEnabled = true
+                )
+            )
+        )
+        // ... while an audio-only or a cellular-video call is not.
+        assertFalse(
+            headerOnVideoScrim(
+                shouldShowVideoStage(CallTransportType.SIP, CallPhase.ACTIVE, false, false)
+            )
+        )
+        assertFalse(
+            headerOnVideoScrim(
+                shouldShowVideoStage(CallTransportType.CELLULAR, CallPhase.ACTIVE, true, true)
+            )
+        )
+    }
+
+    @Test
+    fun headerScrimAlphaKeepsWhiteTextReadableOverWhiteVideo() {
+        // Worst case: a pure white video frame behind the scrim. The scrim is
+        // black at VIDEO_HEADER_SCRIM_ALPHA, so the composited background is
+        // (1 - alpha) * 255 on every channel and white text sits on top.
+        val composited = ((1f - VIDEO_HEADER_SCRIM_ALPHA) * 255f).roundToInt()
+        val white = relativeLuminance(255, 255, 255)
+        val background = relativeLuminance(composited, composited, composited)
+        val worstCase = contrastRatio(white, background)
+        assertTrue(
+            "white on scrim over white video is $worstCase:1, needs >= 4.5:1",
+            worstCase >= 4.5
+        )
+        // Sanity: the calculation discriminates - a 50% scrim would fail.
+        val halfScrim = relativeLuminance(128, 128, 128)
+        assertTrue(contrastRatio(white, halfScrim) < 4.5)
+    }
+
+    @Test
+    fun autoHideAppliesOnlyToVideoStageWithoutAccessibility() {
+        assertTrue(InCallLogic.autoHideEligible(showVideoStage = true, a11yEnabled = false))
+        assertFalse(InCallLogic.autoHideEligible(showVideoStage = true, a11yEnabled = true))
+        assertFalse(InCallLogic.autoHideEligible(showVideoStage = false, a11yEnabled = false))
+        assertFalse(InCallLogic.autoHideEligible(showVideoStage = false, a11yEnabled = true))
+        // The idle delay is the 3s from the spec.
+        assertEquals(3_000L, CONTROLS_AUTO_HIDE_MS)
+    }
+
+    @Test
+    fun accessibilityDetectionHonoursTouchExplorationOrAnyService() {
+        // TalkBack reports touch exploration; other services only isEnabled.
+        assertTrue(
+            InCallLogic.accessibilityEnabledForAutoHide(
+                touchExplorationEnabled = true, accessibilityServiceEnabled = false
+            )
+        )
+        assertTrue(
+            InCallLogic.accessibilityEnabledForAutoHide(
+                touchExplorationEnabled = false, accessibilityServiceEnabled = true
+            )
+        )
+        assertTrue(
+            InCallLogic.accessibilityEnabledForAutoHide(
+                touchExplorationEnabled = true, accessibilityServiceEnabled = true
+            )
+        )
+        assertFalse(
+            InCallLogic.accessibilityEnabledForAutoHide(
+                touchExplorationEnabled = false, accessibilityServiceEnabled = false
+            )
+        )
+    }
+
+    @Test
+    fun controlsPanelVisibleFollowsTimerOnlyWhenAutoHideEligible() {
+        // Not eligible (audio call, or any a11y aid): always visible.
+        assertTrue(
+            InCallLogic.controlsPanelVisible(
+                showVideoStage = false, a11yEnabled = false, controlsVisible = false
+            )
+        )
+        assertTrue(
+            InCallLogic.controlsPanelVisible(
+                showVideoStage = true, a11yEnabled = true, controlsVisible = false
+            )
+        )
+        // Eligible: the interaction timer decides.
+        assertTrue(
+            InCallLogic.controlsPanelVisible(
+                showVideoStage = true, a11yEnabled = false, controlsVisible = true
+            )
+        )
+        assertFalse(
+            InCallLogic.controlsPanelVisible(
+                showVideoStage = true, a11yEnabled = false, controlsVisible = false
+            )
+        )
+    }
+
+    @Test
+    fun controlsStayVisibleWhileKeypadOpenOrCallHeld() {
+        // ccpump defect on #636: the deck must not hide (and strand the
+        // keypad close control / Resume tile) while a mode is active.
+        assertTrue(InCallLogic.autoHideSuppressedByMode(keypadVisible = true, callOnHold = false))
+        assertTrue(InCallLogic.autoHideSuppressedByMode(keypadVisible = false, callOnHold = true))
+        assertFalse(InCallLogic.autoHideSuppressedByMode(keypadVisible = false, callOnHold = false))
+        // Even with the idle timer expired, an open keypad or a held call
+        // keeps the panel composed on a video stage.
+        assertTrue(
+            InCallLogic.controlsPanelVisible(
+                showVideoStage = true, a11yEnabled = false, controlsVisible = false,
+                keypadVisible = true
+            )
+        )
+        assertTrue(
+            InCallLogic.controlsPanelVisible(
+                showVideoStage = true, a11yEnabled = false, controlsVisible = false,
+                callOnHold = true
+            )
+        )
+        // Both modes closed: the timer hides the deck again.
+        assertFalse(
+            InCallLogic.controlsPanelVisible(
+                showVideoStage = true, a11yEnabled = false, controlsVisible = false,
+                keypadVisible = false, callOnHold = false
+            )
+        )
+    }
+
+    @Test
+    fun remoteVideoSurfaceFollowsNegotiatedVideoAndHold() {
+        // Issue #631 table: remote video on/off x hold on/off x recvonly.
+        // recvonly is the row with local video off and remote video on; the
+        // sendrecv row has both on; sendonly has only local on.
+        val cases = buildList {
+            for (remote in listOf(false, true)) {
+                for (held in listOf(false, true)) {
+                    for (local in listOf(false, true)) {
+                        add(Triple(local, remote, held))
+                    }
+                }
+            }
+        }
+
+        for ((local, remote, held) in cases) {
+            val call = unifiedCall(
+                phase = CallPhase.ACTIVE,
+                localVideoEnabled = local,
+                remoteVideoEnabled = remote,
+                localHold = if (held) LocalHoldState.HELD else LocalHoldState.IDLE
+            )
+            val direction = when {
+                local && remote -> "sendrecv"
+                !local && remote -> "recvonly"
+                local && !remote -> "sendonly"
+                else -> "inactive"
+            }
+            val label = "$direction remote=$remote held=$held"
+            val stage = shouldShowVideoStage(call)
+            val active = remote && !held
+
+            assertEquals("stage $label", local || remote, stage)
+            assertEquals("remote active $label", active, remoteVideoActive(call))
+            assertEquals("surface $label", stage && active, shouldShowRemoteVideoSurface(call))
+            assertEquals("placeholder $label", stage && !active, shouldShowRemoteVideoOffPlaceholder(call))
+        }
+    }
+
+    @Test
+    fun remoteHoldAndPendingResumeKeepRemoteVideoHidden() {
+        // Issue #631: a peer-initiated hold hides the picture even though the
+        // negotiated remote video flag is still on.
+        val remoteHeld = unifiedCall(remoteVideoEnabled = true, remoteHold = true)
+        assertTrue(remoteHeld.isOnHold)
+        assertFalse(remoteVideoActive(remoteHeld))
+        assertFalse(shouldShowRemoteVideoSurface(remoteHeld))
+        assertTrue(shouldShowRemoteVideoOffPlaceholder(remoteHeld))
+
+        // A pending resume keeps the held display (no early publish), so the
+        // picture stays hidden until resume is confirmed.
+        val pendingResume = unifiedCall(
+            remoteVideoEnabled = true,
+            localHold = LocalHoldState.PENDING_RESUME
+        )
+        assertTrue(pendingResume.isOnHold)
+        assertFalse(remoteVideoActive(pendingResume))
+
+        // Confirmed resume brings the picture back.
+        val resumed = unifiedCall(remoteVideoEnabled = true, localHold = LocalHoldState.IDLE)
+        assertTrue(remoteVideoActive(resumed))
+        assertTrue(shouldShowRemoteVideoSurface(resumed))
+        assertFalse(shouldShowRemoteVideoOffPlaceholder(resumed))
+    }
+
+    @Test
+    fun remoteVideoDerivationNullAndAudioOnlyCalls() {
+        assertFalse(remoteVideoActive(null))
+        assertFalse(shouldShowRemoteVideoSurface(null))
+        assertFalse(shouldShowRemoteVideoOffPlaceholder(null))
+
+        // Plain audio call: no video stage, so no "video is off" placeholder.
+        val audioOnly = unifiedCall()
+        assertFalse(shouldShowVideoStage(audioOnly))
+        assertFalse(shouldShowRemoteVideoSurface(audioOnly))
+        assertFalse(shouldShowRemoteVideoOffPlaceholder(audioOnly))
+
+        // Incoming phase never shows the stage/placeholder.
+        val incoming = unifiedCall(
+            phase = CallPhase.INCOMING,
+            localVideoEnabled = true,
+            remoteVideoEnabled = true
+        )
+        assertFalse(shouldShowRemoteVideoSurface(incoming))
+        assertFalse(shouldShowRemoteVideoOffPlaceholder(incoming))
+
+        // Primitive form: recvonly remote picture is active until held.
+        assertTrue(remoteVideoActive(remoteVideoEnabled = true, onHold = false))
+        assertFalse(remoteVideoActive(remoteVideoEnabled = true, onHold = true))
+        assertFalse(remoteVideoActive(remoteVideoEnabled = false, onHold = false))
     }
 
     @Test

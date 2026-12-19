@@ -134,12 +134,12 @@ object SmsSchema {
         INSERT OR IGNORE INTO blocked_sms
             (subscription_id, sender, reference, body, received_at,
              generation, provider_id, unread)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 1)"""
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0)"""
     const val SELECT_BLOCKED_BY_SUBSCRIPTION = """
         SELECT id, subscription_id, sender, reference, body, received_at,
                generation, provider_id, unread
         FROM blocked_sms WHERE subscription_id = ?
-        ORDER BY received_at, id"""
+        ORDER BY received_at DESC, id DESC LIMIT 500"""
     const val INSERT_AUDIT = """
         INSERT INTO sms_audit (message_id, sender, decision, reason, timestamp_ms)
         VALUES (?, ?, ?, ?, ?)"""

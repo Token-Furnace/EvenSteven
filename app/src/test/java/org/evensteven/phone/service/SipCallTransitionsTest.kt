@@ -40,6 +40,7 @@ class SipCallTransitionsTest {
         phase: CallPhase = CallPhase.ACTIVE,
         isIncoming: Boolean = false,
         connectedAtMs: Long = 0L,
+        connectedElapsedMs: Long = 0L,
         isMuted: Boolean = false,
         localHold: LocalHoldState = LocalHoldState.IDLE,
         remoteHold: Boolean = false,
@@ -62,6 +63,7 @@ class SipCallTransitionsTest {
         isIncoming = isIncoming,
         phase = phase,
         connectedAtMs = connectedAtMs,
+        connectedElapsedMs = connectedElapsedMs,
         isMuted = isMuted,
         localHold = localHold,
         remoteHold = remoteHold,
@@ -2276,6 +2278,87 @@ class SipCallTransitionsTest {
         assertFalse(SipCallTransitions.isAudioOnlyProviderDomain(null))
         assertFalse(SipCallTransitions.isAudioOnlyProviderDomain(""))
         assertFalse(SipCallTransitions.isAudioOnlyProviderDomain("[2001:db8::1]:5061"))
+    }
+
+    // =========================================================================
+    // #606 monotonic duration: wall jumps must not move the persisted duration,
+    // and the monotonic stamp is taken once at connect.
+    // =========================================================================
+
+    @Test
+    fun classifyEnded_backwardJumpMidCall_durationUnchangedByWallJump() {
+        val info = sipCall(isIncoming = false, connectedAtMs = 10_000L, connectedElapsedMs = 5_000L)
+        val before = SipCallTransitions.classifyEnded(
+            info, nowMs = 25_000L, elapsedEndMs = 25_000L
+        )
+        // Wall clock jumped backward before the wall connect moment.
+        val after = SipCallTransitions.classifyEnded(
+            info, nowMs = 5_000L, elapsedEndMs = 25_000L
+        )
+        assertEquals(20L, before.durationSec)
+        assertEquals(20L, after.durationSec)
+        assertEquals(before.durationSec, after.durationSec)
+        assertEquals(CallDirection.OUTGOING, after.direction)
+        assertFalse(after.isMissed)
+    }
+
+    @Test
+    fun classifyEnded_forwardJumpMidCall_usesRealElapsedOnly() {
+        val info = sipCall(isIncoming = false, connectedAtMs = 10_000L, connectedElapsedMs = 5_000L)
+        val ended = SipCallTransitions.classifyEnded(
+            info, nowMs = 100_000L, elapsedEndMs = 25_000L
+        )
+        assertEquals(20L, ended.durationSec)
+    }
+
+    @Test
+    fun classifyEnded_fallbackToWallWhenNoMonotonicStamp() {
+        val info = sipCall(isIncoming = false, connectedAtMs = 10_000L, connectedElapsedMs = 0L)
+        val ended = SipCallTransitions.classifyEnded(
+            info, nowMs = 20_000L, elapsedEndMs = 20_000L
+        )
+        assertEquals(10L, ended.durationSec)
+    }
+
+    @Test
+    fun classifyEnded_rebootedUptimeFallsBackToWallInsteadOfFreezing() {
+        val info = sipCall(isIncoming = false, connectedAtMs = 10_000L, connectedElapsedMs = 5_000L)
+        val ended = SipCallTransitions.classifyEnded(
+            info, nowMs = 20_000L, elapsedEndMs = 1_000L
+        )
+        assertEquals(10L, ended.durationSec)
+    }
+
+    @Test
+    fun classifyEnded_monotonicStampWithoutConnectStillZero() {
+        val info = sipCall(isIncoming = false, connectedAtMs = 0L, connectedElapsedMs = 5_000L)
+        val ended = SipCallTransitions.classifyEnded(
+            info, nowMs = 25_000L, elapsedEndMs = 25_000L
+        )
+        assertEquals(0L, ended.durationSec)
+    }
+
+    @Test
+    fun connected_duplicateRefreshKeepsOriginalMonotonicStamp() {
+        val first = SipCallTransitions.connected(
+            sipCall(phase = CallPhase.CONNECTING),
+            callId, "PCMU", 100_000L, AudioRoute.EARPIECE, setOf(AudioRoute.EARPIECE),
+            elapsedNowMs = 5_000L
+        )!!
+        assertEquals(100_000L, first.connectedAtMs)
+        assertEquals(5_000L, first.connectedElapsedMs)
+
+        val routes = setOf(AudioRoute.BLUETOOTH, AudioRoute.SPEAKER)
+        val refreshed = SipCallTransitions.connected(
+            first, callId, "Opus", 140_000L, AudioRoute.BLUETOOTH, routes,
+            elapsedNowMs = 9_000L
+        )!!
+        // Rebuild carries the original stamp, not the refresh-time clock.
+        assertEquals(5_000L, refreshed.connectedElapsedMs)
+        val ended = SipCallTransitions.classifyEnded(
+            refreshed, nowMs = 25_000L, elapsedEndMs = 25_000L
+        )
+        assertEquals(20L, ended.durationSec)
     }
 
     @Test

@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">Відэа недаступна</string>
     <string name="in_call_camera_failed">Камера недаступная - ваша выява не адпраўляецца</string>
     <string name="in_call_video_display_failed">Праблема з адлюстраваннем відэа - вы можаце не бачыць суразмоўцу</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Дазвол на камеру адхілены - відэа не запушчана</string>
     <string name="sip_call_rejected">Выклік адхілены: %1$s</string>
     <string name="route_err_cellular_failed">Не ўдалося здзейсніць выклік праз SIM у Android Telecom.</string>
@@ -122,6 +123,7 @@
     <string name="reg_registering">Рэгістрацыя…</string>
     <string name="reg_registered">У сетцы</string>
     <string name="reg_error">Памылка</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">Выключана</string>
 
     <string name="provider_local_name">Лакальная АТС / LAN</string>
@@ -382,6 +384,7 @@
     <string name="history_missed">Прапушчаны выклік</string>
     <string name="history_declined">Адхілена</string>
     <string name="history_blocked">Заблакавана</string>
+    <string name="messages_blocked_folder_no_reply">Адказы адключаны ў тэчцы заблакаваных</string>
     <string name="history_elsewhere">Адказ на іншай прыладзе</string>
     <string name="history_voicemail">Галасавая пошта</string>
     <string name="history_unknown">Невядома</string>
@@ -455,6 +458,13 @@
     <string name="screening_disclaimer">Фільтруе ўваходныя мабільныя званкі, якія Android перадае EvenSteven. Званкі ўсё яшчэ могуць званіць, калі недаступны доступ да кантактаў, роля фільтрацыі або звесткі пра выклікаючага. Званкі SIP і зыходныя не фільтруюцца.</string>
     <string name="recording_title">Запіс размоў</string>
     <string name="recording_subtitle">Выключана па змаўчанні. Калі ўключана, кожны запіс усё роўна патрабуе вашага пацверджання ў размове.</string>
+    <string name="recordings_delete_for">Выдаліць %1$s</string>
+    <string name="recording_title_with_marker">%1$s • Запіс</string>
+    <string name="recordings_title">Запісы</string>
+    <string name="recordings_subtitle">Толькі на гэтай прыладзе. Выдаліце непатрэбныя запісы.</string>
+    <string name="recordings_size">%1$d байтаў</string>
+    <string name="recordings_delete_title">Выдаліць запіс?</string>
+    <string name="recordings_delete_message">Выдаліць %1$s? Гэта нельга адмяніць.</string>
     <string name="recording_consent_title">Запісаць гэтую размову?</string>
     <string name="recording_consent_body">Запіс застаецца толькі на гэтай прыладзе. Абодва бакі размовы будуць чутныя ў запісе. Вы можаце спыніць у любы момант.</string>
     <string name="recording_consent_confirm">Пачаць запіс</string>
@@ -475,6 +485,7 @@
     <string name="messages_mms_add_picture">Дадаць фота</string>
     <string name="messages_mms_tap_to_retry">Націсніце, каб паўтарыць спампоўку</string>
     <string name="messages_mms_picture_not_sent">Фота нельга даслаць</string>
+    <string name="messages_mms_picture_unavailable">Фота недаступнае</string>
     <string name="messages_mms_picture_message">Фотапаведамленне</string>
     <string name="messages_mms_picture_not_downloaded">Фотапаведамленне не спампавана</string>
     <string name="messages_mms_picture_description">Фота %1$dx%2$d</string>

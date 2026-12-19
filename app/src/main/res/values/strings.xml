@@ -126,6 +126,7 @@
     <string name="reg_registering">Registering…</string>
     <string name="reg_registered">Online</string>
     <string name="reg_error">Error</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">Disabled</string>
 
     <!-- Providers -->
@@ -321,6 +322,7 @@
     <string name="video_upgrade_request">Incoming video request</string>
     <string name="in_call_camera_failed">Camera unavailable - your picture is not being sent</string>
     <string name="in_call_video_display_failed">Video display problem - you may not see the other person</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Camera permission denied - video not started</string>
     <string name="zrtp_sas_banner">ZRTP code: %1$s</string>
     <string name="zrtp_verify_action">Verify</string>
@@ -389,6 +391,7 @@
     <string name="history_missed">Missed call</string>
     <string name="history_declined">Declined</string>
     <string name="history_blocked">Blocked</string>
+    <string name="messages_blocked_folder_no_reply">Replies are off in the blocked folder</string>
     <string name="history_elsewhere">Answered elsewhere</string>
     <string name="history_voicemail">Voicemail</string>
     <string name="history_unknown">Unknown</string>
@@ -468,6 +471,13 @@
     <string name="screening_disclaimer">Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.</string>
     <string name="recording_title">Call recording</string>
     <string name="recording_subtitle">Off by default. When on, each recording still needs your confirmation in the call.</string>
+    <string name="recordings_delete_for">Delete %1$s</string>
+    <string name="recording_title_with_marker">%1$s • Recording</string>
+    <string name="recordings_title">Recordings</string>
+    <string name="recordings_subtitle">On this device only. Delete recordings you no longer need.</string>
+    <string name="recordings_size">%1$d bytes</string>
+    <string name="recordings_delete_title">Delete recording?</string>
+    <string name="recordings_delete_message">Delete %1$s? This cannot be undone.</string>
     <string name="recording_consent_title">Record this call?</string>
     <string name="recording_consent_body">Recording stays on this device only. Both sides of the conversation will be audible in the recording. You can stop at any time.</string>
     <string name="recording_consent_confirm">Start recording</string>
@@ -482,6 +492,7 @@
     <string name="messages_mms_tap_to_retry">Tap to retry download</string>
     <string name="messages_mms_download_failed">Picture download failed</string>
     <string name="messages_mms_picture_not_sent">Picture could not be sent</string>
+    <string name="messages_mms_picture_unavailable">Picture unavailable</string>
     <string name="messages_mms_picture_message">Picture message</string>
     <string name="messages_mms_picture_not_downloaded">Picture message not downloaded</string>
     <string name="messages_mms_picture_description">Picture %1$dx%2$d</string>

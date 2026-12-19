@@ -104,4 +104,65 @@ class RecordingConsentTest {
             assertFalse(recordingConsentGiven(persistedConsent = false, explicitTapConsent = true))
         }
     }
+
+    // Issue #60 gap fixes: orphan cleanup and hold-stop decision.
+
+    @Test fun orphanCleanupDeletesOnlyPartials() {
+        // Explicitly under the module build dir: no test temp files in /tmp.
+        val parent = File("build/tmp").apply { mkdirs() }
+        val dir = java.nio.file.Files.createTempDirectory(parent.toPath(), "es-rec-orphans").toFile()
+        try {
+            File(dir, "rec-a-1.partial.wav").writeBytes(byteArrayOf(1))
+            File(dir, "rec-b-2.partial.wav").writeBytes(byteArrayOf(2))
+            File(dir, "rec-c-3.wav").writeBytes(byteArrayOf(3))
+            File(dir, "notes.txt").writeText("keep")
+            File(dir, "sub").mkdirs()
+            File(dir, "sub/rec-d-4.partial.wav").writeBytes(byteArrayOf(4))
+
+            assertEquals(2, deleteOrphanedRecordingPartials(dir))
+
+            assertFalse(File(dir, "rec-a-1.partial.wav").exists())
+            assertFalse(File(dir, "rec-b-2.partial.wav").exists())
+            assertTrue(File(dir, "rec-c-3.wav").exists())
+            assertTrue(File(dir, "notes.txt").exists())
+            // Not recursive: a partial in a subdirectory is not ours to delete.
+            assertTrue(File(dir, "sub/rec-d-4.partial.wav").exists())
+            // Second run finds nothing left.
+            assertEquals(0, deleteOrphanedRecordingPartials(dir))
+            assertEquals(0, deleteOrphanedRecordingPartials(File(dir, "missing")))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun listRecordingsShowsOnlyFinishedWavsNewestFirst() {
+        val parent = File("build/tmp").apply { mkdirs() }
+        val dir = java.nio.file.Files.createTempDirectory(parent.toPath(), "es-rec-list").toFile()
+        try {
+            val older = File(dir, "rec-a-100.wav").apply { writeBytes(byteArrayOf(1)); setLastModified(1_000L) }
+            val newer = File(dir, "rec-b-200.wav").apply { writeBytes(byteArrayOf(1, 2, 3)); setLastModified(2_000L) }
+            File(dir, "rec-c-300.partial.wav").writeBytes(byteArrayOf(9))
+            File(dir, "notes.txt").writeText("keep")
+            File(dir, "sub").mkdirs()
+            File(dir, "sub/rec-d-400.wav").writeBytes(byteArrayOf(4))
+
+            val listed = listRecordings(dir)
+            assertEquals(listOf("rec-b-200.wav", "rec-a-100.wav"), listed.map { it.name })
+            assertEquals(3L, listed[0].sizeBytes)
+            assertEquals(2_000L, listed[0].modifiedMs)
+            assertEquals(1_000L, listed[1].modifiedMs)
+            assertTrue(older.exists() && newer.exists())
+            assertEquals(emptyList<RecordingFileEntry>(), listRecordings(File(dir, "missing")))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun holdStopsRecordingOnlyForTheRecordedActiveCall() {
+        assertFalse(holdStopsRecording(recordingActive = false, recordingCallId = "a", callKey = "a"))
+        assertFalse(holdStopsRecording(recordingActive = true, recordingCallId = null, callKey = "a"))
+        // A hold of another leg (secondary/conference peer) keeps recording.
+        assertFalse(holdStopsRecording(recordingActive = true, recordingCallId = "a", callKey = "b"))
+        assertTrue(holdStopsRecording(recordingActive = true, recordingCallId = "a", callKey = "a"))
+    }
 }

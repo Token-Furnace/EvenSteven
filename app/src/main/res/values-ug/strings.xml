@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">كۆرۈنۈش قولايسىز</string>
     <string name="in_call_camera_failed">كامېرا بار ئەمەس - رەسىمىڭىز ئەۋەتىلمەيۋاتىدۇ</string>
     <string name="in_call_video_display_failed">سىن پېچە ئېكران خاتالىقى - قارشى تەرەپنى كۆرمەسلىكىڭىز مۇمكىن</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">كامېرا ئىجازىتى رەت قىلىندى - سىن باشلانمىدى</string>
     <string name="sip_call_rejected">چاقىرىق رەت قىلىندى: %1$s</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
@@ -120,6 +121,7 @@
     <string name="reg_registering">تىزىملىتىۋاتىدۇ…</string>
     <string name="reg_registered">توردا</string>
     <string name="reg_error">خاتالىق</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">ئۆچۈك</string>
 
     <string name="provider_local_name">يەرلىك PBX / LAN</string>
@@ -370,6 +372,7 @@
     <string name="history_missed">جاۋابسىز تېلېفون</string>
     <string name="history_declined">رەت قىلىندى</string>
     <string name="history_blocked">توسۇلدى</string>
+    <string name="messages_blocked_folder_no_reply">بۇستۇرۇلغان قىسقۇچتا جاۋاب يوق</string>
     <string name="history_elsewhere">باشقا ئۈسكۈنىدە جاۋاب بېرىلدى</string>
     <string name="history_voicemail">ئاۋازلىق خەت</string>
     <string name="history_unknown">نامەلۇم</string>
@@ -443,6 +446,13 @@
     <string name="screening_disclaimer">Android نىڭ EvenSteven غا يەتكۈزگەن كىرىش ئۇيال تېلېفونلىرىنى سۈزۈيدۇ. ئالاقىچىلارغا ئېرىشەلمىسە، سۈزۈش رولى بولمىسا ياكى چاقىرغۇچى ئۇچۇرلىرى يوق بولسا تېلېفونلار يەنىلا جاراڭلاپ قېلىشى مۇمكىن. SIP ۋە چىقىش تېلېفونلىرى سۈزۈلمەيدۇ.</string>
     <string name="recording_title">چاقىرىق خاتىرىلەش</string>
     <string name="recording_subtitle">ئادەتتە ئۆچۈك. ئۇلانغاندا، ھەر خاتىرىلەش يەنىلا سۆھبەت جەريانىدا جەزملەشتۈرۈشىڭىزنى تەلەپ قىلىدۇ.</string>
+    <string name="recordings_delete_for">%1$s نى ئۆچۈرۈش</string>
+    <string name="recording_title_with_marker">%1$s • ئۈنگە ئېلىنىۋاتىدۇ</string>
+    <string name="recordings_title">ئۈنگە ئېلىشلار</string>
+    <string name="recordings_subtitle">پەقەت بۇ ئۈسكۈنىدە. ئېھتىياجىڭىز بولمىغان ئۈنگە ئېلىشلارنى ئۆچۈرۈڭ.</string>
+    <string name="recordings_size">%1$d بايت</string>
+    <string name="recordings_delete_title">ئۈن ئېلىشنى ئۆچۈرۈش؟</string>
+    <string name="recordings_delete_message">%1$s نى ئۆچۈرۈش؟ بۇنى قايتا ئەسلىگە كەلتۈرۈش بولمايدۇ.</string>
     <string name="recording_consent_title">بۇ چاقىرىقنى خاتىرىلەمكچىمۇ؟</string>
     <string name="recording_consent_body">خاتىرىلەش پەقەت بۇ ئۈسكۈنىدە ساقلىنىدۇ. سۆھبەتنىڭ ئىككى تەرىپىمۇ خاتىرىدە ئاڭلىنىدۇ. خالىغان ۋاقىتتا توختىتالايسىز.</string>
     <string name="recording_consent_confirm">خاتىرىلەشنى باشلاڭ</string>
@@ -463,6 +473,7 @@
     <string name="messages_mms_add_picture">رەسىم قوشۇش</string>
     <string name="messages_mms_tap_to_retry">چۈشۈرۈشنى قايتا سىناش ئۈچۈن چېكىڭ</string>
     <string name="messages_mms_picture_not_sent">رەسىم ئەۋەتىلمىدى</string>
+    <string name="messages_mms_picture_unavailable">رەسىم بار ئەمەس</string>
     <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>
     <string name="messages_mms_picture_not_downloaded">رەسىم ئۇچۇرى چۈشۈرۈلمىدى</string>
     <string name="messages_mms_picture_description">رەسىم %1$dx%2$d</string>

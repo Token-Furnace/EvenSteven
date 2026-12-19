@@ -84,7 +84,19 @@ class Socks5TlsDialer(
 
         /** Certificate chain or hostname verification against tlsServerName failed. */
         CertificateFailed,
+
+        /** Peer certificate is expired (system clock may be wrong). */
+        CertificateExpired,
+
+        /** Peer certificate is not yet valid (system clock may be wrong). */
+        CertificateNotYetValid,
+
+        /** Umbrella alias for a certificate whose validity window does not contain now. */
+        CertificateDateInvalid,
     }
+
+    /** Pure wall-clock validity classification for a certificate window. */
+    enum class CertificateValidity { VALID, EXPIRED, NOT_YET_VALID }
 
     sealed interface Result {
         /** Tunnel established; caller owns (and must close) [socket]. */
@@ -261,7 +273,7 @@ class Socks5TlsDialer(
             return TlsOutcome.Established(wrapped)
         } catch (e: SSLException) {
             val category = if (hasCertificateCause(e)) {
-                FailureCategory.CertificateFailed
+                classifyCertificateDateCause(e)
             } else {
                 FailureCategory.TlsHandshakeFailed
             }
@@ -283,6 +295,111 @@ class Socks5TlsDialer(
             cause = cause.cause
         }
         return false
+    }
+
+    /**
+     * Maps a TLS failure whose chain contains a [CertificateException] to a
+     * date-specific category when the exception/message indicates the peer
+     * certificate is expired or not yet valid (the "phone's date is wrong"
+     * case); otherwise keeps the generic [FailureCategory.CertificateFailed].
+     * Never weakens verification: every input still fails closed.
+     */
+    private fun classifyCertificateDateCause(e: Throwable): FailureCategory {
+        var cause: Throwable? = e
+        while (cause != null) {
+            when (cause) {
+                is java.security.cert.CertificateExpiredException ->
+                    return FailureCategory.CertificateExpired
+                is java.security.cert.CertificateNotYetValidException ->
+                    return FailureCategory.CertificateNotYetValid
+            }
+            val msg = cause.message?.lowercase().orEmpty()
+            if (msg.contains("not yet valid") || msg.contains("not valid until") ||
+                msg.contains("before ") || msg.contains("notbefore")
+            ) {
+                return FailureCategory.CertificateNotYetValid
+            }
+            if (msg.contains("expired") || msg.contains("after ") ||
+                msg.contains("notafter")
+            ) {
+                return FailureCategory.CertificateExpired
+            }
+            cause = cause.cause
+        }
+        // A certificate exception with no date signal stays generic.
+        return FailureCategory.CertificateFailed
+    }
+
+    companion object {
+        const val DEFAULT_TIMEOUT_MS: Int = 10_000
+
+        /**
+         * Public seam for tests: classify a TLS failure throwable into a
+         * [FailureCategory]. Returns [FailureCategory.CertificateFailed] for a
+         * non-date certificate problem, [FailureCategory.TlsHandshakeFailed]
+         * when no certificate cause is present, and [FailureCategory.CertificateExpired] /
+         * [FailureCategory.CertificateNotYetValid] for clock-skew failures.
+         */
+        fun classifyCertificateFailure(throwable: Throwable?): FailureCategory {
+            if (throwable == null) return FailureCategory.TlsHandshakeFailed
+            var cause: Throwable? = throwable
+            var hasCert = false
+            while (cause != null) {
+                if (cause is CertificateException) hasCert = true
+                cause = cause.cause
+            }
+            if (!hasCert) {
+                // Still allow message-based detection for bare SSLException text.
+                val msg = throwable.message?.lowercase().orEmpty()
+                if (msg.contains("expired")) return FailureCategory.CertificateExpired
+                if (msg.contains("not yet valid")) return FailureCategory.CertificateNotYetValid
+                return FailureCategory.TlsHandshakeFailed
+            }
+            return classifyCertificateDateCausePrivate(throwable)
+        }
+
+        private fun classifyCertificateDateCausePrivate(e: Throwable): FailureCategory {
+            var cause: Throwable? = e
+            while (cause != null) {
+                when (cause) {
+                    is java.security.cert.CertificateExpiredException ->
+                        return FailureCategory.CertificateExpired
+                    is java.security.cert.CertificateNotYetValidException ->
+                        return FailureCategory.CertificateNotYetValid
+                }
+                val msg = cause.message?.lowercase().orEmpty()
+                if (msg.contains("not yet valid") || msg.contains("not valid until")) {
+                    return FailureCategory.CertificateNotYetValid
+                }
+                if (msg.contains("expired")) {
+                    return FailureCategory.CertificateExpired
+                }
+                cause = cause.cause
+            }
+            return FailureCategory.CertificateFailed
+        }
+
+        /** Alias kept for callers/tests that prefer a shorter name. */
+        fun classify(throwable: Throwable?): FailureCategory = classifyCertificateFailure(throwable)
+
+        /** Alias. */
+        fun certificateFailureCategory(throwable: Throwable?): FailureCategory =
+            classifyCertificateFailure(throwable)
+
+        /** True when [throwable] indicates an expired/not-yet-valid certificate. */
+        fun isCertificateDateFailure(throwable: Throwable?): Boolean =
+            classifyCertificateFailure(throwable) == FailureCategory.CertificateExpired ||
+                classifyCertificateFailure(throwable) == FailureCategory.CertificateNotYetValid
+
+        fun classifyCertificateValidity(
+            notBeforeMillis: Long,
+            notAfterMillis: Long,
+            nowMillis: Long,
+        ): CertificateValidity = when {
+            nowMillis < notBeforeMillis -> CertificateValidity.NOT_YET_VALID
+            nowMillis > notAfterMillis -> CertificateValidity.EXPIRED
+            else -> CertificateValidity.VALID
+        }
     }
 
     /**
@@ -319,7 +436,4 @@ class Socks5TlsDialer(
         return address.takeIf { it.size == 16 }
     }
 
-    companion object {
-        const val DEFAULT_TIMEOUT_MS: Int = 10_000
-    }
 }

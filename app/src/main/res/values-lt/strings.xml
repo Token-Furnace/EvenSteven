@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">Vaizdas nepasiekiamas</string>
     <string name="in_call_camera_failed">Fotoaparatas nepasiekiamas – jūsų vaizdas nesiunčiamas</string>
     <string name="in_call_video_display_failed">Vaizdo rodymo problema – galite nematiti kito pašnekovo</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameros leidimas atmestas – vaizdo įrašas nepradėtas</string>
     <string name="sip_call_rejected">Skambutis atmestas: %1$s</string>
     <string name="route_err_cellular_failed">Nepavyko atlikti SIM skambučio per Android Telecom.</string>
@@ -122,6 +123,7 @@
     <string name="reg_registering">Registruojamasi…</string>
     <string name="reg_registered">Prisijungęs</string>
     <string name="reg_error">Klaida</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">Išjungta</string>
 
     <string name="provider_local_name">Vietinė PBX / LAN</string>
@@ -382,6 +384,7 @@
     <string name="history_missed">Praleistas skambutis</string>
     <string name="history_declined">Atmesta</string>
     <string name="history_blocked">Užblokuota</string>
+    <string name="messages_blocked_folder_no_reply">Atsakymai užblokuotame aplanke išjungti</string>
     <string name="history_elsewhere">Atsiliepta kitur</string>
     <string name="history_voicemail">Balso paštas</string>
     <string name="history_unknown">Nežinoma</string>
@@ -455,6 +458,13 @@
     <string name="screening_disclaimer">Filtruojami gaunami mobilieji skambučiai, kuriuos Android perduoda EvenSteven. Skambučiai vis tiek gali skambėti, jei nėra kontaktų prieigos, filtravimo vaidmens arba skambinančiojo duomenų. SIP ir išeinantys skambučiai nefiltruojami.</string>
     <string name="recording_title">Skambučių įrašymas</string>
     <string name="recording_subtitle">Pagal numatytuosius išjungta. Įjungus, kiekvienam įrašui vis tiek reikia jūsų patvirtinimo skambučio metu.</string>
+    <string name="recordings_delete_for">Ištrinti %1$s</string>
+    <string name="recording_title_with_marker">%1$s • Įrašymas</string>
+    <string name="recordings_title">Įrašai</string>
+    <string name="recordings_subtitle">Tik šiame įrenginyje. Ištrinkite nebereikalingus įrašus.</string>
+    <string name="recordings_size">%1$d baitų</string>
+    <string name="recordings_delete_title">Ištrinti įrašą?</string>
+    <string name="recordings_delete_message">Ištrinti %1$s? To negalima atšaukti.</string>
     <string name="recording_consent_title">Įrašyti šį skambutį?</string>
     <string name="recording_consent_body">Įrašas lieka tik šiame įrenginyje. Abiejų pokalbio pusių bus girdima įraše. Galite sustabdyti bet kada.</string>
     <string name="recording_consent_confirm">Pradėti įrašymą</string>
@@ -475,6 +485,7 @@
     <string name="messages_mms_add_picture">Pridėti paveikslėlį</string>
     <string name="messages_mms_tap_to_retry">Bakstelėkite ir bandykite atsisiųsti dar kartą</string>
     <string name="messages_mms_picture_not_sent">Nepavyko išsiųsti paveikslėlio</string>
+    <string name="messages_mms_picture_unavailable">Paveikslėlis nepasiekiamas</string>
     <string name="messages_mms_picture_message">Vaizdo žinutė</string>
     <string name="messages_mms_picture_not_downloaded">Vaizdo žinutė neatsisiųsta</string>
     <string name="messages_mms_picture_description">Vaizdas %1$dx%2$d</string>

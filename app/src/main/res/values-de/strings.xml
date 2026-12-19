@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">Video nicht verfügbar</string>
     <string name="in_call_camera_failed">Kamera nicht verfügbar - Ihr Bild wird nicht gesendet</string>
     <string name="in_call_video_display_failed">Videoproblem - Sie sehen die andere Person möglicherweise nicht</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameraerlaubnis verweigert - Video nicht gestartet</string>
     <string name="sip_call_rejected">Anruf abgelehnt: %1$s</string>
     <string name="route_err_cellular_failed">SIM-Anruf über Android Telecom fehlgeschlagen.</string>
@@ -120,6 +121,7 @@
     <string name="reg_registering">Registriert…</string>
     <string name="reg_registered">Online</string>
     <string name="reg_error">Fehler</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">Deaktiviert</string>
 
     <string name="provider_local_name">Lokale TK-Anlage / LAN</string>
@@ -370,6 +372,7 @@
     <string name="history_missed">Verpasster Anruf</string>
     <string name="history_declined">Abgelehnt</string>
     <string name="history_blocked">Blockiert</string>
+    <string name="messages_blocked_folder_no_reply">Antworten im Blockiert-Ordner sind deaktiviert</string>
     <string name="history_elsewhere">Andernorts angenommen</string>
     <string name="history_voicemail">Mailbox</string>
     <string name="history_unknown">Unbekannt</string>
@@ -443,6 +446,13 @@
     <string name="screening_disclaimer">Prüft eingehende Mobilanrufe, die Android an EvenSteven liefert. Anrufe können weiterhin klingeln, wenn Kontaktzugriff, die Screening-Rolle oder Anruferdetails nicht verfügbar sind. SIP- und ausgehende Anrufe werden nicht geprüft.</string>
     <string name="recording_title">Anrufaufnahme</string>
     <string name="recording_subtitle">Standardmäßig aus. Wenn ein, braucht jede Aufnahme zusätzlich deine Bestätigung im Anruf.</string>
+    <string name="recordings_delete_for">%1$s löschen</string>
+    <string name="recording_title_with_marker">%1$s • Aufnahme</string>
+    <string name="recordings_title">Aufnahmen</string>
+    <string name="recordings_subtitle">Nur auf diesem Gerät. Löschen Sie Aufnahmen, die Sie nicht mehr benötigen.</string>
+    <string name="recordings_size">%1$d Bytes</string>
+    <string name="recordings_delete_title">Aufnahme löschen?</string>
+    <string name="recordings_delete_message">%1$s löschen? Das kann nicht rückgängig gemacht werden.</string>
     <string name="recording_consent_title">Diesen Anruf aufnehmen?</string>
     <string name="recording_consent_body">Die Aufnahme bleibt nur auf diesem Gerät. Beide Seiten des Gesprächs sind in der Aufnahme zu hören. Du kannst jederzeit stoppen.</string>
     <string name="recording_consent_confirm">Aufnahme starten</string>
@@ -463,6 +473,7 @@
     <string name="messages_mms_add_picture">Bild hinzufügen</string>
     <string name="messages_mms_tap_to_retry">Tippen, um erneut herunterzuladen</string>
     <string name="messages_mms_picture_not_sent">Bild konnte nicht gesendet werden</string>
+    <string name="messages_mms_picture_unavailable">Bild nicht verfügbar</string>
     <string name="messages_mms_picture_message">Bildnachricht</string>
     <string name="messages_mms_picture_not_downloaded">Bildnachricht nicht heruntergeladen</string>
     <string name="messages_mms_picture_description">Bild %1$dx%2$d</string>

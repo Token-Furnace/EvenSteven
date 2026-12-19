@@ -56,6 +56,9 @@ object CarrierSmsHistoryMapper {
 
     fun carrierAccountId(subscriptionId: Int): String = "carrier:$subscriptionId"
 
+    /** Thread key of the pseudo-thread presenting the blocked folder (#448). */
+    const val BLOCKED_THREAD_KEY = "carrier:blocked"
+
     /** Canonical grouping digits: NANP 11-digit forms fold to 10 digits. */
     fun canonicalAddressDigits(address: String): String {
         val digits = address.filter { it in '0'..'9' }
