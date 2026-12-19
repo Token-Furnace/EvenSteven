@@ -124,7 +124,12 @@ func (r *rtpRelay) flushRelayStats() {
 	rxwerr := r.rxWerr.Swap(0)
 	txmax := r.txMax.Swap(0)
 	rxmax := r.rxMax.Swap(0)
-	if txp == 0 && rxp == 0 && txspoof == 0 && rxspoof == 0 && txnil == 0 && rxnil == 0 && txwerr == 0 && rxwerr == 0 {
+	// Gate on every drained counter, incl bytes/big/max: the pump
+	// bumps pkts before bytes/big/max, so a flush interleaving
+	// between them must not treat the orphaned remainder as idle
+	// and silently drop it (ccpump DEFECTS on #654 v1).
+	if txp == 0 && txb == 0 && txbig == 0 && txspoof == 0 && txnil == 0 && txwerr == 0 && txmax == 0 &&
+		rxp == 0 && rxb == 0 && rxbig == 0 && rxspoof == 0 && rxnil == 0 && rxwerr == 0 && rxmax == 0 {
 		relayLiveMu.Lock()
 		delete(relayLive, r)
 		relayLiveMu.Unlock()

@@ -681,6 +681,38 @@ func TestRelayStatsWindow(t *testing.T) {
 		t.Fatal("closed relay still tracked after idle flush")
 	}
 
+	// Orphaned-bytes window (ccpump DEFECTS on #654 v1): only
+	// bytes/big/max moved (pump bumped them after the pkts swap of
+	// the previous window) — the flush must emit, not drop them as
+	// idle.
+	trackRelayLive(relay)
+	relay.txBytes.Add(1500)
+	relay.txBig.Add(1)
+	bumpMax(&relay.txMax, 1500)
+	relay.flushRelayStats()
+	for name, got := range map[string]uint64{
+		"txPkts": relay.txPkts.Load(), "txBytes": relay.txBytes.Load(),
+		"txBig": relay.txBig.Load(), "txMax": relay.txMax.Load(),
+	} {
+		if got != 0 {
+			t.Fatalf("%s = %d after orphan-bytes flush, want 0 (emitted, not dropped)", name, got)
+		}
+	}
+	relayLiveMu.Lock()
+	_, tracked = relayLive[relay]
+	relayLiveMu.Unlock()
+	if !tracked {
+		t.Fatal("relay unregistered despite emitting orphaned bytes window")
+	}
+	// Next idle flush unregisters again.
+	relay.flushRelayStats()
+	relayLiveMu.Lock()
+	_, tracked = relayLive[relay]
+	relayLiveMu.Unlock()
+	if tracked {
+		t.Fatal("closed relay still tracked after orphan-window idle flush")
+	}
+
 	// Empty window flush is a harmless no-op.
 	relay.flushRelayStats()
 }
