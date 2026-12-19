@@ -236,11 +236,9 @@ class RemoteControlEnvelopeGuard(
     /**
      * Validate and reserve an envelope for dispatch.
      *
-     * Order is intentional: structural checks -> skew -> emergency hard-block ->
-     * signature -> idempotency lookup -> nonce replay reservation. Emergency block
-     * happens before any dispatch decision and cannot be overridden. Cached
-     * responses are only served after signature verification, so unauthenticated
-     * duplicates cannot be served from the cache.
+     * Order is intentional: structural checks -> timestamp -> emergency hard-block ->
+     * idempotency lookup -> signature -> nonce replay reservation. Emergency block
+     * happens before any dispatch decision and cannot be overridden.
      */
     @Synchronized
     fun evaluate(envelope: RemoteControlEnvelope): GuardOutcome {
@@ -259,19 +257,6 @@ class RemoteControlEnvelopeGuard(
             return GuardOutcome.RejectedEmergencyNumber(envelope.requestId)
         }
 
-        // --- NEW: signature verification BEFORE idempotency lookup ---
-        // Invalidate cached responses must not be served unauthenticated.
-        val verified = try {
-            verifier.verify(envelope.keyId, envelope.canonicalSigningPayload(), envelope.signatureBase64)
-        } catch (_: Exception) {
-            false
-        }
-        if (!verified) {
-            return GuardOutcome.RejectedInvalidSignature(envelope.requestId, envelope.keyId)
-        }
-        // invalid sig does NOT burn nonce; duplicate identical (valid sig)
-        // will still DuplicateIdempotent without nonce burn.
-
         evictExpired(now)
 
         val fingerprint = idempotencyFingerprint(envelope)
@@ -287,6 +272,15 @@ class RemoteControlEnvelopeGuard(
         val nonceKey = nonceKey(envelope.keyId, envelope.nonce)
         if (envelope.nonce.isBlank() || nonceSet.contains(nonceKey)) {
             return GuardOutcome.RejectedNonceReplay(envelope.requestId, envelope.keyId)
+        }
+
+        val verified = try {
+            verifier.verify(envelope.keyId, envelope.canonicalSigningPayload(), envelope.signatureBase64)
+        } catch (_: Exception) {
+            false
+        }
+        if (!verified) {
+            return GuardOutcome.RejectedInvalidSignature(envelope.requestId, envelope.keyId)
         }
 
         // Reserve nonce only after successful verification (invalid signatures don't burn nonces).
@@ -309,9 +303,8 @@ class RemoteControlEnvelopeGuard(
         if (envelope.keyId.isBlank()) return GuardOutcome.RejectedInvalidEnvelope(envelope.requestId, "keyId blank")
         if (envelope.action.isBlank()) return GuardOutcome.RejectedInvalidEnvelope(envelope.requestId, "action blank")
         if (envelope.signatureBase64.isBlank()) return GuardOutcome.RejectedInvalidEnvelope(envelope.requestId, "signatureBase64 blank")
-        // SAFETY GATE (2026-12-19): unparseable target refuses. A present
-        // targetNumber that normalizes to nothing (letters-only, symbols
-        // only) must never reach dispatch as an "empty = no target" case.
+        // SAFETY GATE: unparseable target refuses (present targetNumber
+        // that normalizes to nothing never reaches dispatch).
         val target = envelope.targetNumber
         if (target != null && normalizeTarget(target).isEmpty()) {
             return GuardOutcome.RejectedInvalidEnvelope(envelope.requestId, "targetNumber unparseable")
@@ -363,8 +356,8 @@ class RemoteControlEnvelopeGuard(
     }
 
     companion object {
-        private val EMERGENCY_NUMBERS = setOf("000", "08", "110", "112", "118", "119", "911", "995", "999").
-            "111", "991",
+        private val EMERGENCY_NUMBERS = setOf(
+            "911", "112", "999", "000", "08", "110", "118", "119", "995",
         )
 
         /**
@@ -427,6 +420,11 @@ class RemoteControlEnvelopeGuard(
             return s
         }
 
+        /**
+         * Pause/wait-separated segments of [raw] after the same
+         * scheme/percent/@ extraction as [normalizeTarget]. Segments
+         * contain no pause chars by construction.
+         */
         /**
          * Fold percent-encoded sequences (bounded, 2 passes), Unicode
          * decimal digits to ASCII, and strip format characters
@@ -503,81 +501,81 @@ class RemoteControlEnvelopeGuard(
             return sb.toString()
         }
 
-        private fun candidateIsEmergency(normalized: String, rawForIntl: String): Boolean {
-        // Leading */# service prefixes do not disguise the number
-        // ("#911", "*911#" dial 911 on the dial path).
-        val core = normalized.trimStart('#', '*')
-        if (core.isEmpty()) return false
-
-        // Candidates: the core itself plus international-prefix
-        // remainders. An explicit +1 ("+1911", "tel:+1-911"), the
-        // 00 prefix ("001911") or 011 ("011911", "0111911") dials
-        // the emergency number. Bare "1911" (no '+') is ALSO blocked:
-        // SAFETY GATE 2026-12-19 settles the #506/#507 contradiction as
-        // BLOCK — a remote caller loses nothing; a person can still
-        // dial it by hand on the phone itself.
-        val schemeStripped = rawForIntl.trim().lowercase()
-            .removePrefix("tel:").removePrefix("sip:").trimStart()
-        val hadIntlPlus = schemeStripped.startsWith("+")
-        val candidates = ArrayList<String>(4)
-        candidates += core
-        if (hadIntlPlus && core.startsWith("1")) candidates += core.drop(1)
-        // Bare NANP form "1911" blocks per SAFETY GATE (see above).
-        if (core.length == 4 && core[0] == '1' &&
-            core.substring(1) in EMERGENCY_NUMBERS) {
-            candidates += core.substring(1)
-        }
-        if (core.startsWith("00")) {
-            candidates += core.drop(2)
-            if (core.drop(2).startsWith("1")) candidates += core.drop(3)
-        }
-        if (core.startsWith("011")) {
-            candidates += core.drop(3)
-            if (core.drop(3).startsWith("1")) candidates += core.drop(4)
-        }
-
-        for (candidate in candidates) {
-            // Extension suffix after '#' is not part of the dialed
-            // network number: "9115550100#12" stays allowed.
-            val net = candidate.substringBefore('#')
-            if (net.isEmpty()) continue
-            if (net in EMERGENCY_NUMBERS) return true
-            // Emergency code with a non-digit tail ("112abc" — after
-            // normalization letters are dropped, so this fires on
-            // */# tails): generalized from the old 911-only rule.
-            // All-digit tails are long numbers, not emergencies
-            // ("9115550100" stays allowed).
-            for (code in EMERGENCY_NUMBERS) {
-                if (net.startsWith(code) && net.length > code.length &&
-                    net.drop(code.length).any { !it.isDigit() }
-                ) {
-                    return true
-                }
-            }
-        }
-
-        }
-
         /** Unbypassable emergency-number hard-block. */
         fun isEmergencyTarget(rawTarget: String?): Boolean {
             if (rawTarget == null) return false
+            // SAFETY GATE union: fold percent-encoded/Unicode forms first
+            // (double-decode), then run the segment/intl-prefix logic on
+            // the folded form so encoded pauses/digits cannot slip past.
             val folded = foldForEmergencyCompare(rawTarget)
-            if (folded.trim().lowercase().startsWith("urn:service:sos")) return true
+            val rawLower = folded.trim().lowercase()
+            if (rawLower.startsWith("urn:service:sos")) return true
+
+            val normalized = normalizeTarget(folded)
+            if (normalized.isEmpty()) return false
+            if (normalized.lowercase().startsWith("urn:service:sos")) return true
 
             // Pause-separated segments dial in sequence: "tel:+1,911"
             // reaches 911 after the pause even though the pre-pause
             // prefix is just "+1". If any segment is itself an
-            // emergency target, block (recursion depth 1: segments
-            // contain no pause chars by construction).
+            // emergency target, block. Segments contain no pause chars,
+            // so the recursion terminates at depth 1.
             val segments = pauseSegmentsOf(folded)
             if (segments.size > 1 && segments.any { isEmergencyTarget(it) }) {
                 return true
             }
 
-            val normalized = normalizeTarget(folded)
-            if (normalized.isEmpty()) return false
-            if (normalized.lowercase().startsWith("urn:service:sos")) return true
-            return candidateIsEmergency(normalized, folded)
+            // Leading */# service prefixes do not disguise the number
+            // ("#911", "*911#" dial 911 on the dial path).
+            val core = normalized.trimStart('#', '*')
+            if (core.isEmpty()) return false
+
+            // Candidates: the core itself plus international-prefix
+            // remainders. An explicit +1 ("+1911", "tel:+1-911"), the
+            // 00 prefix ("001911") or 011 ("011911", "0111911") dials
+            // the emergency number. Bare "1911" without '+' is NOT
+            // treated as international (ambiguous with a 4-digit number).
+            val schemeStripped = folded.trim().lowercase()
+                .removePrefix("tel:").removePrefix("sip:").trimStart()
+            val hadIntlPlus = schemeStripped.startsWith("+")
+            val candidates = ArrayList<String>(4)
+            candidates += core
+            if (hadIntlPlus && core.startsWith("1")) candidates += core.drop(1)
+        // Bare NANP "1911" blocks per SAFETY GATE 2026-12-19 (settles
+        // the #506/#507 contradiction as BLOCK).
+        if (core.length == 4 && core[0] == '1' &&
+            core.substring(1) in EMERGENCY_NUMBERS) {
+            candidates += core.substring(1)
+        }
+            if (core.startsWith("00")) {
+                candidates += core.drop(2)
+                if (core.drop(2).startsWith("1")) candidates += core.drop(3)
+            }
+            if (core.startsWith("011")) {
+                candidates += core.drop(3)
+                if (core.drop(3).startsWith("1")) candidates += core.drop(4)
+            }
+
+            for (candidate in candidates) {
+                // Extension suffix after '#' is not part of the dialed
+                // network number: "9115550100#12" stays allowed.
+                val net = candidate.substringBefore('#')
+                if (net.isEmpty()) continue
+                if (net in EMERGENCY_NUMBERS) return true
+                // Emergency code with a non-digit tail ("112abc" — after
+                // normalization letters are dropped, so this fires on
+                // */# tails): generalized from the old 911-only rule.
+                // All-digit tails are long numbers, not emergencies
+                // ("9115550100" stays allowed).
+                for (code in EMERGENCY_NUMBERS) {
+                    if (net.startsWith(code) && net.length > code.length &&
+                        net.drop(code.length).any { !it.isDigit() }
+                    ) {
+                        return true
+                    }
+                }
+            }
+            return false
         }
     }
 }
