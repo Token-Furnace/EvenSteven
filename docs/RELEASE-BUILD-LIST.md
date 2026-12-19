@@ -49,8 +49,8 @@ lab build must add the flag (see SMS doc precedent).
 |---|---|---|---|---|
 | 1 | Main APK splits (universal/armeabi/arm64) | `-PabiSplits=true` | Lab release keystore (`keystore.properties` on builder; CI produces unsigned candidate only) | F1+F2 landed |
 | 2 | Main AAB (Play track, on hold) | `bundleRelease -PabiSplits=true` not required for AAB; split inventory via bundletool gate | Play App Signing (upload key) | Play hold (RELEASING.md) |
-| 3 | Non-Play SMS ship APK splits | `-PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true` | Lab signer (VM132 debug-key family today; owner release key when available) | SMS ship gates in SMS-NONPLAY-RELEASE.md (incl. #41 fix **landed** #474, #466 landed, #468 merged, MMS honesty) |
-| 4 | `release-evidence.json` + `.sha256` | CI `release-evidence` job (every run) | — | #572 stacktrace/4g CI step on main |
+| 3 | Non-Play SMS ship APK splits (`B*10+5/+6/+7` reserved offsets) | `-PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true` | Owner release keystore on lab builder (published asset); VM132 debug-key splits are test-only staging, never the published asset | SMS ship gates in SMS-NONPLAY-RELEASE.md; published asset only after signer verify |
+| 4 | `release-evidence.json` + `.sha256` | CI `release-evidence` job (every run) | — | CI green incl. "Assemble release evidence" for the release commit |
 | 5 | `SHA256SUMS` over published APKs | Manual at release assembly (lab builder): `sha256sum evensteven-*.apk > SHA256SUMS` | — | — |
 | 6 | Toolchain snapshot | CI `snapshot-toolchain` in evidence artifact | — | — |
 | 7 | F-Droid APK | Recipe build (disabled) | F-Droid signer | **Not in this build** until FDROID-RECIPE.md §3 rehearsal completes (buildserver clean build remains unproven; lint PASS + scanner 0-problems executed 2026-12-19, scanignore folded in) |
@@ -71,3 +71,8 @@ milestone asset without re-verifying signer/badging.
 4. `apksigner verify --print-certs` on every published APK; split
    versionCodes strictly greater than the previous release's.
 5. 16K gates green on the exact artifacts (bundle splits + standalone).
+6. SIP TLS trust gate green for the release commit (RELEASING.md §4:
+   CI job "SIP TLS trust (Mozilla freshness + providers)", or local
+   `check_ca_bundle.py --online` + `sip_tls_provider_check.py`).
+7. Release-evidence manifest regenerated for the release commit and
+   verified (`release-evidence.py verify`).

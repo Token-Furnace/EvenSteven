@@ -178,7 +178,12 @@ if (enableAbiSplits) {
                     .find { it.filterType == FilterConfiguration.FilterType.ABI }
                     ?.identifier
                 val abiOffset = if (abiFilter != null) abiCodes[abiFilter] ?: 0 else 0
-                output.versionCode.set(baseCode * 10 + abiOffset)
+                // Non-Play SMS ship builds reserve +5 (docs/RELEASING.md §1):
+                // any SMS artifact must upgrade any standard artifact of the
+                // same version on a phone (one-app rule), so ship codes are
+                // B*10+5/+6/+7 instead of the standard B*10+0/+1/+2.
+                val shipOffset = if (smsProofShip) 5 else 0
+                output.versionCode.set(baseCode * 10 + abiOffset + shipOffset)
             }
         }
     }

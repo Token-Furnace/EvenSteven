@@ -95,17 +95,14 @@ Every step upgrades in place. A hotfix `v1.2.1` cut while `main` already
 holds `v1.3.0-beta.1` at `B = 16` takes `B = 17`, and `main` then moves to
 `B = 18` or higher for its next published build.
 
-**SMS asset (open problem, #471).** The non-Play SMS asset installs as the
-same package with the same signer. As #471 stands it publishes a universal
-APK with the same codes as the standard build: built without splits it is
-`B` (refused over any split install), and built with splits it is `B*10`,
-still lower than the standard arm64 `B*10+2` that most phones have, and
-the same code as the standard universal with different bits. Before any
-SMS asset is published, the SMS flavour needs its own offsets, for example
-`B*10+5` (universal), `+6` (`armeabi-v7a`), `+7` (`arm64-v8a`). A phone can
-then move from the standard build to the SMS build of the same version;
-moving back needs the next version. Do not publish an SMS asset until
-`aapt2 dump badging` shows such a code.
+**SMS asset (#471, offsets implemented).** The non-Play SMS asset installs
+as the same package (`org.evensteven.phone`, one-app rule 2026-12-18).
+Ship builds (`-PsmsProofShip=true`) use reserved offsets `B*10+5`
+(universal), `+6` (`armeabi-v7a`), `+7` (`arm64-v8a`), so any SMS artifact
+upgrades any standard artifact of the same version; moving back needs
+the next version. (Pre-fix staged SMS splits at standard codes
+120/121/122 are test-only and must not be published.) Do not publish an
+SMS asset until `aapt2 dump badging` shows a `+5/+6/+7` code.
 
 ## 2. Branches
 
