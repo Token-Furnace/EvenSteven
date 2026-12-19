@@ -5,7 +5,11 @@ MMS. It offers MMS by email, phone forward, URL callback, webhook, SMPP, its
 portal and its API. It does not offer it over SIP, so a SIP line never sees
 these messages. This page says how EvenSteven gets them.
 
-## 1. Where the voip.ms login lives (the owner decides before anything else ships)
+## 1. Where the voip.ms login lives
+
+**Decided by the owner on 2026-12-19: b and c together.** voip.ms alerts a small
+server of the owner, and that server also holds the voip.ms login for sending.
+The login is never in the app.
 
 The API has one password for the whole account: numbers, routing, balance.
 It only answers addresses on an allowlist. We found no documented restricted
@@ -17,26 +21,86 @@ password, for example for one number or for messages only.
 | b. Relay at home holds the login | the phone holds a token that only opens messages of one number; the allowlist stays at one address; the token can be replaced without touching voip.ms | a small always-on computer is needed |
 | c. Callback into the same relay | new messages are known at once, without asking; receiving alone needs no API login anywhere | the relay must be reachable from the internet; sending still needs the API login on the relay |
 
-**Recommendation: b, with c added as the trigger. Never a.** In plain words:
-losing the phone must not mean losing the phone company account.
+In plain words: losing the phone must not mean losing the phone company account.
+voip.ms's own phone app has no other way that we could copy: its settings only
+contain SIP messages, and its picture upload is switched off.
 
 ## 2. Receiving
 
 | Delivery by voip.ms | Verdict |
 |---|---|
-| API list (`getMMS`) | used now; complete, also for messages missed while offline |
-| URL callback, webhook | next step: wakes the relay, which wakes the app through the existing push path |
-| Email | works today for people, but the app would need a mailbox login; not used |
+| Webhook | **the way in**: voip.ms calls the server about 2 seconds after it has the message |
+| API list | only to catch up after the server was off, and for handset receipts |
+| URL callback | same speed, but it damages quotation marks and has no time zone; not used |
+| Email | works today for people and stays as it is; the app would need a mailbox login |
 | Phone forward, SMPP | another phone or a business service; not used |
 
-- The relay asks voip.ms when the app asks, at most every 15 seconds. The app
-  asks when it opens, when the network returns, on a push wake, and each minute
-  while it runs. It holds no wake lock, so without push a message can wait in
-  deep sleep until the phone wakes.
-- No duplicates: the relay takes messages only from voip.ms's MMS list. Texts
-  that also go to SIP are never in it. Each message has voip.ms's own number and is stored once.
-- Missed while offline: the relay keeps an ordered list; the app continues from
-  the last position it has stored.
+Measured on a test number on 2026-12-19:
+
+- The webhook is a JSON POST with voip.ms's message number (the same as in the
+  API list), sender, receiver, exact text with emoji and line breaks, UTC time,
+  and a link for each picture. Receiving needs no API login.
+- It is not signed. So its address carries a 256-bit secret, and the server
+  checks the number, sizes and that pictures come from voip.ms.
+- A refused webhook was not repeated within 50 minutes (a URL callback was,
+  after 33 to 42 minutes). So the server asks the list when it starts and every
+  5 minutes. voip.ms sometimes answers the list with nothing; it asks again.
+  This needs the login: a server that only receives misses what voip.ms sends
+  while it is off.
+- The picture links open without a login, still after 4 hours; how long they
+  live is not documented. The server fetches a picture at once,
+  keeps it 60 days, and gives it only to the paired phone. Links are never
+  logged or passed on.
+- Between two voip.ms numbers of the same account about half of the MMS (12 of
+  23) never reached the receiving number's own list, also without any webhook.
+  All messages from a mobile phone did. Test with a mobile phone.
+- voip.ms refuses a second settings change within some seconds
+  (`sms_wait_message`). The switch command waits and tries again.
+
+No duplicates: short texts go to SIP, so the server ignores them, unless the
+number has no SIP delivery and the server is told to take them too.
+
+### Reaching the server from the internet
+
+| | Tailscale Funnel | Cloudflare Tunnel |
+|---|---|---|
+| Cost | free | free |
+| Needs | a Tailscale account | a Cloudflare account and an own domain; without them only a temporary address that changes |
+| Who can read the messages | nobody on the way: encryption ends on the server | Cloudflare, encryption ends there |
+
+Funnel, with one random path. Nothing is opened on the router.
+
+### The phone
+
+- Pairing: the server shows a QR code with its address and a code that works
+  once, for ten minutes. The phone gets a token for one number. Pairing again
+  replaces it; `unpair` removes it at once.
+- Waking: the server calls the phone's UnifiedPush address with one fixed word,
+  without number or text. Without push the app looks when it opens, when the
+  network returns and each minute while it runs.
+- The app knows only a message source, not this server, so another source can
+  take its place.
+
+### Running it
+
+In `tools/voipms-mms-relay`, with `config.json` (see the top of `relay.py`) and
+the two login files in `/srv/relay`, owned by user 1000. `bind` stays loopback:
+
+```
+docker build -t relay . && docker run -d --restart unless-stopped --name relay --network host -v /srv/relay:/data relay
+tailscale funnel --bg --set-path=/SOME-RANDOM-PATH http://127.0.0.1:8790
+docker exec -it relay python3 /app/manage.py config.json alerts NUMBER on
+docker exec -it relay python3 /app/manage.py config.json pair NUMBER
+```
+
+The address with that path is `public_url`. Switch off: `alerts NUMBER off`,
+then `tailscale funnel reset` (this removes every Funnel path of that computer).
+
+### The number's settings
+
+`manage.py CONFIG alerts NUMBER on` shows what it will change, asks, changes only
+the webhook, and compares all other settings afterwards. Email forwarding
+stays. `off` puts the old webhook setting back.
 
 ## 3. Sending
 
