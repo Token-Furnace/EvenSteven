@@ -430,6 +430,9 @@
     <string name="messages_mms_downloading">Descargando…</string>
     <string name="messages_mms_group_participants">Grupo · %1$d participantes</string>
     <string name="messages_mms_unsupported_attachment">Adjunto no compatible</string>
+    <string name="messages_mms_download">Descargar</string>
+    <string name="messages_mms_dismiss">Descartar</string>
+    <string name="messages_mms_access_unavailable">Mensaje no disponible</string>
     <string name="messages_mms_empty_carrier_messages">Sin mensajes del operador</string>
     <string name="retry_button">Reintentar</string>
     <string name="account_caller_id_name">Nombre de identificación de llamada:</string>

@@ -430,6 +430,9 @@
     <string name="messages_mms_downloading">Ladataan…</string>
     <string name="messages_mms_group_participants">Ryhmä · %1$d osallistujaa</string>
     <string name="messages_mms_unsupported_attachment">Ei tuettu liite</string>
+    <string name="messages_mms_download">Lataa</string>
+    <string name="messages_mms_dismiss">Hylkää</string>
+    <string name="messages_mms_access_unavailable">Viesti ei ole käytettävissä</string>
     <string name="messages_mms_empty_carrier_messages">Ei operaattorin viestejä</string>
     <string name="retry_button">Yritä uudelleen</string>
     <string name="account_caller_id_name">Soittajan tunnistenimi:</string>

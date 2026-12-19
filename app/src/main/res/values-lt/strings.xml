@@ -442,6 +442,9 @@
     <string name="messages_mms_downloading">Atsisiunčiama…</string>
     <string name="messages_mms_group_participants">Grupė · %1$d dalyviai</string>
     <string name="messages_mms_unsupported_attachment">Nepalaikomas priedas</string>
+    <string name="messages_mms_download">Atsisiųsti</string>
+    <string name="messages_mms_dismiss">Atmesti</string>
+    <string name="messages_mms_access_unavailable">Žinutė nepasiekiama</string>
     <string name="messages_mms_empty_carrier_messages">Nėra operatoriaus pranešimų</string>
     <string name="retry_button">Bandyti dar kartą</string>
     <string name="account_caller_id_name">Skambinančiojo ID vardas:</string>

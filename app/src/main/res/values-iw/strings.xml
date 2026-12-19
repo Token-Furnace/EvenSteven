@@ -442,6 +442,9 @@
     <string name="messages_mms_downloading">מוריד…</string>
     <string name="messages_mms_group_participants">קבוצה · %1$d משתתפים</string>
     <string name="messages_mms_unsupported_attachment">קובץ מצורף לא נתמך</string>
+    <string name="messages_mms_download">הורדה</string>
+    <string name="messages_mms_dismiss">סגירה</string>
+    <string name="messages_mms_access_unavailable">ההודעה אינה זמינה</string>
     <string name="messages_mms_empty_carrier_messages">אין הודעות מפעיל</string>
     <string name="retry_button">נסה שוב</string>
     <string name="account_caller_id_name">שם מזהה המתקשר:</string>
