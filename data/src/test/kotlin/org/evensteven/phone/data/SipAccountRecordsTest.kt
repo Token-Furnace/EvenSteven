@@ -50,7 +50,7 @@ class SipAccountRecordsTest {
         val encodedDirty = records.save(dirty).encode()
         // Pin SAVE-side sanitization in the encoded JSON itself (decode
         // sanitizes again, so a round-trip alone cannot isolate save).
-        val rawCallerId = JSONObject(JSONArray(encodedDirty).getString(0))
+        val rawCallerId = JSONArray(encodedDirty).getJSONObject(0)
             .getString("callerIdName")
         assertEquals(32, rawCallerId.length)
         assertFalse(rawCallerId.contains('"'))
