@@ -1,6 +1,7 @@
 package org.evensteven.phone.screening
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -345,6 +346,43 @@ class SmsScreeningPrecedenceTest {
             ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
             coordinator(cfg).onIncomingSms(sms(sender = "5551234567"))
         )
+    }
+
+    // ---------- Shared #36 lists (issue #448 folder slice) ----------
+
+    @Test
+    fun sharedCallDenyListBlocksSms() {
+        val smsCfg = enabled.copy(explicitAllow = setOf("5551234567"))
+        val callCfg = ScreeningConfig(enabled = true, explicitDeny = setOf("5551234567"))
+        // Deny still wins over SMS-local allow after union.
+        assertEquals(
+            ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
+            coordinator(smsCfg.withSharedCallScreeningLists(callCfg))
+                .onIncomingSms(sms(sender = "5551234567")),
+        )
+    }
+
+    @Test
+    fun sharedCallAllowListBeatsKeywordForSms() {
+        val smsCfg = enabled.copy(keywordRules = setOf("555|silent_reject"))
+        val callCfg = ScreeningConfig(enabled = true, explicitAllow = setOf("+15551234567"))
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(smsCfg.withSharedCallScreeningLists(callCfg))
+                .onIncomingSms(sms(sender = "5551234567")),
+        )
+    }
+
+    @Test
+    fun sharedListsDoNotLeakSmsLocalEntriesIntoCallConfig() {
+        val smsCfg = enabled.copy(explicitDeny = setOf("5550000000"))
+        val callCfg = ScreeningConfig(enabled = true)
+        val merged = smsCfg.withSharedCallScreeningLists(callCfg)
+        assertEquals(setOf("5550000000"), merged.explicitDeny)
+        assertTrue(callCfg.explicitDeny.isEmpty())
+        // SMS toggles untouched by the merge.
+        assertEquals(smsCfg.enabled, merged.enabled)
+        assertEquals(smsCfg.rejectUnknown, merged.rejectUnknown)
     }
 
     @Test

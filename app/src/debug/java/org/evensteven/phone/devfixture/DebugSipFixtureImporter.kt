@@ -13,7 +13,9 @@ import java.nio.charset.StandardCharsets
  */
 internal interface FixtureAccountStore {
     fun getAccounts(): List<SipAccount>
-    fun saveAccount(account: SipAccount)
+
+    /** False when the write was refused (issue #591 unreadable store). */
+    fun saveAccount(account: SipAccount): Boolean
 
     /**
      * True when the store already holds an encrypted account blob that did not decrypt.
@@ -22,6 +24,9 @@ internal interface FixtureAccountStore {
      */
     fun hasUndecryptableStore(): Boolean
 }
+
+/** Internal signal that a save was refused; caught inside [DebugSipFixtureImporter.run]. */
+private class StoreSaveRefusedException : Exception()
 
 /** Value-free result of one fixture run, reported to logcat. */
 internal sealed interface FixtureRunResult {
@@ -72,6 +77,12 @@ internal object DebugSipFixtureImporter {
             } else {
                 ingest(file, store)
             }
+        } catch (e: StoreSaveRefusedException) {
+            // Issue #591: the store refused a write; keep the fixture for a
+            // retry once the store is readable again, like the
+            // undecryptable-store case above.
+            consume = false
+            FixtureRunResult.SkippedUndecryptableStore
         } catch (e: SipFixtureFormatException) {
             FixtureRunResult.Rejected(e.message.orEmpty())
         } catch (e: Exception) {
@@ -100,7 +111,9 @@ internal object DebugSipFixtureImporter {
             .decode(ByteBuffer.wrap(bytes))
             .toString()
         val plan = SipFixtureImporter.plan(SipFixtureParser.parse(text), store.getAccounts())
-        plan.accountsToImport.forEach { store.saveAccount(it.toSipAccount()) }
+        plan.accountsToImport.forEach { entry ->
+            if (!store.saveAccount(entry.toSipAccount())) throw StoreSaveRefusedException()
+        }
         return FixtureRunResult.Imported(plan.accountsToImport.size, plan.skippedExistingCount)
     }
 }

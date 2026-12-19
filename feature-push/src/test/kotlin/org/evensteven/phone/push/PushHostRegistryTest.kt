@@ -21,6 +21,30 @@ class PushHostRegistryTest {
     }
 
     @Test
+    fun tokenSupplierIsReadLazily() {
+        var reads = 0
+        PushHostRegistry.registerTokenSupplier {
+            reads++
+            "device-token"
+        }
+        assertEquals(0, reads)
+        assertEquals("device-token", PushHostRegistry.currentToken())
+        assertEquals(1, reads)
+    }
+
+    @Test
+    fun tokenIsEmptyWithoutSupplier() {
+        assertEquals("", PushHostRegistry.currentToken())
+    }
+
+    @Test
+    fun clearRemovesTokenSupplier() {
+        PushHostRegistry.registerTokenSupplier { "device-token" }
+        PushHostRegistry.clear()
+        assertEquals("", PushHostRegistry.currentToken())
+    }
+
+    @Test
     fun registerExposesCurrentHost() {
         val host = NoopHost()
         PushHostRegistry.register(host)

@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -36,9 +38,13 @@ type rtpRelay struct {
 	closed       bool
 	// kind labels pump diagnostics (e.g. "audio-rtp"); loggedRx/loggedTx
 	// make first-packet and first-drop logs one-shot per relay (#377).
-	kind     string
-	loggedRx bool
-	loggedTx bool
+	// loggedRxErr/loggedTxErr do the same for pump write failures,
+	// which were previously swallowed (#377 diagnostics slice).
+	kind        string
+	loggedRx    bool
+	loggedTx    bool
+	loggedRxErr bool
+	loggedTxErr bool
 	// SDP-bound target flags (loopback hardening, #475): once SDP processing
 	// sets a target, pumps only accept packets from that exact source
 	// and drop+log (one-shot) mismatches instead of blindly (re)learning
@@ -117,6 +123,77 @@ func udpAddrEqual(a *net.UDPAddr, b *net.UDPAddr) bool {
 		return false
 	}
 	return a.Port == b.Port && a.IP.Equal(b.IP)
+}
+
+// --- Relay auth token (issue #491) ---
+//
+// TCP loopback on Android exposes no peer-UID credential, so foreign
+// local processes can connect to relay listeners. The exercisable
+// equivalent: a random per-relay token the in-process engine presents
+// in its Contact URI params; the bridge refuses a connection whose
+// first frame lacks it (before forwarding a single byte) and strips
+// it before egress. The gate arms only once the app fetches the token
+// via the JNI getters, so engines that cannot present it keep the
+// IP-only gate instead of breaking.
+
+func newRelayToken() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(b[:])
+}
+
+func relayTokenParam(token string) []byte {
+	return []byte(";xev=" + token)
+}
+
+func frameHasRelayToken(frame []byte, token string) bool {
+	return token != "" && bytes.Contains(frame, relayTokenParam(token))
+}
+
+func stripRelayToken(frame []byte, token string) []byte {
+	if token == "" {
+		return frame
+	}
+	return bytes.ReplaceAll(frame, relayTokenParam(token), nil)
+}
+
+// udpTokenGate decides one UDP packet under the #491 gate: an
+// already-authorized source passes as-is; a new source passes only by
+// presenting the token (and becomes the authorized source). Nil
+// authorized (first packet ever) is handled by udpAddrEqual's nil
+// guard and falls through to the token check.
+func udpTokenGate(src *net.UDPAddr, packet []byte, token string, authorized *net.UDPAddr) (bool, *net.UDPAddr) {
+	if token == "" || udpAddrEqual(src, authorized) {
+		return true, authorized
+	}
+	if frameHasRelayToken(packet, token) {
+		return true, src
+	}
+	return false, authorized
+}
+
+// relayToken returns the instance token and arms the gate. Empty when
+// the instance carries no token (generation failure / hand-built test
+// instances), in which case the gate stays off.
+func (s *sipRelayInstance) relayToken() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.authToken != "" {
+		s.authTokenArmed = true
+	}
+	return s.authToken
+}
+
+// tokenGate returns the armed token, if the gate is active.
+func (s *sipRelayInstance) tokenGate() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.authTokenArmed {
+		return s.authToken
+	}
+	return ""
 }
 
 func tailnetUdpBindAddr(tailIP string) (string, error) {
@@ -315,7 +392,15 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 			emitLog(logLine)
 		}
 		if dst != nil && tc != nil && n > 0 {
-			_, _ = tc.WriteTo(buf[:n], dst)
+			if _, werr := tc.WriteTo(buf[:n], dst); werr != nil {
+				r.mu.Lock()
+				first := !r.loggedTxErr
+				r.loggedTxErr = true
+				r.mu.Unlock()
+				if first {
+					emitLog(fmt.Sprintf("SIP relay TX write-error kind=%s dst=%s err=%v", r.kind, dst, werr))
+				}
+			}
 		}
 	}
 }
@@ -370,7 +455,15 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 			emitLog(logLine)
 		}
 		if dst != nil && n > 0 {
-			_, _ = r.localConn.WriteToUDP(buf[:n], dst)
+			if _, werr := r.localConn.WriteToUDP(buf[:n], dst); werr != nil {
+				r.mu.Lock()
+				first := !r.loggedRxErr
+				r.loggedRxErr = true
+				r.mu.Unlock()
+				if first {
+					emitLog(fmt.Sprintf("SIP relay RX write-error kind=%s dst=%s err=%v", r.kind, dst, werr))
+				}
+			}
 		}
 	}
 }
@@ -606,6 +699,11 @@ type sipRelayInstance struct {
 	// TLS-terminating handler without a tsnet server.
 	dialTCP func(ctx context.Context, remoteTarget string) (net.Conn, error)
 
+	// dialSocksRemoteFn overrides the whole SOCKS leg dial (retries included)
+	// in tests; nil means dialSocksRemote. #573's race test fakes the dial
+	// with a controllable failure time.
+	dialSocksRemoteFn func(ctx context.Context) (net.Conn, error)
+
 	// resolveTailIP memoizes fetch results briefly so an empty cache does
 	// not turn every outbound frame into a blocking status lookup
 	// (checker concern on #420). Guarded by resolveMu.
@@ -633,6 +731,16 @@ type sipRelayInstance struct {
 	turnMode bool
 	turnCfg  *turnConfig
 
+	// Relay auth token (issue #491): random per-relay credential the
+	// in-process engine presents in its Contact URI params. The gate
+	// arms only once the app fetches the token via the JNI getters
+	// (relayToken), so engines without a contact-param seam (baresip
+	// today) keep working with the IP-only gate. Token is stripped
+	// before any frame leaves the bridge. Guarded by mu.
+	authToken      string
+	authTokenArmed bool
+	udpAuthSource  *net.UDPAddr
+
 	mu          sync.Mutex
 	udpLocal    *net.UDPConn
 	udpTail     net.PacketConn
@@ -645,8 +753,22 @@ type sipRelayInstance struct {
 	// established pairs (overnight §2). Guarded by mu; lazily created.
 	failTimers map[*mediaRelayPair]*time.Timer
 	// rebindMu serializes allocation rebinds (network change vs retry).
-	rebindMu        sync.Mutex
-	sessions        []*framedSession
+	rebindMu sync.Mutex
+	sessions []*framedSession
+	// Inbound-answer adoption (#377 follow-up): inbound requests on a
+	// framed (TCP/TLS-terminating) session register their Via branch and
+	// Call-ID here so a reply the engine sends on a NEW loopback
+	// connection can be spliced onto the session that carried the
+	// request instead of dialing a second remote leg (a reply-only
+	// remote connection is what the PBX kills after 32s). Guarded by
+	// adoptMu; lazily created.
+	adoptMu       sync.Mutex
+	adoptByBranch map[string]*inboundFramedSession
+	adoptByCallID map[string]*inboundFramedSession
+	// inboundSessions tracks every live inboundFramedSession so
+	// instance close() can tear down sessions that were never adopted
+	// (guarded by mu).
+	inboundSessions []*inboundFramedSession
 	cachedRemoteIP  net.IP
 	cachedResolveAt time.Time
 }
@@ -744,6 +866,320 @@ func (fs *framedSession) viaState() (origAddr, origProto, headerAddr string) {
 	return fs.origViaAddr, fs.origViaProto, fs.headerAddr
 }
 
+// inboundFramedSession is one framed TCP/TLS-terminating relay session:
+// a fixed remote leg plus the loopback client connection currently
+// receiving inbound frames. The engine usually answers an inbound
+// INVITE on a second loopback connection; when that happens the
+// answering connection is adopted (becomes the delivery target) and
+// its outbound frames are written to this session's remote leg, so
+// replies leave on the connection the INVITE arrived on and no
+// second remote leg exists for the PBX to idle-kill after 32s.
+type inboundFramedSession struct {
+	owner         *sipRelayInstance
+	mu            sync.Mutex
+	remoteConn    net.Conn
+	tailAddr      string
+	initialClient net.Conn
+	activeClient  net.Conn
+	closed        bool
+	clientWriteMu sync.Mutex
+	remoteWriteMu sync.Mutex
+	closeOnce     sync.Once
+}
+
+func newInboundFramedSession(clientConn, remoteConn net.Conn) *inboundFramedSession {
+	sess := &inboundFramedSession{
+		remoteConn:    remoteConn,
+		initialClient: clientConn,
+		activeClient:  clientConn,
+	}
+	if remoteConn != nil && remoteConn.LocalAddr() != nil {
+		sess.tailAddr = remoteConn.LocalAddr().String()
+	}
+	return sess
+}
+
+func (sess *inboundFramedSession) isClosed() bool {
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	return sess.closed
+}
+
+func (sess *inboundFramedSession) activeClientConn() net.Conn {
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	return sess.activeClient
+}
+
+// adoptClient switches inbound delivery to a newly arrived loopback
+// connection whose first frame answers a request from this session.
+func (sess *inboundFramedSession) adoptClient(newConn net.Conn) bool {
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	if sess.closed {
+		return false
+	}
+	sess.activeClient = newConn
+	return true
+}
+
+func (sess *inboundFramedSession) writeClient(b []byte) error {
+	sess.clientWriteMu.Lock()
+	defer sess.clientWriteMu.Unlock()
+	sess.mu.Lock()
+	client := sess.activeClient
+	closed := sess.closed
+	sess.mu.Unlock()
+	if closed || client == nil {
+		return net.ErrClosed
+	}
+	_, err := client.Write(b)
+	return err
+}
+
+func (sess *inboundFramedSession) writeRemote(b []byte) error {
+	sess.remoteWriteMu.Lock()
+	defer sess.remoteWriteMu.Unlock()
+	sess.mu.Lock()
+	remote := sess.remoteConn
+	closed := sess.closed
+	sess.mu.Unlock()
+	if closed || remote == nil {
+		return net.ErrClosed
+	}
+	_, err := remote.Write(b)
+	return err
+}
+
+func (sess *inboundFramedSession) close() {
+	sess.closeOnce.Do(func() {
+		sess.mu.Lock()
+		sess.closed = true
+		remote := sess.remoteConn
+		clients := []net.Conn{sess.initialClient}
+		if sess.activeClient != nil && sess.activeClient != sess.initialClient {
+			clients = append(clients, sess.activeClient)
+		}
+		sess.mu.Unlock()
+		if sess.owner != nil {
+			sess.owner.unregisterInboundAdoption(sess)
+		}
+		if remote != nil {
+			_ = remote.Close()
+		}
+		for _, c := range clients {
+			if c != nil {
+				_ = c.Close()
+			}
+		}
+	})
+}
+
+// topViaBranch returns the branch parameter of the top Via header.
+func topViaBranch(headers string) string {
+	for _, line := range strings.Split(strings.ReplaceAll(headers, "\r\n", "\n"), "\n") {
+		trimmed := strings.TrimSpace(line)
+		lower := strings.ToLower(trimmed)
+		if !strings.HasPrefix(lower, "via:") && !strings.HasPrefix(lower, "v:") {
+			continue
+		}
+		idx := strings.Index(lower, "branch=")
+		if idx < 0 {
+			return ""
+		}
+		rest := trimmed[idx+len("branch="):]
+		end := len(rest)
+		for i := 0; i < len(rest); i++ {
+			if rest[i] == ';' || rest[i] == ',' || rest[i] == ' ' || rest[i] == '\t' {
+				end = i
+				break
+			}
+		}
+		return strings.TrimSpace(rest[:end])
+	}
+	return ""
+}
+
+// registerInboundAdoption records an inbound request's branch/Call-ID
+// against its session so a later reply on a new loopback connection
+// can be adopted onto that session.
+func (s *sipRelayInstance) registerInboundAdoption(sess *inboundFramedSession, raw []byte) {
+	headers, _, sep := splitSipMessage(raw)
+	if sep == "" {
+		return
+	}
+	meta := parseSipMeta(headers)
+	if meta.isResponse {
+		return
+	}
+	branch := topViaBranch(headers)
+	if branch == "" && meta.callID == "" {
+		return
+	}
+	s.adoptMu.Lock()
+	defer s.adoptMu.Unlock()
+	if s.adoptByBranch == nil {
+		s.adoptByBranch = make(map[string]*inboundFramedSession)
+	}
+	if s.adoptByCallID == nil {
+		s.adoptByCallID = make(map[string]*inboundFramedSession)
+	}
+	if branch != "" {
+		s.adoptByBranch[branch] = sess
+	}
+	if meta.callID != "" {
+		s.adoptByCallID[meta.callID] = sess
+	}
+}
+
+func (s *sipRelayInstance) unregisterInboundAdoption(sess *inboundFramedSession) {
+	s.adoptMu.Lock()
+	defer s.adoptMu.Unlock()
+	for branch, cur := range s.adoptByBranch {
+		if cur == sess {
+			delete(s.adoptByBranch, branch)
+		}
+	}
+	for callID, cur := range s.adoptByCallID {
+		if cur == sess {
+			delete(s.adoptByCallID, callID)
+		}
+	}
+}
+
+// inDialogAdoptMethods are the methods an engine may send for an
+// existing dialog on a freshly opened loopback connection (ACK for a
+// 2xx, BYE, mid-dialog UPDATE, ...). New-dialog methods (INVITE,
+// REGISTER, SUBSCRIBE, ...) are excluded from Call-ID adoption so a
+// reused Call-ID can never splice an unrelated request onto another
+// session's remote leg (checker find on #574).
+var inDialogAdoptMethods = map[string]bool{
+	"ACK": true, "BYE": true, "CANCEL": true, "PRACK": true,
+	"UPDATE": true, "INFO": true, "NOTIFY": true, "REFER": true,
+}
+
+// lookupAdoptedSession matches the first frame on a new loopback
+// connection against sessions that delivered an inbound request:
+// replies match by Via branch; in-dialog requests the engine opens a
+// fresh connection for (ACK/BYE) match by Call-ID.
+func (s *sipRelayInstance) lookupAdoptedSession(firstFrame []byte) *inboundFramedSession {
+	headers, _, sep := splitSipMessage(firstFrame)
+	if sep == "" {
+		return nil
+	}
+	meta := parseSipMeta(headers)
+	branch := topViaBranch(headers)
+	s.adoptMu.Lock()
+	defer s.adoptMu.Unlock()
+	if branch != "" {
+		if sess, ok := s.adoptByBranch[branch]; ok && !sess.isClosed() {
+			return sess
+		}
+	}
+	if meta.callID != "" && !meta.isResponse && inDialogAdoptMethods[meta.method] {
+		if sess, ok := s.adoptByCallID[meta.callID]; ok && !sess.isClosed() {
+			return sess
+		}
+	}
+	return nil
+}
+
+func (s *sipRelayInstance) trackInboundSession(sess *inboundFramedSession) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.inboundSessions = append(s.inboundSessions, sess)
+}
+
+func (s *sipRelayInstance) untrackInboundSession(sess *inboundFramedSession) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := s.inboundSessions[:0]
+	for _, cur := range s.inboundSessions {
+		if cur != sess {
+			kept = append(kept, cur)
+		}
+	}
+	s.inboundSessions = kept
+}
+
+// adoptPeekGrace bounds how long a peeking handler waits for the
+// engine's first frame before dialing anyway (idle pre-connect). A
+// real engine writes its first frame (REGISTER or an answer)
+// immediately after connecting, so the peek normally returns at once;
+// the grace only matters for engines that open a connection and send
+// nothing first — those get their remote leg after the grace, with
+// any partially-read bytes replayed byte-exactly.
+var adoptPeekGrace = 250 * time.Millisecond
+
+// recordingConn tees every byte read from the underlying connection
+// so a timed-out peek can replay the exact prefix later.
+type recordingConn struct {
+	net.Conn
+	mu  sync.Mutex
+	rec []byte
+}
+
+func (c *recordingConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 {
+		c.mu.Lock()
+		c.rec = append(c.rec, p[:n]...)
+		c.mu.Unlock()
+	}
+	return n, err
+}
+
+// peekReplayConn serves a recorded prefix first, then the live conn.
+type peekReplayConn struct {
+	net.Conn
+	prefix *bytes.Reader
+}
+
+func (c *peekReplayConn) Read(p []byte) (int, error) {
+	if c.prefix.Len() > 0 {
+		return c.prefix.Read(p)
+	}
+	return c.Conn.Read(p)
+}
+
+// peekFirstFrame reads the engine's first frame on a new loopback
+// connection. It returns the reader to continue with and the frame
+// (nil on the grace path, where the connection sent nothing complete
+// within adoptPeekGrace and the recorded prefix is replayed instead).
+// A non-nil error means the connection died while peeking.
+func peekFirstFrame(clientConn net.Conn) (*bufio.Reader, []byte, error) {
+	rec := &recordingConn{Conn: clientConn}
+	reader := bufio.NewReader(rec)
+	type result struct {
+		frame []byte
+		err   error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		frame, err := readSipTcpFrame(reader)
+		ch <- result{frame, err}
+	}()
+	select {
+	case r := <-ch:
+		if r.err != nil {
+			return reader, nil, r.err
+		}
+		return reader, r.frame, nil
+	case <-time.After(adoptPeekGrace):
+		_ = clientConn.SetReadDeadline(time.Now())
+		r := <-ch
+		_ = clientConn.SetReadDeadline(time.Time{})
+		if r.err == nil {
+			return reader, r.frame, nil
+		}
+		rec.mu.Lock()
+		prefix := append([]byte(nil), rec.rec...)
+		rec.mu.Unlock()
+		replay := &peekReplayConn{Conn: clientConn, prefix: bytes.NewReader(prefix)}
+		return bufio.NewReader(replay), nil, nil
+	}
+}
+
 func startSipRelay(
 	parentCtx context.Context,
 	srv *tsnet.Server,
@@ -769,6 +1205,7 @@ func startSipRelay(
 		ctx:        ctx,
 		cancel:     cancel,
 		tlsRootCAs: tlsRootCAs,
+		authToken:  newRelayToken(),
 	}
 
 	switch t {
@@ -826,6 +1263,29 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 				emitLog("SIP relay rejected non-loopback UDP peer: " + src.String())
 				continue
 			}
+			// Auth gate (#491): when armed, a packet from a source that
+			// has not presented the relay token is dropped; presenting
+			// it authorizes that exact source for the relay's lifetime.
+			token := s.tokenGate()
+			packet := buf[:n]
+			if token != "" {
+				s.mu.Lock()
+				authorized := s.udpAuthSource
+				s.mu.Unlock()
+				pass, newAuthorized := udpTokenGate(src, packet, token, authorized)
+				if !pass {
+					emitLog("SIP relay rejected unauthenticated UDP peer: " + src.String())
+					continue
+				}
+				if newAuthorized != nil {
+					s.mu.Lock()
+					s.udpAuthSource = newAuthorized
+					s.mu.Unlock()
+				}
+				// Strip before the outbound transform as well as after
+				// it, so a rewrite that re-emits the param cannot leak it.
+				packet = stripRelayToken(packet, token)
+			}
 			s.mu.Lock()
 			s.lastClient = src
 			tc := s.udpTail
@@ -847,7 +1307,10 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 				tailAddr = net.JoinHostPort(tailIP, tp)
 			}
 
-			outPacket := s.processOutboundSip(buf[:n], src.String(), localProxyAddr, tailAddr, tailIP)
+			outPacket := s.processOutboundSip(packet, src.String(), localProxyAddr, tailAddr, tailIP)
+			if token != "" {
+				outPacket = stripRelayToken(outPacket, token)
+			}
 			if _, werr := tc.WriteTo(outPacket, remoteAddr); werr != nil && ctx.Err() == nil {
 				// Socket went stale after network change or Doze — trigger self-healing rebind
 				s.rebindTailUdp()
@@ -1037,6 +1500,25 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
 
+	// Peek the engine's first frame before dialing: if it answers an
+	// inbound request delivered on another session, splice it onto
+	// that session instead of dialing a reply-only remote leg (the
+	// 32s inbound-break cure). Engines write their first frame
+	// (REGISTER or an answer) immediately after connecting; a
+	// connection that sends nothing within adoptPeekGrace is dialed
+	// anyway with its recorded bytes replayed (see peekFirstFrame).
+	clientReader, firstFrame, err := peekFirstFrame(clientConn)
+	if err != nil {
+		return
+	}
+	if firstFrame != nil {
+		if sess := s.lookupAdoptedSession(firstFrame); sess != nil && sess.adoptClient(clientConn) {
+			emitLog("SIP relay inbound answer adopted onto the request's connection")
+			s.serveAdoptedOutbound(ctx, sess, clientConn, clientReader, firstFrame, localProxyAddr)
+			return
+		}
+	}
+
 	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
 	// dialCtx must outlive the TLS handshake below (dialRemoteTLS derives
 	// its handshake context from it): cancelling after Dial but before the
@@ -1056,7 +1538,7 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	}
 	defer tlsConn.Close()
 
-	s.serveFramedConnection(ctx, clientConn, tlsConn, localProxyAddr)
+	s.serveFramedConnectionWithFirst(ctx, clientConn, tlsConn, localProxyAddr, clientReader, firstFrame)
 }
 
 // startSocksTunnel accepts the plaintext loopback leg and dials the
@@ -1208,11 +1690,64 @@ func (s *sipRelayInstance) dialSocksRemoteReadingClient(ctx context.Context, cli
 			}
 		}
 	}()
-	remote, err := s.dialSocksRemote(ctx)
+	dialRemote := s.dialSocksRemote
+	if s.dialSocksRemoteFn != nil {
+		dialRemote = s.dialSocksRemoteFn
+	}
+	remote, err := dialRemote(ctx)
+	if err != nil {
+		// #573: the SOCKS dial failed, but the engine may already have sent
+		// the call-ending BYE. Stop the dial-time reader and keep draining
+		// the client for a bounded grace period so a BYE that arrives after
+		// the dial failure is still parsed and the call's media/TURN
+		// allocation is released before the connection closes.
+		s.drainClientLateBye(client, &pre, done)
+		return nil, &replayConn{Conn: client, pre: pre}, err
+	}
 	_ = client.SetReadDeadline(time.Now())
 	<-done
 	_ = client.SetReadDeadline(time.Time{})
 	return remote, &replayConn{Conn: client, pre: pre}, err
+}
+
+// socksDialFailGrace bounds the post-failure drain of the engine connection
+// (#573): a BYE that lands after the SOCKS dial failed must still release
+// its call's media and TURN allocation before the connection is closed.
+const socksDialFailGrace = 750 * time.Millisecond
+
+// drainClientLateBye stops the dial-time reader, then drains the engine
+// connection until the grace deadline, parsing every complete SIP frame for
+// dialog-ending BYEs. Bytes read before the dial failed stay in pre so a
+// frame split across the two readers still parses whole.
+func (s *sipRelayInstance) drainClientLateBye(client net.Conn, pre *[]byte, origDone <-chan struct{}) {
+	graceEnd := time.Now().Add(socksDialFailGrace)
+	_ = client.SetReadDeadline(time.Now())
+	<-origDone
+	_ = client.SetReadDeadline(graceEnd)
+	defer func() { _ = client.SetReadDeadline(time.Time{}) }()
+	buf := make([]byte, 4096)
+	for {
+		n, rerr := client.Read(buf)
+		if n > 0 {
+			// Keep the same bound as the dial-time backlog: a late BYE
+			// is signaling-sized, and a failed dial must not buffer
+			// unbounded engine bytes just to look for one.
+			if len(*pre) < maxDialBacklog {
+				room := maxDialBacklog - len(*pre)
+				if n > room {
+					n = room
+				}
+				*pre = append(*pre, buf[:n]...)
+			}
+			s.releaseMediaEndedIn(*pre)
+		}
+		if rerr != nil {
+			return
+		}
+		if !time.Now().Before(graceEnd) {
+			return
+		}
+	}
 }
 
 // releaseMediaEndedIn releases the media of calls ended by a BYE in raw.
@@ -1435,16 +1970,32 @@ func dialRemoteTLSLegacy(ctx context.Context, plainConn net.Conn, serverName str
 func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn net.Conn, localProxyAddr string) {
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
+
+	// Same peek-and-adopt as the TLS-terminating handler (see
+	// handleTlsConnection): replies to inbound requests leave on the
+	// session that carried the request, never on a fresh remote leg.
+	clientReader, firstFrame, err := peekFirstFrame(clientConn)
+	if err != nil {
+		return
+	}
+	if firstFrame != nil {
+		if sess := s.lookupAdoptedSession(firstFrame); sess != nil && sess.adoptClient(clientConn) {
+			emitLog("SIP relay inbound answer adopted onto the request's connection")
+			s.serveAdoptedOutbound(ctx, sess, clientConn, clientReader, firstFrame, localProxyAddr)
+			return
+		}
+	}
+
 	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
 	dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
-	remoteConn, err := s.srv.Dial(dialCtx, "tcp", remoteTarget)
+	remoteConn, err := s.dialTCPImpl(dialCtx, remoteTarget)
 	dialCancel()
 	if err != nil {
 		return
 	}
 	defer remoteConn.Close()
 
-	s.serveFramedConnection(ctx, clientConn, remoteConn, localProxyAddr)
+	s.serveFramedConnectionWithFirst(ctx, clientConn, remoteConn, localProxyAddr, clientReader, firstFrame)
 }
 
 // resolveTailIP returns the cached tailnet IPv4, fetching it via the
@@ -1500,57 +2051,166 @@ func (s *sipRelayInstance) serveFramedConnection(ctx context.Context, clientConn
 		s.serveSocksTurnFramedConnection(ctx, clientConn, remoteConn, localProxyAddr)
 		return
 	}
+	sess := newInboundFramedSession(clientConn, remoteConn)
+	sess.owner = s
+	s.serveFramedSession(ctx, sess, clientConn, bufio.NewReader(clientConn), nil, localProxyAddr)
+}
 
+// serveFramedConnectionWithFirst is serveFramedConnection for handlers
+// that already peeked the engine's first frame (for adoption lookup);
+// the peeked frame is fed to the outbound pump first.
+func (s *sipRelayInstance) serveFramedConnectionWithFirst(ctx context.Context, clientConn, remoteConn net.Conn, localProxyAddr string, clientReader *bufio.Reader, firstFrame []byte) {
+	// Only the TCP/TLS-terminating handlers call this; SOCKS+TURN
+	// instances arrive via handleSocksConnection and never peek, so
+	// the SOCKS+TURN divert in serveFramedConnection is not needed.
+	sess := newInboundFramedSession(clientConn, remoteConn)
+	sess.owner = s
+	s.serveFramedSession(ctx, sess, clientConn, clientReader, firstFrame, localProxyAddr)
+}
+
+func remoteAddrString(conn net.Conn) string {
+	if conn == nil || conn.RemoteAddr() == nil {
+		return ""
+	}
+	return conn.RemoteAddr().String()
+}
+
+// serveFramedSession runs one inboundFramedSession's two pumps. The
+// outbound pump owns the initial client connection; if that connection
+// was adopted away to a newer loopback connection, its EOF no longer
+// ends the session (the adopted connection's pump ends it instead).
+func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inboundFramedSession, initialClient net.Conn, clientReader *bufio.Reader, firstFrame []byte, localProxyAddr string) {
+	s.trackInboundSession(sess)
+	defer s.untrackInboundSession(sess)
 	var wg sync.WaitGroup
 	wg.Add(2)
 
-	// Outbound SIP frames (local liblinphone -> remote)
+	// Outbound SIP frames (local engine -> remote)
 	go func() {
 		defer wg.Done()
-		reader := bufio.NewReader(clientConn)
-		tailAddr := remoteConn.LocalAddr().String()
+		pending := firstFrame
+		connAuthed := false
 		for {
-			frame, err := readSipTcpFrame(reader)
-			if err != nil {
-				return
+			var frame []byte
+			var err error
+			if pending != nil {
+				frame, pending = pending, nil
+			} else {
+				frame, err = readSipTcpFrame(clientReader)
+				if err != nil {
+					if sess.activeClientConn() == initialClient {
+						sess.close()
+					}
+					return
+				}
+			}
+			// Auth gate (#491): once armed, a connection must present
+			// the relay token on its first *armed* frame before any
+			// byte is forwarded; connections opened before arming are
+			// re-authenticated on their next frame instead of being
+			// grandfathered. Refusal closes both legs to unblock the
+			// inbound goroutine.
+			if tok := s.tokenGate(); tok != "" {
+				if !connAuthed {
+					if !frameHasRelayToken(frame, tok) {
+						emitLog("SIP relay rejected unauthenticated peer " + remoteAddrString(initialClient))
+						sess.close()
+						return
+					}
+					connAuthed = true
+				}
+				frame = stripRelayToken(frame, tok)
 			}
 			if s.socksMode {
 				// SOCKS slice A: true signaling-only passthrough.
 				// Headers/SDP stay byte-identical to what the engine
 				// emitted (media direct) when turnMode is false.
-				if _, err := remoteConn.Write(frame); err != nil {
+				if err := sess.writeRemote(frame); err != nil {
+					sess.close()
 					return
 				}
 				continue
 			}
 			tailIP := s.resolveTailIP(ctx)
-			rewritten := s.processOutboundSip(frame, clientConn.RemoteAddr().String(), localProxyAddr, tailAddr, tailIP)
-			if _, err := remoteConn.Write(rewritten); err != nil {
+			rewritten := s.processOutboundSip(frame, remoteAddrString(initialClient), localProxyAddr, sess.tailAddr, tailIP)
+			if err := sess.writeRemote(rewritten); err != nil {
+				sess.close()
 				return
 			}
 		}
 	}()
 
-	// Inbound SIP frames (remote -> local liblinphone)
+	// Inbound SIP frames (remote -> local engine)
 	go func() {
 		defer wg.Done()
-		reader := bufio.NewReader(remoteConn)
+		reader := bufio.NewReader(sess.remoteConn)
 		for {
 			frame, err := readSipTcpFrame(reader)
 			if err != nil {
+				sess.close()
 				return
 			}
 			rewritten := frame
 			if !s.socksMode {
+				// Register before delivery so an answer racing in on
+				// a new loopback connection finds this session.
+				s.registerInboundAdoption(sess, frame)
 				rewritten = s.processInboundSip(frame)
 			}
-			if _, err := clientConn.Write(rewritten); err != nil {
+			if err := sess.writeClient(rewritten); err != nil {
+				sess.close()
 				return
 			}
 		}
 	}()
 
 	wg.Wait()
+}
+
+// serveAdoptedOutbound pumps outbound frames from an adopted loopback
+// connection onto the session that carried the inbound request. It
+// ends the whole session when the adopted connection closes or writes
+// fail: the remote leg must not outlive its engine connection.
+func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, sess *inboundFramedSession, clientConn net.Conn, clientReader *bufio.Reader, firstFrame []byte, localProxyAddr string) {
+	defer sess.close()
+	pending := firstFrame
+	connAuthed := false
+	for {
+		var frame []byte
+		var err error
+		if pending != nil {
+			frame, pending = pending, nil
+		} else {
+			frame, err = readSipTcpFrame(clientReader)
+			if err != nil {
+				return
+			}
+		}
+		// Auth gate (#491) applies to adopted connections too: the
+		// spliced answer must carry the relay token on its first
+		// frame when the gate is armed.
+		if tok := s.tokenGate(); tok != "" {
+			if !connAuthed {
+				if !frameHasRelayToken(frame, tok) {
+					emitLog("SIP relay rejected unauthenticated adopted peer " + remoteAddrString(clientConn))
+					return
+				}
+				connAuthed = true
+			}
+			frame = stripRelayToken(frame, tok)
+		}
+		if s.socksMode {
+			if err := sess.writeRemote(frame); err != nil {
+				return
+			}
+			continue
+		}
+		tailIP := s.resolveTailIP(ctx)
+		rewritten := s.processOutboundSip(frame, remoteAddrString(clientConn), localProxyAddr, sess.tailAddr, tailIP)
+		if err := sess.writeRemote(rewritten); err != nil {
+			return
+		}
+	}
 }
 
 func (s *sipRelayInstance) serveSocksTurnFramedConnection(ctx context.Context, clientConn, remoteConn net.Conn, localProxyAddr string) {
@@ -1617,11 +2277,25 @@ func (s *sipRelayInstance) serveSocksTurnFramedConnection(ctx context.Context, c
 	go func() {
 		defer wg.Done()
 		reader := bufio.NewReader(clientConn)
+		connAuthed := false
 		for {
 			frame, err := readSipTcpFrame(reader)
 			if err != nil {
 				sess.close()
 				return
+			}
+			// Auth gate (#491): first frame must carry the relay
+			// token once armed; token stripped before processing.
+			if tok := s.tokenGate(); tok != "" {
+				if !connAuthed {
+					if !frameHasRelayToken(frame, tok) {
+						emitLog("SIP relay rejected unauthenticated peer " + remoteAddrString(clientConn))
+						sess.close()
+						return
+					}
+					connAuthed = true
+				}
+				frame = stripRelayToken(frame, tok)
 			}
 			localClientAddr := ""
 			if clientConn.RemoteAddr() != nil {
@@ -2804,7 +3478,9 @@ func pruneRelays(list *[]*mediaRelayPair, maxIdle time.Duration) []*mediaRelayPa
 }
 
 func (s *sipRelayInstance) close() {
-	s.cancel()
+	if s.cancel != nil {
+		s.cancel()
+	}
 	s.mu.Lock()
 	audio := s.audioRelays
 	s.audioRelays = nil
@@ -2812,12 +3488,38 @@ func (s *sipRelayInstance) close() {
 	s.videoRelays = nil
 	sessions := s.sessions
 	s.sessions = nil
+	inbound := s.inboundSessions
+	s.inboundSessions = nil
 	ln := s.tcpListen
 	s.mu.Unlock()
 	if ln != nil {
 		_ = ln.Close()
 	}
 	for _, sess := range sessions {
+		sess.close()
+	}
+	s.adoptMu.Lock()
+	seen := make(map[*inboundFramedSession]bool)
+	var adopted []*inboundFramedSession
+	for _, sess := range s.adoptByBranch {
+		if !seen[sess] {
+			seen[sess] = true
+			adopted = append(adopted, sess)
+		}
+	}
+	for _, sess := range s.adoptByCallID {
+		if !seen[sess] {
+			seen[sess] = true
+			adopted = append(adopted, sess)
+		}
+	}
+	s.adoptByBranch = nil
+	s.adoptByCallID = nil
+	s.adoptMu.Unlock()
+	for _, sess := range adopted {
+		sess.close()
+	}
+	for _, sess := range inbound {
 		sess.close()
 	}
 	for _, p := range audio {

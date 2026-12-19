@@ -84,7 +84,14 @@ class DepGuardTests(unittest.TestCase):
         # :app's legitimate Linphone dep is reported, not hidden, and does
         # not fail the :shell base guard (see module docstring).
         out = self.run_guard(ROOT).stdout
-        self.assertIn("app/build.gradle.kts:213", out)
+        lines = (ROOT / "app/build.gradle.kts").read_text().splitlines()
+        engine_lines = [
+            n for n, line in enumerate(lines, 1)
+            if 'project(":engine-baresip")' in line or "libs.linphone.sdk" in line
+        ]
+        self.assertEqual(len(engine_lines), 2, engine_lines)
+        for line in engine_lines:
+            self.assertIn(f"app/build.gradle.kts:{line}", out)
         self.assertIn(":app (outside base closure)", out)
 
     def test_engine_in_test_configuration_only_passes_with_note(self):
@@ -176,8 +183,13 @@ class DepGuardTests(unittest.TestCase):
     def test_designating_full_app_as_base_flags_it(self):
         # --base is the escape hatch for the day :app becomes the base:
         # today it must (correctly) flag :app's current Linphone dep.
+        lines = (ROOT / "app/build.gradle.kts").read_text().splitlines()
+        engine_line = next(
+            n for n, line in enumerate(lines, 1)
+            if 'project(":engine-baresip")' in line
+        )
         self.assert_fail(self.run_guard(ROOT, "--base", ":app"),
-                         "app/build.gradle.kts:213")
+                         f"app/build.gradle.kts:{engine_line}")
 
     # -- escape hatches (audit #12 G1-G10): each must fail closed ----------
 

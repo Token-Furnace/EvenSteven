@@ -56,15 +56,16 @@ bridge via `scripts/build-tailscale-bridge.sh`
 and forbidden in the F-Droid variant, and `libgojni.so`/`liblinphone.so`
 required in both (`scripts/check-distribution.sh`); Firebase/GMS groups
 excluded in `app/build.gradle.kts` and the Firebase service removed at
-manifest merge (`app/src/main/AndroidManifest.xml`); push lives in the
-`:app` push package (`UnifiedPushProtocol`, `DirectNtfyClient`); carrier
+manifest merge (`app/src/main/AndroidManifest.xml`); push contracts live in
+`:feature-push` and the Android adapter (`UnifiedPushProtocol`, receiver and
+raise service) in `:feature-push-android`; carrier
 SMS modules are linked only by the debug-only `smsRoleProof` flavor
 (`app/build.gradle.kts`); the shell closure is
 `:shell` -> `:shell-ui` -> `:shell-settings` with no permissions, roles or
 services in its manifest (`shell/build.gradle.kts`,
 `shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
-`-PshellOnly` drops `:app`, `:feature-api`, `:screening-core`, `:data` and
-`:sms-*` in `settings.gradle.kts`.
+`-PshellOnly` drops `:app`, `:feature-api`, `:screening-core`, `:data`,
+`:feature-push-android` and `:sms-*` in `settings.gradle.kts`.
 
 Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 `:app` -> `:feature-api` directly); the `:sms-*` modules also declare
@@ -116,9 +117,13 @@ The #15 slices landed in
 [#410](https://github.com/WikiSteve/EvenSteven/pull/410).
 Bundled-vs-omitted capability reporting is implemented at runtime
 through `BundledFeatures` (#137/#275): the Gradle flags
-(`fdroidWithoutAmr`, `smsRoleProof`, `shellOnly`) still decide what the
+(`fdroidWithoutAmr`, `smsRoleProof`, `shellOnly`, `engineFree`) still decide what the
 build contains, and the feature manager reports that build-time presence
 without downloading modules — real on-demand delivery remains #23.
+`-PengineFree` (presence, like `-PshellOnly`) drops `:engine-baresip`, the
+Linphone SDK and the engine adapter sources: SIP surfaces report the
+localized unavailable error, while cellular calling, the dial pad, contacts
+and settings keep working. The default build is unchanged.
 
 ## How the engines fit together
 
@@ -139,7 +144,7 @@ Solid lines show the current implementation. Dashed lines show planned integrati
 
 | Milestone | What counts as done |
 |---|---|
-| [Shared SIP API](sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt) | The [call coordinator](app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt) uses one contract for accounts, calls, media, messaging and events. The current implementation is [LinphoneEngine](app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt). |
+| [Shared SIP API](sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt) | The [call coordinator](app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt) uses one contract for accounts, calls, media, messaging and events. The current implementation is [LinphoneEngine](app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt). |
 | Second engine | The [baresip adapter](engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt) implements the same API in JVM tests. Its native binding is build-staged (pinned baresip 4.14.0, #419), so the app still uses Linphone for every SIP call until the staged build is selected. Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
 | Shared routing | Prove authenticated SOCKS5 carries SIP over TLS and the selected TURN relay carries two-way SRTP **on the same call**. Reject direct fallback when that route is required. |
 | Side-by-side results | Run each build in turn on the same devices. Publish results tied to exact builds for incoming and outgoing calls, idle ringing, Bluetooth, keypad tones, caller identity, recording, three-way audio and cleanup. |
@@ -217,7 +222,7 @@ app/src/main/java/org/evensteven/phone/
 ├── telecom/    EvenStevenInCallService, CellularCallManager (3-layer SIP isolation), VoipConnectionService
 ├── sip/        SipEngine, LinphoneEngine (liblinphone GPLv3, SRTP/DTLS/ZRTP, Video, Audio Codecs + libmsamr)
 ├── messaging/  VoipMessageRepository (SQLite), VoipMessageGateway (RFC 3428 SIP MESSAGE)
-├── push/       UnifiedPushReceiver, UnifiedPushProtocol, DirectNtfyClient (SSE), PushNotificationManager
+├── push/       PushNotificationManager, PushAppAdapters (receiver/service/protocol live in :feature-push-android)
 ├── network/    EmbeddedTailscaleManager (tsnet), TailscaleMonitor
 ├── service/    UnifiedCallCoordinator, SipForegroundService, CustomRingbackManager, NothingGlyphManager
 ├── data/       SimRepository, SipAccountRepository (AES-256-GCM), SettingsRepository, UnifiedCallLogRepository

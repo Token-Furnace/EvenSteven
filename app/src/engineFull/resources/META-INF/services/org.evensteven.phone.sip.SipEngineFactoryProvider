@@ -1,0 +1,2 @@
+org.evensteven.phone.sip.LinphoneSipEngineFactoryProvider
+org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProvider

@@ -28,6 +28,11 @@ DUPLICATE_GUARD = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/Scre
 RESPOND_ONCE = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/ScreeningRespondOnce.kt"
 NOTIF = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularNotificationIdentity.kt"
 SNAPSHOT = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularCallsSnapshot.kt"
+PRESENTATION = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomPresentation.kt"
+PHASE = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomCallPhase.kt"
+AUDIO = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularAudioAssertPolicy.kt"
+ROUTE = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomAudioRoute.kt"
+SCREENING_ACTION = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/ScreeningRoleAction.kt"
 
 
 def copy_tree(dest):
@@ -207,8 +212,43 @@ class TelecomSimBoundary(unittest.TestCase):
         p.write_text("package org.evensteven.phone.telecom\n")
         self.assert_problem("moved file still in app")
 
+    def test_android_import_in_presentation_fails(self):
+        self.append(PRESENTATION, "\nimport android.telecom.TelecomManager\n")
+        self.assert_problem("forbidden import")
+
+    def test_android_import_in_call_phase_fails(self):
+        self.append(PHASE, "\nimport android.telecom.Call\n")
+        self.assert_problem("forbidden import")
+
+    def test_android_import_in_audio_route_fails(self):
+        self.append(ROUTE, "\nimport android.telecom.CallAudioState\n")
+        self.assert_problem("forbidden import")
+
+    def test_missing_supported_routes_fails(self):
+        p = self.root / ROUTE
+        p.write_text(p.read_text().replace("fun supportedRoutes(", "fun supportedRoutesRemoved("))
+        self.assert_problem("missing declaration")
+
     def test_resurrected_screening_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CallScreeningDecision.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_audio_policy_fails(self):
+        self.append(AUDIO, "\nimport android.telecom.CallAudioState\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_audio_policy_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CellularAudioAssertPolicy.kt"
+        p.write_text("package org.evensteven.phone.telecom\n")
+        self.assert_problem("moved file still in app")
+
+    def test_android_import_in_screening_role_action_fails(self):
+        self.append(SCREENING_ACTION, "\nimport android.telecom.TelecomManager\n")
+        self.assert_problem("forbidden import")
+
+    def test_resurrected_screening_role_action_file_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/telecom/ScreeningRoleAction.kt"
         p.write_text("package org.evensteven.phone.telecom\n")
         self.assert_problem("moved file still in app")
 

@@ -7,6 +7,7 @@ import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.push.PushWakeChoice
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -35,6 +36,7 @@ data class AppSettings(
     val pushNtfyTopic: String = "",
     val pushRfc8599Enabled: Boolean = false,
     val pushWebPushEncrypted: Boolean = false,
+    val pushWakeChoice: PushWakeChoice = PushWakeChoice.ALWAYS_ON,
     // Persisted opt-in for local call recording. Defaults off; a per-call
     // explicit tap consent is still required before anything is recorded.
     val recordingConsentEnabled: Boolean = false,

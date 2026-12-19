@@ -62,18 +62,23 @@ import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.SimLineDescriptor
+import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.push.PushWakeChoice
+import org.evensteven.phone.push.UnifiedPushProtocol
 import org.evensteven.phone.push.WebPushCrypto
-import org.evensteven.phone.sms.SmsRoleAction
-import org.evensteven.phone.telecom.ScreeningRoleAction
+import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
 import org.evensteven.phone.service.shouldShowFsiExplainer
+import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.sms.SmsRoleAction
+import org.evensteven.phone.telecom.ScreeningRoleAction
 
 /**
  * Settings sheet entry point (signature preserved for callers).
@@ -102,6 +107,8 @@ fun LinesAndSettingsSheet(
     sipLoggingEnabledFlow: StateFlow<Boolean>,
     onSetSipLoggingEnabled: (Boolean) -> Unit,
     onClearSipLogs: () -> Unit,
+    sipEngineSettingsFlow: StateFlow<SipEngineSettingsState>,
+    onRequestSipEngine: (SipEngineKind) -> Unit,
     tailscaleStatus: TailscaleStatus,
     embeddedTailscaleStatus: EmbeddedTailscaleStatus,
     currentTailscaleAuthKey: String,
@@ -160,7 +167,9 @@ fun LinesAndSettingsSheet(
     var showPushConfig by remember { mutableStateOf(false) }
     val app = remember { EvenStevenApp.instance }
     val pushRuntimeState by app.pushNotificationManager.state.collectAsState()
+    val distributors = remember { UnifiedPushProtocol.discoverDistributors(context) }
     val featureModel by featureReadModelFlow.collectAsState()
+    val sipEngineSettings by sipEngineSettingsFlow.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     var isIgnoringBatteryOpt by remember {
         mutableStateOf(
@@ -362,6 +371,34 @@ fun LinesAndSettingsSheet(
                 )
             }
 
+            item(key = "push_wake_choice", contentType = "push_wake_choice") {
+                PushWakeChoiceSection(
+                    state = PushWakeChoiceState(
+                        selected = settings.pushWakeChoice,
+                        distributorLabel = distributors.firstOrNull { it.packageName == settings.pushDistributorPackage }?.label
+                            ?: distributors.firstOrNull()?.label.orEmpty(),
+                        unifiedPushEndpoint = settings.pushUnifiedEndpoint,
+                        ntfyServerUrl = settings.pushNtfyServerUrl,
+                        ntfyTopic = settings.pushNtfyTopic,
+                        runtimeConnected = pushRuntimeState.connected,
+                        runtimeDetail = pushRuntimeState.statusDetail,
+                        // zero-GMS build, Firebase/GMS excluded in app/build.gradle.kts and the
+                        // manifest merger removal; no Google push code exists in this tree
+                        googleAvailable = false,
+                        sipRegisteredAccounts = statuses.values.count { it.state == RegistrationState.REGISTERED },
+                        lastWakeAtMs = pushRuntimeState.lastWakeAtMs
+                    ),
+                    onSelect = { choice ->
+                        app.settingsRepository.setPushWakeChoice(choice)
+                        if (choice != PushWakeChoice.ALWAYS_ON) SipForegroundService.start(context)
+                        app.pushNotificationManager.startOrUpdate()
+                        if (settings.pushRfc8599Enabled) app.callCoordinator.syncSipAccounts(sipAccounts)
+                    },
+                    onConfigure = { showPushConfig = true },
+                    onTest = { app.pushNotificationManager.handleIncomingPushWake() }
+                )
+            }
+
             item(key = "sim_header", contentType = "section_header") {
                 SimSectionHeader(status = simInventory.status, hasLines = simInventory.lines.isNotEmpty())
             }
@@ -391,6 +428,14 @@ fun LinesAndSettingsSheet(
                         isCreatingSip = true
                     },
                     onDeleteClick = onDeleteSipAccount
+                )
+                MessageServerRow(acc)
+            }
+
+            item(key = "sip_engine", contentType = "settings_block") {
+                SipEngineSection(
+                    state = sipEngineSettings,
+                    onSelect = onRequestSipEngine
                 )
             }
 

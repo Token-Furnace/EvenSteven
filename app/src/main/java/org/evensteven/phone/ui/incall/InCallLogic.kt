@@ -6,6 +6,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.VideoFailure
 import java.util.Locale
 
 /**
@@ -418,6 +419,28 @@ fun shouldShowIncomingVideoUpgradeBanner(call: UnifiedCallInfo?): Boolean =
         )
 
 /**
+ * Video-failure banner (media item b): a live SIP call carrying an
+ * engine-reported camera/display failure or a rejected video upgrade.
+ * ENDED/IDLE never show it; clearing on recovery is done upstream by
+ * SipCallTransitions so the predicate stays purely presentational.
+ */
+fun shouldShowVideoFailureBanner(
+    transportType: CallTransportType?,
+    phase: CallPhase?,
+    videoFailure: VideoFailure?
+): Boolean =
+    transportType == CallTransportType.SIP &&
+        videoFailure != null &&
+        phase != null &&
+        phase != CallPhase.IDLE &&
+        phase != CallPhase.ENDED
+
+/** Null call never shows the banner; otherwise delegates to the primitive predicate. */
+fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
+    call != null &&
+        shouldShowVideoFailureBanner(call.transportType, call.phase, call.videoFailure)
+
+/**
  * Issue #60 S1 recording-tile eligibility, staged default-off and unconsumed
  * by any UI in this change: SIP, ACTIVE, non-conference, per-call consent
  * given, engine supports recording, and RECORD_AUDIO granted. Mirrors the
@@ -695,6 +718,10 @@ object InCallLogic {
     /** Secondary/held-call banner is shown exactly when a secondary call exists. */
     fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.showsSecondaryBanner(secondary)
+
+    /** Delegates to the top-level [shouldShowVideoFailureBanner] (media item b). */
+    fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.shouldShowVideoFailureBanner(call)
 
     /** Delegates to the top-level [isPulsing]. */
     fun isPulsingPhase(phase: CallPhase): Boolean = isPulsing(phase)

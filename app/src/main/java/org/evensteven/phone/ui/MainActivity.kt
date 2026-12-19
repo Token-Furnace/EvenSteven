@@ -10,6 +10,7 @@ import android.os.Bundle
 import org.evensteven.feature.FeatureAction
 import android.provider.ContactsContract
 import android.view.HapticFeedbackConstants
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -262,13 +263,17 @@ private fun EvenStevenMainScreen(
     // proof-flavor provider reads merged over the SIP conversations.
     // Release builds have no CarrierSmsHistorySupport impl -> empty.
     var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
+    var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
     LaunchedEffect(selectedTab, carrierVersion) {
         if (selectedTab == MainTab.MESSAGES.index &&
             org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
         ) {
-            carrierConversations = withContext(Dispatchers.IO) {
-                org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app)
+            withContext(Dispatchers.IO) {
+                carrierConversations =
+                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.conversations(app)
+                blockedCarrierMessages =
+                    org.evensteven.phone.sms.CarrierSmsHistoryHolder.blockedMessages(app)
             }
         }
     }
@@ -278,8 +283,21 @@ private fun EvenStevenMainScreen(
             .startObserving(app) { carrierVersion++ }
         onDispose { handle?.close() }
     }
-    val conversations = remember(sipConversations, carrierConversations) {
-        (sipConversations + carrierConversations)
+    val blockedLabel = stringResource(R.string.history_blocked)
+    val conversations = remember(sipConversations, carrierConversations, blockedCarrierMessages, blockedLabel) {
+        val blockedFolder = blockedCarrierMessages.lastOrNull()?.let { last ->
+            org.evensteven.phone.model.VoipConversation(
+                threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY,
+                accountId = "carrier:blocked",
+                remoteAddress = last.remoteAddress,
+                remoteDisplayName = blockedLabel,
+                lastMessagePreview = "${last.remoteAddress} · ${last.body}".take(100),
+                lastTimestampMs = last.timestampMs,
+                unreadCount = 0,
+                transport = org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS,
+            )
+        }
+        (sipConversations + carrierConversations + listOfNotNull(blockedFolder))
             .sortedByDescending { it.lastTimestampMs }
     }
     // #9: enums need an explicit saver; name()/valueOf mirrors the persisted
@@ -1197,7 +1215,7 @@ private fun EvenStevenMainScreen(
                         // out of scope for the history merge (close-only).
                         val conv = conversations.firstOrNull { it.threadKey == key }
                         if (conv?.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
-                            app.voipMessageRepository.deleteThread(key)
+                            app.deleteMessageThread(key)
                         }
                     },
                     onComposeNew = { showNewMessageDialog = true }
@@ -1237,6 +1255,8 @@ private fun EvenStevenMainScreen(
             sipLoggingEnabledFlow = app.callCoordinator.sipLoggingEnabled,
             onSetSipLoggingEnabled = { app.callCoordinator.setSipLoggingEnabled(it) },
             onClearSipLogs = { app.callCoordinator.clearSipLogs() },
+            sipEngineSettingsFlow = app.callCoordinator.sipEngineSettings,
+            onRequestSipEngine = { app.callCoordinator.requestSipEngine(it) },
             tailscaleStatus = tailscaleStatus,
             embeddedTailscaleStatus = embeddedTsStatus,
             currentTailscaleAuthKey = app.sipAccountRepository.getTailscaleAuthKey(),
@@ -1298,18 +1318,30 @@ private fun EvenStevenMainScreen(
                 app.callLogRepository.refreshAll()
             },
             onSaveSipAccount = { acc ->
-                app.sipAccountRepository.saveAccount(acc)
-                if (acc.enabled) SipForegroundService.start(context)
-                app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                // Issue #591: a refused write (unreadable store) leaves the
+                // stored lines untouched; tell the user instead of silently
+                // syncing/starting SIP as if the save had happened.
+                if (!app.sipAccountRepository.saveAccount(acc)) {
+                    Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
+                } else {
+                    if (acc.enabled) SipForegroundService.start(context)
+                    app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                }
             },
             onDeleteSipAccount = { accId ->
-                app.sipAccountRepository.deleteAccount(accId)
-                app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                if (!app.sipAccountRepository.deleteAccount(accId)) {
+                    Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
+                } else {
+                    app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                }
             },
             onToggleSipAccount = { acc, enabled ->
-                app.sipAccountRepository.saveAccount(acc.copy(enabled = enabled))
-                if (enabled) SipForegroundService.start(context)
-                app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                if (!app.sipAccountRepository.saveAccount(acc.copy(enabled = enabled))) {
+                    Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
+                } else {
+                    if (enabled) SipForegroundService.start(context)
+                    app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                }
             },
             onReconnectAllSip = {
                 if (app.sipAccountRepository.getAccounts().any { it.enabled }) {
@@ -1417,7 +1449,11 @@ private fun EvenStevenMainScreen(
                 account = acc,
                 accountStatus = sipStatuses[conv.accountId],
                 onSend = { accountId, target, body, displayName ->
-                    if (isCarrier) {
+                    if (threadKey == org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
+                        VoipMessageSendResult.Failed(
+                            context.getString(R.string.messages_blocked_folder_no_reply),
+                        )
+                    } else if (isCarrier) {
                         // Carrier send blocks on the sent-report latch:
                         // run off-thread, optimistic dispatch now, honest
                         // provider-row status after refresh on completion.
@@ -1440,11 +1476,16 @@ private fun EvenStevenMainScreen(
                 onDeleteMessage = { msgId ->
                     // Carrier rows are provider-owned; deletion is out of
                     // scope for the history merge (no-op, close-only UI).
-                    if (!isCarrier) app.voipMessageRepository.deleteMessage(msgId)
+                    if (!isCarrier) {
+                        app.voipMessageRepository.deleteMessage(msgId)
+                        app.providerMessages.forget(listOf(msgId))
+                    }
                 },
                 onDeleteThread = {
                     applyNav(snapshotNav().closeMessageThread())
-                    if (!isCarrier) app.voipMessageRepository.deleteThread(threadKey)
+                    if (!isCarrier) {
+                        app.deleteMessageThread(threadKey)
+                    }
                 },
                 onActiveThreadChanged = { openKey ->
                     app.callCoordinator.activeMessageThreadKey = openKey
@@ -1553,42 +1594,3 @@ private fun EvenStevenMainScreen(
 private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-private fun loadDeviceContacts(context: Context): List<DeviceContact> {
-    val result = LinkedHashMap<String, DeviceContact>()
-    runCatching {
-        context.contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-            arrayOf(
-                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                ContactsContract.CommonDataKinds.Phone.NUMBER,
-                ContactsContract.CommonDataKinds.Phone.PHOTO_URI,
-                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
-                ContactsContract.CommonDataKinds.Phone._ID
-            ),
-            null,
-            null,
-            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
-        )?.use { cursor ->
-            while (cursor.moveToNext()) {
-                val name = cursor.getString(0)?.trim().orEmpty()
-                val rawNum = cursor.getString(1)?.trim().orEmpty()
-                val photo = cursor.getString(2)
-                val contactId = cursor.getLong(3)
-                if (name.isNotBlank() && rawNum.isNotBlank()) {
-                    val normalizedKey = "$contactId:${cursor.getLong(4)}"
-                    result.putIfAbsent(
-                        normalizedKey,
-                        DeviceContact(
-                            id = normalizedKey,
-                            name = name,
-                            number = rawNum,
-                            photoUri = photo,
-                            contactId = contactId
-                        )
-                    )
-                }
-            }
-        }
-    }.onFailure { return emptyList() }
-    return result.values.toList()
-}

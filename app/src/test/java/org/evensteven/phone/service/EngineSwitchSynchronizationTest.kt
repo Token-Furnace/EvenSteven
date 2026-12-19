@@ -91,24 +91,40 @@ class EngineSwitchSynchronizationTest {
         )
     }
 
+    private fun appSource(rel: String): String =
+        listOf(File(rel), File("app/$rel")).first { it.exists() }.readText()
+
     @Test
-    fun appWiresLinphoneAndFailClosedBaresipFactories() {
-        val app = listOf(
-            File("src/main/java/org/evensteven/phone/EvenStevenApp.kt"),
-            File("app/src/main/java/org/evensteven/phone/EvenStevenApp.kt"),
-        ).first { it.exists() }.readText()
-        assertTrue(app.contains("sipEngineFactories = mapOf("))
-        assertTrue(app.contains("SipEngineKind.LINPHONE to"))
-        // Issue #44: BARESIP factory is registered fail-closed — the native
+    fun appDiscoversEngineProvidersInsteadOfNamingAdapters() {
+        val app = appSource("src/main/java/org/evensteven/phone/EvenStevenApp.kt")
+        assertTrue(app.contains("sipEngineFactories = discoverSipEngineFactories()"))
+        assertTrue(app.contains("ServiceLoader.load("))
+        assertTrue(app.contains("SipEngineFactoryProvider::class.java"))
+        assertTrue(app.contains("javaClass.classLoader"))
+        assertTrue(app.contains("duplicate SIP engine providers"))
+        // The shared app source must compile with no engine module present.
+        assertTrue(!app.contains("LinphoneEngine("))
+        assertTrue(!app.contains("BaresipSipEngine("))
+
+        val linphone = appSource(
+            "src/engineFull/java/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt"
+        )
+        assertTrue(linphone.contains("SipEngineKind.LINPHONE"))
+        assertTrue(linphone.contains("LinphoneEngine("))
+
+        // Issue #44: BARESIP factory registered fail-closed — the native
         // library loads lazily at initialize(); without the staged pinned
         // build the selection surfaces Unavailable with no fallback.
-        assertTrue(app.contains("SipEngineKind.BARESIP to"))
-        assertTrue(app.contains("NativeBaresipDialogPort(NativeBaresipPort())"))
+        val baresip = appSource(
+            "src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt"
+        )
+        assertTrue(baresip.contains("SipEngineKind.BARESIP"))
+        assertTrue(baresip.contains("NativeBaresipDialogPort(NativeBaresipPort())"))
         // Delivery confinement (issue #45 F2): production factory MUST
         // inject the main-looper poster, never the inline default.
         assertTrue(
             "BARESIP factory must inject the main-looper eventPoster",
-            app.contains("eventPoster"),
+            baresip.contains("eventPoster = context.postToMain"),
         )
     }
 
@@ -120,18 +136,29 @@ class EngineSwitchSynchronizationTest {
     fun failedEngineConstructionSurfacesLocalizedUnavailableMessage() {
         val failedBranch = source.indexOf("CreateResult.Failed ->")
         assertTrue("missing Failed branch", failedBranch >= 0)
-        val window = source.substring(failedBranch, minOf(source.length, failedBranch + 900))
+        val window = source.substring(failedBranch, minOf(source.length, failedBranch + 600))
         assertTrue(
-            "Failed branch must publish the localized unavailable message",
-            window.contains("route_err_sip_engine_unavailable"),
-        )
-        assertTrue(
-            "Failed branch must set the strict-error state",
-            window.contains("_lastStrictError.value = msg"),
+            "Failed branch must surface through the shared sanitized helper",
+            window.contains("surfaceEngineUnavailable()"),
         )
         assertTrue(
             "Failed branch keeps the sanitized category in logs only",
             window.contains("Engine init error:"),
+        )
+        val helper = source.indexOf("private fun surfaceEngineUnavailable()")
+        assertTrue("missing surfaceEngineUnavailable helper", helper >= 0)
+        val helperWindow = source.substring(helper, minOf(source.length, helper + 500))
+        assertTrue(
+            "helper must publish the localized unavailable message",
+            helperWindow.contains("route_err_sip_engine_unavailable"),
+        )
+        assertTrue(
+            "helper must set the strict-error state",
+            helperWindow.contains("_lastStrictError.value = msg"),
+        )
+        assertTrue(
+            "helper must feed the settings-sheet state",
+            helperWindow.contains("_sipEngineError.value = msg"),
         )
     }
 
@@ -151,5 +178,58 @@ class EngineSwitchSynchronizationTest {
             "replacement installs only after the dispose boundary",
             disposeCall < install
         )
+    }
+
+    // --- Issue #47 gap 1/2: settings writer + unavailable-on-switch surfacing ---
+
+    @Test
+    fun settingsWriterPersistsExactKindAndReusesSwitchMachinery() {
+        val writer = source.indexOf("fun requestSipEngine(")
+        assertTrue("missing requestSipEngine writer", writer >= 0)
+        val window = source.substring(writer, minOf(source.length, writer + 1400))
+        assertTrue(
+            "writer must persist through the existing repository path",
+            window.contains("setSipEngineChoiceRaw(kind.name)")
+        )
+        assertTrue(
+            "writer must reuse ensureEngine/decideSwitch",
+            window.contains("ensureEngine()")
+        )
+        assertTrue(
+            "writer must not invent a parallel selector",
+            !window.contains("SipEngineSelector")
+        )
+    }
+
+    @Test
+    fun unavailableSwitchWhileRunningIsSurfacedNotSilent() {
+        val window = ensureWindow()
+        val unavailable = window.indexOf("EngineSwitchDecision.UNAVAILABLE")
+        assertTrue("switch-unavailable branch missing", unavailable >= 0)
+        val branch = window.substring(unavailable, minOf(window.length, unavailable + 700))
+        assertTrue(
+            "running engine must surface the localized unavailable message",
+            branch.contains("surfaceEngineUnavailable")
+        )
+        assertTrue(
+            "surfacing must publish the sanitized localized message",
+            source.contains("R.string.route_err_sip_engine_unavailable")
+        )
+    }
+
+    @Test
+    fun settingsSheetWiresTheProductionWriter() {
+        val main = listOf(
+            File("src/main/java/org/evensteven/phone/ui/MainActivity.kt"),
+            File("app/src/main/java/org/evensteven/phone/ui/MainActivity.kt")
+        ).first { it.exists() }.readText()
+        val sheet = listOf(
+            File("src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt"),
+            File("app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt")
+        ).first { it.exists() }.readText()
+        assertTrue(main.contains("onRequestSipEngine = { app.callCoordinator.requestSipEngine(it) }"))
+        assertTrue(main.contains("sipEngineSettingsFlow = app.callCoordinator.sipEngineSettings"))
+        assertTrue(sheet.contains("SipEngineSection("))
+        assertTrue(sheet.contains("sipEngineSettingsFlow.collectAsState()"))
     }
 }

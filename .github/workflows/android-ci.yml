@@ -55,11 +55,17 @@ jobs:
       - name: Check sip-api boundary
         run: python3 scripts/check_sip_api.py --root .
 
+      - name: Check engine-free build boundary (#25)
+        run: python3 scripts/check_engine_free.py --root .
+
       - name: Check remote-control test tags (#489)
         run: python3 scripts/check_test_tags.py --root .
 
       - name: Check foreground service types
         run: python3 scripts/check_foreground_service_types.py --root .
+
+      - name: Check push Android boundary (#19)
+        run: python3 scripts/check_push_android.py .
 
       - name: Check SMS release gate
         run: python3 scripts/check_sms_release_gate.py --root .
@@ -233,6 +239,11 @@ jobs:
 
       - name: Check merged Play release permissions
         run: python3 scripts/check_play_manifest.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+
+      - name: Check merged Play release push components (#19)
+        run: |
+          python3 scripts/check_push_android.py . \
+            --merged-manifest app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
 
       - name: Check the base native dependency inventory
         run: |

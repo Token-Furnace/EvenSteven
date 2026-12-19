@@ -9,6 +9,7 @@ import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.ConferenceLeg
 import org.evensteven.phone.service.MergeAction
 import org.evensteven.phone.service.MergeLegDescriptor
@@ -50,7 +51,8 @@ class SipCallTransitionsTest {
         remoteVideoEnabled: Boolean = false,
         incomingVideoOffer: Boolean = false,
         transportType: CallTransportType = CallTransportType.SIP,
-        isConference: Boolean = false
+        isConference: Boolean = false,
+        videoFailure: VideoFailure? = null
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = id,
         transportType = transportType,
@@ -71,7 +73,8 @@ class SipCallTransitionsTest {
         localVideoEnabled = localVideoEnabled,
         remoteVideoEnabled = remoteVideoEnabled,
         incomingVideoOffer = incomingVideoOffer,
-        isConference = isConference
+        isConference = isConference,
+        videoFailure = videoFailure
     )
 
     // =========================================================================
@@ -2253,6 +2256,13 @@ class SipCallTransitionsTest {
                 "SIP 488 Not Acceptable Here"
             )
         )
+        // #532 follow-up: a locally canceled/hung-up call carrying 488-shaped
+        // text must not trigger the audio redial.
+        assertFalse(
+            SipCallTransitions.shouldRedialAudioAfterVideoReject(
+                video, "SIP 488 Not Acceptable Here", locallyEnded = true
+            )
+        )
     }
 
     @Test
@@ -2349,6 +2359,168 @@ class SipCallTransitionsTest {
             refreshed, nowMs = 25_000L, elapsedEndMs = 25_000L
         )
         assertEquals(20L, ended.durationSec)
+    }
+
+    @Test
+    fun shouldSurfaceOutgoingRejection_onlyFinalNeverConnectedNonBusy() {
+        val outgoing = sipCall()
+        assertTrue(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(
+                outgoing, "SIP 488 Not Acceptable Here"
+            )
+        )
+        assertTrue(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "SIP 503 Service Unavailable")
+        )
+        assertTrue(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "SIP 603 Decline")
+        )
+        // Busy keeps its existing presentation (no new dialog).
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "SIP 486 Busy Here")
+        )
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "SIP 600 Busy Everywhere")
+        )
+        // Generic end text carries no final response.
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "Call ended normally")
+        )
+        assertFalse(SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "local hangup"))
+        // An established call is not an unconnected outgoing rejection.
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(
+                sipCall(connectedAtMs = 5_000L), "SIP 488 Not Acceptable Here"
+            )
+        )
+        // Incoming rejections have their own (missed/declined) presentation.
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(
+                sipCall(isIncoming = true), "SIP 488 Not Acceptable Here"
+            )
+        )
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(
+                sipCall(transportType = CallTransportType.CELLULAR), "SIP 488 Not Acceptable Here"
+            )
+        )
+        assertFalse(SipCallTransitions.shouldSurfaceOutgoingRejection(null, "SIP 488"))
+        // #532 follow-up: a locally ended call never surfaces its final
+        // response (487 for our CANCEL, or a 4xx racing the hangup), while
+        // the same peer response without a local end still does.
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(
+                outgoing, "SIP 487 Request Terminated", locallyEnded = true
+            )
+        )
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(
+                outgoing, "SIP 488 Not Acceptable Here", locallyEnded = true
+            )
+        )
+        assertTrue(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "SIP 487 Request Terminated")
+        )
+    }
+
+    @Test
+    fun videoUpgradeFailed_revertsOptimisticToggleAndStaysNonTerminal() {
+        val videoOn = sipCall(
+            isVideoCall = true, localVideoEnabled = true, incomingVideoOffer = true
+        )
+        val reverted = SipCallTransitions.videoUpgradeFailed(videoOn, callId)
+        assertNotNull(reverted)
+        assertEquals(false, reverted!!.isVideoCall)
+        assertEquals(false, reverted.localVideoEnabled)
+        assertEquals(false, reverted.incomingVideoOffer)
+        // Phase is untouched: the audio call stays up (no terminal transition).
+        assertEquals(videoOn.phase, reverted.phase)
+        // A remote-video call keeps its video flag (only the local toggle reverts).
+        val remoteVideo = sipCall(isVideoCall = true, remoteVideoEnabled = true)
+        assertEquals(true, SipCallTransitions.videoUpgradeFailed(remoteVideo, callId)!!.isVideoCall)
+        // Stale key never rewrites another call.
+        assertNull(SipCallTransitions.videoUpgradeFailed(videoOn, "other-call"))
+        assertNull(SipCallTransitions.videoUpgradeFailed(null, callId))
+    }
+
+    @Test
+    fun videoUpgradeFailed_remoteVideoActive_neverReclaimsLocalCamera() {
+        // Subset regression vs main: with remote video active, a rejected
+        // LOCAL upgrade copied remoteVideoEnabled into localVideoEnabled, so
+        // the camera was re-claimed ON right after the engine refused it.
+        val remoteOnly = sipCall(isVideoCall = true, remoteVideoEnabled = true)
+        val reverted = SipCallTransitions.videoUpgradeFailed(remoteOnly, callId)
+        assertNotNull(reverted)
+        assertEquals(false, reverted!!.localVideoEnabled)
+        assertEquals(true, reverted.remoteVideoEnabled)
+        assertEquals(true, reverted.isVideoCall)
+    }
+
+    // ------------------------------------------------- video failure (media item b)
+
+    @Test
+    fun videoUpgradeFailed_setsUpgradeRejectedBannerFlag() {
+        val videoOn = sipCall(isVideoCall = true, localVideoEnabled = true)
+        assertEquals(
+            VideoFailure.UPGRADE_REJECTED,
+            SipCallTransitions.videoUpgradeFailed(videoOn, callId)?.videoFailure
+        )
+        // Stale key: no rewrite, no banner.
+        assertNull(SipCallTransitions.videoUpgradeFailed(videoOn, "other-call"))
+    }
+
+    @Test
+    fun videoState_clearsFailureOnlyWhenVideoIsActuallyEnabled() {
+        val failed = sipCall(
+            isVideoCall = true,
+            localVideoEnabled = true,
+            videoFailure = VideoFailure.CAMERA_NOT_WORKING
+        )
+        // Neither side active: the failure survives. A rejected upgrade is
+        // followed by StreamsRunning with video still off in the same turn;
+        // clearing here would erase the banner immediately.
+        val stillOff = SipCallTransitions.videoState(
+            failed, callId, local = false, remote = false, incomingOffer = false, canSwitch = false
+        )
+        assertEquals(VideoFailure.CAMERA_NOT_WORKING, stillOff.info?.videoFailure)
+        // Remote-only video is working video: clears.
+        val remoteOn = SipCallTransitions.videoState(
+            failed, callId, local = false, remote = true, incomingOffer = false, canSwitch = false
+        )
+        assertNull(remoteOn.info?.videoFailure)
+        // Local video too.
+        val localOn = SipCallTransitions.videoState(
+            failed, callId, local = true, remote = false, incomingOffer = false, canSwitch = true
+        )
+        assertNull(localOn.info?.videoFailure)
+    }
+
+    @Test
+    fun newVideoAttempt_clearsPreviousFailure() {
+        val failed = sipCall(videoFailure = VideoFailure.UPGRADE_REJECTED)
+        assertNull(
+            SipCallTransitions.toggleVideo(failed, hasCameraPermission = true)?.info?.videoFailure
+        )
+        assertNull(
+            SipCallTransitions.respondToVideoUpgrade(
+                failed, accept = true, hasCameraPermission = true
+            )?.info?.videoFailure
+        )
+    }
+
+    @Test
+    fun videoFailure_setsOnlyForMatchingCall() {
+        val current = sipCall()
+        assertEquals(
+            VideoFailure.CAMERA_NOT_WORKING,
+            SipCallTransitions.videoFailure(current, callId, VideoFailure.CAMERA_NOT_WORKING)?.videoFailure
+        )
+        assertEquals(
+            VideoFailure.VIDEO_DISPLAY_ERROR,
+            SipCallTransitions.videoFailure(current, callId, VideoFailure.VIDEO_DISPLAY_ERROR)?.videoFailure
+        )
+        assertNull(SipCallTransitions.videoFailure(current, "other-call", VideoFailure.CAMERA_NOT_WORKING))
+        assertNull(SipCallTransitions.videoFailure(null, callId, VideoFailure.CAMERA_NOT_WORKING))
     }
 
 }

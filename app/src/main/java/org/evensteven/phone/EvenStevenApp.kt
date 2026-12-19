@@ -7,13 +7,11 @@ import android.os.Looper
 import android.os.SystemClock
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipAccount
-import org.evensteven.phone.sip.LinphoneEngine
 import org.evensteven.phone.sip.MediaRelayGuard
-import org.evensteven.phone.sip.baresip.BaresipNativePort
-import org.evensteven.phone.sip.baresip.BaresipSipEngine
-import org.evensteven.phone.sip.baresip.NativeBaresipDialogPort
-import org.evensteven.phone.sip.baresip.NativeBaresipPort
 import org.evensteven.phone.sip.SignalingRoute
+import org.evensteven.phone.sip.SipEngine
+import org.evensteven.phone.sip.SipEngineFactoryContext
+import org.evensteven.phone.sip.SipEngineFactoryProvider
 import org.evensteven.phone.sip.resolve
 import org.evensteven.phone.sip.resolveTurn
 import org.evensteven.phone.sip.SipEngineKind
@@ -27,6 +25,9 @@ import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
+import org.evensteven.phone.messaging.ProviderMediaStore
+import org.evensteven.phone.messaging.ProviderMessageService
+import org.evensteven.phone.messaging.RelayMessagePort
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -47,10 +48,12 @@ import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.ServiceLoader
 import org.evensteven.feature.FeatureManager
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.MapFeatureStateStore
 import org.evensteven.phone.feature.createAppFeatureManager
+import java.io.File
 
 class EvenStevenApp : Application() {
 
@@ -63,6 +66,8 @@ class EvenStevenApp : Application() {
     lateinit var callLogRepository: UnifiedCallLogRepository
         private set
     lateinit var voipMessageRepository: VoipMessageRepository
+        private set
+    lateinit var providerMessages: ProviderMessageService
         private set
     lateinit var glyphManager: NothingGlyphManager
         private set
@@ -114,6 +119,103 @@ class EvenStevenApp : Application() {
     }
 
     /**
+     * Issue #25: app-side injections for a discovered SIP engine provider.
+     * Built per engine creation so [listener] is the binding-wrapped owner
+     * for exactly that instance. Every field is explicit; an engine that
+     * does not need one ignores it rather than receiving a permissive
+     * default from the contract module.
+     */
+    private fun sipEngineContext(listener: VoipEngineListener) = SipEngineFactoryContext(
+        listener = listener,
+        // Main-looper delivery confinement (issue #45 F2): native events
+        // must land on the main thread, never inline on a port thread.
+        postToMain = { runnable -> Handler(Looper.getMainLooper()).post(runnable) },
+        socksRelayProvider = ::socksPluginRelayPort,
+        embeddedTailscaleRelayProvider = { account ->
+            // Fail-closed: a refused route yields no relay (null), never a
+            // best-effort host split. Explicit-relay accounts then stay
+            // unregistered; the adapter's descriptor gate normally refuses
+            // first.
+            when (val route = SignalingRoute.resolve(account)) {
+                is SignalingRoute.Spec -> embeddedTailscaleManager.ensureSipRelay(
+                    route.routeHostBare,
+                    route.routePort ?: account.transport.defaultPort,
+                    account.transport.name,
+                )
+                is SignalingRoute.Refused -> null
+            }
+        },
+        socksTurnRelayProvider = ::socksTurnPluginRelayPort,
+        relayTokenProvider = ::relayTokenForAccount,
+        onTransportRecovery = { account ->
+            if (account.signalingProxyType == SignalingProxyType.SOCKS5 &&
+                MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)
+            ) {
+                embeddedTailscaleManager.rebindSocksTurnRelays()
+            } else if (account.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(account.domain)) {
+                embeddedTailscaleManager.rebindRelays()
+            }
+        },
+        pushContactParamsProvider = {
+            pushNotificationManager.currentRfc8599Endpoint()?.let { ep ->
+                PushConfigHelper.buildRfc8599ContactUriParams(ep)
+            }
+        },
+        embeddedTailscaleRunningProvider = {
+            embeddedTailscaleManager.status.value.isRunning
+        },
+        dataDir = filesDir,
+        // Same root list for every engine (system + bundled Mozilla +
+        // supplement, + lab CA in debug); native code reads
+        // <filesDir>/sip-trust/roots.pem.
+        prepareTrustStore = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
+        // Opaque host handle: the contract module has no Android import.
+        applicationContext = this,
+    )
+
+    /**
+     * Issue #25: discover engine adapters through ServiceLoader instead of
+     * naming them here, so the same application source compiles with or
+     * without engine modules.
+     *
+     * Fail-closed: discovery never substitutes an engine. A provider that
+     * throws during construction is handled by the registry (sanitized
+     * failure, localized unavailable message); a broken service registration
+     * yields an empty map, which surfaces the same unavailable path instead
+     * of crashing startup or half-registering engines.
+     */
+    private fun discoverSipEngineFactories(): Map<SipEngineKind, (VoipEngineListener) -> SipEngine> {
+        val providers = try {
+            // Explicit app classloader: the thread-context classloader is not
+            // guaranteed on every thread that reaches Application.onCreate.
+            ServiceLoader.load(
+                SipEngineFactoryProvider::class.java,
+                javaClass.classLoader,
+            ).toList()
+        } catch (t: Throwable) {
+            Log.e(TAG, "SIP engine provider discovery failed: ${t.javaClass.simpleName}")
+            emptyList()
+        }
+        // Fail closed on duplicate providers for one kind: an ambiguous
+        // registration must surface as unavailable, never a silent pick.
+        val byKind = providers.groupBy { it.kind }
+        for ((kind, dupes) in byKind) {
+            if (dupes.size > 1) {
+                Log.e(TAG, "duplicate SIP engine providers for kind=$kind: refusing discovery")
+            }
+        }
+        val factories = mutableMapOf<SipEngineKind, (VoipEngineListener) -> SipEngine>()
+        for ((kind, discovered) in byKind) {
+            if (discovered.size != 1) continue
+            val provider = discovered.single()
+            factories[kind] = { listener: VoipEngineListener ->
+                provider.create(sipEngineContext(listener))
+            }
+        }
+        return factories
+    }
+
+    /**
      * Issue #52/#53: shared SOCKS5+TURN network-plugin loopback provider
      * injected identically into BOTH `LinphoneEngine` and `BaresipSipEngine`.
      * Resolves both [SignalingRoute.resolve] and [MediaRelayGuard.resolveTurn]
@@ -143,6 +245,55 @@ class EvenStevenApp : Application() {
         )
     }
 
+    /**
+     * Issue #491: relay auth token for LinphoneEngine's Contact params.
+     * Mirrors the relay selection in LinphoneEngine.syncAccounts:
+     * SOCKS+TURN-pool accounts use the SOCKS+TURN relay token,
+     * SOCKS-bound accounts the SOCKS relay token, tailnet-relay
+     * accounts the tailnet relay token, everything else null (no gate).
+     * Fetching the token arms the bridge gate. Never logged.
+     */
+    private fun relayTokenForAccount(account: SipAccount): String? {
+        val route = SignalingRoute.resolve(account) as? SignalingRoute.Spec ?: return null
+        val remotePort = route.routePort ?: account.transport.defaultPort
+        if (MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)) {
+            val turn = (MediaRelayGuard.resolveTurn(account) as? MediaRelayGuard.TurnResult.Spec)?.turn
+            val proxy = route.proxy
+            if (turn != null && proxy != null) {
+                return embeddedTailscaleManager.socksTurnRelayToken(
+                    proxyHost = proxy.hostBare,
+                    proxyPort = proxy.port,
+                    proxyUser = proxy.username,
+                    proxyTls = proxy.tls,
+                    remoteHost = route.routeHostBare,
+                    remotePort = remotePort,
+                    turnHost = turn.hostBare,
+                    turnPort = turn.port,
+                    turnTransport = turn.transport.name,
+                )
+            }
+        }
+        route.proxy?.let { proxy ->
+            return embeddedTailscaleManager.socksRelayToken(
+                proxyHost = proxy.hostBare,
+                proxyPort = proxy.port,
+                proxyUser = proxy.username,
+                proxyTls = proxy.tls,
+                remoteHost = route.routeHostBare,
+                remotePort = remotePort,
+            )
+        }
+        val relayWanted = route.requiresRelay ||
+            TailscaleMonitor.isTailscaleAddress(route.routeHostBare) ||
+            TailscaleMonitor.isTailscaleAddress(route.identityHost)
+        if (!relayWanted) return null
+        return embeddedTailscaleManager.sipRelayToken(
+            remoteHost = route.routeHostBare,
+            remotePort = remotePort,
+            transport = account.transport.name,
+        )
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -159,6 +310,21 @@ class EvenStevenApp : Application() {
         sipAccountRepository.getAccounts().forEach { acc ->
             voipMessageRepository.migrateThreadsForAccountDomain(acc.id, acc.domain)
         }
+        providerMessages = ProviderMessageService(
+            repository = voipMessageRepository,
+            media = ProviderMediaStore(File(filesDir, "provider_media")),
+            accounts = { sipAccountRepository.getMessageRelays().keys },
+            portOf = { id ->
+                sipAccountRepository.getMessageRelays()[id]
+                    ?.takeIf { it.isUsable && sipAccountRepository.getAccount(id)?.enabled == true }
+                    ?.let(::RelayMessagePort)
+            },
+            // Only UnifiedPush has an address that others can call; direct ntfy has the same shape.
+            wakeEndpoint = { if (settingsRepository.current.pushEnabled) pushNotificationManager.currentDisplayEndpoint() else "" },
+            domainOf = { id -> sipAccountRepository.getAccount(id)?.domain.orEmpty() },
+            onIncoming = { message -> Handler(Looper.getMainLooper()).post { callCoordinator.announceIncomingMessage(message) } },
+            log = { line -> Log.i(TAG, line) },
+        )
         glyphManager = NothingGlyphManager(this)
         embeddedTailscaleManager = EmbeddedTailscaleManager(
             context = this,
@@ -233,6 +399,9 @@ class EvenStevenApp : Application() {
         // Process-lifetime host for the UnifiedPush receiver. Registered once
         // in onCreate and never unregistered: it lives as long as the process.
         PushHostRegistry.register(PushNotificationHost(pushNotificationManager))
+        // The UnifiedPush receiver lives in :feature-push-android and cannot
+        // reach app settings; it reads the stable token through this supplier.
+        PushHostRegistry.registerTokenSupplier { settingsRepository.getOrCreatePushToken() }
         callCoordinator = UnifiedCallCoordinator(
             context = this,
             simRepository = simRepository,
@@ -241,84 +410,23 @@ class EvenStevenApp : Application() {
             callLogRepository = callLogRepository,
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,
+            providerMessages = providerMessages,
             /**
-             * SIP engine factory map (issues #47/#44): Linphone is the
-             * bundled default. The BARESIP factory is registered
-             * fail-closed: its native library loads lazily at initialize,
-             * so a persisted BARESIP choice on a build without the staged
-             * pinned libbaresip surfaces the localized unavailable error
-             * (no fallback, no cellular reroute) until the library joins
-             * the build via its feature path. Absent choice keeps the
-             * Linphone default, so existing installations are unchanged.
+             * SIP engine factory map (issues #47/#44, #25): discovered from
+             * SipEngineFactoryProvider service registrations instead of
+             * naming adapter classes here, so an engine-free build compiles
+             * this class unchanged. Discovery stays fail-closed: only engines
+             * the build actually bundles join the map, a selected-but-absent
+             * engine surfaces the localized unavailable error (no fallback,
+             * no cellular reroute), and an absent persisted choice keeps the
+             * historical default kind, so existing installations are
+             * unchanged. Native initialization stays lazy inside each
+             * adapter: a missing native library is an unavailable error, never
+             * a startup crash and never a silent reroute to another engine.
              */
-            sipEngineFactories = mapOf(
-                // Issue #44: BARESIP factory registered fail-closed. The
-                // native library loads lazily at engine initialize(); while
-                // no pinned libbaresip is staged in this build, selection
-                // surfaces the localized unavailable error and NEVER falls
-                // back to Linphone or another route (registry contract).
-                SipEngineKind.BARESIP to { listener: VoipEngineListener ->
-                    BaresipSipEngine(
-                        NativeBaresipDialogPort(NativeBaresipPort()),
-                        listener,
-                        // Issue #45 F2 delivery confinement: native events
-                        // must land on the main thread via this poster,
-                        // never inline on the baresip loop thread.
-                        eventPoster = { runnable ->
-                            Handler(Looper.getMainLooper()).post(runnable)
-                        },
-                        socksRelayProvider = ::socksPluginRelayPort,
-                        socksTurnRelayProvider = ::socksTurnPluginRelayPort,
-                        // Same root list as Linphone (system + bundled Mozilla +
-                        // supplement, + lab CA in debug); the shim reads
-                        // <dataDir>/sip-trust/roots.pem.
-                        nativeConfig = {
-                            SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG)
-                            BaresipNativePort.Config(dataDir = filesDir.absolutePath)
-                        },
-                    )
-                },
-                SipEngineKind.LINPHONE to { listener: VoipEngineListener ->
-                LinphoneEngine(
-                    context = this,
-                    listener = listener,
-                    embeddedTailscaleRelayProvider = { account ->
-                        // Fail-closed: a refused route yields no relay (null),
-                        // never a best-effort host split. Explicit-relay
-                        // accounts then stay unregistered in LinphoneEngine;
-                        // descriptor gate there normally refuses first.
-                        when (val route = SignalingRoute.resolve(account)) {
-                            is SignalingRoute.Spec -> embeddedTailscaleManager.ensureSipRelay(
-                                route.routeHostBare,
-                                route.routePort ?: account.transport.defaultPort,
-                                account.transport.name,
-                            )
-                            is SignalingRoute.Refused -> null
-                        }
-                    },
-                    socksRelayProvider = ::socksPluginRelayPort,
-                    socksTurnRelayProvider = ::socksTurnPluginRelayPort,
-                    onTransportRecovery = { account ->
-                        if (account.signalingProxyType == SignalingProxyType.SOCKS5 &&
-                            MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)
-                        ) {
-                            embeddedTailscaleManager.rebindSocksTurnRelays()
-                        } else if (account.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(account.domain)) {
-                            embeddedTailscaleManager.rebindRelays()
-                        }
-                    },
-                    pushContactParamsProvider = {
-                        pushNotificationManager.currentRfc8599Endpoint()?.let { ep ->
-                            PushConfigHelper.buildRfc8599ContactUriParams(ep)
-                        }
-                    },
-                    embeddedTailscaleRunningProvider = {
-                        embeddedTailscaleManager.status.value.isRunning
-                    }
-                )
-                }
-            )
+            sipEngineFactories = discoverSipEngineFactories(),
         )
+
         val mainHandler = Handler(Looper.getMainLooper())
         tailscaleMonitor = TailscaleMonitor(this) { connected ->
             mainHandler.post {
@@ -356,6 +464,14 @@ class EvenStevenApp : Application() {
         }
         featureReadModel.value = featureManager.snapshot()
         callCoordinator.sipTelecomHelper.registerPhoneAccount()
+        providerMessages.start()
+    }
+
+    /** A deleted conversation takes its pictures with it. */
+    fun deleteMessageThread(threadKey: String) {
+        val gone = voipMessageRepository.getMessagesForThread(threadKey, Int.MAX_VALUE).map { it.id }
+        voipMessageRepository.deleteThread(threadKey)
+        providerMessages.forget(gone)
     }
 
     companion object {
