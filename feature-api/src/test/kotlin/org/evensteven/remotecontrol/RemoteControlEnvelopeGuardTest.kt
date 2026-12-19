@@ -361,6 +361,9 @@ class RemoteControlEnvelopeGuardTest {
             "tel:995;phone-context=+65",
             "tel:08;phone-context=+33",
             "sip:999@pbx.local?Subject=hi",
+            "112#123",
+            "tel:112#123",
+            "911#",
         )
         var i = 0
         for (target in cases) {
@@ -383,6 +386,7 @@ class RemoteControlEnvelopeGuardTest {
             "0800", // not 08 exactly
             "5551234;ext=89", // param truncation must not over-block ordinary numbers
             "tel:+15551234567;ext=9",
+            "5551234#999", // '#' tail truncation must not over-block ordinary numbers
         )
         var i = 0
         for (target in cases) {
