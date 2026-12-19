@@ -38,6 +38,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <android/log.h>
+#include <sys/system_properties.h>
+
 #include <re.h>
 #include <baresip.h>
 #include "menc_classify.h"
@@ -498,12 +501,58 @@ static const char *const k_modules[] = {
  * what makes single-exit unwinding correct on every fail path. */
 static void shim_teardown_all(void)
 {
+    shim_teardown_logging();
     ua_close();
     module_app_unload();
     conf_close();
     baresip_close();
     mod_close();
     libre_close();
+}
+
+/* Baresip log forwarding (issue #44 Defect E): baresip's default handler
+ * writes to stderr, which Android drops. Forward to logcat under tag
+ * EvenStevenBaresip. Level gate: system property
+ * debug.evensteven.baresip.log = 1|debug enables LEVEL_DEBUG (proof/debug
+ * builds, emulator setprop); default LEVEL_WARN so production stays quiet
+ * but warnings (e.g. transport failures) are visible. Messages can carry
+ * URIs but never credentials (baresip does not log auth secrets). */
+static struct log g_baresip_log;
+static int g_baresip_log_registered;
+
+static void shim_baresip_log_h(uint32_t level, const char *msg)
+{
+    int prio = ANDROID_LOG_WARN;
+    if (level == LEVEL_DEBUG)
+        prio = ANDROID_LOG_DEBUG;
+    else if (level == LEVEL_INFO)
+        prio = ANDROID_LOG_INFO;
+    else if (level == LEVEL_ERROR)
+        prio = ANDROID_LOG_ERROR;
+    __android_log_print(prio, "EvenStevenBaresip", "%s", msg ? msg : "");
+}
+
+static void shim_setup_logging(void)
+{
+    char prop[PROP_VALUE_MAX];
+    int debug_on = 0;
+    memset(&g_baresip_log, 0, sizeof(g_baresip_log));
+    g_baresip_log.h = shim_baresip_log_h;
+    log_register_handler(&g_baresip_log);
+    g_baresip_log_registered = 1;
+    log_enable_stdout(false);
+    if (__system_property_get("debug.evensteven.baresip.log", prop) > 0 &&
+        (strcmp(prop, "1") == 0 || strcmp(prop, "debug") == 0))
+        debug_on = 1;
+    log_level_set(debug_on ? LEVEL_DEBUG : LEVEL_WARN);
+}
+
+static void shim_teardown_logging(void)
+{
+    if (g_baresip_log_registered) {
+        log_unregister_handler(&g_baresip_log);
+        g_baresip_log_registered = 0;
+    }
 }
 
 /* SIP TLS trust: SipTrustStore (Kotlin) writes the app's root list (Android
@@ -538,6 +587,21 @@ static int shim_init(const char *user_agent, const char *data_dir)
     err = libre_init();
     if (err)
         goto fail_all;
+    shim_setup_logging();
+    /* Issue #44 Defect C permanent fix: point baresip's config path at the
+     * app files dir BEFORE conf_configure. Without this, libre resolves
+     * home via getpwuid(getuid()) -> ENOENT for Android app uids (no passwd
+     * entry), and conf_configure fails before any path is usable. Kotlin
+     * already plumbs filesDir as dataDir (EvenStevenApp Config). */
+    if (data_dir && data_dir[0]) {
+        char conf_path[512];
+        int n = snprintf(conf_path, sizeof(conf_path), "%s/.baresip", data_dir);
+        if (n > 0 && (size_t)n < sizeof(conf_path)) {
+            err = conf_path_set(conf_path);
+            if (err)
+                goto fail_all;
+        }
+    }
     /* Mirror baresip main.c: conf_configure runs first and its failure
      * exits through the same teardown path (defaults only on success). */
     err = conf_configure();
