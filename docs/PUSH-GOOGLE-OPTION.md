@@ -62,7 +62,10 @@ One new Gradle property, default OFF:
   infrastructure daemon-kill during R8 rerun is a builder limit, not
   code). Python gates green (`test_play_policy`,
   `test_check_sms_release_gate`, `test_feature_flags` incl. new
-  `FCM_PUSH` pin).
+  `FCM_PUSH` pin). **Compile-proven only**: no on-device FCM token
+  registration or message delivery has been proven — impossible
+  without Steve's project (below); runtime proof is owed after
+  project creation.
 
 Integration note: arch-core's `:feature-push-google` module design
 (slice 7B, `-PgooglePush`) targets the same property-gated outcome
@@ -77,9 +80,23 @@ Google-free, dep-guard proven). Do not merge both.
 | Channel | Google option |
 |---|---|
 | Play build | Absent (no property, no dependency, no manifest entry) — unchanged |
-| F-Droid recipe build | Absent (recipe sets no push property; bundling Firebase would be rejected from the main repo) |
+| F-Droid recipe build | Absent (recipe sets no push property — recipe properties are enumerated in FEATURE-MATRIX.md; bundling Firebase would be rejected from the main repo) |
 | Non-Play ship builds (GitHub/lab) | Available only with `-PfcmPush=true`; published asset needs the Firebase values below plus the SMS-ship signing rules in SMS-NONPLAY-RELEASE.md |
 | Emulator (Google APIs image) | Compiles/runs; token registration impossible without project values |
+
+## Ship-artifact naming and coexistence
+
+FCM-bearing non-Play ship builds follow the existing artifact scheme
+flavor-prefixed by AGP (e.g. `app-fcm-arm64-v8a-release.apk` splits,
+`app-fcm-release.apk` where published), install as
+`org.evensteven.phone` under the same signer rules as
+SMS-NONPLAY-RELEASE.md, and combine with the SMS flavor dimensions
+(`smsRoleProofFcm...`); when combined with `-PsmsProofShip=true` the
+reserved SMS offsets `B*10+5/+6/+7` (RELEASING.md section 1) apply.
+**No versionCode offset is reserved for FCM today**: FCM and non-FCM
+ship assets at the same version would carry identical codes with
+different bits, so do not publish both variants of one version —
+bump the version, or reserve FCM offsets first.
 
 ## Exactly what Steve must create
 
@@ -91,14 +108,22 @@ Google-free, dep-guard proven). Do not merge both.
 3. The four project values (`mobilesdk_app_id`, `api_key.current_key`,
    `project_id`, `project_number`/sender ID) supplied at build time
    via untracked Gradle properties (`firebaseApplicationId`,
-   `firebaseApiKey`, `firebaseProjectId`, `firebaseSenderId`) — never
-   committed.
-4. A sender holding service-account credentials for the FCM HTTP v1
-   API (PBX script/relay side, never in the app). Who sends on an
+   `firebaseApiKey`, `firebaseProjectId`, `firebaseSenderId`) in
+   e.g. `~/.gradle/gradle.properties` on the builder — never
+   committed. No `google-services.json` file is needed at build
+   time (manual init); copy the values from the Firebase app
+   settings if one is downloaded.
+4. Enable the Firebase Cloud Messaging API (HTTP v1) in the Google
+   Cloud project, and a sender holding service-account credentials
+   for it (grant the FCM send role, `roles/firebasemessaging.admin`;
+   verify the exact role in Cloud Console IAM at setup time).
+   Credentials live on the PBX script/relay side, never in the app. Who sends on an
    incoming call is push slice 2's deliverable; until then the Google
    choice can register and wake-test but no caller can trigger it.
-5. If the API key is app-restricted, register the test build signer's
-   SHA-1 in the Firebase app settings.
+5. If the API key is app-restricted, register the SHA-1 of every
+   signer used for distributed builds in the Firebase app settings
+   (lab-debug test signer, and the owner release-keystore signer
+   for ship builds per SMS-NONPLAY-RELEASE.md signing rules).
 
 Until (1)–(3) exist, everything above project creation is verifiable:
 variant compiles, defaults stay Google-free, and the settings choice
