@@ -586,13 +586,22 @@ class LinphoneEngine(
                     socksTurnBinding = null
                 }
             }
+            // Overnight §2: plugin-relayed lines REQUIRE media encryption -
+            // force mandatory semantics for this registration (policy
+            // already refuses NONE; this bars unencrypted fallback for
+            // SRTP-capable accounts that left mandatory off).
+            val effectiveAcc = if (socksLoopbackPort != null && !acc.mediaEncryptionMandatory) {
+                acc.copy(mediaEncryptionMandatory = true)
+            } else {
+                acc
+            }
             // Issue #50: mandatory media encryption is a setup refusal, not a
             // per-call hope. Mirrors BaresipSipEngine.validateAccount:
             // mandatory+NONE or mandatory over non-TLS signalling is refused
             // here (removeAccount + ERROR + field-name log) so such an
             // account can never be registered and never pin a null
             // requirement that would let clear media flow.
-            if (acc.mediaEncryptionMandatory && acc.mediaEncryption == SipMediaEncryption.NONE) {
+            if (effectiveAcc.mediaEncryptionMandatory && effectiveAcc.mediaEncryption == SipMediaEncryption.NONE) {
                 removeAccount(acc.id)
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.ERROR, "mandatory encryption unavailable")
@@ -600,7 +609,7 @@ class LinphoneEngine(
                 log("account mandatory encryption refused: fields=mediaEncryptionMandatory,mediaEncryption")
                 return@forEach
             }
-            if (acc.mediaEncryptionMandatory && acc.transport != SipTransport.TLS) {
+            if (effectiveAcc.mediaEncryptionMandatory && effectiveAcc.transport != SipTransport.TLS) {
                 removeAccount(acc.id)
                 listener.onRegistrationChanged(
                     AccountStatus(acc.id, RegistrationState.ERROR, "mandatory encryption unavailable")
@@ -627,11 +636,11 @@ class LinphoneEngine(
                 return@forEach
             }
             val contactParams = pushContactParamsProvider().orEmpty()
-            val fields = acc.linphoneRegistrationFields(relayPort, contactParams)
+            val fields = effectiveAcc.linphoneRegistrationFields(relayPort, contactParams)
             if (registrationFields[acc.id] == fields && accounts.containsKey(acc.id)) return@forEach
             removeAccount(acc.id)
             addAccount(
-                acc = acc,
+                acc = effectiveAcc,
                 fields = fields,
                 embeddedRelayPort = relayPort,
                 contactUriParams = contactParams,

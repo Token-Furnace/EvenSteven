@@ -449,15 +449,24 @@ class BaresipSipEngine(
                 is SocksTurnRelayPolicy.Admission.SocksTurnPlugin -> admission.loopbackPort
                 else -> null
             }
+            // Overnight §2: plugin-relayed lines REQUIRE media encryption -
+            // force mandatory semantics (mirrors LinphoneEngine). The
+            // effective copy flows into validation, native account, and
+            // the stored entry so change detection stays stable.
+            val effectiveAccount = if (socksLoopbackPort != null && !account.mediaEncryptionMandatory) {
+                account.copy(mediaEncryptionMandatory = true)
+            } else {
+                account
+            }
             if (existing != null &&
                 routeResult is SignalingRoute.Spec &&
-                existing.account == account &&
+                existing.account == effectiveAccount &&
                 existing.socksLoopbackPort == socksLoopbackPort &&
                 admission !is SocksTurnRelayPolicy.Admission.Refused
             ) {
                 continue
             }
-            val rejection = validateAccount(account, routeResult, admission, caps)
+            val rejection = validateAccount(effectiveAccount, routeResult, admission, caps)
             if (rejection != null) {
                 if (existing != null) {
                     removeAccount(id)
@@ -468,9 +477,9 @@ class BaresipSipEngine(
                 listener.onSipLog("evensteven: account rejected: $rejection")
                 continue
             }
-            if (!account.mediaEncryptionMandatory &&
-                (account.transport != SipTransport.TLS ||
-                    account.mediaEncryption == SipMediaEncryption.NONE)
+            if (!effectiveAccount.mediaEncryptionMandatory &&
+                (effectiveAccount.transport != SipTransport.TLS ||
+                    effectiveAccount.mediaEncryption == SipMediaEncryption.NONE)
             ) {
                 listener.onSipLog(
                     "evensteven: WARNING account explicitly configured without encryption",
@@ -481,18 +490,18 @@ class BaresipSipEngine(
             // validateAccount above refused every non-Spec route and Refused admission.
             val routeSpec = (routeResult as SignalingRoute.Spec)
             val resolvedAdmission = admission ?: SocksTurnRelayPolicy.Admission.Standard
-            val native = account.toNative(routeSpec, resolvedAdmission)
+            val native = effectiveAccount.toNative(routeSpec, resolvedAdmission)
             val result = if (existing == null) port.addAccount(native) else port.updateAccount(native)
             if (result is BaresipNativePort.Result.Ok) {
                 val socksTurnPlugin = resolvedAdmission as? SocksTurnRelayPolicy.Admission.SocksTurnPlugin
                 accounts[id] = AccountEntry(
-                    account = account,
+                    account = effectiveAccount,
                     socksLoopbackPort = socksLoopbackPort,
                     socksTurnRoute = socksTurnPlugin?.route,
                     socksTurnSpec = socksTurnPlugin?.turn,
                 )
                 val droppedOrClampedFields =
-                    SignalingRoute.droppedOrClampedFields(account, SipEngineKind.BARESIP)
+                    SignalingRoute.droppedOrClampedFields(effectiveAccount, SipEngineKind.BARESIP)
                 if (droppedOrClampedFields.isNotEmpty()) {
                     val fieldNames = droppedOrClampedFields.sorted().joinToString(",")
                     listener.onSipLog("evensteven: account route fields not applied by this engine: $fieldNames")
