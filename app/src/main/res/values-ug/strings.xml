@@ -120,6 +120,7 @@
     <string name="reg_registering">تىزىملىتىۋاتىدۇ…</string>
     <string name="reg_registered">توردا</string>
     <string name="reg_error">خاتالىق</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">ئۆچۈك</string>
 
     <string name="provider_local_name">يەرلىك PBX / LAN</string>

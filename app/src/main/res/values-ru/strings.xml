@@ -131,6 +131,7 @@
     <string name="reg_registering">Регистрация…</string>
     <string name="reg_registered">В сети</string>
     <string name="reg_error">Ошибка</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">Выключено</string>
 
     <!-- Провайдеры -->
