@@ -303,6 +303,12 @@ class RemoteControlEnvelopeGuard(
         if (envelope.keyId.isBlank()) return GuardOutcome.RejectedInvalidEnvelope(envelope.requestId, "keyId blank")
         if (envelope.action.isBlank()) return GuardOutcome.RejectedInvalidEnvelope(envelope.requestId, "action blank")
         if (envelope.signatureBase64.isBlank()) return GuardOutcome.RejectedInvalidEnvelope(envelope.requestId, "signatureBase64 blank")
+        // SAFETY GATE: unparseable target refuses (present targetNumber
+        // that normalizes to nothing never reaches dispatch).
+        val target = envelope.targetNumber
+        if (target != null && normalizeTarget(target).isEmpty()) {
+            return GuardOutcome.RejectedInvalidEnvelope(envelope.requestId, "targetNumber unparseable")
+        }
         return null
     }
 
@@ -438,7 +444,7 @@ class RemoteControlEnvelopeGuard(
             s = percentDecode(s)
             val at = s.indexOf('@')
             if (at >= 0) s = s.substring(0, at)
-            return s.split(Regex("[,;!pPwW]")).map { it.trim() }.filter { it.isNotEmpty() }
+            return s.split(Regex("[,;!pPwW\\s]+")).map { it.trim() }.filter { it.isNotEmpty() }
         }
 
         /** Bounded 2-pass %HH decoding: double-encoded forms (%252C) decode too. */
@@ -523,6 +529,17 @@ class RemoteControlEnvelopeGuard(
             // so the recursion terminates at depth 1.
             val segments = pauseSegmentsOf(rawTarget)
             if (segments.size > 1 && segments.any { isEmergencyTarget(it) }) {
+                return true
+            }
+
+            // Pause-inside-digits ("9,11", "91,1") dial the rejoined
+            // digits on some paths: also compare with every pause/wait
+            // and whitespace char removed (conservative, gate fail-closed).
+            val rejoined = normalizeTarget(
+                rawTarget.replace(Regex("[,;!pPwW\\s]"), "")
+            )
+            if (rejoined.isNotEmpty() && rejoined != normalized &&
+                isEmergencyTarget(rejoined)) {
                 return true
             }
 
