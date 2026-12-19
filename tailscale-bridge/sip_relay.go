@@ -56,6 +56,92 @@ type rtpRelay struct {
 	// loggedUnverifiedLocal makes the one-shot unverified-source log
 	// in pumpLocalToTailnet fire once per relay (#491 UDP note).
 	loggedUnverifiedLocal bool
+	// Per-second window counters (telemetry MUST #5, #377 follow-up):
+	// bumped lock-free on the pump hot paths, drained once per second
+	// by the shared stats ticker. "big" counts packets over 1252 bytes
+	// (below the 1280 IPv6 minimum MTU, so packets counted here never
+	// need fragmentation from this relay).
+	txPkts, txBytes, txBig, txSpoof, txNil, txWerr atomic.Uint64
+	rxPkts, rxBytes, rxBig, rxSpoof, rxNil, rxWerr atomic.Uint64
+	txMax, rxMax                                   atomic.Uint64
+}
+
+// relayStatsInterval is the per-second window for pump counters.
+// A var (not const) so tests can shorten it.
+var relayStatsInterval = time.Second
+
+// relayLive tracks relays with counters pending so the shared ticker
+// only touches active relays. Guarded by relayLiveMu.
+var (
+	relayLiveMu     sync.Mutex
+	relayLive       = make(map[*rtpRelay]struct{})
+	relayTickerOnce sync.Once
+)
+
+// trackRelayLive registers r for the stats ticker (idempotent).
+func trackRelayLive(r *rtpRelay) {
+	relayLiveMu.Lock()
+	relayLive[r] = struct{}{}
+	relayLiveMu.Unlock()
+	relayTickerOnce.Do(func() { go relayStatsTicker() })
+}
+
+// relayStatsTicker flushes one counter line per active relay per
+// interval via emitLog (logcat only, never through logSink).
+func relayStatsTicker() {
+	for {
+		time.Sleep(relayStatsInterval)
+		relayLiveMu.Lock()
+		live := make([]*rtpRelay, 0, len(relayLive))
+		for r := range relayLive {
+			live = append(live, r)
+		}
+		relayLiveMu.Unlock()
+		for _, r := range live {
+			r.flushRelayStats()
+		}
+	}
+}
+
+// flushRelayStats drains one 1s window: emits a line when any counter
+// moved, and unregisters the relay when fully idle (closed or both
+// directions quiet) so idle relays cost nothing. Counters still move
+// on drop paths (spoof/nil/werr), so a dropping-but-idle relay keeps
+// reporting until drops stop.
+func (r *rtpRelay) flushRelayStats() {
+	txp := r.txPkts.Swap(0)
+	txb := r.txBytes.Swap(0)
+	txbig := r.txBig.Swap(0)
+	txspoof := r.txSpoof.Swap(0)
+	txnil := r.txNil.Swap(0)
+	txwerr := r.txWerr.Swap(0)
+	rxp := r.rxPkts.Swap(0)
+	rxb := r.rxBytes.Swap(0)
+	rxbig := r.rxBig.Swap(0)
+	rxspoof := r.rxSpoof.Swap(0)
+	rxnil := r.rxNil.Swap(0)
+	rxwerr := r.rxWerr.Swap(0)
+	txmax := r.txMax.Swap(0)
+	rxmax := r.rxMax.Swap(0)
+	if txp == 0 && rxp == 0 && txspoof == 0 && rxspoof == 0 && txnil == 0 && rxnil == 0 && txwerr == 0 && rxwerr == 0 {
+		if r.isClosed() {
+			relayLiveMu.Lock()
+			delete(relayLive, r)
+			relayLiveMu.Unlock()
+		}
+		return
+	}
+	emitLog(fmt.Sprintf("SIP relay stats kind=%s tx=%d/%dB max=%d big=%d spoof=%d nil=%d werr=%d rx=%d/%dB max=%d big=%d spoof=%d nil=%d werr=%d",
+		r.kind, txp, txb, txmax, txbig, txspoof, txnil, txwerr, rxp, rxb, rxmax, rxbig, rxspoof, rxnil, rxwerr))
+}
+
+func bumpMax(m *atomic.Uint64, n int) {
+	for {
+		old := m.Load()
+		if uint64(n) <= old || m.CompareAndSwap(old, uint64(n)) {
+			return
+		}
+	}
 }
 
 // peerIsLoopback reports whether addr is a loopback peer. Loopback
@@ -263,6 +349,7 @@ func newRtpRelay(srv *tsnet.Server, getIP func() string, kind string) (*rtpRelay
 		kind:       kind,
 	}
 
+	trackRelayLive(r)
 	go r.pumpLocalToTailnet()
 	go r.pumpTailnetToLocal(tailConn, 0)
 	return r, nil
@@ -290,6 +377,7 @@ func newTurnRtpRelay(turnAlloc *turnAllocation, kind string) (*rtpRelay, error) 
 		lastActive: time.Now(),
 		kind:       kind,
 	}
+	trackRelayLive(r)
 	go r.pumpLocalToTailnet()
 	go r.pumpTailnetToLocal(tc, 0)
 	return r, nil
@@ -386,6 +474,7 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 		// packet is learned. No behavior change.
 		if !peerIsLoopback(src) ||
 			(r.localBound && !udpAddrEqual(src, r.localTarget)) {
+			r.txSpoof.Add(1)
 			logLine := ""
 			if !r.loggedSpoofTx {
 				r.loggedSpoofTx = true
@@ -429,7 +518,14 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 			emitLog(logLine)
 		}
 		if dst != nil && tc != nil && n > 0 {
+			r.txPkts.Add(1)
+			r.txBytes.Add(uint64(n))
+			if n > 1252 {
+				r.txBig.Add(1)
+			}
+			bumpMax(&r.txMax, n)
 			if _, werr := tc.WriteTo(buf[:n], dst); werr != nil {
+				r.txWerr.Add(1)
 				r.mu.Lock()
 				first := !r.loggedTxErr
 				r.loggedTxErr = true
@@ -438,6 +534,8 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 					emitLog(fmt.Sprintf("SIP relay TX write-error kind=%s dst=%s err=%v", r.kind, dst, werr))
 				}
 			}
+		} else if n > 0 {
+			r.txNil.Add(1)
 		}
 	}
 }
@@ -462,6 +560,7 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 		// processing sets no remote target, e.g. outbound calls).
 		if r.remoteBound && r.remoteTarget != nil &&
 			!udpAddrEqual(addrToUDPAddr(src), addrToUDPAddr(r.remoteTarget)) {
+			r.rxSpoof.Add(1)
 			logLine := ""
 			if !r.loggedSpoofRx {
 				r.loggedSpoofRx = true
@@ -492,7 +591,14 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 			emitLog(logLine)
 		}
 		if dst != nil && n > 0 {
+			r.rxPkts.Add(1)
+			r.rxBytes.Add(uint64(n))
+			if n > 1252 {
+				r.rxBig.Add(1)
+			}
+			bumpMax(&r.rxMax, n)
 			if _, werr := r.localConn.WriteToUDP(buf[:n], dst); werr != nil {
+				r.rxWerr.Add(1)
 				r.mu.Lock()
 				first := !r.loggedRxErr
 				r.loggedRxErr = true
@@ -501,6 +607,8 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 					emitLog(fmt.Sprintf("SIP relay RX write-error kind=%s dst=%s err=%v", r.kind, dst, werr))
 				}
 			}
+		} else if n > 0 {
+			r.rxNil.Add(1)
 		}
 	}
 }
