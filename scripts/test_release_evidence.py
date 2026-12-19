@@ -368,6 +368,17 @@ class ReleaseEvidenceTest(unittest.TestCase):
             },
         )
 
+    def test_junit_inconsistent_attributes_never_negative_passed(self):
+        # Attribute-fallback suite with internally inconsistent counters
+        # (failures+errors+skipped > tests): passed clamps at 0, never negative.
+        run = self.junit_run(
+            "<testsuites>"
+            '<testsuite name="attrs" tests="1" failures="1" errors="1" skipped="1"/>'
+            "</testsuites>"
+        )
+        self.assertEqual(run["passed"], 0)
+        self.assertGreaterEqual(run["passed"], 0)
+
     def test_manifest_identity_and_variant_fields(self):
         import re
 
