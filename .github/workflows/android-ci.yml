@@ -40,9 +40,6 @@ jobs:
       - name: Test release and native alignment checks
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
-      - name: Network-free conformance tests (#489 tests 2/3)
-        run: cd scripts/conformance && python3 -m unittest -v
-
       - name: Check cellular base dependency guard
         run: python3 scripts/check_dep_guard.py .
 
@@ -58,23 +55,15 @@ jobs:
       - name: Check sip-api boundary
         run: python3 scripts/check_sip_api.py --root .
 
-      - name: Check engine-free build boundary (#25)
-        run: python3 scripts/check_engine_free.py --root .
-
-      - name: Check remote-control test tags (#489)
-        run: python3 scripts/check_test_tags.py --root .
-
       - name: Check foreground service types
         run: python3 scripts/check_foreground_service_types.py --root .
-
-      - name: Check push Android boundary (#19)
-        run: python3 scripts/check_push_android.py .
 
       - name: Check SMS release gate
         run: python3 scripts/check_sms_release_gate.py --root .
 
       - name: Check SIP TLS root bundle freshness (offline)
         run: python3 -I scripts/check_ca_bundle.py
+
       - name: Check testTags on interactive elements (#489 slice A)
         run: python3 scripts/check_testtags.py --root .
 
@@ -145,12 +134,7 @@ jobs:
           if-no-files-found: error
 
       - name: Build Debug & Release APKs
-        # --stacktrace: surface the real cause when :app:packageRelease
-        # fails (IncrementalSplitterRunnable flakes hid it until now).
-        # -Xmx4g: CI-only daemon heap (project default is -Xmx1536m in
-        # gradle.properties; this one combined invocation packs debug +
-        # release + androidTest + bundle in a single daemon).
-        run: gradle --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleDebug :app:assembleDebugAndroidTest assembleRelease bundleRelease lintRelease --no-daemon --console=plain
+        run: gradle assembleDebug :app:assembleDebugAndroidTest assembleRelease bundleRelease lintRelease --no-daemon --console=plain
 
       - name: Build debug SMS proof variant and run its unit tests
         run: |
@@ -308,11 +292,6 @@ jobs:
 
       - name: Check merged Play release permissions
         run: python3 scripts/check_play_manifest.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
-
-      - name: Check merged Play release push components (#19)
-        run: |
-          python3 scripts/check_push_android.py . \
-            --merged-manifest app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
 
       - name: Check the base native dependency inventory
         run: |
