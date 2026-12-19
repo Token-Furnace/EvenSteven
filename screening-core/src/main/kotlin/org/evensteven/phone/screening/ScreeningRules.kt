@@ -170,8 +170,9 @@ object ScreeningRules {
      *  3. unknown/unavailable presentation → fail open (allow)
      *  4. null/empty sender → fail open (allow)
      *  5. explicit deny (NANP-canonical, wins over allow)
-     *  6. keyword rule (per-number deny/allow outranks keyword)
-     *  7. explicit allow
+     *  6. explicit allow (wins over keyword: an explicitly allowed
+     *     sender is never keyword-rejected — review HOLD #498)
+     *  7. keyword rule
      *  8. unsaved/rejectUnknown → silent reject
      *  9. foreign prefix → reject
      *  10. otherwise → allow
@@ -216,7 +217,16 @@ object ScreeningRules {
         }
         if (denyMatch) return ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
 
-        // Keyword rule check: per-number deny/allow outranks keyword
+        // Explicit allow outranks keyword (review HOLD #498): a sender the
+        // user explicitly allowed is never keyword-rejected.
+        val allowMatch = config.explicitAllow.any {
+            val a = normalize(it)
+            canonicalNumber(a).removePrefix("+") == canonicalDigits ||
+            a.removePrefix("+") == digits
+        }
+        if (allowMatch) return ScreeningDecision.AllowRing
+
+        // Keyword rule check (below explicit allow, above rejectUnknown)
         // Short codes (5 digits) bypass keyword matching
         val isShortCode = normalized.length == 5 && normalized.all { it in '0'..'9' }
         if (!isShortCode) {
@@ -235,13 +245,6 @@ object ScreeningRules {
                 }
             }
         }
-
-        val allowMatch = config.explicitAllow.any {
-            val a = normalize(it)
-            canonicalNumber(a).removePrefix("+") == canonicalDigits ||
-            a.removePrefix("+") == digits
-        }
-        if (allowMatch) return ScreeningDecision.AllowRing
 
         if (config.rejectUnknown) return ScreeningDecision.SilentReject(RejectReason.UNKNOWN)
 

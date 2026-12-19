@@ -149,6 +149,28 @@ class SmsScreeningPrecedenceTest {
         )
     }
 
+    // ---------- Case 9b: explicit allow outranks keyword (HOLD #498) ----------
+    @Test
+    fun per_number_allow_outranks_keyword_match() {
+        val cfg = enabled.copy(
+            explicitAllow = setOf("5551234567"),
+            keywordRules = setOf("555|silent_reject")
+        )
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(cfg).onIncomingSms(sms(sender = "5551234567", presentation = CallerPresentation.ALLOWED))
+        )
+        // NANP-canonical allow form also wins over the keyword.
+        val cfgNanp = enabled.copy(
+            explicitAllow = setOf("5551234567"),
+            keywordRules = setOf("555|reject_to_folder")
+        )
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(cfgNanp).onIncomingSms(sms(sender = "+15551234567", presentation = CallerPresentation.ALLOWED))
+        )
+    }
+
     // ---------- Case 10: emergency bypasses all rules ----------
     @Test
     fun emergency_sender_bypasses_all_sms_rules() {
