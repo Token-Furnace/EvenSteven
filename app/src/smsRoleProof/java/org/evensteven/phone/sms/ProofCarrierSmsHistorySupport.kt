@@ -48,6 +48,9 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     override fun markRead(context: Context, threadKey: String): Boolean {
         val gate = AndroidSmsRoleGate(context)
         if (!gate.isSmsRoleHeld()) return false
+        loadHistory(context).second[threadKey].orEmpty().filter { !it.isRead && it.id.startsWith("mms:") }.forEach { m ->
+            runCatching { context.contentResolver.update(android.net.Uri.parse("content://mms/" + m.id.split(":")[1]), ContentValues().apply { put("read", 1) }, null, null) }
+        }
         val ids = loadHistory(context).second[threadKey].orEmpty()
             .filter { !it.isRead }
             .mapNotNull { it.id.removePrefix("carrier:").toLongOrNull() }
@@ -252,6 +255,14 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         }
     }
 
+    override fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean =
+        org.evensteven.phone.sms.eligibility.MmsLive.send(context.applicationContext, subscriptionId, address.split(';'), picture, text).also { cache = null }
+
+    override fun retryPictureDownload(context: Context, messageId: String): Boolean {
+        val row = messageId.removePrefix("mms:").substringBefore(':').toLongOrNull() ?: return false
+        return org.evensteven.phone.sms.eligibility.MmsLive.retryRow(context.applicationContext, row).also { cache = null }
+    }
+
     override fun startObserving(
         context: Context,
         onChange: () -> Unit,
@@ -267,6 +278,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         context.contentResolver.registerContentObserver(
             Telephony.Sms.CONTENT_URI, true, observer,
         )
+        context.contentResolver.registerContentObserver(android.net.Uri.parse("content://mms-sms/"), true, observer)
         return AutoCloseable {
             runCatching {
                 context.contentResolver.unregisterContentObserver(observer)
@@ -288,6 +300,8 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         val gate = AndroidSmsRoleGate(context)
         if (!gate.isSmsRoleHeld()) return emptyList<VoipConversation>() to emptyMap()
         failAbandonedOutbox(context)
+        // App-start/history-load duty: retry pending picture downloads in background.
+        Thread { runCatching { org.evensteven.phone.sms.eligibility.MmsLive.retryPending(context.applicationContext) } }.start()
         val rows = runCatching {
             val projection = arrayOf(
                 Telephony.Sms._ID,
@@ -325,7 +339,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 out
             }.orEmpty()
         }.getOrDefault(emptyList())
-        return CarrierSmsHistoryMapper.mapHistory(rows).also { cache = it }
+        return CarrierSmsHistoryMapper.mapHistory(rows + org.evensteven.phone.sms.eligibility.MmsLive.rows(context)).also { cache = it }
     }
 
     private companion object {

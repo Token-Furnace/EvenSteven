@@ -477,6 +477,28 @@ class SignalingRouteTest {
         assertEquals("registrar.example", spec.tlsServerName)
     }
 
+    @Test fun signalingProxyTlsPropagatesIntoProxySpecAndDefaultsFalse() {
+        val tlsAccount = SipAccount(
+            displayName = "Alice", username = "alice", password = "secret",
+            domain = "registrar.example", port = 5061,
+            signalingProxyType = SignalingProxyType.SOCKS5,
+            signalingProxyHost = "socks-tls.example",
+            signalingProxyPort = 443,
+            signalingProxyUsername = "socks-user",
+            signalingProxyPassword = "PROXY_TLS_PASS_SENTINEL",
+            signalingProxyAuthRequired = true,
+            signalingProxyTls = true,
+            transport = SipTransport.TLS,
+        )
+        val spec = spec(tlsAccount.toSignalingRouteInput())
+        assertEquals(true, spec.proxy?.tls)
+        assertEquals(443, spec.proxy?.port)
+        assertFalse(spec.proxy.toString().contains("PROXY_TLS_PASS_SENTINEL"))
+
+        val plainAccount = tlsAccount.copy(signalingProxyTls = false)
+        assertEquals(false, spec(plainAccount.toSignalingRouteInput()).proxy?.tls)
+    }
+
     @Test fun linphoneGateSeesProxyRequiredAccountSpec() {
         // LinphoneEngine.syncAccounts refuses exactly when Spec.proxy != null
         // ("account signaling proxy refused: fields=signalingProxyType");

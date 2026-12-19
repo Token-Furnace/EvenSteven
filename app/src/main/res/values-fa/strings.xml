@@ -415,6 +415,13 @@
     <string name="move_codec_down_button">انتقال به پایین</string>
     <string name="generate_topic_button">ایجاد موضوع تصادفی</string>
     <string name="reconnect_all_button">اتصال مجدد همه</string>
+    <string name="messages_mms_add_picture">افزودن تصویر</string>
+    <string name="messages_mms_tap_to_retry">برای تلاش مجدد دانلود ضربه بزنید</string>
+    <string name="messages_mms_download_failed">دانلود تصویر ناموفق بود</string>
+    <string name="messages_mms_picture_not_sent">ارسال تصویر ناموفق بود</string>
+    <string name="messages_mms_picture_message">پیام تصویری</string>
+    <string name="messages_mms_picture_not_downloaded">پیام تصویری دانلود نشد</string>
+    <string name="messages_mms_picture_description">تصویر %1$dx%2$d</string>
     <string name="retry_button">تلاش مجدد</string>
     <string name="account_caller_id_name">نام شناسه تماس‌گیرنده:</string>
     <string name="account_caller_id_name_hint">اختیاری. به‌عنوان نام تماس‌گیرنده نشان داده می‌شود. برای جستجوی اپراتور خالی بگذارید.</string>
