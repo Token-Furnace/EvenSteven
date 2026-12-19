@@ -1924,7 +1924,16 @@ class LinphoneEngine(
             // BT-SCO silent-call guard: release a stuck Bluetooth comm
             // device BEFORE applying the fallback, then tell the SDK the
             // Android route changed so mic/player restart on the fallback.
-            val btRelease = releaseBluetoothCommDeviceIfNeeded(route)
+            // Keyed on the APPLIED fallback device, not the requested
+            // route: a Bluetooth request that fell back to a non-Bluetooth
+            // default output must release too (checker note on #576).
+            val appliedRoute =
+                if (fallback != null && toAudioDeviceKind(fallback.type) == AudioDeviceKind.BLUETOOTH) {
+                    AudioRoute.BLUETOOTH
+                } else {
+                    AudioRoute.EARPIECE
+                }
+            val btRelease = releaseBluetoothCommDeviceIfNeeded(appliedRoute)
             if (fallback != null) {
                 if (call != null) {
                     call.outputAudioDevice = fallback
