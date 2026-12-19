@@ -54,17 +54,19 @@ internal fun ProviderPictures(items: List<ProviderMediaStore.Item>) {
         val picture by produceState<ImageBitmap?>(null, item.file) {
             value = withContext(Dispatchers.IO) { decodeBounded(item.file) }
         }
-        if (picture != null) {
-            Image(
-                picture,
-                stringResource(R.string.messages_mms_picture_description, picture.width, picture.height),
-                Modifier
-                    .testTag("line_message_picture")
-                    .widthIn(max = 240.dp)
-                    .clickable { viewerFile = item.file },
-            )
-        } else {
+        if (picture == null) {
             PictureUnavailableRow(Modifier.testTag("line_message_picture_unavailable"))
+        } else {
+            picture?.let { bmp ->
+                Image(
+                    bmp,
+                    stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
+                    Modifier
+                        .testTag("line_message_picture")
+                        .widthIn(max = 240.dp)
+                        .clickable { viewerFile = item.file },
+                )
+            }
         }
     }
     if (remember(items) { items.any { !it.isReady } }) {

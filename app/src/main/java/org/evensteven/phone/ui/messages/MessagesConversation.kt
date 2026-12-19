@@ -42,6 +42,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -216,25 +219,25 @@ private fun MessageBubble(
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 item.id.takeIf { it.startsWith("mms:") }?.substringAfterLast(':')?.toLongOrNull()?.takeIf { it > 0 }?.let { part ->
                     val ctx = androidx.compose.ui.platform.LocalContext.current
-                    var viewerPart by androidx.compose.runtime.remember(part) {
-                        androidx.compose.runtime.mutableStateOf<Long?>(null)
-                    }
+                    var viewerPart by remember(part) { mutableStateOf<Long?>(null) }
                     val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, part) {
                         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             decodeBoundedUri(ctx, android.net.Uri.parse("content://mms/part/$part"))
                         }
                     }
-                    if (picture != null) {
-                        androidx.compose.foundation.Image(
-                            picture,
-                            stringResource(R.string.messages_mms_picture_description, picture.width, picture.height),
-                            Modifier
-                                .testTag("message_picture")
-                                .widthIn(max = 240.dp)
-                                .clickable { viewerPart = part },
-                        )
-                    } else if (!item.id.endsWith(":pending")) {
+                    if (picture == null && !item.id.endsWith(":pending")) {
                         PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
+                    } else {
+                        picture?.let { bmp ->
+                            androidx.compose.foundation.Image(
+                                bmp,
+                                stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
+                                Modifier
+                                    .testTag("message_picture")
+                                    .widthIn(max = 240.dp)
+                                    .clickable { viewerPart = part },
+                            )
+                        }
                     }
                     viewerPart?.let { CarrierPictureViewerDialog(it) { viewerPart = null } }
                 }
