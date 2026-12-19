@@ -348,6 +348,19 @@ class RemoteControlEnvelopeGuardTest {
             "sip:999@example.com",
             "911abc",
             "URN:SERVICE:SOS:ambulance",
+            // Parameterized emergency URIs (ccpump defect on #496): params must
+            // not smuggle emergency numbers past the hard-block.
+            "tel:112;phone-context=+1",
+            "tel:999;phone-context=+44",
+            "sip:112;user=phone@pbx.local",
+            "112;phone-context=emergency",
+            "tel:000;phone-context=+61",
+            "tel:110;phone-context=+81",
+            "tel:118;phone-context=+39",
+            "tel:119;phone-context=+81",
+            "tel:995;phone-context=+65",
+            "tel:08;phone-context=+33",
+            "sip:999@pbx.local?Subject=hi",
         )
         var i = 0
         for (target in cases) {
@@ -368,6 +381,8 @@ class RemoteControlEnvelopeGuardTest {
             "+15550199",
             "1234567890",
             "0800", // not 08 exactly
+            "5551234;ext=89", // param truncation must not over-block ordinary numbers
+            "tel:+15551234567;ext=9",
         )
         var i = 0
         for (target in cases) {
