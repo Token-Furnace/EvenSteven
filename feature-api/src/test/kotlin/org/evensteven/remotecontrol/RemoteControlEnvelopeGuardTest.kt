@@ -495,7 +495,7 @@ class RemoteControlEnvelopeGuardTest {
         val blocked = listOf(
             "911p5", "911P5", "911,123", "911;8135", "911!42",
             "+1911", "+1 911", "tel:+1-911", "sip:+1911@pbx.example",
-            "011911", "+112", "011112",
+            "011911", "+112", "011112", "1911",
             "\uFF19\uFF11\uFF11",
             "9\u200B11", "9\uFEFF11",
         )
@@ -505,10 +505,11 @@ class RemoteControlEnvelopeGuardTest {
                 RemoteControlEnvelopeGuard.isEmergencyTarget(form),
             )
         }
-        // Controls that must stay allowed: bare 1911 (no '+'), 0911,
+        // Controls that must stay allowed: 0911,
         // long lookalikes, pause-suffixed ordinary numbers.
+        // (Bare "1911" moved to BLOCKED per SAFETY GATE 2026-12-19.)
         val allowed = listOf(
-            "1911", "0911", "9115550100", "0115550100", "+15550199",
+            "0911", "9115550100", "0115550100", "+15550199",
             "5551234p9", "1800FLOWERS",
         )
         for (form in allowed) {
