@@ -196,7 +196,7 @@ class EvenStevenApp : Application() {
                 }
             }
         )
-        pushSettingsProvider = SettingsPushSettingsProvider(settingsRepository)
+        pushSettingsProvider = SettingsPushSettingsProvider(settingsRepository, sipAccountRepository)
         webPushKeyProvider = SipAccountWebPushKeyProvider(sipAccountRepository)
         pushWakeCallbacks = AppPushWakeCallbacks(
             wakeSip = {

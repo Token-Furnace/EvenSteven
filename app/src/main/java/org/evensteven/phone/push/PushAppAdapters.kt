@@ -15,6 +15,7 @@ import org.evensteven.phone.data.SipAccountRepository
 /** [PushSettingsProvider] over the persisted app settings. */
 class SettingsPushSettingsProvider(
     private val settingsRepository: SettingsRepository,
+    private val sipAccountRepository: SipAccountRepository,
 ) : PushSettingsProvider {
 
     override val pushEnabled: Boolean
