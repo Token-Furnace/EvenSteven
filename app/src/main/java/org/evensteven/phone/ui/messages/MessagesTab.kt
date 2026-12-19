@@ -18,6 +18,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +96,7 @@ fun MessageThreadSheet(
 ) {
     val context = LocalContext.current
     val app = org.evensteven.phone.EvenStevenApp.instance
+    val pictureRevision by app.providerMessages.pictureRevision.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
 
@@ -176,8 +178,7 @@ fun MessageThreadSheet(
                         app.providerMessages.retryPictures(item.id)
                     }
                 },
-                // The message list is rebuilt whenever a picture arrives.
-                picturesOf = { item -> remember(messages, item.id) { app.providerMessages.pictures(item.id) } },
+                picturesOf = { item -> remember(pictureRevision, item.id) { app.providerMessages.pictures(item.id) } },
                 onRetryMessage = retry@{ item ->
                     if (ProviderMessageService.isOutgoing(item.id)) {
                         app.providerMessages.retry(item.id)
