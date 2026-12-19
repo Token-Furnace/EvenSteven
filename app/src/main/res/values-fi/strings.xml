@@ -253,6 +253,13 @@
     <string name="messages_send">Lähetä</string>
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
+    <string name="msg_status_sending">Lähetetään</string>
+    <string name="msg_status_sent">Lähetetty</string>
+    <string name="msg_status_delivered">Toimitettu</string>
+    <string name="msg_status_failed">Epäonnistui</string>
+    <string name="msg_status_not_confirmed">Ei vahvistettu</string>
+    <string name="notif_carrier_reply">Vastaa</string>
+    <string name="notif_carrier_not_sent">Ei lähetetty: %1$s</string>
     <string name="enter_number_or_sip">Anna numero tai SIP-osoite</string>
     <string name="dialpad_keyboard_open">Anna SIP-osoite</string>
     <string name="dialpad_keypad_open">Näytä näppäimistö</string>

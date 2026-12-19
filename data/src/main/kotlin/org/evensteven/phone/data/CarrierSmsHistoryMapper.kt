@@ -46,6 +46,10 @@ object CarrierSmsHistoryMapper {
         val dateMs: Long,
         val type: Int,
         val read: Boolean,
+        /** The carrier confirmed delivery of every part. */
+        val delivered: Boolean = false,
+        /** The radio never answered: sent or not is unknown. */
+        val unconfirmed: Boolean = false,
     )
 
     fun carrierAccountId(subscriptionId: Int): String = "carrier:$subscriptionId"
@@ -89,7 +93,13 @@ object CarrierSmsHistoryMapper {
         remoteDisplayName = row.address,
         body = row.body,
         direction = directionFor(row.type),
-        status = statusFor(row.type),
+        status = if (row.type == MESSAGE_TYPE_FAILED && row.unconfirmed) {
+            VoipMessageStatus.UNKNOWN
+        } else if (row.type == MESSAGE_TYPE_SENT && row.delivered) {
+            VoipMessageStatus.DELIVERED
+        } else {
+            statusFor(row.type)
+        },
         transport = VoipMessageTransport.CARRIER_SMS,
         timestampMs = row.dateMs,
         isRead = row.type != MESSAGE_TYPE_INBOX || row.read,
