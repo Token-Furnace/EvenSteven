@@ -528,6 +528,8 @@ func (p *mediaRelayPair) replaceTurnAllocs(newRtp, newRtcp *turnAllocation) erro
 		return err
 	}
 	closeOld()
+	// Successful rebind cancels any pending grace-period failure.
+	p.failed.Store(false)
 	return nil
 }
 
@@ -630,14 +632,19 @@ type sipRelayInstance struct {
 	turnMode bool
 	turnCfg  *turnConfig
 
-	mu              sync.Mutex
-	udpLocal        *net.UDPConn
-	udpTail         net.PacketConn
-	udpTailPort     string
-	tcpListen       net.Listener
-	lastClient      *net.UDPAddr
-	audioRelays     []*mediaRelayPair
-	videoRelays     []*mediaRelayPair
+	mu          sync.Mutex
+	udpLocal    *net.UDPConn
+	udpTail     net.PacketConn
+	udpTailPort string
+	tcpListen   net.Listener
+	lastClient  *net.UDPAddr
+	audioRelays []*mediaRelayPair
+	videoRelays []*mediaRelayPair
+	// failTimers tracks pending grace-period media-failure timers for
+	// established pairs (overnight §2). Guarded by mu; lazily created.
+	failTimers map[*mediaRelayPair]*time.Timer
+	// rebindMu serializes allocation rebinds (network change vs retry).
+	rebindMu        sync.Mutex
 	sessions        []*framedSession
 	cachedRemoteIP  net.IP
 	cachedResolveAt time.Time
@@ -1586,6 +1593,20 @@ func (s *sipRelayInstance) serveSocksTurnFramedConnection(ctx context.Context, c
 				case <-changedCh:
 				case <-ctx.Done():
 					return
+				case <-time.After(2 * time.Second):
+					// Idle outbound side never redials: retry the
+					// remote leg periodically while the session lives
+					// (overnight §2 Wi-Fi-drop survival).
+					sess.dialMu.Lock()
+					if cur, _, _, closedNow := sess.snapshotRemote(); !closedNow && cur == nil {
+						if newRC, derr := s.dialSocksRemote(ctx); derr == nil {
+							if prev := sess.swapRemote(newRC); prev != nil {
+								_ = prev.Close()
+							}
+							emitLog("SOCKS+TURN remote leg re-established")
+						}
+					}
+					sess.dialMu.Unlock()
 				}
 				continue
 			}
@@ -1605,8 +1626,43 @@ func (s *sipRelayInstance) serveSocksTurnFramedConnection(ctx context.Context, c
 					reader = nil
 					continue
 				}
-				sess.close()
-				return
+				// Remote leg died unexpectedly (network drop): redial
+				// instead of ending the session (overnight §2 survival),
+				// but only while an established dialog needs it - a peer
+				// that closed after a final response/BYE ends the
+				// session as before. On redial failure the loop waits
+				// and retries via the nil branch / writeRemote redial.
+				if !s.hasEstablishedPair() {
+					sess.close()
+					return
+				}
+				sess.dialMu.Lock()
+				if _, g, _, _ := sess.snapshotRemote(); g != gen {
+					// A rebind replaced the leg while we waited.
+					sess.dialMu.Unlock()
+					reader = nil
+					continue
+				}
+				if old := sess.swapRemote(nil); old != nil {
+					_ = old.Close()
+				}
+				newRC, derr := s.dialSocksRemote(ctx)
+				if derr == nil {
+					if prev := sess.swapRemote(newRC); prev != nil {
+						_ = prev.Close()
+					}
+				}
+				sess.dialMu.Unlock()
+				if derr == nil {
+					emitLog("SOCKS+TURN remote leg re-established")
+				} else {
+					emitLog("SOCKS+TURN remote redial failed (will retry): " + derr.Error())
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				reader = nil
+				continue
 			}
 			rewritten, failResp, failReason := s.processInboundSocksTurnSip(ctx, sess, frame)
 			if failReason != "" {
@@ -1820,6 +1876,10 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 	// loopback endpoint as Request-URI; restore the provider target.
 	newHeaders = rewriteOutboundRequestUriRemote(newHeaders, s.localPort, s.remoteHost, s.remotePort)
 
+	// Answering an inbound call establishes its dialog, like a remote 2xx does.
+	if meta.isResponse && meta.cseqMethod == "INVITE" && meta.statusCode >= 200 && meta.statusCode < 300 {
+		s.markCallEstablished(meta.callID)
+	}
 	s.releaseCallMediaIfDialogEnded(meta)
 
 	out := make([]byte, 0, len(newHeaders)+len(sep)+len(newBody))
@@ -1847,6 +1907,8 @@ func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess 
 	if meta.isResponse {
 		origAddr, origProto, headerAddr := sess.viaState()
 		newHeaders = rewriteSocksTurnInboundVia(newHeaders, origAddr, origProto, headerAddr)
+	} else {
+		newHeaders = rewriteInboundRequestViaTcp(newHeaders, s.localPort)
 	}
 	// In-dialog requests must re-enter via this loopback leg: rewrite
 	// the remote's advertised Contact to 127.0.0.1:<localPort> (#500
@@ -2023,12 +2085,54 @@ func (s *sipRelayInstance) getOrCreateTurnMediaRelay(ctx context.Context, callID
 	return pair, true, nil
 }
 
+// turnFailGrace is how long an ESTABLISHED pair's allocation loss is
+// tolerated before the media-failure event fires (overnight §2 Wi-Fi
+// drop survival): a successful rebind within the window cancels the
+// failure. Unestablished pairs fail immediately (setup remains
+// fail-closed). Var (not const) so tests can shrink it.
+var turnFailGrace = 30 * time.Second
+
+// turnRetryEvery paces re-allocation attempts inside the grace window.
+var turnRetryEvery = 2 * time.Second
+
 func (s *sipRelayInstance) onTurnAllocationFailed(pair *mediaRelayPair, reason string) {
 	// Mark failed even when the pair is not registered yet (#500
 	// ccpump review): getOrCreateTurnMediaRelay checks the flag after
 	// construction so a pre-registration allocation death can never
 	// register a dead pair advertising a stale relayed endpoint.
 	pair.failed.Store(true)
+	if pair.isEstablished() {
+		// Grace path (overnight §2): keep the pair registered so a
+		// network-return rebind can replace its allocations; only
+		// fire the media-failure event if it is still failed when
+		// the grace timer expires.
+		s.mu.Lock()
+		if s.failTimers == nil {
+			s.failTimers = make(map[*mediaRelayPair]*time.Timer)
+		}
+		// The grace window starts at the FIRST loss (claude-s20
+		// fixed-window semantics): repeat failures/rebinds during the
+		// outage do not extend it. A successful rebind stops and
+		// deletes the timer (rebindPair), so a later fresh loss
+		// schedules a fresh window.
+		if _, exists := s.failTimers[pair]; !exists {
+			s.failTimers[pair] = time.AfterFunc(turnFailGrace, func() {
+				s.mu.Lock()
+				delete(s.failTimers, pair)
+				s.mu.Unlock()
+				if pair.failed.Load() && !pair.isClosed() {
+					s.removePairIfPresent(pair)
+					pair.close()
+					emitLog("SOCKS+TURN media allocation failed for " + s.key + ": " + reason)
+					emitRelayMediaFailed(s.key, reason)
+				}
+			})
+			go s.retryFailedPair(pair, turnRetryEvery)
+		}
+		s.mu.Unlock()
+		emitLog("SOCKS+TURN media allocation lost (grace before failure) for " + s.key + ": " + reason)
+		return
+	}
 	if s.removePairIfPresent(pair) {
 		pair.close()
 		emitLog("SOCKS+TURN media allocation failed for " + s.key + ": " + reason)
@@ -2114,6 +2218,19 @@ func (s *sipRelayInstance) markCallEstablished(callID string) {
 	}
 }
 
+func (s *sipRelayInstance) hasEstablishedPair() bool {
+	s.mu.Lock()
+	pairs := append([]*mediaRelayPair(nil), s.audioRelays...)
+	pairs = append(pairs, s.videoRelays...)
+	s.mu.Unlock()
+	for _, p := range pairs {
+		if p.isEstablished() {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *sipRelayInstance) callEstablished(callID string) bool {
 	s.mu.Lock()
 	pairs := append([]*mediaRelayPair(nil), s.audioRelays...)
@@ -2131,6 +2248,8 @@ func (s *sipRelayInstance) callEstablished(callID string) bool {
 // network handoff, allocates fresh TURN allocations for active calls (preserving local
 // loopback ports), rebinds existing remote peer targets, and emits OnRelayRebound(key).
 func (s *sipRelayInstance) rebindSocksTurn() {
+	s.rebindMu.Lock()
+	defer s.rebindMu.Unlock()
 	if s.ctx != nil && s.ctx.Err() != nil {
 		return
 	}
@@ -2150,55 +2269,21 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 	cfg := *s.turnCfg
 	s.mu.Unlock()
 
-	failed := false
+	failed, pending := false, false
 	for _, p := range pairs {
 		if s.ctx != nil && s.ctx.Err() != nil {
 			return
 		}
-		failCb := func(reason string) {
-			s.onTurnAllocationFailed(p, reason)
-		}
-		newRtp, err := newTurnAllocation(s.ctx, cfg, failCb)
-		if err != nil {
-			failed = true
-			s.removeAndClosePair(p)
-			continue
-		}
-		newRtcp, err := newTurnAllocation(s.ctx, cfg, failCb)
-		if err != nil {
-			_ = newRtp.Close()
-			failed = true
-			s.removeAndClosePair(p)
-			continue
-		}
-		if rtpTarget := p.rtp.getRemoteTarget(); rtpTarget != nil {
-			bctx, bcancel := context.WithTimeout(s.ctx, turnTxTimeout)
-			_, berr := newRtp.bindPeer(bctx, rtpTarget.IP, rtpTarget.Port)
-			bcancel()
-			if berr != nil {
-				_ = newRtp.Close()
-				_ = newRtcp.Close()
-				failed = true
-				s.removeAndClosePair(p)
+		if err := s.rebindPair(p, cfg); err != nil {
+			if p.isEstablished() && !p.isClosed() {
+				// A live call waits out the grace window; the retry
+				// loop re-allocates until the network is usable.
+				s.onTurnAllocationFailed(p, "turn-rebind-failed")
+				pending = true
 				continue
 			}
-		}
-		if rtcpTarget := p.rtcp.getRemoteTarget(); rtcpTarget != nil {
-			bctx, bcancel := context.WithTimeout(s.ctx, turnTxTimeout)
-			_, berr := newRtcp.bindPeer(bctx, rtcpTarget.IP, rtcpTarget.Port)
-			bcancel()
-			if berr != nil {
-				_ = newRtp.Close()
-				_ = newRtcp.Close()
-				failed = true
-				s.removeAndClosePair(p)
-				continue
-			}
-		}
-		if err := p.replaceTurnAllocs(newRtp, newRtcp); err != nil {
 			failed = true
 			s.removeAndClosePair(p)
-			continue
 		}
 	}
 
@@ -2219,8 +2304,11 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 		} else {
 			// Redial failure is a rebind failure (#500 ccpump review):
 			// mark failed so OnRelayRebound is NOT emitted for a
-			// session whose SIP leg was never re-established.
-			failed = true
+			// session whose SIP leg was never re-established. With a live
+			// call the leg keeps redialling and emitReboundWhenSipUp waits.
+			if !s.hasEstablishedPair() {
+				failed = true
+			}
 			emitLog("SOCKS+TURN rebind redial failed for " + s.key + ": " + err.Error())
 		}
 		sess.dialMu.Unlock()
@@ -2233,7 +2321,122 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 		emitRelayMediaFailed(s.key, "turn-rebind-failed")
 		return
 	}
-	emitRelayRebound(s.key)
+	if pending {
+		return
+	}
+	s.emitReboundWhenSipUp()
+}
+
+// rebindPair gives one media pair fresh TURN allocations bound to its current
+// peers. On error the pair keeps its old (dead) allocations.
+func (s *sipRelayInstance) rebindPair(p *mediaRelayPair, cfg turnConfig) error {
+	failCb := func(reason string) { s.onTurnAllocationFailed(p, reason) }
+	newRtp, err := newTurnAllocation(s.ctx, cfg, failCb)
+	if err != nil {
+		return err
+	}
+	newRtcp, err := newTurnAllocation(s.ctx, cfg, failCb)
+	if err != nil {
+		_ = newRtp.Close()
+		return err
+	}
+	bind := func(a *turnAllocation, target *net.UDPAddr) error {
+		if target == nil {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(s.ctx, turnTxTimeout)
+		defer cancel()
+		_, err := a.bindPeer(ctx, target.IP, target.Port)
+		return err
+	}
+	err = bind(newRtp, p.rtp.getRemoteTarget())
+	if err == nil {
+		err = bind(newRtcp, p.rtcp.getRemoteTarget())
+	}
+	if err != nil {
+		_ = newRtp.Close()
+		_ = newRtcp.Close()
+		return err
+	}
+	if err := p.replaceTurnAllocs(newRtp, newRtcp); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if t := s.failTimers[p]; t != nil {
+		t.Stop()
+		delete(s.failTimers, p)
+	}
+	s.mu.Unlock()
+	return nil
+}
+
+// retryFailedPair re-allocates a live call's lost TURN media until it works,
+// the call ends, or the grace timer ends it.
+func (s *sipRelayInstance) retryFailedPair(p *mediaRelayPair, every time.Duration) {
+	if s.turnCfg == nil || s.ctx == nil {
+		return
+	}
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-time.After(every):
+		}
+		s.rebindMu.Lock()
+		if p.isClosed() || !p.failed.Load() {
+			s.rebindMu.Unlock()
+			return
+		}
+		s.mu.Lock()
+		cfg := *s.turnCfg
+		s.mu.Unlock()
+		err := s.rebindPair(p, cfg)
+		s.rebindMu.Unlock()
+		if err == nil {
+			emitLog("SOCKS+TURN media re-allocated for a live call")
+			s.emitReboundWhenSipUp()
+			return
+		}
+		emitLog("SOCKS+TURN media retry failed: " + err.Error())
+	}
+}
+
+// emitReboundWhenSipUp asks the app for the re-INVITE once every SIP leg has a
+// remote connection. A live call whose SIP leg stays down for the grace window
+// ends: the peer still sends media to the old relayed address.
+func (s *sipRelayInstance) emitReboundWhenSipUp() {
+	ready := func() bool {
+		s.mu.Lock()
+		sessions := append([]*framedSession(nil), s.sessions...)
+		s.mu.Unlock()
+		for _, sess := range sessions {
+			if c, _, _, closed := sess.snapshotRemote(); !closed && c == nil {
+				return false
+			}
+		}
+		return true
+	}
+	if ready() || s.ctx == nil {
+		emitRelayRebound(s.key)
+		return
+	}
+	deadline := time.Now().Add(turnFailGrace)
+	go func() {
+		for time.Now().Before(deadline) {
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-time.After(200 * time.Millisecond):
+			}
+			if ready() {
+				emitRelayRebound(s.key)
+				return
+			}
+		}
+		if s.hasEstablishedPair() {
+			emitRelayMediaFailed(s.key, "sip-leg-lost")
+		}
+	}()
 }
 
 func readSipTcpFrame(r *bufio.Reader) ([]byte, error) {
@@ -2343,6 +2546,13 @@ func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
 	}
 	newHeaders := headers
 	newBody := body
+
+	// Same return-path fix as the TURN leg (#53 follow-up): on framed
+	// (TCP/TLS) legs, label inbound REQUEST Vias with the loopback
+	// leg's TCP transport so engine replies stay on this connection.
+	if s.transport != "UDP" && !strings.HasPrefix(headers, "SIP/2.0") {
+		newHeaders = rewriteInboundRequestViaTcp(newHeaders, s.localPort)
+	}
 
 	if isSdpMessage(headers) && len(body) > 0 {
 		ep := extractSdpEndpoints(body)
