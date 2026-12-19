@@ -67,6 +67,7 @@ class SocksTurnRelayControllerTest {
             proxyPort: Long,
             proxyUser: String,
             proxyPass: String,
+            proxyTls: Boolean,
             host: String,
             port: Long,
             caCertPath: String,
