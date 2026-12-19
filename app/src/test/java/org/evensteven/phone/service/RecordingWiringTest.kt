@@ -54,6 +54,22 @@ class RecordingWiringTest {
         // changes (no service/loop of its own).
         assertTrue(source.contains("_sipRecordingActive.collect {"))
         assertTrue(source.contains("SipForegroundService.showOngoingCallNotification(appContext, call)"))
+        // Init-order pin (delta-checker defect): the collector must be
+        // declared AFTER the _sipRecordingActive property, because init
+        // blocks run in source order and Dispatchers.Main.immediate would
+        // execute the collect inline during construction.
+        val flowDecl = source.indexOf("private val _sipRecordingActive")
+        val collectorAt = source.indexOf("_sipRecordingActive.collect {")
+        assertTrue("flow declaration missing", flowDecl >= 0)
+        assertTrue("collector missing", collectorAt >= 0)
+        assertTrue(
+            "collector must be declared after _sipRecordingActive",
+            collectorAt > flowDecl
+        )
+        assertTrue(
+            "collector must not live in the init block",
+            !source.substring(flowDecl + 1, collectorAt).contains("init {")
+        )
     }
 
     @Test
