@@ -1,5 +1,7 @@
 package org.evensteven.phone.telecom
 
+import org.evensteven.phone.model.CallerPresentation
+import org.evensteven.phone.model.presentationAllowsIdentity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -75,4 +77,31 @@ class ContactDeletionTelecomTest {
         assertEquals(2, lookups)
     }
 
+
+    /**
+     * #517 HOLD fix 3: the zero-lookup invariant traversed through the
+     * REAL production boundary — presentationAllowsIdentity's allowLookup
+     * feeding shouldApplyLookupResult — instead of the staged suite's
+     * self-called fake counter. For every non-ALLOWED presentation the
+     * guard discards, so no lookup completion can ever be applied.
+     */
+    @Test
+    fun lookupGateFollowsPresentationAllowLookup() {
+        for (pres in CallerPresentation.entries) {
+            val allows = presentationAllowsIdentity(
+                pres, CallerPresentation.ALLOWED,
+            ).allowLookup
+            assertEquals(
+                "guard must follow allowLookup for $pres",
+                pres == CallerPresentation.ALLOWED,
+                shouldApplyLookupResult(
+                    isCurrent = true,
+                    hasPermission = true,
+                    allowsLookup = allows,
+                    currentNumber = "+1555000101",
+                    queriedNumber = "+1555000101",
+                ),
+            )
+        }
+    }
 }

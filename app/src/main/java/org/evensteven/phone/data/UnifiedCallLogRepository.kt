@@ -355,8 +355,9 @@ class UnifiedCallLogRepository(
         ) {
             return emptyMap()
         }
-        val map = HashMap<String, String>()
-        runCatching {
+        // Row collection only; keying/dedupe policy lives in :data
+        // buildContactNameLookup so tests exercise the real loop (#517).
+        return runCatching {
             appContext.contentResolver.query(
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 arrayOf(
@@ -367,22 +368,13 @@ class UnifiedCallLogRepository(
                 null,
                 null
             )?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    val number = cursor.getString(0)?.trim().orEmpty()
-                    val name = cursor.getString(1)?.trim().orEmpty()
-                    if (number.isBlank() || name.isBlank()) continue
-                    val key = canonicalFavoriteNumber(number)
-                    if (key.isNotEmpty()) {
-                        map.putIfAbsent(key, name)
+                buildContactNameLookup(sequence {
+                    while (cursor.moveToNext()) {
+                        yield(cursor.getString(0).orEmpty() to cursor.getString(1).orEmpty())
                     }
-                    val digits = number.filter { it in '0'..'9' }
-                    if (digits.length >= 7) {
-                        map.putIfAbsent("s:${digits.takeLast(9)}", name)
-                    }
-                }
-            }
-        }
-        return map
+                })
+            } ?: emptyMap()
+        }.getOrElse { emptyMap() }
     }
 
     /**
