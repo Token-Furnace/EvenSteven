@@ -336,11 +336,12 @@ class RemoteControlEnvelopeGuard(
                 s = s.substring(4)
             }
             // Drop URI parameters (tel: ...;phone-context=..., sip: ...;user=phone@...,
-            // sip: ...?...headers): everything from the first ';' or '?' is not part
-            // of the dialed number. Fail-closed truncation (ccpump defect on #496):
-            // keeping parameter names/values would smuggle emergency numbers past
-            // the exact-set check (e.g. "tel:112;phone-context=+1").
-            val paramCut = listOf(s.indexOf(';'), s.indexOf('?'))
+            // sip: ...?...headers) and DTMF '#' tails: everything from the first
+            // ';', '?' or '#' is not part of the dialed number prefix. Fail-closed
+            // truncation (ccpump defect on #496): keeping parameter names/values
+            // would smuggle emergency numbers past the exact-set check
+            // (e.g. "tel:112;phone-context=+1", "112#123").
+            val paramCut = listOf(s.indexOf(';'), s.indexOf('?'), s.indexOf('#'))
                 .filter { it >= 0 }
                 .minOrNull()
             if (paramCut != null) s = s.substring(0, paramCut)
