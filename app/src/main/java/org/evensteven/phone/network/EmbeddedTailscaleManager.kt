@@ -500,6 +500,45 @@ class EmbeddedTailscaleManager(
         return null
     }
 
+    /**
+     * Ensures a loopback SIP relay via the SOCKS5 plugin leg (#52 Slice A):
+     * the bridge dials the remote through the authenticated SOCKS5 proxy
+     * plus verified TLS; the engine talks plaintext to 127.0.0.1:<port>.
+     * Unlike [ensureSipRelay] this is independent of tsnet state (the
+     * plugin is a sibling of the embedded tailnet; per-account profile
+     * binding decides which path an account uses). Returns null when the
+     * bridge feature is absent or the dial cannot be set up — callers
+     * must refuse the account (fail-closed), never fall back to direct.
+     * The proxy password is never logged.
+     */
+    fun ensureSocksSipRelay(
+        proxyHost: String, proxyPort: Int, proxyUser: String, proxyPass: String,
+        remoteHost: String, remotePort: Int,
+    ): Int? {
+        if (!bridgeDelivered) return null
+        val proxy = proxyHost.trim()
+        val host = remoteHost.trim()
+        if (proxy.isEmpty() || host.isEmpty()) return null
+        if (proxyPort !in 1..65535 || remotePort !in 1..65535) return null
+        // No app-layer port cache for SOCKS: the bridge dedups by
+        // relay key + credential fingerprint, so password/CA rotation
+        // is honored on every call and concurrent callers converge on
+        // the single relay. (The tsnet relayPorts cache above keeps its
+        // existing semantics.)
+        val caCertPath = File(appContext.filesDir, "sip-lab-ca.pem")
+            .takeIf { it.isFile }?.absolutePath.orEmpty()
+        val port = runCatching {
+            nativeBridge.ensureSocksSipRelay(
+                proxy, proxyPort.toLong(), proxyUser, proxyPass,
+                host, remotePort.toLong(), caCertPath,
+            ).toInt()
+        }.getOrDefault(-1)
+        if (port > 0) {
+            return port
+        }
+        return null
+    }
+
     fun rebindRelays() {
         if (!settingsRepository.current.embeddedTailscaleEnabled) return
         scope.launch {

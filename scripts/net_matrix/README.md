@@ -1,0 +1,72 @@
+# EvenSteven Network-Path Emulator Test Matrix (issue #481)
+
+Reusable, pure-Python 3 standard-library harness covering both SIP engines
+(`linphone`, `baresip`) across `{tailnet-only, socks-turn-only, both}`:
+
+- Egress leak capture + pure-stdlib pcap/pcapng audit (`scripts/net_matrix/pcap_audit.py`)
+- Eduroam-like TCP-443-only firewall inside a per-emulator `ip netns` (`scripts/net_matrix/emu_net.py`)
+- Wi-Fi <-> LTE handoff emulation (expect fresh TURN allocation + re-INVITE + RX/TX > 0)
+- Failure cases: wrong SOCKS creds, SOCKS down mid-call, TURN refused, captive portal
+- Loopback peer refusal probe (`#475`) and simultaneous dual-path calls (`#52`/`#53`)
+- Controlled synthetic peers (`scripts/net_matrix/synthetic_peers.py`) with zero committed secrets
+
+## Run Unit Tests (CI)
+
+```bash
+python3 -m unittest scripts/test_net_matrix.py scripts/test_net_matrix_peers.py -v
+```
+
+## Print One Command Per Cell
+
+```bash
+python3 -m scripts.net_matrix.matrix --commands --mode synthetic
+python3 -m scripts.net_matrix.matrix --commands --mode live
+```
+
+## Audit Any Capture File
+
+```bash
+python3 -m scripts.net_matrix.pcap_audit egress.pcap \
+  --source-ip 10.99.138.2 \
+  --allow-socks <SOCKS_IP>:443/tcp \
+  --allow-turn <TURN_IP>:443/tcp \
+  --ignore-link-local
+```
+
+Add `--tcp-443-only` for eduroam-like firewall cells or `--allow-tailnet 100.64.0.0/10`
+when tailnet is bound.
+
+## Live Credentials File Schema (Names Only — Never Commit Values)
+
+Pass `--secrets-file /path/to/mode-0600.json`:
+
+- `socks_host`, `socks_port`, `socks_user`, `socks_pass`
+- `turn_host`, `turn_port`, `turn_user`, `turn_pass`, `turn_realm`
+- `sip_domain`, `sip_port`, `sip_user`, `sip_pass`
+- `tailnet_control_url`, `tailnet_auth_key`
+- `ca_cert_path`
+
+Values are loaded in memory only and masked by `redact_secrets()` in all diagnostics.
+
+## Synthetic Peers (Standalone)
+
+```bash
+ES_SYNTH_SOCKS_PASS="<ephemeral-test-pass>" \
+  python3 -m scripts.net_matrix.synthetic_peers --bind 10.99.138.1 --state-dir /tmp/es-synth
+```
+
+## Batch Matrix Run / Dry-Run
+
+```bash
+python3 -m scripts.net_matrix.runner batch --mode synthetic --seat 138 --apk /path/to/es-debug.apk --dry-run --table
+```
+
+## Honest Verdict Rules
+
+- `PASS`: acceptance checks satisfied (RX and TX > 0, clean pcap, or fault really triggered + offline with reason + zero direct leaks).
+- `FAIL`: leak detected, zero/one-way media, missing re-INVITE / fresh TURN alloc on handoff, foreign loopback socket accepted, or unexpected `Registration Ok` under a fault.
+- `BLOCKED`: prerequisite missing (e.g. `libbaresip.so` absent from APK, live SOCKS/TURN server not provisioned, or build refused by an unimplemented capability gate before exercising the fault).
+
+## Clean Emulator Egress Tip
+
+On `google_apis` AVDs, disable and force-stop background Google packages (`com.google.android.gms`, `com.android.vending`, `com.google.android.gsf`, `com.google.android.googlequicksearchbox`) and turn off `private_dns_mode`, `captive_portal_mode`, and `auto_time` before starting `tcpdump` so GMS traffic does not pollute per-cell leak audits.
