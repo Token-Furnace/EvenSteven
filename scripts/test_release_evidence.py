@@ -179,7 +179,11 @@ class ReleaseEvidenceTest(unittest.TestCase):
         """Generate from the given JUnit XML documents; return the run totals."""
         results = Path(tempfile.mkdtemp(dir=self.root))
         for index, xml in enumerate(documents):
-            (results / f"TEST-{index}.xml").write_text(xml, encoding="utf-8")
+            path = results / f"TEST-{index}.xml"
+            if isinstance(xml, bytes):
+                path.write_bytes(xml)
+            else:
+                path.write_text(xml, encoding="utf-8")
         manifest = self.generate(results=results)
         return manifest["tests"]["runs"][0]
 
@@ -346,6 +350,58 @@ class ReleaseEvidenceTest(unittest.TestCase):
                 "skipped": 0,
             },
         )
+
+    def test_junit_doctype_utf16_is_rejected(self):
+        # UTF-16 DOCTYPEs bypass an ASCII-only byte scan (checker-found
+        # bypass of the #587 guard); NUL-stripping must catch LE/BE,
+        # with or without BOM.
+        xml = (
+            '<?xml version="1.0" encoding="UTF-16"?>'
+            '<!DOCTYPE testsuite [<!ENTITY payload "boom">]>'
+            '<testsuite name="a" tests="1">'
+            '<testcase name="a"><failure message="&payload;"/></testcase>'
+            "</testsuite>"
+        )
+        for encoded in (
+            xml.encode("utf-16"),  # LE + BOM
+            xml.encode("utf-16-le"),  # LE, no BOM
+            xml.encode("utf-16-be"),  # BE, no BOM
+        ):
+            run = self.junit_run(encoded)
+            self.assertEqual(run["total"], 0)
+            self.assertEqual(run["failed"], 0)
+
+    def test_junit_bogus_encoding_skipped_not_crash(self):
+        run = self.junit_run(
+            '<?xml version="1.0" encoding="bogus"?>'
+            '<testsuite tests="1"><testcase name="a"/></testsuite>'
+        )
+        self.assertEqual(run["total"], 0)
+
+    def test_junit_inf_attributes_do_not_crash(self):
+        run = self.junit_run('<testsuite tests="inf" failures="1e999"/>')
+        self.assertEqual(run["total"], 0)
+
+    def test_verify_accepts_pre587_failed_convention(self):
+        manifest = self.generate()
+        run = manifest["tests"]["runs"][0]
+        self.assertGreaterEqual(run["errors"], 1)
+        # Pre-#587 convention: failed excluded errors. Same schema
+        # string, so verify must accept it; generate writes new style.
+        run["failed"] -= run["errors"]
+        self.manifest_file.write_text(
+            json.dumps(manifest), encoding="utf-8"
+        )
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # Neither-convention values still mismatch.
+        run["failed"] = 999
+        self.manifest_file.write_text(
+            json.dumps(manifest), encoding="utf-8"
+        )
+        result = self.verify()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("tests.runs[gradle-jvm].failed", result.stdout)
 
     def test_junit_attribute_fallback_only_for_suites_without_testcases(self):
         run = self.junit_run(
