@@ -567,7 +567,9 @@ def _with_passed(totals):
     result = dict(totals)
     # errors are already folded into failed; subtracting them again here
     # would double-count them.
-    result["passed"] = result["total"] - result["failed"] - result["skipped"]
+    # Clamp: inconsistent suite attributes (fallback mode) can sum
+    # failed/skipped past total; passed must never go negative.
+    result["passed"] = max(0, result["total"] - result["failed"] - result["skipped"])
     return {
         "name": "gradle-jvm",
         "total": result["total"],
