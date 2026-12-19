@@ -559,6 +559,12 @@ class LinphoneEngine(
                             )
                             log("account media relay refused: fields=mediaRelayPolicy mode=" + acc.mediaRelayPolicy.name)
                         }
+                        SocksTurnRelayPolicy.RefusalKind.MEDIA_ENCRYPTION_REQUIRED -> {
+                            listener.onRegistrationChanged(
+                                AccountStatus(acc.id, RegistrationState.ERROR, "media encryption required for relayed calls")
+                            )
+                            log("account media relay refused: fields=mediaEncryption")
+                        }
                     }
                     return@forEach
                 }

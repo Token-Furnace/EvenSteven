@@ -560,6 +560,8 @@ class BaresipSipEngine(
                             "invalid TURN relay fields: " + admission.fields.sorted().joinToString(",")
                         SocksTurnRelayPolicy.RefusalKind.MEDIA_RELAY_UNAVAILABLE ->
                             "baresip build cannot restrict media to relay; refusing direct fallback: mediaRelayPolicy"
+                        SocksTurnRelayPolicy.RefusalKind.MEDIA_ENCRYPTION_REQUIRED ->
+                            "media encryption required for relayed calls in this engine: mediaEncryption"
                     }
                 }
             }
