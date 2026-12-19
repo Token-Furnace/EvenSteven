@@ -1,3 +1,6 @@
+// Android adapter slice of :feature-push (#19 slice 2): manifest, UnifiedPush
+// protocol/receiver and the raise-to-foreground service live here so the
+// pure-JVM contracts module stays dependency-free for :data consumers.
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
