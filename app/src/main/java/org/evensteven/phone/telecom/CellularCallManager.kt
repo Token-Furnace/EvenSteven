@@ -293,6 +293,11 @@ class CellularCallManager(
             Log.w(TAG, "onAudioStateChanged dropped: stale-binding (dropped=$droppedBindingCallbacks)")
             return
         }
+        // #599 cellular parity: a Telecom-originated mute flip (headset/car
+        // button) is a user toggle for the session latch, same as the UI
+        // toggle in toggleMute(). Route-only callbacks don't flip, and
+        // echoes of our own setMuted match the value toggleMute already set.
+        if (audioState.isMuted != isMuted) userMuteToggledInSession = true
         isMuted = audioState.isMuted
         currentAudioRoute = mapRoute(audioState.route)
         availableAudioRoutes = supportedRoutes(audioState.supportedRouteMask)
