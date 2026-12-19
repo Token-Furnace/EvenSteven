@@ -21,6 +21,8 @@ Builds:
     disable: Awaiting first EvenSteven release
     commit: c266ecae7431416f1d52123d28fe2e7364b8737b
     subdir: app
+    # JDK: not pinned; F-Droid buildserver default assumed
+    # (build-tailscale-bridge.sh only names JAVA_HOME / JDK 17 in a comment).
     sudo:
       - apt-get update
       - apt-get install -y -t trixie-backports make golang-go

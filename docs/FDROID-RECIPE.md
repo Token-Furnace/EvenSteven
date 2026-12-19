@@ -38,13 +38,13 @@ items 1–2) — the remaining unproven step is the clean buildserver build.
 |---|---|---|
 | EvenSteven source | recipe `commit:` (above) | `recipe_commit_immutable_sha` (format only) + this rehearsal for existence |
 | NDK | `ndk: 27.2.12479018` | recipe text; bridge script fail-closes NDK < 27 |
-| Go (built) | srclib `go@go1.27.4`, `VERSION` + `GOVERSION` tests in recipe | recipe build steps |
+| Go (built) | srclib `go@go1.27.4`; `VERSION` + `GOVERSION` tests in recipe. Host bootstrap `go` comes from unpinned `golang-go` apt package or the buildserver image `go` on PATH, with only an executable check | recipe build steps; built Go is pinned, bootstrap Go is not |
 | Linphone SDK | srclib `linphone-sdk@5.4.129` + HEAD test `8121d3ba…` | recipe prebuild |
 | gomobile / gobind | identical pseudo-version in recipe, CI and bridge script | `gomobile_pin_consistent` in `fdroid_checks.py` |
 | Gradle / AGP / Kotlin | wrapper + catalog pins with `distributionSha256Sum` | repo files |
 | fdroidserver (lint) | `fdroidserver==2.4.6` in CI | `.github/workflows/android-ci.yml` |
-| JDK | **not pinned in the recipe** — buildserver default assumed; bridge header requires JDK 17 but does not enforce it | **gap: pin or assert before submission** |
-| apt bootstrap (`golang-go`, cmake, meson, …) | **unpinned**, from `trixie-backports` at build time | **gap: record snapshot/versions from the rehearsal** |
+| JDK | **not pinned** — F-Droid buildserver default assumed; `build-tailscale-bridge.sh` only comments `JAVA_HOME (JDK 17)` and neither script nor recipe checks Java | record `java -version`, `javac -version` and the buildserver image identifier in the rehearsal receipt; do not claim a JDK pin |
+| apt bootstrap (`make`, `golang-go` from `trixie-backports`; `build-essential`, `cmake`, `doxygen`, `meson`, `nasm`, `pkgconf`, `python3-pystache`, `python3-six`, `yasm` from the default suite) | **unpinned** — unversioned `apt-get install` resolves at build time | record actual package versions and log from a rehearsal as observations only; this is not a pin, snapshot, or proof of reproducibility |
 | Module downloads | Gradle `google()`/`mavenCentral()` and Go proxy fetches are version-pinned, not content-hash-pinned; no cache directory is declared | record fetch behaviour in rehearsal |
 
 Caches: the recipe assumes a clean `$HOME` (it creates
@@ -108,9 +108,15 @@ both assumptions on the target buildserver image size.
 Pinned commit + tags; buildserver image identifier; fdroidserver and
 scanner versions and outputs; full build log location; the §3.5 native
 inventory; artifact SHA-256 for every ABI artifact; source-tree hash
-of the pinned checkout; toolchain snapshot (JDK actually used, NDK
-`Pkg.Revision`, Go version, gomobile/gobind `go version -m` output);
-and who ran the rehearsal and when. Without these, the recipe stays
+of the pinned checkout; observed toolchain versions and raw outputs
+(JDK actually used: `java -version` and `javac -version`; NDK
+`Pkg.Revision`; Go bootstrap and built-Go versions;
+gomobile/gobind `go version -m`; `cmake --version`;
+`dpkg-query -W` for every package in `sudo:`); and who ran the
+rehearsal and when. These are observations from one environment, not
+pins: do not call a local rehearsal reproducible or claim that a
+later F-Droid buildserver will resolve the same versions. Without
+these, the recipe stays
 disabled regardless of checker verdicts.
 
 ## 5. How to check this doc differently
