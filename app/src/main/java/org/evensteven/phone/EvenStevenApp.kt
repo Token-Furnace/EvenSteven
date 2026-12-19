@@ -152,13 +152,31 @@ class EvenStevenApp : Application() {
     /**
      * Issue #491: relay auth token for LinphoneEngine's Contact params.
      * Mirrors the relay selection in LinphoneEngine.syncAccounts:
-     * SOCKS-bound accounts use the SOCKS relay token, tailnet-relay
+     * SOCKS+TURN-pool accounts use the SOCKS+TURN relay token,
+     * SOCKS-bound accounts the SOCKS relay token, tailnet-relay
      * accounts the tailnet relay token, everything else null (no gate).
      * Fetching the token arms the bridge gate. Never logged.
      */
     private fun relayTokenForAccount(account: SipAccount): String? {
         val route = SignalingRoute.resolve(account) as? SignalingRoute.Spec ?: return null
         val remotePort = route.routePort ?: account.transport.defaultPort
+        if (MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)) {
+            val turn = (MediaRelayGuard.resolveTurn(account) as? MediaRelayGuard.TurnResult.Spec)?.turn
+            val proxy = route.proxy
+            if (turn != null && proxy != null) {
+                return embeddedTailscaleManager.socksTurnRelayToken(
+                    proxyHost = proxy.hostBare,
+                    proxyPort = proxy.port,
+                    proxyUser = proxy.username,
+                    proxyTls = proxy.tls,
+                    remoteHost = route.routeHostBare,
+                    remotePort = remotePort,
+                    turnHost = turn.hostBare,
+                    turnPort = turn.port,
+                    turnTransport = turn.transport.name,
+                )
+            }
+        }
         route.proxy?.let { proxy ->
             return embeddedTailscaleManager.socksRelayToken(
                 proxyHost = proxy.hostBare,

@@ -634,6 +634,26 @@ class EmbeddedTailscaleManager(
         }.getOrDefault("").takeIf { it.isNotBlank() }
     }
 
+    /** Issue #491: relay auth token for a SOCKS+TURN relay. See [sipRelayToken]. */
+    fun socksTurnRelayToken(
+        proxyHost: String, proxyPort: Int, proxyUser: String, proxyTls: Boolean,
+        remoteHost: String, remotePort: Int,
+        turnHost: String, turnPort: Int, turnTransport: String,
+    ): String? {
+        if (!bridgeDelivered) return null
+        val proxy = proxyHost.trim()
+        val host = remoteHost.trim()
+        val turn = turnHost.trim()
+        if (proxy.isEmpty() || host.isEmpty() || turn.isEmpty()) return null
+        if (proxyPort !in 1..65535 || remotePort !in 1..65535 || turnPort !in 1..65535) return null
+        return runCatching {
+            nativeBridge.socksTurnRelayToken(
+                proxy, proxyPort.toLong(), proxyUser, proxyTls, host, remotePort.toLong(),
+                turn, turnPort.toLong(), turnTransport,
+            )
+        }.getOrDefault("").takeIf { it.isNotBlank() }
+    }
+
     fun rebindRelays() {
         if (!settingsRepository.current.embeddedTailscaleEnabled) return
         scope.launch {

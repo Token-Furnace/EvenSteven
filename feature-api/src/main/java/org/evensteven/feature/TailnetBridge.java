@@ -44,6 +44,11 @@ public interface TailnetBridge {
     /** Same as {@link #sipRelayToken} for a SOCKS SIP relay (#491). */
     default String socksRelayToken(String proxyHost, long proxyPort, String proxyUser,
                                    boolean proxyTls, String host, long port) { return ""; }
+    /** Same as {@link #sipRelayToken} for a SOCKS+TURN relay (#491). */
+    default String socksTurnRelayToken(String proxyHost, long proxyPort, String proxyUser,
+                                       boolean proxyTls,
+                                       String host, long port,
+                                       String turnHost, long turnPort, String turnTransport) { return ""; }
     /**
      * Opens/reuses a loopback SIP+TURN relay whose signaling leg dials
      * host:port through an authenticated SOCKS5 proxy (optionally wrapped

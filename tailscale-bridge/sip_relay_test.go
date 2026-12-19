@@ -1512,18 +1512,30 @@ func TestUdpTokenGate(t *testing.T) {
 func TestSipRelayTokenGetters(t *testing.T) {
 	// SOCKS getter against a real EnsureSocksRelay instance (no tsnet
 	// needed; the relay only listens until a client connects).
-	port := EnsureSocksRelay("127.0.0.1", 19081, "socks-user", "socks-pass", "127.0.0.1", 5061, "")
+	port := EnsureSocksRelay("127.0.0.1", 19081, "socks-user", "socks-pass", false, "127.0.0.1", 5061, "")
 	if port <= 0 {
 		t.Fatal("EnsureSocksRelay failed")
 	}
 	defer StopAllRelays()
-	got := SocksRelayToken("127.0.0.1", 19081, "socks-user", "127.0.0.1", 5061)
+	got := SocksRelayToken("127.0.0.1", 19081, "socks-user", false, "127.0.0.1", 5061)
 	if len(got) != 32 {
 		t.Fatalf("SocksRelayToken = %q, want 32-char token", got)
 	}
 	// Wrong username / absent relay: empty, and must not arm anything.
-	if SocksRelayToken("127.0.0.1", 19081, "wrong-user", "127.0.0.1", 5061) != "" {
+	if SocksRelayToken("127.0.0.1", 19081, "wrong-user", false, "127.0.0.1", 5061) != "" {
 		t.Fatal("wrong-user lookup returned a token")
+	}
+	// TLS-wrapped legs are distinct relays (+tls key suffix, #501):
+	// the plain getter must not return the TLS relay's token.
+	portTLS := EnsureSocksRelay("127.0.0.1", 19082, "socks-user", "socks-pass", true, "127.0.0.1", 5061, "")
+	if portTLS <= 0 {
+		t.Fatal("EnsureSocksRelay (tls) failed")
+	}
+	if gotTLS := SocksRelayToken("127.0.0.1", 19082, "socks-user", true, "127.0.0.1", 5061); len(gotTLS) != 32 {
+		t.Fatalf("SocksRelayToken(tls) = %q, want 32-char token", gotTLS)
+	}
+	if SocksRelayToken("127.0.0.1", 19082, "socks-user", false, "127.0.0.1", 5061) != "" {
+		t.Fatal("plain lookup returned the TLS relay token")
 	}
 	if SipRelayToken("127.0.0.1", 5061, "TLS") != "" {
 		t.Fatal("absent tailnet relay returned a token")
