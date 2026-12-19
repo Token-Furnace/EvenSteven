@@ -2268,4 +2268,70 @@ class SipCallTransitionsTest {
         assertFalse(SipCallTransitions.isAudioOnlyProviderDomain("[2001:db8::1]:5061"))
     }
 
+    @Test
+    fun shouldSurfaceOutgoingRejection_onlyFinalNeverConnectedNonBusy() {
+        val outgoing = sipCall()
+        assertTrue(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(
+                outgoing, "SIP 488 Not Acceptable Here"
+            )
+        )
+        assertTrue(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "SIP 503 Service Unavailable")
+        )
+        assertTrue(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "SIP 603 Decline")
+        )
+        // Busy keeps its existing presentation (no new dialog).
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "SIP 486 Busy Here")
+        )
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "SIP 600 Busy Everywhere")
+        )
+        // Generic end text carries no final response.
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "Call ended normally")
+        )
+        assertFalse(SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "local hangup"))
+        // An established call is not an unconnected outgoing rejection.
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(
+                sipCall(connectedAtMs = 5_000L), "SIP 488 Not Acceptable Here"
+            )
+        )
+        // Incoming rejections have their own (missed/declined) presentation.
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(
+                sipCall(isIncoming = true), "SIP 488 Not Acceptable Here"
+            )
+        )
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(
+                sipCall(transportType = CallTransportType.CELLULAR), "SIP 488 Not Acceptable Here"
+            )
+        )
+        assertFalse(SipCallTransitions.shouldSurfaceOutgoingRejection(null, "SIP 488"))
+    }
+
+    @Test
+    fun videoUpgradeFailed_revertsOptimisticToggleAndStaysNonTerminal() {
+        val videoOn = sipCall(
+            isVideoCall = true, localVideoEnabled = true, incomingVideoOffer = true
+        )
+        val reverted = SipCallTransitions.videoUpgradeFailed(videoOn, callId)
+        assertNotNull(reverted)
+        assertEquals(false, reverted!!.isVideoCall)
+        assertEquals(false, reverted.localVideoEnabled)
+        assertEquals(false, reverted.incomingVideoOffer)
+        // Phase is untouched: the audio call stays up (no terminal transition).
+        assertEquals(videoOn.phase, reverted.phase)
+        // A remote-video call keeps its video flag (only the local toggle reverts).
+        val remoteVideo = sipCall(isVideoCall = true, remoteVideoEnabled = true)
+        assertEquals(true, SipCallTransitions.videoUpgradeFailed(remoteVideo, callId)!!.isVideoCall)
+        // Stale key never rewrites another call.
+        assertNull(SipCallTransitions.videoUpgradeFailed(videoOn, "other-call"))
+        assertNull(SipCallTransitions.videoUpgradeFailed(null, callId))
+    }
+
 }

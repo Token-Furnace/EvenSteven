@@ -78,6 +78,7 @@ import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.Selection
+import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryRegistry
 import org.evensteven.phone.sip.SipEngineKind
@@ -2398,6 +2399,10 @@ class UnifiedCallCoordinator(
     override fun onCallEnded(callKey: String, reason: String) {
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
         val cause = sipEnds.ended(callKey) ?: DisconnectCause.REMOTE
+        // #532: structured view of the engine's ended-reason text. Both
+        // engines report code+phrase in it when they have one; it is null
+        // for generic ends ("Call ended", "local hangup").
+        val endReason = SipEndReason.parse(reason)
         // #34: a local UI/Telecom decline arrives as a pending REJECTED request;
         // thread it into history classification so a declined SIP call is not
         // recorded as missed. Peer cancel/timeout carry no local request.
@@ -2406,7 +2411,15 @@ class UnifiedCallCoordinator(
         } else {
             SipCallTransitions.EndedCause.OTHER
         }
-        sipConnections.remove(callKey)?.markDisconnected(cause)
+        // #532: a final SIP rejection fills Telecom's Label/Description/
+        // Reason instead of an empty (REMOTE) cause. Generic ends keep the
+        // old single-argument cause (unchanged presentation).
+        sipConnections.remove(callKey)?.markDisconnected(
+            cause = cause,
+            label = endReason.code?.takeIf { endReason.isFinalResponse }?.toString(),
+            description = endReason.phrase.takeIf { endReason.isFinalResponse && it.isNotBlank() },
+            reason = endReason.display.takeIf { endReason.isFinalResponse && it.isNotBlank() }
+        )
         val secondaryInfo = _sipSecondaryLeg.value
         if (secondaryInfo?.callId == callKey) {
             // #59 fix-4: secondary leg ended; clear only leg2, never touch primary.
@@ -2518,7 +2531,9 @@ class UnifiedCallCoordinator(
         }
         clearSipActiveCall(callKey)
         if (audioRedial) {
-            val msg = appContext.getString(R.string.sip_video_not_supported_line)
+            val msg = withSipReason(
+                appContext.getString(R.string.sip_video_not_supported_line), endReason
+            )
             _lastStrictError.value = msg
             onSipLog("sip_video_488_audio_redial")
             placeCall(
@@ -2527,15 +2542,30 @@ class UnifiedCallCoordinator(
                 displayName = info.remoteName,
                 withVideo = false
             )
+        } else if (SipCallTransitions.shouldSurfaceOutgoingRejection(info, reason)) {
+            // #532: any other final 4xx/5xx/6xx to the initial INVITE is
+            // shown with its code/phrase instead of a silent generic end.
+            _lastStrictError.value = appContext.getString(
+                R.string.sip_call_rejected, endReason.display
+            )
+            onSipLog("sip_invite_rejected code=${endReason.code}")
         }
     }
 
+    /** #532: append the engine's SIP code/phrase to a user-facing base message. */
+    private fun withSipReason(base: String, reason: SipEndReason): String =
+        if (reason.display.isBlank()) base else "$base: ${reason.display}"
+
     override fun onSipVideoUpgradeRejected(callKey: String, reason: String) {
-        // Issue #532: the audio call stays up (engine kept it); surface why
-        // the video upgrade did not land instead of a silent no-op.
-        val base = appContext.getString(R.string.sip_video_not_available)
-        val msg = if (SipCallTransitions.endedSipCode(reason) != null) "$base: $reason" else base
-        _lastStrictError.value = msg
+        // Issue #532: the audio call stays up (engine kept it); revert the
+        // optimistic toggle so the UI stops claiming video, and surface why
+        // the upgrade did not land instead of a silent no-op.
+        updateSipCallById(callKey) { current ->
+            SipCallTransitions.videoUpgradeFailed(current, callKey)
+        }
+        _lastStrictError.value = withSipReason(
+            appContext.getString(R.string.sip_video_not_available), SipEndReason.parse(reason)
+        )
         onSipLog("sip_video_upgrade_rejected")
     }
 

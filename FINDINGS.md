@@ -1238,3 +1238,68 @@ Unsure / not claimed:
   branch is now tested to still refuse, not to merge.
 - The coordinator checks are source regressions because
   `UnifiedCallCoordinator` needs an Android runtime.
+
+## #532 end-reason surfacing (slice 2, Refs #532)
+
+Inventory at `8260101b` (after #543 slice 1): both engines already report
+`onCallEnded(key, reason)` as free text. The linphone adapter builds
+`"SIP <code> <phrase>"` from `Call.errorInfo` on End/Error but a bare
+`Released` overwrote it with the generic core message. The baresip adapter
+forwards the pinned shim's dialog-close text verbatim (documented as
+`"486 ..."`, `"487 ..."` or plain text) and emits `"Call ended"` from its
+`reconcileEnd` query, which has no reason. The coordinator dropped the text
+entirely: it chose `sipEnds.ended(key) ?: DisconnectCause.REMOTE` and called
+`markDisconnected(cause)`, producing Telecom's empty
+`(REMOTE) Label/Description/Reason`. #543 had already added the
+upgrade-rejection event (`onSipVideoUpgradeRejected`) and the 488 video
+audio-redial, but the rejection text was not structured and the optimistic
+video toggle was never reverted.
+
+Mechanism per engine (honest availability):
+
+- linphone: `errorInfo.protocolCode` + `phrase` are available on End, Error
+  and still on Released; now mapped by the pure `callEndReasonText` used by
+  all three paths. `ErrorInfo` exposes no SIP `Server` header.
+- baresip: the reason is only the shim string passed to
+  `onCallEnded(callId, epoch, reason)`; a blank reason now becomes
+  "Call ended". `dialogState` reports alive/ended only, so `reconcileEnd`
+  cannot recover a code. `setVideoEnabled`/`respondToRemoteVideoUpgrade`
+  port refusals are native error codes, NOT SIP responses, and are
+  surfaced as `onSipVideoUpgradeRejected` with the text
+  `"video update failed (native error N)"` (only for an upgrade request).
+- server header: unavailable app-side on both engines; `SipEndReason.server`
+  is filled only if the text itself embeds `Server: ...`.
+
+Changes: new pure `SipEndReason` parser in `sip-api` (code/phrase/server +
+final-response/busy/media-rejection classification);
+`SipCallTransitions.endedSipCode` delegates to it, plus
+`shouldSurfaceOutgoingRejection` (never-connected outgoing call, final
+non-busy response) and `videoUpgradeFailed` (revert the optimistic toggle,
+never terminal). The coordinator fills Telecom Label/Description/Reason
+from the parsed final response, shows `sip_call_rejected` for other final
+rejections, keeps `sip_video_not_supported_line` (+ code) for the 488 video
+redial, and reverts video state on `onSipVideoUpgradeRejected`. All new
+strings are in EN + the 17 supported locales (machine-translated, native
+review owed).
+
+Evidence (VM132, offline, flock-serialized, SDK `es-main-616/job-sdk`):
+- Staged AAR: the prescribed `42f69610...` does not export the
+  `RelayEventCallback`/`ensureSocksTurnRelay` API current main compiles
+  against (`BundledTailnetBridge.kt` unresolved references), so the newest
+  compatible lab AAR `a48d5af7...` was used for this build only.
+- Full `:app:testDebugUnitTest` + `:sip-api:test` + `:engine-baresip:test`
+  green: app tests=1679 failures=0 errors=0 skipped=0 (suites=99),
+  sip-api tests=216 failures=0 errors=0 skipped=0 (suites=14),
+  engine-baresip has no Kotlin unit tests; `:core-model:test` green;
+  `scripts/check_locale_parity.py` and `scripts/check_sip_api.py` PASS.
+
+Unavailable / not claimed:
+- No SIP code is available from baresip's `dialogState`; the exact 488 from
+  the P1 capture still depends on the shim's reason text.
+- Structured #489 seen/events JSON (code, reason, request type, rejected
+  m-lines) is not implemented here; #489 has no production capture yet.
+- liblinphone's Error state remains terminal for the call (#543 behavior
+  unchanged); the upgrade survives only on the settled-StreamsRunning
+  verdict path.
+- Device proof is owed to the phone lanes (claude-s20/s25): a real voip.ms
+  488 to a video INVITE and a mid-call upgrade rejection.

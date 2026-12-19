@@ -155,9 +155,27 @@ class VoipConnection(
         setAudioRoute(telecomRoute)
     }
 
-    fun markDisconnected(cause: Int = DisconnectCause.REMOTE) {
+    /**
+     * Issue #532: fills Telecom's disconnect Label/Description/Reason for a
+     * remote SIP rejection so the system call UI and call log show the SIP
+     * code and phrase instead of an empty `(REMOTE)` cause. The four-argument
+     * [DisconnectCause] constructor is API 23+, below this app's minSdk, so
+     * no version guard is needed. Callers without text keep the old
+     * single-argument behaviour.
+     */
+    fun markDisconnected(
+        cause: Int = DisconnectCause.REMOTE,
+        label: CharSequence? = null,
+        description: CharSequence? = null,
+        reason: String? = null
+    ) {
         runCatching {
-            setDisconnected(DisconnectCause(cause))
+            val disconnectCause = if (description.isNullOrBlank() && reason.isNullOrBlank()) {
+                DisconnectCause(cause)
+            } else {
+                DisconnectCause(cause, label ?: "", description ?: "", reason.orEmpty())
+            }
+            setDisconnected(disconnectCause)
             destroy()
         }
     }

@@ -127,4 +127,10 @@ class RecordingVoipListener : VoipEngineListener {
     ) {
         messageStates += "$messageId:$status:$errorDetail"
     }
+
+    val videoUpgradeRejections = mutableListOf<String>()
+
+    override fun onSipVideoUpgradeRejected(callKey: String, reason: String) {
+        videoUpgradeRejections += "$callKey:$reason"
+    }
 }

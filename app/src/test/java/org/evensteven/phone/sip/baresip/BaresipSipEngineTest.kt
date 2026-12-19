@@ -1423,6 +1423,47 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun refusedVideoUpdateSurfacesUpgradeRejectedAndKeepsCall() {
+        val key = startCall()
+        port.videoEnabledResult = BaresipNativePort.Result.Error(488, "refused")
+        port.videoUpgradeResult = BaresipNativePort.Result.Error(415, "refused")
+        engine.setVideoEnabled(key, true)
+        engine.respondToRemoteVideoUpgrade(key, true)
+        assertEquals(
+            listOf(
+                "$key:video update failed (native error 488)",
+                "$key:video upgrade failed (native error 415)",
+            ),
+            listener.videoUpgradeRejections,
+        )
+        // #532: a refused upgrade is not a terminal event for the audio call.
+        assertTrue(engine.hasCall(key))
+        assertTrue(listener.ended.isEmpty())
+    }
+
+    @Test
+    fun refusedVideoDisableIsNotReportedAsUpgradeRejection() {
+        val key = startCall()
+        port.videoEnabledResult = BaresipNativePort.Result.Error(488, "refused")
+        engine.setVideoEnabled(key, false)
+        assertTrue(listener.videoUpgradeRejections.isEmpty())
+        assertTrue(engine.hasCall(key))
+    }
+
+    @Test
+    fun callEndedReasonIsForwardedVerbatimAndBlankFallsBack() {
+        val first = startCall()
+        port.emitCallEnded(first, port.epochOf(first), "488 Not acceptable here")
+        port.nextCallId = "call-2"
+        val second = engine.makeCall("acc-1", "sip:bob@example.com")!!
+        port.emitCallEnded(second, port.epochOf(second), " ")
+        assertEquals(
+            listOf("$first:488 Not acceptable here", "$second:Call ended"),
+            listener.ended,
+        )
+    }
+
+    @Test
     fun messagingIsExplicitWhenUnsupportedAndWhenSupported() {
         port.caps = port.caps.copy(messaging = false)
         engine.syncAccounts(listOf(account()))

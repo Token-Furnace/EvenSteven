@@ -9,6 +9,7 @@ import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.sip.SipEndReason
 
 /** Pure SIP call-state transitions extracted from the coordinator's VoIP listener. */
 object SipCallTransitions {
@@ -554,13 +555,39 @@ object SipCallTransitions {
      * Issue #532: extract the SIP final-response code from an engine
      * ended-reason string ("SIP 488 Not Acceptable Here" from Linphone,
      * bare "488 ..." from baresip close text). Null when unparseable.
+     * Delegates to the engine-neutral [SipEndReason] parser so the code
+     * extraction cannot drift between its callers.
      */
-    fun endedSipCode(reason: String): Int? {
-        val body = reason.trim().removePrefix("SIP").trimStart()
-        val digits = body.takeWhile { it.isDigit() }
-        if (digits.length != 3) return null
-        val nextOk = body.length == digits.length || !body[digits.length].isDigit()
-        return if (nextOk) digits.toIntOrNull() else null
+    fun endedSipCode(reason: String): Int? = SipEndReason.parse(reason).code
+
+    /**
+     * Issue #532: a final SIP response (3xx-6xx) ended a never-connected
+     * outgoing call, so the rejection reason should be shown to the user.
+     * Busy-class responses keep their existing presentation (Telecom busy
+     * semantics already cover them); a plain "call ended" text carries no
+     * code and is not a rejection.
+     */
+    fun shouldSurfaceOutgoingRejection(info: UnifiedCallInfo?, reason: String): Boolean {
+        if (info == null) return false
+        if (info.transportType != CallTransportType.SIP || info.isIncoming) return false
+        if (info.connectedAtMs != 0L) return false
+        val end = SipEndReason.parse(reason)
+        return end.isFinalResponse && !end.isBusy
+    }
+
+    /**
+     * Issue #532: the engine rejected a mid-call video upgrade, so the
+     * optimistic toggle in [toggleVideo] must be reverted instead of leaving
+     * the call screen claiming video. The audio call itself is untouched:
+     * this never produces a terminal transition.
+     */
+    fun videoUpgradeFailed(current: UnifiedCallInfo?, callId: String?): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        return current.copy(
+            localVideoEnabled = current.remoteVideoEnabled,
+            isVideoCall = current.remoteVideoEnabled,
+            incomingVideoOffer = false
+        )
     }
 
     /**
