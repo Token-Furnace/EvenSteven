@@ -1924,7 +1924,7 @@ class LinphoneEngine(
             // BT-SCO silent-call guard: release a stuck Bluetooth comm
             // device BEFORE applying the fallback, then tell the SDK the
             // Android route changed so mic/player restart on the fallback.
-            val commReleased = releaseBluetoothCommDeviceIfNeeded(route)
+            val btRelease = releaseBluetoothCommDeviceIfNeeded(route)
             if (fallback != null) {
                 if (call != null) {
                     call.outputAudioDevice = fallback
@@ -1932,16 +1932,16 @@ class LinphoneEngine(
                     core.outputAudioDevice = fallback
                 }
             }
-            if (commReleased) runCatching { core.audioRouteChanged() }
+            if (btRelease == BtCommRelease.RELEASED) runCatching { core.audioRouteChanged() }
             publishAudioRouteReport(
                 key ?: call?.let(::keyOf), route, selection,
-                commDeviceStillBluetooth = route != AudioRoute.BLUETOOTH && !commReleased
+                commDeviceStillBluetooth = btRelease == BtCommRelease.STUCK
             )
             return
         }
         // BT-SCO silent-call guard (see fallback branch): a non-Bluetooth
         // route must not leave Android's comm device on a dead BT SCO.
-        val commReleased = releaseBluetoothCommDeviceIfNeeded(route)
+        val btRelease = releaseBluetoothCommDeviceIfNeeded(route)
         if (call != null) {
             call.outputAudioDevice = output
         } else {
@@ -1956,10 +1956,10 @@ class LinphoneEngine(
             }
         }
         log(SipAudioDevicePolicy.describe(route = route, outputType = toAudioDeviceKind(output.type), inputType = input?.type?.let(::toAudioDeviceKind), inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
-        if (commReleased) runCatching { core.audioRouteChanged() }
+        if (btRelease == BtCommRelease.RELEASED) runCatching { core.audioRouteChanged() }
         publishAudioRouteReport(
             key ?: call?.let(::keyOf), route, selection,
-            commDeviceStillBluetooth = route != AudioRoute.BLUETOOTH && !commReleased
+            commDeviceStillBluetooth = btRelease == BtCommRelease.STUCK
         )
     }
 
@@ -1975,22 +1975,24 @@ class LinphoneEngine(
         }
     }.getOrDefault(false)
 
+    private enum class BtCommRelease { NOT_NEEDED, RELEASED, STUCK }
+
     /**
      * BT-SCO silent-call guard: when the requested route is not Bluetooth
      * but Android's communication device still is (a paired device refused
      * SCO, so the SDK fell back while comm routing stayed on the dead
      * link), release it so capture/playback restart on the real device.
-     * @return true when no Bluetooth comm release was needed or it
-     * succeeded (comm device verified non-Bluetooth afterwards where
-     * readable); false when still stuck (caller reports unavailable).
+     * NOT_NEEDED: comm device was not Bluetooth (no SDK notification
+     * owed). RELEASED: released and verified non-Bluetooth. STUCK: still
+     * Bluetooth afterwards (caller reports the route unavailable).
      */
-    private fun releaseBluetoothCommDeviceIfNeeded(route: AudioRoute): Boolean {
+    private fun releaseBluetoothCommDeviceIfNeeded(route: AudioRoute): BtCommRelease {
         if (!SipAudioDevicePolicy.shouldReleaseBluetoothCommDevice(
                 route, bluetoothCommDeviceActive()
             )
-        ) return true
+        ) return BtCommRelease.NOT_NEEDED
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            ?: return false
+            ?: return BtCommRelease.STUCK
         val released = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 // android.jar (API 36) annotates the parameter @NonNull even
@@ -2006,7 +2008,7 @@ class LinphoneEngine(
             }
         }.getOrDefault(false)
         log("bluetooth comm device release requested: released=$released")
-        return !bluetoothCommDeviceActive()
+        return if (bluetoothCommDeviceActive()) BtCommRelease.STUCK else BtCommRelease.RELEASED
     }
 
     /**
