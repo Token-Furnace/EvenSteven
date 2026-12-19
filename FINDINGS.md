@@ -1431,3 +1431,71 @@ Unavailable / not claimed:
   verdict path.
 - Device proof is owed to the phone lanes (claude-s20/s25): a real voip.ms
   488 to a video INVITE and a mid-call upgrade rejection.
+
+## #532 follow-up 4: in-call strict-error surface (helper44, Refs #532)
+
+Bug (141-subq close-check): InCallActivity did not collect `lastStrictError`, so
+PR577's StrictRouteErrorDialog rendered only in MainActivity - invisible exactly
+mid-call (rejection / failed video upgrade / cross-transport rollback busy while
+the call screen is up).
+
+Mechanism (app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt,
++15 lines, MainActivity untouched outside in-call context):
+- Collect: `val strictError by app.callCoordinator.lastStrictError.collectAsState()`
+  inside setContent, next to the other coordinator collects.
+- Render: `strictError?.let { errorMsg -> StrictRouteErrorDialog(message = errorMsg,
+  onDismiss = { app.callCoordinator.consumeStrictError() }) }` inside EvenStevenTheme,
+  after the `primary == null` render guard closes - outside the PixelInCallScreen
+  branch - so the dialog rides the activity even while the call screen branch is
+  skipped.
+- consume/dismiss semantics identical to MainActivity.kt:1568: the dismiss lambda
+  captures only `EvenStevenApp` (no activity), calls the same shared
+  `consumeStrictError()`, which nulls `_lastStrictError` (UnifiedCallCoordinator.kt).
+  One dismiss therefore closes the surface everywhere; a consumed error reads null
+  after rotation/config change (no re-show); StateFlow conflates identical values so
+  one error instance shows one dialog while non-null and dismiss consumes once.
+  No coordinator change, no second dialog system (reuses components.StrictRouteErrorDialog).
+- Call end while dialog up: the existing LaunchedEffect(primary == null) finish()
+  path tears the activity down with the dialog in it; no activity capture in the
+  dismiss lambda, so teardown cannot crash or leak.
+
+Single-surface choice: both activities render from the same single coordinator
+error state; only the foreground surface is visible (InCallActivity singleTask on
+top, MainActivity paused behind it). Dismiss in either goes through the same
+consumeStrictError(), so exactly one dismiss closes the dialog everywhere; no
+per-activity dedupe or focus gating was added, matching MainActivity's unconditional
+precedent (it renders whenever the error is present). Honest residual: while
+InCallActivity is up, a rejected video upgrade can show both the #42
+VideoFailureBanner (InCallScreen.kt:1188, plain sip_video_not_available, auto-clears
+on recovery/new attempt) and this dialog (code/phrase-bearing message) - different
+issues' surfaces, both derived from the same single error instance; the banner was
+left untouched (out of scope).
+
+Tests: new host pin class
+app/src/test/java/org/evensteven/phone/ui/incall/InCallStrictErrorSurfaceTest.kt
+(5 pins). Labeled honestly: source-ordering pins per CrossTransportCoordinatorOrderingTest
+precedent - InCallActivity needs an Android runtime and this module ships JUnit for
+host tests only; no pure state logic was extractable minimally without inventing a
+second dialog model. Pins: collect inside setContent before the render site; reuse of
+components.StrictRouteErrorDialog with message/onDismiss wiring; dismiss matches
+MainActivity's single-surface consume and consumeStrictError nulls the shared flow;
+dialog block outside the primary guard with flow-derived visibility only (no
+rememberSaveable local dialog state, no AlertDialog second system); the call-end
+finish() path unchanged.
+
+Evidence (es-ship run on the builder, staged AAR a48d5af7015d sha-verified,
+-x :app:verifyDebug16kNativeInputs per stub-AAR precedent; SDK/flock handled by
+es-ship):
+- Targeted: `gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.ui.incall.InCallStrictErrorSurfaceTest
+  -x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL in 59s,
+  app tests=5 failures=0 errors=0 skipped=0.
+- Full regression: `gradle --console=plain :app:testDebugUnitTest
+  -x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL in 2m26s,
+  app tests=1753 failures=0 errors=0 skipped=0 (MainActivity/dialog tests green,
+  incl. MainNavigationStateTest plan pins).
+
+Emulator visual proof: OWED to the phone/emulator lanes (no phone steps in this
+slice; claude-s20/s25 own the phones): mid-call video-toggle rejection shows the
+dialog on InCallActivity with code/phrase; dismiss consumes once; rotation after
+consume shows nothing; call end while dialog up tears down cleanly.
