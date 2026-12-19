@@ -208,6 +208,14 @@ class UnifiedCallCoordinator(
     private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
     private val pendingHolds = PendingHoldRequests(SystemClock::elapsedRealtime)
 
+    // #532: an engine may report a refused video upgrade synchronously inside
+    // the toggle call (baresip port error, linphone update rc). The sequence
+    // token lets the post-call optimistic commit detect that the rejection
+    // callback already reverted the state; the captured pre-toggle local flag
+    // is what the revert restores (remote video is kept independently).
+    private val videoToggleSeq = HashMap<String, Long>()
+    private val preToggleLocalVideo = HashMap<String, Boolean>()
+
     // #449/#462: cross-transport continuations live in CrossTransportHoldTracker
     // (mirrors PendingHoldRequests): the second leg is never touched until the
     // first leg's hold is confirmed (or observed ON_HOLD for Telecom), and a
@@ -1764,12 +1772,18 @@ class UnifiedCallCoordinator(
         val hasPermission =
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val result = SipCallTransitions.toggleVideo(info, hasPermission) ?: return
+        val seq = beginVideoToggle(info.callId, info.localVideoEnabled)
         engine?.setVideoEnabled(info.callId, result.nextEnabled)
-        _sipActiveCall.value = result.info
-        if (result.shouldUpgradeToSpeaker) {
-            selectSipAudioRoute(AudioRoute.SPEAKER)
+        // #532: commit the optimistic snapshot only if no rejection callback
+        // landed during the engine call (it bumps the sequence and has
+        // already applied the revert); overwriting it here re-claimed video.
+        if (videoToggleSeq[info.callId] == seq) {
+            _sipActiveCall.value = result.info
+            if (result.shouldUpgradeToSpeaker) {
+                selectSipAudioRoute(AudioRoute.SPEAKER)
+            }
         }
-        SipForegroundService.showOngoingCallNotification(appContext, result.info)
+        SipForegroundService.showOngoingCallNotification(appContext, _sipActiveCall.value ?: result.info)
     }
 
     fun respondToRemoteVideoUpgrade(accept: Boolean) {
@@ -1777,12 +1791,24 @@ class UnifiedCallCoordinator(
         val hasPermission =
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val result = SipCallTransitions.respondToVideoUpgrade(info, accept, hasPermission) ?: return
+        val seq = beginVideoToggle(info.callId, info.localVideoEnabled)
         engine?.respondToRemoteVideoUpgrade(info.callId, result.canAccept)
-        _sipActiveCall.value = result.info
-        if (result.shouldUpgradeToSpeaker) {
-            selectSipAudioRoute(AudioRoute.SPEAKER)
+        // Same ordering guard as toggleSipVideo above.
+        if (videoToggleSeq[info.callId] == seq) {
+            _sipActiveCall.value = result.info
+            if (result.shouldUpgradeToSpeaker) {
+                selectSipAudioRoute(AudioRoute.SPEAKER)
+            }
         }
-        SipForegroundService.showOngoingCallNotification(appContext, result.info)
+        SipForegroundService.showOngoingCallNotification(appContext, _sipActiveCall.value ?: result.info)
+    }
+
+    /** #532: arm the optimistic-toggle guard; returns this attempt's token. */
+    private fun beginVideoToggle(callId: String, localVideoEnabled: Boolean): Long {
+        preToggleLocalVideo[callId] = localVideoEnabled
+        val seq = (videoToggleSeq[callId] ?: 0L) + 1L
+        videoToggleSeq[callId] = seq
+        return seq
     }
 
     fun switchSipCamera() {
@@ -2502,7 +2528,11 @@ class UnifiedCallCoordinator(
         // one automatic AUDIO redial (same account via normal placement,
         // so encryption policy is unchanged). Decided here from the
         // pre-cleanup snapshot; executed after clearSipActiveCall below.
-        val audioRedial = !info.isConference &&
+        // #532 follow-up: a local cancel/hangup can still carry the final
+        // response the network generated for it (487 for our CANCEL). That is
+        // our end, not a peer rejection: neither surface nor redial on it.
+        val locallyEnded = cause == DisconnectCause.LOCAL || cause == DisconnectCause.REJECTED
+        val audioRedial = !locallyEnded && !info.isConference &&
             SipCallTransitions.shouldRedialAudioAfterVideoReject(info, reason)
         callLogRepository.addSipCallRecord(
             remoteNumber = info.remoteNumber,
@@ -2542,7 +2572,7 @@ class UnifiedCallCoordinator(
                 displayName = info.remoteName,
                 withVideo = false
             )
-        } else if (SipCallTransitions.shouldSurfaceOutgoingRejection(info, reason)) {
+        } else if (SipCallTransitions.shouldSurfaceOutgoingRejection(info, reason, locallyEnded)) {
             // #532: any other final 4xx/5xx/6xx to the initial INVITE is
             // shown with its code/phrase instead of a silent generic end.
             _lastStrictError.value = appContext.getString(
@@ -2560,8 +2590,12 @@ class UnifiedCallCoordinator(
         // Issue #532: the audio call stays up (engine kept it); revert the
         // optimistic toggle so the UI stops claiming video, and surface why
         // the upgrade did not land instead of a silent no-op.
+        // Bump the sequence first: if this callback runs synchronously inside
+        // the engine call, the caller's optimistic commit must see it stale.
+        videoToggleSeq[callKey] = (videoToggleSeq[callKey] ?: 0L) + 1L
+        val previousLocal = preToggleLocalVideo.remove(callKey)
         updateSipCallById(callKey) { current ->
-            SipCallTransitions.videoUpgradeFailed(current, callKey)
+            SipCallTransitions.videoUpgradeFailed(current, callKey, previousLocal)
         }
         _lastStrictError.value = withSipReason(
             appContext.getString(R.string.sip_video_not_available), SipEndReason.parse(reason)
@@ -2734,6 +2768,8 @@ class UnifiedCallCoordinator(
         stopSipRecordingForCallEnd(callKey)
         // Call end/replacement drops pending without rollback: nothing left to restore.
         pendingHolds.drop(callKey)
+        videoToggleSeq.remove(callKey)
+        preToggleLocalVideo.remove(callKey)
         crossTransportHolds.onSipCallEnded(callKey)
         // #59 fix-4: secondary leg end/hangup clears ONLY leg2; primary untouched.
         val secondary = _sipSecondaryLeg.value

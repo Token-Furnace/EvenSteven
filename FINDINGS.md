@@ -1282,16 +1282,45 @@ redial, and reverts video state on `onSipVideoUpgradeRejected`. All new
 strings are in EN + the 17 supported locales (machine-translated, native
 review owed).
 
+Follow-up review fixes (same slice):
+- `videoUpgradeFailed` reverted `localVideoEnabled` to
+  `remoteVideoEnabled`; on a remote-video call a refused LOCAL upgrade
+  re-claimed the camera as ON right after `emitVideoState` reported it OFF
+  (subset regression vs main). It now restores the pre-toggle local flag
+  captured by the coordinator (`null` capture -> OFF) and never copies the
+  remote flag into local; `isVideoCall` stays `local || remote`.
+- A synchronous rejection (baresip port refusal, linphone `update` rc
+  failure) runs `onSipVideoUpgradeRejected` inside the engine call, and the
+  coordinator then overwrote the applied revert with its optimistic
+  snapshot. The toggle now arms a sequence token before the engine call,
+  the rejection callback bumps it, and the optimistic write (plus speaker
+  switch) is committed only while the token is still current. The async
+  StreamsRunning verdict path is unchanged.
+- A locally-canceled/hung-up outgoing call carrying a final response
+  (487 for our CANCEL, or a 4xx racing the hangup) is no longer surfaced as
+  "Call rejected" nor audio-redialed: the coordinator passes its local end
+  cause into the surfacing decision.
+
 Evidence (VM132, offline, flock-serialized, SDK `es-main-616/job-sdk`):
 - Staged AAR: the prescribed `42f69610...` does not export the
   `RelayEventCallback`/`ensureSocksTurnRelay` API current main compiles
   against (`BundledTailnetBridge.kt` unresolved references), so the newest
   compatible lab AAR `a48d5af7...` was used for this build only.
 - Full `:app:testDebugUnitTest` + `:sip-api:test` + `:engine-baresip:test`
-  green: app tests=1679 failures=0 errors=0 skipped=0 (suites=99),
-  sip-api tests=216 failures=0 errors=0 skipped=0 (suites=14),
-  engine-baresip has no Kotlin unit tests; `:core-model:test` green;
-  `scripts/check_locale_parity.py` and `scripts/check_sip_api.py` PASS.
+  green after the follow-up: app tests=1681 failures=0 errors=0 skipped=0
+  (suites=99), sip-api tests=216 failures=0 errors=0 skipped=0
+  (suites=14), engine-baresip has no Kotlin unit tests; `:core-model:test`
+  green; `scripts/check_locale_parity.py` and `scripts/check_sip_api.py`
+  PASS. Targeted SipCallTransitions (161), CrossTransportCoordinatorOrdering
+  (10), CallEndReasonText (2) and BaresipSipEngine (139) suites green.
+- New pins: remote-video-active refused local upgrade keeps
+  `remoteVideoEnabled=true`, `isVideoCall=true`, `localVideoEnabled=false`;
+  coordinator ordering pins prove the engine call precedes a
+  sequence-guarded optimistic commit, the rejection bumps the token before
+  applying the captured-flag revert, and exactly one user notice is emitted
+  per rejection. The first pin fails against `ab219213` (old code copied the
+  remote flag into local); the ordering pins fail against its unguarded
+  post-engine write.
 
 Unavailable / not claimed:
 - No SIP code is available from baresip's `dialogState`; the exact 488 from

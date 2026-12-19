@@ -239,4 +239,37 @@ class CrossTransportCoordinatorOrderingTest {
             "cross-transport timeout scheduler"
         )
     }
+
+    // --- #532 follow-up: synchronous video-upgrade rejection --------------
+    @Test
+    fun sipVideoRejectionIsNotOverwrittenByTheOptimisticToggle() {
+        // The engine may invoke onSipVideoUpgradeRejected synchronously inside
+        // setVideoEnabled/respondToRemoteVideoUpgrade; the optimistic commit
+        // afterwards must then be skipped (token bumped by the callback).
+        for ((start, end, engineCall) in listOf(
+            Triple("fun toggleSipVideo()", "fun respondToRemoteVideoUpgrade", "engine?.setVideoEnabled"),
+            Triple(
+                "fun respondToRemoteVideoUpgrade", "private fun beginVideoToggle",
+                "engine?.respondToRemoteVideoUpgrade"
+            )
+        )) {
+            val toggle = section(start, end)
+            assertBefore(toggle, "val seq = beginVideoToggle", engineCall, start)
+            assertBefore(toggle, engineCall, "_sipActiveCall.value = result.info", start)
+            val commit = toggle.indexOf("_sipActiveCall.value = result.info")
+            assertTrue(
+                "$start: optimistic commit must be gated by the sequence token",
+                toggle.lastIndexOf("if (videoToggleSeq[info.callId] == seq)", commit) in 0 until commit
+            )
+        }
+        val reject = section(
+            "override fun onSipVideoUpgradeRejected", "override fun onRemoteHoldChanged"
+        )
+        // Invalidate the in-flight commit BEFORE applying the captured-flag revert.
+        assertBefore(reject, "videoToggleSeq[callKey] =", "updateSipCallById(callKey)", "video reject")
+        assertTrue(reject.contains("preToggleLocalVideo.remove(callKey)"))
+        assertTrue(reject.contains("videoUpgradeFailed(current, callKey, previousLocal)"))
+        // Exactly one user-facing notice per rejection.
+        assertTrue(Regex("_lastStrictError\\.value =").findAll(reject).count() == 1)
+    }
 }

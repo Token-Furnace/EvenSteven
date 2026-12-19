@@ -2334,4 +2334,17 @@ class SipCallTransitionsTest {
         assertNull(SipCallTransitions.videoUpgradeFailed(null, callId))
     }
 
+    @Test
+    fun videoUpgradeFailed_remoteVideoActive_neverReclaimsLocalCamera() {
+        // Subset regression vs main: with remote video active, a rejected
+        // LOCAL upgrade copied remoteVideoEnabled into localVideoEnabled, so
+        // the camera was re-claimed ON right after the engine refused it.
+        val remoteOnly = sipCall(isVideoCall = true, remoteVideoEnabled = true)
+        val reverted = SipCallTransitions.videoUpgradeFailed(remoteOnly, callId)
+        assertNotNull(reverted)
+        assertEquals(false, reverted!!.localVideoEnabled)
+        assertEquals(true, reverted.remoteVideoEnabled)
+        assertEquals(true, reverted.isVideoCall)
+    }
+
 }
