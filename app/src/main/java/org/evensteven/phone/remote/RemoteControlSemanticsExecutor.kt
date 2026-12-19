@@ -2,6 +2,7 @@ package org.evensteven.phone.remote
 
 import android.view.KeyEvent
 import android.view.View
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsNode
@@ -45,8 +46,8 @@ object RemoteControlSemanticsExecutor {
         "tab" to KeyEvent.KEYCODE_TAB,
     )
 
-    fun dispatchTap(root: SemanticsNode, ref: String): TapOutcome {
-        val node = root.findByTestTagOrId(ref) ?: return TapOutcome.NOT_FOUND
+    fun dispatchTap(root: SemanticsNode, ref: String, windowRef: String = ""): TapOutcome {
+        val node = root.findByTestTagOrId(ref, windowRef) ?: return TapOutcome.NOT_FOUND
         val onClick = node.config.cfgOrNull(SemanticsActions.OnClick)?.action
             ?: return TapOutcome.NOT_CLICKABLE
         return if (onClick()) {
@@ -56,8 +57,13 @@ object RemoteControlSemanticsExecutor {
         }
     }
 
-    fun dispatchSetText(root: SemanticsNode, ref: String, text: String): TextOutcome {
-        val node = root.findByTestTagOrId(ref) ?: return TextOutcome.NOT_FOUND
+    fun dispatchSetText(
+        root: SemanticsNode,
+        ref: String,
+        text: String,
+        windowRef: String = "",
+    ): TextOutcome {
+        val node = root.findByTestTagOrId(ref, windowRef) ?: return TextOutcome.NOT_FOUND
         if (!node.isEditable()) return TextOutcome.NOT_EDITABLE
         val setText = node.config.cfgOrNull(SemanticsActions.SetText)?.action
             ?: return TextOutcome.NOT_EDITABLE
@@ -68,14 +74,25 @@ object RemoteControlSemanticsExecutor {
         }
     }
 
-    /** Sends DOWN+UP for an allowlisted key to [view]'s key pipeline. */
+    /** Sends DOWN+UP for an allowlisted key to [view]'s key pipeline; true if anything handled it. */
     fun dispatchKey(view: View, key: String): Boolean {
         val keyCode = KEY_ALLOWLIST[key] ?: return false
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            // Activities and dialogs on the predictive-back path ignore a synthetic
+            // BACK KeyEvent; a real back reaches this dispatcher.
+            val owner = view.findViewTreeOnBackPressedDispatcherOwner()
+            if (owner != null) {
+                owner.onBackPressedDispatcher.onBackPressed()
+                return true
+            }
+        }
+        // The root view, not the Compose view: only the root hands keys to its window.
+        val root = view.rootView
         val down = KeyEvent(KeyEvent.ACTION_DOWN, keyCode)
         val up = KeyEvent(KeyEvent.ACTION_UP, keyCode)
-        view.dispatchKeyEvent(down)
-        view.dispatchKeyEvent(up)
-        return true
+        val downHandled = root.dispatchKeyEvent(down)
+        val upHandled = root.dispatchKeyEvent(up)
+        return downHandled || upHandled
     }
 
     private fun SemanticsNode.isEditable(): Boolean =
@@ -96,7 +113,7 @@ private fun <T> SemanticsConfiguration.cfgOrNull(key: SemanticsPropertyKey<T>): 
  * lowercased or "node") so untagged-but-seen nodes stay addressable.
  * Mirrors the seen DTO caps (4096 nodes visited, depth 64).
  */
-fun SemanticsNode.findByTestTagOrId(ref: String): SemanticsNode? {
+fun SemanticsNode.findByTestTagOrId(ref: String, windowRef: String = ""): SemanticsNode? {
     var visited = 0
     val byTag = findBounded { node ->
         node.config.cfgOrNull(SemanticsProperties.TestTag) == ref
@@ -105,7 +122,7 @@ fun SemanticsNode.findByTestTagOrId(ref: String): SemanticsNode? {
     if (visited > 0) {
         // fall through to path-ref walk below (separate bounded pass)
     }
-    return findByPathRef(ref)
+    return findByPathRef(ref, windowRef)
 }
 
 private fun SemanticsNode.findBounded(predicate: (SemanticsNode) -> Boolean): SemanticsNode? {
@@ -126,7 +143,7 @@ private fun SemanticsNode.findBounded(predicate: (SemanticsNode) -> Boolean): Se
     return null
 }
 
-private fun SemanticsNode.findByPathRef(ref: String): SemanticsNode? {
+private fun SemanticsNode.findByPathRef(ref: String, windowRef: String): SemanticsNode? {
     fun roleOf(node: SemanticsNode): String =
         node.config.cfgOrNull(SemanticsProperties.Role)?.toString()?.lowercase() ?: "node"
 
@@ -142,7 +159,7 @@ private fun SemanticsNode.findByPathRef(ref: String): SemanticsNode? {
     data class Entry(val node: SemanticsNode, val parentRef: String, val index: Int, val depth: Int)
 
     val stack = ArrayDeque<Entry>()
-    stack.addLast(Entry(this, "", 0, 0))
+    stack.addLast(Entry(this, windowRef, 0, 0))
     var visited = 0
     while (stack.isNotEmpty()) {
         val (node, parentRef, index, depth) = stack.removeLast()

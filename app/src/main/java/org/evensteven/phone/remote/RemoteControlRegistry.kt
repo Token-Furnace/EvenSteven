@@ -1,11 +1,18 @@
 package org.evensteven.phone.remote
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsOwner
@@ -32,6 +39,17 @@ class RemoteControlHost(
     val openDialogs: () -> List<String>,
     val semanticsRoot: () -> SemanticsNode?,
     val keyView: () -> View?,
+    /** Dialogs, sheets and popups of this activity, topmost first. Each is its own window. */
+    val overlayWindows: () -> List<RemoteControlWindow> = { emptyList() },
+    /** False while the activity is stopped behind another one. */
+    val isVisible: () -> Boolean = { true },
+)
+
+/** One extra window with its own Compose root; [ref] prefixes the path refs of untagged nodes. */
+class RemoteControlWindow(
+    val ref: String,
+    val root: SemanticsNode,
+    val keyView: View,
 )
 
 /** Outcome of [RemoteControlRegistry.execute] (main-thread entry points). */
@@ -94,13 +112,19 @@ object RemoteControlRegistry {
     }
 
     fun currentHost(): RemoteControlHost? =
-        synchronized(hostStack) { hostStack.lastOrNull() }
+        synchronized(hostStack) { hostStack.toList() }.let { hosts ->
+            hosts.lastOrNull { it.isVisible() } ?: hosts.lastOrNull()
+        }
 
     // ---- main-thread entry points ----
 
     fun captureSeen(): SeenScreenSnapshot? {
         val current = currentHost() ?: return null
-        val root = current.semanticsRoot()?.toSeenNode() ?: return null
+        val hostRoot = current.semanticsRoot()?.toSeenNode() ?: return null
+        // Overlays come first so that tag lookup meets the topmost window first,
+        // the same order as the dispatch below.
+        val overlays = current.overlayWindows().map { it.root.toSeenNode(it.ref) }
+        val root = hostRoot.copy(children = overlays + hostRoot.children)
         val app = try {
             EvenStevenApp.instance
         } catch (e: UninitializedPropertyAccessException) {
@@ -140,14 +164,16 @@ object RemoteControlRegistry {
         }
         val current = currentHost() ?: return RemoteControlExecution.Unavailable
         val snapshot = captureSeen() ?: return RemoteControlExecution.Unavailable
-        val root = current.semanticsRoot() ?: return RemoteControlExecution.Unavailable
+        val hostRoot = current.semanticsRoot() ?: return RemoteControlExecution.Unavailable
+        val overlays = current.overlayWindows()
+        val roots = overlays.map { it.root to it.ref } + (hostRoot to "")
         return when (val plan = RemoteControlActionPlanner.plan(snapshot, request)) {
             is RemoteControlActionPlan.Seen ->
                 RemoteControlExecution.SeenCaptured(snapshot)
             is RemoteControlActionPlan.Rejected ->
                 RemoteControlExecution.Rejected(plan.reason.name)
             is RemoteControlActionPlan.Tap ->
-                when (RemoteControlSemanticsExecutor.dispatchTap(root, plan.nodeId)) {
+                when (dispatchTap(roots, plan.nodeId)) {
                     RemoteControlSemanticsExecutor.TapOutcome.PERFORMED ->
                         RemoteControlExecution.TapPerformed(plan.nodeId)
                     RemoteControlSemanticsExecutor.TapOutcome.NOT_FOUND ->
@@ -165,8 +191,8 @@ object RemoteControlRegistry {
                 }
             is RemoteControlActionPlan.SetText ->
                 when (
-                    RemoteControlSemanticsExecutor.dispatchSetText(
-                        root,
+                    dispatchSetText(
+                        roots,
                         plan.nodeId,
                         plan.text,
                     )
@@ -187,17 +213,22 @@ object RemoteControlRegistry {
                         )
                 }
             is RemoteControlActionPlan.KeyPress -> {
-                val view = current.keyView() ?: return RemoteControlExecution.Unavailable
+                // Where a hardware key would go: the focused window, else the topmost.
+                val keyViews = overlays.map { it.keyView } + listOfNotNull(current.keyView())
+                val view = keyViews.firstOrNull { it.hasWindowFocus() }
+                    ?: keyViews.firstOrNull()
+                    ?: return RemoteControlExecution.Unavailable
                 if (RemoteControlSemanticsExecutor.dispatchKey(view, plan.key)) {
                     RemoteControlExecution.KeyPerformed(plan.key)
                 } else {
+                    // Nothing on screen took the key; do not report success.
                     RemoteControlExecution.Rejected(
-                        RemoteControlActionPlan.Reason.INVALID_REQUEST.name,
+                        RemoteControlActionPlan.Reason.TARGET_NOT_CLICKABLE.name,
                     )
                 }
             }
             is RemoteControlActionPlan.Dtmf ->
-                when (RemoteControlSemanticsExecutor.dispatchTap(root, plan.nodeId)) {
+                when (dispatchTap(roots, plan.nodeId)) {
                     RemoteControlSemanticsExecutor.TapOutcome.PERFORMED ->
                         RemoteControlExecution.DtmfPerformed(plan.nodeId, plan.digit)
                     RemoteControlSemanticsExecutor.TapOutcome.NOT_FOUND ->
@@ -212,6 +243,25 @@ object RemoteControlRegistry {
                 }
         }
     }
+
+    private fun dispatchTap(
+        roots: List<Pair<SemanticsNode, String>>,
+        ref: String,
+    ): RemoteControlSemanticsExecutor.TapOutcome = roots
+        .firstNotNullOfOrNull { (root, prefix) ->
+            RemoteControlSemanticsExecutor.dispatchTap(root, ref, prefix)
+                .takeIf { it != RemoteControlSemanticsExecutor.TapOutcome.NOT_FOUND }
+        } ?: RemoteControlSemanticsExecutor.TapOutcome.NOT_FOUND
+
+    private fun dispatchSetText(
+        roots: List<Pair<SemanticsNode, String>>,
+        ref: String,
+        text: String,
+    ): RemoteControlSemanticsExecutor.TextOutcome = roots
+        .firstNotNullOfOrNull { (root, prefix) ->
+            RemoteControlSemanticsExecutor.dispatchSetText(root, ref, text, prefix)
+                .takeIf { it != RemoteControlSemanticsExecutor.TextOutcome.NOT_FOUND }
+        } ?: RemoteControlSemanticsExecutor.TextOutcome.NOT_FOUND
 
     // ---- any-thread entry points (main-looper hop) ----
 
@@ -278,6 +328,8 @@ fun RegisterRemoteControlHost(
             openDialogs = { dialogsState.value() },
             semanticsRoot = { semanticsRootOf(view) },
             keyView = { view },
+            overlayWindows = { overlayWindowsOf(view) },
+            isVisible = { view.windowVisibility == View.VISIBLE },
         )
         val registration = RemoteControlRegistry.register(host)
         onDispose { registration.close() }
@@ -292,4 +344,43 @@ private fun semanticsRootOf(view: View): SemanticsNode? {
         method.invoke(view) as? SemanticsOwner
     }.getOrNull() ?: return null
     return owner.unmergedRootSemanticsNode
+}
+
+/**
+ * Modal sheets, dialogs, menus and popups do not live in the activity's Compose
+ * view; Android gives each its own window. Returns the visible ones that belong to
+ * the same activity as [hostView], topmost first. Android 10+ (WindowInspector);
+ * older versions see the activity window only.
+ */
+private fun overlayWindowsOf(hostView: View): List<RemoteControlWindow> {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
+    val activity = hostView.context.findActivity() ?: return emptyList()
+    return WindowInspector.getGlobalWindowViews()
+        .filter { window ->
+            window !== hostView.rootView &&
+                window.isAttachedToWindow &&
+                window.windowVisibility == View.VISIBLE &&
+                window.composeViews().any { it.context.findActivity() === activity }
+        }
+        .flatMapIndexed { index, window ->
+            window.composeViews().mapIndexedNotNull { viewIndex, composeView ->
+                semanticsRootOf(composeView)?.let { root ->
+                    RemoteControlWindow("window[$index.$viewIndex]", root, composeView)
+                }
+            }
+        }
+        .asReversed()
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/** Outermost Compose roots below (or at) this view. */
+private fun View.composeViews(): List<View> = when {
+    this is RootForTest -> listOf(this)
+    this is ViewGroup -> (0 until childCount).flatMap { getChildAt(it).composeViews() }
+    else -> emptyList()
 }
