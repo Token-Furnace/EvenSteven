@@ -7,6 +7,10 @@ interface ProviderMessageStore {
     fun cursor(): String
     fun saveCursor(cursor: String)
 
+    /** True once the history that existed before this line was connected has been read to its end. */
+    fun historyDone(): Boolean
+    fun markHistoryDone()
+
     /** False when the message is already stored. Must not touch a stored message (its read state stays). */
     fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean
     fun status(clientRef: String): VoipMessageStatus?
@@ -35,7 +39,8 @@ class ProviderMessageSync(
     fun run(): Result {
         store.unanswered().forEach(::deliver)
         val added = mutableListOf<ProviderIncoming>()
-        val firstSync = store.cursor().isEmpty()
+        // Not "the cursor is empty": the first sync may be interrupted, and its later pages are history too.
+        val firstSync = !store.historyDone()
         for (round in 0 until MAX_PAGES) {
             val before = store.cursor()
             val page = when (val answer = port.fetch(before)) {
@@ -45,7 +50,10 @@ class ProviderMessageSync(
             page.incoming.forEach { if (store.addIncoming(it, firstSync) && !firstSync) added += it }
             page.statuses.forEach { apply(it.clientRef, it.status) }
             if (page.cursor.isNotEmpty()) store.saveCursor(page.cursor)
-            if (!page.more || page.cursor == before) break
+            if (!page.more || page.cursor == before) {
+                if (firstSync) store.markHistoryDone()
+                break
+            }
         }
         fetchMedia()
         return Result(added)

@@ -32,6 +32,9 @@ class ProviderMessageSyncTest {
 
         override fun cursor() = saved
         override fun saveCursor(cursor: String) { saved = cursor }
+        private var history = saved.isNotEmpty()
+        override fun historyDone() = history
+        override fun markHistoryDone() { history = true }
         override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean {
             if (message.providerId in messages) return false
             messages[message.providerId] = message
@@ -92,6 +95,21 @@ class ProviderMessageSyncTest {
         port.pages += page("c1", incoming("1"))
         assertTrue(ProviderMessageSync(port, fresh).run().added.isEmpty())
         assertEquals(setOf("1"), fresh.messages.keys)
+    }
+
+    @Test
+    fun `an interrupted or very long first sync is still history`() {
+        val fresh = FakeStore(saved = "")
+        port.pages += ProviderFetch.Page(listOf(incoming("1")), emptyList(), "c1", more = true)
+        port.pages += ProviderFetch.Unavailable("network")
+        ProviderMessageSync(port, fresh).run()
+        for (n in 2..21) port.pages += ProviderFetch.Page(listOf(incoming("$n")), emptyList(), "c$n", more = true)
+        assertTrue(ProviderMessageSync(port, fresh).run().added.isEmpty())
+        port.pages += page("c22", incoming("22"))
+        assertTrue(ProviderMessageSync(port, fresh).run().added.isEmpty())
+        port.pages += page("c23", incoming("23"))
+        assertEquals(listOf("23"), ProviderMessageSync(port, fresh).run().added.map { it.providerId })
+        assertEquals(23, fresh.messages.size)
     }
 
     @Test

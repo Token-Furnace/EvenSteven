@@ -135,6 +135,8 @@ class ProviderMessageService(
     private inner class Store(private val accountId: String) : ProviderMessageStore {
         override fun cursor() = repository.providerCursor(accountId)
         override fun saveCursor(cursor: String) = repository.saveProviderCursor(accountId, cursor)
+        override fun historyDone() = repository.providerHistoryDone(accountId)
+        override fun markHistoryDone() = repository.markProviderHistoryDone(accountId)
 
         override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean {
             val id = incomingId(accountId, message.providerId)

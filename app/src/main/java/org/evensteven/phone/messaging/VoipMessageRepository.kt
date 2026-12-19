@@ -141,6 +141,10 @@ class VoipMessageRepository(context: Context) {
         providerPrefs.edit().putString("cursor:$accountId", cursor).apply()
     }
 
+    fun providerHistoryDone(accountId: String): Boolean = providerPrefs.getBoolean("history:$accountId", false)
+
+    fun markProviderHistoryDone(accountId: String) = providerPrefs.edit().putBoolean("history:$accountId", true).apply()
+
     /** Newest first. */
     private fun queryMessages(where: String, args: Array<String>, limit: Int): List<VoipMessage> {
         val out = mutableListOf<VoipMessage>()
