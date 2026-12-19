@@ -39,6 +39,7 @@ import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallerPresentation
 import org.evensteven.phone.model.CallerPresentationDecision
+import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.CallPhase
@@ -613,7 +614,7 @@ class CellularCallManager(
                 null
             },
             simBadgeFallback = context.getString(R.string.sim_badge),
-            historyUnknownFallback = context.getString(R.string.history_unknown),
+            historyUnknownFallback = noIdentityLabel(details),
             contactPhotoUri = cached?.photoUri,
         )
 
@@ -705,7 +706,7 @@ class CellularCallManager(
                 null
             },
             simBadgeFallback = context.getString(R.string.sim_badge),
-            historyUnknownFallback = context.getString(R.string.history_unknown),
+            historyUnknownFallback = noIdentityLabel(call.details),
             contactPhotoUri = cached?.photoUri,
         )
         return SecondaryCallInfo(
@@ -736,6 +737,22 @@ class CellularCallManager(
             mapTelecomPresentation(details.handlePresentation),
             mapTelecomPresentation(details.callerDisplayNamePresentation),
         )
+
+    /**
+     * Localized no-identity label for this call's presentations (issue
+     * #29 AC2): the number presentation's own label (private/payphone/
+     * unavailable) when it hides identity, else the name presentation's,
+     * else the generic unknown label. Distinct from the plain
+     * history_unknown collapse the snapshot composer used before #483's
+     * localized strings existed; the notification title flows from the
+     * composed name, so it inherits the same label.
+     */
+    private fun noIdentityLabel(details: Call.Details): String {
+        val res = mapTelecomPresentation(details.handlePresentation).labelRes
+            ?: mapTelecomPresentation(details.callerDisplayNamePresentation).labelRes
+        return res?.let { context.getString(it) }
+            ?: context.getString(R.string.history_unknown)
+    }
 
     private fun canReadContacts() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
