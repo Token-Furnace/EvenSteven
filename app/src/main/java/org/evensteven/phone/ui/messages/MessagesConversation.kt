@@ -233,7 +233,7 @@ private fun MessageBubble(
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     }
-                }
+                )
                 if (item.id.endsWith(":pending")) {
                     Text(
                         text = stringResource(R.string.messages_mms_tap_to_retry),
