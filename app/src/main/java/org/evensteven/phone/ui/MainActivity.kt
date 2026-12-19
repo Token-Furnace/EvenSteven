@@ -1247,7 +1247,23 @@ private fun EvenStevenMainScreen(
     }
 
     if (shellPlan.showSettingsSheet) {
+        var recordingsList by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf<List<org.evensteven.phone.data.RecordingFileEntry>>(emptyList())
+        }
+        var recordingsVersion by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        androidx.compose.runtime.LaunchedEffect(recordingsVersion) {
+            recordingsList = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                app.callCoordinator.listSipRecordings()
+            }
+        }
         LinesAndSettingsSheet(
+            recordings = recordingsList,
+            onDeleteRecording = { name ->
+                Thread {
+                    app.callCoordinator.deleteSipRecording(name)
+                    recordingsVersion++
+                }.start()
+            },
             simInventory = simInventory,
             sipAccounts = sipAccounts,
             statuses = sipStatuses,

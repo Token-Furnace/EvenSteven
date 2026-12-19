@@ -440,6 +440,11 @@
     <string name="screening_disclaimer">筛选 Android 传递给 EvenSteven 的来电。如果无法访问联系人、筛选角色或来电者信息，来电仍可能响铃。SIP 和拨出通话不进行筛选。</string>
     <string name="recording_title">通话录音</string>
     <string name="recording_subtitle">默认关闭。开启后，每次录音仍需在通话中由您确认。</string>
+    <string name="recordings_title">录音</string>
+    <string name="recordings_subtitle">仅保存在本设备上。删除不再需要的录音。</string>
+    <string name="recordings_size">%1$d 字节</string>
+    <string name="recordings_delete_title">删除录音？</string>
+    <string name="recordings_delete_message">删除 %1$s？此操作无法撤销。</string>
     <string name="recording_consent_title">录制这通电话？</string>
     <string name="recording_consent_body">录音仅保存在本设备上。通话双方的声音都会出现在录音中。您可以随时停止。</string>
     <string name="recording_consent_confirm">开始录音</string>

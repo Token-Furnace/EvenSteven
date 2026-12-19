@@ -28,6 +28,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -197,6 +201,8 @@ internal fun AppearanceSettingsSection(
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
     onSetRecordingConsentEnabled: (Boolean) -> Unit,
+    recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
+    onDeleteRecording: (String) -> Unit = {},
     onShowFaq: () -> Unit,
     onShowPrivacyNotice: () -> Unit,
     showSipLogs: Boolean,
@@ -348,6 +354,8 @@ internal fun AppearanceSettingsSection(
         onCheckedChange = onSetRecordingConsentEnabled
     )
 
+    RecordingsSettingsSection(recordings = recordings, onDeleteRecording = onDeleteRecording)
+
     Spacer(Modifier.height(10.dp))
 
     // Prominent FAQ, Privacy & Open-Source Stack Card
@@ -426,5 +434,68 @@ internal fun PrivacyNoticeRow(onClick: () -> Unit) {
                 fontWeight = FontWeight.SemiBold
             )
         }
+    }
+}
+
+/**
+ * Recordings list (issue #60 slice B): finished recordings in private
+ * storage, newest first, with per-item delete behind a confirmation.
+ * Listing runs off the main thread; names/sizes only reach the UI.
+ */
+@Composable
+internal fun RecordingsSettingsSection(
+    recordings: List<org.evensteven.phone.data.RecordingFileEntry>,
+    onDeleteRecording: (String) -> Unit
+) {
+    if (recordings.isEmpty()) return
+    var pendingDelete by remember { mutableStateOf<org.evensteven.phone.data.RecordingFileEntry?>(null) }
+    Spacer(Modifier.height(10.dp))
+    SettingsSectionHeader(title = stringResource(R.string.recordings_title))
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text = stringResource(R.string.recordings_subtitle),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    recordings.forEach { entry ->
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = entry.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(R.string.recordings_size, entry.sizeBytes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TextButton(onClick = { pendingDelete = entry }) {
+                Text(stringResource(R.string.delete))
+            }
+        }
+    }
+    pendingDelete?.let { entry ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(R.string.recordings_delete_title)) },
+            text = { Text(stringResource(R.string.recordings_delete_message, entry.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteRecording(entry.name)
+                    pendingDelete = null
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 }

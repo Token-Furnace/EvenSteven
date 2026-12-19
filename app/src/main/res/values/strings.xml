@@ -471,6 +471,11 @@
     <string name="screening_disclaimer">Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.</string>
     <string name="recording_title">Call recording</string>
     <string name="recording_subtitle">Off by default. When on, each recording still needs your confirmation in the call.</string>
+    <string name="recordings_title">Recordings</string>
+    <string name="recordings_subtitle">On this device only. Delete recordings you no longer need.</string>
+    <string name="recordings_size">%1$d bytes</string>
+    <string name="recordings_delete_title">Delete recording?</string>
+    <string name="recordings_delete_message">Delete %1$s? This cannot be undone.</string>
     <string name="recording_consent_title">Record this call?</string>
     <string name="recording_consent_body">Recording stays on this device only. Both sides of the conversation will be audible in the recording. You can stop at any time.</string>
     <string name="recording_consent_confirm">Start recording</string>
