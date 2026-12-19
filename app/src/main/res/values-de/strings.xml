@@ -424,7 +424,8 @@
     <string name="messages_mms_picture_description">Bild %1$dx%2$d</string>
     <string name="retry_button">Erneut versuchen</string>
     <string name="account_caller_id_name">Anrufer-ID-Name:</string>
-    <string name="account_caller_id_name_hint">Optional. Wird als dein Anrufername angezeigt. Leer lassen für Anbieter-Abfrage.</string>
+    <string name="account_caller_id_name_hint">Optional, bis zu 15 Zeichen. Wird als dein Anrufername angezeigt. Leer lassen für Anbieter-Abfrage.</string>
     <string name="account_caller_id_provider_note">Die Anrufernummer wird von deinem Anbieter festgelegt. Viele Anbieter zeigen ihre eigene CNAM-Abfrage statt des gesendeten Namens.</string>
-    <string name="account_caller_id_name_error">Max. 32 Zeichen, keine Anführungszeichen oder Steuerzeichen.</string>
+    <string name="account_caller_id_name_error">Max. 15 Zeichen, keine Anführungszeichen oder Steuerzeichen.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>

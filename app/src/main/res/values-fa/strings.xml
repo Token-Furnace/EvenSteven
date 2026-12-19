@@ -424,7 +424,8 @@
     <string name="messages_mms_picture_description">تصویر %1$dx%2$d</string>
     <string name="retry_button">تلاش مجدد</string>
     <string name="account_caller_id_name">نام شناسه تماس‌گیرنده:</string>
-    <string name="account_caller_id_name_hint">اختیاری. به‌عنوان نام تماس‌گیرنده نشان داده می‌شود. برای جستجوی اپراتور خالی بگذارید.</string>
+    <string name="account_caller_id_name_hint">اختیاری، حداکثر ۱۵ نویسه. به‌عنوان نام تماس‌گیرنده نشان داده می‌شود. برای جستجوی اپراتور خالی بگذارید.</string>
     <string name="account_caller_id_provider_note">شماره شناسه تماس‌گیرنده را اپراتور شما تعیین می‌کند. بسیاری از اپراتورها به‌جای نام ارسال‌شده، جستجوی CNAM خود را نشان می‌دهند.</string>
-    <string name="account_caller_id_name_error">حداکثر ۳۲ نویسه، بدون علامت نقل‌قول یا نویسه کنترلی.</string>
+    <string name="account_caller_id_name_error">حداکثر ۱۵ نویسه، بدون علامت نقل‌قول یا نویسه کنترلی.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>

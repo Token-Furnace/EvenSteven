@@ -424,7 +424,8 @@
     <string name="messages_mms_picture_description">رەسىم %1$dx%2$d</string>
     <string name="retry_button">قايتا سىنا</string>
     <string name="account_caller_id_name">چاقىرغۇچى ID ئىسمى:</string>
-    <string name="account_caller_id_name_hint">ئىختىيارى. چاقىرغۇچى ئىسمى سۈپىتىدە كۆرسىتىلىدۇ. ئوپېراتور ئىزدەش ئۈچۈن بوش قويۇڭ.</string>
+    <string name="account_caller_id_name_hint">ئىختىيارى، 15 خەتكىچە. چاقىرغۇچى ئىسمى سۈپىتىدە كۆرسىتىلىدۇ. ئوپېراتور ئىزدەش ئۈچۈن بوش قويۇڭ.</string>
     <string name="account_caller_id_provider_note">چاقىرغۇچى ID نومۇرىنى ئوپېراتور بېكىتىدۇ. نۇرغۇن ئوپېراتورلار يوللانغان ئىسىمنىڭ ئورنىغا ئۆز CNAM ئىزدىشىنى كۆرسىتىدۇ.</string>
-    <string name="account_caller_id_name_error">32 خەتكىچە، نەقىل بەلگىسى ياكى كونترول خەتلىرىسىز.</string>
+    <string name="account_caller_id_name_error">15 خەتكىچە، نەقىل بەلگىسى ياكى كونترول خەتلىرىسىز.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>

@@ -136,6 +136,22 @@ class DebugSipFixtureImporterTest {
         val account = SipFixtureParser.parse(text).single().toSipAccount()
         assertEquals("Bad Name", account.callerIdName)
     }
+    @Test
+    fun parse_overlongCallerIdName_isCutTo15() {
+        // Issue #557: 'Cape Breton Comforts' (20) goes out as first 15.
+        val text = doc(
+            obj(
+                "username" to "\"1001\"",
+                "password" to "\"p\"",
+                "domain" to "\"pbx.lab.example.net\"",
+                "callerIdName" to "\"Cape Breton Comforts\""
+            )
+        )
+        val account = SipFixtureParser.parse(text).single().toSipAccount()
+        assertEquals("Cape Breton Com", account.callerIdName)
+        assertEquals(15, account.callerIdName.length)
+    }
+
 
 
     @Test

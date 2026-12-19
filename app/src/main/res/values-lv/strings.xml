@@ -430,7 +430,8 @@
     <string name="messages_mms_picture_description">Attēls %1$dx%2$d</string>
     <string name="retry_button">Mēģināt vēlreiz</string>
     <string name="account_caller_id_name">Zvanītāja ID vārds:</string>
-    <string name="account_caller_id_name_hint">Neobligāti. Tiek rādīts kā zvanītāja vārds. Atstājiet tukšu operatora meklēšanai.</string>
+    <string name="account_caller_id_name_hint">Neobligāti, līdz 15 rakstzīmēm. Tiek rādīts kā zvanītāja vārds. Atstājiet tukšu operatora meklēšanai.</string>
     <string name="account_caller_id_provider_note">Zvanītāja ID numuru nosaka jūsu operators. Daudzi operatori rāda savu CNAM meklēšanu, nevis nosūtīto vārdu.</string>
-    <string name="account_caller_id_name_error">Līdz 32 rakstzīmēm, bez pēdiņām vai vadības rakstzīmēm.</string>
+    <string name="account_caller_id_name_error">Līdz 15 rakstzīmēm, bez pēdiņām vai vadības rakstzīmēm.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>

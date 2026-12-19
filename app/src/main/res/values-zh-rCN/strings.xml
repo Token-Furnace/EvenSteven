@@ -418,7 +418,8 @@
     <string name="messages_mms_picture_description">图片 %1$dx%2$d</string>
     <string name="retry_button">重试</string>
     <string name="account_caller_id_name">主叫号码名称:</string>
-    <string name="account_caller_id_name_hint">可选。会作为您的主叫名称显示。留空则由运营商查询决定。</string>
+    <string name="account_caller_id_name_hint">可选，最多15个字符。会作为您的主叫名称显示。留空则由运营商查询决定。</string>
     <string name="account_caller_id_provider_note">主叫号码由运营商设置。许多运营商会显示其自有CNAM查询结果，而不是发送的名称。</string>
-    <string name="account_caller_id_name_error">最多32个字符，不要使用引号或控制字符。</string>
+    <string name="account_caller_id_name_error">最多15个字符，不要使用引号或控制字符。</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>
