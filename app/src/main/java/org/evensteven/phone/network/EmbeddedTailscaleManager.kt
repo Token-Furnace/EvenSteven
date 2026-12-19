@@ -597,6 +597,63 @@ class EmbeddedTailscaleManager(
 
     fun turnRelayStats(): String = socksTurnController.turnRelayStats()
 
+    /**
+     * Issue #491: relay auth token for a tailnet SIP relay; fetching it
+     * arms the bridge first-frame gate. Null when the bridge feature is
+     * absent or no such relay exists (gate then stays off — callers
+     * proceed without a token param). Never log the returned value.
+     */
+    fun sipRelayToken(remoteHost: String, remotePort: Int, transport: String): String? {
+        if (!bridgeDelivered) return null
+        val host = remoteHost.trim()
+        if (host.isEmpty() || remotePort !in 1..65535) return null
+        val normalized = when {
+            transport.equals("TCP", ignoreCase = true) -> "TCP"
+            transport.equals("TLS", ignoreCase = true) -> "TLS"
+            else -> "UDP"
+        }
+        return runCatching {
+            nativeBridge.sipRelayToken(host, remotePort.toLong(), normalized)
+        }.getOrDefault("").takeIf { it.isNotBlank() }
+    }
+
+    /** Issue #491: relay auth token for a SOCKS SIP relay. See [sipRelayToken]. */
+    fun socksRelayToken(
+        proxyHost: String, proxyPort: Int, proxyUser: String, proxyTls: Boolean,
+        remoteHost: String, remotePort: Int,
+    ): String? {
+        if (!bridgeDelivered) return null
+        val proxy = proxyHost.trim()
+        val host = remoteHost.trim()
+        if (proxy.isEmpty() || host.isEmpty()) return null
+        if (proxyPort !in 1..65535 || remotePort !in 1..65535) return null
+        return runCatching {
+            nativeBridge.socksRelayToken(
+                proxy, proxyPort.toLong(), proxyUser, proxyTls, host, remotePort.toLong(),
+            )
+        }.getOrDefault("").takeIf { it.isNotBlank() }
+    }
+
+    /** Issue #491: relay auth token for a SOCKS+TURN relay. See [sipRelayToken]. */
+    fun socksTurnRelayToken(
+        proxyHost: String, proxyPort: Int, proxyUser: String, proxyTls: Boolean,
+        remoteHost: String, remotePort: Int,
+        turnHost: String, turnPort: Int, turnTransport: String,
+    ): String? {
+        if (!bridgeDelivered) return null
+        val proxy = proxyHost.trim()
+        val host = remoteHost.trim()
+        val turn = turnHost.trim()
+        if (proxy.isEmpty() || host.isEmpty() || turn.isEmpty()) return null
+        if (proxyPort !in 1..65535 || remotePort !in 1..65535 || turnPort !in 1..65535) return null
+        return runCatching {
+            nativeBridge.socksTurnRelayToken(
+                proxy, proxyPort.toLong(), proxyUser, proxyTls, host, remotePort.toLong(),
+                turn, turnPort.toLong(), turnTransport,
+            )
+        }.getOrDefault("").takeIf { it.isNotBlank() }
+    }
+
     fun rebindRelays() {
         if (!settingsRepository.current.embeddedTailscaleEnabled) return
         scope.launch {
