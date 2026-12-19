@@ -58,10 +58,6 @@ import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.ui.incall.InCallActivity
 import java.util.UUID
 
-data class CellularCallsSnapshot(
-    val primary: UnifiedCallInfo? = null,
-    val secondary: SecondaryCallInfo? = null
-)
 
 private data class ResolvedContact(
     val name: String,
