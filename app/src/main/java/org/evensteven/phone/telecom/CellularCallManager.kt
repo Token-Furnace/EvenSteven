@@ -1013,14 +1013,6 @@ class CellularCallManager(
     }
 
     @Suppress("DEPRECATION")
-    private fun mapRoute(route: Int): AudioRoute = when (route) {
-        CallAudioState.ROUTE_SPEAKER -> AudioRoute.SPEAKER
-        CallAudioState.ROUTE_BLUETOOTH -> AudioRoute.BLUETOOTH
-        CallAudioState.ROUTE_WIRED_HEADSET -> AudioRoute.WIRED_HEADSET
-        else -> AudioRoute.EARPIECE
-    }
-
-    @Suppress("DEPRECATION")
     private fun supportedRoutes(mask: Int): Set<AudioRoute> = buildSet {
         if ((mask and CallAudioState.ROUTE_EARPIECE) != 0) add(AudioRoute.EARPIECE)
         if ((mask and CallAudioState.ROUTE_SPEAKER) != 0) add(AudioRoute.SPEAKER)
