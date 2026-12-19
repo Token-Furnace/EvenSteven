@@ -768,8 +768,8 @@ class MmsPduCodecTest {
     }
 
     @Test
-    fun notifyRespInd_encodesExactBytes_reportAllowed() {
-        val bytes = assertEncodeOk(MmsPduCodec.encodeNotifyRespInd("tx-123", reportAllowed = true))
+    fun notifyRespInd_encodesExactBytes_retrieved() {
+        val bytes = assertEncodeOk(MmsPduCodec.encodeNotifyRespInd("tx-123", retrieved = true))
         // 8C 83 98 <"tx-123"\0> 8D 92 95 81
         val expected = byteArrayOf(
             0x8C.toByte(), 0x83.toByte(), // type = m-notifyresp-ind
@@ -782,25 +782,140 @@ class MmsPduCodecTest {
     }
 
     @Test
-    fun notifyRespInd_encodesExactBytes_reportNotAllowed() {
-        val bytes = assertEncodeOk(MmsPduCodec.encodeNotifyRespInd("tx-123", reportAllowed = false))
+    fun notifyRespInd_encodesExactBytes_deferred() {
+        val bytes = assertEncodeOk(MmsPduCodec.encodeNotifyRespInd("tx-123", retrieved = false))
         val expected = byteArrayOf(
             0x8C.toByte(), 0x83.toByte(),
             0x98.toByte(),
             't'.code.toByte(), 'x'.code.toByte(), '-'.code.toByte(), '1'.code.toByte(), '2'.code.toByte(), '3'.code.toByte(), 0x00,
             0x8D.toByte(), 0x92.toByte(),
-            0x95.toByte(), 0x80.toByte(), // status = deferred
+            0x95.toByte(), 0x83.toByte(), // status = deferred (0x80 would be expired)
         )
         assertArrayEquals(expected, bytes)
     }
 
     @Test
     fun notifyRespInd_blankTransactionId_rejected() {
-        val r = MmsPduCodec.encodeNotifyRespInd("  ", reportAllowed = true)
+        val r = MmsPduCodec.encodeNotifyRespInd("  ", retrieved = true)
         assertTrue(r is MmsPduCodec.MmsEncodeResult.Err)
         assertEquals(
             MmsPduCodec.MmsPduEncodeError.InvalidHeader,
             (r as MmsPduCodec.MmsEncodeResult.Err).error,
         )
     }
+
+    // ---------------- ccpump review defects (a125a3b3) ----------------
+
+    private fun buildNotificationWithSubjectBytes(subjectField: ByteArray): ByteArray {
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x82)
+        b.writeByte(0x98); b.writeTextString("tx-notif")
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x83); b.writeTextString("http://mmsc.example.com/mms/123")
+        b.writeByte(0x96); b.writeBytes(subjectField)
+        return b.toByteArray()
+    }
+
+    @Test
+    fun notificationInd_latin1SubjectCharsetShortInt_decodes() {
+        // ESV: value-length(6) charset 0x84 (ISO-8859-1) "caf\u00e9" 0x00
+        val latin1 = byteArrayOf(0x63, 0x61, 0x66, 0xE9.toByte())
+        val field = ByteArrayBuilder()
+        field.writeValueLength(1 + latin1.size + 1)
+        field.writeByte(0x84); field.writeBytes(latin1); field.writeByte(0x00)
+        val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(buildNotificationWithSubjectBytes(field.toByteArray())))
+        assertEquals("caf\u00e9", n.subject)
+    }
+
+    @Test
+    fun notificationInd_longIntCharsetSubject_decodes() {
+        // ESV: value-length, Char-set as long-integer (01 6A = MIB 106 UTF-8), text, NUL
+        val utf8 = "h\u00e9llo".toByteArray(Charsets.UTF_8)
+        val field = ByteArrayBuilder()
+        field.writeValueLength(2 + utf8.size + 1)
+        field.writeByte(0x01); field.writeByte(0x6A); field.writeBytes(utf8); field.writeByte(0x00)
+        val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(buildNotificationWithSubjectBytes(field.toByteArray())))
+        assertEquals("h\u00e9llo", n.subject)
+    }
+
+    private fun buildRetrieveConfWithContentType(ctField: ByteArray): ByteArray {
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x84)
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x98); b.writeTextString("tx-r")
+        b.writeByte(0x84); b.writeBytes(ctField)
+        val headers = ByteArrayBuilder()
+        val ct = ByteArrayBuilder(); ct.writeValueLength(1); ct.writeByte(0xA3)
+        headers.writeBytes(ct.toByteArray())
+        val data = "Hello".toByteArray(Charsets.UTF_8)
+        b.writeUintVar(1)
+        b.writeUintVar(headers.toByteArray().size.toLong())
+        b.writeUintVar(data.size.toLong())
+        b.writeBytes(headers.toByteArray()); b.writeBytes(data)
+        return b.toByteArray()
+    }
+
+    @Test
+    fun retrieveConf_shortIntContentType_decodes() {
+        val ct = ByteArrayBuilder(); ct.writeByte(0xB3) // bare constrained-media
+        val r = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(buildRetrieveConfWithContentType(ct.toByteArray())))
+        assertEquals(1, r.parts.size)
+        assertEquals("Hello", String(r.parts[0].data, Charsets.UTF_8))
+    }
+
+    @Test
+    fun retrieveConf_textStringContentType_decodes() {
+        val ct = ByteArrayBuilder(); ct.writeTextString("application/vnd.wap.multipart.related")
+        val r = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(buildRetrieveConfWithContentType(ct.toByteArray())))
+        assertEquals(1, r.parts.size)
+    }
+
+    @Test
+    fun sendReq_emailRecipient_notTaggedPlmn() {
+        val req = MmsPduCodec.SendReq(
+            transactionId = "tx-mail",
+            to = listOf("user@example.com"),
+            text = MmsPduCodec.TextPartInput("hi"),
+        )
+        val bytes = assertEncodeOk(MmsPduCodec.encodeSendReq(req, maxMessageBytes = 30_000))
+        val wire = String(bytes, Charsets.ISO_8859_1)
+        assertTrue(wire.contains("user@example.com"))
+        assertTrue(!wire.contains("user@example.com/TYPE=PLMN"))
+        val patched = bytes.copyOf(); patched[1] = 0x84.toByte()
+        val decoded = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(patched, 30_000))
+        assertEquals(listOf("user@example.com"), decoded.to)
+    }
+
+    @Test
+    fun sendReq_nonAsciiSubject_esvIsNulTerminated() {
+        val req = MmsPduCodec.SendReq(
+            transactionId = "tx-subj",
+            to = listOf("+15551234567"),
+            subject = "R\u00e9sum\u00e9",
+            text = MmsPduCodec.TextPartInput("hi"),
+        )
+        val bytes = assertEncodeOk(MmsPduCodec.encodeSendReq(req, maxMessageBytes = 30_000))
+        val ea = bytes.indexOf(0xEA.toByte(), 10)
+        assertTrue("charset octet 0xEA not found", ea >= 0)
+        // 8 UTF-8 bytes of Resum\u00e9 then the ESV Text-string NUL terminator.
+        assertEquals(0x00.toByte(), bytes[ea + 1 + 8])
+        val patched = bytes.copyOf(); patched[1] = 0x84.toByte()
+        val decoded = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(patched, 30_000))
+        assertEquals("R\u00e9sum\u00e9", decoded.subject)
+    }
+
+    @Test
+    fun sendReqAndTextPart_toStringNeverLeaksContent() {
+        val req = MmsPduCodec.SendReq(
+            transactionId = "tx-leak",
+            to = listOf("+15551234567"),
+            subject = "secret subject",
+            text = MmsPduCodec.TextPartInput("secret body"),
+        )
+        val reqString = req.toString()
+        assertTrue(!reqString.contains("secret"))
+        assertTrue(!reqString.contains("+15551234567"))
+        assertTrue(!req.text.toString().contains("secret body"))
+    }
+
 }
