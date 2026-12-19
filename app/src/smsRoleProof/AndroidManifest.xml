@@ -38,6 +38,15 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name="org.evensteven.phone.sms.eligibility.CarrierSmsReplyReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.evensteven.phone.sms.CARRIER_REPLY" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name="org.evensteven.phone.sms.eligibility.ComposeEligibilityActivity"
             android:enabled="true"
