@@ -9,6 +9,9 @@ on:
     - cron: '23 5 * * 1'
   pull_request:
     branches: [ main, master ]
+  # GitHub merge queue: run the same required checks on each queued batch.
+  merge_group:
+    types: [ checks_requested ]
 
 permissions:
   contents: read
