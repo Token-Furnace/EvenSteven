@@ -1,0 +1,131 @@
+package org.evensteven.phone.messaging
+
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.net.ServerSocket
+import java.net.SocketException
+import kotlin.concurrent.thread
+
+class RelayMessagePortTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val token = "t".repeat(40)
+    private val server = ServerSocket(0)
+    private val requests = mutableListOf<String>()
+    private var code = 200
+    private var body = ByteArray(0)
+    private val port = RelayMessagePort(MessageRelayConfig("http://127.0.0.1:${server.localPort}/", token))
+
+    /** Recorded from the relay on 2026-12-19, numbers and texts replaced. */
+    private val recorded = """{"messages": [
+        {"peer": "2265550199", "time": 1797661994, "text": "long text", "media": [], "id": "11185304"},
+        {"peer": "2265550199", "time": 1797674542, "text": "", "media": [{"ref": "11185577/0", "type": "image/png"}], "id": "11185577"}],
+        "statuses": [{"ref": "relay-out:1", "status": "delivered"}, {"ref": "relay-out:2", "status": "something new"}],
+        "cursor": "ab12cd34-7", "more": true}"""
+
+    @Before
+    fun serve() {
+        thread(isDaemon = true) {
+            try {
+                while (true) server.accept().use { socket ->
+                    val input = socket.getInputStream()
+                    val head = StringBuilder()
+                    while (!head.endsWith("\r\n\r\n")) head.append(input.read().toChar())
+                    val size = Regex("Content-Length: (\\d+)").find(head)?.groupValues?.get(1)?.toInt() ?: 0
+                    requests += head.toString() + String(input.readNBytes(size))
+                    socket.getOutputStream().run {
+                        write("HTTP/1.1 $code X\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                        write(body)
+                        flush()
+                    }
+                }
+            } catch (_: SocketException) {
+                // closed by the test
+            }
+        }
+    }
+
+    @After
+    fun stop() = server.close()
+
+    @Test
+    fun `a page is read and the token is sent`() {
+        body = recorded.toByteArray()
+        val page = port.fetch("ab12cd34-5") as ProviderFetch.Page
+        assertEquals(listOf("11185304", "11185577"), page.incoming.map { it.providerId })
+        assertEquals(1797674542000L, page.incoming[1].timestampMs)
+        assertEquals(ProviderMediaRef("11185577/0", "image/png"), page.incoming[1].media.single())
+        assertEquals(listOf(ProviderStatus.DELIVERED, ProviderStatus.PENDING), page.statuses.map { it.status })
+        assertTrue(page.more)
+        assertTrue(requests.single().startsWith("GET /v1/messages?after=ab12cd34-5 "))
+        assertTrue(requests.single().contains("Authorization: Bearer $token"))
+    }
+
+    @Test
+    fun `errors are categories`() {
+        code = 502
+        assertEquals(ProviderFetch.Unavailable("http_502"), port.fetch(""))
+        code = 200
+        body = "<html>".toByteArray()
+        assertEquals(ProviderFetch.Unavailable("bad_answer"), port.fetch(""))
+        server.close()
+        assertEquals(ProviderFetch.Unavailable("network"), port.fetch(""))
+    }
+
+    @Test
+    fun `only a clear answer ends a send`() {
+        val message = ProviderOutgoing("relay-out:1", "2265550199", "hi \"there\"", listOf(ProviderMedia("image/png", byteArrayOf(1, 2, 3))))
+        body = """{"status": "accepted"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED), port.send(message))
+        assertTrue(requests.single().contains("\"data\":\"AQID\""))
+        code = 422
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(message))
+        code = 502
+        assertEquals(ProviderSendOutcome.NoAnswer, port.send(message))
+        code = 401
+        assertEquals(ProviderSendOutcome.NoAnswer, port.send(message))
+    }
+
+    @Test
+    fun `media refs cannot leave their path`() {
+        body = byteArrayOf(9, 8)
+        assertArrayEquals(body, port.media("11185577/0"))
+        assertNull(port.media("../messages"))
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun `only https or this device, and the token stays out of logs`() {
+        assertTrue(MessageRelayConfig("https://relay.example", token).isUsable)
+        assertFalse(MessageRelayConfig("http://relay.example", token).isUsable)
+        assertFalse(MessageRelayConfig("https://relay.example", "short").isUsable)
+        assertFalse(MessageRelayConfig("https://relay.example", token, "abc").isUsable)
+        assertFalse(MessageRelayConfig("https://relay.example", token).toString().contains(token))
+    }
+
+    @Test
+    fun `pictures are missing until their file is complete`() {
+        val store = ProviderMediaStore(folder.root)
+        store.add("relay:a:1", "a", listOf(ProviderMediaRef("1/0", "image/png")), nowMs = 1_000)
+        assertEquals(listOf("1/0"), store.missing("a", 5_000, nowMs = 2_000).map { it.ref })
+        assertTrue(store.missing("b", 5_000, nowMs = 2_000).isEmpty())
+        assertTrue(store.missing("a", 5_000, nowMs = 9_000).isEmpty())
+        store.save("b", "1/0", byteArrayOf(1))
+        assertFalse(store.items("relay:a:1").single().isReady)
+        store.save("a", "1/0", byteArrayOf(1))
+        assertTrue(store.items("relay:a:1").single().isReady)
+        store.addOutgoing("relay-out:1", "a", listOf(ProviderMedia("image/png", byteArrayOf(5))))
+        assertArrayEquals(byteArrayOf(5), store.outgoing("relay-out:1").single().bytes)
+        store.delete("relay:a:1")
+        assertTrue(store.items("relay:a:1").isEmpty())
+    }
+}
