@@ -1175,6 +1175,7 @@ class LinphoneEngine(
             }
             call.isCameraEnabled = enabled
             val updateRc = call.update(params)
+            if (!enabled) pendingVideoUpgradeKeys.remove(key) // #532: user cancelled the pending upgrade; no verdict owed
             if (enabled && key in connectedKeys) {
                 if (updateRc == 0) {
                     pendingVideoUpgradeKeys += key
