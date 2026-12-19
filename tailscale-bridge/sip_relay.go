@@ -606,6 +606,11 @@ type sipRelayInstance struct {
 	// TLS-terminating handler without a tsnet server.
 	dialTCP func(ctx context.Context, remoteTarget string) (net.Conn, error)
 
+	// dialSocksRemoteFn overrides the whole SOCKS leg dial (retries included)
+	// in tests; nil means dialSocksRemote. #573's race test fakes the dial
+	// with a controllable failure time.
+	dialSocksRemoteFn func(ctx context.Context) (net.Conn, error)
+
 	// resolveTailIP memoizes fetch results briefly so an empty cache does
 	// not turn every outbound frame into a blocking status lookup
 	// (checker concern on #420). Guarded by resolveMu.
@@ -1208,11 +1213,64 @@ func (s *sipRelayInstance) dialSocksRemoteReadingClient(ctx context.Context, cli
 			}
 		}
 	}()
-	remote, err := s.dialSocksRemote(ctx)
+	dialRemote := s.dialSocksRemote
+	if s.dialSocksRemoteFn != nil {
+		dialRemote = s.dialSocksRemoteFn
+	}
+	remote, err := dialRemote(ctx)
+	if err != nil {
+		// #573: the SOCKS dial failed, but the engine may already have sent
+		// the call-ending BYE. Stop the dial-time reader and keep draining
+		// the client for a bounded grace period so a BYE that arrives after
+		// the dial failure is still parsed and the call's media/TURN
+		// allocation is released before the connection closes.
+		s.drainClientLateBye(client, &pre, done)
+		return nil, &replayConn{Conn: client, pre: pre}, err
+	}
 	_ = client.SetReadDeadline(time.Now())
 	<-done
 	_ = client.SetReadDeadline(time.Time{})
 	return remote, &replayConn{Conn: client, pre: pre}, err
+}
+
+// socksDialFailGrace bounds the post-failure drain of the engine connection
+// (#573): a BYE that lands after the SOCKS dial failed must still release
+// its call's media and TURN allocation before the connection is closed.
+const socksDialFailGrace = 750 * time.Millisecond
+
+// drainClientLateBye stops the dial-time reader, then drains the engine
+// connection until the grace deadline, parsing every complete SIP frame for
+// dialog-ending BYEs. Bytes read before the dial failed stay in pre so a
+// frame split across the two readers still parses whole.
+func (s *sipRelayInstance) drainClientLateBye(client net.Conn, pre *[]byte, origDone <-chan struct{}) {
+	graceEnd := time.Now().Add(socksDialFailGrace)
+	_ = client.SetReadDeadline(time.Now())
+	<-origDone
+	_ = client.SetReadDeadline(graceEnd)
+	defer func() { _ = client.SetReadDeadline(time.Time{}) }()
+	buf := make([]byte, 4096)
+	for {
+		n, rerr := client.Read(buf)
+		if n > 0 {
+			// Keep the same bound as the dial-time backlog: a late BYE
+			// is signaling-sized, and a failed dial must not buffer
+			// unbounded engine bytes just to look for one.
+			if len(*pre) < maxDialBacklog {
+				room := maxDialBacklog - len(*pre)
+				if n > room {
+					n = room
+				}
+				*pre = append(*pre, buf[:n]...)
+			}
+			s.releaseMediaEndedIn(*pre)
+		}
+		if rerr != nil {
+			return
+		}
+		if !time.Now().Before(graceEnd) {
+			return
+		}
+	}
 }
 
 // releaseMediaEndedIn releases the media of calls ended by a BYE in raw.
