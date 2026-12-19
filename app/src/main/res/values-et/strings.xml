@@ -415,9 +415,17 @@
     <string name="move_codec_down_button">Liiguta alla</string>
     <string name="generate_topic_button">Loo juhuslik teema</string>
     <string name="reconnect_all_button">Ühenda kõik uuesti</string>
+    <string name="messages_mms_add_picture">Lisa pilt</string>
+    <string name="messages_mms_tap_to_retry">Allalaadimise uuesti proovimiseks puuduta</string>
+    <string name="messages_mms_download_failed">Pildi allalaadimine nurjus</string>
+    <string name="messages_mms_picture_not_sent">Pilti ei saanud saata</string>
+    <string name="messages_mms_picture_message">Pilditeade</string>
+    <string name="messages_mms_picture_not_downloaded">Pilt on alla laadimata</string>
+    <string name="messages_mms_picture_description">Pilt %1$dx%2$d</string>
     <string name="retry_button">Proovi uuesti</string>
     <string name="account_caller_id_name">Helistaja ID nimi:</string>
-    <string name="account_caller_id_name_hint">Valikuline. Kuvatakse teie helistajanimega. Jätke tühjaks operaatori otsingu jaoks.</string>
+    <string name="account_caller_id_name_hint">Valikuline, kuni 15 tähemärki. Kuvatakse teie helistajanimega. Jätke tühjaks operaatori otsingu jaoks.</string>
     <string name="account_caller_id_provider_note">Helistaja ID numbri määrab teie operaator. Paljud operaatorid näitavad oma CNAM-otsingut saadetud nime asemel.</string>
-    <string name="account_caller_id_name_error">Kasutage kuni 32 tähemärki, ilma jutumärkide ja juhtimismärkideta.</string>
+    <string name="account_caller_id_name_error">Kasutage kuni 15 tähemärki, ilma jutumärkide ja juhtimismärkideta.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>

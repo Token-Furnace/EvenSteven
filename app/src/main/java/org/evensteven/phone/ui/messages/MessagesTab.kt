@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
@@ -112,6 +113,8 @@ fun MessageThreadSheet(
     LaunchedEffect(messageItems.size) {
         if (messageItems.isNotEmpty()) {
             listState.animateScrollToItem(messageItems.lastIndex)
+            kotlinx.coroutines.delay(500) // pictures load after the first layout
+            listState.scrollToItem(messageItems.lastIndex, Int.MAX_VALUE / 2)
         }
     }
 
@@ -157,6 +160,13 @@ fun MessageThreadSheet(
                         ThreadUiEvent.MessageLongPressed(messageId = item.id, stableKey = item.stableKey)
                     )
                 },
+                onTapMessage = { item ->
+                    if (item.id.startsWith("mms:") && item.id.endsWith(":pending")) {
+                        Thread {
+                            org.evensteven.phone.sms.CarrierSmsHistoryHolder.retryPictureDownload(context, item.id)
+                        }.start()
+                    }
+                },
                 onRetryMessage = { item ->
                     val res = onSend(
                         conversation.accountId,
@@ -173,6 +183,43 @@ fun MessageThreadSheet(
                     )
                 }
             )
+
+            if (conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
+                val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+                ) { picked ->
+                    if (picked != null) {
+                        val words = effectiveState.draftForSendOrNull().orEmpty()
+                        val sub = conversation.accountId.removePrefix("carrier:").toIntOrNull() ?: -1
+                        Thread {
+                            val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
+                                context, sub, conversation.remoteAddress, picked, words,
+                            )
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                if (sent) {
+                                    threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(""))
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.messages_mms_picture_not_sent),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        }.start()
+                    }
+                }
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        pick.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                            ),
+                        )
+                    },
+                    modifier = Modifier.testTag("messages_add_picture"),
+                ) { androidx.compose.material3.Text(stringResource(R.string.messages_mms_add_picture)) }
+            }
 
             MessageComposer(
                 state = effectiveState,

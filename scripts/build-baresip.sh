@@ -185,7 +185,7 @@ build_shim() { # abi triple
   "$clang" -shared -o "$out_dir/libbaresip.so" "$shim_obj" \
     -Wl,--whole-archive "$bare_a" "$re_out/lib/libre.a" -Wl,--no-whole-archive \
     "$ssl_out/lib/libssl.a" "$ssl_out/lib/libcrypto.a" \
-    -laaudio -latomic -ldl -lm -llog \
+    -laaudio -latomic -ldl -lm -llog -lz \
     -Wl,-soname,libbaresip.so $page_flags
   echo "shim $abi: $out_dir/libbaresip.so"
   sha256sum "$out_dir/libbaresip.so"

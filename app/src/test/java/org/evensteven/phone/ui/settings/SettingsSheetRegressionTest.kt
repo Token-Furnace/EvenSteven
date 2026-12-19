@@ -400,13 +400,13 @@ class SettingsSheetRegressionTest {
 
     @Test
     fun isValidCallerIdName_rules() {
-        // Issue #516: empty valid (no display name), unicode OK, <=32 chars,
-        // no control characters, quotes or backslashes.
+        // Issue #516/#557: empty valid (no display name), unicode OK,
+        // <=15 chars (hard cap), no control characters, quotes/backslashes.
         assertTrue(isValidCallerIdName(""))
         assertTrue(isValidCallerIdName("Bugs Bunny"))
         assertTrue(isValidCallerIdName("Bügs 🐰"))
-        assertTrue(isValidCallerIdName("x".repeat(32)))
-        assertFalse(isValidCallerIdName("x".repeat(33)))
+        assertTrue(isValidCallerIdName("x".repeat(15)))
+        assertFalse(isValidCallerIdName("x".repeat(16)))
         assertFalse(isValidCallerIdName("Bad \"Name\""))
         assertFalse(isValidCallerIdName("Bad\\Name"))
         assertFalse(isValidCallerIdName("Bad\u0007Name"))

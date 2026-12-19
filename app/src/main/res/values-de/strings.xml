@@ -415,9 +415,17 @@
     <string name="move_codec_down_button">Nach unten verschieben</string>
     <string name="generate_topic_button">Zufälliges Thema generieren</string>
     <string name="reconnect_all_button">Alle erneut verbinden</string>
+    <string name="messages_mms_add_picture">Bild hinzufügen</string>
+    <string name="messages_mms_tap_to_retry">Tippen, um erneut herunterzuladen</string>
+    <string name="messages_mms_download_failed">Bild konnte nicht heruntergeladen werden</string>
+    <string name="messages_mms_picture_not_sent">Bild konnte nicht gesendet werden</string>
+    <string name="messages_mms_picture_message">Bildnachricht</string>
+    <string name="messages_mms_picture_not_downloaded">Bildnachricht nicht heruntergeladen</string>
+    <string name="messages_mms_picture_description">Bild %1$dx%2$d</string>
     <string name="retry_button">Erneut versuchen</string>
     <string name="account_caller_id_name">Anrufer-ID-Name:</string>
-    <string name="account_caller_id_name_hint">Optional. Wird als dein Anrufername angezeigt. Leer lassen für Anbieter-Abfrage.</string>
+    <string name="account_caller_id_name_hint">Optional, bis zu 15 Zeichen. Wird als dein Anrufername angezeigt. Leer lassen für Anbieter-Abfrage.</string>
     <string name="account_caller_id_provider_note">Die Anrufernummer wird von deinem Anbieter festgelegt. Viele Anbieter zeigen ihre eigene CNAM-Abfrage statt des gesendeten Namens.</string>
-    <string name="account_caller_id_name_error">Max. 32 Zeichen, keine Anführungszeichen oder Steuerzeichen.</string>
+    <string name="account_caller_id_name_error">Max. 15 Zeichen, keine Anführungszeichen oder Steuerzeichen.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>
