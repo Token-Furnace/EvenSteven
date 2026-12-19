@@ -142,6 +142,9 @@ class BaresipSipEngine(
         // A native port can outlive an engine instance. Never reuse its old attempt IDs.
         val registrationIds = AtomicLong()
 
+        /** #55 follow-up: cap on remembered ended incarnations, same shape as the coordinator's ended-key tombstone. */
+        const val ENDED_NATIVE_ID_CAP = 64
+
         /** #50: a mandatory connect held pending encryption times out after this grace. */
         const val ENCRYPTION_PENDING_TIMEOUT_MS = 3_000L
 
@@ -204,7 +207,7 @@ class BaresipSipEngine(
     private val engineEpoch = AtomicLong(0)
     // #45 F3: (nativeId, dialog epoch) tombstones, diagnostics and same-epoch
     // late-incoming suppression only. They never resurrect a call.
-    private val endedNativeIds = mutableSetOf<Pair<String, Long>>()
+    private val endedNativeIds = EndedNativeTombstones(ENDED_NATIVE_ID_CAP)
     // Native ids ever bound by this engine, so only the first bind uses the
     // plain native id as logical key; later incarnations get nativeId#epoch.
     private val seenNativeIds = mutableSetOf<String>()
