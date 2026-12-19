@@ -9,9 +9,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Pins issue #46 fix C: EngineBinding forwards all 14 listener
- * callbacks only while its engine instance is current, and drops
- * every callback silently after invalidation.
+ * Pins issue #46 fix C: EngineBinding forwards every listener
+ * callback only while its engine instance is current, and drops
+ * every callback silently after invalidation. (fireAll exercises the
+ * full surface as of #532, incl. onSipVideoUpgradeRejected.)
  */
 class EngineBindingTest {
 
