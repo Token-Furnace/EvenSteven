@@ -59,22 +59,6 @@ import org.evensteven.phone.ui.incall.InCallActivity
 import java.util.UUID
 
 
-private data class ResolvedContact(
-    val name: String,
-    val photoUri: String?
-)
-
-/**
- * Enum-only audio-state signature for transition logging. Holds route classes,
- * the mute flag and supported route classes; never raw Telecom ints or call
- * identities.
- */
-private data class LoggedAudioState(
-    val route: AudioRoute,
-    val muted: Boolean,
-    val supported: Set<AudioRoute>
-)
-
 /**
  * Manages cellular (GSM / VoLTE / VoWiFi / CDMA) calls received from Android's InCallService.
  * Strictly ignores EvenSteven's own self-managed SIP calls.
