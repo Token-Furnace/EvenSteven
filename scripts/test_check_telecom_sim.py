@@ -240,6 +240,11 @@ class TelecomSimBoundary(unittest.TestCase):
         p.write_text(p.read_text().replace("fun audioStateOf(", "fun audioStateOfRemoved("))
         self.assert_problem("missing declaration")
 
+    def test_missing_route_code_fails(self):
+        p = self.root / ROUTE
+        p.write_text(p.read_text().replace("fun routeCode(", "fun routeCodeRemoved("))
+        self.assert_problem("missing declaration")
+
     def test_resurrected_screening_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CallScreeningDecision.kt"
         p.write_text("package org.evensteven.phone.telecom\n")
