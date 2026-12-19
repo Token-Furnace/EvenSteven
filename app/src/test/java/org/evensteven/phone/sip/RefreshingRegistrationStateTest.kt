@@ -58,4 +58,106 @@ class RefreshingRegistrationStateTest {
             refreshingRegistrationState(code = 400, previouslyRegistered = true),
         )
     }
+
+    @Test
+    fun failedRegistrationBlocksRefreshEvenWhenRefreshCarriesNoError() {
+        // Progress -> Failed(503) -> Refreshing with cleared errorInfo:
+        // the sticky last error keeps the account offline.
+        var evidence = RegistrationEvidence()
+        evidence = evidence.after("Progress", 0)
+        evidence = evidence.after("Failed", 503)
+        assertEquals(RegistrationState.ERROR, refreshingRegistrationState(0, evidence.registered, evidence.lastErrorCode))
+
+        // A real success is the only thing that clears the gate.
+        evidence = evidence.after("Ok", 0)
+        assertEquals(RegistrationState.REGISTERED, refreshingRegistrationState(0, evidence.registered, evidence.lastErrorCode))
+    }
+
+    @Test
+    fun failedRefreshItselfSticksUntilSuccess() {
+        var evidence = RegistrationEvidence().after("Ok", 0)
+        evidence = evidence.after("Refreshing", 503)
+        assertEquals(RegistrationState.ERROR, refreshingRegistrationState(0, evidence.registered, evidence.lastErrorCode))
+        evidence = evidence.after("Ok", 0)
+        assertEquals(RegistrationState.REGISTERED, refreshingRegistrationState(0, evidence.registered, evidence.lastErrorCode))
+    }
+
+    @Test
+    fun progressDoesNotClearFailureGate() {
+        val failed = RegistrationEvidence(registered = true).after("Failed", 503)
+        assertEquals(failed, failed.after("Progress", 0))
+        assertEquals(RegistrationState.ERROR, refreshingRegistrationState(503, failed.registered, failed.lastErrorCode))
+    }
+
+    @Test
+    fun neverRegisteredRefreshStaysOffline() {
+        val evidence = RegistrationEvidence().after("Refreshing", 503)
+        assertEquals(RegistrationState.ERROR, refreshingRegistrationState(503, evidence.registered, evidence.lastErrorCode))
+        assertEquals(RegistrationState.REGISTERING, refreshingRegistrationState(0, false, 0))
+    }
+
+    @Test
+    fun teardownDropsHistoricalSuccess() {
+        val evidence = RegistrationEvidence(registered = true, lastErrorCode = 503).after("Cleared", 0)
+        assertEquals(RegistrationEvidence(), evidence)
+        assertEquals(RegistrationState.REGISTERING, refreshingRegistrationState(0, evidence.registered, evidence.lastErrorCode))
+    }
+
+    @Test
+    fun transportFailureWithoutSipCodeBlocksRefresh() {
+        // Ok -> Failed(0) -> Refreshing(0): a dead uplink or captive portal
+        // reports Failed with no SIP code. The sticky flag must keep the
+        // account offline instead of re-affirming REGISTERED.
+        var evidence = RegistrationEvidence().after("Ok", 0)
+        evidence = evidence.after("Failed", 0)
+        assertEquals(true, evidence.failedSinceOk)
+        assertEquals(0, evidence.lastErrorCode)
+        assertEquals(
+            RegistrationState.ERROR,
+            refreshingRegistrationState(0, evidence.registered, evidence.lastErrorCode, evidence.failedSinceOk),
+        )
+    }
+
+    @Test
+    fun successAfterTransportFailureReopensRefresh() {
+        var evidence = RegistrationEvidence().after("Ok", 0).after("Failed", 0)
+        evidence = evidence.after("Ok", 0)
+        assertEquals(false, evidence.failedSinceOk)
+        assertEquals(
+            RegistrationState.REGISTERED,
+            refreshingRegistrationState(0, evidence.registered, evidence.lastErrorCode, evidence.failedSinceOk),
+        )
+    }
+
+    @Test
+    fun registeredStaysOfflineThroughStickySipFailure() {
+        // Rechecker gap: registered=true must not survive Failed(503) -> Refreshing(0).
+        val evidence = RegistrationEvidence().after("Ok", 0).after("Failed", 503)
+        assertEquals(true, evidence.registered)
+        assertEquals(
+            RegistrationState.ERROR,
+            refreshingRegistrationState(0, evidence.registered, evidence.lastErrorCode, evidence.failedSinceOk),
+        )
+    }
+
+    @Test
+    fun progressKeepsTransportFailureGate() {
+        val failed = RegistrationEvidence().after("Ok", 0).after("Failed", 0)
+        val progressed = failed.after("Progress", 0)
+        assertEquals(failed, progressed)
+        assertEquals(
+            RegistrationState.ERROR,
+            refreshingRegistrationState(0, progressed.registered, progressed.lastErrorCode, progressed.failedSinceOk),
+        )
+    }
+
+    @Test
+    fun teardownClearsTransportFailureGate() {
+        val evidence = RegistrationEvidence().after("Ok", 0).after("Failed", 0).after("Cleared", 0)
+        assertEquals(RegistrationEvidence(), evidence)
+        assertEquals(
+            RegistrationState.REGISTERING,
+            refreshingRegistrationState(0, evidence.registered, evidence.lastErrorCode, evidence.failedSinceOk),
+        )
+    }
 }
