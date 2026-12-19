@@ -141,6 +141,10 @@ class Relay:
           CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, did TEXT, kind TEXT, key TEXT, state TEXT);
         """)
         self.db.execute("INSERT OR IGNORE INTO meta VALUES('epoch', ?)", (secrets.token_hex(4),))
+        # Alerts have a connection of their own: `lock` is held while voip.ms answers a send or a list, and an alert must not wait for that.
+        own = db != ":memory:"
+        self.inbox = sqlite3.connect(db, check_same_thread=False, isolation_level=None) if own else self.db
+        self.inbox_lock = threading.Lock() if own else self.lock
         self.epoch = self.db.execute("SELECT v FROM meta WHERE k='epoch'").fetchone()[0]
 
     def hook_secret(self, did):
@@ -188,7 +192,8 @@ class Relay:
             try:
                 self.wake(endpoint)
                 change, values = "woken=?, tries=0, due=0", (seq,)
-            except (OSError, ValueError):
+            except (OSError, ValueError) as error:
+                print("wake", getattr(error, "code", type(error).__name__), flush=True)
                 change, values = "tries=?, due=?", (tries + 1, self.clock() + 10 * 2 ** min(tries, 9))
             with self.lock:
                 self.db.execute(f"UPDATE phones SET {change} WHERE did=? AND push=?", (*values, did, endpoint))
@@ -205,8 +210,8 @@ class Relay:
         links = [m["url"] for m in message.get("media") or []]
         if not re.fullmatch(r"\d{1,20}", key) or not re.fullmatch(r"\d{3,15}", peer) or not isinstance(text, str):
             return False
-        with self.lock:
-            self.db.execute("INSERT OR REPLACE INTO meta VALUES(?, '1')", ("alerted" + did,))
+        with self.inbox_lock:
+            self.inbox.execute("INSERT OR REPLACE INTO meta VALUES(?, '1')", ("alerted" + did,))
         if message.get("type") != "MMS" and did not in self.all_texts:
             return True
         try:
@@ -214,24 +219,24 @@ class Relay:
         except (KeyError, TypeError, ValueError):
             sent = 0
         now = self.clock()
-        with self.lock:
-            self.db.execute("BEGIN")
+        with self.inbox_lock:
+            self.inbox.execute("BEGIN IMMEDIATE")
             try:
-                self.incoming(did, key, {"peer": peer, "time": int(sent if now - 7 * 86400 < sent < now + 60 else now), "text": text,
+                self.incoming(self.inbox, did, key, {"peer": peer, "time": int(sent if now - 7 * 86400 < sent < now + 60 else now), "text": text,
                                          "media": [u for u in links[:10] if from_voipms(u)]})
-                self.db.execute("COMMIT")
+                self.inbox.execute("COMMIT")
             except BaseException:
-                self.db.execute("ROLLBACK")
+                self.inbox.execute("ROLLBACK")
                 raise
         self.work.set()
         return True
 
-    def incoming(self, did, key, keep):
+    def incoming(self, db, did, key, keep):
         """voip.ms gives a message the same id in the alert and in the list, so each is stored once whatever comes first."""
-        if self.db.execute("INSERT OR IGNORE INTO incoming VALUES(?,?,?)", (did, key, json.dumps(keep))).rowcount:
-            self.event(did, "in", key, "")
+        if db.execute("INSERT OR IGNORE INTO incoming VALUES(?,?,?)", (did, key, json.dumps(keep))).rowcount:
+            self.event(did, "in", key, "", db)
         for n, url in enumerate(keep["media"]):   # a later link replaces one that may have expired
-            self.db.execute("INSERT INTO pictures VALUES(?,?,?,?,NULL,0,0) ON CONFLICT DO UPDATE SET url=excluded.url WHERE data IS NULL", (did, key, n, url))
+            db.execute("INSERT INTO pictures VALUES(?,?,?,?,NULL,0,0) ON CONFLICT DO UPDATE SET url=excluded.url WHERE data IS NULL", (did, key, n, url))
 
     def download(self):
         """Fetch waiting pictures at once: nobody promises how long a link lives. Returns how many are still missing."""
@@ -304,12 +309,12 @@ class Relay:
                 return
         saved = self.db.execute("SELECT v FROM meta WHERE k=?", ("polled" + did,)).fetchone()
         rows = self.rows(did, float(saved[0]) if saved else now - FIRST_DAYS * 86400)
-        self.db.execute("BEGIN")
+        self.db.execute("BEGIN IMMEDIATE")
         try:
             for row in sorted(rows, key=lambda r: (r["date"], int(r["id"]))):
                 if str(row.get("type")) == "1":
                     keep = {"peer": str(row["contact"]), "time": utc(row["date"]), "text": row.get("message") or "", "media": media_urls(row)}
-                    self.incoming(did, str(row["id"]), keep)
+                    self.incoming(self.db, did, str(row["id"]), keep)
                 else:
                     self.match(did, row)
             for ref, in self.db.execute("SELECT ref FROM outbox WHERE did=? AND state='pending' AND started<?", (did, now - UNKNOWN_AFTER)).fetchall():
@@ -336,8 +341,8 @@ class Relay:
         if found and found[1] not in ("delivered", carrier_state(row)):
             self.state(did, found[0], carrier_state(row))
 
-    def event(self, did, kind, key, state):
-        self.db.execute("INSERT INTO events(did, kind, key, state) VALUES(?,?,?,?)", (did, kind, key, state))
+    def event(self, did, kind, key, state, db=None):
+        (db or self.db).execute("INSERT INTO events(did, kind, key, state) VALUES(?,?,?,?)", (did, kind, key, state))
 
     def state(self, did, ref, state, provider_id=None):
         self.db.execute("UPDATE outbox SET state=?, provider_id=COALESCE(?, provider_id) WHERE did=? AND ref=?", (state, provider_id, did, ref))

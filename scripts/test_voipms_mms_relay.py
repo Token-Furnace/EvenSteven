@@ -1,5 +1,5 @@
 """Relay tests against voip.ms answers recorded on 2026-12-19 from a test number (numbers, texts and links replaced)."""
-import base64, contextlib, hashlib, importlib.util, io, json, sys, threading, unittest, urllib.error, urllib.request
+import base64, contextlib, hashlib, importlib.util, io, json, sys, tempfile, threading, unittest, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -241,6 +241,32 @@ class RelayTest(unittest.TestCase):
             self.fetch()
         self.assertEqual(asked, ["getMMS"])
 
+    def test_an_alert_does_not_wait_for_a_slow_send(self):
+        sending, answered = threading.Event(), threading.Event()
+
+        def slow(method, **kw):
+            sending.set()
+            answered.wait(10)
+            return {"status": "success", "mms": 900}
+        with tempfile.TemporaryDirectory() as folder:
+            busy = relay.Relay(folder + "/relay.db", slow, clock=lambda: self.now)
+            thread = threading.Thread(target=busy.send, args=(DID, "ref-00000001", PEER, "x" * 300, []))
+            thread.start()
+            sending.wait(5)
+            try:
+                stored = []
+                alerting = threading.Thread(target=lambda: stored.append(busy.alert(DID, alert(12))))
+                alerting.start()
+                alerting.join(3)
+                self.assertEqual(stored, [True])
+            finally:
+                answered.set()
+                thread.join()
+            busy.api = None
+            self.assertEqual([m["id"] for m in busy.messages(DID, "")["messages"]], ["12"])
+            busy.inbox.close()
+            busy.db.close()
+
     def test_old_messages_are_forgotten(self):
         self.relay.alert(DID, alert(12, media=["https://voip.ms/media/t/media.png"]))
         self.relay.download()
@@ -303,7 +329,8 @@ class RelayTest(unittest.TestCase):
             raise OSError
         self.relay.wake = down
         self.relay.alert(DID, alert(14))
-        self.relay.wake_phones()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.relay.wake_phones()
         self.relay.wake = woken.append
         self.assertEqual(self.relay.wake_phones(), 0)
         self.now += 11
