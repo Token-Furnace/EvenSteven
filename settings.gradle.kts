@@ -36,6 +36,12 @@ if (!providers.gradleProperty("shellOnly").isPresent) {
     // Android adapter layer for push (receiver/service/protocol): only in
     // the full app build, never the standalone shell.
     include(":feature-push-android")
+    // Optional Google (FCM) push transport: only with -PgooglePush, so the
+    // free build never contains com.google.firebase / com.google.android.gms
+    // (scripts/check_dep_guard.py proves the confinement).
+    if (providers.gradleProperty("googlePush").isPresent) {
+        include(":feature-push-google")
+    }
     include(":data")
     include(":sip-api")
     include(":telecom-sim")
