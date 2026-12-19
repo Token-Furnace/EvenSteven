@@ -249,6 +249,13 @@
     <string name="messages_send">傳送</string>
     <string name="msg_err_invalid_target">請輸入有效的 SIP URI 或號碼</string>
     <string name="msg_err_empty_body">訊息不能為空</string>
+    <string name="msg_status_sending">傳送中</string>
+    <string name="msg_status_sent">已傳送</string>
+    <string name="msg_status_delivered">已送達</string>
+    <string name="msg_status_failed">失敗</string>
+    <string name="msg_status_not_confirmed">未確認</string>
+    <string name="notif_carrier_reply">回覆</string>
+    <string name="notif_carrier_not_sent">未傳送: %1$s</string>
     <string name="enter_number_or_sip">輸入號碼或 SIP 地址</string>
     <string name="dialpad_keyboard_open">輸入 SIP 地址</string>
     <string name="dialpad_keypad_open">顯示撥號鍵盤</string>

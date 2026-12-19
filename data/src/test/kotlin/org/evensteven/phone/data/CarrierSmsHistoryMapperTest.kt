@@ -29,7 +29,12 @@ class CarrierSmsHistoryMapperTest {
         dateMs: Long = providerId * 1_000L,
         type: Int = MESSAGE_TYPE_INBOX,
         read: Boolean = true,
-    ) = CarrierSmsRow(providerId, subscriptionId, address, body, dateMs, type, read)
+        delivered: Boolean = false,
+        unconfirmed: Boolean = false,
+    ) = CarrierSmsRow(
+        providerId, subscriptionId, address, body, dateMs, type, read,
+        delivered, unconfirmed,
+    )
 
     @Test
     fun formatVariantsGroupIntoOneThread() {
@@ -146,6 +151,36 @@ class CarrierSmsHistoryMapperTest {
         val message = byThread.getValue(conversations[0].threadKey).single()
         assertEquals("carrier:42", message.id)
         assertEquals("carrier:1", message.accountId)
+    }
+
+    @Test
+    fun sentRowWithCompleteStatusMapsDelivered() {
+        val rows = listOf(
+            row(1, type = MESSAGE_TYPE_SENT, delivered = true),
+            row(2, type = MESSAGE_TYPE_SENT),
+        )
+
+        val (_, byThread) = CarrierSmsHistoryMapper.mapHistory(rows)
+        val messages = byThread.getValue("carrier:1|2125550101")
+
+        assertEquals(VoipMessageStatus.DELIVERED, messages[0].status)
+        assertEquals(VoipMessageStatus.SENT, messages[1].status)
+    }
+
+    @Test
+    fun unconfirmedFailedRowMapsUnknownNotFailed() {
+        // Outbox row whose radio never answered (killed process): shown
+        // "not confirmed", never offered blind retry (sms-fixes §2/§5).
+        val rows = listOf(
+            row(1, type = MESSAGE_TYPE_FAILED, unconfirmed = true),
+            row(2, type = MESSAGE_TYPE_FAILED),
+        )
+
+        val (_, byThread) = CarrierSmsHistoryMapper.mapHistory(rows)
+        val messages = byThread.getValue("carrier:1|2125550101")
+
+        assertEquals(VoipMessageStatus.UNKNOWN, messages[0].status)
+        assertEquals(VoipMessageStatus.FAILED, messages[1].status)
     }
 
     @Test
