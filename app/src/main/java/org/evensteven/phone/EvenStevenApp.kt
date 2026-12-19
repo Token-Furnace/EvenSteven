@@ -5,12 +5,15 @@ import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import org.evensteven.phone.sip.SignalingRoute
-import org.evensteven.phone.sip.resolve
+import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.sip.MediaRelayGuard
+import org.evensteven.phone.sip.SignalingRoute
+import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryContext
 import org.evensteven.phone.sip.SipEngineFactoryProvider
-import org.evensteven.phone.sip.SipEngine
+import org.evensteven.phone.sip.resolve
+import org.evensteven.phone.sip.resolveTurn
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.sip.SipTrustStore
 import org.evensteven.phone.sip.VoipEngineListener
@@ -25,9 +28,20 @@ import org.evensteven.phone.data.UnifiedCallLogRepository
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.push.AppPushWakeCallbacks
 import org.evensteven.phone.push.PushConfigHelper
+import org.evensteven.phone.push.PushHostRegistry
+import org.evensteven.phone.push.PushLifecycle
+import org.evensteven.phone.push.PushManagerLifecycle
+import org.evensteven.phone.push.PushNotificationHost
 import org.evensteven.phone.push.PushNotificationManager
+import org.evensteven.phone.push.PushSettingsProvider
+import org.evensteven.phone.push.PushWakeCallbacks
+import org.evensteven.phone.push.SettingsPushSettingsProvider
+import org.evensteven.phone.push.SipAccountWebPushKeyProvider
+import org.evensteven.phone.push.WebPushKeyProvider
 import org.evensteven.phone.service.NothingGlyphManager
+import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +71,14 @@ class EvenStevenApp : Application() {
         private set
     lateinit var pushNotificationManager: PushNotificationManager
         private set
+    lateinit var pushSettingsProvider: PushSettingsProvider
+        private set
+    lateinit var webPushKeyProvider: WebPushKeyProvider
+        private set
+    lateinit var pushWakeCallbacks: PushWakeCallbacks
+        private set
+    lateinit var pushLifecycle: PushLifecycle
+        private set
     lateinit var callCoordinator: UnifiedCallCoordinator
         private set
     lateinit var screeningCoordinator: ScreeningCoordinator
@@ -71,13 +93,10 @@ class EvenStevenApp : Application() {
         get() = callCoordinator.cellularCallManager
 
     /**
-     * Issue #52 Slice A: shared SOCKS-plugin loopback provider injected
-     * into BOTH engine adapters (engines interchangeable; the plugin is
-     * ours, below the port). Resolves the route descriptor first —
-     * a refused route or a non-proxy account yields null (no relay, no
-     * fallback). The remote leg is the descriptor route host (registrar
-     * or outbound proxy), TLS name likewise; the proxy password goes
-     * only to the bridge and is never logged.
+     * Issue #52 Slice A: shared SOCKS5 signaling-only loopback provider
+     * injected into BOTH engine adapters (engines interchangeable; plugin
+     * lives below the port). Proxy password goes only to the bridge and is
+     * never logged.
      */
     private fun socksPluginRelayPort(account: SipAccount): Int? {
         val route = SignalingRoute.resolve(account) as? SignalingRoute.Spec ?: return null
@@ -87,6 +106,7 @@ class EvenStevenApp : Application() {
             proxyPort = proxy.port,
             proxyUser = proxy.username,
             proxyPass = account.signalingProxyPassword,
+            proxyTls = proxy.tls,
             remoteHost = route.routeHostBare,
             remotePort = route.routePort ?: account.transport.defaultPort,
         )
@@ -119,8 +139,13 @@ class EvenStevenApp : Application() {
                 is SignalingRoute.Refused -> null
             }
         },
+        socksTurnRelayProvider = ::socksTurnPluginRelayPort,
         onTransportRecovery = { account ->
-            if (account.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(account.domain)) {
+            if (account.signalingProxyType == SignalingProxyType.SOCKS5 &&
+                MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)
+            ) {
+                embeddedTailscaleManager.rebindSocksTurnRelays()
+            } else if (account.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(account.domain)) {
                 embeddedTailscaleManager.rebindRelays()
             }
         },
@@ -183,6 +208,36 @@ class EvenStevenApp : Application() {
         return factories
     }
 
+    /**
+     * Issue #52/#53: shared SOCKS5+TURN network-plugin loopback provider
+     * injected identically into BOTH `LinphoneEngine` and `BaresipSipEngine`.
+     * Resolves both [SignalingRoute.resolve] and [MediaRelayGuard.resolveTurn]
+     * above the bridge; any refusal or absent plugin yields null (fail-closed,
+     * never direct). Passwords go only to the bridge and are never logged.
+     */
+    private fun socksTurnPluginRelayPort(account: SipAccount): Int? {
+        val route = SignalingRoute.resolve(account) as? SignalingRoute.Spec ?: return null
+        val proxy = route.proxy ?: return null
+        if (!MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)) return null
+        val turn = (MediaRelayGuard.resolveTurn(account) as? MediaRelayGuard.TurnResult.Spec)?.turn
+            ?: return null
+        return embeddedTailscaleManager.ensureSocksTurnSipRelay(
+            proxyHost = proxy.hostBare,
+            proxyPort = proxy.port,
+            proxyUser = proxy.username,
+            proxyPass = account.signalingProxyPassword,
+            proxyTls = proxy.tls,
+            remoteHost = route.routeHostBare,
+            remotePort = route.routePort ?: account.transport.defaultPort,
+            turnHost = turn.hostBare,
+            turnPort = turn.port,
+            turnUser = turn.username,
+            turnPass = account.turnRelayPassword,
+            turnRealm = turn.realm,
+            turnTransport = turn.transport.name,
+        )
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -224,30 +279,55 @@ class EvenStevenApp : Application() {
                     callCoordinator.onSipLog("Network switched while Tailscale active — refreshing SIP registrations")
                     callCoordinator.refreshSipRegistrations()
                 }
+            },
+            onSocksTurnRebound = { relayKey ->
+                if (::callCoordinator.isInitialized) {
+                    callCoordinator.onSocksTurnRelayRebound(relayKey)
+                }
+            },
+            onSocksTurnMediaFailed = { relayKey, reason ->
+                if (::callCoordinator.isInitialized) {
+                    callCoordinator.onSocksTurnRelayMediaFailed(relayKey, reason)
+                }
             }
+        )
+        pushSettingsProvider = SettingsPushSettingsProvider(settingsRepository)
+        webPushKeyProvider = SipAccountWebPushKeyProvider(sipAccountRepository)
+        pushWakeCallbacks = AppPushWakeCallbacks(
+            wakeSip = {
+                if (settingsRepository.current.embeddedTailscaleEnabled) {
+                    embeddedTailscaleManager.startIfEnabled()
+                    embeddedTailscaleManager.rebindRelays()
+                }
+                embeddedTailscaleManager.rebindSocksTurnRelays()
+                if (::callCoordinator.isInitialized) {
+                    callCoordinator.onPushWakeReceived()
+                }
+            },
+            endpointChanged = {
+                if (::callCoordinator.isInitialized && settingsRepository.current.pushRfc8599Enabled) {
+                    callCoordinator.syncSipAccounts(sipAccountRepository.getAccounts())
+                }
+            },
+            startService = { SipForegroundService.start(this) },
+            logSink = { line ->
+                if (::callCoordinator.isInitialized) callCoordinator.onSipLog(line)
+            },
         )
         pushNotificationManager = PushNotificationManager(
             context = this,
             settingsRepository = settingsRepository,
             sipAccountRepository = sipAccountRepository,
-            logSink = { line ->
-                if (::callCoordinator.isInitialized) callCoordinator.onSipLog(line)
-            },
+            logSink = { line -> pushWakeCallbacks.log(line) },
             onEndpointChanged = {
-                if (::callCoordinator.isInitialized && settingsRepository.current.pushRfc8599Enabled) {
-                    callCoordinator.syncSipAccounts(sipAccountRepository.getAccounts())
-                }
+                pushWakeCallbacks.onEndpointChanged(settingsRepository.current.pushUnifiedEndpoint)
             },
-            onWakeSip = {
-                if (settingsRepository.current.embeddedTailscaleEnabled) {
-                    embeddedTailscaleManager.startIfEnabled()
-                    embeddedTailscaleManager.rebindRelays()
-                }
-                if (::callCoordinator.isInitialized) {
-                    callCoordinator.onPushWakeReceived()
-                }
-            }
+            onWakeSip = { pushWakeCallbacks.onWakeSip() }
         )
+        pushLifecycle = PushManagerLifecycle(pushNotificationManager, pushSettingsProvider)
+        // Process-lifetime host for the UnifiedPush receiver. Registered once
+        // in onCreate and never unregistered: it lives as long as the process.
+        PushHostRegistry.register(PushNotificationHost(pushNotificationManager))
         callCoordinator = UnifiedCallCoordinator(
             context = this,
             simRepository = simRepository,

@@ -43,6 +43,12 @@ interface CarrierSmsHistorySupport {
     ): VoipMessageSendResult
 
     /**
+     * Remove one FAILED outgoing row before its text is sent again. True only
+     * for the caller that removed it, so a double press cannot send twice.
+     */
+    fun takeFailed(context: Context, messageId: String): Boolean = false
+
+    /**
      * Observe provider changes so new texts appear without reopening
      * the Messages screen. Returns a handle whose close() unregisters;
      * null when observation is unavailable (release build).
@@ -76,6 +82,9 @@ object CarrierSmsHistoryHolder {
         address: String,
         body: String,
     ): VoipMessageSendResult? = impl?.send(context, subscriptionId, address, body)
+
+    fun takeFailed(context: Context, messageId: String): Boolean =
+        impl?.takeFailed(context, messageId) ?: false
 
     fun startObserving(context: Context, onChange: () -> Unit): AutoCloseable? =
         impl?.startObserving(context, onChange)

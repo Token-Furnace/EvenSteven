@@ -253,6 +253,13 @@
     <string name="messages_send">ئەۋەتىش</string>
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
+    <string name="msg_status_sending">ئەۋەتىۋاتىدۇ</string>
+    <string name="msg_status_sent">ئەۋەتىلدى</string>
+    <string name="msg_status_delivered">يەتكۈزۈلدى</string>
+    <string name="msg_status_failed">مەغلۇپ بولدى</string>
+    <string name="msg_status_not_confirmed">جەزملەشتۈرۈلمىدى</string>
+    <string name="notif_carrier_reply">جاۋاب</string>
+    <string name="notif_carrier_not_sent">ئەۋەتىلمىدى: %1$s</string>
     <string name="enter_number_or_sip">نومۇر ياكى SIP ئادرېسى كىرگۈزۈڭ</string>
     <string name="dialpad_keyboard_open">SIP ئادرېسى كىرگۈزۈڭ</string>
     <string name="dialpad_keypad_open">نومۇر تاختىسىنى كۆرسىتىش</string>

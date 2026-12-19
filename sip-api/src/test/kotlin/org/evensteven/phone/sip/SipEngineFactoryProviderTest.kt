@@ -50,6 +50,7 @@ class SipEngineFactoryProviderTest {
             listener = listener,
             postToMain = {},
             socksRelayProvider = { _: SipAccount -> null },
+            socksTurnRelayProvider = { _: SipAccount -> null },
             embeddedTailscaleRelayProvider = { _: SipAccount -> null },
             onTransportRecovery = {},
             pushContactParamsProvider = { null },

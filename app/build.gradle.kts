@@ -66,11 +66,7 @@ android {
         // Issue #25: runtime capability mirror of -PengineFree (presence).
         buildConfigField("boolean", "ENGINE_FREE", engineFree.toString())
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
-        buildConfigField(
-            "boolean",
-            "WITHOUT_EMBEDDED_TAILSCALE",
-            withoutEmbeddedTailscale.toString(),
-        )
+        buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

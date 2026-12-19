@@ -261,6 +261,13 @@
     <string name="messages_send">Siųsti</string>
     <string name="msg_err_invalid_target">Įveskite tinkamą SIP URI arba numerį</string>
     <string name="msg_err_empty_body">Žinutė negali būti tuščia</string>
+    <string name="msg_status_sending">Siunčiama</string>
+    <string name="msg_status_sent">Išsiųsta</string>
+    <string name="msg_status_delivered">Pristatyta</string>
+    <string name="msg_status_failed">Nepavyko</string>
+    <string name="msg_status_not_confirmed">Nepatvirtinta</string>
+    <string name="notif_carrier_reply">Atsakyti</string>
+    <string name="notif_carrier_not_sent">Neišsiųsta: %1$s</string>
     <string name="enter_number_or_sip">Įveskite numerį arba SIP adresą</string>
     <string name="dialpad_keyboard_open">Įveskite SIP adresą</string>
     <string name="dialpad_keypad_open">Rodyti klaviatūrą</string>

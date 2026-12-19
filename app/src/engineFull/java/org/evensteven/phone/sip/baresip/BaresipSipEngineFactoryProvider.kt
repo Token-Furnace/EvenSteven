@@ -27,6 +27,7 @@ class BaresipSipEngineFactoryProvider : SipEngineFactoryProvider {
             // loop thread.
             eventPoster = context.postToMain,
             socksRelayProvider = context.socksRelayProvider,
+            socksTurnRelayProvider = context.socksTurnRelayProvider,
             // Same root list as the full engine build: the shim reads
             // <dataDir>/sip-trust/roots.pem, written by the shared trust store.
             nativeConfig = {

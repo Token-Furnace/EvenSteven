@@ -22,6 +22,8 @@ data class SipEngineFactoryContext(
     val postToMain: (Runnable) -> Unit,
     /** SOCKS plugin loopback port for a proxy account, or null (refuse). */
     val socksRelayProvider: (SipAccount) -> Int?,
+    /** SOCKS+TURN loopback port for a relay-only proxy account, or null (refuse). */
+    val socksTurnRelayProvider: (SipAccount) -> Int?,
     /** Embedded-tailnet relay port for an account, or null (refuse). */
     val embeddedTailscaleRelayProvider: (SipAccount) -> Int?,
     /** Rebind relays after a transport recovery for [SipAccount]. */

@@ -257,6 +257,13 @@
     <string name="messages_send">Sūtīt</string>
     <string name="msg_err_invalid_target">Ievadiet derīgu SIP URI vai numuru</string>
     <string name="msg_err_empty_body">Ziņa nevar būt tukša</string>
+    <string name="msg_status_sending">Sūta</string>
+    <string name="msg_status_sent">Nosūtīts</string>
+    <string name="msg_status_delivered">Piegādāts</string>
+    <string name="msg_status_failed">Neizdevās</string>
+    <string name="msg_status_not_confirmed">Nepārbaudīts</string>
+    <string name="notif_carrier_reply">Atbildēt</string>
+    <string name="notif_carrier_not_sent">Nav nosūtīts: %1$s</string>
     <string name="enter_number_or_sip">Ievadiet numuru vai SIP adresi</string>
     <string name="dialpad_keyboard_open">Ievadiet SIP adresi</string>
     <string name="dialpad_keypad_open">Rādīt tastatūru</string>

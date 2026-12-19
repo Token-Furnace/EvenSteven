@@ -274,6 +274,13 @@
     <string name="messages_send">Отправить</string>
     <string name="msg_err_invalid_target">Введите корректный SIP URI или номер</string>
     <string name="msg_err_empty_body">Сообщение не может быть пустым</string>
+    <string name="msg_status_sending">Отправка</string>
+    <string name="msg_status_sent">Отправлено</string>
+    <string name="msg_status_delivered">Доставлено</string>
+    <string name="msg_status_failed">Не удалось</string>
+    <string name="msg_status_not_confirmed">Не подтверждено</string>
+    <string name="notif_carrier_reply">Ответить</string>
+    <string name="notif_carrier_not_sent">Не отправлено: %1$s</string>
     <string name="enter_number_or_sip">Введите номер или SIP-адрес</string>
     <string name="dialpad_keyboard_open">Введите SIP-адрес</string>
     <string name="dialpad_keypad_open">Показать клавиатуру</string>
