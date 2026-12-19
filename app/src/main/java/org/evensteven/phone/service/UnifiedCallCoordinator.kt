@@ -965,6 +965,20 @@ class UnifiedCallCoordinator(
     private val _sipRecordingActive = MutableStateFlow(false)
     val sipRecordingActive: StateFlow<Boolean> = _sipRecordingActive.asStateFlow()
 
+    // #60 slice C follow-up: re-post the ongoing notification whenever the
+    // recording state transitions, so its marker never goes stale mid-call.
+    // Declared here (after _sipRecordingActive above), NOT inside the init
+    // block at the top of this class: init runs in source order and the
+    // Main.immediate scope would execute the collect inline during
+    // construction, dereferencing this flow before it is initialized.
+    private val recordingNotificationRepostJob = scope.launch {
+        _sipRecordingActive.collect {
+            _sipActiveCall.value?.let { call ->
+                SipForegroundService.showOngoingCallNotification(appContext, call)
+            }
+        }
+    }
+
     private var recordingCallId: String? = null
     private var currentRecordingName: String? = null
 
