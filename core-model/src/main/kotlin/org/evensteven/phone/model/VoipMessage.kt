@@ -7,7 +7,16 @@ package org.evensteven.phone.model
  */
 enum class VoipMessageTransport {
     SIP_SIMPLE,
-    VOIP_SMS_GATEWAY
+    VOIP_SMS_GATEWAY,
+
+    /**
+     * Carrier SMS via the system telephony provider (issue #42
+     * overnight §1-B). Appended last: transports persist by name
+     * (`VoipMessageRecordMapper`), so declaration order carries no
+     * storage meaning. Carrier threads use accountId
+     * `carrier:<subscriptionId>` and provider-row ids `carrier:<id>`.
+     */
+    CARRIER_SMS,
 }
 
 enum class VoipMessageDirection {
