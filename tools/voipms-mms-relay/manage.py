@@ -72,7 +72,8 @@ class Alerts:
             print("ATTENTION: the webhook now goes to another address, which will no longer get this number's messages.")
         if not agree("Change: the webhook of this number goes to this relay. Everything else stays. Type yes: "):
             return print("nothing changed")
-        if whose != "this relay":
+        saved = self.relay.db.execute("SELECT 1 FROM meta WHERE k=?", ("before" + self.did,)).fetchone()
+        if whose != "this relay" or not saved:
             self.relay.db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",
                                   ("before" + self.did, json.dumps([str(now.get("webhook_enabled") or "0"), now.get("webhook") or ""])))
         self.put(now, "1", self.ours)
@@ -84,6 +85,7 @@ class Alerts:
             return print("not ours, nothing changed")
         saved = self.relay.db.execute("SELECT v FROM meta WHERE k=?", ("before" + self.did,)).fetchone()
         self.put(now, *(json.loads(saved[0]) if saved else ("0", "")))
+        self.relay.db.execute("DELETE FROM meta WHERE k=?", ("before" + self.did,))
         print("the old webhook setting is back")
 
 
@@ -96,13 +98,13 @@ def pair(relay, did, public_url):
 
 
 def main(args):
-    if len(args) < 3 or args[1] not in ("pair", "unpair", "alerts"):
+    if args[1:2] not in (["pair"], ["unpair"], ["alerts"]) or len(args) != (4 if args[1] == "alerts" else 3) or args[3:] not in ([], ["show"], ["on"], ["off"]):
         sys.exit(__doc__)
     config, did = json.load(open(args[0])), args[2]
     url = config.get("public_url", "")
     if did not in [line["did"] for line in config["lines"]] or urllib.parse.urlsplit(url).scheme != "https":
         sys.exit("CONFIG needs this number in lines and an https public_url")
-    relay = relay_module.Relay(config["db"], relay_module.login(config))
+    relay = relay_module.Relay(config["db"], relay_module.login(config) if args[1] == "alerts" else None)
     if args[1] == "pair":
         pair(relay, did, url)
     elif args[1] == "unpair":

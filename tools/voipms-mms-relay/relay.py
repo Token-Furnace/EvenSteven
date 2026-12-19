@@ -22,19 +22,23 @@ Nothing is logged except method, path kind and result code.
   POST /hook/SECRET                voip.ms' alert; SECRET is in the private database and in the number's webhook address
   POST /v1/messages                {"ref", "to", "text", "media": [{"type", "data"(base64)}]}; repeating a ref is safe
 """
-import base64, calendar, hashlib, hmac, ipaddress, json, mimetypes, os, re, secrets, socket, sqlite3, ssl, sys, threading, time
+import base64, calendar, hashlib, hmac, http.client, ipaddress, json, mimetypes, os, re, secrets, socket, sqlite3, ssl, sys, threading, time
 import urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 API = "https://voip.ms/api/v1/rest.php"
 POLL_SECONDS, PAGE, FIRST_DAYS, UNKNOWN_AFTER = 15, 50, 7, 300
 CATCH_UP_SECONDS, RECEIPT_SECONDS, KEEP_DAYS, PAIR_SECONDS = 300, 900, 60, 600   # with alerts the list is only asked this rarely
-MAX_ALERT, MAX_PICTURE, MEDIA_TRIES = 65_536, 8_000_000, 12
+MAX_ALERT, MAX_PICTURE, MEDIA_TRIES, MAX_CONNECTIONS = 65_536, 8_000_000, 12, 64
 PER_MINUTE = {"unauthorized": 60, "alert": 300, "phone": 600}
 WAKE = b"evensteven-messages"
 MAX_TEXT, MAX_MEDIA, MAX_MEDIA_BYTES = 2048, 3, 1_200_000
 MAX_BODY = MAX_MEDIA_BYTES * 4 // 3 + 20_000
 IMAGES = {"image/jpeg", "image/png", "image/gif"}
+
+
+# What a call to another server can fail with. HTTPException (an answer that is not HTTP, or cut off) is not an OSError.
+BAD_ANSWER = (OSError, ValueError, http.client.HTTPException)
 
 
 class ProviderDown(Exception):
@@ -51,7 +55,7 @@ def voipms_api(username, password):
         try:
             with urllib.request.urlopen(request, timeout=40) as answer:
                 return json.load(answer)
-        except (OSError, ValueError) as error:
+        except BAD_ANSWER as error:
             raise ProviderDown(type(error).__name__) from None   # never str(error): it could carry the request
     return call
 
@@ -79,10 +83,10 @@ def fetch_media(url):
     try:
         request = urllib.request.Request(url, headers={"User-Agent": "EvenSteven-relay/1"})
         with urllib.request.build_opener(OnlyVoipms).open(request, timeout=30) as answer:
-            data = answer.read(MAX_PICTURE + 1)
-    except (OSError, ValueError) as error:
+            data, size = answer.read(MAX_PICTURE + 1), answer.headers.get("Content-Length")
+    except BAD_ANSWER as error:
         raise ProviderDown(type(error).__name__) from None
-    if not data or len(data) > MAX_PICTURE:
+    if not data or len(data) > MAX_PICTURE or size and size != str(len(data)):   # a cut answer must not be kept as the picture
         raise ProviderDown("media_size")
     return data
 
@@ -192,7 +196,7 @@ class Relay:
             try:
                 self.wake(endpoint)
                 change, values = "woken=?, tries=0, due=0", (seq,)
-            except (OSError, ValueError) as error:
+            except BAD_ANSWER as error:
                 print("wake", getattr(error, "code", type(error).__name__), flush=True)
                 change, values = "tries=?, due=?", (tries + 1, self.clock() + 10 * 2 ** min(tries, 9))
             with self.lock:
@@ -260,22 +264,30 @@ class Relay:
             self.db.execute("DELETE FROM events WHERE kind='out' AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.did=events.did AND o.ref=events.key)")
 
     def run(self, dids):
-        """Background: pictures as soon as an alert came, the list at the start and then rarely, so an outage loses nothing."""
-        caught_up = 0
+        """Background: pictures as soon as an alert came, the list at the start and then rarely, so an outage loses nothing.
+        Nothing may end this thread: without it there are no pictures, no wakes and no catching up, and nobody would notice."""
+        self.caught_up = 0
         while True:
-            if self.clock() - caught_up >= CATCH_UP_SECONDS:
-                caught_up = self.clock()
-                for did in dids if self.api else ():
-                    try:
-                        with self.lock:
-                            self.poll(did, force=True)
-                    except Exception as error:   # the next round tries again
-                        print("catch_up", type(error).__name__, flush=True)
-                        caught_up = self.clock() - CATCH_UP_SECONDS + 30
-                self.forget_old()
-            waiting = self.download() + self.wake_phones()
+            waiting = 1
+            try:
+                waiting = self.round(dids)
+            except Exception as error:
+                print("background", type(error).__name__, flush=True)
             self.work.wait(5 if waiting else 30)
             self.work.clear()
+
+    def round(self, dids):
+        if self.clock() - self.caught_up >= CATCH_UP_SECONDS:
+            self.caught_up = self.clock()
+            for did in dids if self.api else ():
+                try:
+                    with self.lock:
+                        self.poll(did, force=True)
+                except Exception as error:
+                    print("catch_up", type(error).__name__, flush=True)
+                    self.caught_up = self.clock() - CATCH_UP_SECONDS + 30
+            self.forget_old()
+        return self.download() + self.wake_phones()
 
     def listed(self, method, did, since, **extra):
         day = lambda t: time.strftime("%Y-%m-%d", time.gmtime(t))
@@ -479,8 +491,12 @@ def handler(relay, lines):
             self.close_connection = True
             self.answer(401 if limit.ok("unauthorized") else 429, {"error": "unauthorized"})
 
+        def size(self):
+            length = self.headers.get("Content-Length") or "0"
+            return int(length) if re.fullmatch(r"[0-9]{1,9}", length) else -1
+
         def pair(self):
-            size = int(self.headers.get("Content-Length") or 0)
+            size = self.size()
             try:
                 paired = relay.pair(json.loads(self.rfile.read(size))["code"]) if 0 < size <= 1000 else None
             except (ValueError, KeyError, TypeError, AttributeError):
@@ -492,7 +508,7 @@ def handler(relay, lines):
             for known in hooks:
                 if hmac.compare_digest(seen, known):
                     did = hooks[known]
-            size = int(self.headers.get("Content-Length") or 0)
+            size = self.size()
             if not did:
                 return self.refuse()
             if not 0 < size <= MAX_ALERT or not limit.ok("alert", did):
@@ -520,7 +536,7 @@ def handler(relay, lines):
                 return self.pair()
 
             def work(did, url):
-                size = int(self.headers.get("Content-Length") or 0)
+                size = self.size()
                 if url.path not in ("/v1/messages", "/v1/push") or not 0 < size <= MAX_BODY:
                     self.close_connection = True
                     return 413 if size > MAX_BODY else 404, {"error": "not_accepted"}
@@ -532,6 +548,32 @@ def handler(relay, lines):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    """At most MAX_CONNECTIONS at once; one more is closed before it gets a thread."""
+
+    def __init__(self, *args):
+        self.free = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(*args)
+
+    def handle_error(self, request, address):
+        print("connection", sys.exc_info()[0].__name__, flush=True)   # mostly a client that hung up
+
+    def process_request(self, request, address):
+        if not self.free.acquire(blocking=False):
+            return self.shutdown_request(request)
+        try:
+            super().process_request(request, address)
+        except BaseException:
+            self.free.release()
+            raise
+
+    def process_request_thread(self, request, address):
+        try:
+            super().process_request_thread(request, address)
+        finally:
+            self.free.release()
+
+
 def serve(config, api):
     lines = [line for line in config["lines"] if re.fullmatch(r"\d{10}", line["did"]) and re.fullmatch(r"([0-9a-f]{64})?", line.get("token_sha256", ""))]
     if not lines or len(lines) != len(config["lines"]):
@@ -541,7 +583,7 @@ def serve(config, api):
         sys.exit("refusing to listen beyond loopback without tls_cert")
     os.umask(0o077)
     relay = Relay(config["db"], api, all_texts=[line["did"] for line in lines if line.get("all_texts")])
-    server = ThreadingHTTPServer((bind, config.get("port", 8790)), handler(relay, lines))
+    server = Server((bind, config.get("port", 8790)), handler(relay, lines))
     threading.Thread(target=relay.run, args=([line["did"] for line in lines],), daemon=True).start()
     if config.get("tls_cert"):
         context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)

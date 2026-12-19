@@ -45,6 +45,8 @@ Measured on a test number on 2026-12-19:
 - A refused webhook was not repeated within 50 minutes (a URL callback was,
   after 33 to 42 minutes). So the server asks the list when it starts and every
   5 minutes. voip.ms sometimes answers the list with nothing; it asks again.
+  This needs the login: a server that only receives misses what voip.ms sends
+  while it is off.
 - The picture links open without a login, still after 4 hours; how long they
   live is not documented. The server fetches a picture at once,
   keeps it 60 days, and gives it only to the paired phone. Links are never

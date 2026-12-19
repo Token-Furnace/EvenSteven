@@ -1,6 +1,5 @@
 """Relay tests against voip.ms answers recorded on 2026-12-19 from a test number (numbers, texts and links replaced)."""
-import base64, contextlib, hashlib, importlib.util, io, json, sys, tempfile, threading, unittest, urllib.error, urllib.request
-from http.server import ThreadingHTTPServer
+import base64, contextlib, hashlib, http.client, importlib.util, io, json, socket, sys, tempfile, threading, time, unittest, unittest.mock, urllib.error, urllib.request
 from pathlib import Path
 
 PATH = Path(__file__).resolve().parent.parent / "tools/voipms-mms-relay/relay.py"
@@ -90,6 +89,21 @@ class ManageTest(unittest.TestCase):
             self.quiet(alerts.on, lambda question: self.fail("already on"))
             self.quiet(alerts.off)
             self.assertEqual(number.now, number.before)
+
+    def test_off_also_restores_our_own_address_that_was_switched_off(self):
+        number = Number()
+        alerts = self.alerts(number)
+        number.now["webhook"] = number.before["webhook"] = alerts.ours
+        self.quiet(alerts.on, lambda question: True)
+        self.assertEqual(number.now["webhook_enabled"], "1")
+        self.quiet(alerts.off)
+        self.assertEqual(number.now, number.before)
+
+    def test_wrong_commands_explain_themselves(self):
+        for args in ([], ["c"], ["c", "alerts", DID], ["c", "alerts", DID, "maybe"], ["c", "pair"], ["c", "pair", DID, "x"]):
+            with self.assertRaises(SystemExit) as stop:
+                manage.main(args)
+            self.assertIn("manage.py CONFIG pair", str(stop.exception))
 
     def test_a_lost_setting_is_reported(self):
         number = Number()
@@ -288,7 +302,7 @@ class RelayTest(unittest.TestCase):
         self.assertEqual([self.relay.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("incoming", "pictures", "events")], [0, 0, 0])
 
     def test_http_alert_needs_the_secret_and_never_logs_it(self):
-        server = ThreadingHTTPServer(("127.0.0.1", 0), relay.handler(self.relay, [{"did": DID, "token_sha256": "0" * 64}]))
+        server = relay.Server(("127.0.0.1", 0), relay.handler(self.relay, [{"did": DID, "token_sha256": "0" * 64}]))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -350,6 +364,72 @@ class RelayTest(unittest.TestCase):
         self.relay.wake_phones()
         self.assertEqual(len(woken), 2)
 
+    def test_odd_answers_never_stop_the_background_work(self):
+        def odd(*args):
+            raise http.client.BadStatusLine("x")
+        self.relay.wake = odd
+        self.relay.pair(self.relay.pairing_code(DID))
+        self.relay.push(DID, "https://push.example/x")
+        self.relay.alert(DID, alert(12))
+        rounds = []
+
+        def wait(seconds):
+            rounds.append(seconds)
+            if len(rounds) == 3:
+                raise KeyboardInterrupt   # ends the endless loop, only here
+        self.relay.work.wait = wait
+        with contextlib.redirect_stdout(io.StringIO()) as log, self.assertRaises(KeyboardInterrupt):
+            self.relay.download = lambda: odd() if len(rounds) == 1 else 0
+            self.relay.run([DID])
+        self.assertIn("wake BadStatusLine", log.getvalue())
+        self.assertIn("background BadStatusLine", log.getvalue())
+
+    def test_a_cut_or_odd_picture_answer_is_not_a_picture(self):
+        class Answer(io.BytesIO):
+            headers = {"Content-Length": "10"}
+
+        class Opener:
+            def __init__(self, result):
+                self.result = result
+
+            def open(self, request, timeout):
+                if isinstance(self.result, Exception):
+                    raise self.result
+                return self.result
+        for result, good in ((Answer(b"x" * 10), True), (Answer(b"x" * 9), False), (http.client.IncompleteRead(b"x"), False)):
+            with unittest.mock.patch.object(relay.urllib.request, "build_opener", lambda *handlers: Opener(result)):
+                if good:
+                    self.assertEqual(relay.fetch_media("https://voip.ms/media/t/a.png"), b"x" * 10)
+                else:
+                    with self.assertRaises(relay.ProviderDown):
+                        relay.fetch_media("https://voip.ms/media/t/a.png")
+
+    def test_http_bad_length_gets_an_answer_and_connections_are_limited(self):
+        server = relay.Server(("127.0.0.1", 0), relay.handler(self.relay, [{"did": DID}]))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def ask(path):
+            with socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as raw:
+                raw.sendall(f"POST {path} HTTP/1.1\r\nHost: x\r\nContent-Length: xyz\r\n\r\n".encode())
+                return raw.recv(100)
+        with contextlib.redirect_stdout(io.StringIO()):
+            for path in ("/v1/pair", "/hook/wrong", "/hook/" + self.relay.hook_secret(DID)):
+                self.assertTrue(ask(path).startswith(b"HTTP/1.0 4"), path)
+            idle = [socket.create_connection(("127.0.0.1", server.server_port), timeout=5) for _ in range(relay.MAX_CONNECTIONS)]
+            try:
+                while server.free._value:
+                    time.sleep(0.01)
+                with socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as extra:
+                    self.assertEqual(extra.recv(10), b"")
+            finally:
+                for connection in idle:
+                    connection.close()
+            while server.free._value < relay.MAX_CONNECTIONS:
+                time.sleep(0.01)
+            self.assertTrue(ask("/v1/pair").startswith(b"HTTP/1.0 4"))
+
     def test_the_relay_never_wakes_an_address_in_the_home_network(self):
         for address in ("https://127.0.0.1/x", "https://10.0.0.5/x", "https://[::1]/x", "http://1.1.1.1/x"):
             with self.assertRaises(ValueError):
@@ -358,7 +438,7 @@ class RelayTest(unittest.TestCase):
     def test_http_token_is_tied_to_one_number(self):
         self.provider.rows = [row("11", "1", "hello")]
         hashes = [{"did": d, "token_sha256": hashlib.sha256(d.encode()).hexdigest()} for d in (DID, OTHER)]
-        server = ThreadingHTTPServer(("127.0.0.1", 0), relay.handler(self.relay, hashes))
+        server = relay.Server(("127.0.0.1", 0), relay.handler(self.relay, hashes))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
