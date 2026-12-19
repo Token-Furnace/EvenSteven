@@ -1179,6 +1179,49 @@ func TestRewriteInboundContactLoopback(t *testing.T) {
 	}
 }
 
+// TestRewriteOutboundRequestUriRemote pins the cursor-found dialog
+// routing completion: ACK/BYE whose Request-URI still carries the
+// loopback leg endpoint (from the inbound Contact rewrite) are
+// restored to the provider target; provider-targeted URIs unchanged.
+func TestRewriteOutboundRequestUriRemote(t *testing.T) {
+	cases := []struct {
+		name    string
+		headers string
+		want    string
+	}{
+		{
+			name:    "ack to loopback contact restored",
+			headers: "ACK sip:109587@127.0.0.1:5123 SIP/2.0\r\n",
+			want:    "ACK sip:109587@toronto3.voip.ms:5061 SIP/2.0\r\n",
+		},
+		{
+			name:    "bye loopback with params preserved",
+			headers: "BYE sip:127.0.0.1:5123;transport=tcp SIP/2.0\r\n",
+			want:    "BYE sip:toronto3.voip.ms:5061;transport=tcp SIP/2.0\r\n",
+		},
+		{
+			name:    "initial invite to provider unchanged",
+			headers: "INVITE sip:200@toronto3.voip.ms:5061 SIP/2.0\r\n",
+			want:    "INVITE sip:200@toronto3.voip.ms:5061 SIP/2.0\r\n",
+		},
+		{
+			name:    "other loopback port unchanged",
+			headers: "ACK sip:109587@127.0.0.1:9999 SIP/2.0\r\n",
+			want:    "ACK sip:109587@127.0.0.1:9999 SIP/2.0\r\n",
+		},
+	}
+	for _, tc := range cases {
+		if got := rewriteOutboundRequestUriRemote(tc.headers, 5123, "toronto3.voip.ms", 5061); got != tc.want {
+			t.Errorf("%s:\ngot  %q\nwant %q", tc.name, got, tc.want)
+		}
+	}
+	// IPv6 remote host is bracketed.
+	got := rewriteOutboundRequestUriRemote("ACK sip:u@127.0.0.1:5123 SIP/2.0\r\n", 5123, "2001:db8::1", 5061)
+	if got != "ACK sip:u@[2001:db8::1]:5061 SIP/2.0\r\n" {
+		t.Fatalf("ipv6 remote: got %q", got)
+	}
+}
+
 // TestDialSocksRemoteRetriesTransientFailures pins the retry from the
 // live S20 proof: first SOCKS connections dropped outright, third
 // attempt (through the drop-proxy to the fake TLS SOCKS server)

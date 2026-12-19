@@ -1772,6 +1772,9 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 		sess.rememberVia(origViaAddr, origViaProto, headerAddr)
 	}
 	newHeaders = rewriteSocksTurnOutboundHeaders(newHeaders, localClientAddr, localProxyAddr, headerAddr)
+	// ACK/BYE addressed to the rewritten inbound Contact carry the
+	// loopback endpoint as Request-URI; restore the provider target.
+	newHeaders = rewriteOutboundRequestUriRemote(newHeaders, s.localPort, s.remoteHost, s.remotePort)
 
 	s.releaseCallMediaIfDialogEnded(meta)
 
@@ -2229,6 +2232,9 @@ func (s *sipRelayInstance) processOutboundSip(raw []byte, localClientAddr, local
 		return raw
 	}
 	newHeaders := rewriteSipHeadersForOutbound(headers, localClientAddr, localProxyAddr, tailAddr)
+	// Restore provider target on ACK/BYE addressed to the rewritten
+	// inbound Contact loopback endpoint (see TURN path).
+	newHeaders = rewriteOutboundRequestUriRemote(newHeaders, s.localPort, s.remoteHost, s.remotePort)
 	newBody := body
 
 	if isSdpMessage(newHeaders) && len(body) > 0 && tailIP == "" {

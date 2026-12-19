@@ -509,6 +509,53 @@ func rewriteInboundContactLoopback(headers string, localPort int, forceTcp bool)
 	return strings.Join(lines, lineEnding)
 }
 
+// rewriteOutboundRequestUriRemote restores the Request-URI host:port
+// to the remote target when it still carries the loopback leg
+// endpoint (in-dialog ACK/BYE addressed to the Contact rewritten by
+// rewriteInboundContactLoopback). Only the exact loopback endpoint is
+// rewritten; provider-targeted Request-URIs pass through untouched.
+func rewriteOutboundRequestUriRemote(headers string, localPort int, remoteHost string, remotePort int) string {
+	if localPort <= 0 || remoteHost == "" || remotePort <= 0 {
+		return headers
+	}
+	lineEnd := strings.Index(headers, "\n")
+	if lineEnd < 0 {
+		lineEnd = len(headers)
+	}
+	first := headers[:lineEnd]
+	sp1 := strings.IndexByte(first, ' ')
+	if sp1 < 0 {
+		return headers
+	}
+	rest := first[sp1+1:]
+	sp2rel := strings.IndexByte(rest, ' ')
+	if sp2rel < 0 {
+		return headers
+	}
+	uri := rest[:sp2rel]
+	schemeEnd := strings.Index(uri, ":")
+	if schemeEnd < 0 {
+		return headers
+	}
+	hostStart := schemeEnd + 1
+	segEnd := firstSemicolon(uri, hostStart)
+	if at := strings.LastIndex(uri[hostStart:segEnd], "@"); at >= 0 {
+		hostStart += at + 1
+	}
+	hostport := uri[hostStart:segEnd]
+	loopback4 := "127.0.0.1:" + strconv.Itoa(localPort)
+	if hostport != loopback4 && hostport != "[::1]:"+strconv.Itoa(localPort) {
+		return headers
+	}
+	target := remoteHost
+	if strings.Contains(remoteHost, ":") && !strings.HasPrefix(remoteHost, "[") {
+		target = "[" + remoteHost + "]"
+	}
+	target += ":" + strconv.Itoa(remotePort)
+	newURI := uri[:hostStart] + target + uri[segEnd:]
+	return first[:sp1+1] + newURI + rest[sp2rel:] + headers[lineEnd:]
+}
+
 func firstSemicolon(s string, from int) int {
 	if idx := strings.IndexByte(s[from:], ';'); idx >= 0 {
 		return from + idx
