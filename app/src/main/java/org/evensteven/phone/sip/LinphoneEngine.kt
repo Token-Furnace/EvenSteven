@@ -2564,12 +2564,6 @@ internal fun refreshingRegistrationState(
     else -> RegistrationState.REGISTERING
 }
 
-/**
- * Issue #491: Contact URI params for an account registration. Relay
- * accounts append the bridge auth token as `xev=<token>` (the bridge
- * checks the first frame on the loopback connection and strips the
- * param before egress). Pure so the join is table-testable.
- */
 /** Fail-closed token gate decision (#509 HOLD). Pure, table-testable. */
 internal enum class RelayTokenGate { NotRelay, TokenPresent, MissingToken }
 
@@ -2584,6 +2578,12 @@ internal fun relayTokenGate(
     else -> RelayTokenGate.TokenPresent
 }
 
+/**
+ * Issue #491: Contact URI params for an account registration. Relay
+ * accounts append the bridge auth token as `xev=<token>` (the bridge
+ * checks the first frame on the loopback connection and strips the
+ * param before egress). Pure so the join is table-testable.
+ */
 internal fun relayContactUriParams(pushParams: String, relayToken: String?): String {
     val token = relayToken?.trim().orEmpty()
     if (token.isEmpty()) return pushParams
