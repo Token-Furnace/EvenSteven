@@ -102,19 +102,27 @@ internal class JniBaresipDialogBridge : BaresipDialogBridge {
 
     override fun attachEventListener(listener: (BaresipNativePort.Event) -> Unit) {
         BaresipNativeCallbackSink.dialogListener = listener
+        // Issue #44 peer-proof defect A: attach routinely happens BEFORE
+        // any load (engine construction), so loading must happen here —
+        // otherwise the native prime call throws and is never retried,
+        // leaving the shim's callback cache empty and all dialog events
+        // dead even after a later successful load.
+        if (!ensureLoaded()) return
         try {
             nativeAttachDialogListener()
         } catch (_: UnsatisfiedLinkError) {
-            // No pinned shim staged: sink-only delivery (none) stays honest.
+            // Library loaded but entry point absent: sink-only (none).
         }
     }
 
-    @Volatile private var loadTried = false
     @Volatile private var loadOk = false
 
     private fun ensureLoaded(): Boolean {
-        if (!loadTried) {
-            loadTried = true
+        // Retry until success (loadTried must not latch a transient
+        // failure forever: a later account-side load may succeed where
+        // an early attach-time attempt raced staging). loadLibrary on
+        // an already-loaded library is a cheap no-op.
+        if (!loadOk) {
             loadOk = try {
                 System.loadLibrary(LIBRARY_NAME)
                 true
