@@ -181,10 +181,8 @@ internal class JniBaresipBridge : BaresipNativeBridge {
             account.id, account.uri, account.authUser, account.password,
             account.transport.name, account.mediaEncryption.name,
             account.mediaEncryptionMandatory,
-            account.outboundProxy, account.registerExpirySec,
-            account.keepAliveIntervalSec, account.port, account.displayName,
             effectiveOutbound, account.registerExpirySec,
-            account.keepAliveIntervalSec, effectivePort,
+            account.keepAliveIntervalSec, effectivePort, account.displayName,
         )
     }
 
@@ -203,10 +201,8 @@ internal class JniBaresipBridge : BaresipNativeBridge {
             account.id, account.uri, account.authUser, account.password,
             account.transport.name, account.mediaEncryption.name,
             account.mediaEncryptionMandatory,
-            account.outboundProxy, account.registerExpirySec,
-            account.keepAliveIntervalSec, account.port, account.displayName,
             effectiveOutbound, account.registerExpirySec,
-            account.keepAliveIntervalSec, effectivePort,
+            account.keepAliveIntervalSec, effectivePort, account.displayName,
         )
     }
 

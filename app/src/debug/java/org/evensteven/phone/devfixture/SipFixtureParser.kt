@@ -262,20 +262,16 @@ internal object SipFixtureParser {
                 signalingProxyPassword, "$path.signalingProxyPassword"
             ),
             signalingProxyAuthRequired = signalingProxyAuthRequired ?: false,
+            signalingProxyTls = signalingProxyTls ?: false,
             useEmbeddedTailscale = useEmbeddedTailscale ?: false,
             mediaRelayPolicy = mediaRelayPolicy?.let { raw ->
                 MediaRelayPolicy.entries.firstOrNull { it.name == raw }
-                    ?: throw SipFixtureFormatException("$path.mediaRelayPolicy must be one of OFF, RELAY_PREFERRED, RELAY_ONLY")
-            } ?: MediaRelayPolicy.OFF,
-            turnRelayHost = validateOutboundProxy(turnRelayHost, "$path.turnRelayHost"),
-            turnRelayPort = turnRelayPort,
-            turnRelayUsername = validateOptionalIdentifier(turnRelayUsername, "$path.turnRelayUsername"),
-            turnRelayPassword = validateOptionalSecret(turnRelayPassword, "$path.turnRelayPassword"),
-            turnRelayRealm = validateOptionalIdentifier(turnRelayRealm, "$path.turnRelayRealm"),
-            signalingProxyTls = signalingProxyTls ?: false,
                     ?: throw SipFixtureFormatException(
                         "$path.mediaRelayPolicy must be one of OFF, RELAY_PREFERRED, RELAY_ONLY"
                     )
+            } ?: MediaRelayPolicy.OFF,
+            turnRelayHost = validateOutboundProxy(turnRelayHost, "$path.turnRelayHost"),
+            turnRelayPort = turnRelayPort,
             turnRelayUsername = validateTurnRelayUsername(
                 turnRelayUsername, "$path.turnRelayUsername"
             ),
@@ -287,6 +283,10 @@ internal object SipFixtureParser {
                 TurnRelayTransport.entries.firstOrNull { it.name == raw }
                     ?: throw SipFixtureFormatException("$path.turnRelayTransport must be one of TLS, TCP, UDP")
             } ?: TurnRelayTransport.TLS,
+                    ?: throw SipFixtureFormatException("$path.mediaRelayPolicy must be one of OFF, RELAY_PREFERRED, RELAY_ONLY")
+            turnRelayUsername = validateOptionalIdentifier(turnRelayUsername, "$path.turnRelayUsername"),
+            turnRelayPassword = validateOptionalSecret(turnRelayPassword, "$path.turnRelayPassword"),
+            turnRelayRealm = validateOptionalIdentifier(turnRelayRealm, "$path.turnRelayRealm"),
             transport = transportValue,
             enabled = enabled ?: true,
             mediaEncryption = mediaEncryption?.let { raw ->
