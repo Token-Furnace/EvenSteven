@@ -276,6 +276,15 @@
     <string name="msg_err_invalid_target">Введите корректный SIP URI или номер</string>
     <string name="msg_err_empty_body">Сообщение не может быть пустым</string>
     <string name="msg_err_too_large">Слишком длинное или большое для отправки по этой линии</string>
+    <string name="msgserver_title">Изображения и длинные сообщения</string>
+    <string name="msgserver_off">Выкл.: эта линия получает только короткие сообщения</string>
+    <string name="msgserver_on">Вкл., через %1$s</string>
+    <string name="msgserver_scan">Сканировать код</string>
+    <string name="msgserver_paste">Вставить код</string>
+    <string name="msgserver_hint">Код показывает ваш сервер сообщений. Данные для входа в voip.ms остаются на сервере.</string>
+    <string name="msgserver_confirm">Получать изображения и длинные сообщения номера %1$s через %2$s?</string>
+    <string name="msgserver_bad">Это не код сопряжения</string>
+    <string name="msgserver_failed">Не удалось выполнить сопряжение. Покажите новый код и попробуйте ещё раз.</string>
     <string name="msg_status_sending">Отправка</string>
     <string name="msg_status_sent">Отправлено</string>
     <string name="msg_status_delivered">Доставлено</string>

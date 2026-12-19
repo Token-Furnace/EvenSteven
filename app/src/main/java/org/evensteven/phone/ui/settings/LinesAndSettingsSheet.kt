@@ -392,6 +392,7 @@ fun LinesAndSettingsSheet(
                     },
                     onDeleteClick = onDeleteSipAccount
                 )
+                MessageServerRow(acc)
             }
 
             item(key = "strict_routing", contentType = "settings_block") {

@@ -259,6 +259,15 @@
     <string name="msg_err_invalid_target">Ievadiet derīgu SIP URI vai numuru</string>
     <string name="msg_err_empty_body">Ziņa nevar būt tukša</string>
     <string name="msg_err_too_large">Pārāk gara vai pārāk liela sūtīšanai šajā līnijā</string>
+    <string name="msgserver_title">Attēli un garas īsziņas</string>
+    <string name="msgserver_off">Izslēgts: šī līnija saņem tikai īsus tekstus</string>
+    <string name="msgserver_on">Ieslēgts, caur %1$s</string>
+    <string name="msgserver_scan">Skenēt kodu</string>
+    <string name="msgserver_paste">Ielīmēt kodu</string>
+    <string name="msgserver_hint">Kodu rāda jūsu ziņojumu serveris. voip.ms pieteikšanās dati paliek serverī.</string>
+    <string name="msgserver_confirm">Saņemt numura %1$s attēlus un garos tekstus caur %2$s?</string>
+    <string name="msgserver_bad">Tas nav savienošanas kods</string>
+    <string name="msgserver_failed">Savienošana neizdevās. Parādiet jaunu kodu un mēģiniet vēlreiz.</string>
     <string name="msg_status_sending">Sūta</string>
     <string name="msg_status_sent">Nosūtīts</string>
     <string name="msg_status_delivered">Piegādāts</string>

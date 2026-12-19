@@ -255,6 +255,15 @@
     <string name="msg_err_invalid_target">یک نشانی SIP URI یا شماره معتبر وارد کنید</string>
     <string name="msg_err_empty_body">پیام نمی‌تواند خالی باشد</string>
     <string name="msg_err_too_large">برای ارسال از این خط بیش از حد طولانی یا بزرگ است</string>
+    <string name="msgserver_title">تصویرها و پیام‌های بلند</string>
+    <string name="msgserver_off">خاموش: این خط فقط پیام‌های کوتاه می‌گیرد</string>
+    <string name="msgserver_on">روشن، از طریق %1$s</string>
+    <string name="msgserver_scan">اسکن کد</string>
+    <string name="msgserver_paste">چسباندن کد</string>
+    <string name="msgserver_hint">سرور پیام شما کد را نشان می‌دهد. اطلاعات ورود voip.ms روی سرور می‌ماند.</string>
+    <string name="msgserver_confirm">تصویرها و پیام‌های بلند %1$s از طریق %2$s دریافت شود؟</string>
+    <string name="msgserver_bad">این کد جفت‌سازی نیست</string>
+    <string name="msgserver_failed">جفت‌سازی ناموفق بود. کد تازه‌ای نشان دهید و دوباره تلاش کنید.</string>
     <string name="msg_status_sending">در حال ارسال</string>
     <string name="msg_status_sent">ارسال شد</string>
     <string name="msg_status_delivered">تحویل داده شد</string>

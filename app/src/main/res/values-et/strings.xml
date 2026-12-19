@@ -255,6 +255,15 @@
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
     <string name="msg_err_too_large">Selle liini kaudu saatmiseks liiga pikk või liiga suur</string>
+    <string name="msgserver_title">Pildid ja pikad sõnumid</string>
+    <string name="msgserver_off">Väljas: see liin saab ainult lühikesi sõnumeid</string>
+    <string name="msgserver_on">Sees, serveri %1$s kaudu</string>
+    <string name="msgserver_scan">Skanni kood</string>
+    <string name="msgserver_paste">Kleebi kood</string>
+    <string name="msgserver_hint">Koodi näitab sinu sõnumiserver. voip.ms-i sisselogimisandmed jäävad serverisse.</string>
+    <string name="msgserver_confirm">Kas tuua numbri %1$s pildid ja pikad sõnumid serveri %2$s kaudu?</string>
+    <string name="msgserver_bad">See ei ole sidumiskood</string>
+    <string name="msgserver_failed">Sidumine ebaõnnestus. Kuva uus kood ja proovi uuesti.</string>
     <string name="msg_status_sending">Saatmine</string>
     <string name="msg_status_sent">Saadetud</string>
     <string name="msg_status_delivered">Edastatud</string>

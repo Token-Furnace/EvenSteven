@@ -251,6 +251,15 @@
     <string name="msg_err_invalid_target">請輸入有效的 SIP URI 或號碼</string>
     <string name="msg_err_empty_body">訊息不能為空</string>
     <string name="msg_err_too_large">內容過長或過大，無法透過此線路傳送</string>
+    <string name="msgserver_title">圖片和長簡訊</string>
+    <string name="msgserver_off">關閉：此線路只能接收短訊息</string>
+    <string name="msgserver_on">已開啟，透過 %1$s</string>
+    <string name="msgserver_scan">掃描代碼</string>
+    <string name="msgserver_paste">貼上代碼</string>
+    <string name="msgserver_hint">代碼由您的訊息伺服器顯示。voip.ms 登入資訊保留在伺服器上。</string>
+    <string name="msgserver_confirm">透過 %2$s 接收 %1$s 的圖片和長簡訊？</string>
+    <string name="msgserver_bad">這不是配對代碼</string>
+    <string name="msgserver_failed">配對失敗。請顯示新代碼後再試一次。</string>
     <string name="msg_status_sending">傳送中</string>
     <string name="msg_status_sent">已傳送</string>
     <string name="msg_status_delivered">已送達</string>
