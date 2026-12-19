@@ -62,6 +62,7 @@ MOVED_DECLS = (
     "data class ResolvedContact",
     "data class LoggedAudioState",
     "fun presentationDecision(",
+    "fun audioStateOf(",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",

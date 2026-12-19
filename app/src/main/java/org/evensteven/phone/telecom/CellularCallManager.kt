@@ -1035,11 +1035,7 @@ class CellularCallManager(
      */
     @Suppress("DEPRECATION")
     private fun logAudioStateTransition(audioState: CallAudioState) {
-        val state = LoggedAudioState(
-            route = mapRoute(audioState.route),
-            muted = audioState.isMuted,
-            supported = supportedRoutes(audioState.supportedRouteMask)
-        )
+        val state = audioStateOf(audioState.route, audioState.isMuted, audioState.supportedRouteMask)
         if (state == lastLoggedAudioState) return
         lastLoggedAudioState = state
         Log.w(

@@ -32,3 +32,16 @@ fun supportedRoutes(mask: Int): Set<AudioRoute> = buildSet {
     if ((mask and 2) != 0) add(AudioRoute.BLUETOOTH) // CallAudioState.ROUTE_BLUETOOTH
     if ((mask and 4) != 0) add(AudioRoute.WIRED_HEADSET) // CallAudioState.ROUTE_WIRED_HEADSET
 }
+
+/**
+ * Raw-int audio-state kernel extracted from CellularCallManager's
+ * `logAudioStateTransition` (#17 slice21): map the Telecom route int and the
+ * supported-route mask, keep the mute flag. The Android `CallAudioState`
+ * shell, throttle and `Log.w` stay in :app.
+ */
+fun audioStateOf(route: Int, muted: Boolean, supportedRouteMask: Int): LoggedAudioState =
+    LoggedAudioState(
+        route = mapRoute(route),
+        muted = muted,
+        supported = supportedRoutes(supportedRouteMask)
+    )
