@@ -79,6 +79,7 @@
     <string name="route_err_sip_engine">SIP-движку не удалось начать вызов. Вызов отменён и НЕ пойдёт через SIM.</string>
     <string name="route_err_sip_engine_unavailable">Выбранный SIP-движок недоступен в этой сборке. SIP-вызовы отменены и не будут перенаправлены на другой движок или SIM.</string>
     <string name="route_err_cellular_failed">Не удалось выполнить звонок через SIM в Android Telecom.</string>
+    <string name="route_err_remote_emergency">Экстренные вызовы заблокированы при удалённом управлении. Наберите номер на этом устройстве.</string>
 
     <!-- Экран вызова -->
     <string name="decline">Отклонить</string>
