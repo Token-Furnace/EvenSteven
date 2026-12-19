@@ -329,6 +329,30 @@ fun elapsedSeconds(phase: CallPhase?, connectedAtMs: Long, nowMs: Long): Long =
     }
 
 /**
+ * Monotonic-aware elapsed whole seconds (#606). When the monotonic stamp
+ * [connectedElapsedMs] is present the diff [elapsedNowMs - connectedElapsedMs]
+ * is wall-jump immune; otherwise the legacy wall diff [nowMs - connectedAtMs]
+ * runs exactly as before. A non-positive connect time yields 0, matching the
+ * other overloads. When the monotonic now precedes the stamp (uptime reset /
+ * reboot) the wall diff is used instead of freezing at 0.
+ */
+fun elapsedSeconds(
+    connectedAtMs: Long,
+    connectedElapsedMs: Long,
+    nowMs: Long,
+    elapsedNowMs: Long
+): Long {
+    if (connectedAtMs <= 0L) return 0L
+    if (connectedElapsedMs > 0L) {
+        if (elapsedNowMs < connectedElapsedMs) {
+            return ((nowMs - connectedAtMs) / 1000L).coerceAtLeast(0L)
+        }
+        return ((elapsedNowMs - connectedElapsedMs) / 1000L).coerceAtLeast(0L)
+    }
+    return ((nowMs - connectedAtMs) / 1000L).coerceAtLeast(0L)
+}
+
+/**
  * Original duration format: "%d:%02d:%02d" once hours are positive,
  * otherwise "%02d:%02d", always Locale.US. Arithmetic is preserved exactly
  * (e.g. negative input is not normalized; elapsedSeconds already coerces).
@@ -730,6 +754,24 @@ object InCallLogic {
         org.evensteven.phone.ui.incall.elapsedSeconds(
             connectedAtMs = connectedAtMs,
             nowMs = nowMs
+        )
+
+    /**
+     * Monotonic-aware facade form (#606): same clock order as the member above
+     * plus the monotonic stamp and its now. Delegates to the canonical
+     * top-level overload; stamp-less calls keep the legacy wall diff.
+     */
+    fun elapsedSeconds(
+        nowMs: Long,
+        connectedAtMs: Long,
+        connectedElapsedMs: Long,
+        elapsedNowMs: Long
+    ): Long =
+        org.evensteven.phone.ui.incall.elapsedSeconds(
+            connectedAtMs = connectedAtMs,
+            connectedElapsedMs = connectedElapsedMs,
+            nowMs = nowMs,
+            elapsedNowMs = elapsedNowMs
         )
 
     /**

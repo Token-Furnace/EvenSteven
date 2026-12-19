@@ -2,6 +2,7 @@ package org.evensteven.phone.ui.incall
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.TextureView
 import androidx.compose.ui.viewinterop.AndroidView
@@ -630,7 +631,8 @@ internal fun PixelInCallScreen(
             CallStatusTimerText(
                 callId = call.callId,
                 phase = call.phase,
-                connectedAtMs = call.connectedAtMs
+                connectedAtMs = call.connectedAtMs,
+                connectedElapsedMs = call.connectedElapsedMs
             )
 
             if (!keypadVisible) {
@@ -1176,14 +1178,20 @@ internal fun PixelInCallScreen(
 private fun CallStatusTimerText(
     callId: String,
     phase: CallPhase,
-    connectedAtMs: Long
+    connectedAtMs: Long,
+    connectedElapsedMs: Long
 ) {
-    var elapsedSec by remember(callId, connectedAtMs) { mutableLongStateOf(0L) }
+    var elapsedSec by remember(callId, connectedAtMs, connectedElapsedMs) { mutableLongStateOf(0L) }
 
-    LaunchedEffect(phase, connectedAtMs) {
+    LaunchedEffect(phase, connectedAtMs, connectedElapsedMs) {
         if (connectedAtMs > 0L && (phase == CallPhase.ACTIVE || phase == CallPhase.ON_HOLD)) {
             while (true) {
-                elapsedSec = InCallLogic.elapsedSeconds(System.currentTimeMillis(), connectedAtMs)
+                elapsedSec = InCallLogic.elapsedSeconds(
+                    System.currentTimeMillis(),
+                    connectedAtMs,
+                    connectedElapsedMs,
+                    SystemClock.elapsedRealtime()
+                )
                 delay(500L)
             }
         } else {

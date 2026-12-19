@@ -12,6 +12,13 @@ data class UnifiedCallInfo(
     val isIncoming: Boolean,
     val phase: CallPhase = CallPhase.IDLE,
     val connectedAtMs: Long = 0L,
+    /**
+     * Monotonic elapsedRealtime stamp at connection, in ms (#606).
+     * When present (non-zero) alongside [connectedAtMs], durations are computed
+     * from it so wall-clock jumps cannot move the in-call timer or history
+     * duration. Defaults to 0 so legacy/stampless calls keep the wall path.
+     */
+    val connectedElapsedMs: Long = 0L,
     val isMuted: Boolean = false,
     val localHold: LocalHoldState = LocalHoldState.IDLE,
     val remoteHold: Boolean = false,

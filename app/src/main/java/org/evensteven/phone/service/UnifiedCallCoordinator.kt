@@ -2377,6 +2377,7 @@ class UnifiedCallCoordinator(
             callKey = callKey,
             codecName = codecName,
             nowMs = System.currentTimeMillis(),
+            elapsedNowMs = SystemClock.elapsedRealtime(),
             audioRoute = engine?.currentRoute(callKey) ?: info.audioRoute,
             availableRoutes = engine?.availableRoutes() ?: info.availableRoutes,
             availableCaptureRoutes = engine?.availableCaptureRoutes() ?: info.availableCaptureRoutes
@@ -2411,7 +2412,12 @@ class UnifiedCallCoordinator(
         if (secondaryInfo?.callId == callKey) {
             // #59 fix-4: secondary leg ended; clear only leg2, never touch primary.
             val nowMs = System.currentTimeMillis()
-            val ended = SipCallTransitions.classifyEnded(secondaryInfo, nowMs, endedCause)
+            val ended = SipCallTransitions.classifyEnded(
+                secondaryInfo,
+                nowMs,
+                endedCause,
+                elapsedEndMs = SystemClock.elapsedRealtime()
+            )
             val accountId = (secondaryInfo.lineId as? CallLineId.Sip)?.accountId.orEmpty()
             val primaryInfo = _sipActiveCall.value
             if (primaryInfo != null && primaryInfo.isConference &&
@@ -2474,7 +2480,12 @@ class UnifiedCallCoordinator(
         }
 
         val nowMs = System.currentTimeMillis()
-        val ended = SipCallTransitions.classifyEnded(info, nowMs, endedCause)
+        val ended = SipCallTransitions.classifyEnded(
+            info,
+            nowMs,
+            endedCause,
+            elapsedEndMs = SystemClock.elapsedRealtime()
+        )
 
         if (ended.isMissed) {
             SipForegroundService.showMissedCallNotification(

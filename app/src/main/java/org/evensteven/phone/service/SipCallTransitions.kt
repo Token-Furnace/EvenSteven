@@ -40,9 +40,21 @@ object SipCallTransitions {
     fun classifyEnded(
         info: UnifiedCallInfo,
         nowMs: Long,
-        cause: EndedCause = EndedCause.OTHER
+        cause: EndedCause = EndedCause.OTHER,
+        elapsedEndMs: Long = 0L
     ): EndedLog {
-        val durationSec = if (info.connectedAtMs > 0L) {
+        val durationSec = if (info.connectedAtMs > 0L && info.connectedElapsedMs > 0L) {
+            // Monotonic stamp present: wall jumps cannot move the recorded duration.
+            val monoSec = ((elapsedEndMs - info.connectedElapsedMs) / 1000L).coerceAtLeast(0L)
+            if (elapsedEndMs < info.connectedElapsedMs) {
+                // Reboot/uptime reset: the monotonic stamp is stale (elapsedNow
+                // before the stamp), so fall back to the wall diff instead of
+                // freezing at 0; the wall stamps survive a reboot (RTC).
+                ((nowMs - info.connectedAtMs) / 1000L).coerceAtLeast(0L)
+            } else {
+                monoSec
+            }
+        } else if (info.connectedAtMs > 0L) {
             ((nowMs - info.connectedAtMs) / 1000L).coerceAtLeast(0L)
         } else {
             0L
@@ -64,7 +76,8 @@ object SipCallTransitions {
         nowMs: Long,
         audioRoute: AudioRoute,
         availableRoutes: Set<AudioRoute>,
-        availableCaptureRoutes: Set<AudioRoute> = availableRoutes
+        availableCaptureRoutes: Set<AudioRoute> = availableRoutes,
+        elapsedNowMs: Long = 0L
     ): UnifiedCallInfo? {
         if (current == null || current.callId != callKey) return null
         return current.copy(
@@ -75,6 +88,14 @@ object SipCallTransitions {
                 else -> CallPhase.ACTIVE
             },
             connectedAtMs = current.connectedAtMs.takeIf { it > 0L } ?: nowMs,
+            // #606 stamp-once: rebuilds (codec/unhold refreshes) carry the original
+            // monotonic stamp. A call already wall-connected without a stamp keeps
+            // the legacy wall path instead of stamping late (which would undercount).
+            connectedElapsedMs = when {
+                current.connectedElapsedMs > 0L -> current.connectedElapsedMs
+                current.connectedAtMs > 0L -> 0L
+                else -> elapsedNowMs
+            },
             detailBadge = codecName,
             audioRoute = audioRoute,
             availableRoutes = availableRoutes,
