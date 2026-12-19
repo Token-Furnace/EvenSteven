@@ -5,8 +5,8 @@
 publication, row mapping, label/contact join, account-record codec,
 pure SIM/migration/recording helpers and the settings snapshot
 codec (AppSettings + mapper/encoder). It may depend only on
-:core-model, :feature-push (pure PushMode/PushConfigHelper for the
-settings codec) and its own package, never on Android/AndroidX, a
+:core-model, :feature-push (pure PushMode/PushConfigHelper/
+PushWakeChoice for the settings codec) and its own package, never on Android/AndroidX, a
 SIP SDK or app-layer packages; org.json is compile-only (platform
 supplies it on device). Android/SQLite adapters stay in :app, which
 depends on :data.
@@ -123,11 +123,11 @@ def problems(root):
                 out.append(f"{rel}:{n}: @StringRes")
             if "R.string" in line:
                 out.append(f"{rel}:{n}: R.string")
-        # :feature-push's pure PushMode/PushConfigHelper are the one
-        # legitimate push-package touch (settings codecs); every other
-        # push (app) reference stays banned via APP_LAYER.
+        # :feature-push's pure PushMode/PushConfigHelper/PushWakeChoice are
+        # the one legitimate push-package touch (settings codecs); every
+        # other push (app) reference stays banned via APP_LAYER.
         layer_text = re.sub(
-            r"^import org\.evensteven\.phone\.push\.(PushMode|PushConfigHelper)\b.*$",
+            r"^import org\.evensteven\.phone\.push\.(PushMode|PushConfigHelper|PushWakeChoice)\b.*$",
             "", text, flags=re.M,
         )
         m = APP_LAYER.search(layer_text)
