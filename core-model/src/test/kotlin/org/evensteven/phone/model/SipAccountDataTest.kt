@@ -51,6 +51,13 @@ class SipAccountDataTest {
         assertEquals("12345678901234", cut)
         // Paste cut on a space: no trailing space remains in the field.
         assertEquals("12345678901234", truncateCallerIdName("12345678901234 XYZ"))
+        // A space typed under the cap survives (ccpump #571 defect): the
+        // editor applies truncate per keystroke, so trimming must only
+        // happen when the input was actually cut.
+        var typed = ""
+        for (ch in "Bugs Bunny") typed = truncateCallerIdName(typed + ch)
+        assertEquals("Bugs Bunny", typed)
+        assertEquals("Bugs ", truncateCallerIdName("Bugs "))
     }
 
     @Test

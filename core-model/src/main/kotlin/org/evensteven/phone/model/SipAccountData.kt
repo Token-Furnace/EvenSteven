@@ -107,7 +107,9 @@ fun truncateCallerIdName(raw: String): String {
     // take() counts UTF-16 units: never emit a lone trailing surrogate.
     val noLoneSurrogate =
         if (cut.lastOrNull()?.isHighSurrogate() == true) cut.dropLast(1) else cut
-    // A cut landing on a space never leaves a trailing space (editor shows
-    // what is sent; sanitize inherits this).
-    return noLoneSurrogate.trimEnd()
+    // Only a CUT landing on a space trims: unconditionally trimming here
+    // would eat a just-typed space mid-composition and make multi-word
+    // names untypable in the editor (ccpump defect on #571). Under the cap
+    // the raw value is returned (surrogate-safe) untouched.
+    return if (raw.length > CALLER_ID_NAME_MAX_LENGTH) noLoneSurrogate.trimEnd() else noLoneSurrogate
 }
