@@ -199,7 +199,12 @@ class LinphoneEngine(
         core.setPushNotificationEnabled(false)
         core.setRegisterOnlyWhenNetworkIsUp(false)
         core.setSipTransportTimeout(10000)
-        core.isAdaptiveRateControlEnabled = true
+        // Adaptive-rate audio-stop defect: ARC switches G.711 to 40 ms packets
+        // that far ends drop (audio dies 35-130 s in, call looks healthy).
+        // Fixed 20 ms packetization instead; video keeps jitter compensation.
+        // See LinphoneMediaRatePolicy.
+        core.isAdaptiveRateControlEnabled = LinphoneMediaRatePolicy.ENABLE_ADAPTIVE_RATE_CONTROL
+        core.isVideoAdaptiveJittcompEnabled = LinphoneMediaRatePolicy.ENABLE_VIDEO_ADAPTIVE_JITTCOMP
         core.config.setBool("sip", "use_rport", true)
         core.config.setBool("sip", "guess_hostname", true)
         core.config.setBool("sip", "only_one_codec", false)
