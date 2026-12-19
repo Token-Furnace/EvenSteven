@@ -10,8 +10,10 @@ package org.evensteven.phone.telecom
  * callback that needs no repair leaves the assert available so a later transient
  * framework mute on the same call can still be repaired exactly once. At most one
  * repair sequence per call.
+ *
+ * Moved to :telecom-sim in #17 slice15.
  */
-internal object CellularAudioAssertPolicy {
+object CellularAudioAssertPolicy {
 
     /** Route class derived from the raw Telecom CallAudioState route int. */
     enum class RouteClass {
@@ -70,4 +72,27 @@ internal object CellularAudioAssertPolicy {
             consumeAssert = needsRepair
         )
     }
+}
+
+/**
+ * Route class derived from the raw Telecom CallAudioState route int.
+ *
+ * Moved from the CellularCallManager member in #17 slice15. The CallAudioState
+ * ROUTE_* constants are inlined as literals verified with javap against
+ * android.jar: 1 = ROUTE_EARPIECE, 2 = ROUTE_BLUETOOTH, 4 = ROUTE_WIRED_HEADSET,
+ * 8 = ROUTE_SPEAKER. Literals carry no deprecated-API reference, so no
+ * DEPRECATION suppression is needed.
+ */
+fun routeClass(route: Int): CellularAudioAssertPolicy.RouteClass = when (route) {
+    1 -> CellularAudioAssertPolicy.RouteClass.EARPIECE
+    8 -> CellularAudioAssertPolicy.RouteClass.SPEAKER
+    4 -> CellularAudioAssertPolicy.RouteClass.WIRED_HEADSET
+    2 -> CellularAudioAssertPolicy.RouteClass.BLUETOOTH
+    // Raw framework values without a compile-SDK constant reference here:
+    // 5 = ROUTE_WIRED_OR_EARPIECE, 16 = ROUTE_STREAMING (#177 residual).
+    // Both are real routes and must never classify as UNKNOWN (the only
+    // reset-eligible class).
+    5 -> CellularAudioAssertPolicy.RouteClass.WIRED_OR_EARPIECE
+    16 -> CellularAudioAssertPolicy.RouteClass.STREAMING
+    else -> CellularAudioAssertPolicy.RouteClass.UNKNOWN
 }
