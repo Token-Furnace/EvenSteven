@@ -196,8 +196,9 @@ class MmsPduCodecTest {
         }
         if (expirySeconds != null) {
             b.writeByte(0x88) // X-Mms-Expiry
+            // value-length + (token + delta-seconds-value)
             val expiryPayload = ByteArrayBuilder()
-            expiryPayload.writeByte(0x81) // absolute token (we'll treat as seconds in our decoder)
+            expiryPayload.writeByte(0x80) // absolute token
             expiryPayload.writeLongInteger(expirySeconds)
             val ep = expiryPayload.toByteArray()
             b.writeValueLength(ep.size)
@@ -333,16 +334,27 @@ class MmsPduCodecTest {
         b.writeValueLength(ctBytes.size)
         b.writeBytes(ctBytes)
 
-        // Body
+        // Body (carrier/general form content types)
         val parts = mutableListOf<Pair<ByteArray, ByteArray>>()
         val textData = text.toByteArray(Charsets.UTF_8)
         val textHeaders = ByteArrayBuilder()
-        textHeaders.writeTextString("text/plain")
+        // general form: value-length + media(short-int) + params(name, charset)
+        val textCt = ByteArrayBuilder()
+        textCt.writeByte(0x83) // text/plain well-known
+        textCt.writeByte(0x85); textCt.writeTextString("text.txt") // name
+        textCt.writeByte(0x81); textCt.writeByte(0xEA) // charset=UTF-8
+        val textCtBytes = textCt.toByteArray()
+        textHeaders.writeValueLength(textCtBytes.size)
+        textHeaders.writeBytes(textCtBytes)
         parts.add(textHeaders.toByteArray() to textData)
         if (jpeg != null) {
             val imgHeaders = ByteArrayBuilder()
-            imgHeaders.writeTextString("image/jpeg")
-            imgHeaders.writeByte(0x85); imgHeaders.writeTextString("photo.jpg")
+            val imgCt = ByteArrayBuilder()
+            imgCt.writeByte(0x9E) // image/jpeg well-known short code
+            imgCt.writeByte(0x85); imgCt.writeTextString("photo.jpg")
+            val imgCtBytes = imgCt.toByteArray()
+            imgHeaders.writeValueLength(imgCtBytes.size)
+            imgHeaders.writeBytes(imgCtBytes)
             parts.add(imgHeaders.toByteArray() to jpeg)
         }
         b.writeUintVar(parts.size.toLong())
@@ -509,5 +521,286 @@ class MmsPduCodecTest {
             val r = MmsPduCodec.decodeRetrieveConf(truncated)
             assertTrue("cut=$cut should fail but was $r", r is MmsPduCodec.MmsDecodeResult.Err)
         }
+    }
+
+    // ---------------- carrier fixes (issue #42) ----------------
+
+    @Test
+    fun notificationInd_expiryAbsoluteToken_0x80_decodes() {
+        // 0x80 = absolute
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x82)
+        b.writeByte(0x98); b.writeTextString("tx-abs")
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x83); b.writeTextString("http://mmsc/abs")
+        b.writeByte(0x88) // expiry
+        val ep = ByteArrayBuilder(); ep.writeByte(0x80); ep.writeLongInteger(7200)
+        val epb = ep.toByteArray(); b.writeValueLength(epb.size); b.writeBytes(epb)
+        val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(b.toByteArray()))
+        assertEquals(7200L, n.expirySeconds)
+    }
+
+    @Test
+    fun notificationInd_expiryRelativeToken_0x81_decodes() {
+        // 0x81 = relative
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x82)
+        b.writeByte(0x98); b.writeTextString("tx-rel")
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x83); b.writeTextString("http://mmsc/rel")
+        b.writeByte(0x88) // expiry
+        val ep = ByteArrayBuilder(); ep.writeByte(0x81); ep.writeLongInteger(3600)
+        val epb = ep.toByteArray(); b.writeValueLength(epb.size); b.writeBytes(epb)
+        val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(b.toByteArray()))
+        assertEquals(3600L, n.expirySeconds)
+    }
+
+    @Test
+    fun notificationInd_expiryUnknownToken_0x82_rejected() {
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x82)
+        b.writeByte(0x98); b.writeTextString("tx-bad")
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x83); b.writeTextString("http://mmsc/bad")
+        b.writeByte(0x88) // expiry
+        val ep = ByteArrayBuilder(); ep.writeByte(0x82); ep.writeLongInteger(3600)
+        val epb = ep.toByteArray(); b.writeValueLength(epb.size); b.writeBytes(epb)
+        val r = MmsPduCodec.decodeNotificationInd(b.toByteArray())
+        assertTrue("expected Err but was $r", r is MmsPduCodec.MmsDecodeResult.Err)
+    }
+
+    @Test
+    fun notificationInd_unknownWellKnownHeader_skipped() {
+        // Insert unknown well-known header 0x99 (unknown) with short-int value 0x80, then valid subject
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x82)
+        b.writeByte(0x98); b.writeTextString("tx-unk")
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x83); b.writeTextString("http://mmsc/unk")
+        b.writeByte(0x99); b.writeByte(0x80) // unknown well-known header + short-int value
+        b.writeByte(0x96); b.writeEncodedStringValue("Subj") // subject after unknown
+        val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(b.toByteArray()))
+        assertEquals("tx-unk", n.transactionId)
+        assertEquals("Subj", n.subject)
+    }
+
+    @Test
+    fun notificationInd_unknownApplicationHeader_skipped() {
+        // Application-header: text-string name "X-Foo" followed by text-string value "bar"
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x82)
+        b.writeByte(0x98); b.writeTextString("tx-app")
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x83); b.writeTextString("http://mmsc/app")
+        b.writeTextString("X-Foo"); b.writeTextString("bar") // unknown app header
+        b.writeByte(0x96); b.writeEncodedStringValue("After") // subject after
+        val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(b.toByteArray()))
+        assertEquals("tx-app", n.transactionId)
+        assertEquals("After", n.subject)
+    }
+
+    @Test
+    fun retrieveConf_unknownHeaders_skipped() {
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x84) // retrieve-conf
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x98); b.writeTextString("tx-runk")
+        b.writeByte(0x8B); b.writeTextString("msg-unk")
+        // unknown well-known header with short-int value
+        b.writeByte(0x99); b.writeByte(0x80)
+        // unknown application header
+        b.writeTextString("X-Custom"); b.writeTextString("v1")
+        b.writeByte(0x97); b.writeEncodedStringValue("+15550002222") // To
+        // Content-Type
+        val ct = ByteArrayBuilder(); ct.writeByte(0xA3)
+        val ctBytes = ct.toByteArray()
+        b.writeByte(0x84); b.writeValueLength(ctBytes.size); b.writeBytes(ctBytes)
+        // body: 1 text part
+        b.writeUintVar(1)
+        val textData = "Hi".toByteArray(Charsets.UTF_8)
+        val textHeaders = ByteArrayBuilder()
+        val textCt = ByteArrayBuilder(); textCt.writeByte(0x83); val textCtB = textCt.toByteArray()
+        textHeaders.writeValueLength(textCtB.size); textHeaders.writeBytes(textCtB)
+        val th = textHeaders.toByteArray()
+        b.writeUintVar(th.size.toLong()); b.writeUintVar(textData.size.toLong())
+        b.writeBytes(th); b.writeBytes(textData)
+        val r = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(b.toByteArray()))
+        assertEquals("tx-runk", r.transactionId)
+        assertEquals(listOf("+15550002222"), r.to)
+        assertEquals("Hi", String(r.parts[0].data, Charsets.UTF_8))
+    }
+
+    @Test
+    fun sendReq_encodesAddressWithTypePlmn_andDecodeStrips() {
+        val req = MmsPduCodec.SendReq(
+            transactionId = "tx-addr",
+            from = "+15550001111",
+            to = listOf("+15551234567"),
+            cc = listOf("+15559876543"),
+            text = MmsPduCodec.TextPartInput("Hi"),
+        )
+        val bytes = assertEncodeOk(MmsPduCodec.encodeSendReq(req, maxMessageBytes = 30_000))
+        val patched = bytes.copyOf(); patched[1] = 0x84.toByte()
+        val decoded = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(patched, 30_000))
+        // decoded should strip /TYPE=PLMN
+        assertEquals("+15550001111", decoded.from)
+        assertEquals(listOf("+15551234567"), decoded.to)
+        assertEquals(listOf("+15559876543"), decoded.cc)
+        // and the wire should contain /TYPE=PLMN
+        val asLatin = String(bytes, Charsets.ISO_8859_1)
+        assertTrue("wire should contain TYPE=PLMN", asLatin.contains("/TYPE=PLMN"))
+    }
+
+    @Test
+    fun sendReq_doesNotDoubleAppendTypePlmn() {
+        val req = MmsPduCodec.SendReq(
+            transactionId = "tx-addr2",
+            to = listOf("+15551234567/TYPE=PLMN"),
+            text = MmsPduCodec.TextPartInput("Hi"),
+        )
+        val bytes = assertEncodeOk(MmsPduCodec.encodeSendReq(req, maxMessageBytes = 30_000))
+        val asLatin = String(bytes, Charsets.ISO_8859_1)
+        // should appear once, not twice
+        val count = Regex("(?i)/TYPE=PLMN").findAll(asLatin).count()
+        assertEquals("should not double-append TYPE", 1, count)
+    }
+
+    @Test
+    fun sendReq_encodesTextPartAsGeneralFormWithCharset() {
+        val req = MmsPduCodec.SendReq(
+            transactionId = "tx-gf",
+            to = listOf("+15551234567"),
+            text = MmsPduCodec.TextPartInput("Hello"),
+        )
+        val bytes = assertEncodeOk(MmsPduCodec.encodeSendReq(req, maxMessageBytes = 30_000))
+        // Find the text part content-type: general form means value-length byte followed by 0x83 (text/plain short int)
+        // followed by 0x85 (name param) ... 0x81 (charset) 0xEA (utf-8)
+        // Scan for sequence 0x81 0xEA (charset param = utf-8) in bytes
+        var foundCharset = false
+        for (i in 0 until bytes.size - 1) {
+            if ((bytes[i].toInt() and 0xFF) == 0x81 && (bytes[i + 1].toInt() and 0xFF) == 0xEA) {
+                // make sure this is inside a content-type context (preceded somewhere by 0x83 text/plain) - heuristic
+                foundCharset = true
+                break
+            }
+        }
+        assertTrue("encoded text part should contain charset param 0x81 0xEA (UTF-8)", foundCharset)
+        // Also verify the content-type is encoded as general form (value-length then 0x83), not bare 0x83 text-string
+        // Look for value-length followed by 0x83 followed by 0x85 (name) or 0x81 (charset)
+        var foundGeneralForm = false
+        for (i in 0 until bytes.size - 2) {
+            val v = bytes[i].toInt() and 0xFF
+            val next = bytes[i + 1].toInt() and 0xFF
+            val next2 = bytes[i + 2].toInt() and 0xFF
+            if (v in 1..30 && next == 0x83 && (next2 == 0x85 || next2 == 0x81)) {
+                // v should equal length of (0x83 + params)
+                foundGeneralForm = true
+                break
+            }
+        }
+        assertTrue("text/plain should be encoded as general-form (value-length + 0x83 + params)", foundGeneralForm)
+    }
+
+    @Test
+    fun sendReq_encodesJpegPngGifAsShortCodeMedia() {
+        val req = MmsPduCodec.SendReq(
+            transactionId = "tx-imgs",
+            to = listOf("+15551234567"),
+            text = MmsPduCodec.TextPartInput("pics"),
+            attachments = listOf(
+                MmsPduCodec.AttachmentPartInput("image/jpeg", byteArrayOf(1, 2), "a.jpg", "<a>"),
+                MmsPduCodec.AttachmentPartInput("image/png", byteArrayOf(3, 4), "b.png", "<b>"),
+                MmsPduCodec.AttachmentPartInput("image/gif", byteArrayOf(5, 6), "c.gif", "<c>"),
+            ),
+        )
+        val bytes = assertEncodeOk(MmsPduCodec.encodeSendReq(req, maxMessageBytes = 50_000))
+        fun containsSeq(seq: ByteArray): Boolean {
+            outer@ for (i in 0..bytes.size - seq.size) {
+                for (j in seq.indices) if (bytes[i + j] != seq[j]) continue@outer
+                return true
+            }
+            return false
+        }
+        // general form: value-length, then short-int media, then 0x85 name param
+        assertTrue("should contain jpeg short code 0x9E", containsSeq(byteArrayOf(0x9E.toByte(), 0x85.toByte())))
+        assertTrue("should contain png short code 0xA0", containsSeq(byteArrayOf(0xA0.toByte(), 0x85.toByte())))
+        assertTrue("should contain gif short code 0x9D", containsSeq(byteArrayOf(0x9D.toByte(), 0x85.toByte())))
+    }
+
+    @Test
+    fun retrieveConf_decodesShortCodeImageParts() {
+        // Build retrieve-conf with image parts using short codes in general form
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x84) // retrieve-conf
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x98); b.writeTextString("tx-img")
+        b.writeByte(0x8B); b.writeTextString("msg-img")
+        b.writeByte(0x89); val fp = ByteArrayBuilder(); fp.writeEncodedStringValue("+1555"); val f = fp.toByteArray(); b.writeValueLength(f.size); b.writeBytes(f)
+        b.writeByte(0x97); b.writeEncodedStringValue("+1666")
+        // content-type multipart/related
+        val ct = ByteArrayBuilder(); ct.writeByte(0xB3); val ctBytes = ct.toByteArray()
+        b.writeByte(0x84); b.writeValueLength(ctBytes.size); b.writeBytes(ctBytes)
+        // 3 parts: jpeg, png, gif
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte())
+        val png = byteArrayOf(0x89.toByte(), 0x50)
+        val gif = byteArrayOf(0x47, 0x49)
+        fun part(media: Int, name: String, data: ByteArray): Pair<ByteArray, ByteArray> {
+            val h = ByteArrayBuilder()
+            val ctInner = ByteArrayBuilder()
+            ctInner.writeByte(media)
+            ctInner.writeByte(0x85); ctInner.writeTextString(name)
+            val ctb = ctInner.toByteArray()
+            h.writeValueLength(ctb.size); h.writeBytes(ctb)
+            return h.toByteArray() to data
+        }
+        val parts = listOf(part(0x9E, "j.jpg", jpeg), part(0xA0, "p.png", png), part(0x9D, "g.gif", gif))
+        b.writeUintVar(parts.size.toLong())
+        for ((h, d) in parts) { b.writeUintVar(h.size.toLong()); b.writeUintVar(d.size.toLong()); b.writeBytes(h); b.writeBytes(d) }
+
+        val r = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(b.toByteArray()))
+        assertEquals(3, r.parts.size)
+        assertEquals("image/jpeg", r.parts[0].contentType)
+        assertEquals("image/png", r.parts[1].contentType)
+        assertEquals("image/gif", r.parts[2].contentType)
+        assertArrayEquals(jpeg, r.parts[0].data)
+        assertArrayEquals(png, r.parts[1].data)
+        assertArrayEquals(gif, r.parts[2].data)
+    }
+
+    @Test
+    fun notifyRespInd_encodesExactBytes_reportAllowed() {
+        val bytes = assertEncodeOk(MmsPduCodec.encodeNotifyRespInd("tx-123", reportAllowed = true))
+        // 8C 83 98 <"tx-123"\0> 8D 92 95 81
+        val expected = byteArrayOf(
+            0x8C.toByte(), 0x83.toByte(), // type = m-notifyresp-ind
+            0x98.toByte(), // transaction-id
+            't'.code.toByte(), 'x'.code.toByte(), '-'.code.toByte(), '1'.code.toByte(), '2'.code.toByte(), '3'.code.toByte(), 0x00,
+            0x8D.toByte(), 0x92.toByte(), // mms-version 1.2
+            0x95.toByte(), 0x81.toByte(), // status = retrieved
+        )
+        assertArrayEquals(expected, bytes)
+    }
+
+    @Test
+    fun notifyRespInd_encodesExactBytes_reportNotAllowed() {
+        val bytes = assertEncodeOk(MmsPduCodec.encodeNotifyRespInd("tx-123", reportAllowed = false))
+        val expected = byteArrayOf(
+            0x8C.toByte(), 0x83.toByte(),
+            0x98.toByte(),
+            't'.code.toByte(), 'x'.code.toByte(), '-'.code.toByte(), '1'.code.toByte(), '2'.code.toByte(), '3'.code.toByte(), 0x00,
+            0x8D.toByte(), 0x92.toByte(),
+            0x95.toByte(), 0x80.toByte(), // status = deferred
+        )
+        assertArrayEquals(expected, bytes)
+    }
+
+    @Test
+    fun notifyRespInd_blankTransactionId_rejected() {
+        val r = MmsPduCodec.encodeNotifyRespInd("  ", reportAllowed = true)
+        assertTrue(r is MmsPduCodec.MmsEncodeResult.Err)
+        assertEquals(
+            MmsPduCodec.MmsPduEncodeError.InvalidHeader,
+            (r as MmsPduCodec.MmsEncodeResult.Err).error,
+        )
     }
 }
