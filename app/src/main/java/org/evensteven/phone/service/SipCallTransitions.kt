@@ -142,6 +142,12 @@ object SipCallTransitions {
         return info.copy(isMuted = !info.isMuted)
     }
 
+    /** Sets mute to an explicit value (Telecom-originated sync, #599). */
+    fun setMute(current: UnifiedCallInfo?, muted: Boolean): UnifiedCallInfo? {
+        val info = current ?: return null
+        return info.copy(isMuted = muted)
+    }
+
     /**
      * Authorizes a local hold/resume and writes the pending display state.
      * A non-null result authorizes the engine request; nothing is published as
