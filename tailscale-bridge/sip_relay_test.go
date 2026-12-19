@@ -1321,6 +1321,50 @@ func TestInboundAnswerAdoptedOntoInviteConnection(t *testing.T) {
 	}
 }
 
+// TestIdleConnectionDialsAfterPeekGrace pins the grace path: a
+// loopback connection whose engine sends nothing first still gets
+// its remote leg dialed after adoptPeekGrace (checker find on #574:
+// peek-before-dial must not strand send-nothing-first connections).
+func TestIdleConnectionDialsAfterPeekGrace(t *testing.T) {
+	oldGrace := adoptPeekGrace
+	adoptPeekGrace = 30 * time.Millisecond
+	defer func() { adoptPeekGrace = oldGrace }()
+
+	registrarConns := make(chan net.Conn, 2)
+	inst := &sipRelayInstance{
+		transport:  "TCP",
+		remoteHost: "127.0.0.1",
+		remotePort: 5061,
+		dialTCP: func(ctx context.Context, _ string) (net.Conn, error) {
+			a, b := net.Pipe()
+			registrarConns <- b
+			return a, nil
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst.ctx = ctx
+	inst.cancel = cancel
+	if err := inst.startTcp(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer inst.close()
+
+	// Connect and send nothing.
+	engine, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = engine.Close() }()
+
+	select {
+	case registrar := <-registrarConns:
+		_ = registrar.Close()
+	case <-time.After(3 * time.Second):
+		t.Fatal("idle connection never dialed its remote leg after the peek grace")
+	}
+}
+
 type unexpectedResponseError string
 
 func (e unexpectedResponseError) Error() string { return "unexpected response: " + string(e) }
