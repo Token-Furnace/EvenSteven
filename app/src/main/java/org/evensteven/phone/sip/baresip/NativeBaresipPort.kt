@@ -367,6 +367,25 @@ class NativeBaresipPort internal constructor(
         val active = bridge ?: return BaresipNativePort.Result.Error(
             ERROR_LIBRARY_UNAVAILABLE, "baresip native library unavailable",
         )
+        // ABI handshake (issue #44/#516): the real JNI bridge must report
+        // the pinned shim revision. A stale staged .so paired with newer
+        // Kotlin (or vice versa) otherwise binds by short JNI name and
+        // silently drops trailing parameters — fail loudly instead.
+        // Fake bridges in tests are exempt (only JniBaresipBridge checked).
+        if (active is JniBaresipBridge && PINNED_REVISION != null) {
+            val loadedRevision = runCatching { active.nativeRevision() }.getOrNull()
+            if (loadedRevision != PINNED_REVISION) {
+                runCatching {
+                    android.util.Log.w(
+                        TAG,
+                        "baresip ABI revision mismatch loaded=${loadedRevision} pinned=$PINNED_REVISION",
+                    )
+                }
+                return BaresipNativePort.Result.Error(
+                    ERROR_NATIVE_LINK_MISSING, "baresip native ABI revision mismatch",
+                )
+            }
+        }
         val code = try {
             active.nativeInitialize(config.userAgent, config.dataDir)
         } catch (_: UnsatisfiedLinkError) {
