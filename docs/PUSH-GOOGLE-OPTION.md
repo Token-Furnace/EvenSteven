@@ -30,10 +30,23 @@ variant implementation on a release-lane branch.
   `NonFreeDep` covers depending on a separate installed non-free app —
   different thing. F-Droid and developer APKs also have different
   signers, so users cannot switch flavors in place.
-- **Embedded FCM distributor**: verification still running at time of
-  writing (UnifiedPush listings point to gCompat-UP / embedded-FCM
-  distributor repos; licensing/gateway claims are **unverified** and
-  must not be promised until the research seat lands with quotes).
+- **Embedded FCM distributor (verified 2026-12-19, two independent
+  seat checks)**: `org.unifiedpush.android:embedded-fcm-distributor`
+  3.1.0 lets an app receive FCM pushes with **no firebase-messaging
+  SDK, no google-services.json, no Firebase project in-app** —
+  registration is a GMS C2DM/WebPush registration authenticated by
+  the app server's VAPID key (sender/sub = VAPID public key), and
+  the app server POSTs WebPush directly to
+  `fcm.googleapis.com/fcm/send/<token>`. No Firebase server key or
+  service account exists on this path; whoever holds the VAPID
+  private key can send. **Google Play services on the device is
+  still required.** Licensing: main Apache-2.0 (since 2026-11-04);
+  release tags 3.0.0/3.1.0 LGPL-2.1-or-later; standalone gCompat-UP
+  app Apache-2.0. GitHub mirrors are stale/archived — read
+  Codeberg/Maven Central. Full evidence in the slice-6A audit.
+  This is a **second possible implementation** of the Google
+  option; it is not built into EvenSteven today and would need its
+  own compile proof + seam decision (slice 7).
 
 ## Adopted packaging design (compile-proven)
 
@@ -82,7 +95,7 @@ Google-free, dep-guard proven). Do not merge both.
 | Play build | Absent (no property, no dependency, no manifest entry) — unchanged |
 | F-Droid recipe build | Absent (recipe sets no push property — recipe properties are enumerated in FEATURE-MATRIX.md; bundling Firebase would be rejected from the main repo) |
 | Non-Play ship builds (GitHub/lab) | Available only with `-PfcmPush=true`; published asset needs the Firebase values below plus the SMS-ship signing rules in SMS-NONPLAY-RELEASE.md |
-| Emulator (Google APIs image) | Compiles/runs; token registration impossible without project values |
+| Emulator (Google APIs image) | Compiles/runs; token registration impossible without project values (firebase-messaging flavor). The embedded-distributor variant is not built; if adopted it would register via GMS C2DM with no project at all |
 
 ## Ship-artifact naming and coexistence
 
@@ -124,6 +137,15 @@ bump the version, or reserve FCM offsets first.
    signer used for distributed builds in the Firebase app settings
    (lab-debug test signer, and the owner release-keystore signer
    for ship builds per SMS-NONPLAY-RELEASE.md signing rules).
+
+Note: steps (1)–(5) are needed only for the firebase-messaging
+flavor design above. The embedded-distributor variant (verified
+facts) needs **none of them** — no Firebase project, values or
+service account; Steve-side work there is instead the sender: a
+WebPush-capable app server holding a VAPID key pair (or an
+optional own-hosted VAPID gateway such as common-proxies
+webpushfcm). Which implementation ships is the slice-7 seam
+decision; do not build both.
 
 Until (1)–(3) exist, everything above project creation is verifiable:
 variant compiles, defaults stay Google-free, and the settings choice
