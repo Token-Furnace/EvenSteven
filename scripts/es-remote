@@ -486,6 +486,8 @@ def main():
     sp.set_defaults(fn=cmd_act)
 
     sp = sub.add_parser("raw"); sp.add_argument("file"); sp.set_defaults(fn=cmd_raw)
+    # Alias used by scripts/es-remote-conformance robustness leg.
+    sp = sub.add_parser("raw-file"); sp.add_argument("file"); sp.set_defaults(fn=cmd_raw)
     sp = sub.add_parser("kat-check"); sp.set_defaults(fn=cmd_kat_check)
 
     args = p.parse_args()
