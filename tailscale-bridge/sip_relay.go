@@ -1908,7 +1908,7 @@ func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess 
 		origAddr, origProto, headerAddr := sess.viaState()
 		newHeaders = rewriteSocksTurnInboundVia(newHeaders, origAddr, origProto, headerAddr)
 	} else {
-		newHeaders = rewriteInboundRequestViaTcp(newHeaders)
+		newHeaders = rewriteInboundRequestViaTcp(newHeaders, s.localPort)
 	}
 	// In-dialog requests must re-enter via this loopback leg: rewrite
 	// the remote's advertised Contact to 127.0.0.1:<localPort> (#500
@@ -2551,7 +2551,7 @@ func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
 	// (TCP/TLS) legs, label inbound REQUEST Vias with the loopback
 	// leg's TCP transport so engine replies stay on this connection.
 	if s.transport != "UDP" && !strings.HasPrefix(headers, "SIP/2.0") {
-		newHeaders = rewriteInboundRequestViaTcp(newHeaders)
+		newHeaders = rewriteInboundRequestViaTcp(newHeaders, s.localPort)
 	}
 
 	if isSdpMessage(headers) && len(body) > 0 {

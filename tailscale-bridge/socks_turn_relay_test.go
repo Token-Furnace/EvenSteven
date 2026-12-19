@@ -1717,6 +1717,27 @@ func TestInboundCallAnsweredOnLoopbackLeg(t *testing.T) {
 	}
 }
 
+func TestRewriteInboundRequestViaTcpAndSentBy(t *testing.T) {
+	// Overnight §2 baresip inbound: sent-by must be the loopback leg
+	// (baresip dials the sent-by for replies; Linphone reuses the conn).
+	got := rewriteInboundRequestViaTcp("Via: SIP/2.0/TLS 208.100.60.52:5061;branch=z9hG4bK-x;rport\r\n", 5123)
+	want := "Via: SIP/2.0/TCP 127.0.0.1:5123;branch=z9hG4bK-x;rport\r\n"
+	if got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	// Secondary Via values preserved.
+	got = rewriteInboundRequestViaTcp("Via: SIP/2.0/TLS 10.0.0.1:5061;branch=z9hG4bK-y, SIP/2.0/TCP 10.0.0.2:5060;branch=z9hG4bK-z\r\n", 5123)
+	want = "Via: SIP/2.0/TCP 127.0.0.1:5123;branch=z9hG4bK-y, SIP/2.0/TCP 10.0.0.2:5060;branch=z9hG4bK-z\r\n"
+	if got != want {
+		t.Fatalf("secondary Via:\ngot  %q\nwant %q", got, want)
+	}
+	// No localPort: label only, sent-by untouched.
+	got = rewriteInboundRequestViaTcp("Via: SIP/2.0/TLS 10.0.0.1:5061;branch=z9hG4bK-y\r\n", 0)
+	if got != "Via: SIP/2.0/TCP 10.0.0.1:5061;branch=z9hG4bK-y\r\n" {
+		t.Fatalf("zero port: got %q", got)
+	}
+}
+
 func atoiStrict(t *testing.T, s string) int {
 	t.Helper()
 	var n int
