@@ -113,6 +113,14 @@ class EngineBinding(
         if (isCurrent()) delegate.onSipVideoUpgradeRejected(callKey, reason)
     }
 
+    override fun onSipCameraNotWorking(callKey: String) {
+        if (isCurrent()) delegate.onSipCameraNotWorking(callKey)
+    }
+
+    override fun onSipVideoDisplayError(callKey: String) {
+        if (isCurrent()) delegate.onSipVideoDisplayError(callKey)
+    }
+
     override fun onAudioDevicesChanged() {
         if (isCurrent()) delegate.onAudioDevicesChanged()
     }

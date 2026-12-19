@@ -68,6 +68,7 @@ import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.remote.RemoteControlDispatchContext
@@ -2770,6 +2771,26 @@ class UnifiedCallCoordinator(
                 SipForegroundService.showOngoingCallNotification(appContext, updated)
             }
         }
+    }
+
+    /**
+     * Media item (b): the camera could not be used; the user's picture is not
+     * being sent. Same call-identity dispatch as the other per-call events
+     * (secondary leg included) and never a terminal transition.
+     */
+    override fun onSipCameraNotWorking(callKey: String) {
+        updateSipCallById(callKey) { current ->
+            SipCallTransitions.videoFailure(current, callKey, VideoFailure.CAMERA_NOT_WORKING)
+        }
+        onSipLog("sip_camera_not_working")
+    }
+
+    /** Media item (b): the remote video could not be displayed. */
+    override fun onSipVideoDisplayError(callKey: String) {
+        updateSipCallById(callKey) { current ->
+            SipCallTransitions.videoFailure(current, callKey, VideoFailure.VIDEO_DISPLAY_ERROR)
+        }
+        onSipLog("sip_video_display_error")
     }
 
     override fun onAudioDevicesChanged() {
