@@ -994,16 +994,26 @@ class LinphoneEngine(
                 // and now refreshes without an error stays REGISTERED;
                 // a failed (code >= 400) or never-registered refresh must
                 // never flip the UI online (false "SIP Online" under a
-                // captive portal / dead uplink). The last error is sticky so
-                // a refresh that no longer carries errorInfo cannot
-                // re-affirm a failed registration before a real success.
+                // captive portal / dead uplink). The last error and any
+                // Failed callback are sticky so a refresh that no longer
+                // carries errorInfo cannot re-affirm a failed registration
+                // before a real success.
                 mapped = refreshingRegistrationState(
                     code = code,
                     previouslyRegistered = evidence.registered,
                     lastErrorCode = evidence.lastErrorCode,
+                    failedSinceOk = evidence.failedSinceOk,
                 )
                 if (mapped == RegistrationState.ERROR) {
-                    detail = failureDetail()
+                    detail = registrationFailureDetail(
+                        code = code,
+                        phrase = phrase,
+                        message = message,
+                        relayActive = id in relayedAccountIds,
+                        relayRequested = accountMeta[id]?.useEmbeddedTailscale == true,
+                        embeddedTailscaleRunning = embeddedTailscaleRunningProvider(),
+                        stickyCode = evidence.lastErrorCode,
+                    )
                 }
             }
             state == LinRegState.Failed -> {
@@ -2163,13 +2173,23 @@ internal fun registrationFailureDetail(
     message: String,
     relayActive: Boolean,
     relayRequested: Boolean,
-    embeddedTailscaleRunning: Boolean
+    embeddedTailscaleRunning: Boolean,
+    stickyCode: Int = 0
 ): String {
+    // Issue #492 follow-up: a refresh that carries no SIP code still shows the
+    // sticky failure instead of the generic text. stickyCode = 0 keeps every
+    // other caller's rendering unchanged.
+    val sticky = code == 0 && stickyCode >= 400
+    val effectiveCode = if (sticky) stickyCode else code
     val base = buildString {
-        if (code > 0) append("SIP $code ")
-        append(phrase.ifBlank { message }.ifBlank { "Registration failed" })
+        if (effectiveCode > 0) append("SIP $effectiveCode ")
+        append(
+            (if (sticky) "" else phrase)
+                .ifBlank { message }
+                .ifBlank { if (sticky) "" else "Registration failed" }
+        )
     }.trim()
-    val ioLike = code == 503 || "$phrase $message".lowercase().contains("io error")
+    val ioLike = effectiveCode == 503 || "$phrase $message".lowercase().contains("io error")
     return if (ioLike && !relayActive && !relayRequested && embeddedTailscaleRunning) {
         "$base (Enable Route via built-in Tailscale for this account)"
     } else {
@@ -2182,17 +2202,25 @@ internal fun registrationFailureDetail(
  * (set by a successful Ok and kept through later failures so a healthy
  * background refresh can stay online); [lastErrorCode] is the last SIP
  * failure since that success and gates `Refreshing` until a real success
- * resets it. Pure, table-testable.
+ * resets it. [failedSinceOk] is sticky for ANY Failed callback since the last
+ * Ok - a transport failure or captive portal can report Failed with no SIP
+ * code (code 0), which must still block `Refreshing` from re-affirming
+ * REGISTERED. Pure, table-testable.
  */
 internal data class RegistrationEvidence(
     val registered: Boolean = false,
     val lastErrorCode: Int = 0,
+    val failedSinceOk: Boolean = false,
 ) {
-    /** Evidence after one liblinphone callback; never clears a >=400 error without an Ok. */
+    /** Evidence after one liblinphone callback; never clears a failure without an Ok. */
     fun after(stateName: String, code: Int): RegistrationEvidence = when (stateName) {
         "Ok" -> RegistrationEvidence(registered = true)
+        "Failed" -> copy(
+            failedSinceOk = true,
+            lastErrorCode = if (code >= 400) code else lastErrorCode,
+        )
         // A failed refresh carries the same error as a Failed callback.
-        "Failed", "Refreshing" -> copy(lastErrorCode = if (code >= 400) code else lastErrorCode)
+        "Refreshing" -> copy(lastErrorCode = if (code >= 400) code else lastErrorCode)
         // Explicit teardown: the next Refreshing must not reuse old success.
         "Cleared", "None" -> RegistrationEvidence()
         else -> this
@@ -2204,16 +2232,17 @@ internal data class RegistrationEvidence(
  * Refreshing only proves a re-registration attempt is running. An
  * account stays REGISTERED through a background refresh only when it
  * has previously reached Ok AND neither this callback nor the last
- * failure carries an error (code < 400); a failed refresh is ERROR, a
- * first-ever refresh is still REGISTERING - never a false REGISTERED.
- * Pure, table-testable.
+ * failure carries an error (code < 400) AND no Failed callback happened
+ * since that Ok; a failed refresh is ERROR, a first-ever refresh is still
+ * REGISTERING - never a false REGISTERED. Pure, table-testable.
  */
 internal fun refreshingRegistrationState(
     code: Int,
     previouslyRegistered: Boolean,
     lastErrorCode: Int = 0,
+    failedSinceOk: Boolean = false,
 ): RegistrationState = when {
-    code >= 400 || lastErrorCode >= 400 -> RegistrationState.ERROR
+    code >= 400 || lastErrorCode >= 400 || failedSinceOk -> RegistrationState.ERROR
     previouslyRegistered -> RegistrationState.REGISTERED
     else -> RegistrationState.REGISTERING
 }

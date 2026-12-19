@@ -1103,37 +1103,64 @@ Job `helper44-issue18-reopen-r2`, tree staged from the branch worktree, AAR diag
   head is owed (merge/review lane).
 - Still owed: instrumented execution on a device/emulator (unchanged).
 
-## Issue #492 follow-up — sticky SIP error across `Refreshing`
+## Issue #492 follow-ups — `Refreshing` never re-affirms a failed registration
 
 Branch `fix/issue492-refreshing-503` off `origin/main` c686d373.
 
 The primary #492 guard already landed on main as PR #495 (`fd042c32`):
-`Refreshing` with a current code >= 400 is no longer REGISTERED. This
-change closes the residual gap: after a >=400 failure, a later
-`Refreshing` callback that no longer carries `errorInfo` could still
-re-affirm a stale "SIP Online".
+`Refreshing` with a current code >= 400 is no longer REGISTERED.
+
+### Follow-up 1 (`a5473f1c`) — sticky SIP error across `Refreshing`
+
+A later `Refreshing` callback that no longer carries `errorInfo` could still
+re-affirm a stale "SIP Online" after a >=400 failure.
 
 - New pure `RegistrationEvidence(registered, lastErrorCode)`:
   `Ok` sets `registered` and clears the error; `Failed`/`Refreshing`
   keep the last >=400 code sticky; `Cleared`/`None` drop both;
   `Progress` changes nothing.
-- `refreshingRegistrationState` now also refuses REGISTERED when
-  `lastErrorCode >= 400`. So `Progress -> Failed(503) -> Refreshing(503)`
+- `refreshingRegistrationState` refuses REGISTERED when
+  `lastErrorCode >= 400`, so `Progress -> Failed(503) -> Refreshing(503)`
   and `Failed(503) -> Refreshing(0)` stay `ERROR` until a real `Ok`;
   an already-registered clean background refresh still maps
   REGISTERED, and a never-registered refresh stays REGISTERING.
 - `LinphoneEngine` keeps one evidence entry per account, reset on
-  account add/remove. Documented policy: a failure without a SIP code
-  (transport error, code 0) leaves prior evidence unchanged, matching
-  pre-existing behavior; only SIP codes >= 400 are sticky.
+  account add/remove.
 
-Evidence (VM132 host JVM, offline; AAR `42f69610…` from PR #472 because
-the older `diag377v2 94cfc86e…` predates `ensureSocksRelay` required by
-current main #52 Slice A and cannot compile it):
+### Follow-up 2 (this commit) — sticky failure with NO SIP code
 
-- Targeted `RefreshingRegistrationStateTest`: tests=9 failures=0 errors=0.
-- Full `:app:testDebugUnitTest`: tests=1615 failures=0 errors=0 skipped=0
-  (BUILD SUCCESSFUL).
+Rechecker residual: a `Failed` callback with no SIP code (transport failure /
+captive portal, code 0) left `RegistrationEvidence` unchanged, so
+`Ok -> Failed(0) -> Refreshing(0)` re-affirmed REGISTERED - a false "SIP
+Online" window on a dead uplink.
+
+- `RegistrationEvidence` gains `failedSinceOk`: ANY `Failed` callback sets it;
+  only `Ok` clears it (`Cleared`/`None` reset everything, `Progress` keeps it).
+  `Refreshing` still keeps a >=400 `lastErrorCode` sticky.
+- `refreshingRegistrationState` treats `failedSinceOk` like the >=400 gate:
+  `Ok -> Failed(0) -> Refreshing(0)` is ERROR, never REGISTERED; a clean
+  background refresh (no Failed since Ok, no >=400 sticky) is still
+  REGISTERED, and a never-registered refresh stays REGISTERING.
+- `registrationFailureDetail` gains an optional `stickyCode`: when the current
+  callback carries no SIP code but a >=400 failure is sticky, the detail shows
+  `SIP 503` (plus the #365 Tailscale remedy for io/503) instead of the generic
+  "Registration failed". Default 0 keeps every other caller's rendering
+  unchanged.
+- Pinned by tests: `Ok->Failed(0)->Refreshing(0)` not REGISTERED;
+  `Failed(0)->Ok->Refreshing(0)` REGISTERED; `Ok->Failed(503)->Refreshing(0)`
+  ERROR with `registered=true` (rechecker gap); `Progress` keeps the gate;
+  `Cleared` resets it; sticky-code detail surfacing.
+
+Evidence (VM132 host JVM, offline, flock-serialized; AAR `42f69610…` from PR
+#472 because the older `diag377v2 94cfc86e…` predates `ensureSocksRelay`
+required by current main #52 Slice A and cannot compile it):
+
+- Follow-up 1: targeted `RefreshingRegistrationStateTest` tests=9
+  failures=0; full `:app:testDebugUnitTest` tests=1615 failures=0.
+- Follow-up 2: targeted `RefreshingRegistrationStateTest` (14) +
+  `RegistrationFailureDetailTest` (9) + `LinphoneRegistrationFieldsTest` (8),
+  31 tests, 0 failures; full `:app:testDebugUnitTest`
+  tests=1621 failures=0 errors=0 skipped=0 (BUILD SUCCESSFUL).
 
 Unsure / owed: VM138 `linphone__socks-turn-only__captive-portal`
 re-verify is still owed (device/emulator lane, not run here). Expected
