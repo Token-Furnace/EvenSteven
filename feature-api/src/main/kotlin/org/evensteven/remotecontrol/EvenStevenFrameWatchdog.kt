@@ -55,6 +55,7 @@ class EvenStevenFrameWatchdog(
     private val framed = HashSet<EvenStevenFrameStream>()
     private val stalled = HashSet<EvenStevenFrameStream>()
     private val lastReportedFps = HashMap<EvenStevenFrameStream, Int>()
+    private val frameCounts = HashMap<EvenStevenFrameStream, Long>()
     private var videoActive: Boolean = false
 
     /** Turns the watchdog on/off; going inactive clears stall state but keeps history. */
@@ -74,6 +75,7 @@ class EvenStevenFrameWatchdog(
         val out = ArrayList<EvenStevenFrameSignal>(2)
         val deque = timestamps.getOrPut(stream) { ArrayDeque() }
         deque.addLast(nowMs)
+        frameCounts[stream] = (frameCounts[stream] ?: 0L) + 1L
         while (deque.isNotEmpty() && nowMs - deque.first() > fpsWindowMs) deque.removeFirst()
         if (framed.add(stream)) out += EvenStevenFrameSignal.FirstFrame(stream)
         if (stalled.remove(stream)) out += EvenStevenFrameSignal.RunningAgain(stream)
@@ -114,12 +116,16 @@ class EvenStevenFrameWatchdog(
         return (window.size - 1) * 1000f / spanMs
     }
 
+    /** Total active frames observed for [stream] since reset (stats readout). */
+    fun frameCount(stream: EvenStevenFrameStream): Long = frameCounts[stream] ?: 0L
+
     /** Drops all history for one stream (e.g. video stage torn down). */
     fun reset(stream: EvenStevenFrameStream) {
         timestamps.remove(stream)
         framed.remove(stream)
         stalled.remove(stream)
         lastReportedFps.remove(stream)
+        frameCounts.remove(stream)
     }
 
     fun resetAll() {
@@ -127,6 +133,7 @@ class EvenStevenFrameWatchdog(
         framed.clear()
         stalled.clear()
         lastReportedFps.clear()
+        frameCounts.clear()
     }
 
     companion object {

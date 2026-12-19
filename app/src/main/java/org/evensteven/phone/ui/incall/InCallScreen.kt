@@ -100,7 +100,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import org.evensteven.phone.R
 import org.evensteven.phone.diagnostics.EvenStevenEvents
-import org.evensteven.phone.diagnostics.EvenStevenFrameObserver
 import org.evensteven.phone.diagnostics.InCallEventSites
 import org.evensteven.phone.diagnostics.InCallTags
 import org.evensteven.phone.model.AudioRoute
@@ -206,24 +205,6 @@ internal fun PixelInCallScreen(
         }
     }
 
-    // Issue #489: renderer frame evidence for the debug event stream. The
-    // watchdog only counts while frames are expected; the Track 3 figures
-    // ticker drives EvenStevenFrameObserver.tick() and reads fps()/frameCount().
-    val frameObserver = EvenStevenFrameObserver
-    val videoExpectingFrames = showVideoStage && (call.remoteVideoEnabled || call.localVideoEnabled)
-    LaunchedEffect(videoExpectingFrames) { frameObserver.setExpectingFrames(videoExpectingFrames) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> frameObserver.onPause()
-                Lifecycle.Event.ON_RESUME -> frameObserver.onResume()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 
     // Issue #29/#30: the photo decode follows the name presentation; a
     // disallowed name presentation never opens the photo URI.
@@ -266,8 +247,6 @@ internal fun PixelInCallScreen(
                 factory = { ctx ->
                     TextureView(ctx).also {
                         remoteTextureView = it
-                        // Issue #489: remote texture cadence = frames actually shown.
-                        it.surfaceTextureListener = frameObserver.listener(EvenStevenFrameStream.SHOWN)
                     }
                 },
                 modifier = Modifier.fillMaxSize()
@@ -1046,8 +1025,6 @@ internal fun PixelInCallScreen(
                     factory = { ctx ->
                         TextureView(ctx).also {
                             previewTextureView = it
-                            // Issue #489: preview texture cadence = frames the camera produced (sent).
-                            it.surfaceTextureListener = frameObserver.listener(EvenStevenFrameStream.SENT)
                         }
                     },
                     modifier = Modifier.fillMaxSize()
