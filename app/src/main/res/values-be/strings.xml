@@ -429,7 +429,8 @@
     <string name="reconnect_all_button">Перападключыць усе</string>
     <string name="retry_button">Паўтарыць</string>
     <string name="account_caller_id_name">Імя ідэнтыфікатара выкліку:</string>
-    <string name="account_caller_id_name_hint">Неабавязкова. Паказваецца як імя выкліку. Пакіньце пустым для пошуку аператара.</string>
+    <string name="account_caller_id_name_hint">Неабавязкова, да 15 сімвалаў. Паказваецца як імя выкліку. Пакіньце пустым для пошуку аператара.</string>
     <string name="account_caller_id_provider_note">Нумар ідэнтыфікатара выкліку задае аператар. Многія аператары паказваюць уласны пошук CNAM замест адпраўленага імя.</string>
-    <string name="account_caller_id_name_error">Да 32 сімвалаў, без двукоссяў і кіруючых сімвалаў.</string>
+    <string name="account_caller_id_name_error">Да 15 сімвалаў, без двукоссяў і кіруючых сімвалаў.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>

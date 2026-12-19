@@ -52,11 +52,11 @@ class SipAccountRecordsTest {
         // sanitizes again, so a round-trip alone cannot isolate save).
         val rawCallerId = JSONArray(encodedDirty).getJSONObject(0)
             .getString("callerIdName")
-        assertEquals(32, rawCallerId.length)
+        assertEquals(15, rawCallerId.length)
         assertFalse(rawCallerId.contains('"'))
         assertFalse(rawCallerId.contains('\u0007'))
         val rereadDirty = SipAccountRecords.decode(encodedDirty).accounts.single()
-        assertEquals(32, rereadDirty.callerIdName.length)
+        assertEquals(15, rereadDirty.callerIdName.length)
         assertFalse(rereadDirty.callerIdName.contains('"'))
         assertFalse(rereadDirty.callerIdName.contains('\u0007'))
     }

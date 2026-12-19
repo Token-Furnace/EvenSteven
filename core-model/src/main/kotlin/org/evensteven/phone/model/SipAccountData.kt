@@ -72,9 +72,11 @@ data class AccountStatus(
     val detail: String = ""
 )
 
-/** Maximum Caller ID name length (issue #516): CNAM displays ~15 chars;
- * up to 32 accepted. */
-const val CALLER_ID_NAME_MAX_LENGTH = 32
+/** Maximum Caller ID name length (issues #516/#557): hard cap 15 chars
+ * counting spaces (Steve decision 2026-12-19; voip.ms and carrier CNAM
+ * both display at most 15). One limit shared by editor, import, storage
+ * and both engines. */
+const val CALLER_ID_NAME_MAX_LENGTH = 15
 
 /**
  * Normalizes a Caller ID name for storage and From-header use (issue #516):
@@ -85,10 +87,23 @@ const val CALLER_ID_NAME_MAX_LENGTH = 32
  * both engines consume the result verbatim as their From display name.
  */
 fun sanitizeCallerIdName(raw: String): String {
-    val cleaned = raw
-        .filter { it.code > 0x1F && !(it.code in 0x7F..0x9F) && it != '"' && it != '\\' }
-        .trim()
-        .take(CALLER_ID_NAME_MAX_LENGTH)
+    val cleaned = truncateCallerIdName(
+        raw.filter { it.code > 0x1F && !(it.code in 0x7F..0x9F) && it != '"' && it != '\\' }
+            .trim()
+    )
+    // A cut landing on a space must not send a trailing space.
+    return cleaned.trimEnd()
+}
+
+/**
+ * Length-only cap for the editor field (typing + paste): at most
+ * [CALLER_ID_NAME_MAX_LENGTH] UTF-16 units, never splitting a surrogate
+ * pair (emoji). Does not strip characters — validity feedback stays
+ * visible via isValidCallerIdName; storage/import normalization is
+ * [sanitizeCallerIdName]'s job.
+ */
+fun truncateCallerIdName(raw: String): String {
+    val cut = raw.take(CALLER_ID_NAME_MAX_LENGTH)
     // take() counts UTF-16 units: never emit a lone trailing surrogate.
-    return if (cleaned.lastOrNull()?.isHighSurrogate() == true) cleaned.dropLast(1) else cleaned
+    return if (cut.lastOrNull()?.isHighSurrogate() == true) cut.dropLast(1) else cut
 }

@@ -417,7 +417,8 @@
     <string name="reconnect_all_button">Reconectar todo</string>
     <string name="retry_button">Reintentar</string>
     <string name="account_caller_id_name">Nombre de identificación de llamada:</string>
-    <string name="account_caller_id_name_hint">Opcional. Se muestra como tu nombre de llamada. Déjalo vacío para la búsqueda del operador.</string>
+    <string name="account_caller_id_name_hint">Opcional, hasta 15 caracteres. Se muestra como tu nombre de llamada. Déjalo vacío para la búsqueda del operador.</string>
     <string name="account_caller_id_provider_note">El número de identificación lo establece tu proveedor. Muchos operadores muestran su propia búsqueda CNAM en lugar del nombre enviado.</string>
-    <string name="account_caller_id_name_error">Usa hasta 32 caracteres, sin comillas ni caracteres de control.</string>
+    <string name="account_caller_id_name_error">Usa hasta 15 caracteres, sin comillas ni caracteres de control.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>

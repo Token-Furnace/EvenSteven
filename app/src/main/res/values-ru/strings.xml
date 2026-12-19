@@ -442,7 +442,8 @@
     <string name="reconnect_all_button">Переподключить все</string>
     <string name="retry_button">Повторить</string>
     <string name="account_caller_id_name">Имя идентификатора звонка:</string>
-    <string name="account_caller_id_name_hint">Необязательно. Показывается как имя звонящего. Оставьте пустым для поиска оператора.</string>
+    <string name="account_caller_id_name_hint">Необязательно, до 15 символов. Показывается как имя звонящего. Оставьте пустым для поиска оператора.</string>
     <string name="account_caller_id_provider_note">Номер идентификатора звонка задаёт оператор. Многие операторы показывают собственный поиск CNAM вместо отправленного имени.</string>
-    <string name="account_caller_id_name_error">До 32 символов, без кавычек и управляющих символов.</string>
+    <string name="account_caller_id_name_error">До 15 символов, без кавычек и управляющих символов.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>

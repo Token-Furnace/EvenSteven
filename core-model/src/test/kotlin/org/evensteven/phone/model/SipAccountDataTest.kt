@@ -1,0 +1,60 @@
+package org.evensteven.phone.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+/**
+ * Caller ID name cap (issues #516/#557): hard cap 15 UTF-16 units counting
+ * spaces, shared by sanitize (storage/import/engines) and truncate
+ * (editor typing/paste). Already-saved longer values go out cut to 15
+ * with no trailing space; a surrogate pair is never split.
+ */
+class SipAccountDataTest {
+
+    @Test
+    fun capIs15() {
+        assertEquals(15, CALLER_ID_NAME_MAX_LENGTH)
+    }
+
+    @Test
+    fun sanitize_keeps15AndCuts16() {
+        assertEquals("123456789012345", sanitizeCallerIdName("123456789012345"))
+        assertEquals("123456789012345", sanitizeCallerIdName("1234567890123456"))
+        assertEquals("Cape Breton Com", sanitizeCallerIdName("Cape Breton Comforts"))
+    }
+
+    @Test
+    fun sanitize_cutLandingOnSpace_hasNoTrailingSpace() {
+        // 15th unit is a space: "12345678901234 " + more -> trimmed end.
+        assertEquals("12345678901234", sanitizeCallerIdName("12345678901234 XYZ"))
+    }
+
+    @Test
+    fun sanitize_neverSplitsEmoji() {
+        // 14 ASCII + emoji (2 units): pair straddles the cap -> dropped whole.
+        val value = "12345678901234" + "🐰" + "tail"
+        val out = sanitizeCallerIdName(value)
+        assertEquals("12345678901234", out)
+        assertFalse(out.any { it.isHighSurrogate() || it.isLowSurrogate() })
+        // 13 ASCII + emoji = exactly 15 units: pair kept intact.
+        val kept = sanitizeCallerIdName("1234567890123" + "🐰" + "tail")
+        assertEquals("1234567890123🐰", kept)
+    }
+
+    @Test
+    fun truncate_capsTypingAndPaste_surrogateSafe() {
+        assertEquals("", truncateCallerIdName(""))
+        assertEquals("Bugs Bunny", truncateCallerIdName("Bugs Bunny"))
+        assertEquals(15, truncateCallerIdName("x".repeat(40)).length)
+        val cut = truncateCallerIdName("12345678901234" + "🐰")
+        assertEquals("12345678901234", cut)
+    }
+
+    @Test
+    fun sanitize_stripsControlsQuotesAndTrims() {
+        assertEquals("Bad Name", sanitizeCallerIdName("  Bad \"Name\"\u0007  "))
+        assertEquals("", sanitizeCallerIdName("   "))
+        assertEquals("", sanitizeCallerIdName(""))
+    }
+}

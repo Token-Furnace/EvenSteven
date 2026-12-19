@@ -429,7 +429,8 @@
     <string name="reconnect_all_button">Перепідключити все</string>
     <string name="retry_button">Повторити спробу</string>
     <string name="account_caller_id_name">Ім\'я ідентифікатора дзвінка:</string>
-    <string name="account_caller_id_name_hint">Необов\'язково. Показується як ім\'я абонента. Залиште порожнім для пошуку оператора.</string>
+    <string name="account_caller_id_name_hint">Необов\'язково, до 15 символів. Показується як ім\'я абонента. Залиште порожнім для пошуку оператора.</string>
     <string name="account_caller_id_provider_note">Номер ідентифікатора дзвінка задає оператор. Багато операторів показують власний пошук CNAM замість надісланого імені.</string>
-    <string name="account_caller_id_name_error">До 32 символів, без лапок чи керувальних символів.</string>
+    <string name="account_caller_id_name_error">До 15 символів, без лапок чи керувальних символів.</string>
+    <string name="account_caller_id_name_counter">%1$d/%2$d</string>
 </resources>
