@@ -7,8 +7,6 @@ import org.evensteven.phone.model.resolveCallerName
 import org.evensteven.phone.model.CallerPresentation
 import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.model.UnifiedCallRecord
-import org.evensteven.smsprovider.ContactLookup
-import org.evensteven.smsprovider.ContactResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -85,9 +83,7 @@ class ContactDeletionRegressionTest {
 
     @Test
     fun contactDeletedFallsBackToRawNumber() {
-        // A stored contact-verified row, re-read after the contact was deleted
-        // (empty lookup map): applyContactName must not invent a contact and the
-        // display layer falls back to the raw presented number (NUMBER source).
+        // A stored contact-verified row, re-read after the contact was deleted.
         val record = UnifiedCallRecord(
             uniqueKey = "sip_1",
             transportType = CallTransportType.SIP,
@@ -100,8 +96,20 @@ class ContactDeletionRegressionTest {
             timestampMs = 1L,
             durationSec = 0L,
         )
+        // Empty lookup = no judgment possible (e.g. contacts permission not
+        // granted): stored provenance kept, nothing invented or stripped.
         val unchanged = applyContactName(record, emptyMap())
-        assertEquals(CallerNameSource.CONTACT, unchanged.nameSource) // no provenance invented on miss
+        assertEquals(CallerNameSource.CONTACT, unchanged.nameSource)
+        assertEquals("Alice", unchanged.remoteName)
+
+        // Non-empty lookup that misses = contact deleted: the stale CONTACT
+        // provenance is downgraded truthfully to the raw presented number
+        // (NUMBER source), mirroring resolveCallerName below. (Review HOLD
+        // #517: the staged suite asserted the stale name survives even a
+        // real miss, enshrining deleted-contact provenance as verified.)
+        val deleted = applyContactName(record, mapOf("1555000999" to "Someone Else"))
+        assertEquals("+1555000101", deleted.remoteName)
+        assertEquals(CallerNameSource.NUMBER, deleted.nameSource)
 
         // Blank contact -> falls through to the raw presented number.
         val (name, source) = resolveCallerName(
@@ -233,12 +241,18 @@ class ContactDeletionRegressionTest {
 
     @Test
     fun duplicateLookupFirstHitWinsDeterministically() {
-        // Simulate buildContactNameLookup's putIfAbsent: two candidate names for
-        // the same canonical key, the first inserted must win.
-        val firstWins = hashMapOf<String, String>()
-        firstWins.putIfAbsent("1555000101", "Alice")
-        firstWins.putIfAbsent("1555000101", "Alice Duplicate")
+        // Real production builder (extracted to :data per #517 HOLD): two
+        // candidate names for the same canonical key, first provider row
+        // wins via putIfAbsent — a regression in the builder loop fails here.
+        val firstWins = buildContactNameLookup(
+            sequenceOf(
+                "1555000101" to "Alice",
+                "1555000101" to "Alice Duplicate",
+                "+1 (555) 000-101" to "Formatted Alice",
+            ),
+        )
         assertEquals("Alice", firstWins["1555000101"])
+        assertEquals("Alice", firstWins["s:555000101"])
 
         val record = record("1555000101")
         assertEquals("Alice", applyContactName(record, firstWins).remoteName)
@@ -265,24 +279,14 @@ class ContactDeletionRegressionTest {
             )
         }
 
-        // A recording fake ContactLookup: counts invocations so we can assert
-        // zero network lookups are triggered by the pure gates.
-        var lookups = 0
-        val fakeLookup = object : ContactLookup {
-            override fun lookup(sender: String): ContactResult {
-                lookups++
-                return ContactResult.Missing // contact deleted / absent
-            }
-        }
-        // Deleted/absent contact -> ContactResult.Missing, no name applied.
-        assertEquals(ContactResult.Missing, fakeLookup.lookup("+1555000101"))
-        assertEquals(1, lookups)
-
-        // The presentation gate above never calls the lookup for non-ALLOWED
-        // numbers, so lookups stay at zero for those paths. (The guard-level
-        // allowsLookup=false discard is pinned in :telecom-sim
-        // ContactDeletionTelecomTest — the guard lives in that module now.)
-        assertEquals(1, lookups) // gate is pure: no lookup invoked
+        // Boundary (review HOLD #517): the production traversal is
+        // presentationAllowsIdentity (asserted above, real code) feeding
+        // CallerIdentityLookupGuard.shouldApplyLookupResult — pinned in
+        // :telecom-sim ContactDeletionTelecomTest
+        // (lookupGateFollowsPresentationAllowLookup), where the guard
+        // lives. The staged suite's self-called fake counter was circular
+        // and is removed; zero-lookup behavior is asserted at the real
+        // gate instead.
     }
 
     // ------------------------------------------------------------------
