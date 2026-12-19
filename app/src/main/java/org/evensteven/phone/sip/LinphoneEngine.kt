@@ -96,7 +96,8 @@ class LinphoneEngine(
     private val remoteHeldKeys = HashSet<String>()
     // Calls the core reported locally paused; StreamsRunning only confirms a
     // resume when the call was actually paused first.
-    private val locallyPausedKeys = HashSet<String>()
+    // Issue #57/#58: asymmetric local-pause marker (see LinphoneLocalPauseMarker).
+    private val localPauseMarker = LinphoneLocalPauseMarker()
     private val endedKeys = HashSet<String>()
 
     private var lastBluetoothDeviceRefresh: Long? = null
@@ -1546,7 +1547,10 @@ class LinphoneEngine(
             // between pause() == 0 and the core's Paused callback the SDK would
             // still return 0 from sendDtmf while transmitting nothing, so the
             // DTMF guard must see the hold immediately (mirrors Baresip).
-            if (hold) locallyPausedKeys.add(key) else locallyPausedKeys.remove(key)
+            // Resume acceptance deliberately does NOT clear the marker: it
+            // clears only at StreamsRunning, which emits the confirmation
+            // callback (issue #57 step6 defect — see LinphoneLocalPauseMarker).
+            if (hold) localPauseMarker.onHoldAccepted(key) else localPauseMarker.onResumeAccepted(key)
         }
         return confirmed
     }
@@ -1677,7 +1681,7 @@ class LinphoneEngine(
         // which conflates remote hold into its held flag).
         return listener.sendDtmfOnce(
             digit,
-            held = key in locallyPausedKeys || key in remoteHeldKeys
+            held = localPauseMarker.isLocallyPaused(key) || key in remoteHeldKeys
         ) { call.sendDtmf(it) == 0 }
     }
 
@@ -1945,7 +1949,7 @@ class LinphoneEngine(
                         listener.onCallConnected(key, badge)
                     } else {
                         if (remoteHeldKeys.remove(key)) listener.onRemoteHoldChanged(key, false)
-                        if (locallyPausedKeys.remove(key)) listener.onSipLocalHoldChanged(key, false)
+                        if (localPauseMarker.onStreamsRunning(key)) listener.onSipLocalHoldChanged(key, false)
                     }
                 }
                 emitVideoState(key, call, incomingVideoOffer = false)
@@ -1974,7 +1978,7 @@ class LinphoneEngine(
                 // Local pause confirmed by the core. Remote pause is a
                 // different state (PausedByRemote) and stays remote-only.
                 val key = keyOf(call) ?: return
-                locallyPausedKeys.add(key)
+                localPauseMarker.onPausedConfirmed(key)
                 listener.onSipLocalHoldChanged(key, true)
             }
 
@@ -2016,7 +2020,7 @@ class LinphoneEngine(
         relayFirstNonRelayAtMsByKey.remove(key)
         connectedKeys.remove(key)
         remoteHeldKeys.remove(key)
-        locallyPausedKeys.remove(key)
+        localPauseMarker.onCallEnded(key)
         incomingPins.remove(key)
         // Best-effort: never let a live recording outlive its call (issue #60 S2 staging).
         val endingCall = calls[key]
