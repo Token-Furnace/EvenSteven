@@ -141,6 +141,28 @@ object SipAudioDevicePolicy {
         RouteClasses(route, playback = null, capture = null)
 
     /**
+     * Bluetooth-SCO silent-call guard (device defect, claude-s20 11:00Z): a
+     * paired BT device that refuses SCO leaves Android's communication
+     * device on BT while the SDK happily falls back to the earpiece —
+     * mic/player then target a dead link (silence both ways) although the
+     * selection classifies CONFIRMED. A non-Bluetooth request must release
+     * the BT communication device before applying its own devices.
+     */
+    fun shouldReleaseBluetoothCommDevice(
+        requested: AudioRoute,
+        commDeviceIsBluetooth: Boolean
+    ): Boolean = requested != AudioRoute.BLUETOOTH && commDeviceIsBluetooth
+
+    /**
+     * Honest reporting: if the Android communication device is STILL
+     * Bluetooth after a non-Bluetooth request (release failed/stuck), no
+     * side is confirmed — report unavailable instead of the selection's
+     * classes, so call state/UI never claim a live earpiece/speaker route.
+     */
+    fun effectiveRouteClasses(classes: RouteClasses, commDeviceStillBluetooth: Boolean): RouteClasses =
+        if (commDeviceStillBluetooth) unavailableRouteClasses(classes.requested) else classes
+
+    /**
      * Classifies [selection] for [route]. [typeOf] mirrors the extractor used by
      * [select] and is only consulted for a non-matching capture device.
      */
