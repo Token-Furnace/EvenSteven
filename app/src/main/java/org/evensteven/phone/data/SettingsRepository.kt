@@ -12,6 +12,7 @@ import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.routing.RoutingPolicy
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.shell.settings.ShellPreferences
@@ -167,13 +168,61 @@ class SettingsRepository(context: Context) {
     }
 
     fun setPushEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_PUSH_ENABLED, SettingsValueEncoder.encodeBoolean(enabled)).apply()
-        _settings.value = _settings.value.copy(pushEnabled = enabled)
+        val current = _settings.value
+        val choice = when {
+            !enabled -> PushWakeChoice.ALWAYS_ON
+            current.pushWakeChoice == PushWakeChoice.ALWAYS_ON -> PushWakeChoice.fromLegacy(true, current.pushMode)
+            else -> current.pushWakeChoice
+        }
+        val mirroredMode = when (choice) {
+            PushWakeChoice.NTFY -> PushMode.DIRECT_NTFY
+            PushWakeChoice.UNIFIED_PUSH -> PushMode.UNIFIED_PUSH
+            PushWakeChoice.GOOGLE, PushWakeChoice.ALWAYS_ON -> current.pushMode
+        }
+        val mirroredEnabled = choice != PushWakeChoice.ALWAYS_ON
+        prefs.edit()
+            .putBoolean(KEY_PUSH_ENABLED, SettingsValueEncoder.encodeBoolean(mirroredEnabled))
+            .putString(KEY_PUSH_MODE, SettingsValueEncoder.encodePushMode(mirroredMode))
+            .putString(KEY_PUSH_WAKE_CHOICE, SettingsValueEncoder.encodePushWakeChoice(choice))
+            .apply()
+        _settings.value = current.copy(
+            pushEnabled = mirroredEnabled,
+            pushMode = mirroredMode,
+            pushWakeChoice = choice
+        )
     }
 
     fun setPushMode(mode: PushMode) {
-        prefs.edit().putString(KEY_PUSH_MODE, SettingsValueEncoder.encodePushMode(mode)).apply()
-        _settings.value = _settings.value.copy(pushMode = mode)
+        val current = _settings.value
+        val choice = PushWakeChoice.fromLegacy(current.pushEnabled, mode)
+        prefs.edit()
+            .putString(KEY_PUSH_MODE, SettingsValueEncoder.encodePushMode(mode))
+            .putString(KEY_PUSH_WAKE_CHOICE, SettingsValueEncoder.encodePushWakeChoice(choice))
+            .apply()
+        _settings.value = current.copy(
+            pushMode = mode,
+            pushWakeChoice = choice
+        )
+    }
+
+    fun setPushWakeChoice(choice: PushWakeChoice) {
+        val current = _settings.value
+        val mirroredEnabled = choice != PushWakeChoice.ALWAYS_ON
+        val mirroredMode = when (choice) {
+            PushWakeChoice.UNIFIED_PUSH -> PushMode.UNIFIED_PUSH
+            PushWakeChoice.NTFY -> PushMode.DIRECT_NTFY
+            PushWakeChoice.ALWAYS_ON, PushWakeChoice.GOOGLE -> current.pushMode
+        }
+        prefs.edit()
+            .putString(KEY_PUSH_WAKE_CHOICE, SettingsValueEncoder.encodePushWakeChoice(choice))
+            .putBoolean(KEY_PUSH_ENABLED, SettingsValueEncoder.encodeBoolean(mirroredEnabled))
+            .putString(KEY_PUSH_MODE, SettingsValueEncoder.encodePushMode(mirroredMode))
+            .apply()
+        _settings.value = current.copy(
+            pushWakeChoice = choice,
+            pushEnabled = mirroredEnabled,
+            pushMode = mirroredMode
+        )
     }
 
     fun setPushDistributorPackage(pkg: String) {
@@ -291,6 +340,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_EMBEDDED_TS_CONTROL_URL = SettingsSnapshotMapper.KEY_EMBEDDED_TS_CONTROL_URL
         private const val KEY_PUSH_ENABLED = SettingsSnapshotMapper.KEY_PUSH_ENABLED
         private const val KEY_PUSH_MODE = SettingsSnapshotMapper.KEY_PUSH_MODE
+        private const val KEY_PUSH_WAKE_CHOICE = SettingsSnapshotMapper.KEY_PUSH_WAKE_CHOICE
         private const val KEY_PUSH_DISTRIBUTOR = SettingsSnapshotMapper.KEY_PUSH_DISTRIBUTOR
         private const val KEY_PUSH_UNIFIED_ENDPOINT = SettingsSnapshotMapper.KEY_PUSH_UNIFIED_ENDPOINT
         private const val KEY_PUSH_NTFY_SERVER_URL = SettingsSnapshotMapper.KEY_PUSH_NTFY_SERVER_URL
