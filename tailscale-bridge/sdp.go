@@ -442,6 +442,95 @@ func rewriteSocksTurnInboundVia(headers, origAddr, origTransport, headerAddr str
 	return strings.Join(lines, lineEnding)
 }
 
+// rewriteInboundContactLoopback rewrites the host:port of the inbound
+// Contact URI to the loopback relay endpoint so in-dialog requests
+// (ACK/BYE) from the engine re-enter this bridge instead of dialing
+// the remote's advertised Contact directly (#500 follow-up from the
+// live S20 proof: voip.ms 200 OK Contact has no Record-Route to save
+// the dialog). With forceTcp, an explicit transport param is
+// normalized to tcp (the framed loopback leg); UDP legs keep theirs.
+func rewriteInboundContactLoopback(headers string, localPort int, forceTcp bool) string {
+	if localPort <= 0 {
+		return headers
+	}
+	lineEnding := "\r\n"
+	if !strings.Contains(headers, "\r\n") {
+		lineEnding = "\n"
+	}
+	lines := strings.Split(strings.ReplaceAll(headers, "\r\n", "\n"), "\n")
+	replacement := "127.0.0.1:" + strconv.Itoa(localPort)
+	for i, line := range lines {
+		lower := strings.ToLower(strings.TrimSpace(line))
+		if !strings.HasPrefix(lower, "contact:") && !strings.HasPrefix(lower, "m:") {
+			continue
+		}
+		colon := strings.IndexByte(line, ':')
+		if colon < 0 {
+			continue
+		}
+		prefix, val := line[:colon+1], line[colon+1:]
+		uriStart, uriEnd := -1, -1
+		if lt := strings.IndexByte(val, '<'); lt >= 0 {
+			if gt := strings.IndexByte(val[lt:], '>'); gt >= 0 {
+				uriStart, uriEnd = lt+1, lt+gt
+			}
+		}
+		if uriStart < 0 {
+			// Bare form: first token of the value is the URI.
+			trimmedLeft := len(val) - len(strings.TrimLeft(val, " \t"))
+			uriStart = trimmedLeft
+			uriEnd = trimmedLeft
+			for uriEnd < len(val) && val[uriEnd] != ';' && val[uriEnd] != ' ' && val[uriEnd] != '\t' && val[uriEnd] != ',' {
+				uriEnd++
+			}
+		}
+		if uriStart < 0 || uriEnd <= uriStart {
+			continue
+		}
+		uri := val[uriStart:uriEnd]
+		schemeEnd := strings.Index(uri, ":")
+		if schemeEnd < 0 {
+			continue
+		}
+		hostStart := schemeEnd + 1
+		if at := strings.LastIndex(uri[:firstSemicolon(uri, hostStart)], "@"); at >= 0 {
+			hostStart = at + 1
+		}
+		hostEnd := firstSemicolon(uri, hostStart)
+		if hostEnd <= hostStart {
+			continue
+		}
+		newURI := uri[:hostStart] + replacement + uri[hostEnd:]
+		if forceTcp {
+			newURI = replaceTransportParamTcp(newURI)
+		}
+		lines[i] = prefix + val[:uriStart] + newURI + val[uriEnd:]
+	}
+	return strings.Join(lines, lineEnding)
+}
+
+func firstSemicolon(s string, from int) int {
+	if idx := strings.IndexByte(s[from:], ';'); idx >= 0 {
+		return from + idx
+	}
+	return len(s)
+}
+
+func replaceTransportParamTcp(uri string) string {
+	rest := uri
+	lowerRest := strings.ToLower(rest)
+	idx := strings.Index(lowerRest, ";transport=")
+	if idx < 0 {
+		return uri
+	}
+	valStart := idx + len(";transport=")
+	valEnd := valStart
+	for valEnd < len(rest) && rest[valEnd] != ';' {
+		valEnd++
+	}
+	return rest[:valStart] + "tcp" + rest[valEnd:]
+}
+
 func replaceCaseInsensitiveOnce(s, old, newStr string) string {
 	idx := strings.Index(strings.ToUpper(s), strings.ToUpper(old))
 	if idx < 0 {

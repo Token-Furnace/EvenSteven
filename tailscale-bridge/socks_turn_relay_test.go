@@ -11,10 +11,12 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1125,6 +1127,128 @@ func TestRebindSocksTurnRelaysAllocatesFreshAndRewritesReinvite(t *testing.T) {
 	}
 	if atomic.LoadInt64(&turnSrv.zeroRefreshCount) != 4 {
 		t.Fatalf("expected 4 Refresh(0) releases, got %d", atomic.LoadInt64(&turnSrv.zeroRefreshCount))
+	}
+}
+
+// TestRewriteInboundContactLoopback pins the dialog-routing fix from
+// the live S20 proof: the remote's advertised Contact (e.g. voip.ms
+// 208.100.60.52:5061, no Record-Route) must be rewritten to the
+// loopback relay endpoint so ACK/BYE re-enter the bridge.
+func TestRewriteInboundContactLoopback(t *testing.T) {
+	cases := []struct {
+		name     string
+		headers  string
+		forceTcp bool
+		want     string
+	}{
+		{
+			name:     "angle uri with tls transport",
+			headers:  "Contact: <sip:109587@208.100.60.52:5061;transport=tls>\r\n",
+			forceTcp: true,
+			want:     "Contact: <sip:109587@127.0.0.1:5123;transport=tcp>\r\n",
+		},
+		{
+			name:     "display name angle uri",
+			headers:  "Contact: \"VoIP\"<sip:bob@10.203.63.1:5060>\r\n",
+			forceTcp: true,
+			want:     "Contact: \"VoIP\"<sip:bob@127.0.0.1:5123>\r\n",
+		},
+		{
+			name:     "bare uri keeps udp transport when not forced",
+			headers:  "Contact: sip:bob@10.203.63.1:5060;transport=udp\r\n",
+			forceTcp: false,
+			want:     "Contact: sip:bob@127.0.0.1:5123;transport=udp\r\n",
+		},
+		{
+			name:     "no contact header unchanged",
+			headers:  "Via: SIP/2.0/TLS 10.0.0.1:5061\r\n",
+			forceTcp: true,
+			want:     "Via: SIP/2.0/TLS 10.0.0.1:5061\r\n",
+		},
+		{
+			name:     "contact params preserved",
+			headers:  "Contact: <sip:bob@10.203.63.1:5060;transport=tcp;xev=abc123>\r\n",
+			forceTcp: true,
+			want:     "Contact: <sip:bob@127.0.0.1:5123;transport=tcp;xev=abc123>\r\n",
+		},
+	}
+	for _, tc := range cases {
+		if got := rewriteInboundContactLoopback(tc.headers, 5123, tc.forceTcp); got != tc.want {
+			t.Errorf("%s:\ngot  %q\nwant %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestDialSocksRemoteRetriesTransientFailures pins the retry from the
+// live S20 proof: first SOCKS connections dropped outright, third
+// attempt (through the drop-proxy to the fake TLS SOCKS server)
+// succeeds.
+func TestDialSocksRemoteRetriesTransientFailures(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+	go func() {
+		if conn, err := acceptSip(); err == nil {
+			defer func() { _ = conn.Close() }()
+			_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+			_, _ = io.Copy(io.Discard, conn)
+		}
+	}()
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	dropLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dropLn.Close() }()
+	var attempts atomic.Int32
+	go func() {
+		for {
+			c, err := dropLn.Accept()
+			if err != nil {
+				return
+			}
+			n := attempts.Add(1)
+			if n <= 2 {
+				_ = c.Close()
+				continue
+			}
+			go func(c net.Conn) {
+				defer func() { _ = c.Close() }()
+				up, err := net.Dial("tcp", socksTlsAddr)
+				if err != nil {
+					return
+				}
+				defer func() { _ = up.Close() }()
+				go func() { _, _ = io.Copy(up, c) }()
+				_, _ = io.Copy(c, up)
+			}(c)
+		}
+	}()
+
+	_, sipPortStr, _ := net.SplitHostPort(sipAddr)
+	sipPort, _ := strconv.Atoi(sipPortStr)
+	inst := &sipRelayInstance{
+		key:            "retry-test",
+		transport:      "SOCKS5TLS",
+		socksProxy:     dropLn.Addr().String(),
+		socksProxyHost: "127.0.0.1",
+		socksProxyTls: true,
+		socksUser:     "socks-user",
+		socksPassword: "socks-pass",
+		remoteHost:    "127.0.0.1",
+		remotePort:    sipPort,
+		tlsRootCAs:    pool,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	conn, err := inst.dialSocksRemote(ctx)
+	if err != nil {
+		t.Fatalf("dialSocksRemote after transient drops: %v (attempts=%d)", err, attempts.Load())
+	}
+	_ = conn.Close()
+	if attempts.Load() < 3 {
+		t.Fatalf("attempts = %d, want >= 3 (2 drops + success)", attempts.Load())
 	}
 }
 

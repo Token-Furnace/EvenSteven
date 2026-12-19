@@ -501,19 +501,33 @@ func (p *mediaRelayPair) replaceTurnAllocs(newRtp, newRtcp *turnAllocation) erro
 		_ = newRtcp.Close()
 		return net.ErrClosed
 	}
+	oldRtp, oldRtcp := p.rtpTurn, p.rtcpTurn
 	p.rtpTurn = newRtp
 	p.rtcpTurn = newRtcp
 	rtpRelay := p.rtp
 	rtcpRelay := p.rtcp
 	p.mu.Unlock()
 
+	// Old allocations must be released once replaced (#500 follow-up:
+	// every rebind previously leaked both TURN allocations).
+	closeOld := func() {
+		if oldRtp != nil && oldRtp != newRtp {
+			_ = oldRtp.Close()
+		}
+		if oldRtcp != nil && oldRtcp != newRtcp {
+			_ = oldRtcp.Close()
+		}
+	}
 	if err := rtpRelay.replaceTailConn(&turnPacketConn{alloc: newRtp}, rtpAddr.IP.String(), rtpAddr.Port); err != nil {
 		_ = newRtcp.Close()
+		closeOld()
 		return err
 	}
 	if err := rtcpRelay.replaceTailConn(&turnPacketConn{alloc: newRtcp}, rtcpAddr.IP.String(), rtcpAddr.Port); err != nil {
+		closeOld()
 		return err
 	}
+	closeOld()
 	return nil
 }
 
@@ -1071,7 +1085,31 @@ func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
 	return nil
 }
 
+// dialSocksRemote dials the remote SIP leg with bounded retries
+// (#500 follow-up from live S20 proof: transient SOCKS CONNECT
+// failures during handoff must not kill the session outright).
+// Each attempt gets its own 12s dial context; backoff stays inside
+// the caller's ctx so cancellation still aborts promptly.
 func (s *sipRelayInstance) dialSocksRemote(ctx context.Context) (net.Conn, error) {
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Duration(attempt) * 300 * time.Millisecond):
+			}
+		}
+		conn, err := s.dialSocksRemoteOnce(ctx)
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
+}
+
+func (s *sipRelayInstance) dialSocksRemoteOnce(ctx context.Context) (net.Conn, error) {
 	dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
 	defer dialCancel()
 	var d net.Dialer
@@ -1763,6 +1801,10 @@ func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess 
 		origAddr, origProto, headerAddr := sess.viaState()
 		newHeaders = rewriteSocksTurnInboundVia(newHeaders, origAddr, origProto, headerAddr)
 	}
+	// In-dialog requests must re-enter via this loopback leg: rewrite
+	// the remote's advertised Contact to 127.0.0.1:<localPort> (#500
+	// follow-up; voip.ms 200 OK has no Record-Route to save ACK/BYE).
+	newHeaders = rewriteInboundContactLoopback(newHeaders, s.localPort, true)
 
 	if isSdpMessage(headers) && len(body) > 0 {
 		ep := extractSdpEndpoints(body)
@@ -2294,6 +2336,11 @@ func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
 			newHeaders = updateContentLength(headers, len(newBody))
 		}
 	}
+
+	// Keep in-dialog requests on the loopback leg (#500 follow-up):
+	// rewrite the advertised Contact host:port to this relay's
+	// loopback endpoint (transport normalized only on framed legs).
+	newHeaders = rewriteInboundContactLoopback(newHeaders, s.localPort, s.transport != "UDP")
 
 	out := make([]byte, 0, len(newHeaders)+len(sep)+len(newBody))
 	out = append(out, newHeaders...)
