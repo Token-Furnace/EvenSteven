@@ -59,6 +59,15 @@ class AndroidSmsSender(
         val result: AtomicReference<SmsSendResult>,
     )
 
+    // Delivery reports must never run on the broadcast (main) thread:
+    // onDelivered takes the dispatcher lock, which dispatchMessage holds
+    // while awaiting sent reports that themselves need the main thread —
+    // a 3-part text froze the app for 2x sent-timeout (claude-mms-sim
+    // device repro). A single daemon thread preserves report order.
+    private val deliveryExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "sms-delivered-callback").apply { isDaemon = true }
+    }
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(receivedContext: Context?, intent: Intent?) {
             val key = intent?.getStringExtra(EXTRA_PART_ID) ?: return
@@ -70,7 +79,10 @@ class AndroidSmsSender(
                 }
                 DELIVERED_ACTION -> {
                     if (resultCode == Activity.RESULT_OK) {
-                        runCatching { onDelivered(pendingPart.partId) }
+                        val partId = pendingPart.partId
+                        deliveryExecutor.execute {
+                            runCatching { onDelivered(partId) }
+                        }
                     }
                     pending.remove(key)
                 }
@@ -166,6 +178,7 @@ class AndroidSmsSender(
         }
         pending.clear()
         multipartEntries.clear()
+        deliveryExecutor.shutdown()
     }
 
     private fun ensureReceiverRegistered() {
