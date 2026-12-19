@@ -84,7 +84,11 @@ const val CALLER_ID_NAME_MAX_LENGTH = 32
  * normalization for imported/provisioned values. Pure and engine-neutral:
  * both engines consume the result verbatim as their From display name.
  */
-fun sanitizeCallerIdName(raw: String): String =
-    raw.filter { it.code > 0x1F && it.code != 0x7F && it != '"' && it != '\\' }
+fun sanitizeCallerIdName(raw: String): String {
+    val cleaned = raw
+        .filter { it.code > 0x1F && !(it.code in 0x7F..0x9F) && it != '"' && it != '\\' }
         .trim()
         .take(CALLER_ID_NAME_MAX_LENGTH)
+    // take() counts UTF-16 units: never emit a lone trailing surrogate.
+    return if (cleaned.lastOrNull()?.isHighSurrogate() == true) cleaned.dropLast(1) else cleaned
+}
