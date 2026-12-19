@@ -1162,6 +1162,23 @@ required by current main #52 Slice A and cannot compile it):
   31 tests, 0 failures; full `:app:testDebugUnitTest`
   tests=1621 failures=0 errors=0 skipped=0 (BUILD SUCCESSFUL).
 
+### Rebase onto main `84eb24ba` (owner-lane fix, PR #533)
+
+Rebased `fix/issue492-refreshing-503` (`cde1d8c8`) onto `origin/main`
+`84eb24ba`. Only `FINDINGS.md` conflicted; both sections were kept (main's
+newest first, this #492 section last). `LinphoneEngine.kt` and both test files
+auto-merged. Main still has only the primary `Refreshing` code >= 400 guard
+(`registeredAccountIds`); it has no `lastErrorCode` / `failedSinceOk` /
+`stickyCode` logic, so this PR is not redundant.
+
+Re-run on VM132 after rebase (flock-serialized, AAR `42f69610…`,
+`es-main-616` SDK): targeted
+`RefreshingRegistrationStateTest` (14) + `RegistrationFailureDetailTest` (9) +
+`LinphoneRegistrationFieldsTest` (8) = 31 tests, 0 failures; full
+`:app:testDebugUnitTest` **tests=1626 failures=0 errors=0 skipped=0**
+(suites=92, BUILD SUCCESSFUL). Counts grew from 1621 because main's newer
+tests are now included.
+
 Unsure / owed: VM138 `linphone__socks-turn-only__captive-portal`
 re-verify is still owed (device/emulator lane, not run here). Expected
 after this change: `SIP Offline (0/1)` and 0 leaks throughout the
