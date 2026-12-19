@@ -123,6 +123,39 @@ class CoreMessagingBoundary(unittest.TestCase):
         p.write_text(p.read_text().replace(": VoipMessageStore", ""))
         self.assert_problem("implement VoipMessageStore")
 
+    def test_comment_preserved_contract_removal_fails(self):
+        p = self.root / REPOSITORY
+        p.write_text(p.read_text().replace(": VoipMessageStore", "/* : VoipMessageStore */"))
+        self.assertTrue(": VoipMessageStore" in p.read_text(), "mutation must keep the pin in a comment")
+        self.assert_problem("implement VoipMessageStore")
+
+    def test_version_pin_comment_evasion_fails(self):
+        p = self.root / REPOSITORY
+        p.write_text(p.read_text().replace("DB_VERSION = 1", "DB_VERSION = 2 // DB_VERSION = 1"))
+        self.assertTrue("DB_VERSION = 1" in p.read_text(), "mutation must keep the pin in a comment")
+        self.assert_problem("storage pin")
+
+    def test_index_creation_removal_fails(self):
+        p = self.root / REPOSITORY
+        p.write_text(
+            p.read_text().replace(
+                'db.execSQL("CREATE INDEX idx_voip_msg_thread_ts ON $TABLE_MESSAGES(thread_key, timestamp_ms)")\n',
+                "",
+            )
+        )
+        self.assert_problem("schema pin")
+
+    def test_table_const_comment_evasion_fails(self):
+        p = self.root / REPOSITORY
+        p.write_text(
+            p.read_text().replace(
+                'private const val TABLE_MESSAGES = "voip_messages"',
+                'private const val TABLE_MESSAGES = "other" // TABLE_MESSAGES = "voip_messages"',
+            )
+        )
+        self.assertTrue('TABLE_MESSAGES = "voip_messages"' in p.read_text(), "mutation must keep the pin in a comment")
+        self.assert_problem("schema pin")
+
 
 if __name__ == "__main__":
     unittest.main()
