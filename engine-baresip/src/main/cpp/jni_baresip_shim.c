@@ -42,6 +42,8 @@
 #include <sys/system_properties.h>
 
 #include <re.h>
+#define DEBUG_MODULE "baresip_shim"
+#define DEBUG_LEVEL 7
 #include <re_dbg.h>
 #include <baresip.h>
 #include "menc_classify.h"
