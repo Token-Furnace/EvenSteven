@@ -8,6 +8,7 @@ import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.push.PushConfigHelper
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.push.PushWakeChoice
 
 /**
  * Pure write-side encoding of settings values into their persisted form.
@@ -38,6 +39,7 @@ object SettingsValueEncoder {
     const val KEY_EMBEDDED_TS_CONTROL_URL = SettingsSnapshotMapper.KEY_EMBEDDED_TS_CONTROL_URL
     const val KEY_PUSH_ENABLED = SettingsSnapshotMapper.KEY_PUSH_ENABLED
     const val KEY_PUSH_MODE = SettingsSnapshotMapper.KEY_PUSH_MODE
+    const val KEY_PUSH_WAKE_CHOICE = SettingsSnapshotMapper.KEY_PUSH_WAKE_CHOICE
     const val KEY_PUSH_DISTRIBUTOR = SettingsSnapshotMapper.KEY_PUSH_DISTRIBUTOR
     const val KEY_PUSH_UNIFIED_ENDPOINT = SettingsSnapshotMapper.KEY_PUSH_UNIFIED_ENDPOINT
     const val KEY_PUSH_NTFY_SERVER_URL = SettingsSnapshotMapper.KEY_PUSH_NTFY_SERVER_URL
@@ -69,6 +71,8 @@ object SettingsValueEncoder {
         controlUrl.trim()
 
     fun encodePushMode(mode: PushMode): String = mode.name
+
+    fun encodePushWakeChoice(choice: PushWakeChoice): String = choice.name
 
     fun encodePushDistributorPackage(pkg: String): String = pkg.trim()
 

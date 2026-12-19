@@ -9,6 +9,26 @@ enum class PushMode {
     DIRECT_NTFY
 }
 
+/**
+ * How incoming calls wake the phone, chosen by the user in settings.
+ * [GOOGLE] is only offered in builds that include Google push.
+ */
+enum class PushWakeChoice {
+    ALWAYS_ON,
+    UNIFIED_PUSH,
+    NTFY,
+    GOOGLE;
+
+    companion object {
+        /** The choice implied by the legacy pushEnabled/pushMode pair when no explicit choice is stored. */
+        fun fromLegacy(pushEnabled: Boolean, mode: PushMode): PushWakeChoice = when {
+            !pushEnabled -> ALWAYS_ON
+            mode == PushMode.DIRECT_NTFY -> NTFY
+            else -> UNIFIED_PUSH
+        }
+    }
+}
+
 data class PushDistributorInfo(
     val packageName: String,
     val label: String

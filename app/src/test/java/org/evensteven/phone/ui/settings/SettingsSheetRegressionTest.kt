@@ -436,16 +436,25 @@ class SettingsSheetRegressionTest {
 
     @Test
     fun isValidCallerIdName_rules() {
-        // Issue #516/#557: empty valid (no display name), unicode OK,
-        // <=15 chars (hard cap), no control characters, quotes/backslashes.
+        // Issue #516/#557: empty valid (no display name), printable ASCII only,
+        // <=15 chars (hard cap), no quotes/backslashes/control characters.
         assertTrue(isValidCallerIdName(""))
         assertTrue(isValidCallerIdName("Bugs Bunny"))
-        assertTrue(isValidCallerIdName("Bügs 🐰"))
         assertTrue(isValidCallerIdName("x".repeat(15)))
+        assertTrue(isValidCallerIdName("Alice 123"))
+        assertTrue(isValidCallerIdName("A_B-C.D!")) // printable ASCII punctuation ok
+        // Non-ASCII rejected (provider-accepted ASCII only).
+        assertFalse(isValidCallerIdName("Bügs 🐰"))
+        assertFalse(isValidCallerIdName("Bugs🐰"))
+        assertFalse(isValidCallerIdName("Café"))
+        // Too long.
         assertFalse(isValidCallerIdName("x".repeat(16)))
+        assertFalse(isValidCallerIdName("1234567890123456"))
+        // Header-breaking / control chars rejected.
         assertFalse(isValidCallerIdName("Bad \"Name\""))
         assertFalse(isValidCallerIdName("Bad\\Name"))
         assertFalse(isValidCallerIdName("Bad\u0007Name"))
+        assertFalse(isValidCallerIdName("Line\nBreak"))
     }
 
     @Test

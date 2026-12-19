@@ -268,15 +268,15 @@ fun effectiveSipDisplayName(displayName: String, domain: String): String =
 
 /**
  * Caller ID name validity (issue #516): empty is valid (no display name
- * sent); otherwise at most [CALLER_ID_NAME_MAX_LENGTH] characters with no
- * control characters, quotes or backslashes (header-breaking). Unicode
- * letters are fine. Deliberately conservative vs sanitizeCallerIdName
- * (length counted pre-trim): the editor rejects a few inputs the
- * sanitizer would repair, which is safe — stored values are always valid.
+ * sent); otherwise at most [CALLER_ID_NAME_MAX_LENGTH] characters and every
+ * char must be printable ASCII (0x20..0x7E) excluding '"' and '\' (header-breaking).
+ * Non-ASCII is rejected. Deliberately conservative vs sanitizeCallerIdName
+ * (length counted pre-trim): the editor rejects a few inputs the sanitizer
+ * would repair, which is safe — stored values are always valid.
  */
 fun isValidCallerIdName(raw: String): Boolean =
     raw.length <= org.evensteven.phone.model.CALLER_ID_NAME_MAX_LENGTH &&
-        raw.none { it.code < 0x20 || (it.code in 0x7F..0x9F) || it == '"' || it == '\\' }
+        raw.all { it.code in 0x20..0x7E && it != '"' && it != '\\' }
 
 /** The editor's Save button is enabled only when both username and domain are non-blank. */
 fun isValidSipAccountForm(username: String, domain: String): Boolean =

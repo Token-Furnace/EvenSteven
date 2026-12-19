@@ -1012,14 +1012,6 @@ class CellularCallManager(
         nm.cancel(CELLULAR_NOTIFICATION_ID)
     }
 
-    @Suppress("DEPRECATION")
-    private fun supportedRoutes(mask: Int): Set<AudioRoute> = buildSet {
-        if ((mask and CallAudioState.ROUTE_EARPIECE) != 0) add(AudioRoute.EARPIECE)
-        if ((mask and CallAudioState.ROUTE_SPEAKER) != 0) add(AudioRoute.SPEAKER)
-        if ((mask and CallAudioState.ROUTE_BLUETOOTH) != 0) add(AudioRoute.BLUETOOTH)
-        if ((mask and CallAudioState.ROUTE_WIRED_HEADSET) != 0) add(AudioRoute.WIRED_HEADSET)
-    }
-
     /**
      * Enum-only transition log, throttled to actual changes: route class, mute
      * flag and supported route classes. Never raw route/mask ints or call

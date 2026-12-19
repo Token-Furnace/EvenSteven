@@ -38,6 +38,28 @@ class LinphoneRegistrationFieldsTest {
         assertNotEquals(account.fields(), account.copy(mediaEncryptionMandatory = true).fields())
     }
 
+    @Test fun callerIdNameChangesRequireRegistration() {
+        // Issue #516: callerIdName feeds the From display name; a name-only edit
+        // must rebuild the account identity.
+        assertNotEquals(account.fields(), account.copy(callerIdName = "Bugs Bunny").fields())
+        assertNotEquals(
+            account.copy(callerIdName = "Alice").fields(),
+            account.copy(callerIdName = "Bob").fields(),
+        )
+    }
+
+    @Test fun equivalentCallerIdNameSpellingsCompareEqual() {
+        // Sanitized-equivalence: whitespace/non-ASCII-only differences that normalize
+        // to the same value must not churn registration.
+        assertEquals(account.fields(), account.copy(callerIdName = "  ").fields())
+        assertEquals(
+            account.copy(callerIdName = "Bugs").fields(),
+            account.copy(callerIdName = "  Bugs  ").fields(),
+        )
+        // Non-ASCII stripped by sanitizer -> same as empty.
+        assertEquals(account.fields(), account.copy(callerIdName = "🐰").fields())
+    }
+
     @Test fun mediaRelayPolicyChangesRequireRegistration() {
         assertNotEquals(
             account.fields(),
