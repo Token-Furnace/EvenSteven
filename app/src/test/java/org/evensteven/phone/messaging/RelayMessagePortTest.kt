@@ -21,8 +21,9 @@ class RelayMessagePortTest {
     private val token = "t".repeat(40)
     private val server = ServerSocket(0)
     private val requests = mutableListOf<String>()
-    private var code = 200
-    private var body = ByteArray(0)
+    @Volatile private var code = 200
+    @Volatile private var body = ByteArray(0)
+    private lateinit var serving: Thread
     private val port = RelayMessagePort(MessageRelayConfig("http://127.0.0.1:${server.localPort}/", token))
 
     /** Recorded from the relay on 2026-12-19, numbers and texts replaced. */
@@ -34,7 +35,7 @@ class RelayMessagePortTest {
 
     @Before
     fun serve() {
-        thread(isDaemon = true) {
+        serving = thread(isDaemon = true) {
             try {
                 while (true) server.accept().use { socket ->
                     val input = socket.getInputStream()
@@ -78,6 +79,7 @@ class RelayMessagePortTest {
         body = "<html>".toByteArray()
         assertEquals(ProviderFetch.Unavailable("bad_answer"), port.fetch(""))
         server.close()
+        serving.join(10_000) // until then one more request could still be answered
         assertEquals(ProviderFetch.Unavailable("network"), port.fetch(""))
     }
 
