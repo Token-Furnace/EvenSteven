@@ -7,7 +7,7 @@ import org.junit.Test
 
 class EndedNativeTombstonesTest {
     @Test fun capEvictsEldestFirst() {
-        val t = EndedNativeTombstones(4)
+        val t = EndedNativeTombstones<Pair<String, Long>>(4)
         val pairs = List(6) { "call-$it" to it.toLong() }
         pairs.forEach { t += it }
         assertEquals(4, t.size())
@@ -18,7 +18,7 @@ class EndedNativeTombstonesTest {
     }
 
     @Test fun duplicateAddKeepsOneSlot() {
-        val t = EndedNativeTombstones(2)
+        val t = EndedNativeTombstones<Pair<String, Long>>(2)
         val pair = "dup" to 1L
         t += pair
         t += pair
@@ -31,7 +31,7 @@ class EndedNativeTombstonesTest {
     }
 
     @Test fun minusAssignRemovesOnlyThatPair() {
-        val t = EndedNativeTombstones(8)
+        val t = EndedNativeTombstones<Pair<String, Long>>(8)
         val a = "a" to 1L
         val b = "b" to 2L
         t += a
