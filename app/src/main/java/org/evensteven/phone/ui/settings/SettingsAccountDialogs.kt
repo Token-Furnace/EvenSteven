@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -56,7 +57,6 @@ import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.sanitizeCallerIdName
-import org.evensteven.phone.model.truncateCallerIdName
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.nameRes
@@ -212,9 +212,9 @@ internal fun SipAccountEditorDialog(
                 // the line label above (shown exactly as 'Caller ID Name:').
                 OutlinedTextField(
                     value = callerIdName,
-                    // Hard cap 15 (issue #557): typing and paste both stop at
-                    // the limit, surrogate-safe (never splits an emoji).
-                    onValueChange = { callerIdName = truncateCallerIdName(it) },
+                    // Raw value (no truncate): >15 shows error + counter and Save
+                    // stays disabled via isValidCallerIdName gate (issue #516).
+                    onValueChange = { callerIdName = it },
                     label = { Text(stringResource(R.string.account_caller_id_name)) },
                     singleLine = true,
                     isError = !isValidCallerIdName(callerIdName),
@@ -238,7 +238,9 @@ internal fun SipAccountEditorDialog(
                             )
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("account_caller_id_name")
                 )
                 Text(
                     stringResource(R.string.account_caller_id_provider_note),
