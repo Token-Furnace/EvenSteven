@@ -84,6 +84,10 @@ class EngineBindingTest {
                 "$incomingVideoOffer:$canSwitchCamera"
         }
 
+        override fun onSipVideoUpgradeRejected(callKey: String, reason: String) {
+            calls += "onSipVideoUpgradeRejected:$callKey:$reason"
+        }
+
         override fun onAudioDevicesChanged() {
             calls += "onAudioDevicesChanged"
         }
@@ -130,6 +134,7 @@ class EngineBindingTest {
         binding.onSipLocalHoldChanged("key-1", onHold = true)
         binding.onCallEncryptionChanged("key-1", SipMediaEncryption.SRTP, verified = true, sasToken = "sas")
         binding.onCallVideoStateChanged("key-1", localVideoEnabled = true, remoteVideoEnabled = false, incomingVideoOffer = true, canSwitchCamera = true)
+        binding.onSipVideoUpgradeRejected("key-1", "SIP 488 Not Acceptable Here")
         binding.onAudioDevicesChanged()
         binding.onAudioRouteReported("key-1", AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, null)
         binding.onSipLog("a log line")
@@ -147,6 +152,7 @@ class EngineBindingTest {
         "onSipLocalHoldChanged:key-1:true",
         "onCallEncryptionChanged:key-1:SRTP:true:sas",
         "onCallVideoStateChanged:key-1:true:false:true:true",
+        "onSipVideoUpgradeRejected:key-1:SIP 488 Not Acceptable Here",
         "onAudioDevicesChanged",
         "onAudioRouteReported:key-1:BLUETOOTH:BLUETOOTH:null",
         "onSipLog:a log line",
