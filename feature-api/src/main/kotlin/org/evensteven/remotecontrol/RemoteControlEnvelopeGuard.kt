@@ -221,6 +221,7 @@ class RemoteControlEnvelopeGuard(
 
     private data class NonceEntry(val keyId: String, val nonce: String, val expiresAtMs: Long)
     private data class IdempotencyEntry(
+        val key: String,
         val requestId: String,
         val fingerprint: String,
         val outcome: GuardOutcome,
@@ -260,7 +261,7 @@ class RemoteControlEnvelopeGuard(
         evictExpired(now)
 
         val fingerprint = idempotencyFingerprint(envelope)
-        val existing = idempotencyMap[envelope.requestId]
+        val existing = idempotencyMap[nonceKey(envelope.keyId, envelope.requestId)]
         if (existing != null) {
             return if (existing.fingerprint == fingerprint) {
                 GuardOutcome.DuplicateIdempotent(envelope.requestId, existing.outcome)
@@ -290,9 +291,10 @@ class RemoteControlEnvelopeGuard(
         evictNonceOverflow()
 
         val accepted = GuardOutcome.Accepted(envelope)
-        val idemEntry = IdempotencyEntry(envelope.requestId, fingerprint, accepted, now + idempotencyTtlMs)
+        val idemKey = nonceKey(envelope.keyId, envelope.requestId)
+        val idemEntry = IdempotencyEntry(idemKey, envelope.requestId, fingerprint, accepted, now + idempotencyTtlMs)
         idempotencyOrder.addLast(idemEntry)
-        idempotencyMap[envelope.requestId] = idemEntry
+        idempotencyMap[idemKey] = idemEntry
         evictIdempotencyOverflow()
 
         return accepted
@@ -331,9 +333,9 @@ class RemoteControlEnvelopeGuard(
             if (head.expiresAtMs > now) break
             idempotencyOrder.removeFirst()
             // Only remove if it's the same entry (not replaced, though replacement shouldn't happen).
-            val cur = idempotencyMap[head.requestId]
+            val cur = idempotencyMap[head.key]
             if (cur === head) {
-                idempotencyMap.remove(head.requestId)
+                idempotencyMap.remove(head.key)
             }
         }
     }
@@ -350,7 +352,7 @@ class RemoteControlEnvelopeGuard(
             val head = idempotencyOrder.pollFirst() ?: break
             val cur = idempotencyMap[head.requestId]
             if (cur === head) {
-                idempotencyMap.remove(head.requestId)
+                idempotencyMap.remove(head.key)
             }
         }
     }

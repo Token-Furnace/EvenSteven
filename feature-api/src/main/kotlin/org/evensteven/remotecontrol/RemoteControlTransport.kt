@@ -75,9 +75,14 @@ class RemoteControlPipeline(
     fun handleRequestJson(requestBytes: ByteArray): ByteArray {
         val started = clockMs()
         return try {
-            // 1. strict UTF-8 decode
-            val text = decodeUtf8Strict(requestBytes) // may throw
-            val env = RemoteControlEnvelopeJson.decode(text)
+            // 1. strict UTF-8 decode (invalid UTF-8 routes to the same
+            // throttled malformed+audit branch as malformed JSON — ccpump #510 D2)
+            val text = try {
+                decodeUtf8Strict(requestBytes)
+            } catch (_: Exception) {
+                null
+            }
+            val env = text?.let { RemoteControlEnvelopeJson.decode(it) }
             if (env == null) {
                 val end = clockMs()
                 // Flood-throttle: only record REJECTED_MALFORMED once per 10s.
@@ -183,12 +188,12 @@ class RemoteControlPipeline(
                         durationMs = (end - started).coerceAtLeast(0),
                     )
                     // cache after dispatch
-                    cacheResponse(env.requestId, respBytes, clockMs())
+                    cacheResponse(cacheKey(env.keyId, env.requestId), respBytes, clockMs())
                     return respBytes
                 }
 
                 is GuardOutcome.DuplicateIdempotent -> {
-                    val cached = getCached(env.requestId, clockMs())
+                    val cached = getCached(cacheKey(env.keyId, env.requestId), clockMs())
                     val end = clockMs()
                     if (cached != null) {
                         audit.record(
@@ -382,6 +387,11 @@ class RemoteControlPipeline(
         val cb = decoder.decode(bb)
         return cb.toString()
     }
+
+    // Per-key response cache (#510 defect 3): documented ledger is
+    // (keyId, requestId), never requestId alone across enrolled keys.
+    private fun cacheKey(keyId: String, requestId: String): String =
+        keyId.length.toString() + ":" + keyId + "|" + requestId
 
     private fun cacheResponse(requestId: String, bytes: ByteArray, now: Long) {
         val entrySize = bytes.size.toLong()
