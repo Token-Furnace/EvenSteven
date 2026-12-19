@@ -319,6 +319,9 @@
     <string name="switch_camera">Flip</string>
     <string name="answer_with_video">Answer with video</string>
     <string name="video_upgrade_request">Incoming video request</string>
+    <string name="in_call_camera_failed">Camera unavailable - your picture is not being sent</string>
+    <string name="in_call_video_display_failed">Video display problem - you may not see the other person</string>
+    <string name="in_call_camera_permission_denied">Camera permission denied - video not started</string>
     <string name="zrtp_sas_banner">ZRTP code: %1$s</string>
     <string name="zrtp_verify_action">Verify</string>
     <string name="zrtp_dialog_title">Verify ZRTP encryption</string>

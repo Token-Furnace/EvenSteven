@@ -34,6 +34,18 @@ enum class RecordState {
 }
 
 /**
+ * User-visible reason the video part of a call is not working, or null when
+ * nothing failed. Video is SIP-only; cellular calls never carry one.
+ * [CAMERA_NOT_WORKING]/[VIDEO_DISPLAY_ERROR] come from the engine's media
+ * callbacks, [UPGRADE_REJECTED] from a refused mid-call video upgrade.
+ */
+enum class VideoFailure {
+    CAMERA_NOT_WORKING,
+    VIDEO_DISPLAY_ERROR,
+    UPGRADE_REJECTED
+}
+
+/**
  * Local hold source of truth. [PENDING_HOLD]/[PENDING_RESUME] are requests
  * awaiting SIP confirmation; only confirmation writes [HELD]/[IDLE].
  * [UNCERTAIN] means an engine accepted a request but never confirmed it: it is

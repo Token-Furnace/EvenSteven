@@ -9,6 +9,7 @@ import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.ConferenceLeg
 import org.evensteven.phone.service.MergeAction
 import org.evensteven.phone.service.MergeLegDescriptor
@@ -49,7 +50,8 @@ class SipCallTransitionsTest {
         remoteVideoEnabled: Boolean = false,
         incomingVideoOffer: Boolean = false,
         transportType: CallTransportType = CallTransportType.SIP,
-        isConference: Boolean = false
+        isConference: Boolean = false,
+        videoFailure: VideoFailure? = null
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = id,
         transportType = transportType,
@@ -69,7 +71,8 @@ class SipCallTransitionsTest {
         localVideoEnabled = localVideoEnabled,
         remoteVideoEnabled = remoteVideoEnabled,
         incomingVideoOffer = incomingVideoOffer,
-        isConference = isConference
+        isConference = isConference,
+        videoFailure = videoFailure
     )
 
     // =========================================================================
@@ -2368,6 +2371,73 @@ class SipCallTransitionsTest {
         assertEquals(false, reverted!!.localVideoEnabled)
         assertEquals(true, reverted.remoteVideoEnabled)
         assertEquals(true, reverted.isVideoCall)
+    }
+
+    // ------------------------------------------------- video failure (media item b)
+
+    @Test
+    fun videoUpgradeFailed_setsUpgradeRejectedBannerFlag() {
+        val videoOn = sipCall(isVideoCall = true, localVideoEnabled = true)
+        assertEquals(
+            VideoFailure.UPGRADE_REJECTED,
+            SipCallTransitions.videoUpgradeFailed(videoOn, callId)?.videoFailure
+        )
+        // Stale key: no rewrite, no banner.
+        assertNull(SipCallTransitions.videoUpgradeFailed(videoOn, "other-call"))
+    }
+
+    @Test
+    fun videoState_clearsFailureOnlyWhenVideoIsActuallyEnabled() {
+        val failed = sipCall(
+            isVideoCall = true,
+            localVideoEnabled = true,
+            videoFailure = VideoFailure.CAMERA_NOT_WORKING
+        )
+        // Neither side active: the failure survives. A rejected upgrade is
+        // followed by StreamsRunning with video still off in the same turn;
+        // clearing here would erase the banner immediately.
+        val stillOff = SipCallTransitions.videoState(
+            failed, callId, local = false, remote = false, incomingOffer = false, canSwitch = false
+        )
+        assertEquals(VideoFailure.CAMERA_NOT_WORKING, stillOff.info?.videoFailure)
+        // Remote-only video is working video: clears.
+        val remoteOn = SipCallTransitions.videoState(
+            failed, callId, local = false, remote = true, incomingOffer = false, canSwitch = false
+        )
+        assertNull(remoteOn.info?.videoFailure)
+        // Local video too.
+        val localOn = SipCallTransitions.videoState(
+            failed, callId, local = true, remote = false, incomingOffer = false, canSwitch = true
+        )
+        assertNull(localOn.info?.videoFailure)
+    }
+
+    @Test
+    fun newVideoAttempt_clearsPreviousFailure() {
+        val failed = sipCall(videoFailure = VideoFailure.UPGRADE_REJECTED)
+        assertNull(
+            SipCallTransitions.toggleVideo(failed, hasCameraPermission = true)?.info?.videoFailure
+        )
+        assertNull(
+            SipCallTransitions.respondToVideoUpgrade(
+                failed, accept = true, hasCameraPermission = true
+            )?.info?.videoFailure
+        )
+    }
+
+    @Test
+    fun videoFailure_setsOnlyForMatchingCall() {
+        val current = sipCall()
+        assertEquals(
+            VideoFailure.CAMERA_NOT_WORKING,
+            SipCallTransitions.videoFailure(current, callId, VideoFailure.CAMERA_NOT_WORKING)?.videoFailure
+        )
+        assertEquals(
+            VideoFailure.VIDEO_DISPLAY_ERROR,
+            SipCallTransitions.videoFailure(current, callId, VideoFailure.VIDEO_DISPLAY_ERROR)?.videoFailure
+        )
+        assertNull(SipCallTransitions.videoFailure(current, "other-call", VideoFailure.CAMERA_NOT_WORKING))
+        assertNull(SipCallTransitions.videoFailure(null, callId, VideoFailure.CAMERA_NOT_WORKING))
     }
 
 }
