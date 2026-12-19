@@ -125,7 +125,7 @@ Recommended contract, not yet implemented anywhere:
   (`engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:547-579`).
   The test fake needs no recording surface because the adapter never
   reaches the port
-  (`app/src/test/java/org/evensteven/phone/sip/baresip/FakeBaresipPort.kt:8-14`).
+  (`app/src/engineFullTest/java/org/evensteven/phone/sip/baresip/FakeBaresipPort.kt:8-14`).
 
 ## Storage design (design only — no store code in this change)
 

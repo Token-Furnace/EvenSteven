@@ -138,6 +138,18 @@ class EngineFreeBoundary(unittest.TestCase):
         )
         self.assert_problem("does not disable")
 
+    def test_engine_import_in_always_compiled_test_fails(self):
+        # ccpump defect 1 on #549: app/src/test compiles in both variants,
+        # so engine-only imports there break -PengineFree test compilation.
+        bad = self.root / "app/src/test/java/org/evensteven/phone/sip/BadTest.kt"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(
+            "package org.evensteven.phone.sip\n"
+            "import org.evensteven.phone.sip.baresip.BaresipSipEngine\n",
+            encoding="utf-8",
+        )
+        self.assert_problem("always-compiled test source")
+
     def test_missing_proguard_keep_rule_fails(self):
         p = self.root / "app/proguard-rules.pro"
         p.write_text(

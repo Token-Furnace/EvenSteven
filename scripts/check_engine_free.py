@@ -130,6 +130,19 @@ def problems(root):
             if BARESIP_IMPORT.search(text):
                 out.append(f"{rel}: :engine-baresip import outside engineFull")
 
+    # app/src/test is compiled in BOTH variants: any engine-only import there
+    # breaks -PengineFree unit-test compilation (ccpump defect 1 on #549).
+    # Engine-dependent tests belong in app/src/engineFullTest.
+    test_dir = root / "app/src/test"
+    if test_dir.is_dir():
+        for path in sorted(test_dir.rglob("*.kt")):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            rel = path.relative_to(root)
+            if LANGUAGE_IMPORT.search(text):
+                out.append(f"{rel}: org.linphone import in always-compiled test source")
+            if BARESIP_IMPORT.search(text):
+                out.append(f"{rel}: :engine-baresip import in always-compiled test source")
+
     engine_full = root / ENGINE_FULL
     linphone_engine = engine_full / "java/org/evensteven/phone/sip/LinphoneEngine.kt"
     if not linphone_engine.is_file():
