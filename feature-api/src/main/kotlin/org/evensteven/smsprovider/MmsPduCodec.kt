@@ -60,7 +60,7 @@ object MmsPduCodec {
 
     // NotifyResp.ind status
     private const val STATUS_RETRIEVED: Int = 0x81
-    private const val STATUS_DEFERRED: Int = 0x80
+    private const val STATUS_DEFERRED: Int = 0x83 // OMA X-Mms-Status Deferred (0x80 is Expired)
     private const val TYPE_M_NOTIFYRESP_IND: Int = 0x83
 
     // Hard safety caps for parsing (independent of carrier limits) to prevent OOM.
@@ -161,7 +161,10 @@ object MmsPduCodec {
     }
 
     /** Input for encoding a text part. */
-    data class TextPartInput(val text: String, val name: String? = "text.txt", val contentId: String? = "<text>")
+    data class TextPartInput(val text: String, val name: String? = "text.txt", val contentId: String? = "<text>") {
+        override fun toString(): String =
+            "TextPartInput(textSize=${text.length}, namePresent=${name != null}, contentIdPresent=${contentId != null})"
+    }
 
     /** Input for encoding a binary attachment part. */
     data class AttachmentPartInput(
@@ -186,7 +189,13 @@ object MmsPduCodec {
         val attachments: List<AttachmentPartInput> = emptyList(),
         val deliveryReport: Boolean = false,
         val readReport: Boolean = false,
-    )
+    ) {
+        override fun toString(): String =
+            "SendReq(transactionIdPresent=${transactionId.isNotEmpty()}, fromPresent=${from != null}, " +
+                "toCount=${to.size}, ccCount=${cc.size}, subjectPresent=${subject != null}, " +
+                "textPresent=${text != null}, attachmentCount=${attachments.size}, " +
+                "deliveryReport=$deliveryReport, readReport=$readReport)"
+    }
 
     /**
      * Encode an M-Send.req PDU. Enforces [maxMessageBytes] as a hard cap on the
@@ -286,10 +295,10 @@ object MmsPduCodec {
     }
 
     /**
-     * Encode an M-NotifyResp.ind PDU.
-     * Wire: 8C 83 98 <tid text-string> 8D 92 95 <81 if reportAllowed else 80>.
+     * Encode an M-NotifyResp.ind PDU (retrieved acknowledgement).
+     * Wire: 8C 83 98 <tid text-string> 8D 92 95 <81 Retrieved if retrieved else 83 Deferred>.
      */
-    fun encodeNotifyRespInd(transactionId: String, reportAllowed: Boolean = true): MmsEncodeResult {
+    fun encodeNotifyRespInd(transactionId: String, retrieved: Boolean = true): MmsEncodeResult {
         if (transactionId.isBlank()) return MmsEncodeResult.Err(MmsPduEncodeError.InvalidHeader)
         return try {
             val out = ByteArrayBuilder()
@@ -300,7 +309,7 @@ object MmsPduCodec {
             out.writeByte(HDR_MMS_VERSION)
             out.writeByte(MMS_VERSION_1_2)
             out.writeByte(0x95) // X-Mms-Status
-            out.writeByte(if (reportAllowed) STATUS_RETRIEVED else STATUS_DEFERRED)
+            out.writeByte(if (retrieved) STATUS_RETRIEVED else STATUS_DEFERRED)
             MmsEncodeResult.Ok(out.toByteArray())
         } catch (_: IllegalArgumentException) {
             MmsEncodeResult.Err(MmsPduEncodeError.InvalidHeader)
@@ -441,10 +450,18 @@ object MmsPduCodec {
                 continue
             }
             if (f == HDR_CONTENT_TYPE) {
-                val len = r.readValueLength() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
-                if (!r.canRead(len)) return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
-                // Skip the content-type value + params; body follows immediately after.
-                if (!r.skip(len)) return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
+                // Content-type-value = Constrained-media (short-int or text-string, no
+                // params) | Content-general-form (value-length media *params). WAP-230.
+                val first = r.peekByte()?.toInt()?.and(0xFF) ?: return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
+                when {
+                    first >= 0x80 -> r.readByte() // bare short-integer media type
+                    first <= 31 -> { // general form: value-length + media + params
+                        val len = r.readValueLength() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                        if (!r.canRead(len)) return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
+                        if (!r.skip(len)) return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
+                    }
+                    else -> r.readTextString() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
+                }
                 contentTypeSeen = true
                 break
             }
@@ -780,6 +797,8 @@ object MmsPduCodec {
 
     private fun normalizeAddressForEncode(addr: String): String {
         val trimmed = addr.trim()
+        // E-mail addresses are not PLMN phone numbers; leave them untagged (AOSP does the same).
+        if ('@' in trimmed) return trimmed
         // append /TYPE=PLMN if no /TYPE= suffix (case-insensitive)
         val idx = trimmed.lastIndexOf('/')
         if (idx >= 0) {
@@ -996,24 +1015,15 @@ object MmsPduCodec {
             // text-string form is: bytes... NUL
             // We detect value-length+charset form by trying to see if the bytes at [pos+lenField..pos+lenField+len)
             // look like charset(0x6A=utf8) followed by non-nul-terminated string.
+            // Value-length form (first byte <31 or 31): Char-set IntegerValue + Text-string,
+            // bounded by the declared length. Any legal Char-set is consumed within those
+            // bounds - rewind-to-text-string here would desync into following headers.
             val save = pos
             val maybeLen = readValueLength()
             if (maybeLen != null && maybeLen > 0 && canRead(maybeLen)) {
-                val innerStart = pos
-                val charsetOrFirst = buf[pos].toInt() and 0xFF
-                // UTF-8 charset is 0x6A (106) as well-known; 0xEA would be 106|128 in some forms.
-                // Also 0x81 etc. Heuristic: if charsetOrFirst is a well-known charset (>=0x80 short int)
-                // or equals 0x6A, treat as charset-encoded.
-                val looksLikeCharset = charsetOrFirst == CHARSET_UTF8 || charsetOrFirst == 0xEA ||
-                    charsetOrFirst == (0x80 or 0x03) // us-ascii
-                if (looksLikeCharset) {
-                    rReadCharsetEncoded(this, maybeLen)?.let { return it }
-                    // fall through to text-string attempt
-                }
-                pos = save
-            } else {
-                pos = save
+                return rReadCharsetEncoded(this, maybeLen)
             }
+            pos = save
             // Fallback: text-string
             return readTextString()
         }
@@ -1039,31 +1049,38 @@ object MmsPduCodec {
     private fun rReadCharsetEncoded(r: Reader, len: Int): String? {
         val start = r.pos
         if (!r.canRead(len)) return null
-        val first = r.buf[r.pos].toInt() and 0xFF
-        var charset = Charsets.UTF_8
-        var consumed = 0
-        if (first == CHARSET_UTF8 || first == 0xEA) {
-            charset = Charsets.UTF_8
-            consumed = 1
-        } else if (first == 0x83) { // us-ascii well-known
-            charset = Charsets.US_ASCII
-            consumed = 1
-        } else if ((first and 0x80) != 0) {
-            // other well-known charset as short-int
-            consumed = 1
-            charset = Charsets.UTF_8 // best effort
+        val end = start + len
+        if (end <= start) return null
+        fun byteAt(i: Int): Int = r.buf[i].toInt() and 0xFF
+        // Char-set is an IntegerValue: short-integer (well-known, >=0x80) or
+        // long-integer (length byte + big-endian MIBEnum), bounded by len.
+        val first = byteAt(start)
+        val mib: Long
+        val csLen: Int
+        if (first >= 0x80) {
+            mib = (first and 0x7F).toLong()
+            csLen = 1
         } else {
-            // could be a charset length+MIBenum; keep it simple
-            return null
+            val n = first
+            if (n < 1 || start + 1 + n > end) return null
+            var v = 0L
+            for (i in 0 until n) v = (v shl 8) or byteAt(start + 1 + i).toLong()
+            mib = v
+            csLen = 1 + n
         }
-        val textLen = len - consumed
-        if (textLen < 0) return null
-        val textBytes = r.buf.copyOfRange(start + consumed, start + len)
-        r.pos = start + len
-        // text may or may not be NUL-terminated in charset-encoded form; strip trailing NUL
-        val end = if (textBytes.isNotEmpty() && textBytes.last().toInt() == 0) textBytes.size - 1 else textBytes.size
+        val charset = when (mib) {
+            3L -> Charsets.US_ASCII
+            4L -> Charsets.ISO_8859_1
+            106L -> Charsets.UTF_8
+            1000L -> Charsets.UTF_16BE
+            1015L -> Charsets.UTF_16
+            else -> Charsets.UTF_8 // unknown charset: still consume bounded bytes, never desync
+        }
+        var textEnd = end
+        if (textEnd > start + csLen && byteAt(textEnd - 1) == 0) textEnd--
+        r.pos = end
         return try {
-            String(textBytes, 0, end, charset)
+            String(r.buf, start + csLen, textEnd - (start + csLen), charset)
         } catch (_: Exception) {
             null
         }
@@ -1146,14 +1163,14 @@ object MmsPduCodec {
             if (isAscii) {
                 writeTextString(text)
             } else {
-                // value-length + charset + text-bytes (NOT NUL-terminated in charset form per WAP-230)
-                val payload = ByteArrayBuilder()
-                payload.writeByte(CHARSET_UTF8) // short-integer-like charset? actually 0x6A is 106, > 127 no.
-                // charset must be encoded as well-known-charset (short-int) or integer-value.
-                // UTF-8 MIBEnum is 106. As short-integer: 106 | 0x80 = 0xEA.
+                // Encoded-string-value charset form: Value-length Char-set Text-string.
+                // Text-string is NUL-terminated and the NUL counts in the value-length;
+                // AOSP receivers read to the NUL, so omitting it desyncs them.
+                // UTF-8 MIBEnum is 106; as short-integer: 106 | 0x80 = 0xEA.
                 val inner = ByteArrayBuilder()
-                inner.writeByte(0xEA) // UTF-8 as well-known charset short-integer
+                inner.writeByte(0xEA)
                 inner.writeBytes(bytes)
+                inner.writeByte(0x00)
                 val innerBytes = inner.toByteArray()
                 writeValueLength(innerBytes.size)
                 writeBytes(innerBytes)
