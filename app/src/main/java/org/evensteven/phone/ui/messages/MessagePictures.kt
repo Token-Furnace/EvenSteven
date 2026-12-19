@@ -28,6 +28,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 private const val MAX_SHOWN_PIXELS = 1280
+private const val MAX_PICK_BYTES = 16 * 1024 * 1024
 
 /** Pictures of a provider message; a picture that has not arrived says so, and tapping the bubble tries again. */
 @Composable
