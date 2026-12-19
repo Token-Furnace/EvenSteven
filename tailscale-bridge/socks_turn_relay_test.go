@@ -1365,6 +1365,15 @@ func TestStopPreservesSocksTurnRelays(t *testing.T) {
 		t.Fatal("Stop() kept the plain SOCKS relay (should close it)")
 	}
 
+	// Logout routes through Stop(): TURN relays survive it too.
+	Logout()
+	mu.Lock()
+	_, turnKeptAfterLogout := relays[turnInst.key]
+	mu.Unlock()
+	if !turnKeptAfterLogout {
+		t.Fatal("Logout() closed the SOCKS5TURN relay (should preserve like Stop)")
+	}
+
 	StopAllRelays()
 	mu.Lock()
 	_, turnKeptAfterAll := relays[turnInst.key]
