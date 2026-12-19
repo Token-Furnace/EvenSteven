@@ -172,12 +172,15 @@ class EvenStevenApp : Application() {
                 Log.e(TAG, "duplicate SIP engine providers for kind=$kind: refusing discovery")
             }
         }
-        return byKind
-            .filterValues { it.size == 1 }
-            .mapValues { (_, discovered) ->
-                val provider = discovered.single()
-                { listener: VoipEngineListener -> provider.create(sipEngineContext(listener)) }
+        val factories = mutableMapOf<SipEngineKind, (VoipEngineListener) -> SipEngine>()
+        for ((kind, discovered) in byKind) {
+            if (discovered.size != 1) continue
+            val provider = discovered.single()
+            factories[kind] = { listener: VoipEngineListener ->
+                provider.create(sipEngineContext(listener))
             }
+        }
+        return factories
     }
 
     override fun onCreate() {
