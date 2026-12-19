@@ -151,7 +151,10 @@ class SipForegroundService : Service() {
                 val directPushEnabled = cfg.pushEnabled && cfg.pushMode == org.evensteven.phone.push.PushMode.DIRECT_NTFY
                 // #489: an enabled remote-control session also keeps the
                 // service (and its loopback transport) alive.
-                val remoteEnabled = RemoteControlKeyLoader.isEnabled(applicationContext.filesDir)
+                // #489: an enabled remote-control session also keeps the
+                // service (and its loopback transport) alive.
+                val remoteEnabled = RemoteControlAppServer.isEnabledNow() ||
+                    RemoteControlKeyLoader.isEnabled(applicationContext.filesDir)
                 // Pre-unlock the CE stores are unreadable and the accounts
                 // flow can spuriously emit empty: never stopSelf on that
                 // evidence (issue #2 coldboot) — wait for unlock, when the
@@ -177,7 +180,7 @@ class SipForegroundService : Service() {
         val cfg = app.settingsRepository.current
         val shouldStayAlive = app.sipAccountRepository.getAccounts().any { it.enabled } ||
             cfg.embeddedTailscaleEnabled ||
-            RemoteControlKeyLoader.isEnabled(applicationContext.filesDir) ||
+            RemoteControlAppServer.isEnabledNow() ||
             (cfg.pushEnabled && cfg.pushMode == org.evensteven.phone.push.PushMode.DIRECT_NTFY)
         if (shouldStayAlive) {
             start(applicationContext)
