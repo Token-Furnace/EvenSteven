@@ -93,10 +93,11 @@ class SipForegroundService : Service() {
         val app = EvenStevenApp.instance
         app.embeddedTailscaleManager.startIfEnabled()
         app.pushNotificationManager.startOrUpdate()
-        // #489 W1+W6: loopback remote-control transport lives with this
-        // service. W6 glue (RemoteControlIntegration) supplies the real
-        // W2/W3 registry handler and W4 session-manager-backed hooks;
-        // the per-request gate still re-reads hooks on every request.
+        // #489 W1+W5+W6: loopback remote-control transport lives with
+        // this service. W6 glue (RemoteControlIntegration) supplies the
+        // real W2/W3 registry handler, W4 session-manager-backed hooks,
+        // and the W5 tailnet relay watch (tailnetManager). The
+        // per-request gate still re-reads hooks on every request.
         org.evensteven.phone.remote.RemoteControlIntegration.startServer(this)
         scope.launch {
             app.sipAccountRepository.accounts.collectLatest { accounts ->

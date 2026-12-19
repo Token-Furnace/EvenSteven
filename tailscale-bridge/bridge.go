@@ -366,6 +366,7 @@ func failServer(srv *tsnet.Server, myGen uint64, errMsg string) {
 		r.close()
 		delete(relays, k)
 	}
+	stopRemoteControlRelayLocked()
 	curState = "ERROR"
 	curIP = ""
 	curLoginURL = ""
@@ -409,6 +410,7 @@ func Stop() {
 		r.close()
 		delete(relays, k)
 	}
+	stopRemoteControlRelayLocked()
 	curState = "STOPPED"
 	curIP = ""
 	curLoginURL = ""

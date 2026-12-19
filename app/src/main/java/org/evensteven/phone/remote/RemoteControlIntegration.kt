@@ -28,6 +28,9 @@ object RemoteControlIntegration {
             filesDir = context.applicationContext.filesDir,
             handler = RegistryRequestHandler(app),
             hooks = ManagerHooks(app),
+            // W5: tsnet-only relay watch follows embedded tailnet state;
+            // Ed25519 pipeline + hooks gate every proxied request too.
+            tailnetManager = app.embeddedTailscaleManager,
         )
     }
 
