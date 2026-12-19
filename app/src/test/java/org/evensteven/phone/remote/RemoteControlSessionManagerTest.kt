@@ -59,7 +59,7 @@ class RemoteControlSessionManagerTest {
     }
 
     @Test
-    fun idleTimeoutExpiresSession() {
+    fun idleTimeoutExpiresSessionKeepsListener() {
         val scheduler = FakeScheduler()
         val manager = RemoteControlSessionManager(scheduler, clockMs = { 1_000L })
         var stopCalls = 0
@@ -70,7 +70,17 @@ class RemoteControlSessionManagerTest {
 
         scheduler.fire() // simulate 5 min idle
 
+        // Session ended (banner hides) but listener NOT stopped: the next
+        // signed request reopens without a cold restart (overnight ruling).
         assertFalse(manager.isBannerVisible)
+        assertEquals(0, stopCalls)
+
+        manager.onSessionOpened(RemoteControlTransport.ADB_LOOPBACK)
+        assertTrue(manager.isBannerVisible)
+        assertEquals(0, stopCalls)
+
+        // Banner tap / kill still stops the listener exactly once.
+        manager.stopAll()
         assertEquals(1, stopCalls)
     }
 

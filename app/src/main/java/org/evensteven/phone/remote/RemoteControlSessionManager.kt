@@ -98,7 +98,20 @@ class RemoteControlSessionManager(
         scheduleIdleTimer()
     }
 
-    /** Banner tap / settings kill switch / idle expiry: end everything now. */
+    /**
+     * Idle expiry (claude-s20 overnight ruling): ends the SESSION (banner
+     * hides, seen stamps remoteControlActive=false) but keeps the
+     * listener up while the enabled marker exists — hooks.isEnabled
+     * reopens on the next signed request, so no cold restart is needed
+     * after 5 idle minutes. Deliberately does NOT fire onStopRequested.
+     */
+    @Synchronized
+    fun expireSession() {
+        cancelIdleTimer()
+        reduce(RemoteControlIndicatorEvent.Disabled)
+    }
+
+    /** Banner tap / settings kill switch: end session AND close listener. */
     @Synchronized
     fun stopAll() {
         val wasActive = _state.value.isEnabled || _state.value.activeSessionCount > 0
@@ -116,7 +129,7 @@ class RemoteControlSessionManager(
     private fun scheduleIdleTimer() {
         cancelIdleTimer()
         idleCancel = scheduler.schedule(idleTimeoutMs) {
-            stopAll()
+            expireSession()
         }
     }
 
