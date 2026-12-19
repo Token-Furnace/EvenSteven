@@ -75,8 +75,14 @@ class RemoteControlOverlayWindowTest {
 
         val registration = RemoteControlRegistry.register(probeHost(hostView))
         try {
-            // (a) seen capture enumerates the sheet's own window.
-            val snapshot = RemoteControlRegistry.captureSeenOnMain()
+            // (a) seen capture enumerates the sheet's own window. Poll:
+            // the sheet window finishes attaching/animating after
+            // composition, and capture must wait for it to be visible.
+            var snapshot: org.evensteven.remotecontrol.SeenScreenSnapshot? = null
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                snapshot = RemoteControlRegistry.captureSeenOnMain()
+                snapshot?.findByTestTag("sheet_action") != null
+            }
             assertNotNull("seen snapshot captured", snapshot)
             assertNotNull(
                 "sheet content is part of seen",
