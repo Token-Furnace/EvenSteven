@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Telephony
 import android.telephony.SmsMessage
+import android.os.SystemClock
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import org.evensteven.smsinbound.IncomingPart
@@ -42,6 +43,9 @@ import org.evensteven.smsprovider.SmsRoleGate
 class AndroidInboundSmsAdapter(
     private val roleGate: SmsRoleGate,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    /** Monotonic clock stamped on each part for TTL decisions; defaults to {@link SystemClock#elapsedRealtime}
+     * so wall-clock jumps cannot expire pending parts early or stretch their TTLs. */
+    private val elapsedClock: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     sealed interface DecodeResult {
         data class Parts(val parts: List<IncomingPart>) : DecodeResult
@@ -68,6 +72,7 @@ class AndroidInboundSmsAdapter(
         val rawPdus = rawPdus(extras) ?: return DecodeResult.Refused("missing_pdus")
         if (rawPdus.size != messages.size) return DecodeResult.Refused("pdu_count_mismatch")
         val receivedAt = clock()
+        val elapsedReceivedAt = elapsedClock()
         // Batch-level identity: every segment of one multipart
         // message shares subscription, sender, reference, total and DCS
         // class, with distinct indexes forming exactly 1..total. Order
@@ -118,9 +123,10 @@ class AndroidInboundSmsAdapter(
             val header = headers[i]
             if (header != null) {
                 parts += IncomingPart(subscriptionId, senders[i], header.reference,
-                    header.index, header.total, body, receivedAt)
+                    header.index, header.total, body, receivedAt, elapsedReceivedAt)
             } else if (messages.size == 1) {
-                parts += IncomingPart(subscriptionId, senders[i], -1, 0, 1, body, receivedAt)
+                parts += IncomingPart(subscriptionId, senders[i], -1, 0, 1, body, receivedAt,
+                    elapsedReceivedAt)
             } else {
                 return DecodeResult.Refused("ambiguous_multipart")
             }
@@ -256,6 +262,18 @@ class AndroidInboundSmsAdapter(
      * immediately before handoff. Returns the assembler outcome of the
      * last submitted part, or the refusal/abort reason. Submits parts in
      * delivery order; stops at the first abort/refusal.
+     *
+     * Clock-domain contract: decoded parts carry monotonic
+     * [IncomingPart.elapsedReceivedAt] stamps (from [elapsedClock]). The supplied
+     * [assembler] must therefore be constructed with a matching
+     * [PersistentInboundAssembler.elapsedClock] (for example
+     * `SystemClock::elapsedRealtime`) so that [PersistentInboundAssembler.submit]
+     * compares monotonic `elapsedNow` against monotonic part stamps. If the
+     * assembler was built without an elapsed clock, it falls back to wall `now`
+     * for TTL decisions while the parts carry monotonic stamps, and
+     * [InboundAssembly.purge] deletes every pending part on the next submission —
+     * multipart delivery never completes. This adapter does not construct the
+     * assembler; the caller must honor this contract.
      */
     fun onSmsDeliver(intent: Intent, assembler: PersistentInboundAssembler): AdapterOutcome {
         if (!roleGate.isSmsRoleHeld()) return AdapterOutcome.Refused("role_not_held_at_entry")
