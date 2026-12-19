@@ -1179,6 +1179,14 @@ class BaresipSipEngine(
         return false
     }
 
+    /**
+     * Issue #59: never claim conference while the native port exposes no
+     * conference operation, even when a build advertises
+     * [BaresipNativePort.Capabilities.conf]. Stated explicitly so the answer
+     * cannot drift with the port capability or the interface default.
+     */
+    override fun canConference(): Boolean = false
+
     // Issue #59 staging: gate on caps.conf like the video operations.
     // The port exposes no conference operation yet (#44), so even a
     // conf-capable build cannot delegate today; fail explicitly and

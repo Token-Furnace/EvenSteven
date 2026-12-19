@@ -1183,3 +1183,58 @@ Unsure / owed: VM138 `linphone__socks-turn-only__captive-portal`
 re-verify is still owed (device/emulator lane, not run here). Expected
 after this change: `SIP Offline (0/1)` and 0 leaks throughout the
 Progress/Failed 503/Refreshing sequence.
+
+## Issue #59 shared conference contract (media-neutrality audit gap)
+
+Source: merge-helper `in/135-subq-1797614233-FINDINGS.md` ("Audit #59 -
+three-way SIP conference neutrality audit"), verdict bullet 5 = FAIL/gap: no
+shared contract test runs the same conference assertions against both
+adapters, no Linphone conference test exists, and the Baresip
+`Capabilities.conf = true` branch had no test. Relevant fix proposals: F3
+(explicit Baresip capability + test) and F4 (shared contract).
+
+Closed host-side, with no device and no native Linphone run:
+
+- New `ConferenceCapabilityContractTest` runs one contract against both
+  engines' host-testable surfaces: `canConference()` is false, unsupported
+  merge/remove are refused, and a refusal leaves the transport and the live
+  call untouched. Baresip runs for real over `FakeBaresipPort` twice (`conf`
+  false and true). Linphone cannot be constructed on the host JVM (its
+  constructor builds the native core), so its seat pins the same answers from
+  `LinphoneEngine.kt` source: the single literal `canConference` override and
+  the empty/unknown-key guards returning false before
+  `core.addToConference`/`core.removeFromConference`. Precedent:
+  `EngineSwitchSynchronizationTest` source regressions and the pure
+  `linphoneRegistrationFields` helper.
+- `BaresipSipEngine` now states `canConference(): Boolean = false` explicitly
+  instead of inheriting the port default, so the answer cannot drift with
+  `Capabilities.conf` (the JNI shim never sets `CAP_CONF`, and the port has no
+  conference operation).
+- Coordinator parity is pinned too: the merge tile is derived from
+  `canConference()`, the merge attempt is gated by it and returns before
+  `mergeIntoConference`, and `mergeConference()` contains no engine switch,
+  factory lookup or concrete engine type.
+- `LinphoneEngine.canConference()` is pinned as-is (hardcoded false with its
+  device-proof rationale); no engine-switching fallback exists.
+
+Evidence (VM132 host JVM, offline, flock-serialized, AAR `42f69610...`,
+android-36 SDK `es-main-616/job-sdk`, base `1bf7a1c0`):
+
+- Targeted: `ConferenceCapabilityContractTest` 6 + `BaresipSipEngineTest` 129
+  + `RealInterfaceConformanceTest` 3 = 138 tests, 0 failures.
+- Full: `:app:testDebugUnitTest` tests=1655 failures=0 errors=0 skipped=0
+  (suites=96); `:sip-api:test` tests=200 failures=0 errors=0 skipped=0
+  (suites=12). `:engine-baresip:test` has no Kotlin unit tests.
+- Mutation check (not committed): Baresip `canConference` returning
+  `port.capabilities().conf` and Linphone returning true made exactly the two
+  capability seats fail (6 tests, 2 failed), so the contract is not vacuous.
+
+Unsure / not claimed:
+
+- Linphone conference SDK semantics (local mixing vs conference server, leg
+  addressability) remain unverified on device; no native Linphone test was
+  run or faked.
+- `Capabilities.conf` has no port operation behind it; the `conf = true`
+  branch is now tested to still refuse, not to merge.
+- The coordinator checks are source regressions because
+  `UnifiedCallCoordinator` needs an Android runtime.
