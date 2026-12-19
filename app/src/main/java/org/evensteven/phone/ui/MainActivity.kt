@@ -1269,7 +1269,10 @@ private fun EvenStevenMainScreen(
                 Thread {
                     app.callCoordinator.deleteSipRecording(name)
                     val v = recordingsVersion.incrementAndGet()
-                    Handler(Looper.getMainLooper()).post { recordingsVersionState.intValue = v }
+                    Handler(Looper.getMainLooper()).post {
+                        // Monotonic collect: a later-posted older value must not regress the version.
+                        if (v > recordingsVersionState.intValue) recordingsVersionState.intValue = v
+                    }
                 }.start()
             },
             simInventory = simInventory,

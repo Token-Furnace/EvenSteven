@@ -681,17 +681,12 @@ internal fun PixelInCallScreen(
             if (recordingActive || recordingEnabled) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (recordingActive) {
-                        val recordingStateDesc = stringResource(R.string.recording_active)
+                        // Visible text itself is the recording announcement;
+                        // no stateDescription (it would repeat the same words).
                         Text(
-                            text = recordingStateDesc,
+                            text = stringResource(R.string.recording_active),
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.error,
-                            // Issue #60 slice C: convey recording state to
-                            // TalkBack (stateDescription announced after the
-                            // visible text), mirroring PixelControlTile.
-                            modifier = Modifier.semantics(mergeDescendants = true) {
-                                stateDescription = recordingStateDesc
-                            }
+                            color = MaterialTheme.colorScheme.error
                         )
                         Spacer(Modifier.width(8.dp))
                     }
@@ -700,18 +695,21 @@ internal fun PixelInCallScreen(
                     )
                     TextButton(
                         onClick = onToggleRecording,
-                        enabled = recordingActive || recordingEnabled
+                        enabled = recordingActive || recordingEnabled,
+                        // Issue #60 slice C follow-up: merge the on/off state into
+                        // the clickable button node itself (PixelControlTile
+                        // pattern after clickable), so TalkBack reads one focus
+                        // stop: <Stop recording>, <On>. The semantics modifier
+                        // sits after the button's own clickable semantics.
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            stateDescription = recordingToggleStateDesc
+                        }
                     ) {
                         Text(
                             stringResource(
                                 if (recordingActive) R.string.recording_stop
                                 else R.string.recording_start
-                            ),
-                            // Issue #60 slice C: TalkBack on/off state for the
-                            // Stop/Start button so recording state is conveyed.
-                            modifier = Modifier.semantics(mergeDescendants = true) {
-                                stateDescription = recordingToggleStateDesc
-                            }
+                            )
                         )
                     }
                 }

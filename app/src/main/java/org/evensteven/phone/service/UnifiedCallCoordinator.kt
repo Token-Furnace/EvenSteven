@@ -389,6 +389,18 @@ class UnifiedCallCoordinator(
                 if (inCall) actualRouteProvider.start() else actualRouteProvider.stop()
             }
         }
+        // #60 slice C follow-up: the ongoing-call notification reads
+        // sipRecordingActive only when posted, so a mid-call recording
+        // toggle would leave its marker stale until an unrelated re-post.
+        // Re-post the existing notification on recording transitions only;
+        // the StateFlow collector emits solely on value changes.
+        scope.launch {
+            _sipRecordingActive.collect {
+                _sipActiveCall.value?.let { call ->
+                    SipForegroundService.showOngoingCallNotification(appContext, call)
+                }
+            }
+        }
         // #449: complete cross-transport swaps only after Telecom confirms the
         // cellular hold, and auto-resume a held leg when the other transport's
         // leg ends. Snapshot-driven so CellularCallManager needs no new hook.

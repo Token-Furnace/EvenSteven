@@ -47,6 +47,16 @@ class RecordingWiringTest {
     }
 
     @Test
+    fun recordingToggleRepostsTheOngoingNotification() {
+        // Slice C follow-up: the notification marker is read at post time, so
+        // a mid-call toggle must re-post through the existing snapshot path.
+        // The collector exists exactly once and only reacts to StateFlow
+        // changes (no service/loop of its own).
+        assertTrue(source.contains("_sipRecordingActive.collect {"))
+        assertTrue(source.contains("SipForegroundService.showOngoingCallNotification(appContext, call)"))
+    }
+
+    @Test
     fun orphanCleanupRunsBeforeTheNewRecordingStarts() {
         val toggle = section("fun toggleSipRecording", "private fun publishRecordingFailed")
         // Only reachable with no active recording: the active branch returns first.
