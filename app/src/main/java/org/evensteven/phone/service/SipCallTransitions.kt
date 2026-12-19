@@ -616,8 +616,13 @@ object SipCallTransitions {
      * the normal placement path, so encryption policy is unchanged).
      * Audio redials have isVideoCall=false and never re-enter this rule.
      */
-    fun shouldRedialAudioAfterVideoReject(info: UnifiedCallInfo?, reason: String): Boolean =
+    fun shouldRedialAudioAfterVideoReject(
+        info: UnifiedCallInfo?,
+        reason: String,
+        locallyEnded: Boolean = false
+    ): Boolean =
         info != null &&
+            !locallyEnded &&
             info.transportType == CallTransportType.SIP &&
             info.isVideoCall &&
             !info.isIncoming &&

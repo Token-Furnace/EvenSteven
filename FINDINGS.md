@@ -1322,6 +1322,57 @@ Evidence (VM132, offline, flock-serialized, SDK `es-main-616/job-sdk`):
   remote flag into local); the ordering pins fail against its unguarded
   post-engine write.
 
+### Follow-up 3: video-toggle rejection bookkeeping
+
+Rechecker caveats: the rejection callback carries no attempt token; a late
+rejection bumped/reinserted the sequence after call end; a duplicate emitted
+a second notice and reverted again; the locallyEnded suppression had no
+behavioral pin.
+
+Mechanism: new pure `SipVideoToggleTracker` (app service) replaces the
+coordinator's `videoToggleSeq`/`preToggleLocalVideo` maps.
+- One monotonic sequence per call. `begin` captures the pre-toggle local flag
+  and whether a verdict is owed (`toggleVideo.nextEnabled`, or
+  `respondToVideoUpgrade.canAccept` - engines only reject upgrades).
+- `consumeRejection` is exact-once: it accepts only the newest attempt of an
+  active call that owes a verdict. A duplicate, a rejection after call end,
+  or a rejection for a plain video-off/declined toggle returns null: no
+  sequence insertion, no revert, no notice. The coordinator early-returns
+  before touching any state.
+- `commit` resolves an attempt that owes no verdict. An upgrade attempt keeps
+  its capture until the asynchronous StreamsRunning/End verdict: that
+  verdict arrives after the optimistic commit, so clearing on commit would
+  silently drop it (the reason the naive "clear on successful commit" was
+  not used). `clearSipActiveCall` clears the call, so nothing leaks past end.
+- Honest limit: with two outstanding upgrade attempts that both expect a
+  verdict, the older rejection can consume the newer attempt (the callback
+  cannot tell them apart). It restores the newer attempt's captured flag -
+  never an invented state - so at worst the newer verdict is lost and one
+  extra notice is shown. Every other stale case is attributed safely
+  because every new attempt bumps the sequence, and an attempt that owes no
+  verdict is never consumed.
+
+Tests: new `SipVideoToggleTrackerTest` (6 pins: late-after-end leaves no
+attempt/sequence, duplicate consumed once, stale rejection cannot invalidate
+a newer in-flight toggle, synchronous rejection invalidates the in-flight
+commit, async rejection restores the capture, non-upgrade never consumes).
+`CrossTransportCoordinatorOrderingTest` now pins that the rejection has no
+unconditional sequence/capture mutation and early-returns when the tracker
+returns null, plus call-end clearing. `SipCallTransitionsTest` pins
+`locallyEnded=true` for both `shouldSurfaceOutgoingRejection` (487/488) and
+`shouldRedialAudioAfterVideoReject` (which now takes `locallyEnded`, so the
+redial guard is testable at the pure layer).
+
+Evidence (VM132, offline, same staged AAR `a48d5af7...`, re-verified with
+`javap` that it exports `ensureSocksTurnRelay` + `RelayEventCallback`):
+- Targeted tracker + ordering + SipCallTransitions: 178 tests, 0 failures.
+- Full `:app:testDebugUnitTest` + `:sip-api:test` + `:engine-baresip:test`:
+  app tests=1688 failures=0 errors=0 skipped=0, sip-api tests=216
+  failures=0 errors=0 skipped=0.
+- Would-fail proof: the updated ordering pins run against `132e0589`
+  source fail 2/11 (`sipVideoRejectionIsNotOverwrittenByTheOptimisticToggle`,
+  `sipCallEndClearsThePendingVideoToggle`).
+
 Unavailable / not claimed:
 - No SIP code is available from baresip's `dialogState`; the exact 488 from
   the P1 capture still depends on the shim's reason text.

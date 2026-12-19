@@ -2251,6 +2251,13 @@ class SipCallTransitionsTest {
                 "SIP 488 Not Acceptable Here"
             )
         )
+        // #532 follow-up: a locally canceled/hung-up call carrying 488-shaped
+        // text must not trigger the audio redial.
+        assertFalse(
+            SipCallTransitions.shouldRedialAudioAfterVideoReject(
+                video, "SIP 488 Not Acceptable Here", locallyEnded = true
+            )
+        )
     }
 
     @Test
@@ -2312,6 +2319,22 @@ class SipCallTransitionsTest {
             )
         )
         assertFalse(SipCallTransitions.shouldSurfaceOutgoingRejection(null, "SIP 488"))
+        // #532 follow-up: a locally ended call never surfaces its final
+        // response (487 for our CANCEL, or a 4xx racing the hangup), while
+        // the same peer response without a local end still does.
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(
+                outgoing, "SIP 487 Request Terminated", locallyEnded = true
+            )
+        )
+        assertFalse(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(
+                outgoing, "SIP 488 Not Acceptable Here", locallyEnded = true
+            )
+        )
+        assertTrue(
+            SipCallTransitions.shouldSurfaceOutgoingRejection(outgoing, "SIP 487 Request Terminated")
+        )
     }
 
     @Test
