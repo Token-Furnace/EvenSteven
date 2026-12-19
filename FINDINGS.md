@@ -1102,3 +1102,40 @@ Job `helper44-issue18-reopen-r2`, tree staged from the branch worktree, AAR diag
   Prior checker AGREE was at the pre-rebase head; fresh CLEAR at the new
   head is owed (merge/review lane).
 - Still owed: instrumented execution on a device/emulator (unchanged).
+
+## Issue #492 follow-up — sticky SIP error across `Refreshing`
+
+Branch `fix/issue492-refreshing-503` off `origin/main` c686d373.
+
+The primary #492 guard already landed on main as PR #495 (`fd042c32`):
+`Refreshing` with a current code >= 400 is no longer REGISTERED. This
+change closes the residual gap: after a >=400 failure, a later
+`Refreshing` callback that no longer carries `errorInfo` could still
+re-affirm a stale "SIP Online".
+
+- New pure `RegistrationEvidence(registered, lastErrorCode)`:
+  `Ok` sets `registered` and clears the error; `Failed`/`Refreshing`
+  keep the last >=400 code sticky; `Cleared`/`None` drop both;
+  `Progress` changes nothing.
+- `refreshingRegistrationState` now also refuses REGISTERED when
+  `lastErrorCode >= 400`. So `Progress -> Failed(503) -> Refreshing(503)`
+  and `Failed(503) -> Refreshing(0)` stay `ERROR` until a real `Ok`;
+  an already-registered clean background refresh still maps
+  REGISTERED, and a never-registered refresh stays REGISTERING.
+- `LinphoneEngine` keeps one evidence entry per account, reset on
+  account add/remove. Documented policy: a failure without a SIP code
+  (transport error, code 0) leaves prior evidence unchanged, matching
+  pre-existing behavior; only SIP codes >= 400 are sticky.
+
+Evidence (VM132 host JVM, offline; AAR `42f69610…` from PR #472 because
+the older `diag377v2 94cfc86e…` predates `ensureSocksRelay` required by
+current main #52 Slice A and cannot compile it):
+
+- Targeted `RefreshingRegistrationStateTest`: tests=9 failures=0 errors=0.
+- Full `:app:testDebugUnitTest`: tests=1615 failures=0 errors=0 skipped=0
+  (BUILD SUCCESSFUL).
+
+Unsure / owed: VM138 `linphone__socks-turn-only__captive-portal`
+re-verify is still owed (device/emulator lane, not run here). Expected
+after this change: `SIP Offline (0/1)` and 0 leaks throughout the
+Progress/Failed 503/Refreshing sequence.

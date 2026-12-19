@@ -64,10 +64,10 @@ class LinphoneEngine(
 
     private val accounts = HashMap<String, Account>()
     private val accountMeta = HashMap<String, SipAccount>()
-    // Issue #492: accounts that have reached Ok at least once. A later
-    // Refreshing callback only keeps them REGISTERED when it carries no
-    // error; never-registered or failed accounts never flip online.
-    private val registeredAccountIds = HashSet<String>()
+    // Issue #492: per-account evidence. `registered` survives a later failure
+    // so a healthy background refresh can stay online, while `lastErrorCode`
+    // blocks Refreshing until a real success clears it.
+    private val registrationEvidence = HashMap<String, RegistrationEvidence>()
     private val registrationFields = HashMap<String, List<Any>>()
     private val recoveryRunnables = HashMap<String, Runnable>()
     private val consecutive503Failures = HashMap<String, Int>()
@@ -847,6 +847,7 @@ class LinphoneEngine(
         accounts[acc.id] = linAccount
         accountMeta[acc.id] = acc
         registrationFields[acc.id] = fields
+        registrationEvidence.remove(acc.id)
         if (embeddedRelayPort != null && embeddedRelayPort > 0) {
             relayedAccountIds.add(acc.id)
         } else {
@@ -873,7 +874,7 @@ class LinphoneEngine(
         cancelRecovery(id)
         consecutive503Failures.remove(id)
         relayedAccountIds.remove(id)
-        registeredAccountIds.remove(id)
+        registrationEvidence.remove(id)
         val linAccount = accounts.remove(id) ?: return
         val prevMeta = accountMeta.remove(id)
         registrationFields.remove(id)
@@ -973,13 +974,16 @@ class LinphoneEngine(
             embeddedTailscaleRunning = embeddedTailscaleRunningProvider(),
         )
 
+        val evidence = (registrationEvidence[id] ?: RegistrationEvidence())
+            .after(state.name, code)
+        registrationEvidence[id] = evidence
+
         val mapped: RegistrationState
         var detail = ""
         when {
             state == LinRegState.Ok -> {
                 cancelRecovery(id)
                 consecutive503Failures.remove(id)
-                registeredAccountIds.add(id)
                 mapped = RegistrationState.REGISTERED
                 detail = "OK"
             }
@@ -990,10 +994,13 @@ class LinphoneEngine(
                 // and now refreshes without an error stays REGISTERED;
                 // a failed (code >= 400) or never-registered refresh must
                 // never flip the UI online (false "SIP Online" under a
-                // captive portal / dead uplink).
+                // captive portal / dead uplink). The last error is sticky so
+                // a refresh that no longer carries errorInfo cannot
+                // re-affirm a failed registration before a real success.
                 mapped = refreshingRegistrationState(
                     code = code,
-                    previouslyRegistered = id in registeredAccountIds,
+                    previouslyRegistered = evidence.registered,
+                    lastErrorCode = evidence.lastErrorCode,
                 )
                 if (mapped == RegistrationState.ERROR) {
                     detail = failureDetail()
@@ -2171,18 +2178,42 @@ internal fun registrationFailureDetail(
 }
 
 /**
+ * Issue #492: per-account registration evidence. [registered] is historical
+ * (set by a successful Ok and kept through later failures so a healthy
+ * background refresh can stay online); [lastErrorCode] is the last SIP
+ * failure since that success and gates `Refreshing` until a real success
+ * resets it. Pure, table-testable.
+ */
+internal data class RegistrationEvidence(
+    val registered: Boolean = false,
+    val lastErrorCode: Int = 0,
+) {
+    /** Evidence after one liblinphone callback; never clears a >=400 error without an Ok. */
+    fun after(stateName: String, code: Int): RegistrationEvidence = when (stateName) {
+        "Ok" -> RegistrationEvidence(registered = true)
+        // A failed refresh carries the same error as a Failed callback.
+        "Failed", "Refreshing" -> copy(lastErrorCode = if (code >= 400) code else lastErrorCode)
+        // Explicit teardown: the next Refreshing must not reuse old success.
+        "Cleared", "None" -> RegistrationEvidence()
+        else -> this
+    }
+}
+
+/**
  * Issue #492: registration state for a Linphone `Refreshing` callback.
  * Refreshing only proves a re-registration attempt is running. An
  * account stays REGISTERED through a background refresh only when it
- * has previously reached Ok AND the callback carries no error
- * (code < 400); a failed refresh is ERROR, a first-ever refresh is
- * still REGISTERING - never a false REGISTERED. Pure, table-testable.
+ * has previously reached Ok AND neither this callback nor the last
+ * failure carries an error (code < 400); a failed refresh is ERROR, a
+ * first-ever refresh is still REGISTERING - never a false REGISTERED.
+ * Pure, table-testable.
  */
 internal fun refreshingRegistrationState(
     code: Int,
     previouslyRegistered: Boolean,
+    lastErrorCode: Int = 0,
 ): RegistrationState = when {
-    code >= 400 -> RegistrationState.ERROR
+    code >= 400 || lastErrorCode >= 400 -> RegistrationState.ERROR
     previouslyRegistered -> RegistrationState.REGISTERED
     else -> RegistrationState.REGISTERING
 }
