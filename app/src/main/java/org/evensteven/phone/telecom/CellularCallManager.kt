@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
@@ -164,6 +165,14 @@ class CellularCallManager(
     val snapshot: StateFlow<CellularCallsSnapshot> = _snapshot.asStateFlow()
 
     /**
+     * #606: monotonic connect stamp per Telecom call, taken once when the call
+     * connects. Every rebuild (Telecom state/details, audio, contacts, mute)
+     * reuses the stored stamp so the in-call timer never resets and stays
+     * wall-jump immune; the entry dies with the call (release / teardown).
+     */
+    private val connectedElapsedStamps = HashMap<Call, Long>()
+
+    /**
      * 3-layer isolation guard: ensures self-managed SIP calls can NEVER be double-handled
      * as cellular calls by EvenStevenInCallService.
      */
@@ -262,6 +271,7 @@ class CellularCallManager(
         calls.remove(call)
         if (calls.isEmpty()) userMuteToggledInSession = false
         callIds.remove(call)
+        connectedElapsedStamps.remove(call)
         audioAssertedCalls.remove(call)
         // Issue #30: invalidate so any in-flight lookup for this call is stale.
         if (callKey != null) lookupGuard.invalidate(callKey)
@@ -357,6 +367,7 @@ class CellularCallManager(
         }
         calls.clear()
         callIds.clear()
+        connectedElapsedStamps.clear()
         CustomRingbackManager.stop()
         glyphManager.stop()
         cancelCellularNotification()
@@ -640,6 +651,7 @@ class CellularCallManager(
                     details.callDirection == Call.Details.DIRECTION_INCOMING),
             phase = phase,
             connectedAtMs = details.connectTimeMillis,
+            connectedElapsedMs = connectedElapsedStampFor(call),
             isMuted = isMuted,
             localHold = if (state == Call.STATE_HOLDING) LocalHoldState.HELD else LocalHoldState.IDLE,
             engineCanHold = canHold,
@@ -651,6 +663,25 @@ class CellularCallManager(
             detailBadge = badge,
             callerNameAllowsName = presentation.showName
         )
+    }
+
+    /**
+     * #606 stamp-once: the monotonic connect stamp for [call]. Before connect
+     * (ringing/dialing, connectTimeMillis == 0) there is no stamp, so a
+     * ringing-time value can never lock in. Once connected the first build
+     * mints the stamp and every rebuild carries it unchanged; a service rebind
+     * after process death re-derives it from the surviving wall stamp so the
+     * timer does not restart at ~0.
+     */
+    private fun connectedElapsedStampFor(call: Call): Long {
+        val connectAtMs = call.details.connectTimeMillis
+        if (connectAtMs <= 0L) return 0L
+        val existing = connectedElapsedStamps[call]
+        if (existing != null) return existing
+        val wallSinceConnect = (System.currentTimeMillis() - connectAtMs).coerceAtLeast(0L)
+        val stamp = SystemClock.elapsedRealtime() - wallSinceConnect
+        connectedElapsedStamps[call] = stamp
+        return stamp
     }
 
     private fun buildSecondaryInfo(call: Call): SecondaryCallInfo {

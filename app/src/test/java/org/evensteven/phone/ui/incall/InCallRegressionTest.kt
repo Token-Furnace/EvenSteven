@@ -946,6 +946,136 @@ class InCallRegressionTest {
         )
     }
 
+    @Test
+    fun monotonicElapsedBackwardWallJumpKeepsDisplayUnchanged() {
+        // #606: stamp 5s after boot, wall connect at T=10s wall. At mono now
+        // 25s the real elapsed is 20s; a backward wall jump (nowMs before the
+        // wall connect moment) must not shrink the display.
+        val normal = elapsedSeconds(
+            connectedAtMs = 10_000L,
+            connectedElapsedMs = 5_000L,
+            nowMs = 25_000L,
+            elapsedNowMs = 25_000L
+        )
+        val jumped = elapsedSeconds(
+            connectedAtMs = 10_000L,
+            connectedElapsedMs = 5_000L,
+            nowMs = 5_000L,
+            elapsedNowMs = 25_000L
+        )
+        assertEquals(20L, normal)
+        assertEquals(20L, jumped)
+        assertEquals(normal, jumped)
+    }
+
+    @Test
+    fun monotonicElapsedForwardWallJumpUsesRealElapsedOnly() {
+        // A forward wall jump must not inflate the display: only the monotonic
+        // diff counts while the stamp is present.
+        assertEquals(
+            20L,
+            elapsedSeconds(
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 5_000L,
+                nowMs = 100_000L,
+                elapsedNowMs = 25_000L
+            )
+        )
+    }
+
+    @Test
+    fun monotonicElapsedFallbackToWallWhenNoStamp() {
+        // Legacy/stampless call keeps exactly the old wall arithmetic.
+        assertEquals(
+            10L,
+            elapsedSeconds(
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 0L,
+                nowMs = 20_000L,
+                elapsedNowMs = 20_000L
+            )
+        )
+        assertEquals(
+            0L,
+            elapsedSeconds(
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 0L,
+                nowMs = 5_000L,
+                elapsedNowMs = 5_000L
+            )
+        )
+    }
+
+    @Test
+    fun monotonicElapsedRebootedUptimeFallsBackToWall() {
+        // Uptime reset: the monotonic now precedes the stamp, so the wall diff
+        // runs instead of freezing at 0; negative skew still coerces to 0.
+        assertEquals(
+            10L,
+            elapsedSeconds(
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 5_000L,
+                nowMs = 20_000L,
+                elapsedNowMs = 1_000L
+            )
+        )
+        assertEquals(
+            0L,
+            elapsedSeconds(
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 5_000L,
+                nowMs = 1_000L,
+                elapsedNowMs = 4_999L
+            )
+        )
+    }
+
+    @Test
+    fun monotonicElapsedNeverConnectedYieldsZero() {
+        assertEquals(
+            0L,
+            elapsedSeconds(
+                connectedAtMs = 0L,
+                connectedElapsedMs = 5_000L,
+                nowMs = 25_000L,
+                elapsedNowMs = 25_000L
+            )
+        )
+        assertEquals(
+            0L,
+            elapsedSeconds(
+                connectedAtMs = -5L,
+                connectedElapsedMs = 5_000L,
+                nowMs = 25_000L,
+                elapsedNowMs = 25_000L
+            )
+        )
+    }
+
+    @Test
+    fun monotonicElapsedFacadeMemberDelegatesSameClockOrder() {
+        // Pins the InCallLogic facade overload the timer composable calls:
+        // member clock order (nowMs, connectedAtMs) plus stamp/elapsedNow.
+        assertEquals(
+            20L,
+            InCallLogic.elapsedSeconds(
+                nowMs = 25_000L,
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 5_000L,
+                elapsedNowMs = 25_000L
+            )
+        )
+        assertEquals(
+            10L,
+            InCallLogic.elapsedSeconds(
+                nowMs = 20_000L,
+                connectedAtMs = 10_000L,
+                connectedElapsedMs = 0L,
+                elapsedNowMs = 20_000L
+            )
+        )
+    }
+
     // ---------------------------------------------------------------- stale-call guard
 
     @Test
