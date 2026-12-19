@@ -415,6 +415,9 @@
     <string name="move_codec_down_button">Siirrä alas</string>
     <string name="generate_topic_button">Luo satunnainen aihe</string>
     <string name="reconnect_all_button">Yhdistä kaikki uudelleen</string>
+    <string name="messages_mms_picture_message">Kuvaviesti</string>
+    <string name="messages_mms_picture_not_downloaded">Kuvaa ei ladattu</string>
+    <string name="messages_mms_picture_description">Kuva %1$dx%2$d</string>
     <string name="retry_button">Yritä uudelleen</string>
     <string name="account_caller_id_name">Soittajan tunnistenimi:</string>
     <string name="account_caller_id_name_hint">Valinnainen. Näytetään soittajanimenä. Jätä tyhjäksi operaattorin haulle.</string>

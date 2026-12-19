@@ -48,6 +48,9 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     override fun markRead(context: Context, threadKey: String): Boolean {
         val gate = AndroidSmsRoleGate(context)
         if (!gate.isSmsRoleHeld()) return false
+        loadHistory(context).second[threadKey].orEmpty().filter { !it.isRead && it.id.startsWith("mms:") }.forEach { m ->
+            runCatching { context.contentResolver.update(android.net.Uri.parse("content://mms/" + m.id.split(":")[1]), ContentValues().apply { put("read", 1) }, null, null) }
+        }
         val ids = loadHistory(context).second[threadKey].orEmpty()
             .filter { !it.isRead }
             .mapNotNull { it.id.removePrefix("carrier:").toLongOrNull() }
@@ -267,6 +270,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         context.contentResolver.registerContentObserver(
             Telephony.Sms.CONTENT_URI, true, observer,
         )
+        context.contentResolver.registerContentObserver(android.net.Uri.parse("content://mms-sms/"), true, observer)
         return AutoCloseable {
             runCatching {
                 context.contentResolver.unregisterContentObserver(observer)
@@ -325,7 +329,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 out
             }.orEmpty()
         }.getOrDefault(emptyList())
-        return CarrierSmsHistoryMapper.mapHistory(rows).also { cache = it }
+        return CarrierSmsHistoryMapper.mapHistory(rows + org.evensteven.phone.sms.eligibility.MmsLive.rows(context)).also { cache = it }
     }
 
     private companion object {

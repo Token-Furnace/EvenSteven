@@ -427,6 +427,9 @@
     <string name="move_codec_down_button">Perkelti žemyn</string>
     <string name="generate_topic_button">Sugeneruoti atsitiktinę temą</string>
     <string name="reconnect_all_button">Vėl prisijungti prie visų</string>
+    <string name="messages_mms_picture_message">Vaizdo žinutė</string>
+    <string name="messages_mms_picture_not_downloaded">Vaizdo žinutė neatsisiųsta</string>
+    <string name="messages_mms_picture_description">Vaizdas %1$dx%2$d</string>
     <string name="retry_button">Bandyti dar kartą</string>
     <string name="account_caller_id_name">Skambinančiojo ID vardas:</string>
     <string name="account_caller_id_name_hint">Pasirinktinai. Rodoma kaip skambinančiojo vardas. Palikite tuščią operatoriaus paieškai.</string>

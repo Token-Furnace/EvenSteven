@@ -41,10 +41,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -205,7 +207,22 @@ private fun MessageBubble(
                 )
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text(
+                item.id.takeIf { it.startsWith("mms:") }?.substringAfterLast(':')?.toLongOrNull()?.takeIf { it > 0 }?.let { part ->
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, part) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { ctx.contentResolver.openInputStream(android.net.Uri.parse("content://mms/part/$part"))?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }) }?.let { it.asImageBitmap() } }.getOrNull()
+                        }
+                    }
+                    picture?.let {
+                        androidx.compose.foundation.Image(
+                            it,
+                            stringResource(R.string.messages_mms_picture_description, it.width, it.height),
+                            Modifier.testTag("message_picture").widthIn(max = 240.dp)
+                        )
+                    }
+                }
+                if (item.body.isNotBlank()) Text(
                     text = item.body,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (item.isOutgoing) {

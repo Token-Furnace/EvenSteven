@@ -415,6 +415,9 @@
     <string name="move_codec_down_button">تۆۋەنگە يۆتكەش</string>
     <string name="generate_topic_button">تاسادىفىي تېما قۇرۇش</string>
     <string name="reconnect_all_button">ھەممىسىنى قايتا ئۇلاش</string>
+    <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>
+    <string name="messages_mms_picture_not_downloaded">رەسىم ئۇچۇرى چۈشۈرۈلمىدى</string>
+    <string name="messages_mms_picture_description">رەسىم %1$dx%2$d</string>
     <string name="retry_button">قايتا سىنا</string>
     <string name="account_caller_id_name">چاقىرغۇچى ID ئىسمى:</string>
     <string name="account_caller_id_name_hint">ئىختىيارى. چاقىرغۇچى ئىسمى سۈپىتىدە كۆرسىتىلىدۇ. ئوپېراتور ئىزدەش ئۈچۈن بوش قويۇڭ.</string>
