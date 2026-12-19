@@ -59,8 +59,8 @@ internal fun ProviderPictures(items: List<ProviderMediaStore.Item>) {
         } else {
             picture?.let { bmp ->
                 Image(
-                    bmp,
-                    stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
+                    bitmap = bmp,
+                    contentDescription = stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
                     Modifier
                         .testTag("line_message_picture")
                         .widthIn(max = 240.dp)
@@ -88,8 +88,8 @@ internal fun PictureViewerDialog(file: File, onDismiss: () -> Unit) {
         ) {
             picture?.let {
                 Image(
-                    it,
-                    stringResource(R.string.messages_mms_picture_description, it.width, it.height),
+                    bitmap = it,
+                    contentDescription = stringResource(R.string.messages_mms_picture_description, it.width, it.height),
                     Modifier.testTag("message_picture_viewer").fillMaxSize(),
                 )
             }
@@ -164,8 +164,8 @@ internal fun CarrierPictureViewerDialog(part: Long, onDismiss: () -> Unit) {
         ) {
             picture?.let {
                 Image(
-                    it,
-                    stringResource(R.string.messages_mms_picture_description, it.width, it.height),
+                    bitmap = it,
+                    contentDescription = stringResource(R.string.messages_mms_picture_description, it.width, it.height),
                     Modifier.testTag("message_picture_viewer_carrier").fillMaxSize(),
                 )
             }

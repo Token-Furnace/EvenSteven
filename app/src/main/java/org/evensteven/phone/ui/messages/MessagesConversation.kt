@@ -230,8 +230,8 @@ private fun MessageBubble(
                     } else {
                         picture?.let { bmp ->
                             androidx.compose.foundation.Image(
-                                bmp,
-                                stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
+                                bitmap = bmp,
+                                contentDescription = stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
                                 Modifier
                                     .testTag("message_picture")
                                     .widthIn(max = 240.dp)
