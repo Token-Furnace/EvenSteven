@@ -528,6 +528,8 @@ func (p *mediaRelayPair) replaceTurnAllocs(newRtp, newRtcp *turnAllocation) erro
 		return err
 	}
 	closeOld()
+	// Successful rebind cancels any pending grace-period failure.
+	p.failed.Store(false)
 	return nil
 }
 
@@ -638,6 +640,9 @@ type sipRelayInstance struct {
 	lastClient      *net.UDPAddr
 	audioRelays     []*mediaRelayPair
 	videoRelays     []*mediaRelayPair
+	// failTimers tracks pending grace-period media-failure timers for
+	// established pairs (overnight §2). Guarded by mu; lazily created.
+	failTimers map[*mediaRelayPair]*time.Timer
 	sessions        []*framedSession
 	cachedRemoteIP  net.IP
 	cachedResolveAt time.Time
@@ -1586,6 +1591,20 @@ func (s *sipRelayInstance) serveSocksTurnFramedConnection(ctx context.Context, c
 				case <-changedCh:
 				case <-ctx.Done():
 					return
+				case <-time.After(2 * time.Second):
+					// Idle outbound side never redials: retry the
+					// remote leg periodically while the session lives
+					// (overnight §2 Wi-Fi-drop survival).
+					sess.dialMu.Lock()
+					if cur, _, _, closedNow := sess.snapshotRemote(); !closedNow && cur == nil {
+						if newRC, derr := s.dialSocksRemote(ctx); derr == nil {
+							if prev := sess.swapRemote(newRC); prev != nil {
+								_ = prev.Close()
+							}
+							emitLog("SOCKS+TURN remote leg re-established")
+						}
+					}
+					sess.dialMu.Unlock()
 				}
 				continue
 			}
@@ -1605,8 +1624,35 @@ func (s *sipRelayInstance) serveSocksTurnFramedConnection(ctx context.Context, c
 					reader = nil
 					continue
 				}
-				sess.close()
-				return
+				// Remote leg died unexpectedly (network drop): redial
+				// instead of ending the session (overnight §2 survival),
+				// but only while an established dialog needs it - a peer
+				// that closed after a final response/BYE ends the
+				// session as before. On redial failure the loop waits
+				// and retries via the nil branch / writeRemote redial.
+				if !s.hasEstablishedPair() {
+					sess.close()
+					return
+				}
+				sess.dialMu.Lock()
+				if old := sess.swapRemote(nil); old != nil {
+					_ = old.Close()
+				}
+				newRC, derr := s.dialSocksRemote(ctx)
+				sess.dialMu.Unlock()
+				if derr == nil {
+					if prev := sess.swapRemote(newRC); prev != nil {
+						_ = prev.Close()
+					}
+					emitLog("SOCKS+TURN remote leg re-established")
+				} else {
+					emitLog("SOCKS+TURN remote redial failed (will retry): " + derr.Error())
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				reader = nil
+				continue
 			}
 			rewritten, failResp, failReason := s.processInboundSocksTurnSip(ctx, sess, frame)
 			if failReason != "" {
@@ -2023,12 +2069,45 @@ func (s *sipRelayInstance) getOrCreateTurnMediaRelay(ctx context.Context, callID
 	return pair, true, nil
 }
 
+// turnFailGrace is how long an ESTABLISHED pair's allocation loss is
+// tolerated before the media-failure event fires (overnight §2 Wi-Fi
+// drop survival): a successful rebind within the window cancels the
+// failure. Unestablished pairs fail immediately (setup remains
+// fail-closed). Var (not const) so tests can shrink it.
+var turnFailGrace = 30 * time.Second
+
 func (s *sipRelayInstance) onTurnAllocationFailed(pair *mediaRelayPair, reason string) {
 	// Mark failed even when the pair is not registered yet (#500
 	// ccpump review): getOrCreateTurnMediaRelay checks the flag after
 	// construction so a pre-registration allocation death can never
 	// register a dead pair advertising a stale relayed endpoint.
 	pair.failed.Store(true)
+	if pair.isEstablished() {
+		// Grace path (overnight §2): keep the pair registered so a
+		// network-return rebind can replace its allocations; only
+		// fire the media-failure event if it is still failed when
+		// the grace timer expires.
+		s.mu.Lock()
+		if s.failTimers == nil {
+			s.failTimers = make(map[*mediaRelayPair]*time.Timer)
+		}
+		if _, exists := s.failTimers[pair]; !exists {
+			s.failTimers[pair] = time.AfterFunc(turnFailGrace, func() {
+				s.mu.Lock()
+				delete(s.failTimers, pair)
+				s.mu.Unlock()
+				if pair.failed.Load() && !pair.isClosed() {
+					s.removePairIfPresent(pair)
+					pair.close()
+					emitLog("SOCKS+TURN media allocation failed for " + s.key + ": " + reason)
+					emitRelayMediaFailed(s.key, reason)
+				}
+			})
+		}
+		s.mu.Unlock()
+		emitLog("SOCKS+TURN media allocation lost (grace before failure) for " + s.key + ": " + reason)
+		return
+	}
 	if s.removePairIfPresent(pair) {
 		pair.close()
 		emitLog("SOCKS+TURN media allocation failed for " + s.key + ": " + reason)
@@ -2112,6 +2191,19 @@ func (s *sipRelayInstance) markCallEstablished(callID string) {
 			p.markEstablished()
 		}
 	}
+}
+
+func (s *sipRelayInstance) hasEstablishedPair() bool {
+	s.mu.Lock()
+	pairs := append([]*mediaRelayPair(nil), s.audioRelays...)
+	pairs = append(pairs, s.videoRelays...)
+	s.mu.Unlock()
+	for _, p := range pairs {
+		if p.isEstablished() {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *sipRelayInstance) callEstablished(callID string) bool {

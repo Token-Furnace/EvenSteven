@@ -1295,6 +1295,71 @@ func TestDialSocksRemoteRetriesTransientFailures(t *testing.T) {
 	}
 }
 
+// TestTurnAllocationFailedGrace pins overnight §2 Wi-Fi-drop survival:
+// an ESTABLISHED pair's allocation loss waits out the grace period
+// (a successful rebind clears it silently), while an unestablished
+// pair still fails immediately (setup stays fail-closed).
+func TestTurnAllocationFailedGrace(t *testing.T) {
+	_, rc := installTestCallbacks(t)
+	oldGrace := turnFailGrace
+	turnFailGrace = 150 * time.Millisecond
+	defer func() { turnFailGrace = oldGrace }()
+
+	inst := &sipRelayInstance{key: "grace-test"}
+
+	// Established pair: no event during grace; recovery (failed
+	// cleared by rebind) suppresses the failure entirely.
+	pair := stubRelayPair(t, "call-grace")
+	pair.markEstablished()
+	inst.audioRelays = []*mediaRelayPair{pair}
+	inst.onTurnAllocationFailed(pair, "turn-transport-lost")
+	select {
+	case ev := <-rc.failedCh:
+		t.Fatalf("established failure fired during grace: %s", ev)
+	case <-time.After(60 * time.Millisecond):
+	}
+	if len(inst.audioRelays) != 1 {
+		t.Fatal("established pair removed during grace (should stay for rebind)")
+	}
+	pair.failed.Store(false) // simulate successful replaceTurnAllocs
+	select {
+	case ev := <-rc.failedCh:
+		t.Fatalf("failure fired despite recovery: %s", ev)
+	case <-time.After(400 * time.Millisecond):
+	}
+	if len(inst.audioRelays) != 1 {
+		t.Fatal("recovered pair was removed")
+	}
+	pair.close()
+
+	// Established pair, no recovery: failure fires after grace.
+	pair2 := stubRelayPair(t, "call-grace2")
+	pair2.markEstablished()
+	inst.audioRelays = []*mediaRelayPair{pair2}
+	inst.onTurnAllocationFailed(pair2, "turn-transport-lost")
+	select {
+	case <-rc.failedCh:
+	case <-time.After(3 * time.Second):
+		t.Fatal("established failure never fired after grace")
+	}
+	if len(inst.audioRelays) != 0 {
+		t.Fatal("pair still registered after grace expiry")
+	}
+
+	// Unestablished pair: immediate failure, no grace.
+	pair3 := stubRelayPair(t, "call-grace3")
+	inst.audioRelays = []*mediaRelayPair{pair3}
+	inst.onTurnAllocationFailed(pair3, "turn-allocate-failed")
+	select {
+	case <-rc.failedCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("unestablished failure did not fire immediately")
+	}
+	if len(inst.audioRelays) != 0 {
+		t.Fatal("unestablished pair still registered")
+	}
+}
+
 func atoiStrict(t *testing.T, s string) int {
 	t.Helper()
 	var n int
