@@ -138,6 +138,55 @@ fun shouldShowRemoteVideoOffPlaceholder(call: UnifiedCallInfo?): Boolean =
     call != null && shouldShowVideoStage(call) && !remoteVideoActive(call)
 
 // ---------------------------------------------------------------------------
+// Video overlay: identity scrim + control auto-hide (media slice)
+// ---------------------------------------------------------------------------
+
+/**
+ * Alpha of the black scrim behind the caller identity while the full-screen
+ * video stage is shown. Worst case is white text over a pure white video
+ * frame: the scrim composites the background to (1 - alpha) * 255 = 97,
+ * whose relative luminance leaves ~6.2:1 against white (WCAG AA needs 4.5).
+ * The UI and the contrast test share this constant so the value cannot drift.
+ */
+const val VIDEO_HEADER_SCRIM_ALPHA: Float = 0.62f
+
+/** Idle time before the video-call control deck auto-hides. */
+const val CONTROLS_AUTO_HIDE_MS: Long = 3_000L
+
+/**
+ * The caller identity is drawn white on the dark scrim exactly while the
+ * video stage is shown; audio calls keep the theme's onSurface palette.
+ */
+fun headerOnVideoScrim(showVideoStage: Boolean): Boolean = showVideoStage
+
+/**
+ * Any active accessibility aid disables auto-hide: TalkBack touch
+ * exploration or any other enabled accessibility service (switch access,
+ * magnification with controls, ...). A control deck that vanishes for a
+ * screen-reader user is a trap, so both signals are honoured.
+ */
+fun accessibilityEnabledForAutoHide(
+    touchExplorationEnabled: Boolean,
+    accessibilityServiceEnabled: Boolean
+): Boolean = touchExplorationEnabled || accessibilityServiceEnabled
+
+/** Auto-hide applies only on the video stage and never with a11y active. */
+fun autoHideEligible(showVideoStage: Boolean, a11yEnabled: Boolean): Boolean =
+    showVideoStage && !a11yEnabled
+
+/**
+ * Effective visibility of the auto-hideable part of the control deck
+ * (everything except the always-visible mute and hangup). Outside an
+ * auto-hide-eligible call the deck is always shown; on an eligible one it
+ * follows the interaction timer.
+ */
+fun controlsPanelVisible(
+    showVideoStage: Boolean,
+    a11yEnabled: Boolean,
+    controlsVisible: Boolean
+): Boolean = !autoHideEligible(showVideoStage, a11yEnabled) || controlsVisible
+
+// ---------------------------------------------------------------------------
 // Avatar
 // ---------------------------------------------------------------------------
 
@@ -764,6 +813,36 @@ object InCallLogic {
             phase = phase,
             localVideoEnabled = localVideoEnabled,
             remoteVideoEnabled = remoteVideoEnabled
+        )
+
+    /** Delegates to the top-level [headerOnVideoScrim] (media slice). */
+    fun headerOnVideoScrim(showVideoStage: Boolean): Boolean =
+        org.evensteven.phone.ui.incall.headerOnVideoScrim(showVideoStage)
+
+    /** Delegates to the top-level [accessibilityEnabledForAutoHide] (media slice). */
+    fun accessibilityEnabledForAutoHide(
+        touchExplorationEnabled: Boolean,
+        accessibilityServiceEnabled: Boolean
+    ): Boolean =
+        org.evensteven.phone.ui.incall.accessibilityEnabledForAutoHide(
+            touchExplorationEnabled = touchExplorationEnabled,
+            accessibilityServiceEnabled = accessibilityServiceEnabled
+        )
+
+    /** Delegates to the top-level [autoHideEligible] (media slice). */
+    fun autoHideEligible(showVideoStage: Boolean, a11yEnabled: Boolean): Boolean =
+        org.evensteven.phone.ui.incall.autoHideEligible(showVideoStage, a11yEnabled)
+
+    /** Delegates to the top-level [controlsPanelVisible] (media slice). */
+    fun controlsPanelVisible(
+        showVideoStage: Boolean,
+        a11yEnabled: Boolean,
+        controlsVisible: Boolean
+    ): Boolean =
+        org.evensteven.phone.ui.incall.controlsPanelVisible(
+            showVideoStage = showVideoStage,
+            a11yEnabled = a11yEnabled,
+            controlsVisible = controlsVisible
         )
 
     /** Secondary/held-call banner is shown exactly when a secondary call exists. */

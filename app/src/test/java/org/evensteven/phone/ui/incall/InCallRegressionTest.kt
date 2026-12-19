@@ -19,6 +19,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * behavioral regression tests for the in-call screen.
@@ -1339,6 +1341,127 @@ class InCallRegressionTest {
         assertFalse(
             shouldShowLocalVideoPip(
                 unifiedCall(transportType = CallTransportType.CELLULAR, localVideoEnabled = true)
+            )
+        )
+    }
+
+    // ---------------------- video overlay: identity scrim + control auto-hide
+
+    /** WCAG 2.x relative luminance of one 8-bit sRGB channel. */
+    private fun channelLuminance(value: Int): Double {
+        val c = value / 255.0
+        return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    }
+
+    /** WCAG 2.x relative luminance of an opaque sRGB color. */
+    private fun relativeLuminance(r: Int, g: Int, b: Int): Double =
+        0.2126 * channelLuminance(r) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b)
+
+    /** WCAG 2.x contrast ratio, symmetric in its arguments. */
+    private fun contrastRatio(a: Double, b: Double): Double =
+        (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+
+    @Test
+    fun headerScrimOnlyWhileVideoStageShows() {
+        assertTrue(InCallLogic.headerOnVideoScrim(showVideoStage = true))
+        assertFalse(InCallLogic.headerOnVideoScrim(showVideoStage = false))
+        // It follows the stage predicate: SIP video ACTIVE is scrimmed ...
+        assertTrue(
+            headerOnVideoScrim(
+                shouldShowVideoStage(
+                    CallTransportType.SIP, CallPhase.ACTIVE,
+                    localVideoEnabled = false, remoteVideoEnabled = true
+                )
+            )
+        )
+        // ... while an audio-only or a cellular-video call is not.
+        assertFalse(
+            headerOnVideoScrim(
+                shouldShowVideoStage(CallTransportType.SIP, CallPhase.ACTIVE, false, false)
+            )
+        )
+        assertFalse(
+            headerOnVideoScrim(
+                shouldShowVideoStage(CallTransportType.CELLULAR, CallPhase.ACTIVE, true, true)
+            )
+        )
+    }
+
+    @Test
+    fun headerScrimAlphaKeepsWhiteTextReadableOverWhiteVideo() {
+        // Worst case: a pure white video frame behind the scrim. The scrim is
+        // black at VIDEO_HEADER_SCRIM_ALPHA, so the composited background is
+        // (1 - alpha) * 255 on every channel and white text sits on top.
+        val composited = ((1f - VIDEO_HEADER_SCRIM_ALPHA) * 255f).roundToInt()
+        val white = relativeLuminance(255, 255, 255)
+        val background = relativeLuminance(composited, composited, composited)
+        val worstCase = contrastRatio(white, background)
+        assertTrue(
+            "white on scrim over white video is $worstCase:1, needs >= 4.5:1",
+            worstCase >= 4.5
+        )
+        // Sanity: the calculation discriminates - a 50% scrim would fail.
+        val halfScrim = relativeLuminance(128, 128, 128)
+        assertTrue(contrastRatio(white, halfScrim) < 4.5)
+    }
+
+    @Test
+    fun autoHideAppliesOnlyToVideoStageWithoutAccessibility() {
+        assertTrue(InCallLogic.autoHideEligible(showVideoStage = true, a11yEnabled = false))
+        assertFalse(InCallLogic.autoHideEligible(showVideoStage = true, a11yEnabled = true))
+        assertFalse(InCallLogic.autoHideEligible(showVideoStage = false, a11yEnabled = false))
+        assertFalse(InCallLogic.autoHideEligible(showVideoStage = false, a11yEnabled = true))
+        // The idle delay is the 3s from the spec.
+        assertEquals(3_000L, CONTROLS_AUTO_HIDE_MS)
+    }
+
+    @Test
+    fun accessibilityDetectionHonoursTouchExplorationOrAnyService() {
+        // TalkBack reports touch exploration; other services only isEnabled.
+        assertTrue(
+            InCallLogic.accessibilityEnabledForAutoHide(
+                touchExplorationEnabled = true, accessibilityServiceEnabled = false
+            )
+        )
+        assertTrue(
+            InCallLogic.accessibilityEnabledForAutoHide(
+                touchExplorationEnabled = false, accessibilityServiceEnabled = true
+            )
+        )
+        assertTrue(
+            InCallLogic.accessibilityEnabledForAutoHide(
+                touchExplorationEnabled = true, accessibilityServiceEnabled = true
+            )
+        )
+        assertFalse(
+            InCallLogic.accessibilityEnabledForAutoHide(
+                touchExplorationEnabled = false, accessibilityServiceEnabled = false
+            )
+        )
+    }
+
+    @Test
+    fun controlsPanelVisibleFollowsTimerOnlyWhenAutoHideEligible() {
+        // Not eligible (audio call, or any a11y aid): always visible.
+        assertTrue(
+            InCallLogic.controlsPanelVisible(
+                showVideoStage = false, a11yEnabled = false, controlsVisible = false
+            )
+        )
+        assertTrue(
+            InCallLogic.controlsPanelVisible(
+                showVideoStage = true, a11yEnabled = true, controlsVisible = false
+            )
+        )
+        // Eligible: the interaction timer decides.
+        assertTrue(
+            InCallLogic.controlsPanelVisible(
+                showVideoStage = true, a11yEnabled = false, controlsVisible = true
+            )
+        )
+        assertFalse(
+            InCallLogic.controlsPanelVisible(
+                showVideoStage = true, a11yEnabled = false, controlsVisible = false
             )
         )
     }
