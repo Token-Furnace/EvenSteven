@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"tailscale.com/tsnet"
@@ -411,6 +412,14 @@ type mediaRelayPair struct {
 	rtpTurn  *turnAllocation
 	rtcpTurn *turnAllocation
 	closed   bool
+	// established is set once a 2xx INVITE response confirms the
+	// dialog (#500 ccpump review): failed re-INVITE/CANCEL must not
+	// release established media. Guarded by mu.
+	established bool
+	// failed is set by the allocation failure callback even before
+	// the pair is registered, so getOrCreateTurnMediaRelay never
+	// registers a pair whose allocation already died (#500 review).
+	failed atomic.Bool
 }
 
 func newMediaRelayPair(srv *tsnet.Server, getIP func() string, isVideo bool) (*mediaRelayPair, error) {
@@ -516,6 +525,18 @@ func (p *mediaRelayPair) isClosed() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.closed
+}
+
+func (p *mediaRelayPair) markEstablished() {
+	p.mu.Lock()
+	p.established = true
+	p.mu.Unlock()
+}
+
+func (p *mediaRelayPair) isEstablished() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.established
 }
 
 func (p *mediaRelayPair) close() {
@@ -1586,6 +1607,10 @@ func (s *sipRelayInstance) activeRelayedIP() string {
 }
 
 func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess *framedSession, raw []byte, localClientAddr, localProxyAddr string) (rewritten []byte, failResp []byte, failReason string) {
+	if isSipKeepaliveFrame(raw) {
+		// RFC 5626 keepalive: forward verbatim, never a media failure.
+		return raw, nil, ""
+	}
 	headers, body, sep := splitSipMessage(raw)
 	if sep == "" {
 		// TURN mode invariant (#500 review): unparseable frames never
@@ -1710,9 +1735,7 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 	}
 	newHeaders = rewriteSocksTurnOutboundHeaders(newHeaders, localClientAddr, localProxyAddr, headerAddr)
 
-	if isDialogEndMessage(meta) {
-		s.releaseCallMediaRelays(meta.callID)
-	}
+	s.releaseCallMediaIfDialogEnded(meta)
 
 	out := make([]byte, 0, len(newHeaders)+len(sep)+len(newBody))
 	out = append(out, newHeaders...)
@@ -1722,6 +1745,10 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 }
 
 func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess *framedSession, raw []byte) (rewritten []byte, failResp []byte, failReason string) {
+	if isSipKeepaliveFrame(raw) {
+		// RFC 5626 keepalive: forward verbatim, never a media failure.
+		return raw, nil, ""
+	}
 	headers, body, sep := splitSipMessage(raw)
 	if sep == "" {
 		// TURN mode invariant (#500 review): never forward unparseable
@@ -1814,9 +1841,12 @@ func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess 
 		}
 	}
 
-	if isDialogEndMessage(meta) {
-		s.releaseCallMediaRelays(meta.callID)
+	// A 2xx INVITE response establishes the dialog: later failed
+	// re-INVITEs must not release its media (#500 ccpump review).
+	if meta.isResponse && meta.cseqMethod == "INVITE" && meta.statusCode >= 200 && meta.statusCode < 300 {
+		s.markCallEstablished(meta.callID)
 	}
+	s.releaseCallMediaIfDialogEnded(meta)
 
 	out := make([]byte, 0, len(newHeaders)+len(sep)+len(newBody))
 	out = append(out, newHeaders...)
@@ -1878,6 +1908,10 @@ func (s *sipRelayInstance) getOrCreateTurnMediaRelay(ctx context.Context, callID
 	if err != nil {
 		return nil, false, err
 	}
+	if pair.failed.Load() {
+		pair.close()
+		return nil, false, errors.New("turn allocation failed during setup")
+	}
 	s.mu.Lock()
 	if s.ctx != nil && s.ctx.Err() != nil {
 		s.mu.Unlock()
@@ -1901,6 +1935,11 @@ func (s *sipRelayInstance) getOrCreateTurnMediaRelay(ctx context.Context, callID
 }
 
 func (s *sipRelayInstance) onTurnAllocationFailed(pair *mediaRelayPair, reason string) {
+	// Mark failed even when the pair is not registered yet (#500
+	// ccpump review): getOrCreateTurnMediaRelay checks the flag after
+	// construction so a pre-registration allocation death can never
+	// register a dead pair advertising a stale relayed endpoint.
+	pair.failed.Store(true)
 	if s.removePairIfPresent(pair) {
 		pair.close()
 		emitLog("SOCKS+TURN media allocation failed for " + s.key + ": " + reason)
@@ -1953,6 +1992,50 @@ func (s *sipRelayInstance) releaseCallMediaRelays(callID string) {
 	for _, p := range toClose {
 		p.close()
 	}
+}
+
+// releaseCallMediaIfDialogEnded releases a call's TURN media on dialog
+// end (#500 ccpump review): BYE always releases; a CANCEL or INVITE
+// error response releases only when the dialog was never established
+// (initial INVITE failed). A failed re-INVITE glare/706/CANCEL on an
+// established dialog leaves the negotiated media untouched.
+func (s *sipRelayInstance) releaseCallMediaIfDialogEnded(meta sipMeta) {
+	if !isDialogEndMessage(meta) {
+		return
+	}
+	if !meta.isResponse && meta.method == "BYE" {
+		s.releaseCallMediaRelays(meta.callID)
+		return
+	}
+	if s.callEstablished(meta.callID) {
+		return
+	}
+	s.releaseCallMediaRelays(meta.callID)
+}
+
+func (s *sipRelayInstance) markCallEstablished(callID string) {
+	s.mu.Lock()
+	pairs := append([]*mediaRelayPair(nil), s.audioRelays...)
+	pairs = append(pairs, s.videoRelays...)
+	s.mu.Unlock()
+	for _, p := range pairs {
+		if p.callID == callID {
+			p.markEstablished()
+		}
+	}
+}
+
+func (s *sipRelayInstance) callEstablished(callID string) bool {
+	s.mu.Lock()
+	pairs := append([]*mediaRelayPair(nil), s.audioRelays...)
+	pairs = append(pairs, s.videoRelays...)
+	s.mu.Unlock()
+	for _, p := range pairs {
+		if p.callID == callID && p.isEstablished() {
+			return true
+		}
+	}
+	return false
 }
 
 // rebindSocksTurn tears down stale remote SOCKS/TLS sockets and TURN allocations on
@@ -2044,6 +2127,12 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 			if prev := sess.swapRemote(newRC); prev != nil {
 				_ = prev.Close()
 			}
+		} else {
+			// Redial failure is a rebind failure (#500 ccpump review):
+			// mark failed so OnRelayRebound is NOT emitted for a
+			// session whose SIP leg was never re-established.
+			failed = true
+			emitLog("SOCKS+TURN rebind redial failed for " + s.key + ": " + err.Error())
 		}
 		sess.dialMu.Unlock()
 	}
@@ -2308,24 +2397,35 @@ func (s *sipRelayInstance) cleanupLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			// Drain expired pairs under the lock, close them after
+			// unlocking (#500 ccpump review): TURN Close does blocking
+			// Refresh(0) network I/O and must not stall relay-wide
+			// operations behind s.mu.
 			s.mu.Lock()
-			pruneRelays(&s.audioRelays, 10*time.Minute)
-			pruneRelays(&s.videoRelays, 10*time.Minute)
+			expired := pruneRelays(&s.audioRelays, 10*time.Minute)
+			expired = append(expired, pruneRelays(&s.videoRelays, 10*time.Minute)...)
 			s.mu.Unlock()
+			for _, p := range expired {
+				p.close()
+			}
 		}
 	}
 }
 
-func pruneRelays(list *[]*mediaRelayPair, maxIdle time.Duration) {
+// pruneRelays removes idle pairs from the list and returns them for
+// closing by the caller (outside any lock).
+func pruneRelays(list *[]*mediaRelayPair, maxIdle time.Duration) []*mediaRelayPair {
+	var expired []*mediaRelayPair
 	kept := (*list)[:0]
 	for _, p := range *list {
 		if p.isIdle(maxIdle) {
-			p.close()
+			expired = append(expired, p)
 		} else {
 			kept = append(kept, p)
 		}
 	}
 	*list = kept
+	return expired
 }
 
 func (s *sipRelayInstance) close() {

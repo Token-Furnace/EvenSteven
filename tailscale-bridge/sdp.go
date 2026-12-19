@@ -77,6 +77,14 @@ func sdpHasActiveMedia(sdp []byte) bool {
 	return false
 }
 
+// isSipKeepaliveFrame reports whether raw is a bare CRLF keepalive
+// frame (RFC 5626 stream keepalive), which readSipTcpFrame returns as
+// its own frame. Keepalives carry no headers/body and must never be
+// treated as unparseable media failures (#500 ccpump review).
+func isSipKeepaliveFrame(raw []byte) bool {
+	return string(raw) == "\r\n" || string(raw) == "\n"
+}
+
 func extractSdpEndpoints(sdp []byte) sdpEndpoints {
 	var res sdpEndpoints
 	if len(sdp) == 0 {

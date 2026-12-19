@@ -1222,4 +1222,84 @@ func TestSocksTurnSdpNoEndpointFailsClosed(t *testing.T) {
 	if _, _, reason := inst.processInboundSocksTurnSip(context.Background(), sess, []byte("garbage-no-separator")); reason != "turn-unparsed-message" {
 		t.Fatalf("inbound unparsed reason = %q", reason)
 	}
+
+	// Bare CRLF keepalives (RFC 5626) forward untouched, never a
+	// media failure (#500 ccpump defect 1).
+	for _, ka := range []string{"\r\n", "\n"} {
+		out, failResp, reason := inst.processOutboundSocksTurnSip(context.Background(), sess, []byte(ka), "", "")
+		if reason != "" || failResp != nil || string(out) != ka {
+			t.Fatalf("outbound keepalive %q: out=%q failResp=%q reason=%q", ka, out, failResp, reason)
+		}
+		in, failResp, reason := inst.processInboundSocksTurnSip(context.Background(), sess, []byte(ka))
+		if reason != "" || failResp != nil || string(in) != ka {
+			t.Fatalf("inbound keepalive %q: in=%q failResp=%q reason=%q", ka, in, failResp, reason)
+		}
+	}
+}
+
+// TestReleaseCallMediaIfDialogEndedEstablished pins defect 2 from the
+// #500 ccpump review: a failed re-INVITE or its CANCEL must not release
+// established dialog media; BYE always releases; an unestablished
+// dialog's INVITE failure still releases.
+func stubRelayPair(t *testing.T, callID string) *mediaRelayPair {
+	t.Helper()
+	lc, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &mediaRelayPair{
+		callID: callID,
+		rtp:    &rtpRelay{localConn: lc, tailConn: tc, lastActive: time.Now()},
+	}
+}
+
+func TestReleaseCallMediaIfDialogEndedEstablished(t *testing.T) {
+	inst := &sipRelayInstance{key: "established-test"}
+	pair := stubRelayPair(t, "call-1")
+	inst.audioRelays = []*mediaRelayPair{pair}
+
+	// 488 to the initial INVITE (not established): releases.
+	inst.releaseCallMediaIfDialogEnded(sipMeta{isResponse: true, statusCode: 488, cseqMethod: "INVITE", callID: "call-1"})
+	if len(inst.audioRelays) != 0 {
+		t.Fatal("unestablished 488 did not release media")
+	}
+
+	// Re-establish a fresh pair, mark established, then 488 to a
+	// re-INVITE and a CANCEL: media survives both.
+	pair2 := stubRelayPair(t, "call-1")
+	inst.audioRelays = []*mediaRelayPair{pair2}
+	pair2.markEstablished()
+	inst.releaseCallMediaIfDialogEnded(sipMeta{isResponse: true, statusCode: 488, cseqMethod: "INVITE", callID: "call-1"})
+	if len(inst.audioRelays) != 1 {
+		t.Fatal("488 to established dialog released media")
+	}
+	inst.releaseCallMediaIfDialogEnded(sipMeta{method: "CANCEL", callID: "call-1"})
+	if len(inst.audioRelays) != 1 {
+		t.Fatal("CANCEL of re-INVITE released established media")
+	}
+	// BYE always releases.
+	inst.releaseCallMediaIfDialogEnded(sipMeta{method: "BYE", callID: "call-1"})
+	if len(inst.audioRelays) != 0 {
+		t.Fatal("BYE did not release established media")
+	}
+}
+
+// TestPruneRelaysReturnsExpired pins defect 5 from the #500 ccpump
+// review: pruneRelays only drains under the caller's lock and returns
+// the expired pairs for closing outside it.
+func TestPruneRelaysReturnsExpired(t *testing.T) {
+	stale := &mediaRelayPair{callID: "old", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
+	fresh := &mediaRelayPair{callID: "new", rtp: &rtpRelay{lastActive: time.Now()}}
+	list := []*mediaRelayPair{stale, fresh}
+	expired := pruneRelays(&list, 10*time.Minute)
+	if len(expired) != 1 || expired[0] != stale {
+		t.Fatalf("expired = %v, want [stale]", expired)
+	}
+	if len(list) != 1 || list[0] != fresh {
+		t.Fatalf("kept = %v, want [fresh]", list)
+	}
 }
