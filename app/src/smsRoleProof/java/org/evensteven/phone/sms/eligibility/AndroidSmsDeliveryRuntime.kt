@@ -47,6 +47,46 @@ internal fun deliverOnAndroid(
         val store = SqliteSmsStore(sql)
         val journal = SqliteDeliveryJournal(sql)
         val gateway = AndroidSmsProviderGateway(context.contentResolver, role)
+        // #448 intake wiring: screen the assembled message before any
+        // durable storage/provider insert. Blocked messages go to the
+        // blocked folder + audit trail only (never the system inbox,
+        // never an alert); Allow/NoResponse fail open into the
+        // existing durable path unchanged.
+        when (val outcome = screenIncomingSms(context, complete)) {
+            is org.evensteven.phone.screening.ScreeningOutcome.Reject,
+            is org.evensteven.phone.screening.ScreeningOutcome.SilentReject -> {
+                val reason = when (outcome) {
+                    is org.evensteven.phone.screening.ScreeningOutcome.Reject ->
+                        outcome.reason
+                    is org.evensteven.phone.screening.ScreeningOutcome.SilentReject ->
+                        outcome.reason
+                    else -> error("unreachable")
+                }
+                val message = complete.message
+                store.saveBlockedSms(
+                    org.evensteven.smspersistence.StoredMessage(
+                        subscriptionId = message.key.subscriptionId,
+                        sender = message.key.sender,
+                        reference = message.key.reference,
+                        body = message.body,
+                        receivedAt = message.completedAt,
+                        generation = message.firstPartAt,
+                    ),
+                )
+                store.auditSmsDecision(
+                    org.evensteven.smspersistence.SmsAuditEntry(
+                        messageId = complete.wireIdentity ?: "blocked",
+                        sender = message.key.sender,
+                        decision = org.evensteven.smspersistence.SmsDecision.BLOCKED,
+                        reason = reason.name,
+                        timestampMs = message.completedAt,
+                    ),
+                )
+                log.logSafely("SMS_SCREENED category=blocked reason=${reason.name}")
+                return
+            }
+            else -> Unit // Allow / NoResponse: fail open, existing path
+        }
         // Overnight §1-B.5 (Steve decision): alert for ALL senders.
         // Screening suppression still applies upstream via
         // complete.alertAllowed (blocked/screened senders stay silent).
@@ -64,6 +104,48 @@ internal fun deliverOnAndroid(
             }
         }.deliver(complete)
     }
+}
+
+/**
+ * Runs the #448 SMS screening coordinator over one assembled inbound
+ * message. Config comes from the `evensteven_sms_screening` prefs via
+ * the persisted codec (defaults fail-open/disabled until a settings
+ * surface writes config — blocked-folder UI is a follow-up slice).
+ * Snapshot mapping: SMS role held + permissions feed the coordinator's
+ * SMS gates; call-screening fields stay neutral (SMS screening is
+ * independent of CALL_SCREENING by design).
+ */
+private fun screenIncomingSms(
+    context: Context,
+    complete: IntakeOutcome.Complete,
+): org.evensteven.phone.screening.ScreeningOutcome {
+    val producer = AndroidSmsRoleSnapshotProducer(context)
+    val coordinator = org.evensteven.phone.screening.SmsScreeningCoordinator(
+        snapshots = org.evensteven.phone.screening.RoleSnapshotSource { nowMs ->
+            val s = producer.snapshot()
+            org.evensteven.phone.screening.RoleSnapshot(
+                takenAtMs = nowMs,
+                sdkInt = Build.VERSION.SDK_INT,
+                roleAvailable = s.roleAvailable,
+                roleHeld = false,
+                ownComponentEligible = s.roleHeld,
+                screeningPermissionGranted = s.permissionsGranted,
+                smsRoleHeld = s.roleHeld && s.permissionsGranted && !s.observationFailed,
+            )
+        },
+        configProvider = {
+            val prefs = context.getSharedPreferences(
+                "evensteven_sms_screening", Context.MODE_PRIVATE,
+            )
+            org.evensteven.phone.data.SmsScreeningConfigCodec.decode(
+                prefs.all.filterValues { it != null },
+            )
+        },
+        clockMs = { android.os.SystemClock.elapsedRealtime() },
+    )
+    return coordinator.onIncomingSms(
+        org.evensteven.phone.screening.IncomingSms(sender = complete.message.key.sender),
+    )
 }
 
 private class AndroidSmsProofDatabase(context: Context) :
