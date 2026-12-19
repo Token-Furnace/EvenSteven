@@ -79,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">所選 SIP 引擎在此版本中不可用。SIP 通話已取消，不會回退到其他引擎或 SIM 卡。</string>
     <string name="sip_video_not_supported_line">此線路不支援視訊</string>
     <string name="sip_video_not_available">視訊不可用</string>
+    <string name="in_call_camera_failed">相機無法使用 - 您的畫面未傳送</string>
+    <string name="in_call_video_display_failed">視訊顯示問題 - 您可能看不到對方</string>
+    <string name="in_call_camera_permission_denied">相機權限被拒絕 - 視訊未啟動</string>
     <string name="sip_call_rejected">通話被拒絕：%1$s</string>
     <string name="route_err_cellular_failed">經 Android Telecom 撥打 SIM 電話失敗。</string>
     <string name="route_err_remote_emergency">遙控無法撥打緊急電話。請在本裝置上撥打。</string>
@@ -116,6 +119,7 @@
     <string name="reg_registering">註冊中…</string>
     <string name="reg_registered">在線</string>
     <string name="reg_error">錯誤</string>
+    <string name="reg_disabled">已停用</string>
 
     <string name="provider_local_name">本地 PBX / 內聯網</string>
     <string name="provider_custom_name">自訂 SIP</string>
@@ -355,6 +359,7 @@
     <string name="call_stats_traffic">%1$s kbps • 封包 %2$s • 封包遺失率 %3$s</string>
     <string name="privacy_policy">私隱政策</string>
     <string name="privacy_unavailable">沒有瀏覽器可以開啟私隱政策。</string>
+    <string name="sip_account_store_unreadable">無法讀取已保存的線路，因此更改未保存，現有線路保持不變。</string>
     <string name="history_outgoing">撥出電話</string>
     <string name="history_missed">未接來電</string>
     <string name="history_declined">已拒接</string>
@@ -362,6 +367,29 @@
     <string name="history_elsewhere">已在其他裝置接聽</string>
     <string name="history_voicemail">留言信箱</string>
     <string name="history_unknown">未知</string>
+    <string name="push_wake_choice_title">來電如何喚醒此手機</string>
+    <string name="push_wake_choice_always_on">始終連線</string>
+    <string name="push_wake_choice_always_on_req">無需額外應用程式或伺服器。SIP 連線始終保持開啟，因此電池消耗最高。</string>
+    <string name="push_wake_choice_unified_req">需要 UnifiedPush 分發器應用程式（例如 ntfy、Sunup 或 NextPush）。一個分發器為所有應用程式服務。</string>
+    <string name="push_wake_choice_ntfy">我自己的 ntfy 伺服器</string>
+    <string name="push_wake_choice_ntfy_req">需要你自己的 ntfy 伺服器位址和主題。手機與該伺服器保持一個連線。</string>
+    <string name="push_wake_choice_google">Google 推送</string>
+    <string name="push_wake_choice_google_req">使用手機上的 Google Play 服務。僅包含 Google 推送的建置提供此功能。</string>
+    <string name="push_wake_state_active">使用中</string>
+    <string name="push_wake_state_ready">就緒</string>
+    <string name="push_wake_state_needs_setup">需要設定</string>
+    <string name="push_wake_state_unavailable">不可用</string>
+    <string name="push_wake_state_always_on_lines">已註冊 %1$d 條 SIP 線路</string>
+    <string name="push_wake_state_no_sip_lines">目前沒有註冊的 SIP 線路</string>
+    <string name="push_wake_state_no_distributor">未安裝分發器</string>
+    <string name="push_wake_state_no_ntfy_config">未設定伺服器或主題</string>
+    <string name="push_wake_fallback_no_distributor">已選擇 UnifiedPush 但未安裝分發器。來電可能無法喚醒手機：安裝一個或選擇其他方式。</string>
+    <string name="push_wake_fallback_ntfy">已選擇你的 ntfy 伺服器但未設定伺服器或主題。來電可能無法喚醒手機：進行設定或選擇其他方式。</string>
+    <string name="push_wake_fallback_google">已選擇 Google 推送但此建置不包含它。來電可能無法喚醒手機：選擇其他方式。</string>
+    <string name="push_wake_test_hint">測試在本地喚醒此應用程式。它不能證明傳送方或分發器。</string>
+    <string name="push_wake_test_seen">應用程式內已處理喚醒。傳送方仍未被證明。</string>
+    <string name="push_wake_test_not_seen">尚未證明：未記錄到喚醒。</string>
+    <string name="push_wake_configure">設定</string>
     <string name="history_name_source_contact">聯絡人</string>
     <string name="history_name_source_cached">快取名稱</string>
     <string name="caller_label_add_title">新增標籤</string>

@@ -84,6 +84,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -109,6 +110,7 @@ import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.labelRes
 import org.evensteven.remotecontrol.EvenStevenFrameStream
 import org.evensteven.remotecontrol.EvenStevenTextDeduper
@@ -485,6 +487,12 @@ internal fun PixelInCallScreen(
                         }
                     }
                 }
+            }
+
+            // Media item (b): camera/display failure or rejected video upgrade.
+            if (InCallLogic.shouldShowVideoFailureBanner(call)) {
+                Spacer(Modifier.height(10.dp))
+                VideoFailureBanner(call.videoFailure)
             }
 
             // Secondary / Held Call Banner (Swap / Merge)
@@ -1274,6 +1282,42 @@ internal fun PixelInCallScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun VideoFailureBanner(failure: VideoFailure?) {
+    val textRes = when (failure) {
+        VideoFailure.CAMERA_NOT_WORKING -> R.string.in_call_camera_failed
+        VideoFailure.VIDEO_DISPLAY_ERROR -> R.string.in_call_video_display_failed
+        VideoFailure.UPGRADE_REJECTED -> R.string.sip_video_not_available
+        null -> return
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("in_call_video_failure_banner")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Rounded.VideocamOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(textRes),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 

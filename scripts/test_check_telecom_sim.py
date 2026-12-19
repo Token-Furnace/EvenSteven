@@ -31,6 +31,7 @@ SNAPSHOT = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularCal
 PRESENTATION = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomPresentation.kt"
 PHASE = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomCallPhase.kt"
 AUDIO = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/CellularAudioAssertPolicy.kt"
+ROUTE = "telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/TelecomAudioRoute.kt"
 
 
 def copy_tree(dest):
@@ -217,6 +218,16 @@ class TelecomSimBoundary(unittest.TestCase):
     def test_android_import_in_call_phase_fails(self):
         self.append(PHASE, "\nimport android.telecom.Call\n")
         self.assert_problem("forbidden import")
+
+    def test_android_import_in_audio_route_fails(self):
+        self.append(ROUTE, "\nimport android.telecom.CallAudioState\n")
+        self.assert_problem("forbidden import")
+
+    def test_missing_supported_routes_fails(self):
+        p = self.root / ROUTE
+        p.write_text(p.read_text().replace("fun supportedRoutes(", "fun supportedRoutesRemoved("))
+        self.assert_problem("missing declaration")
+
     def test_resurrected_screening_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CallScreeningDecision.kt"
         p.write_text("package org.evensteven.phone.telecom\n")

@@ -75,6 +75,7 @@ import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.remote.RemoteControlDispatchContext
@@ -2071,9 +2072,34 @@ class UnifiedCallCoordinator(
 
     private fun toggleSipMute() {
         val info = _sipActiveCall.value ?: return
-        val updated = SipCallTransitions.toggleMute(info) ?: return
-        engine?.setMute(updated.isMuted)
+        applySipMute(!info.isMuted)
+    }
+
+    /**
+     * Applies an explicit SIP mute state (#599). Publishes before the
+     * engine call (same ordering as the route F1 precedent) so a
+     * synchronous engine callback never reads stale mute state.
+     * There is no Connection.setMuted API to push back into Telecom
+     * (javap android-35/36: only onMuteStateChanged callback), so
+     * Telecom-originated and UI-originated applies both end here.
+     */
+    private fun applySipMute(muted: Boolean) {
+        val info = _sipActiveCall.value ?: return
+        val updated = SipCallTransitions.setMute(info, muted) ?: return
         _sipActiveCall.value = updated
+        engine?.setMute(updated.isMuted)
+    }
+
+    /**
+     * Telecom-originated mute update for [callId] (headset/car/system
+     * mute, #599). Idempotent: ignores echoes of state we already
+     * applied. Primary-leg only — a mute arriving on the secondary
+     * leg's connection must not flip the primary (review R2).
+     */
+    fun onSipTelecomMuteUpdated(callId: String, muted: Boolean) {
+        val info = _sipActiveCall.value ?: return
+        if (info.callId != callId || info.isMuted == muted) return
+        applySipMute(muted)
     }
 
     fun setSipHold(callId: String, hold: Boolean, source: VoipConnection? = null): Boolean {
@@ -2850,6 +2876,26 @@ class UnifiedCallCoordinator(
                 SipForegroundService.showOngoingCallNotification(appContext, updated)
             }
         }
+    }
+
+    /**
+     * Media item (b): the camera could not be used; the user's picture is not
+     * being sent. Same call-identity dispatch as the other per-call events
+     * (secondary leg included) and never a terminal transition.
+     */
+    override fun onSipCameraNotWorking(callKey: String) {
+        updateSipCallById(callKey) { current ->
+            SipCallTransitions.videoFailure(current, callKey, VideoFailure.CAMERA_NOT_WORKING)
+        }
+        onSipLog("sip_camera_not_working")
+    }
+
+    /** Media item (b): the remote video could not be displayed. */
+    override fun onSipVideoDisplayError(callKey: String) {
+        updateSipCallById(callKey) { current ->
+            SipCallTransitions.videoFailure(current, callKey, VideoFailure.VIDEO_DISPLAY_ERROR)
+        }
+        onSipLog("sip_video_display_error")
     }
 
     override fun onAudioDevicesChanged() {

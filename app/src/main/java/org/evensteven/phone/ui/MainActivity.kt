@@ -10,6 +10,7 @@ import android.os.Bundle
 import org.evensteven.feature.FeatureAction
 import android.provider.ContactsContract
 import android.view.HapticFeedbackConstants
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1300,18 +1301,30 @@ private fun EvenStevenMainScreen(
                 app.callLogRepository.refreshAll()
             },
             onSaveSipAccount = { acc ->
-                app.sipAccountRepository.saveAccount(acc)
-                if (acc.enabled) SipForegroundService.start(context)
-                app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                // Issue #591: a refused write (unreadable store) leaves the
+                // stored lines untouched; tell the user instead of silently
+                // syncing/starting SIP as if the save had happened.
+                if (!app.sipAccountRepository.saveAccount(acc)) {
+                    Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
+                } else {
+                    if (acc.enabled) SipForegroundService.start(context)
+                    app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                }
             },
             onDeleteSipAccount = { accId ->
-                app.sipAccountRepository.deleteAccount(accId)
-                app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                if (!app.sipAccountRepository.deleteAccount(accId)) {
+                    Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
+                } else {
+                    app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                }
             },
             onToggleSipAccount = { acc, enabled ->
-                app.sipAccountRepository.saveAccount(acc.copy(enabled = enabled))
-                if (enabled) SipForegroundService.start(context)
-                app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                if (!app.sipAccountRepository.saveAccount(acc.copy(enabled = enabled))) {
+                    Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
+                } else {
+                    if (enabled) SipForegroundService.start(context)
+                    app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                }
             },
             onReconnectAllSip = {
                 if (app.sipAccountRepository.getAccounts().any { it.enabled }) {

@@ -62,12 +62,15 @@ import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.SimLineDescriptor
+import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.push.PushWakeChoice
+import org.evensteven.phone.push.UnifiedPushProtocol
 import org.evensteven.phone.push.WebPushCrypto
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.service.SipForegroundService
@@ -165,6 +168,7 @@ fun LinesAndSettingsSheet(
     var showPushConfig by remember { mutableStateOf(false) }
     val app = remember { EvenStevenApp.instance }
     val pushRuntimeState by app.pushNotificationManager.state.collectAsState()
+    val distributors = remember { UnifiedPushProtocol.discoverDistributors(context) }
     val featureModel by featureReadModelFlow.collectAsState()
     val sipEngineSettings by sipEngineSettingsFlow.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -369,6 +373,34 @@ fun LinesAndSettingsSheet(
                             text = context.getString(R.string.push_test_triggered)
                         )
                     }
+                )
+            }
+
+            item(key = "push_wake_choice", contentType = "push_wake_choice") {
+                PushWakeChoiceSection(
+                    state = PushWakeChoiceState(
+                        selected = settings.pushWakeChoice,
+                        distributorLabel = distributors.firstOrNull { it.packageName == settings.pushDistributorPackage }?.label
+                            ?: distributors.firstOrNull()?.label.orEmpty(),
+                        unifiedPushEndpoint = settings.pushUnifiedEndpoint,
+                        ntfyServerUrl = settings.pushNtfyServerUrl,
+                        ntfyTopic = settings.pushNtfyTopic,
+                        runtimeConnected = pushRuntimeState.connected,
+                        runtimeDetail = pushRuntimeState.statusDetail,
+                        // zero-GMS build, Firebase/GMS excluded in app/build.gradle.kts and the
+                        // manifest merger removal; no Google push code exists in this tree
+                        googleAvailable = false,
+                        sipRegisteredAccounts = statuses.values.count { it.state == RegistrationState.REGISTERED },
+                        lastWakeAtMs = pushRuntimeState.lastWakeAtMs
+                    ),
+                    onSelect = { choice ->
+                        app.settingsRepository.setPushWakeChoice(choice)
+                        if (choice != PushWakeChoice.ALWAYS_ON) SipForegroundService.start(context)
+                        app.pushNotificationManager.startOrUpdate()
+                        if (settings.pushRfc8599Enabled) app.callCoordinator.syncSipAccounts(sipAccounts)
+                    },
+                    onConfigure = { showPushConfig = true },
+                    onTest = { app.pushNotificationManager.handleIncomingPushWake() }
                 )
             }
 

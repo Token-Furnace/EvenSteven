@@ -10,6 +10,8 @@ import android.util.Log
 import org.linphone.core.Account
 import org.linphone.core.AudioDevice
 import org.linphone.core.Call
+import org.linphone.core.CallListener
+import org.linphone.core.CallListenerStub
 import org.linphone.core.ChatMessage
 import org.linphone.core.ChatMessageListenerStub
 import org.linphone.core.ChatRoom
@@ -97,6 +99,10 @@ class LinphoneEngine(
 
     private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
+    // Media item (b): per-call listeners for camera/display failures. The
+    // core listener does not receive these; they are Call-scoped. Attached
+    // when a call enters [calls] and detached at termination.
+    private val callListeners = HashMap<String, CallListener>()
     // Per-call SOCKS+TURN binding pinned at call creation/incoming INVITE (#49/#52/#53)
     // so mid-call account edits cannot orphan re-INVITE or fail-closed TURN teardown.
     private val callSocksTurnBindingByKey = HashMap<String, Pair<String, SocksTurnBinding>>()
@@ -1258,6 +1264,7 @@ class LinphoneEngine(
             create = { core.inviteAddressWithParams(address, params) },
             bind = {
                 calls[key] = it
+                attachCallListener(key, it)
                 EncryptionGuard.requiredEncryption(
                     meta.mediaEncryption, meta.mediaEncryptionMandatory,
                 )?.let { required -> requiredByKey[key] = required }
@@ -1273,6 +1280,7 @@ class LinphoneEngine(
             publish = { onCreated(key) }
         )
         if (call == null) {
+            detachCallListener(key)
             calls.remove(key)
             callSocksTurnBindingByKey.remove(key)
             requiredByKey.remove(key)
@@ -1639,6 +1647,41 @@ class LinphoneEngine(
             incomingVideoOffer = incomingVideoOffer,
             canSwitchCamera = canSwitchCamera()
         )
+    }
+
+    /**
+     * Media item (b): camera/display failures are CallListener callbacks,
+     * not CoreListener ones. One stub per tracked call; all other callbacks
+     * keep their interface defaults. Events are identity- and tombstone-
+     * guarded exactly like the core listener, then forwarded on the same
+     * (main) thread as every other engine callback.
+     */
+    private fun attachCallListener(key: String, call: Call) {
+        if (callListeners.containsKey(key)) return
+        val callListener = object : CallListenerStub() {
+            override fun onCameraNotWorking(call: Call, cameraName: String) {
+                if (closedFlag || key in endedKeys || calls[key] !== call) return
+                log("Video camera not working")
+                listener.onSipCameraNotWorking(key)
+            }
+
+            override fun onVideoDisplayErrorOccurred(call: Call, errorCode: Int) {
+                if (closedFlag || key in endedKeys || calls[key] !== call) return
+                log("Video display error")
+                listener.onSipVideoDisplayError(key)
+            }
+        }
+        // Tracked before registering so a synchronous callback is never left
+        // with an untracked listener; a failed registration drops it again.
+        callListeners[key] = callListener
+        if (runCatching { call.addListener(callListener) }.isFailure) {
+            callListeners.remove(key)
+        }
+    }
+
+    private fun detachCallListener(key: String) {
+        val callListener = callListeners.remove(key) ?: return
+        calls[key]?.let { call -> runCatching { call.removeListener(callListener) } }
     }
 
     override fun decline(key: String, busy: Boolean): Boolean {
@@ -2163,6 +2206,7 @@ class LinphoneEngine(
                 if (storedKeyOf(call) != null) return
                 val key = UUID.randomUUID().toString()
                 calls[key] = call
+                attachCallListener(key, call)
                 val remote = call.remoteAddress
                 val number = remote?.username.orEmpty()
                 val displayName = remote?.displayName.orEmpty()
@@ -2360,6 +2404,7 @@ class LinphoneEngine(
         cancelEncryptionHold(key)
         cancelBluetoothRetry(key)
         if (!endedKeys.add(key)) return
+        detachCallListener(key)
         callSocksTurnBindingByKey.remove(key)
         requiredByKey.remove(key)
         relayRequiredByKey.remove(key)

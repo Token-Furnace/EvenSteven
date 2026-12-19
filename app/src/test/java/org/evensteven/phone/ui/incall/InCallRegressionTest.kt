@@ -11,6 +11,7 @@ import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.UnifiedCallState
 import org.junit.Assert.assertEquals
@@ -44,7 +45,8 @@ import org.junit.Test
  * InCallScreen.kt after extraction) that integration must preserve —
  * verified by reading the original file fully, and re-grepped after the
  * extraction so the lead does not lose any of it:
- *  - No Modifier.testTag and no semantics {} anywhere in ui/incall; no
+ *  - No Modifier.testTag (except the media-failure banner added for media
+ *    item b) and no semantics {} anywhere in ui/incall; no
  *    explicit view ids (Compose-only screen).
  *  - contentDescription is null (decorative) on almost every icon EXCEPT:
  *    the SIP stats badge icon (R.string.call_stats_title), the hangup
@@ -1307,6 +1309,46 @@ class InCallRegressionTest {
         assertTrue(shouldShowIncomingVideoUpgradeBanner(unifiedCall(incomingVideoOffer = true)))
         assertFalse(shouldShowIncomingVideoUpgradeBanner(null))
         assertFalse(shouldShowIncomingVideoUpgradeBanner(unifiedCall(incomingVideoOffer = false)))
+    }
+
+    // Media item (b): camera/display failure banner.
+
+    @Test
+    fun videoFailureBannerRequiresLiveSipCallWithFailure() {
+        assertTrue(
+            shouldShowVideoFailureBanner(
+                CallTransportType.SIP, CallPhase.ACTIVE, VideoFailure.CAMERA_NOT_WORKING
+            )
+        )
+        assertTrue(
+            shouldShowVideoFailureBanner(
+                CallTransportType.SIP, CallPhase.DIALING, VideoFailure.UPGRADE_REJECTED
+            )
+        )
+        assertFalse(shouldShowVideoFailureBanner(CallTransportType.SIP, CallPhase.ACTIVE, null))
+        assertFalse(
+            shouldShowVideoFailureBanner(
+                CallTransportType.CELLULAR, CallPhase.ACTIVE, VideoFailure.CAMERA_NOT_WORKING
+            )
+        )
+        assertFalse(
+            shouldShowVideoFailureBanner(
+                CallTransportType.SIP, CallPhase.ENDED, VideoFailure.VIDEO_DISPLAY_ERROR
+            )
+        )
+        assertFalse(
+            shouldShowVideoFailureBanner(
+                CallTransportType.SIP, null, VideoFailure.CAMERA_NOT_WORKING
+            )
+        )
+
+        assertFalse(shouldShowVideoFailureBanner(null))
+        assertTrue(
+            shouldShowVideoFailureBanner(
+                unifiedCall().copy(videoFailure = VideoFailure.VIDEO_DISPLAY_ERROR)
+            )
+        )
+        assertFalse(shouldShowVideoFailureBanner(unifiedCall()))
     }
 
     // ---------------------------------------------------------------- label / state references

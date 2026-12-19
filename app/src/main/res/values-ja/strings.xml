@@ -79,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">選択したSIPエンジンはこのビルドでは利用できません。SIP通話はキャンセルされ、別のエンジンやSIMにフォールバックしません。</string>
     <string name="sip_video_not_supported_line">この回線はビデオに対応していません</string>
     <string name="sip_video_not_available">ビデオは利用できません</string>
+    <string name="in_call_camera_failed">カメラを利用できません - 画像が送信されていません</string>
+    <string name="in_call_video_display_failed">映像表示の問題 - 相手が見えない場合があります</string>
+    <string name="in_call_camera_permission_denied">カメラの許可が拒否されました - 映像は開始されていません</string>
     <string name="sip_call_rejected">通話が拒否されました: %1$s</string>
     <string name="route_err_cellular_failed">Android Telecom経由のSIM発信に失敗しました。</string>
     <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
@@ -116,6 +119,7 @@
     <string name="reg_registering">登録中…</string>
     <string name="reg_registered">オンライン</string>
     <string name="reg_error">エラー</string>
+    <string name="reg_disabled">無効</string>
 
     <string name="provider_local_name">ローカルPBX / LAN</string>
     <string name="provider_custom_name">カスタムSIP</string>
@@ -355,6 +359,7 @@
     <string name="call_stats_traffic">%1$s kbps • パケット数 %2$s • 損失率 %3$s</string>
     <string name="privacy_policy">プライバシーポリシー</string>
     <string name="privacy_unavailable">ブラウザがプライバシーポリシーを開けませんでした。</string>
+    <string name="sip_account_store_unreadable">保存済みの回線を読み取れなかったため、変更は保存されず、既存の回線は変更されていません。</string>
     <string name="history_outgoing">発信</string>
     <string name="history_missed">不在着信</string>
     <string name="history_declined">拒否</string>
@@ -362,6 +367,29 @@
     <string name="history_elsewhere">別の端末で応答</string>
     <string name="history_voicemail">留守番電話</string>
     <string name="history_unknown">不明</string>
+    <string name="push_wake_choice_title">着信でこの電話を起こす方法</string>
+    <string name="push_wake_choice_always_on">常に接続</string>
+    <string name="push_wake_choice_always_on_req">追加のアプリやサーバーは不要です。SIP接続は常時開いたままになるため、バッテリー消費が最も多くなります。</string>
+    <string name="push_wake_choice_unified_req">UnifiedPush ディストリビューターアプリ（ntfy、Sunup、NextPush など）が必要です。1つのディストリビューターがすべてのアプリにサービスを提供します。</string>
+    <string name="push_wake_choice_ntfy">自分の ntfy サーバー</string>
+    <string name="push_wake_choice_ntfy_req">自分の ntfy サーバーアドレスとトピックが必要です。電話はそのサーバーへの接続を1つ維持します。</string>
+    <string name="push_wake_choice_google">Google プッシュ</string>
+    <string name="push_wake_choice_google_req">電話上の Google Play サービスを使用します。Google プッシュを含むビルドのみが提供します。</string>
+    <string name="push_wake_state_active">使用中</string>
+    <string name="push_wake_state_ready">準備完了</string>
+    <string name="push_wake_state_needs_setup">設定が必要</string>
+    <string name="push_wake_state_unavailable">利用不可</string>
+    <string name="push_wake_state_always_on_lines">登録済み SIP 回線: %1$d</string>
+    <string name="push_wake_state_no_sip_lines">現在登録されている SIP 回線はありません</string>
+    <string name="push_wake_state_no_distributor">ディストリビューター未インストール</string>
+    <string name="push_wake_state_no_ntfy_config">サーバーまたはトピック未設定</string>
+    <string name="push_wake_fallback_no_distributor">UnifiedPush が選択されていますが、ディストリビューターがインストールされていません。着信で電話が起きない可能性があります: インストールするか別の方法を選んでください。</string>
+    <string name="push_wake_fallback_ntfy">自分の ntfy サーバーが選択されていますが、サーバーまたはトピックが設定されていません。着信で電話が起きない可能性があります: 設定するか別の方法を選んでください。</string>
+    <string name="push_wake_fallback_google">Google プッシュが選択されていますが、このビルドには含まれていません。着信で電話が起きない可能性があります: 別の方法を選んでください。</string>
+    <string name="push_wake_test_hint">テストはこのアプリをローカルで起こします。送信者やディストリビューターを証明するものではありません。</string>
+    <string name="push_wake_test_seen">アプリ内でウェイクを処理しました。送信者はまだ証明されていません。</string>
+    <string name="push_wake_test_not_seen">まだ未証明: ウェイクは記録されていません。</string>
+    <string name="push_wake_configure">設定</string>
     <string name="history_name_source_contact">連絡先</string>
     <string name="history_name_source_cached">キャッシュ名</string>
     <string name="caller_label_add_title">ラベルを追加</string>

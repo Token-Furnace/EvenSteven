@@ -9,6 +9,7 @@ import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.sip.SipEndReason
 
 /** Pure SIP call-state transitions extracted from the coordinator's VoIP listener. */
@@ -140,6 +141,12 @@ object SipCallTransitions {
     fun toggleMute(current: UnifiedCallInfo?): UnifiedCallInfo? {
         val info = current ?: return null
         return info.copy(isMuted = !info.isMuted)
+    }
+
+    /** Sets mute to an explicit value (Telecom-originated sync, #599). */
+    fun setMute(current: UnifiedCallInfo?, muted: Boolean): UnifiedCallInfo? {
+        val info = current ?: return null
+        return info.copy(isMuted = muted)
     }
 
     /**
@@ -459,7 +466,12 @@ object SipCallTransitions {
             localVideoEnabled = local,
             remoteVideoEnabled = remote,
             incomingVideoOffer = incomingOffer,
-            canSwitchCamera = canSwitch
+            canSwitchCamera = canSwitch,
+            // Media item (b): only working video clears a reported failure.
+            // A rejection is followed by a StreamsRunning with video still
+            // off, so clearing unconditionally would erase the banner in the
+            // same turn it was raised.
+            videoFailure = if (nowVideo) null else current.videoFailure
         )
         return VideoStateResult(
             info = updated,
@@ -483,7 +495,9 @@ object SipCallTransitions {
         val updated = info.copy(
             localVideoEnabled = nextEnabled,
             isVideoCall = nextEnabled || info.remoteVideoEnabled,
-            incomingVideoOffer = false
+            incomingVideoOffer = false,
+            // Media item (b): a new attempt supersedes the previous failure.
+            videoFailure = null
         )
         return ToggleVideoResult(
             info = updated,
@@ -508,7 +522,10 @@ object SipCallTransitions {
         val updated = info.copy(
             incomingVideoOffer = false,
             localVideoEnabled = canAccept,
-            isVideoCall = canAccept
+            isVideoCall = canAccept,
+            // Media item (b): responding is a new attempt; the old failure
+            // no longer describes it.
+            videoFailure = null
         )
         return VideoUpgradeResult(
             info = updated,
@@ -606,8 +623,26 @@ object SipCallTransitions {
         return current.copy(
             localVideoEnabled = local,
             isVideoCall = local || current.remoteVideoEnabled,
-            incomingVideoOffer = false
+            incomingVideoOffer = false,
+            // Media item (b): the refused upgrade is surfaced as a banner
+            // instead of a silent revert.
+            videoFailure = VideoFailure.UPGRADE_REJECTED
         )
+    }
+
+    /**
+     * Media item (b): the engine reported a camera or remote-display problem
+     * for [callId]. Stale keys never rewrite another call. The flag stays
+     * until video works or a new attempt starts (see [videoState],
+     * [toggleVideo], [respondToVideoUpgrade]).
+     */
+    fun videoFailure(
+        current: UnifiedCallInfo?,
+        callId: String?,
+        failure: VideoFailure
+    ): UnifiedCallInfo? {
+        if (current == null || current.callId != callId) return null
+        return current.copy(videoFailure = failure)
     }
 
     /**

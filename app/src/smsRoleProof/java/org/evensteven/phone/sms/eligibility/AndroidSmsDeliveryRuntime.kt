@@ -87,12 +87,13 @@ internal fun deliverOnAndroid(
             }
             else -> Unit // Allow / NoResponse: fail open, existing path
         }
-        // Overnight §1-B.5 (Steve decision): alert for ALL senders.
-        // Screening suppression still applies upstream via
+        // Alert mode from the same persisted setting the intake used
+        // (default OFF = alert all senders; §1-B.5 + missing-notification
+        // fix). Screening suppression still applies upstream via
         // complete.alertAllowed (blocked/screened senders stay silent).
         DurableSmsDelivery(
             store, journal, gateway, role, log = log,
-            alertMode = InboundAlertMode.ALL,
+            alertMode = smsAlertModeFor(context),
         ) { _tag ->
             when (role.checkHeld("delivery_runtime", log)) {
                 GateCheck.HELD -> postCarrierSmsAlert(context, complete)

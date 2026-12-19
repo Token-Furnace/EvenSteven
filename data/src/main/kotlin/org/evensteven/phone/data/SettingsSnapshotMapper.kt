@@ -7,6 +7,7 @@ import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.push.PushWakeChoice
 
 /**
  * Pure decoder from the persisted settings key/value map to [AppSettings].
@@ -32,7 +33,12 @@ object SettingsSnapshotMapper {
     fun map(
         values: Map<String, Any?>,
         themeMode: ThemeMode = ThemeMode.SYSTEM
-    ): AppSettings = AppSettings(
+    ): AppSettings {
+        val pushEnabled = values.boolean(KEY_PUSH_ENABLED, false)
+        val pushMode = values.enum(KEY_PUSH_MODE, PushMode.UNIFIED_PUSH)
+        val pushWakeChoice = values.enumOrNull<PushWakeChoice>(KEY_PUSH_WAKE_CHOICE)
+            ?: PushWakeChoice.fromLegacy(pushEnabled, pushMode)
+        return AppSettings(
         themeMode = themeMode,
         dynamicColor = values.boolean(KEY_DYNAMIC_COLOR, true),
         forceEmergencyViaSim = values.boolean(KEY_FORCE_EMERGENCY_SIM, true),
@@ -52,8 +58,8 @@ object SettingsSnapshotMapper {
         embeddedTailscaleHostname = values.string(KEY_EMBEDDED_TS_HOSTNAME, "evensteven")
             .ifBlank { "evensteven" },
         embeddedTailscaleControlUrl = values.string(KEY_EMBEDDED_TS_CONTROL_URL, ""),
-        pushEnabled = values.boolean(KEY_PUSH_ENABLED, false),
-        pushMode = values.enum(KEY_PUSH_MODE, PushMode.UNIFIED_PUSH),
+        pushEnabled = pushEnabled,
+        pushMode = pushMode,
         pushDistributorPackage = values.string(KEY_PUSH_DISTRIBUTOR, ""),
         pushUnifiedEndpoint = values.string(KEY_PUSH_UNIFIED_ENDPOINT, ""),
         pushNtfyServerUrl = values.string(KEY_PUSH_NTFY_SERVER_URL, "https://ntfy.sh")
@@ -65,8 +71,10 @@ object SettingsSnapshotMapper {
         smsSavedSendersOnly = values.boolean(KEY_SMS_SAVED_SENDERS_ONLY, false),
         sipEngineChoiceRaw = values.stringOrNull(KEY_SIP_ENGINE_CHOICE),
         fsiExplainerDismissed = values.boolean(KEY_FSI_EXPLAINER_DISMISSED, false),
+        pushWakeChoice = pushWakeChoice,
         debugEventStreamEnabled = values.boolean(KEY_DEBUG_EVENT_STREAM, true)
-    )
+        )
+    }
 
     private fun Map<String, Any?>.boolean(key: String, default: Boolean): Boolean =
         this[key] as? Boolean ?: default
@@ -85,6 +93,16 @@ object SettingsSnapshotMapper {
     private inline fun <reified T : Enum<T>> Map<String, Any?>.enum(key: String, default: T): T {
         val raw = this[key] as? String ?: default.name
         return runCatching { enumValueOf<T>(raw) }.getOrDefault(default)
+    }
+
+    /**
+     * Returns the stored enum name when present and recognized; otherwise null.
+     * Unlike [enum], this does not fall back to a default, so callers can
+     * distinguish "absent/unknown" from an explicit stored value.
+     */
+    private inline fun <reified T : Enum<T>> Map<String, Any?>.enumOrNull(key: String): T? {
+        val raw = this[key] as? String ?: return null
+        return runCatching { enumValueOf<T>(raw) }.getOrNull()
     }
 
     const val KEY_DYNAMIC_COLOR = "dynamic_color"
@@ -106,6 +124,7 @@ object SettingsSnapshotMapper {
     const val KEY_EMBEDDED_TS_CONTROL_URL = "embedded_ts_control_url"
     const val KEY_PUSH_ENABLED = "push_enabled"
     const val KEY_PUSH_MODE = "push_mode"
+    const val KEY_PUSH_WAKE_CHOICE = "push_wake_choice"
     const val KEY_PUSH_DISTRIBUTOR = "push_distributor_pkg"
     const val KEY_PUSH_UNIFIED_ENDPOINT = "push_unified_endpoint"
     const val KEY_PUSH_NTFY_SERVER_URL = "push_ntfy_server_url"

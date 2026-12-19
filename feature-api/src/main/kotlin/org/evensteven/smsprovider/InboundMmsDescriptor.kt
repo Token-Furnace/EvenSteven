@@ -157,7 +157,9 @@ object InboundMmsDescriptorParser {
         if (contentType.isNullOrBlank()) {
             return InboundMmsParseResult.MissingContentType
         }
-        if (contentType != MMS_CONTENT_TYPE) {
+        // MIME type comparison is case-insensitive (RFC 2045); preserve the
+        // existing rejection of malformed values with stray whitespace.
+        if (!contentType.equals(MMS_CONTENT_TYPE, ignoreCase = true)) {
             return InboundMmsParseResult.UnsupportedContentType
         }
 

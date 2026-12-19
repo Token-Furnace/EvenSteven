@@ -79,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">Valittu SIP-moottori ei ole saatavilla tässä koontiversiossa. SIP-puhelut peruttiin eikä niitä ohjata toiseen moottoriin tai SIM-korttiin.</string>
     <string name="sip_video_not_supported_line">Tässä linjassa ei ole videota</string>
     <string name="sip_video_not_available">Video ei ole käytettävissä</string>
+    <string name="in_call_camera_failed">Kamera ei ole käytettävissä - kuvaasi ei lähetetä</string>
+    <string name="in_call_video_display_failed">Videonnäytön ongelma - et ehkä näe toista osapuolta</string>
+    <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
     <string name="sip_call_rejected">Puhelu hylätty: %1$s</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
     <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
@@ -117,6 +120,7 @@
     <string name="reg_registering">Rekisteröidään…</string>
     <string name="reg_registered">Verkossa</string>
     <string name="reg_error">Virhe</string>
+    <string name="reg_disabled">Pois päältä</string>
 
     <string name="provider_local_name">Paikallinen PBX / LAN</string>
     <string name="provider_custom_name">Mukautettu SIP</string>
@@ -361,6 +365,7 @@
     <string name="call_stats_traffic">%1$s kbps • Paketit %2$s • Hävikki %3$s</string>
     <string name="privacy_policy">Tietosuojakäytäntö</string>
     <string name="privacy_unavailable">Yksikään selain ei voinut avata tietosuojakäytäntöä.</string>
+    <string name="sip_account_store_unreadable">Tallennettuja linjoja ei voitu lukea, joten muutoksia ei tallennettu ja olemassa olevat linjat jäivät muuttumattomiksi.</string>
     <string name="history_outgoing">Lähtevä puhelu</string>
     <string name="history_missed">Vastaamaton puhelu</string>
     <string name="history_declined">Hylätty</string>
@@ -368,6 +373,29 @@
     <string name="history_elsewhere">Vastattu muualla</string>
     <string name="history_voicemail">Vastaaja</string>
     <string name="history_unknown">Tuntematon</string>
+    <string name="push_wake_choice_title">Miten puhelut herättävät tämän puhelimen</string>
+    <string name="push_wake_choice_always_on">Aina yhteydessä</string>
+    <string name="push_wake_choice_always_on_req">Ei lisäsovellusta tai palvelinta. SIP-yhteys pysyy auki koko ajan, joten akun kulutus on suurin.</string>
+    <string name="push_wake_choice_unified_req">Tarvitsee UnifiedPush-jakelusovelluksen (esim. ntfy, Sunup tai NextPush). Yksi jakelija palvelee kaikkia sovelluksiasi.</string>
+    <string name="push_wake_choice_ntfy">Oma ntfy-palvelin</string>
+    <string name="push_wake_choice_ntfy_req">Tarvitsee oman ntfy-palvelinosoitteen ja aiheen. Puhelin pitää yhden yhteyden tuohon palvelimeen.</string>
+    <string name="push_wake_choice_google">Google-push</string>
+    <string name="push_wake_choice_google_req">Käyttää Google Play -palveluja puhelimessa. Vain Google-pushia sisältävät versiot tarjoavat tämän.</string>
+    <string name="push_wake_state_active">Käytössä</string>
+    <string name="push_wake_state_ready">Valmis</string>
+    <string name="push_wake_state_needs_setup">Tarvitsee asetukset</string>
+    <string name="push_wake_state_unavailable">Ei käytettävissä</string>
+    <string name="push_wake_state_always_on_lines">%1$d SIP-linjaa rekisteröity</string>
+    <string name="push_wake_state_no_sip_lines">Yhtään SIP-linjaa ei ole rekisteröity juuri nyt</string>
+    <string name="push_wake_state_no_distributor">jakelijaa ei asennettu</string>
+    <string name="push_wake_state_no_ntfy_config">palvelinta tai aihetta ei asetettu</string>
+    <string name="push_wake_fallback_no_distributor">UnifiedPush on valittu, mutta jakelijaa ei ole asennettu. Puhelut eivät välttämättä herätä puhelinta: asenna sellainen tai valitse toinen tapa.</string>
+    <string name="push_wake_fallback_ntfy">ntfy-palvelimesi on valittu, mutta palvelinta tai aihetta ei ole asetettu. Puhelut eivät välttämättä herätä puhelinta: aseta ne tai valitse toinen tapa.</string>
+    <string name="push_wake_fallback_google">Google-push on valittu, mutta tämä versio ei sisällä sitä. Puhelut eivät välttämättä herätä puhelinta: valitse toinen tapa.</string>
+    <string name="push_wake_test_hint">Testi herättää tämän sovelluksen paikallisesti. Se ei todista lähettäjää eikä jakelijaa.</string>
+    <string name="push_wake_test_seen">Herätys käsitelty sovelluksessa. Lähettäjää ei ole vielä todistettu.</string>
+    <string name="push_wake_test_not_seen">Ei vielä todistettu: herätystä ei ole tallennettu.</string>
+    <string name="push_wake_configure">Aseta</string>
     <string name="history_name_source_contact">Yhteystieto</string>
     <string name="history_name_source_cached">Tallennettu nimi</string>
     <string name="caller_label_add_title">Lisää tunniste</string>

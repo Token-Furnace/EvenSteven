@@ -79,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">Pasirinktas SIP variklis nepasiekiamas šioje versijoje. SIP skambučiai atšaukti ir nebus nukreipti į kitą variklį ar SIM.</string>
     <string name="sip_video_not_supported_line">Šioje linijoje nėra vaizdo</string>
     <string name="sip_video_not_available">Vaizdas nepasiekiamas</string>
+    <string name="in_call_camera_failed">Fotoaparatas nepasiekiamas – jūsų vaizdas nesiunčiamas</string>
+    <string name="in_call_video_display_failed">Vaizdo rodymo problema – galite nematiti kito pašnekovo</string>
+    <string name="in_call_camera_permission_denied">Kameros leidimas atmestas – vaizdo įrašas nepradėtas</string>
     <string name="sip_call_rejected">Skambutis atmestas: %1$s</string>
     <string name="route_err_cellular_failed">Nepavyko atlikti SIM skambučio per Android Telecom.</string>
     <string name="route_err_remote_emergency">Skubūs iškvietimai užblokuoti nuotolinio valdymo metu. Skambinkite šiame įrenginyje.</string>
@@ -119,6 +122,7 @@
     <string name="reg_registering">Registruojamasi…</string>
     <string name="reg_registered">Prisijungęs</string>
     <string name="reg_error">Klaida</string>
+    <string name="reg_disabled">Išjungta</string>
 
     <string name="provider_local_name">Vietinė PBX / LAN</string>
     <string name="provider_custom_name">Kitas SIP</string>
@@ -373,6 +377,7 @@
     <string name="call_stats_traffic">%1$s kbps • Paketai %2$s • Praradimas %3$s</string>
     <string name="privacy_policy">Privatumo politika</string>
     <string name="privacy_unavailable">Jokia naršyklė negalėjo atidaryti privatumo politikos.</string>
+    <string name="sip_account_store_unreadable">Nepavyko perskaityti išsaugotų eilučių, todėl pakeitimai nebuvo išsaugoti, o esamos eilutės liko nepakeistos.</string>
     <string name="history_outgoing">Išeinantis skambutis</string>
     <string name="history_missed">Praleistas skambutis</string>
     <string name="history_declined">Atmesta</string>
@@ -380,6 +385,29 @@
     <string name="history_elsewhere">Atsiliepta kitur</string>
     <string name="history_voicemail">Balso paštas</string>
     <string name="history_unknown">Nežinoma</string>
+    <string name="push_wake_choice_title">Kaip skambučiai žadina šį telefoną</string>
+    <string name="push_wake_choice_always_on">Visada prijungtas</string>
+    <string name="push_wake_choice_always_on_req">Jokių papildomų programų ar serverių. SIP ryšys lieka atviras visą laiką, todėl baterijos naudojimas didžiausias.</string>
+    <string name="push_wake_choice_unified_req">Reikia UnifiedPush platintojo programos (pvz., ntfy, Sunup ar NextPush). Vienas platintojas aptarnauja visas jūsų programas.</string>
+    <string name="push_wake_choice_ntfy">Mano paties ntfy serveris</string>
+    <string name="push_wake_choice_ntfy_req">Reikia jūsų ntfy serverio adreso ir temos. Telefonas palaiko vieną ryšį su tuo serveriu.</string>
+    <string name="push_wake_choice_google">Google push</string>
+    <string name="push_wake_choice_google_req">Naudoja Google Play paslaugas telefone. Siūlo tik versijos su Google push.</string>
+    <string name="push_wake_state_active">Naudojama</string>
+    <string name="push_wake_state_ready">Paruošta</string>
+    <string name="push_wake_state_needs_setup">Reikia nustatyti</string>
+    <string name="push_wake_state_unavailable">Nepasiekiama</string>
+    <string name="push_wake_state_always_on_lines">Užregistruota SIP linijų: %1$d</string>
+    <string name="push_wake_state_no_sip_lines">Šiuo metu nėra užregistruotos SIP linijos</string>
+    <string name="push_wake_state_no_distributor">platintojas neįdiegtas</string>
+    <string name="push_wake_state_no_ntfy_config">serveris arba tema nenustatyta</string>
+    <string name="push_wake_fallback_no_distributor">Pasirinktas UnifiedPush, bet platintojas neįdiegtas. Skambučiai gali nežadinti telefono: įdiekite jį arba pasirinkite kitą būdą.</string>
+    <string name="push_wake_fallback_ntfy">Pasirinktas jūsų ntfy serveris, bet serveris arba tema nenustatyta. Skambučiai gali nežadinti telefono: nustatykite juos arba pasirinkite kitą būdą.</string>
+    <string name="push_wake_fallback_google">Pasirinktas Google push, bet ši versija jo neturi. Skambučiai gali nežadinti telefono: pasirinkite kitą būdą.</string>
+    <string name="push_wake_test_hint">Testas žadina šią programą lokaliai. Jis neįrodo siuntėjo ar platintojo.</string>
+    <string name="push_wake_test_seen">Žadinimas apdorotas programoje. Siuntėjas vis dar neįrodytas.</string>
+    <string name="push_wake_test_not_seen">Dar neįrodyta: žadinimas neužregistruotas.</string>
+    <string name="push_wake_configure">Nustatyti</string>
     <string name="history_name_source_contact">Kontaktas</string>
     <string name="history_name_source_cached">Talpyklos vardas</string>
     <string name="caller_label_add_title">Pridėti etiketę</string>
