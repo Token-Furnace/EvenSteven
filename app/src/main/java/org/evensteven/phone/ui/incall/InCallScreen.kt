@@ -192,13 +192,18 @@ internal fun PixelInCallScreen(
         localVideo = call.localVideoEnabled,
         remoteVideo = call.remoteVideoEnabled
     )
+    // Issue #631: never keep the remote surface alive for a held or
+    // video-off peer; the last frame would freeze on screen (privacy).
+    val remoteVideoLive = InCallLogic.remoteVideoActive(call)
+    val showRemoteVideoSurface = showVideoStage && remoteVideoLive
 
-    LaunchedEffect(showVideoStage, remoteTextureView, previewTextureView) {
-        if (showVideoStage) {
-            onBindVideoWindows(remoteTextureView, previewTextureView)
-        } else {
-            onBindVideoWindows(null, null)
-        }
+    LaunchedEffect(showVideoStage, showRemoteVideoSurface, remoteTextureView, previewTextureView) {
+        onBindVideoWindows(
+            // Unbind (null) the remote window in the same state emission that
+            // hides the surface, so the engine cannot paint another stale frame.
+            if (showRemoteVideoSurface) remoteTextureView else null,
+            if (showVideoStage) previewTextureView else null
+        )
     }
 
     DisposableEffect(Unit) {
@@ -243,13 +248,27 @@ internal fun PixelInCallScreen(
             .then(backgroundModifier)
     ) {
         if (showVideoStage) {
-            // Full-screen remote video surface
-            AndroidView(
-                factory = { ctx ->
-                    TextureView(ctx).also { remoteTextureView = it }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+            if (showRemoteVideoSurface) {
+                // Full-screen remote video surface
+                AndroidView(
+                    factory = { ctx ->
+                        TextureView(ctx).also { remoteTextureView = it }
+                    },
+                    onRelease = { remoteTextureView = null },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                // Issue #631: the remote picture is off or the call is held.
+                // Compose no video surface at all and cover the stage with an
+                // opaque background, so no frozen last frame can remain
+                // visible; the avatar + "video is off" placeholder is drawn
+                // by the content column below.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(backgroundModifier)
+                )
+            }
             // Subtle top/bottom scrim so overlays remain readable over bright video
             Box(
                 modifier = Modifier
@@ -654,7 +673,7 @@ internal fun PixelInCallScreen(
             )
 
             if (!keypadVisible) {
-                if (showVideoStage) {
+                if (showVideoStage && remoteVideoLive) {
                     Spacer(Modifier.weight(1f))
                 } else {
                     Spacer(Modifier.weight(1f))
@@ -715,6 +734,18 @@ internal fun PixelInCallScreen(
                                 }
                             }
                         }
+                    }
+
+                    // Issue #631: remote video is off or the call is held -
+                    // say so under the avatar instead of leaving a frozen frame.
+                    if (showVideoStage) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.in_call_remote_video_off),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("incall_remote_video_off")
+                        )
                     }
 
                     Spacer(Modifier.weight(1f))

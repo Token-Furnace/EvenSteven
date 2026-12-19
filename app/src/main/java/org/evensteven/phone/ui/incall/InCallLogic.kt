@@ -103,6 +103,40 @@ fun shouldShowLocalVideoPip(showVideoStage: Boolean, localVideoEnabled: Boolean)
 fun shouldShowLocalVideoPip(call: UnifiedCallInfo?): Boolean =
     call != null && shouldShowVideoStage(call) && call.localVideoEnabled
 
+/**
+ * Issue #631: the remote picture is live only while remote video is
+ * negotiated and the call is not on hold. A held call or a peer that turned
+ * video off sends no more frames, so the last received frame would otherwise
+ * stay frozen on screen (privacy). This extends the existing
+ * [UnifiedCallInfo.remoteVideoEnabled] and [UnifiedCallInfo.isOnHold]
+ * derivation instead of adding a parallel state machine; the engine already
+ * folds the negotiated direction (SendRecv/RecvOnly = remote on) into
+ * [UnifiedCallInfo.remoteVideoEnabled].
+ */
+fun remoteVideoActive(remoteVideoEnabled: Boolean, onHold: Boolean): Boolean =
+    remoteVideoEnabled && !onHold
+
+/** Null call has no live remote picture; otherwise delegates to the primitive form. */
+fun remoteVideoActive(call: UnifiedCallInfo?): Boolean =
+    call != null && remoteVideoActive(call.remoteVideoEnabled, call.isOnHold)
+
+/**
+ * Issue #631: the remote video surface may be composed (and bound to the
+ * engine) only while [remoteVideoActive] on a [shouldShowVideoStage] call.
+ * When false the surface must be hidden/covered in the same composition, so
+ * no stale frame survives.
+ */
+fun shouldShowRemoteVideoSurface(call: UnifiedCallInfo?): Boolean =
+    call != null && shouldShowVideoStage(call) && remoteVideoActive(call)
+
+/**
+ * Issue #631: avatar + "video is off" placeholder shown over the stage while
+ * the remote picture is not live (remote video off or call on hold) but the
+ * call still has a video stage (e.g. local video is on).
+ */
+fun shouldShowRemoteVideoOffPlaceholder(call: UnifiedCallInfo?): Boolean =
+    call != null && shouldShowVideoStage(call) && !remoteVideoActive(call)
+
 // ---------------------------------------------------------------------------
 // Avatar
 // ---------------------------------------------------------------------------
@@ -709,6 +743,14 @@ object InCallLogic {
     /** Null call never shows the stage; delegates to the top-level [shouldShowVideoStage]. */
     fun showVideoStage(call: UnifiedCallInfo?): Boolean =
         call != null && shouldShowVideoStage(call)
+
+    /** Delegates to the top-level [remoteVideoActive] (issue #631). */
+    fun remoteVideoActive(call: UnifiedCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.remoteVideoActive(call)
+
+    /** Delegates to the top-level [shouldShowRemoteVideoOffPlaceholder] (issue #631). */
+    fun showRemoteVideoOffPlaceholder(call: UnifiedCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.shouldShowRemoteVideoOffPlaceholder(call)
 
     /** Alias for [showVideoStage] with nullable inputs (test-peer proposed name). */
     fun showsVideoStage(

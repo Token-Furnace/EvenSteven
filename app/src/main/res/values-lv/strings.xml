@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">Video nav pieejams</string>
     <string name="in_call_camera_failed">Kamera nav pieejama - jūsu attēls netiek sūtīts</string>
     <string name="in_call_video_display_failed">Video attēlošanas problēma - jūs, iespējams, neredzat otru personu</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
     <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>

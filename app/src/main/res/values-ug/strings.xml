@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">كۆرۈنۈش قولايسىز</string>
     <string name="in_call_camera_failed">كامېرا بار ئەمەس - رەسىمىڭىز ئەۋەتىلمەيۋاتىدۇ</string>
     <string name="in_call_video_display_failed">سىن پېچە ئېكران خاتالىقى - قارشى تەرەپنى كۆرمەسلىكىڭىز مۇمكىن</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">كامېرا ئىجازىتى رەت قىلىندى - سىن باشلانمىدى</string>
     <string name="sip_call_rejected">چاقىرىق رەت قىلىندى: %1$s</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
