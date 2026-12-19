@@ -224,6 +224,27 @@ class PushAndroidBoundary(unittest.TestCase):
         )
         self.assert_problem("settings.gradle.kts")
 
+    def test_include_outside_shellonly_guard_fails(self):
+        # ccpump defect on #562: include after the guard block must fail.
+        self.edit(
+            "settings.gradle.kts",
+            'include(":feature-push-android")\n',
+            "",
+        )
+        self.append(
+            "settings.gradle.kts",
+            '\ninclude(":feature-push-android")\n',
+        )
+        self.assert_problem("inside the !shellOnly guard")
+
+    def test_inverted_shellonly_guard_fails(self):
+        self.edit(
+            "settings.gradle.kts",
+            'if (!providers.gradleProperty("shellOnly").isPresent) {',
+            'if (providers.gradleProperty("shellOnly").isPresent) {',
+        )
+        self.assert_problem("inside the !shellOnly guard")
+
     def test_resurrected_protocol_in_app_fails(self):
         (self.root / "app/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt").write_text(
             "package org.evensteven.phone.push\n"

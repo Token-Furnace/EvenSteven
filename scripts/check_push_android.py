@@ -231,19 +231,67 @@ def _check_build(root):
     return out
 
 
+def _mask_kts_strings_comments(text):
+    """Blank string/comment contents, preserving offsets (for brace matching)."""
+    out = list(text)
+    i = 0
+    while i < len(text):
+        if text.startswith("//", i):
+            while i < len(text) and text[i] != "\n":
+                out[i] = " "
+                i += 1
+        elif text[i] == '"':
+            out[i] = " "
+            i += 1
+            while i < len(text) and text[i] != '"':
+                if text[i] == "\\" and i + 1 < len(text):
+                    out[i] = " "
+                    i += 1
+                if i < len(text) and text[i] != "\n":
+                    out[i] = " "
+                i += 1
+            if i < len(text):
+                out[i] = " "
+                i += 1
+        else:
+            i += 1
+    return "".join(out)
+
+
 def _check_wiring(root):
     out = []
     settings_path = root / "settings.gradle.kts"
     settings = settings_path.read_text(encoding="utf-8", errors="replace") \
         if settings_path.is_file() else ""
     include = settings.find('include(":feature-push-android")')
-    guard = settings.find('providers.gradleProperty("shellOnly")')
     if include < 0:
         out.append("settings.gradle.kts: missing :feature-push-android include")
-    elif guard < 0 or include < guard:
-        out.append(
-            "settings.gradle.kts: :feature-push-android must be inside the !shellOnly guard"
-        )
+    else:
+        # The include must sit inside the exact negated shellOnly guard block
+        # (brace-matched): substring order alone would pass an include moved
+        # after the block or an inverted condition (ccpump defect on #562).
+        guard_line = 'if (!providers.gradleProperty("shellOnly").isPresent) {'
+        guard_at = settings.find(guard_line)
+        inside = False
+        if guard_at >= 0:
+            masked = _mask_kts_strings_comments(settings)
+            open_brace = masked.find("{", guard_at)
+            if open_brace >= 0:
+                depth = 0
+                close_brace = -1
+                for idx in range(open_brace, len(masked)):
+                    if masked[idx] == "{":
+                        depth += 1
+                    elif masked[idx] == "}":
+                        depth -= 1
+                        if depth == 0:
+                            close_brace = idx
+                            break
+                inside = close_brace >= 0 and open_brace < include < close_brace
+        if not inside:
+            out.append(
+                "settings.gradle.kts: :feature-push-android must be inside the !shellOnly guard"
+            )
 
     app_build = root / "app/build.gradle.kts"
     if not app_build.is_file() or \
