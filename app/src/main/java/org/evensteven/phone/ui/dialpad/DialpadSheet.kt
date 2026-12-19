@@ -94,6 +94,7 @@ import org.evensteven.phone.ui.isolateLtr
 // #489 catalog id for the dialed-number field (keyboard and T9 branches
 // render it exclusively — one runtime instance at a time).
 private const val TAG_DIALPAD_NUMBER_FIELD = "dialpad_number_textfield"
+private const val TAG_DIALPAD_NUMBER_DISPLAY = "dialpad_number_display"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -401,7 +402,9 @@ fun DialpadSheet(
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 softWrap = false,
-                                modifier = Modifier.testTag(TAG_DIALPAD_NUMBER_FIELD)
+                                // T9 display is a Text, not the editable field:
+                                // catalog id dialpad_number_display (#505 defect 3).
+                                modifier = Modifier.testTag(TAG_DIALPAD_NUMBER_DISPLAY)
                             )
                         }
                     }

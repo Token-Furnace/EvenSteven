@@ -116,6 +116,14 @@ object RemoteControlRegistry {
             hosts.lastOrNull { it.isVisible() } ?: hosts.lastOrNull()
         }
 
+    /** Every registered host whose window is currently visible, topmost last.
+     * Used for dialog aggregation (base hosts under a screen host). */
+    private fun visibleHosts(): List<RemoteControlHost> =
+        synchronized(hostStack) {
+            val hosts = hostStack.toList()
+            hosts.filter { it.isVisible() }.ifEmpty { listOfNotNull(hosts.lastOrNull()) }
+        }
+
     // ---- main-thread entry points ----
 
     fun captureSeen(): SeenScreenSnapshot? {
@@ -135,7 +143,12 @@ object RemoteControlRegistry {
             capturedAtMs = System.currentTimeMillis(),
             activityName = current.activityName,
             activeTab = runCatching { current.activeTab() }.getOrNull(),
-            openDialogs = runCatching { current.openDialogs() }.getOrDefault(emptyList()),
+            // Aggregate across visible hosts: a base host under a screen
+            // host (e.g. InCallActivity consent under PixelInCallScreen)
+            // must still report its dialogs (#505 defect 2).
+            openDialogs = visibleHosts().flatMap { h ->
+                runCatching { h.openDialogs() }.getOrDefault(emptyList())
+            }.distinct(),
             remoteControlActive = sessionActive,
             callState = SeenStateMapper.callState(app.callCoordinator.callState.value),
             accounts = SeenStateMapper.accounts(

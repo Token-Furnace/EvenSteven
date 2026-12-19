@@ -385,9 +385,13 @@ private fun EvenStevenMainScreen(
                 if (showDialpad) add("dialpad_sheet")
                 if (showAddFavoriteDialog || editingFavorite != null) add("favorite_editor")
                 if (selectedContactForCard != null) add("contact_card_sheet")
-                if (activeMessageThreadKey != null) add("message_thread_sheet")
+                if (activeMessageThreadKey != null &&
+                    conversations.any { it.threadKey == activeMessageThreadKey }) {
+                    add("message_thread_sheet")
+                }
                 if (showNewMessageDialog) add("new_message_dialog")
                 if (pendingLinePick != null) add("line_picker")
+                if (strictError != null) add("strict_route_error")
             }
         },
     )

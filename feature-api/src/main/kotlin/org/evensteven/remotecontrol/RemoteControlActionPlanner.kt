@@ -412,6 +412,9 @@ object RemoteControlActionPlanner {
 
     internal const val DIALPAD_NUMBER_FIELD_ID = "dialpad_number_textfield"
 
+    /** T9 (non-keyboard) dialed-number display; emergency arming reads it too. */
+    internal const val DIALPAD_NUMBER_DISPLAY_ID = "dialpad_number_display"
+
     fun plan(
         snapshot: SeenScreenSnapshot,
         request: RemoteControlActionRequest,
@@ -456,6 +459,7 @@ object RemoteControlActionPlanner {
             (request.kind == RemoteControlActionKind.KEY && request.key == "enter")
         if (dialpadArmed) {
             val dialedNode = snapshot.findByTestTag(DIALPAD_NUMBER_FIELD_ID)
+                ?: snapshot.findByTestTag(DIALPAD_NUMBER_DISPLAY_ID)
             // Keyboard mode exposes EditableText (value); T9 mode renders
             // the number as plain Text — both must arm the block. An
             // empty-field hint is not an emergency number, so reading
