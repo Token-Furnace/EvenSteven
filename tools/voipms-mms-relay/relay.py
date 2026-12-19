@@ -129,7 +129,7 @@ class Relay:
         """`api` is None when the relay has no login. `all_texts`: numbers whose short texts come this way too, because
         voip.ms does not give them to SIP; for every other number a short text would appear twice."""
         self.api, self.media, self.clock, self.lock, self.polled = api, media, clock, threading.RLock(), {}
-        self.all_texts, self.work, self.wake = set(all_texts), threading.Event(), wake
+        self.all_texts, self.work, self.wake, self.pause = set(all_texts), threading.Event(), wake, time.sleep
         self.db = sqlite3.connect(db, check_same_thread=False, isolation_level=None)
         self.db.executescript("""
           CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
@@ -271,14 +271,23 @@ class Relay:
                             self.poll(did, force=True)
                     except Exception as error:   # the next round tries again
                         print("catch_up", type(error).__name__, flush=True)
+                        caught_up = self.clock() - CATCH_UP_SECONDS + 30
                 self.forget_old()
             waiting = self.download() + self.wake_phones()
-            self.work.wait(5 if waiting else 60)
+            self.work.wait(5 if waiting else 30)
             self.work.clear()
 
     def listed(self, method, did, since, **extra):
         day = lambda t: time.strftime("%Y-%m-%d", time.gmtime(t))
-        answer = self.api(method, did=did, timezone="0", limit="500", **extra, **{"from": day(since - 86400), "to": day(self.clock() + 86400)})
+        span = {"from": day(since - 86400), "to": day(self.clock() + 86400)}
+        for again in (2, 4, 0):   # voip.ms sometimes answers a list with nothing at all; the same question works a moment later
+            try:
+                answer = self.api(method, did=did, timezone="0", limit="500", **extra, **span)
+                break
+            except ProviderDown:
+                if not again:
+                    raise
+                self.pause(again)
         status = answer.get("status") or ""
         if status.startswith("no_"):
             return []

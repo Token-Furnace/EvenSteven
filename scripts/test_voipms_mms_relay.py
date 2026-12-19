@@ -182,6 +182,19 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(self.send("ref-00000004", to="911")[0], 400)
         self.assertEqual(self.send("ref-00000005", text="")[0], 422)
 
+    def test_an_empty_answer_is_asked_again(self):
+        answers, pauses = [relay.ProviderDown("JSONDecodeError"), {"status": "success", "mms": [row("11", "1", "here")]}], []
+        self.relay.pause = pauses.append
+
+        def flaky(method, **kw):
+            answer = answers.pop(0) if answers else {"status": "no_sms"}
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        self.relay.api = flaky
+        self.assertEqual([m["id"] for m in self.fetch()["messages"]], ["11"])
+        self.assertEqual(len(pauses), 1)
+
     def test_an_error_answer_is_not_an_empty_list(self):
         self.provider.rows = [1]
         self.relay.api = lambda method, **kw: {"status": "invalid_credentials"}
