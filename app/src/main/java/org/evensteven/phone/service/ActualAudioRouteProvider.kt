@@ -46,9 +46,13 @@ object ActualAudioRouteMapping {
      * which falls through to null like every other unmapped type.
      */
     fun playback(deviceType: Int): AudioRoute? = when (deviceType) {
-        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> AudioRoute.BLUETOOTH
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+        AudioDeviceInfo.TYPE_BLE_HEADSET,
+        AudioDeviceInfo.TYPE_BLE_SPEAKER,
+        AudioDeviceInfo.TYPE_HEARING_AID -> AudioRoute.BLUETOOTH
         AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> AudioRoute.EARPIECE
-        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> AudioRoute.SPEAKER
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE -> AudioRoute.SPEAKER
         AudioDeviceInfo.TYPE_WIRED_HEADSET,
         AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> AudioRoute.WIRED_HEADSET
         // AudioRoute has no USB entry: a USB headset/DAC is closest to the
@@ -66,7 +70,9 @@ object ActualAudioRouteMapping {
      * never fabricated into a capture route. Unknown types are null too.
      */
     fun capture(deviceType: Int): AudioRoute? = when (deviceType) {
-        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> AudioRoute.BLUETOOTH
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+        AudioDeviceInfo.TYPE_BLE_HEADSET,
+        AudioDeviceInfo.TYPE_HEARING_AID -> AudioRoute.BLUETOOTH
         AudioDeviceInfo.TYPE_WIRED_HEADSET -> AudioRoute.WIRED_HEADSET
         AudioDeviceInfo.TYPE_USB_DEVICE,
         AudioDeviceInfo.TYPE_USB_HEADSET,
@@ -129,8 +135,13 @@ class ActualAudioRouteProvider(
         }
     }
 
+    // Stale-callback guard: a queued AudioDeviceCallback after stop() must not
+    // resurrect actual routes for a dead call.
+    @Volatile private var active = false
+
     /** Begin observing device changes and publish the current route. Idempotent. */
     fun start() {
+        active = true
         val manager = audioManager
         if (manager != null && !registered) {
             registered = runCatching {
@@ -143,22 +154,25 @@ class ActualAudioRouteProvider(
 
     /** Stop observing and clear the actual route so callers fall back. Idempotent. */
     fun stop() {
+        active = false
         if (registered) {
             runCatching { audioManager?.unregisterAudioDeviceCallback(callback) }
         }
         registered = false
-        publish(ActualAudioRoutes())
+        publish(ActualAudioRoutes(), force = true)
     }
 
     /** Read the current route and publish it. Never throws. */
     fun sample(): ActualAudioRoutes {
+        if (!active) return last
         val routes = runCatching { ActualAudioRouteMapping.routes(snapshotSource()) }
             .getOrElse { ActualAudioRoutes() }
         publish(routes)
         return routes
     }
 
-    private fun publish(routes: ActualAudioRoutes) {
+    private fun publish(routes: ActualAudioRoutes, force: Boolean = false) {
+        if (!active && !force) return
         if (routes == last) return
         last = routes
         onRoutes(routes)
@@ -173,16 +187,18 @@ class ActualAudioRouteProvider(
  */
 private fun platformSnapshot(audioManager: AudioManager?): ActualAudioSnapshot {
     val manager = audioManager ?: return ActualAudioSnapshot()
-    val communication = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        manager.communicationDevice
-    } else {
-        null
-    }
-    val voiceDevices = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        manager.getAudioDevicesForAttributes(voiceAttributes())
-    } else {
-        emptyList()
-    }
+    // Each read guarded separately: a throwing voice-stream read must not
+    // discard a successfully read communication device (and vice versa).
+    val communication = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) manager.communicationDevice else null
+    }.getOrNull()
+    val voiceDevices = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            manager.getAudioDevicesForAttributes(voiceAttributes()).toList()
+        } else {
+            emptyList()
+        }
+    }.getOrDefault(emptyList())
     return ActualAudioSnapshot(
         communicationType = communication?.type,
         communicationIsSink = communication?.isSink == true,
