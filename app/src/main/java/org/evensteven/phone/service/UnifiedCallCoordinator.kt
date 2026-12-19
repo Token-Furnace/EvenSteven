@@ -2769,7 +2769,7 @@ class UnifiedCallCoordinator(
                 context = appContext,
                 lineLabel = lineLabel,
                 senderName = saved.remoteDisplayName,
-                body = saved.body,
+                body = saved.body.ifBlank { appContext.getString(R.string.messages_mms_picture_message) },
                 threadKey = saved.threadKey
             )
         }

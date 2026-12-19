@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.messaging.ProviderMediaStore
 
 /** Registration dot color for the pure [RegistrationKind] (no model/Android-res dependency). */
 @Composable
@@ -86,7 +87,8 @@ fun ThreadConversation(
     onDeleteThread: () -> Unit,
     onLongPressMessage: (MessageItemUi) -> Unit,
     onRetryMessage: (MessageItemUi) -> Unit,
-    onTapMessage: (MessageItemUi) -> Unit = {}
+    onTapMessage: (MessageItemUi) -> Unit = {},
+    picturesOf: @Composable (MessageItemUi) -> List<ProviderMediaStore.Item> = { emptyList() }
 ) {
     val statusDot = registrationKindColor(
         registrationKind,
@@ -170,7 +172,8 @@ fun ThreadConversation(
                 isOnline = isOnline,
                 onLongPress = { onLongPressMessage(msg) },
                 onRetry = { onRetryMessage(msg) },
-                onTap = { onTapMessage(msg) }
+                onTap = { onTapMessage(msg) },
+                pictures = picturesOf(msg)
             )
         }
     }
@@ -183,7 +186,8 @@ private fun MessageBubble(
     isOnline: Boolean,
     onLongPress: () -> Unit,
     onRetry: () -> Unit,
-    onTap: () -> Unit = {}
+    onTap: () -> Unit = {},
+    pictures: List<ProviderMediaStore.Item> = emptyList()
 ) {
     val view = LocalView.current
     Row(
@@ -225,6 +229,7 @@ private fun MessageBubble(
                         )
                     }
                 }
+                ProviderPictures(pictures)
                 if (item.body.isNotBlank()) Text(
                     text = item.body,
                     style = MaterialTheme.typography.bodyMedium,

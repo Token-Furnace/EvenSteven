@@ -28,6 +28,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
@@ -90,6 +94,7 @@ fun MessageThreadSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val app = org.evensteven.phone.EvenStevenApp.instance
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
 
@@ -167,9 +172,17 @@ fun MessageThreadSheet(
                         Thread {
                             org.evensteven.phone.sms.CarrierSmsHistoryHolder.retryPictureDownload(context, item.id)
                         }.start()
+                    } else if (app.providerMessages.pictures(item.id).any { !it.isReady }) {
+                        app.providerMessages.retryPictures(item.id)
                     }
                 },
+                // The message list is rebuilt whenever a picture arrives.
+                picturesOf = { item -> remember(messages, item.id) { app.providerMessages.pictures(item.id) } },
                 onRetryMessage = retry@{ item ->
+                    if (ProviderMessageService.isOutgoing(item.id)) {
+                        app.providerMessages.retry(item.id)
+                        return@retry
+                    }
                     if (isCarrier) {
                         // The new attempt replaces the failed bubble.
                         if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.takeFailed(context, item.id)) return@retry
@@ -226,6 +239,40 @@ fun MessageThreadSheet(
                         )
                     },
                     modifier = Modifier.testTag("messages_add_picture"),
+                ) { androidx.compose.material3.Text(stringResource(R.string.messages_mms_add_picture)) }
+            }
+
+            if (conversation.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
+                app.providerMessages.isReady(conversation.accountId)
+            ) {
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+                ) { picked ->
+                    if (picked != null) {
+                        val words = effectiveState.draftForSendOrNull().orEmpty()
+                        scope.launch {
+                            val picture = withContext(Dispatchers.IO) { readPictureForSending(context, picked) }
+                            val res = app.callCoordinator.sendPictures(
+                                conversation.accountId, conversation.remoteAddress, words,
+                                conversation.remoteDisplayName, listOfNotNull(picture),
+                            )
+                            threadState = reduceThreadUiState(
+                                threadState,
+                                ThreadUiEvent.SendOutcomeReceived(outcome = res.toSendOutcome(), clearDraftOnSuccess = true),
+                            )
+                        }
+                    }
+                }
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        pick.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                            ),
+                        )
+                    },
+                    modifier = Modifier.testTag("line_messages_add_picture"),
                 ) { androidx.compose.material3.Text(stringResource(R.string.messages_mms_add_picture)) }
             }
 
