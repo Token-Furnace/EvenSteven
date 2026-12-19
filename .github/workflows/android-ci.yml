@@ -40,6 +40,9 @@ jobs:
       - name: Test release and native alignment checks
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
+      - name: Network-free conformance tests (#489 tests 2/3)
+        run: cd scripts/conformance && python3 -m unittest -v
+
       - name: Check cellular base dependency guard
         run: python3 scripts/check_dep_guard.py .
 

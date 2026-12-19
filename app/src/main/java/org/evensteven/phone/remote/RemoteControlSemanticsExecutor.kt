@@ -36,6 +36,13 @@ object RemoteControlSemanticsExecutor {
         "back" to KeyEvent.KEYCODE_BACK,
         "enter" to KeyEvent.KEYCODE_ENTER,
         "del" to KeyEvent.KEYCODE_DEL,
+        "dpad_up" to KeyEvent.KEYCODE_DPAD_UP,
+        "dpad_down" to KeyEvent.KEYCODE_DPAD_DOWN,
+        "dpad_left" to KeyEvent.KEYCODE_DPAD_LEFT,
+        "dpad_right" to KeyEvent.KEYCODE_DPAD_RIGHT,
+        "dpad_center" to KeyEvent.KEYCODE_DPAD_CENTER,
+        "escape" to KeyEvent.KEYCODE_ESCAPE,
+        "tab" to KeyEvent.KEYCODE_TAB,
     )
 
     fun dispatchTap(root: SemanticsNode, ref: String): TapOutcome {
