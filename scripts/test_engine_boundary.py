@@ -47,7 +47,9 @@ class EngineBoundary(unittest.TestCase):
             ],
         )
         app = (SRC / "EvenStevenApp.kt").read_text()
-        self.assertIn("ServiceLoader.load(SipEngineFactoryProvider::class.java)", app)
+        self.assertIn("ServiceLoader.load(", app)
+        self.assertIn("SipEngineFactoryProvider::class.java", app)
+        self.assertIn("javaClass.classLoader", app)
         coordinator = (SRC / "service/UnifiedCallCoordinator.kt").read_text()
         # #46D/#47: the factory receives a binding-wrapped listener, not `this` bare.
         self.assertIn("EngineBinding(this)", coordinator)
