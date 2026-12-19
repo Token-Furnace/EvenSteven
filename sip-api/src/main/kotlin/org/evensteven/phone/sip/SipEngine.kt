@@ -131,6 +131,14 @@ interface VoipEngineListener {
         capture: AudioRoute?
     ) = Unit
     fun onSipLog(line: String)
+    /**
+     * A mid-call audio->video upgrade re-INVITE was rejected (issue #532):
+     * the existing audio call stays up; [reason] carries the SIP code +
+     * phrase when the engine parsed one (e.g. "SIP 488 Not Acceptable
+     * Here"), else a plain engine description. Engine-neutral: engines
+     * report it, the coordinator owns the user message.
+     */
+    fun onSipVideoUpgradeRejected(callKey: String, reason: String) = Unit
     fun onSipMessageReceived(
         accountId: String,
         fromAddress: String,

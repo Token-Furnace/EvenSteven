@@ -93,6 +93,11 @@ class LinphoneEngine(
     private val encryptionTerminateRunnables = HashMap<String, DeferredEncryptionTermination>()
     private val incomingPins = HashMap<String, Pair<String, SipMediaEncryption>>()
     private val connectedKeys = HashSet<String>()
+    // Issue #532: keys with a sent-but-unsettled mid-call video upgrade
+    // re-INVITE. The next settled StreamsRunning (or an Error) resolves it:
+    // video params enabled = accepted; otherwise the upgrade was rejected
+    // and the listener is told (audio call stays up per RFC 3261).
+    private val pendingVideoUpgradeKeys = HashSet<String>()
     private val remoteHeldKeys = HashSet<String>()
     // Calls the core reported locally paused; StreamsRunning only confirms a
     // resume when the call was actually paused first.
@@ -371,11 +376,15 @@ class LinphoneEngine(
                     ChatMessage.State.PendingDelivery -> {
                         listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.SENDING, "")
                     }
+                    // Linphone "Delivered" = SIP 200 OK for MESSAGE. For SMS
+                    // gateways (voip.ms) that only proves the provider
+                    // accepted the message, not endpoint delivery — show
+                    // SENT honestly (overnight §1-B.6), never DELIVERED.
                     ChatMessage.State.Delivered,
                     ChatMessage.State.DeliveredToUser,
                     ChatMessage.State.Displayed -> {
-                        log("SIP MESSAGE delivered")
-                        listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.DELIVERED, "")
+                        log("SIP MESSAGE accepted by provider (SENT)")
+                        listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.SENT, "")
                         runCatching { message.removeListener(this) }
                     }
                     ChatMessage.State.NotDelivered -> {
@@ -1170,7 +1179,16 @@ class LinphoneEngine(
                 else -> MediaDirection.Inactive
             }
             call.isCameraEnabled = enabled
-            call.update(params)
+            val updateRc = call.update(params)
+            if (!enabled) pendingVideoUpgradeKeys.remove(key) // #532: user cancelled the pending upgrade; no verdict owed
+            if (enabled && key in connectedKeys) {
+                if (updateRc == 0) {
+                    pendingVideoUpgradeKeys += key
+                } else {
+                    log("Video upgrade send failed rc=$updateRc")
+                    listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                }
+            }
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             log("Video ${if (enabled) "enabled" else "disabled"} (re-INVITE)")
             emitVideoState(key, call, incomingVideoOffer = false)
@@ -1953,6 +1971,23 @@ class LinphoneEngine(
                     }
                 }
                 emitVideoState(key, call, incomingVideoOffer = false)
+                // Issue #532: settled StreamsRunning is the verdict on a
+                // pending video-upgrade re-INVITE. Video params on = the
+                // upgrade landed; off = rejected (488 class) — surface it
+                // instead of the old silent no-op. Audio call unaffected.
+                if (state == Call.State.StreamsRunning && pendingVideoUpgradeKeys.remove(key)) {
+                    val videoOn = call.currentParams?.isVideoEnabled == true
+                    if (!videoOn) {
+                        val info = call.errorInfo
+                        val code = info?.protocolCode ?: 0
+                        val reason = buildString {
+                            if (code > 0) append("SIP $code ")
+                            append(info?.phrase.orEmpty().ifBlank { "video upgrade rejected" })
+                        }.trim()
+                        log("Video upgrade rejected code=$code")
+                        listener.onSipVideoUpgradeRejected(key, reason)
+                    }
+                }
             }
 
             Call.State.UpdatedByRemote -> {
@@ -1992,6 +2027,16 @@ class LinphoneEngine(
                 val key = keyOf(call) ?: return
                 val info = call.errorInfo
                 val code = info?.protocolCode ?: 0
+                // Issue #532: an Error resolving a pending video upgrade is
+                // reported as an upgrade rejection too (reason surfacing);
+                // the pre-existing end handling below is unchanged.
+                if (pendingVideoUpgradeKeys.remove(key) && key in connectedKeys) {
+                    val upReason = buildString {
+                        if (code > 0) append("SIP $code ")
+                        append(info?.phrase.orEmpty().ifBlank { message })
+                    }.trim()
+                    listener.onSipVideoUpgradeRejected(key, upReason)
+                }
                 val reason = buildString {
                     if (code > 0) append("SIP $code ")
                     append(info?.phrase.orEmpty().ifBlank { message })
@@ -2019,6 +2064,7 @@ class LinphoneEngine(
         relayRequiredByKey.remove(key)
         relayFirstNonRelayAtMsByKey.remove(key)
         connectedKeys.remove(key)
+        pendingVideoUpgradeKeys.remove(key) // #532
         remoteHeldKeys.remove(key)
         localPauseMarker.onCallEnded(key)
         incomingPins.remove(key)

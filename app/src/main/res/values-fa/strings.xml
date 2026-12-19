@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">تماس SIP دیگری هم‌اکنون فعال است.</string>
     <string name="route_err_sip_engine">موتور SIP نتوانست تماس را برقرار کند و روی SIM نمی‌رود.</string>
     <string name="route_err_sip_engine_unavailable">موتور SIP انتخاب‌شده در این بیلد در دسترس نیست. تماس‌های SIP لغو شدند و به موتور یا سیم‌کارت دیگری برنمی‌گردند.</string>
+    <string name="sip_video_not_supported_line">این خط ویدیو ندارد</string>
+    <string name="sip_video_not_available">ویدیو در دسترس نیست</string>
     <string name="route_err_cellular_failed">برقراری تماس سیم‌کارت از طریق Android Telecom ناموفق بود.</string>
+    <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
 
     <string name="decline">رد تماس</string>
     <string name="answer">پاسخ</string>

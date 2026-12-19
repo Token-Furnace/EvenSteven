@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">已有另一個 SIP 通話進行中。</string>
     <string name="route_err_sip_engine">SIP 引擎未能撥出，不會轉用 SIM。</string>
     <string name="route_err_sip_engine_unavailable">所選 SIP 引擎在此版本中不可用。SIP 通話已取消，不會回退到其他引擎或 SIM 卡。</string>
+    <string name="sip_video_not_supported_line">此線路不支援視訊</string>
+    <string name="sip_video_not_available">視訊不可用</string>
     <string name="route_err_cellular_failed">經 Android Telecom 撥打 SIM 電話失敗。</string>
+    <string name="route_err_remote_emergency">遙控無法撥打緊急電話。請在本裝置上撥打。</string>
 
     <string name="decline">拒接</string>
     <string name="answer">接聽</string>

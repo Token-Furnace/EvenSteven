@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.messages
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -192,6 +193,7 @@ private fun MessageBubble(
                 MaterialTheme.colorScheme.surfaceContainerHigh
             },
             modifier = Modifier
+                .testTag("message_bubble")
                 .widthIn(max = 280.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .combinedClickable(
