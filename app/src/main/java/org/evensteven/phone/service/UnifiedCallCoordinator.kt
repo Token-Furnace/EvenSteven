@@ -1548,7 +1548,11 @@ class UnifiedCallCoordinator(
             return false
         }
         val account = lookedUp!!
+        // Issue #532: audio-only providers (voip.ms) 488 video INVITEs —
+        // never offer video there; the call goes out audio-first instead
+        // of a guaranteed rejection + redial round-trip.
         val canVideo = withVideo &&
+            !SipCallTransitions.isAudioOnlyProviderDomain(account.domain) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val key = eng.makeCall(account.id, number, withVideo = canVideo) { id ->
             if (conn != null) {
@@ -1663,7 +1667,11 @@ class UnifiedCallCoordinator(
             onSipLog("answer refused: incoming call no longer live")
             return
         }
+        val answerAccountId = (info.lineId as? CallLineId.Sip)?.accountId
         val canVideo = withVideo &&
+            !SipCallTransitions.isAudioOnlyProviderDomain(
+                answerAccountId?.let { sipAccountRepository.getAccount(it)?.domain }
+            ) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
         if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
@@ -2413,6 +2421,12 @@ class UnifiedCallCoordinator(
         }
 
         val accountId = (info.lineId as? CallLineId.Sip)?.accountId.orEmpty()
+        // Issue #532: 488 to a never-connected outgoing VIDEO invite ->
+        // one automatic AUDIO redial (same account via normal placement,
+        // so encryption policy is unchanged). Decided here from the
+        // pre-cleanup snapshot; executed after clearSipActiveCall below.
+        val audioRedial = !info.isConference &&
+            SipCallTransitions.shouldRedialAudioAfterVideoReject(info, reason)
         callLogRepository.addSipCallRecord(
             remoteNumber = info.remoteNumber,
             remoteName = info.remoteName,
@@ -2439,6 +2453,26 @@ class UnifiedCallCoordinator(
             }
         }
         clearSipActiveCall(callKey)
+        if (audioRedial) {
+            val msg = appContext.getString(R.string.sip_video_not_supported_line)
+            _lastStrictError.value = msg
+            onSipLog("sip_video_488_audio_redial account=$accountId")
+            placeCall(
+                rawNumber = info.remoteNumber,
+                requestedLine = CallLineId.Sip(accountId),
+                displayName = info.remoteName,
+                withVideo = false
+            )
+        }
+    }
+
+    override fun onSipVideoUpgradeRejected(callKey: String, reason: String) {
+        // Issue #532: the audio call stays up (engine kept it); surface why
+        // the video upgrade did not land instead of a silent no-op.
+        val base = appContext.getString(R.string.sip_video_not_available)
+        val msg = if (SipCallTransitions.endedSipCode(reason) != null) "$base: $reason" else base
+        _lastStrictError.value = msg
+        onSipLog("sip_video_upgrade_rejected $msg")
     }
 
     override fun onRemoteHoldChanged(callKey: String, onHold: Boolean) {

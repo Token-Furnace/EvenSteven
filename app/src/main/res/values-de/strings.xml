@@ -72,6 +72,8 @@
     <string name="route_err_sip_busy">Es läuft bereits ein aktiver SIP-Anruf.</string>
     <string name="route_err_sip_engine">SIP-Engine konnte den Anruf nicht starten. KEIN Fallback auf SIM.</string>
     <string name="route_err_sip_engine_unavailable">Ausgewählte SIP-Engine ist in diesem Build nicht verfügbar. SIP-Anrufe wurden abgebrochen und werden NICHT auf eine andere Engine oder SIM zurückfallen.</string>
+    <string name="sip_video_not_supported_line">Diese Leitung hat kein Video</string>
+    <string name="sip_video_not_available">Video nicht verfügbar</string>
     <string name="route_err_cellular_failed">SIM-Anruf über Android Telecom fehlgeschlagen.</string>
 
     <string name="decline">Ablehnen</string>

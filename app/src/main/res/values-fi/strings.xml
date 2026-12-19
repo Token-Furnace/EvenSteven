@@ -72,6 +72,8 @@
     <string name="route_err_sip_busy">Toinen SIP-puhelu on jo käynnissä.</string>
     <string name="route_err_sip_engine">SIP-moottori ei voinut aloittaa puhelua. EI vaihdu SIM-kortille.</string>
     <string name="route_err_sip_engine_unavailable">Valittu SIP-moottori ei ole saatavilla tässä koontiversiossa. SIP-puhelut peruttiin eikä niitä ohjata toiseen moottoriin tai SIM-korttiin.</string>
+    <string name="sip_video_not_supported_line">Tässä linjassa ei ole videota</string>
+    <string name="sip_video_not_available">Video ei ole käytettävissä</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
 
     <string name="decline">Hylkää</string>
