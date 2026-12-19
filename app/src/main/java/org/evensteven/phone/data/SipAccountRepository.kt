@@ -4,12 +4,14 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.phone.messaging.MessageRelayConfig
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.push.WebPushCrypto
+import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
@@ -21,6 +23,19 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Local-only, Keystore AES-256-GCM encrypted repository for SIP accounts.
  * Intentionally has NO getDefaultAccount() fallback to enforce strict line selection.
+ *
+ * Issue #591 store safety:
+ * - One malformed row never drops the good ones: it is quarantined (raw
+ *   text kept, in a separate encrypted prefs key) while the good rows
+ *   load and save normally.
+ * - If the store cannot be decrypted or parsed at all, [isStoreUnreadable]
+ *   is set and every write is refused (returns false, blob untouched);
+ *   callers surface a visible message. No fallback to an empty store
+ *   that a later save could persist over the intact blob.
+ * - Persists build both payloads and encrypt them fully before a single
+ *   prefs commit, so an encrypt/commit failure leaves the old blob in
+ *   place. All failure logs use constant tokens (issue #532 log-guard):
+ *   no account ids, names, passwords or tokens are ever interpolated.
  */
 class SipAccountRepository(context: Context) {
 
@@ -28,8 +43,22 @@ class SipAccountRepository(context: Context) {
     private val _accounts = MutableStateFlow<List<SipAccount>>(emptyList())
     val accounts: StateFlow<List<SipAccount>> = _accounts.asStateFlow()
 
+    /**
+     * True when an existing accounts blob could not be decrypted or
+     * parsed at all (including a present-but-unreadable quarantine blob).
+     * Writes refuse while this is set; the original blob stays untouched.
+     * Declared before [records] because [loadAccounts] sets it during
+     * initialization (a later initializer would reset it to false).
+     */
+    var isStoreUnreadable: Boolean = false
+        private set
+
     private var records = loadAccounts()
     private var messageRelays: Map<String, MessageRelayConfig>? = null
+
+    /** Raw texts of rows quarantined at load (issue #591); kept across saves. */
+    val quarantinedRowTexts: List<String>
+        @Synchronized get() = records.quarantinedRowTexts
 
     init {
         _accounts.value = records.accounts
@@ -39,13 +68,16 @@ class SipAccountRepository(context: Context) {
 
     fun getAccount(id: String): SipAccount? = _accounts.value.firstOrNull { it.id == id }
 
+    /** False when the write was refused (unreadable store, encrypt or commit failure). */
     @Synchronized
-    fun saveAccount(account: SipAccount) = persistAccounts(records.save(account))
+    fun saveAccount(account: SipAccount): Boolean = persistAccounts(records.save(account))
 
+    /** False when the write was refused; see [saveAccount]. */
     @Synchronized
-    fun deleteAccount(accountId: String) {
-        persistAccounts(records.delete(accountId))
+    fun deleteAccount(accountId: String): Boolean {
+        if (!persistAccounts(records.delete(accountId))) return false
         if (accountId in getMessageRelays()) setMessageRelay(accountId, null)
+        return true
     }
 
     fun getTailscaleAuthKey(): String {
@@ -111,21 +143,106 @@ class SipAccountRepository(context: Context) {
         return keys
     }
 
-    private fun persistAccounts(updated: SipAccountRecords) {
-        if (updated === records) return
-        val encrypted = encrypt(updated.encode())
-        prefs.edit().putString(KEY_ACCOUNTS_ENC, encrypted).apply()
+    /**
+     * Builds the full payload (good rows + quarantined raw texts) and
+     * encrypts it before touching prefs, then writes both keys in one
+     * commit. Any failure refuses the write and leaves the stored blob
+     * exactly as it was. Returns false on refusal.
+     */
+    private fun persistAccounts(updated: SipAccountRecords): Boolean {
+        if (updated === records) return true
+        if (isStoreUnreadable) {
+            Log.w(TAG, "sip_account_save_refused_unreadable_store")
+            return false
+        }
+        val encryptedAccounts = try {
+            encrypt(updated.encode())
+        } catch (_: Exception) {
+            Log.w(TAG, "sip_account_persist_encrypt_failed")
+            return false
+        }
+        val encryptedQuarantine = if (updated.quarantinedRowTexts.isEmpty()) {
+            null
+        } else {
+            try {
+                encrypt(JSONArray(updated.quarantinedRowTexts).toString())
+            } catch (_: Exception) {
+                Log.w(TAG, "sip_account_persist_encrypt_failed")
+                return false
+            }
+        }
+        val editor = prefs.edit().putString(KEY_ACCOUNTS_ENC, encryptedAccounts)
+        if (encryptedQuarantine == null) {
+            editor.remove(KEY_ACCOUNTS_QUARANTINE_ENC)
+        } else {
+            editor.putString(KEY_ACCOUNTS_QUARANTINE_ENC, encryptedQuarantine)
+        }
+        if (!editor.commit()) {
+            Log.w(TAG, "sip_account_persist_commit_failed")
+            return false
+        }
         records = updated
         _accounts.value = updated.accounts
+        return true
     }
 
     private fun loadAccounts(): SipAccountRecords {
-        val raw = prefs.getString(KEY_ACCOUNTS_ENC, null)
-        val json = raw?.let(::decrypt) ?: "[]"
-        return try {
+        val raw = prefs.getString(KEY_ACCOUNTS_ENC, null) ?: return emptyWithStoredQuarantine()
+        val json = decrypt(raw)
+        if (json == null) {
+            // Decrypt failure (incl. Keystore alias loss): the blob may
+            // still be recoverable, so refuse writes instead of treating
+            // the store as empty (issue #591).
+            isStoreUnreadable = true
+            Log.w(TAG, "sip_account_store_unreadable_decrypt")
+            return SipAccountRecords.decode("[]")
+        }
+        val decoded = try {
             SipAccountRecords.decode(json)
         } catch (_: Exception) {
-            SipAccountRecords.decode("[]")
+            isStoreUnreadable = true
+            Log.w(TAG, "sip_account_store_unreadable_parse")
+            return SipAccountRecords.decode("[]")
+        }
+        val storedQuarantine = loadStoredQuarantine()
+        if (storedQuarantine == null) {
+            // A present quarantine blob that cannot be read means a
+            // later save could not be trusted to preserve it.
+            isStoreUnreadable = true
+            Log.w(TAG, "sip_account_quarantine_unreadable")
+            return decoded
+        }
+        val merged = (storedQuarantine + decoded.quarantinedRowTexts).distinct()
+        if (decoded.quarantinedRowTexts.isNotEmpty()) {
+            Log.w(TAG, "sip_account_rows_quarantined")
+        }
+        return decoded.withQuarantinedRowTexts(merged)
+    }
+
+    /** No accounts blob: a fresh/empty store is healthy and writable. */
+    private fun emptyWithStoredQuarantine(): SipAccountRecords {
+        val stored = loadStoredQuarantine()
+        if (stored == null) {
+            isStoreUnreadable = true
+            Log.w(TAG, "sip_account_quarantine_unreadable")
+            return SipAccountRecords.decode("[]")
+        }
+        return SipAccountRecords.decode("[]").withQuarantinedRowTexts(stored)
+    }
+
+    /**
+     * The persisted quarantined raw texts, or null when a quarantine
+     * blob exists but cannot be decrypted or parsed. An absent key is
+     * an empty list (healthy).
+     */
+    private fun loadStoredQuarantine(): List<String>? {
+        val raw = prefs.getString(KEY_ACCOUNTS_QUARANTINE_ENC, null) ?: return emptyList()
+        val json = decrypt(raw) ?: return null
+        return try {
+            val array = JSONArray(json)
+            List(array.length()) { array.getString(it) }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -188,8 +305,10 @@ class SipAccountRepository(context: Context) {
     }
 
     companion object {
+        private const val TAG = "EvenStevenSipAccounts"
         private const val PREFS_NAME = "evensteven_sip_accounts"
         private const val KEY_ACCOUNTS_ENC = "accounts_enc"
+        private const val KEY_ACCOUNTS_QUARANTINE_ENC = "accounts_quarantine_enc"
         private const val KEY_TS_AUTH_KEY_ENC = "ts_auth_key_enc"
         private const val KEY_NTFY_AUTH_TOKEN_ENC = "ntfy_auth_token_enc"
         private const val KEY_WEBPUSH_KEYS_ENC = "webpush_keys_enc"

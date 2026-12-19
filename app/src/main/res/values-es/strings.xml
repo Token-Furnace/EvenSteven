@@ -48,6 +48,8 @@
     <string name="save">Guardar</string>
     <string name="edit">Editar</string>
     <string name="delete">Eliminar</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Restablecer</string>
     <string name="confirm">Confirmar</string>
 
@@ -77,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">El motor SIP seleccionado no está disponible en esta compilación. Las llamadas SIP se cancelaron y NO pasarán a otro motor ni a la SIM.</string>
     <string name="sip_video_not_supported_line">Esta línea no tiene video</string>
     <string name="sip_video_not_available">Video no disponible</string>
+    <string name="in_call_camera_failed">Cámara no disponible: tu imagen no se está enviando</string>
+    <string name="in_call_video_display_failed">Problema de vídeo: puede que no veas a la otra persona</string>
+    <string name="in_call_camera_permission_denied">Permiso de cámara denegado: el vídeo no se inició</string>
     <string name="sip_call_rejected">Llamada rechazada: %1$s</string>
     <string name="route_err_cellular_failed">Error al realizar llamada SIM vía Android Telecom.</string>
     <string name="route_err_remote_emergency">Las llamadas de emergencia están bloqueadas desde el control remoto. Llama desde este dispositivo.</string>
@@ -115,6 +120,7 @@
     <string name="reg_registering">Registrando…</string>
     <string name="reg_registered">En línea</string>
     <string name="reg_error">Error</string>
+    <string name="reg_disabled">Desactivado</string>
 
     <string name="provider_local_name">PBX Local / LAN</string>
     <string name="provider_custom_name">SIP personalizado</string>
@@ -359,6 +365,7 @@
     <string name="call_stats_traffic">%1$s kbps • Paquetes %2$s • Pérdida %3$s</string>
     <string name="privacy_policy">Política de privacidad</string>
     <string name="privacy_unavailable">Ningún navegador pudo abrir la política de privacidad.</string>
+    <string name="sip_account_store_unreadable">No se pudieron leer las líneas guardadas, por lo que no se guardaron los cambios y las líneas existentes quedaron sin cambios.</string>
     <string name="history_outgoing">Llamada saliente</string>
     <string name="history_missed">Llamada perdida</string>
     <string name="history_declined">Rechazada</string>
@@ -442,6 +449,9 @@
     <string name="messages_mms_downloading">Descargando…</string>
     <string name="messages_mms_group_participants">Grupo · %1$d participantes</string>
     <string name="messages_mms_unsupported_attachment">Adjunto no compatible</string>
+    <string name="messages_mms_download">Descargar</string>
+    <string name="messages_mms_dismiss">Descartar</string>
+    <string name="messages_mms_access_unavailable">Mensaje no disponible</string>
     <string name="messages_mms_empty_carrier_messages">Sin mensajes del operador</string>
     <string name="retry_button">Reintentar</string>
     <string name="account_caller_id_name">Nombre de identificación de llamada:</string>

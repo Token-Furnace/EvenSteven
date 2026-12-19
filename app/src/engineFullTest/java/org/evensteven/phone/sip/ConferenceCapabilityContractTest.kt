@@ -152,7 +152,7 @@ class ConferenceCapabilityContractTest {
     }
 
     private fun linphoneSeat(): ConferenceSeat {
-        val source = source("src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt")
+        val source = source("src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt")
         val merge = functionBody(
             source,
             "override fun mergeIntoConference(keys: List<String>): Boolean {",

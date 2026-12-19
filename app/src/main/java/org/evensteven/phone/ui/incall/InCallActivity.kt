@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.util.Log
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -114,6 +115,14 @@ class InCallActivity : ComponentActivity() {
                     ) {
                         pending.second.invoke()
                     }
+                } else if (!granted && pending != null) {
+                    // Media item (b): a denied camera permission used to drop
+                    // the video action silently.
+                    Toast.makeText(
+                        this@InCallActivity,
+                        R.string.in_call_camera_permission_denied,
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
 

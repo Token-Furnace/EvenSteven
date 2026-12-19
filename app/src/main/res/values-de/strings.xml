@@ -48,6 +48,8 @@
     <string name="save">Speichern</string>
     <string name="edit">Bearbeiten</string>
     <string name="delete">Löschen</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Zurücksetzen</string>
     <string name="confirm">Bestätigen</string>
 
@@ -77,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">Ausgewählte SIP-Engine ist in diesem Build nicht verfügbar. SIP-Anrufe wurden abgebrochen und werden NICHT auf eine andere Engine oder SIM zurückfallen.</string>
     <string name="sip_video_not_supported_line">Diese Leitung hat kein Video</string>
     <string name="sip_video_not_available">Video nicht verfügbar</string>
+    <string name="in_call_camera_failed">Kamera nicht verfügbar - Ihr Bild wird nicht gesendet</string>
+    <string name="in_call_video_display_failed">Videoproblem - Sie sehen die andere Person möglicherweise nicht</string>
+    <string name="in_call_camera_permission_denied">Kameraerlaubnis verweigert - Video nicht gestartet</string>
     <string name="sip_call_rejected">Anruf abgelehnt: %1$s</string>
     <string name="route_err_cellular_failed">SIM-Anruf über Android Telecom fehlgeschlagen.</string>
     <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
@@ -115,6 +120,7 @@
     <string name="reg_registering">Registriert…</string>
     <string name="reg_registered">Online</string>
     <string name="reg_error">Fehler</string>
+    <string name="reg_disabled">Deaktiviert</string>
 
     <string name="provider_local_name">Lokale TK-Anlage / LAN</string>
     <string name="provider_custom_name">Benutzerdefinierter SIP</string>
@@ -359,6 +365,7 @@
     <string name="call_stats_traffic">%1$s kbps • Pakete %2$s • Verlust %3$s</string>
     <string name="privacy_policy">Datenschutzerklärung</string>
     <string name="privacy_unavailable">Die Datenschutzerklärung konnte in keinem Browser geöffnet werden.</string>
+    <string name="sip_account_store_unreadable">Gespeicherte Leitungen konnten nicht gelesen werden; Änderungen wurden daher nicht gespeichert und vorhandene Leitungen blieben unverändert.</string>
     <string name="history_outgoing">Ausgehender Anruf</string>
     <string name="history_missed">Verpasster Anruf</string>
     <string name="history_declined">Abgelehnt</string>
@@ -442,6 +449,9 @@
     <string name="messages_mms_downloading">Wird heruntergeladen…</string>
     <string name="messages_mms_group_participants">Gruppe · %1$d Teilnehmende</string>
     <string name="messages_mms_unsupported_attachment">Nicht unterstützter Anhang</string>
+    <string name="messages_mms_download">Herunterladen</string>
+    <string name="messages_mms_dismiss">Schließen</string>
+    <string name="messages_mms_access_unavailable">Nachricht nicht verfügbar</string>
     <string name="messages_mms_empty_carrier_messages">Keine Nachrichten vom Anbieter</string>
     <string name="retry_button">Erneut versuchen</string>
     <string name="account_caller_id_name">Anrufer-ID-Name:</string>

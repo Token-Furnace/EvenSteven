@@ -30,10 +30,6 @@ def copy_tree(dest):
         ROOT / "engine-baresip", dest / "engine-baresip",
         ignore=shutil.ignore_patterns("build"),
     )
-    shutil.copytree(
-        ROOT / "app/src/main/java/org/evensteven/phone/sip/baresip",
-        dest / "app/src/main/java/org/evensteven/phone/sip/baresip",
-    )
     return dest
 
 
@@ -101,14 +97,23 @@ class EngineBaresipBoundary(unittest.TestCase):
         p.write_text(p.read_text().replace('    include(":engine-baresip")\n', ""))
         self.assert_problem(":engine-baresip")
 
+    def resurrect(self, rel, text):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+
     def test_resurrected_interface_in_app_fails(self):
-        p = self.root / "app/src/main/java/org/evensteven/phone/sip/baresip/BaresipNativePort.kt"
-        p.write_text("package org.evensteven.phone.sip.baresip\n\ninterface BaresipNativePort\n")
+        self.resurrect(
+            "app/src/main/java/org/evensteven/phone/sip/baresip/BaresipNativePort.kt",
+            "package org.evensteven.phone.sip.baresip\n\ninterface BaresipNativePort\n",
+        )
         self.assert_problem("moved type still declared in app")
 
     def test_resurrected_engine_in_app_fails(self):
-        p = self.root / "app/src/main/java/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt"
-        p.write_text("package org.evensteven.phone.sip.baresip\n\nclass BaresipSipEngine\n")
+        self.resurrect(
+            "app/src/main/java/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt",
+            "package org.evensteven.phone.sip.baresip\n\nclass BaresipSipEngine\n",
+        )
         self.assert_problem("moved type still declared in app")
 
     def test_missing_interface_in_module_fails(self):

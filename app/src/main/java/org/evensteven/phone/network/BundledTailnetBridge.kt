@@ -33,6 +33,18 @@ internal class BundledTailnetBridge : TailnetBridge {
         proxyHost: String, proxyPort: Long, proxyUser: String, proxyPass: String, proxyTls: Boolean,
         host: String, port: Long, caCertPath: String
     ): Long = Tsbridge.ensureSocksRelay(proxyHost, proxyPort, proxyUser, proxyPass, proxyTls, host, port, caCertPath)
+    override fun sipRelayToken(host: String, port: Long, transport: String): String =
+        Tsbridge.sipRelayToken(host, port, transport) ?: ""
+    override fun socksRelayToken(
+        proxyHost: String, proxyPort: Long, proxyUser: String, proxyTls: Boolean, host: String, port: Long
+    ): String = Tsbridge.socksRelayToken(proxyHost, proxyPort, proxyUser, proxyTls, host, port) ?: ""
+    override fun socksTurnRelayToken(
+        proxyHost: String, proxyPort: Long, proxyUser: String, proxyTls: Boolean,
+        host: String, port: Long,
+        turnHost: String, turnPort: Long, turnTransport: String
+    ): String = Tsbridge.socksTurnRelayToken(
+        proxyHost, proxyPort, proxyUser, proxyTls, host, port, turnHost, turnPort, turnTransport
+    ) ?: ""
     override fun ensureSocksTurnSipRelay(
         proxyHost: String, proxyPort: Long, proxyUser: String, proxyPass: String, proxyTls: Boolean,
         host: String, port: Long,

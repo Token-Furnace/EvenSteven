@@ -48,6 +48,8 @@
     <string name="save">Išsaugoti</string>
     <string name="edit">Redaguoti</string>
     <string name="delete">Ištrinti</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Atstatyti</string>
     <string name="confirm">Patvirtinti</string>
 
@@ -77,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">Pasirinktas SIP variklis nepasiekiamas šioje versijoje. SIP skambučiai atšaukti ir nebus nukreipti į kitą variklį ar SIM.</string>
     <string name="sip_video_not_supported_line">Šioje linijoje nėra vaizdo</string>
     <string name="sip_video_not_available">Vaizdas nepasiekiamas</string>
+    <string name="in_call_camera_failed">Fotoaparatas nepasiekiamas – jūsų vaizdas nesiunčiamas</string>
+    <string name="in_call_video_display_failed">Vaizdo rodymo problema – galite nematiti kito pašnekovo</string>
+    <string name="in_call_camera_permission_denied">Kameros leidimas atmestas – vaizdo įrašas nepradėtas</string>
     <string name="sip_call_rejected">Skambutis atmestas: %1$s</string>
     <string name="route_err_cellular_failed">Nepavyko atlikti SIM skambučio per Android Telecom.</string>
     <string name="route_err_remote_emergency">Skubūs iškvietimai užblokuoti nuotolinio valdymo metu. Skambinkite šiame įrenginyje.</string>
@@ -117,6 +122,7 @@
     <string name="reg_registering">Registruojamasi…</string>
     <string name="reg_registered">Prisijungęs</string>
     <string name="reg_error">Klaida</string>
+    <string name="reg_disabled">Išjungta</string>
 
     <string name="provider_local_name">Vietinė PBX / LAN</string>
     <string name="provider_custom_name">Kitas SIP</string>
@@ -371,6 +377,7 @@
     <string name="call_stats_traffic">%1$s kbps • Paketai %2$s • Praradimas %3$s</string>
     <string name="privacy_policy">Privatumo politika</string>
     <string name="privacy_unavailable">Jokia naršyklė negalėjo atidaryti privatumo politikos.</string>
+    <string name="sip_account_store_unreadable">Nepavyko perskaityti išsaugotų eilučių, todėl pakeitimai nebuvo išsaugoti, o esamos eilutės liko nepakeistos.</string>
     <string name="history_outgoing">Išeinantis skambutis</string>
     <string name="history_missed">Praleistas skambutis</string>
     <string name="history_declined">Atmesta</string>
@@ -454,6 +461,9 @@
     <string name="messages_mms_downloading">Atsisiunčiama…</string>
     <string name="messages_mms_group_participants">Grupė · %1$d dalyviai</string>
     <string name="messages_mms_unsupported_attachment">Nepalaikomas priedas</string>
+    <string name="messages_mms_download">Atsisiųsti</string>
+    <string name="messages_mms_dismiss">Atmesti</string>
+    <string name="messages_mms_access_unavailable">Žinutė nepasiekiama</string>
     <string name="messages_mms_empty_carrier_messages">Nėra operatoriaus pranešimų</string>
     <string name="retry_button">Bandyti dar kartą</string>
     <string name="account_caller_id_name">Skambinančiojo ID vardas:</string>

@@ -525,6 +525,66 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	return port
 }
 
+// SipRelayToken returns the auth token for a tailnet SIP relay and
+// arms its first-frame gate (issue #491). Empty when no such relay
+// exists. The token is a credential: callers must not log it.
+func SipRelayToken(remoteHost string, remotePort int, transport string) string {
+	t := strings.ToUpper(strings.TrimSpace(transport))
+	if t != "TCP" && t != "TLS" {
+		t = "UDP"
+	}
+	key := fmt.Sprintf("%s:%d:%s", strings.ToLower(strings.TrimSpace(remoteHost)), remotePort, t)
+	mu.Lock()
+	inst, ok := relays[key]
+	mu.Unlock()
+	if !ok {
+		return ""
+	}
+	return inst.relayToken()
+}
+
+// SocksRelayToken returns the auth token for a SOCKS SIP relay and
+// arms its first-frame gate (issue #491). Empty when no such relay
+// exists. The token is a credential: callers must not log it.
+func SocksRelayToken(proxyHost string, proxyPort int, proxyUser string, proxyTls bool, remoteHost string, remotePort int) string {
+	key := fmt.Sprintf("socks:%s:%d:%s->%s:%d", strings.TrimSpace(proxyHost), proxyPort, proxyUser, strings.TrimSpace(remoteHost), remotePort)
+	if proxyTls {
+		// Mirror EnsureSocksRelay: TLS-wrapped legs are distinct relays.
+		key += "+tls"
+	}
+	mu.Lock()
+	inst, ok := relays[key]
+	mu.Unlock()
+	if !ok {
+		return ""
+	}
+	return inst.relayToken()
+}
+
+// SocksTurnRelayToken returns the auth token for a SOCKS+TURN relay and
+// arms its first-frame gate (issue #491). Empty when no such relay
+// exists. The token is a credential: callers must not log it.
+func SocksTurnRelayToken(proxyHost string, proxyPort int, proxyUser string, proxyTls bool, remoteHost string, remotePort int, turnHost string, turnPort int, turnTransport string) string {
+	tt, ok := normalizeTurnTransport(turnTransport)
+	if !ok {
+		return ""
+	}
+	userTag := "anon"
+	if proxyUser != "" {
+		uh := sha256.Sum256([]byte(proxyUser))
+		userTag = hex.EncodeToString(uh[:4])
+	}
+	key := fmt.Sprintf("socksturn:%s:%d:%t:%s->%s:%d/turn:%s:%d:%s",
+		strings.TrimSpace(proxyHost), proxyPort, proxyTls, userTag, strings.TrimSpace(remoteHost), remotePort, strings.TrimSpace(turnHost), turnPort, tt)
+	mu.Lock()
+	inst, ok := relays[key]
+	mu.Unlock()
+	if !ok {
+		return ""
+	}
+	return inst.relayToken()
+}
+
 // loadSipRelayCAPool builds the root pool for a TLS relay leg from an
 // optional PEM CA bundle layered on top of the platform system roots so
 // staging sip-lab-ca.pem never breaks verification of public TLS servers
@@ -644,6 +704,7 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 		socksPassword:  proxyPass,
 		socksCredHash:  credHash,
 		socksProxyTls:  proxyTls,
+		authToken:      newRelayToken(),
 	}
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
@@ -735,6 +796,7 @@ func EnsureSocksTurnRelay(
 		socksUser:      proxyUser,
 		socksPassword:  proxyPass,
 		socksCredHash:  credHash,
+		authToken:      newRelayToken(),
 		turnMode:       true,
 		turnCfg: &turnConfig{
 			host:      turnHost,

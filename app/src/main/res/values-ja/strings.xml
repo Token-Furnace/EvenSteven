@@ -48,6 +48,8 @@
     <string name="save">保存</string>
     <string name="edit">編集</string>
     <string name="delete">削除</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">リセット</string>
     <string name="confirm">確認</string>
 
@@ -77,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">選択したSIPエンジンはこのビルドでは利用できません。SIP通話はキャンセルされ、別のエンジンやSIMにフォールバックしません。</string>
     <string name="sip_video_not_supported_line">この回線はビデオに対応していません</string>
     <string name="sip_video_not_available">ビデオは利用できません</string>
+    <string name="in_call_camera_failed">カメラを利用できません - 画像が送信されていません</string>
+    <string name="in_call_video_display_failed">映像表示の問題 - 相手が見えない場合があります</string>
+    <string name="in_call_camera_permission_denied">カメラの許可が拒否されました - 映像は開始されていません</string>
     <string name="sip_call_rejected">通話が拒否されました: %1$s</string>
     <string name="route_err_cellular_failed">Android Telecom経由のSIM発信に失敗しました。</string>
     <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
@@ -114,6 +119,7 @@
     <string name="reg_registering">登録中…</string>
     <string name="reg_registered">オンライン</string>
     <string name="reg_error">エラー</string>
+    <string name="reg_disabled">無効</string>
 
     <string name="provider_local_name">ローカルPBX / LAN</string>
     <string name="provider_custom_name">カスタムSIP</string>
@@ -353,6 +359,7 @@
     <string name="call_stats_traffic">%1$s kbps • パケット数 %2$s • 損失率 %3$s</string>
     <string name="privacy_policy">プライバシーポリシー</string>
     <string name="privacy_unavailable">ブラウザがプライバシーポリシーを開けませんでした。</string>
+    <string name="sip_account_store_unreadable">保存済みの回線を読み取れなかったため、変更は保存されず、既存の回線は変更されていません。</string>
     <string name="history_outgoing">発信</string>
     <string name="history_missed">不在着信</string>
     <string name="history_declined">拒否</string>
@@ -436,6 +443,9 @@
     <string name="messages_mms_downloading">ダウンロード中…</string>
     <string name="messages_mms_group_participants">グループ · %1$d 人の参加者</string>
     <string name="messages_mms_unsupported_attachment">未対応の添付ファイル</string>
+    <string name="messages_mms_download">ダウンロード</string>
+    <string name="messages_mms_dismiss">閉じる</string>
+    <string name="messages_mms_access_unavailable">メッセージを利用できません</string>
     <string name="messages_mms_empty_carrier_messages">キャリアメッセージはありません</string>
     <string name="retry_button">再試行</string>
     <string name="account_caller_id_name">発信者ID名:</string>

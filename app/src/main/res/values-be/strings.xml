@@ -48,6 +48,8 @@
     <string name="save">Захаваць</string>
     <string name="edit">Рэдагаваць</string>
     <string name="delete">Выдаліць</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Скінуць</string>
     <string name="confirm">Пацвердзіць</string>
 
@@ -77,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">Абраны SIP-рухавік недаступны ў гэтай зборцы. SIP-выклікі адменены і НЕ будуць пераключацца на іншы рухавік або SIM.</string>
     <string name="sip_video_not_supported_line">Гэтая лінія не мае відэа</string>
     <string name="sip_video_not_available">Відэа недаступна</string>
+    <string name="in_call_camera_failed">Камера недаступная - ваша выява не адпраўляецца</string>
+    <string name="in_call_video_display_failed">Праблема з адлюстраваннем відэа - вы можаце не бачыць суразмоўцу</string>
+    <string name="in_call_camera_permission_denied">Дазвол на камеру адхілены - відэа не запушчана</string>
     <string name="sip_call_rejected">Выклік адхілены: %1$s</string>
     <string name="route_err_cellular_failed">Не ўдалося здзейсніць выклік праз SIM у Android Telecom.</string>
     <string name="route_err_remote_emergency">Экстранныя выклікі заблакаваны пры дыстанцыйным кіраванні. Набярыце нумар на гэтай прыладзе.</string>
@@ -117,6 +122,7 @@
     <string name="reg_registering">Рэгістрацыя…</string>
     <string name="reg_registered">У сетцы</string>
     <string name="reg_error">Памылка</string>
+    <string name="reg_disabled">Выключана</string>
 
     <string name="provider_local_name">Лакальная АТС / LAN</string>
     <string name="provider_custom_name">Іншы SIP</string>
@@ -371,6 +377,7 @@
     <string name="call_stats_traffic">%1$s kbps • Пакеты %2$s • Страты %3$s</string>
     <string name="privacy_policy">Палітыка прыватнасці</string>
     <string name="privacy_unavailable">Ні адзін браўзер не змог адкрыць палітыку прыватнасці.</string>
+    <string name="sip_account_store_unreadable">Не ўдалося прачытаць захаваныя лініі, таму змены не былі захаваны, а існуючыя лініі засталіся без змен.</string>
     <string name="history_outgoing">Выходны выклік</string>
     <string name="history_missed">Прапушчаны выклік</string>
     <string name="history_declined">Адхілена</string>
@@ -454,6 +461,9 @@
     <string name="messages_mms_downloading">Спампоўваецца…</string>
     <string name="messages_mms_group_participants">Група · %1$d удзельніка</string>
     <string name="messages_mms_unsupported_attachment">Непадтрымліваны ўкладанне</string>
+    <string name="messages_mms_download">Спампаваць</string>
+    <string name="messages_mms_dismiss">Адхіліць</string>
+    <string name="messages_mms_access_unavailable">Паведамленне недаступнае</string>
     <string name="messages_mms_empty_carrier_messages">Няма аператарскіх паведамленняў</string>
     <string name="retry_button">Паўтарыць</string>
     <string name="account_caller_id_name">Імя ідэнтыфікатара выкліку:</string>

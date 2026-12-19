@@ -47,6 +47,20 @@ public interface TailnetBridge {
         return -1L;
     }
     /**
+     * Returns the relay auth token for a tailnet SIP relay and arms its
+     * first-frame gate (#491); empty when no such relay exists. The
+     * token is a credential: never log it.
+     */
+    default String sipRelayToken(String host, long port, String transport) { return ""; }
+    /** Same as {@link #sipRelayToken} for a SOCKS SIP relay (#491). */
+    default String socksRelayToken(String proxyHost, long proxyPort, String proxyUser,
+                                   boolean proxyTls, String host, long port) { return ""; }
+    /** Same as {@link #sipRelayToken} for a SOCKS+TURN relay (#491). */
+    default String socksTurnRelayToken(String proxyHost, long proxyPort, String proxyUser,
+                                       boolean proxyTls,
+                                       String host, long port,
+                                       String turnHost, long turnPort, String turnTransport) { return ""; }
+    /**
      * Opens/reuses a loopback SIP+TURN relay whose signaling leg dials
      * host:port through an authenticated SOCKS5 proxy (optionally wrapped
      * in verified TLS when proxyTls is true) and verified SIP TLS, while

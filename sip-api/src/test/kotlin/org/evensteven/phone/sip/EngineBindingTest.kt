@@ -89,6 +89,14 @@ class EngineBindingTest {
             calls += "onSipVideoUpgradeRejected:$callKey:$reason"
         }
 
+        override fun onSipCameraNotWorking(callKey: String) {
+            calls += "onSipCameraNotWorking:$callKey"
+        }
+
+        override fun onSipVideoDisplayError(callKey: String) {
+            calls += "onSipVideoDisplayError:$callKey"
+        }
+
         override fun onAudioDevicesChanged() {
             calls += "onAudioDevicesChanged"
         }
@@ -136,6 +144,8 @@ class EngineBindingTest {
         binding.onCallEncryptionChanged("key-1", SipMediaEncryption.SRTP, verified = true, sasToken = "sas")
         binding.onCallVideoStateChanged("key-1", localVideoEnabled = true, remoteVideoEnabled = false, incomingVideoOffer = true, canSwitchCamera = true)
         binding.onSipVideoUpgradeRejected("key-1", "SIP 488 Not Acceptable Here")
+        binding.onSipCameraNotWorking("key-1")
+        binding.onSipVideoDisplayError("key-1")
         binding.onAudioDevicesChanged()
         binding.onAudioRouteReported("key-1", AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH, null)
         binding.onSipLog("a log line")
@@ -154,6 +164,8 @@ class EngineBindingTest {
         "onCallEncryptionChanged:key-1:SRTP:true:sas",
         "onCallVideoStateChanged:key-1:true:false:true:true",
         "onSipVideoUpgradeRejected:key-1:SIP 488 Not Acceptable Here",
+        "onSipCameraNotWorking:key-1",
+        "onSipVideoDisplayError:key-1",
         "onAudioDevicesChanged",
         "onAudioRouteReported:key-1:BLUETOOTH:BLUETOOTH:null",
         "onSipLog:a log line",
@@ -162,7 +174,7 @@ class EngineBindingTest {
     )
 
     @Test
-    fun forwardsAllFourteenCallbacksWhenCurrent() {
+    fun forwardsEveryCallbackWhenCurrent() {
         val delegate = RecordingListener()
         val binding = EngineBinding(delegate) { true }
         fireAll(binding)

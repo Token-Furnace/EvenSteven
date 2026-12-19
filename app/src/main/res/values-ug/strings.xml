@@ -48,6 +48,8 @@
     <string name="save">ساقلاش</string>
     <string name="edit">تەھرىرلەش</string>
     <string name="delete">ئۆچۈرۈش</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">ئەسلىگە قايتۇرۇش</string>
     <string name="confirm">جەزملەشتۈرۈش</string>
 
@@ -77,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">تاللانغان SIP ماتورى بۇ بايراقتا بار ئەمەس. SIP تېلېفونلىرى بىكار قىلىندى ۋە باشقا ماتور ياكى SIM غا ئالماشتۇرۇلمايدۇ.</string>
     <string name="sip_video_not_supported_line">بۇ خەتتە كۆرۈنۈش يوق</string>
     <string name="sip_video_not_available">كۆرۈنۈش قولايسىز</string>
+    <string name="in_call_camera_failed">كامېرا بار ئەمەس - رەسىمىڭىز ئەۋەتىلمەيۋاتىدۇ</string>
+    <string name="in_call_video_display_failed">سىن پېچە ئېكران خاتالىقى - قارشى تەرەپنى كۆرمەسلىكىڭىز مۇمكىن</string>
+    <string name="in_call_camera_permission_denied">كامېرا ئىجازىتى رەت قىلىندى - سىن باشلانمىدى</string>
     <string name="sip_call_rejected">چاقىرىق رەت قىلىندى: %1$s</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
     <string name="route_err_remote_emergency">جىددىي قۇتقۇزۇش تېلېفونى يىراقتىن كونتروللاش ئارقىلىق چەكلەنگەن. بۇ ئۈسكۈنىدە تېلېفون قىلىڭ.</string>
@@ -115,6 +120,7 @@
     <string name="reg_registering">تىزىملىتىۋاتىدۇ…</string>
     <string name="reg_registered">توردا</string>
     <string name="reg_error">خاتالىق</string>
+    <string name="reg_disabled">ئۆچۈك</string>
 
     <string name="provider_local_name">يەرلىك PBX / LAN</string>
     <string name="provider_custom_name">باشقا SIP</string>
@@ -359,6 +365,7 @@
     <string name="call_stats_traffic">%1$s kbps • سانلىق مەلۇمات بوغچىسى %2$s • يوقىلىش نىسبىتى %3$s</string>
     <string name="privacy_policy">شەخسىيەت سىياسىتى</string>
     <string name="privacy_unavailable">ھېچقانداق توركۆرگۈچ شەخسىيەت سىياسىتىنى ئاچالمىدى.</string>
+    <string name="sip_account_store_unreadable">ساقلانغان قۇرلارنى ئوقۇشقا بولمىدى، شۇڭا ئۆزگەرتىشلەر ساقلانمىدى ۋە مەۋجۇت قۇرلار ئۆزگەرمەي قالدى.</string>
     <string name="history_outgoing">چىققان تېلېفون</string>
     <string name="history_missed">جاۋابسىز تېلېفون</string>
     <string name="history_declined">رەت قىلىندى</string>
@@ -442,6 +449,9 @@
     <string name="messages_mms_downloading">چۈشۈرۈلۈۋاتىدۇ…</string>
     <string name="messages_mms_group_participants">گۇرۇپپا · %1$d قاتناشقۇچى</string>
     <string name="messages_mms_unsupported_attachment">قوللانمايدىغان قوشۇمچە</string>
+    <string name="messages_mms_download">چۈشۈرۈش</string>
+    <string name="messages_mms_dismiss">يېپىش</string>
+    <string name="messages_mms_access_unavailable">ئۇچۇر بار ئەمەس</string>
     <string name="messages_mms_empty_carrier_messages">تېلېفون ئوپېراتور ئۇچۇرلىرى يوق</string>
     <string name="retry_button">قايتا سىنا</string>
     <string name="account_caller_id_name">چاقىرغۇچى ID ئىسمى:</string>

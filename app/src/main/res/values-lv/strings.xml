@@ -48,6 +48,8 @@
     <string name="save">Saglabāt</string>
     <string name="edit">Rediģēt</string>
     <string name="delete">Dzēst</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Atiestatīt</string>
     <string name="confirm">Apstiprināt</string>
 
@@ -77,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">Izvēlētais SIP dzinējs nav pieejams šajā versijā. SIP zvani tika atcelti un netiks novirzīti uz citu dzinēju vai SIM.</string>
     <string name="sip_video_not_supported_line">Šajā līnijā nav video</string>
     <string name="sip_video_not_available">Video nav pieejams</string>
+    <string name="in_call_camera_failed">Kamera nav pieejama - jūsu attēls netiek sūtīts</string>
+    <string name="in_call_video_display_failed">Video attēlošanas problēma - jūs, iespējams, neredzat otru personu</string>
+    <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
     <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
     <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
@@ -116,6 +121,7 @@
     <string name="reg_registering">Reģistrējas…</string>
     <string name="reg_registered">Tiešsaistē</string>
     <string name="reg_error">Kļūda</string>
+    <string name="reg_disabled">Izslēgts</string>
 
     <string name="provider_local_name">Vietējā PBX / LAN</string>
     <string name="provider_custom_name">Cits SIP</string>
@@ -365,6 +371,7 @@
     <string name="call_stats_traffic">%1$s kbps • Paketes %2$s • Zudumi %3$s</string>
     <string name="privacy_policy">Privātuma politika</string>
     <string name="privacy_unavailable">Neviens pārlūks nevarēja atvērt privātuma politiku.</string>
+    <string name="sip_account_store_unreadable">Neizdevās nolasīt saglabātās rindas, tāpēc izmaiņas netika saglabātas un esošās rindas palika nemainītas.</string>
     <string name="history_outgoing">Izejošais zvans</string>
     <string name="history_missed">Neatbildēts zvans</string>
     <string name="history_declined">Noraidīts</string>
@@ -448,6 +455,9 @@
     <string name="messages_mms_downloading">Lejupielādē…</string>
     <string name="messages_mms_group_participants">Grupa · %1$d dalībnieki</string>
     <string name="messages_mms_unsupported_attachment">Neatbalstīts pielikums</string>
+    <string name="messages_mms_download">Lejupielādēt</string>
+    <string name="messages_mms_dismiss">Aizvērt</string>
+    <string name="messages_mms_access_unavailable">Ziņojums nav pieejams</string>
     <string name="messages_mms_empty_carrier_messages">Nav operatora ziņojumu</string>
     <string name="retry_button">Mēģināt vēlreiz</string>
     <string name="account_caller_id_name">Zvanītāja ID vārds:</string>

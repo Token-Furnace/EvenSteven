@@ -48,6 +48,8 @@
     <string name="save">Tallenna</string>
     <string name="edit">Muokkaa</string>
     <string name="delete">Poista</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Nollaa</string>
     <string name="confirm">Vahvista</string>
 
@@ -77,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">Valittu SIP-moottori ei ole saatavilla tässä koontiversiossa. SIP-puhelut peruttiin eikä niitä ohjata toiseen moottoriin tai SIM-korttiin.</string>
     <string name="sip_video_not_supported_line">Tässä linjassa ei ole videota</string>
     <string name="sip_video_not_available">Video ei ole käytettävissä</string>
+    <string name="in_call_camera_failed">Kamera ei ole käytettävissä - kuvaasi ei lähetetä</string>
+    <string name="in_call_video_display_failed">Videonnäytön ongelma - et ehkä näe toista osapuolta</string>
+    <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
     <string name="sip_call_rejected">Puhelu hylätty: %1$s</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
     <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
@@ -115,6 +120,7 @@
     <string name="reg_registering">Rekisteröidään…</string>
     <string name="reg_registered">Verkossa</string>
     <string name="reg_error">Virhe</string>
+    <string name="reg_disabled">Pois päältä</string>
 
     <string name="provider_local_name">Paikallinen PBX / LAN</string>
     <string name="provider_custom_name">Mukautettu SIP</string>
@@ -359,6 +365,7 @@
     <string name="call_stats_traffic">%1$s kbps • Paketit %2$s • Hävikki %3$s</string>
     <string name="privacy_policy">Tietosuojakäytäntö</string>
     <string name="privacy_unavailable">Yksikään selain ei voinut avata tietosuojakäytäntöä.</string>
+    <string name="sip_account_store_unreadable">Tallennettuja linjoja ei voitu lukea, joten muutoksia ei tallennettu ja olemassa olevat linjat jäivät muuttumattomiksi.</string>
     <string name="history_outgoing">Lähtevä puhelu</string>
     <string name="history_missed">Vastaamaton puhelu</string>
     <string name="history_declined">Hylätty</string>
@@ -442,6 +449,9 @@
     <string name="messages_mms_downloading">Ladataan…</string>
     <string name="messages_mms_group_participants">Ryhmä · %1$d osallistujaa</string>
     <string name="messages_mms_unsupported_attachment">Ei tuettu liite</string>
+    <string name="messages_mms_download">Lataa</string>
+    <string name="messages_mms_dismiss">Hylkää</string>
+    <string name="messages_mms_access_unavailable">Viesti ei ole käytettävissä</string>
     <string name="messages_mms_empty_carrier_messages">Ei operaattorin viestejä</string>
     <string name="retry_button">Yritä uudelleen</string>
     <string name="account_caller_id_name">Soittajan tunnistenimi:</string>

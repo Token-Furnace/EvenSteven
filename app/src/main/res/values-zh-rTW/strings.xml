@@ -48,6 +48,8 @@
     <string name="save">儲存</string>
     <string name="edit">編輯</string>
     <string name="delete">刪除</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">重設</string>
     <string name="confirm">確認</string>
 
@@ -77,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">所選 SIP 引擎在此版本中不可用。SIP 通話已取消，不會回退到其他引擎或 SIM 卡。</string>
     <string name="sip_video_not_supported_line">此線路不支援視訊</string>
     <string name="sip_video_not_available">視訊不可用</string>
+    <string name="in_call_camera_failed">相機無法使用 - 您的畫面未傳送</string>
+    <string name="in_call_video_display_failed">視訊顯示問題 - 您可能看不到對方</string>
+    <string name="in_call_camera_permission_denied">相機權限被拒絕 - 視訊未啟動</string>
     <string name="sip_call_rejected">通話被拒絕：%1$s</string>
     <string name="route_err_cellular_failed">透過 Android Telecom 撥打 SIM 電話失敗。</string>
     <string name="route_err_remote_emergency">遠端控制無法撥打緊急電話。請在本裝置上撥打。</string>
@@ -114,6 +119,7 @@
     <string name="reg_registering">註冊中…</string>
     <string name="reg_registered">在線</string>
     <string name="reg_error">錯誤</string>
+    <string name="reg_disabled">已停用</string>
 
     <string name="provider_local_name">本地 PBX / 區域網路</string>
     <string name="provider_custom_name">自訂 SIP</string>
@@ -353,6 +359,7 @@
     <string name="call_stats_traffic">%1$s kbps • 封包 %2$s • 封包遺失率 %3$s</string>
     <string name="privacy_policy">隱私權政策</string>
     <string name="privacy_unavailable">沒有瀏覽器可以開啟隱私權政策。</string>
+    <string name="sip_account_store_unreadable">無法讀取已儲存的線路，因此變更未儲存，現有線路保持不變。</string>
     <string name="history_outgoing">撥出電話</string>
     <string name="history_missed">未接來電</string>
     <string name="history_declined">已拒接</string>
@@ -436,6 +443,9 @@
     <string name="messages_mms_downloading">正在下載…</string>
     <string name="messages_mms_group_participants">群組 · %1$d 名參加者</string>
     <string name="messages_mms_unsupported_attachment">不支援的附件</string>
+    <string name="messages_mms_download">下載</string>
+    <string name="messages_mms_dismiss">關閉</string>
+    <string name="messages_mms_access_unavailable">訊息無法使用</string>
     <string name="messages_mms_empty_carrier_messages">暫無電訊商訊息</string>
     <string name="retry_button">重試</string>
     <string name="account_caller_id_name">主叫號碼名稱:</string>

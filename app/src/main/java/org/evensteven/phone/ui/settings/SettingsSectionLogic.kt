@@ -72,15 +72,25 @@ enum class SipDotTone {
     REGISTERED,
     REGISTERING,
     ERROR,
-    UNREGISTERED
+    UNREGISTERED,
+
+    /** Account switch is off (issue #546): no registration is attempted, so no Online/Offline claim. */
+    DISABLED
 }
 
-/** [state] may be null when there is no status for the account; null means UNREGISTERED. */
-fun sipDotTone(state: RegistrationState?): SipDotTone = when (state) {
-    RegistrationState.REGISTERED -> SipDotTone.REGISTERED
-    RegistrationState.REGISTERING -> SipDotTone.REGISTERING
-    RegistrationState.ERROR -> SipDotTone.ERROR
-    RegistrationState.UNREGISTERED, null -> SipDotTone.UNREGISTERED
+/**
+ * [state] may be null when there is no status for the account; null means UNREGISTERED.
+ * A disabled account ([enabled] false, issue #546) is always [SipDotTone.DISABLED]: the
+ * engine never registers it, so a missing status must not read as a registration failure.
+ */
+fun sipDotTone(state: RegistrationState?, enabled: Boolean = true): SipDotTone {
+    if (!enabled) return SipDotTone.DISABLED
+    return when (state) {
+        RegistrationState.REGISTERED -> SipDotTone.REGISTERED
+        RegistrationState.REGISTERING -> SipDotTone.REGISTERING
+        RegistrationState.ERROR -> SipDotTone.ERROR
+        RegistrationState.UNREGISTERED, null -> SipDotTone.UNREGISTERED
+    }
 }
 
 /**
@@ -90,16 +100,27 @@ fun sipDotTone(state: RegistrationState?): SipDotTone = when (state) {
  * [isTailnetDomain] is caller-supplied so this file never calls
  * `TailscaleMonitor.isTailscaleAddress` (that class holds an Android `Context`); the
  * Compose layer computes it from the account domain exactly as before.
+ *
+ * A disabled account ([enabled] false, issue #546) shows no badge: config badges
+ * describe how the line would connect, not that it is active.
  */
-fun sipTailnetBadge(useEmbeddedTailscale: Boolean, isTailnetDomain: Boolean): String? = when {
+fun sipTailnetBadge(
+    useEmbeddedTailscale: Boolean,
+    isTailnetDomain: Boolean,
+    enabled: Boolean = true
+): String? = when {
+    !enabled -> null
     useEmbeddedTailscale -> "tsnet"
     isTailnetDomain -> "Tailnet"
     else -> null
 }
 
-/** Encryption badge text: `shortLabel` for any encryption except [SipMediaEncryption.NONE]. */
-fun sipEncryptionBadge(encryption: SipMediaEncryption): String? =
-    if (encryption == SipMediaEncryption.NONE) null else encryption.shortLabel
+/**
+ * Encryption badge text: `shortLabel` for any encryption except [SipMediaEncryption.NONE];
+ * null while the account is disabled (issue #546).
+ */
+fun sipEncryptionBadge(encryption: SipMediaEncryption, enabled: Boolean = true): String? =
+    if (!enabled || encryption == SipMediaEncryption.NONE) null else encryption.shortLabel
 
 // ---------------------------------------------------------------------------------------------
 // Audio codecs

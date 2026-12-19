@@ -10,6 +10,8 @@ import android.util.Log
 import org.linphone.core.Account
 import org.linphone.core.AudioDevice
 import org.linphone.core.Call
+import org.linphone.core.CallListener
+import org.linphone.core.CallListenerStub
 import org.linphone.core.ChatMessage
 import org.linphone.core.ChatMessageListenerStub
 import org.linphone.core.ChatRoom
@@ -55,6 +57,13 @@ class LinphoneEngine(
     // engine-neutral contract with BaresipSipEngine). Used when
     // signalingProxyType==SOCKS5 and mediaRelayPolicy==RELAY_ONLY.
     private val socksTurnRelayProvider: (SipAccount) -> Int? = { null },
+    // Issue #491: relay auth token provider. When the account uses a
+    // loopback relay (tailnet or SOCKS), the token rides in Contact URI
+    // params; the bridge refuses first frames without it and strips it
+    // before egress. Null/blank = no token param (gate stays off).
+    // Null = token gate not wired (IP-only gate, legacy/test engines).
+    // Wired + relay account + blank token = fail-closed refusal (#509 HOLD).
+    private val relayTokenProvider: ((SipAccount) -> String?)? = null,
     private val onTransportRecovery: (SipAccount) -> Unit = {},
     private val pushContactParamsProvider: () -> String? = { null },
     // Issue #365: whether the embedded Tailscale node is RUNNING right now.
@@ -90,6 +99,10 @@ class LinphoneEngine(
 
     private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
+    // Media item (b): per-call listeners for camera/display failures. The
+    // core listener does not receive these; they are Call-scoped. Attached
+    // when a call enters [calls] and detached at termination.
+    private val callListeners = HashMap<String, CallListener>()
     // Per-call SOCKS+TURN binding pinned at call creation/incoming INVITE (#49/#52/#53)
     // so mid-call account edits cannot orphan re-INVITE or fail-closed TURN teardown.
     private val callSocksTurnBindingByKey = HashMap<String, Pair<String, SocksTurnBinding>>()
@@ -642,7 +655,32 @@ class LinphoneEngine(
                 )
                 return@forEach
             }
-            val contactParams = pushContactParamsProvider().orEmpty()
+            // Fail-closed token gate (#509 HOLD): a wired token provider
+            // that cannot supply a token for a relay account refuses the
+            // account (same statuses as relay-unavailable) instead of
+            // silently registering tokenless with the gate unarmed.
+            val relayToken = if (relayPort != null && relayPort > 0) {
+                relayTokenProvider?.invoke(acc)
+            } else {
+                null
+            }
+            if (relayTokenGate(relayPort, relayToken, relayTokenProvider != null) ==
+                RelayTokenGate.MissingToken
+            ) {
+                removeAccount(acc.id)
+                listener.onRegistrationChanged(
+                    AccountStatus(
+                        acc.id, RegistrationState.UNREGISTERED,
+                        if (routeSpec.proxy != null) "Signaling proxy unavailable" else "Built-in Tailscale offline",
+                    )
+                )
+                log("account relay token unavailable: fields=relayToken")
+                return@forEach
+            }
+            val contactParams = relayContactUriParams(
+                pushContactParamsProvider().orEmpty(),
+                relayToken,
+            )
             val fields = effectiveAcc.linphoneRegistrationFields(relayPort, contactParams)
             if (registrationFields[acc.id] == fields && accounts.containsKey(acc.id)) return@forEach
             removeAccount(acc.id)
@@ -1226,6 +1264,7 @@ class LinphoneEngine(
             create = { core.inviteAddressWithParams(address, params) },
             bind = {
                 calls[key] = it
+                attachCallListener(key, it)
                 EncryptionGuard.requiredEncryption(
                     meta.mediaEncryption, meta.mediaEncryptionMandatory,
                 )?.let { required -> requiredByKey[key] = required }
@@ -1241,6 +1280,7 @@ class LinphoneEngine(
             publish = { onCreated(key) }
         )
         if (call == null) {
+            detachCallListener(key)
             calls.remove(key)
             callSocksTurnBindingByKey.remove(key)
             requiredByKey.remove(key)
@@ -1607,6 +1647,41 @@ class LinphoneEngine(
             incomingVideoOffer = incomingVideoOffer,
             canSwitchCamera = canSwitchCamera()
         )
+    }
+
+    /**
+     * Media item (b): camera/display failures are CallListener callbacks,
+     * not CoreListener ones. One stub per tracked call; all other callbacks
+     * keep their interface defaults. Events are identity- and tombstone-
+     * guarded exactly like the core listener, then forwarded on the same
+     * (main) thread as every other engine callback.
+     */
+    private fun attachCallListener(key: String, call: Call) {
+        if (callListeners.containsKey(key)) return
+        val callListener = object : CallListenerStub() {
+            override fun onCameraNotWorking(call: Call, cameraName: String) {
+                if (closedFlag || key in endedKeys || calls[key] !== call) return
+                log("Video camera not working")
+                listener.onSipCameraNotWorking(key)
+            }
+
+            override fun onVideoDisplayErrorOccurred(call: Call, errorCode: Int) {
+                if (closedFlag || key in endedKeys || calls[key] !== call) return
+                log("Video display error")
+                listener.onSipVideoDisplayError(key)
+            }
+        }
+        // Tracked before registering so a synchronous callback is never left
+        // with an untracked listener; a failed registration drops it again.
+        callListeners[key] = callListener
+        if (runCatching { call.addListener(callListener) }.isFailure) {
+            callListeners.remove(key)
+        }
+    }
+
+    private fun detachCallListener(key: String) {
+        val callListener = callListeners.remove(key) ?: return
+        calls[key]?.let { call -> runCatching { call.removeListener(callListener) } }
     }
 
     override fun decline(key: String, busy: Boolean): Boolean {
@@ -2101,6 +2176,7 @@ class LinphoneEngine(
                 if (storedKeyOf(call) != null) return
                 val key = UUID.randomUUID().toString()
                 calls[key] = call
+                attachCallListener(key, call)
                 val remote = call.remoteAddress
                 val number = remote?.username.orEmpty()
                 val displayName = remote?.displayName.orEmpty()
@@ -2298,6 +2374,7 @@ class LinphoneEngine(
         cancelEncryptionHold(key)
         cancelBluetoothRetry(key)
         if (!endedKeys.add(key)) return
+        detachCallListener(key)
         callSocksTurnBindingByKey.remove(key)
         requiredByKey.remove(key)
         relayRequiredByKey.remove(key)
@@ -2530,6 +2607,32 @@ internal fun refreshingRegistrationState(
     code >= 400 || lastErrorCode >= 400 || failedSinceOk -> RegistrationState.ERROR
     previouslyRegistered -> RegistrationState.REGISTERED
     else -> RegistrationState.REGISTERING
+}
+
+/** Fail-closed token gate decision (#509 HOLD). Pure, table-testable. */
+internal enum class RelayTokenGate { NotRelay, TokenPresent, MissingToken }
+
+internal fun relayTokenGate(
+    relayPort: Int?,
+    token: String?,
+    providerWired: Boolean,
+): RelayTokenGate = when {
+    relayPort == null || relayPort <= 0 -> RelayTokenGate.NotRelay
+    !providerWired -> RelayTokenGate.NotRelay
+    token.isNullOrBlank() -> RelayTokenGate.MissingToken
+    else -> RelayTokenGate.TokenPresent
+}
+
+/**
+ * Issue #491: Contact URI params for an account registration. Relay
+ * accounts append the bridge auth token as `xev=<token>` (the bridge
+ * checks the first frame on the loopback connection and strips the
+ * param before egress). Pure so the join is table-testable.
+ */
+internal fun relayContactUriParams(pushParams: String, relayToken: String?): String {
+    val token = relayToken?.trim().orEmpty()
+    if (token.isEmpty()) return pushParams
+    return if (pushParams.isEmpty()) "xev=$token" else "$pushParams;xev=$token"
 }
 
 // Compare fields separately because a delimiter can occur in account values.

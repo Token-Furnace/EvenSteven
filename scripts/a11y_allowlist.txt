@@ -18,7 +18,7 @@ touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountD
 touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:moveAudioCodecDown # below 48dp non-primary control, redesign pending
 touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:shareableEndpointProvider # below 48dp non-primary control, redesign pending
 touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:onEditClick # below 48dp non-primary control, redesign pending
-touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:onDeleteClick # below 48dp non-primary control, redesign pending
+touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:showDeleteConfirm # below 48dp non-primary control, redesign pending
 touch-target app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:onRefreshSystem # below 48dp non-primary control, redesign pending
 touch-target app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:searchQuery # below 48dp non-primary control, redesign pending
 touch-target app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:dismissDefaultBanner # below 48dp non-primary control, redesign pending

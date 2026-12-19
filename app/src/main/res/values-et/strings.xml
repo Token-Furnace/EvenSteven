@@ -48,6 +48,8 @@
     <string name="save">Salvesta</string>
     <string name="edit">Muuda</string>
     <string name="delete">Kustuta</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Lähtesta</string>
     <string name="confirm">Kinnita</string>
 
@@ -77,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">Valitud SIP-mootor pole selles järgus saadaval. SIP-kõned tühistati ega suunata teisele mootorile ega SIM-ile ümber.</string>
     <string name="sip_video_not_supported_line">Sell liinil pole videot</string>
     <string name="sip_video_not_available">Video pole saadaval</string>
+    <string name="in_call_camera_failed">Kaamera pole saadaval - teie pilti ei saadeta</string>
+    <string name="in_call_video_display_failed">Videokuva probleem - te ei pruugi teist inimest näha</string>
+    <string name="in_call_camera_permission_denied">Kaamera luba keelatud - videot ei alustatud</string>
     <string name="sip_call_rejected">Kõne tagasi lükatud: %1$s</string>
     <string name="route_err_cellular_failed">SIM-kõne alustamine Android Telecomi kaudu ebaõnnestus.</string>
     <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
@@ -115,6 +120,7 @@
     <string name="reg_registering">Registreerimine…</string>
     <string name="reg_registered">Võrgus</string>
     <string name="reg_error">Viga</string>
+    <string name="reg_disabled">Keelatud</string>
 
     <string name="provider_local_name">Kohalik PBX / LAN</string>
     <string name="provider_custom_name">Kohandatud SIP</string>
@@ -359,6 +365,7 @@
     <string name="call_stats_traffic">%1$s kbps • Paketid %2$s • Kadu %3$s</string>
     <string name="privacy_policy">Privaatsuspoliitika</string>
     <string name="privacy_unavailable">Ükski brauser ei suutnud privaatsuspoliitikat avada.</string>
+    <string name="sip_account_store_unreadable">Salvestatud ridu ei saanud lugeda, seega muudatusi ei salvestatud ja olemasolevad read jäid muutmata.</string>
     <string name="history_outgoing">Väljuv kõne</string>
     <string name="history_missed">Vastamata kõne</string>
     <string name="history_declined">Tagasi lükatud</string>
@@ -442,6 +449,9 @@
     <string name="messages_mms_downloading">Laadimine…</string>
     <string name="messages_mms_group_participants">Rühm · %1$d osalejat</string>
     <string name="messages_mms_unsupported_attachment">Toetamata manus</string>
+    <string name="messages_mms_download">Laadi alla</string>
+    <string name="messages_mms_dismiss">Loobu</string>
+    <string name="messages_mms_access_unavailable">Sõnum pole saadaval</string>
     <string name="messages_mms_empty_carrier_messages">Operaatori sõnumeid pole</string>
     <string name="retry_button">Proovi uuesti</string>
     <string name="account_caller_id_name">Helistaja ID nimi:</string>

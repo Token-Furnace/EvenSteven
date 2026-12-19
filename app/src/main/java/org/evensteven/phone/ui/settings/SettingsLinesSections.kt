@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -32,6 +33,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -167,12 +172,15 @@ internal fun SipAccountCard(
     onEditClick: (SipAccount) -> Unit,
     onDeleteClick: (String) -> Unit
 ) {
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     val state = status?.state ?: RegistrationState.UNREGISTERED
-    val statusColor = when (sipDotTone(status?.state)) {
+    val statusColor = when (sipDotTone(status?.state, acc.enabled)) {
         SipDotTone.REGISTERED -> Color(0xFF34A853)
         SipDotTone.REGISTERING -> Color(0xFFFBBC04)
         SipDotTone.ERROR -> MaterialTheme.colorScheme.error
         SipDotTone.UNREGISTERED -> MaterialTheme.colorScheme.outline
+        // Disabled (issue #546) is muted, never the error/offline reading.
+        SipDotTone.DISABLED -> MaterialTheme.colorScheme.outlineVariant
     }
 
     Card(
@@ -206,7 +214,7 @@ internal fun SipAccountCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        sipTailnetBadge(acc.useEmbeddedTailscale, TailscaleMonitor.isTailscaleAddress(acc.domain))?.let { badge ->
+                        sipTailnetBadge(acc.useEmbeddedTailscale, TailscaleMonitor.isTailscaleAddress(acc.domain), acc.enabled)?.let { badge ->
                             Spacer(Modifier.width(6.dp))
                             Surface(
                                 shape = CircleShape,
@@ -220,7 +228,7 @@ internal fun SipAccountCard(
                                 )
                             }
                         }
-                        sipEncryptionBadge(acc.mediaEncryption)?.let { badge ->
+                        sipEncryptionBadge(acc.mediaEncryption, acc.enabled)?.let { badge ->
                             Spacer(Modifier.width(6.dp))
                             Surface(
                                 shape = CircleShape,
@@ -256,7 +264,11 @@ internal fun SipAccountCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val detailText = buildString {
+                // A disabled account (issue #546) never shows Online/Offline registration
+                // wording: it is not a registration failure, and any stale detail is dropped.
+                val detailText = if (!acc.enabled) {
+                    stringResource(R.string.reg_disabled)
+                } else buildString {
                     append(stringResource(state.labelRes))
                     if (!status?.detail.isNullOrBlank()) {
                         append(" • ")
@@ -282,7 +294,7 @@ internal fun SipAccountCard(
                     )
                 }
                 IconButton(
-                    onClick = { onDeleteClick(acc.id) },
+                    onClick = { showDeleteConfirm = true },
                     modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
@@ -294,6 +306,38 @@ internal fun SipAccountCard(
                 }
             }
         }
+    }
+
+    // Issue #49: deleting a line is destructive and irreversible, so the
+    // trash tap only opens this confirmation. Cancel (also back/outside
+    // dismiss) is the safe default and never deletes; only the explicit
+    // Delete button calls through.
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text(stringResource(R.string.delete_line_title)) },
+            text = {
+                Text(stringResource(R.string.delete_line_message, acc.effectiveLabel))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDeleteClick(acc.id)
+                    }
+                ) {
+                    Text(
+                        stringResource(R.string.delete),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 }
 

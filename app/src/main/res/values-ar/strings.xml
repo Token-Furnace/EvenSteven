@@ -48,6 +48,8 @@
     <string name="save">حفظ</string>
     <string name="edit">تعديل</string>
     <string name="delete">حذف</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">إعادة تعيين</string>
     <string name="confirm">تأكيد</string>
 
@@ -77,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">محرك SIP المحدد غير متوفر في هذا الإصدار. تم إلغاء مكالمات SIP ولن تتراجع إلى محرك آخر أو شريحة SIM.</string>
     <string name="sip_video_not_supported_line">هذا الخط لا يدعم الفيديو</string>
     <string name="sip_video_not_available">الفيديو غير متاح</string>
+    <string name="in_call_camera_failed">الكاميرا غير متاحة - صورتك لا تُرسل</string>
+    <string name="in_call_video_display_failed">مشكلة في عرض الفيديو - قد لا ترى الطرف الآخر</string>
+    <string name="in_call_camera_permission_denied">تم رفض إذن الكاميرا - لم يبدأ الفيديو</string>
     <string name="sip_call_rejected">تم رفض المكالمة: %1$s</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
     <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
@@ -119,6 +124,7 @@
     <string name="reg_registering">جارٍ التسجيل…</string>
     <string name="reg_registered">متصل</string>
     <string name="reg_error">خطأ</string>
+    <string name="reg_disabled">معطل</string>
 
     <string name="provider_local_name">بدالة محلية / LAN</string>
     <string name="provider_custom_name">SIP مخصص</string>
@@ -383,6 +389,7 @@
     <string name="call_stats_traffic">%1$s kbps • الحزم %2$s • الفقد %3$s</string>
     <string name="privacy_policy">سياسة الخصوصية</string>
     <string name="privacy_unavailable">تعذر على أي متصفح فتح سياسة الخصوصية.</string>
+    <string name="sip_account_store_unreadable">تعذر قراءة الخطوط المحفوظة، لذا لم تُحفظ التغييرات وبقيت الخطوط الموجودة دون تغيير.</string>
     <string name="history_outgoing">مكالمة صادرة</string>
     <string name="history_missed">مكالمة فائتة</string>
     <string name="history_declined">مرفوضة</string>
@@ -466,6 +473,9 @@
     <string name="messages_mms_downloading">جارٍ التنزيل…</string>
     <string name="messages_mms_group_participants">مجموعة · %1$d مشارك</string>
     <string name="messages_mms_unsupported_attachment">مرفق غير مدعوم</string>
+    <string name="messages_mms_download">تنزيل</string>
+    <string name="messages_mms_dismiss">إلغاء</string>
+    <string name="messages_mms_access_unavailable">الرسالة غير متاحة</string>
     <string name="messages_mms_empty_carrier_messages">لا رسائل مشغّل</string>
     <string name="retry_button">إعادة المحاولة</string>
     <string name="account_caller_id_name">اسم معرف المتصل:</string>

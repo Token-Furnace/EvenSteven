@@ -48,6 +48,8 @@
     <string name="save">ذخیره</string>
     <string name="edit">ویرایش</string>
     <string name="delete">حذف</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">بازنشانی</string>
     <string name="confirm">تأیید</string>
 
@@ -77,6 +79,9 @@
     <string name="route_err_sip_engine_unavailable">موتور SIP انتخاب‌شده در این بیلد در دسترس نیست. تماس‌های SIP لغو شدند و به موتور یا سیم‌کارت دیگری برنمی‌گردند.</string>
     <string name="sip_video_not_supported_line">این خط ویدیو ندارد</string>
     <string name="sip_video_not_available">ویدیو در دسترس نیست</string>
+    <string name="in_call_camera_failed">دوربین در دسترس نیست - تصویر شما ارسال نمی‌شود</string>
+    <string name="in_call_video_display_failed">خطای نمایش ویدیو - ممکن است طرف دیگر را نبینید</string>
+    <string name="in_call_camera_permission_denied">دسترسی دوربین رد شد - ویدیو شروع نشد</string>
     <string name="sip_call_rejected">تماس رد شد: %1$s</string>
     <string name="route_err_cellular_failed">برقراری تماس سیم‌کارت از طریق Android Telecom ناموفق بود.</string>
     <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
@@ -115,6 +120,7 @@
     <string name="reg_registering">در حال ثبت…</string>
     <string name="reg_registered">آنلاین</string>
     <string name="reg_error">خطا</string>
+    <string name="reg_disabled">غیرفعال</string>
 
     <string name="provider_local_name">سانترال محلی / LAN</string>
     <string name="provider_custom_name">SIP سفارشی</string>
@@ -359,6 +365,7 @@
     <string name="call_stats_traffic">%1$s kbps • بسته‌ها %2$s • اتلاف %3$s</string>
     <string name="privacy_policy">خط‌مشی حریم خصوصی</string>
     <string name="privacy_unavailable">هیچ مرورگری نتوانست خط‌مشی حریم خصوصی را باز کند.</string>
+    <string name="sip_account_store_unreadable">خواندن خطوط ذخیره‌شده ممکن نبود، بنابراین تغییرات ذخیره نشد و خطوط موجود بدون تغییر باقی ماند.</string>
     <string name="history_outgoing">تماس خروجی</string>
     <string name="history_missed">تماس از دست رفته</string>
     <string name="history_declined">رد شده</string>
@@ -442,6 +449,9 @@
     <string name="messages_mms_downloading">در حال دانلود…</string>
     <string name="messages_mms_group_participants">گروه · %1$d شرکت‌کننده</string>
     <string name="messages_mms_unsupported_attachment">پیوست پشتیبانی‌نشده</string>
+    <string name="messages_mms_download">دانلود</string>
+    <string name="messages_mms_dismiss">بستن</string>
+    <string name="messages_mms_access_unavailable">پیام در دسترس نیست</string>
     <string name="messages_mms_empty_carrier_messages">پیام اپراتوری وجود ندارد</string>
     <string name="retry_button">تلاش مجدد</string>
     <string name="account_caller_id_name">نام شناسه تماس‌گیرنده:</string>

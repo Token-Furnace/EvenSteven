@@ -52,6 +52,8 @@
     <string name="save">Save</string>
     <string name="edit">Edit</string>
     <string name="delete">Delete</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Reset</string>
     <string name="confirm">Confirm</string>
 
@@ -124,6 +126,7 @@
     <string name="reg_registering">Registering…</string>
     <string name="reg_registered">Online</string>
     <string name="reg_error">Error</string>
+    <string name="reg_disabled">Disabled</string>
 
     <!-- Providers -->
     <string name="provider_local_name">Local PBX / LAN</string>
@@ -316,6 +319,9 @@
     <string name="switch_camera">Flip</string>
     <string name="answer_with_video">Answer with video</string>
     <string name="video_upgrade_request">Incoming video request</string>
+    <string name="in_call_camera_failed">Camera unavailable - your picture is not being sent</string>
+    <string name="in_call_video_display_failed">Video display problem - you may not see the other person</string>
+    <string name="in_call_camera_permission_denied">Camera permission denied - video not started</string>
     <string name="zrtp_sas_banner">ZRTP code: %1$s</string>
     <string name="zrtp_verify_action">Verify</string>
     <string name="zrtp_dialog_title">Verify ZRTP encryption</string>
@@ -378,6 +384,7 @@
     <string name="call_stats_traffic">%1$s kbps • Packets %2$s • Loss %3$s</string>
     <string name="privacy_policy">Privacy policy</string>
     <string name="privacy_unavailable">No browser could open the privacy policy.</string>
+    <string name="sip_account_store_unreadable">Could not read saved lines, so changes were not saved and existing lines were left unchanged.</string>
     <string name="history_outgoing">Outgoing call</string>
     <string name="history_missed">Missed call</string>
     <string name="history_declined">Declined</string>
@@ -467,6 +474,9 @@
     <string name="messages_mms_downloading">Downloading…</string>
     <string name="messages_mms_group_participants">Group · %1$d participants</string>
     <string name="messages_mms_unsupported_attachment">Unsupported attachment</string>
+    <string name="messages_mms_download">Download</string>
+    <string name="messages_mms_dismiss">Dismiss</string>
+    <string name="messages_mms_access_unavailable">Message unavailable</string>
     <string name="messages_mms_empty_carrier_messages">No carrier messages</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
