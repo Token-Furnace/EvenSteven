@@ -373,11 +373,15 @@ class LinphoneEngine(
                     ChatMessage.State.PendingDelivery -> {
                         listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.SENDING, "")
                     }
+                    // Linphone "Delivered" = SIP 200 OK for MESSAGE. For SMS
+                    // gateways (voip.ms) that only proves the provider
+                    // accepted the message, not endpoint delivery — show
+                    // SENT honestly (overnight §1-B.6), never DELIVERED.
                     ChatMessage.State.Delivered,
                     ChatMessage.State.DeliveredToUser,
                     ChatMessage.State.Displayed -> {
-                        log("SIP MESSAGE delivered")
-                        listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.DELIVERED, "")
+                        log("SIP MESSAGE accepted by provider (SENT)")
+                        listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.SENT, "")
                         runCatching { message.removeListener(this) }
                     }
                     ChatMessage.State.NotDelivered -> {
