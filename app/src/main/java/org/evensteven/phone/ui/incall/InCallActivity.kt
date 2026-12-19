@@ -64,6 +64,9 @@ class InCallActivity : ComponentActivity() {
             val settings by app.settingsRepository.settings.collectAsState()
             val callState by app.callCoordinator.callState.collectAsState()
             val sipRecordingActive by app.callCoordinator.sipRecordingActive.collectAsState()
+            // #56: actual Android audio route sampled while a SIP call exists;
+            // null sides keep the engine-confirmed values.
+            val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
             val hostContext = androidx.compose.ui.platform.LocalContext.current
             val recordAudioGrantedNow =
                 ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) ==
@@ -324,6 +327,14 @@ class InCallActivity : ComponentActivity() {
                                 app.callCoordinator.selectAudioRoute(route)
                             }
                         },
+                        // #56: actual Android device state, when sampled,
+                        // overrides the engine-confirmed route per side. The
+                        // sampler only runs for SIP calls, so a cellular
+                        // primary never inherits a SIP audio observation.
+                        actualPlayback = actualAudioRoutes.playback
+                            .takeIf { primary.transportType == CallTransportType.SIP },
+                        actualCapture = actualAudioRoutes.capture
+                            .takeIf { primary.transportType == CallTransportType.SIP },
                         dtmfTyped = dtmfText,
                         onDtmfDigit = { ch ->
                             val current = currentPrimary

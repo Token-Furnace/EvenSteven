@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -40,7 +42,9 @@ import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
 import org.evensteven.phone.data.RECORDINGS_DIR_NAME
+import org.evensteven.phone.data.deleteOrphanedRecordingPartials
 import org.evensteven.phone.data.discardRecordingPartial
+import org.evensteven.phone.data.holdStopsRecording
 import org.evensteven.phone.data.publishRecording
 import org.evensteven.phone.data.recordingConsentGiven
 import org.evensteven.phone.data.recordingDeleteTarget
@@ -288,6 +292,24 @@ class UnifiedCallCoordinator(
     private var debugLastEngineKind: SipEngineKind? = null
     private val debugEndReasons = LinkedHashMap<String, String>()
 
+    // #56: the route Android actually selected for the live voice stream,
+    // sampled from AudioManager device state while a SIP call exists. Null
+    // sides mean "unknown" and keep the engine-confirmed value in the display.
+    private val _actualAudioRoutes = MutableStateFlow(ActualAudioRoutes())
+    val actualAudioRoutes: StateFlow<ActualAudioRoutes> = _actualAudioRoutes.asStateFlow()
+
+    private val actualRouteProvider = ActualAudioRouteProvider(
+        audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    ) { routes ->
+        _actualAudioRoutes.value = routes
+        // Existing log seam only (no new transport): category names, never
+        // device names or addresses.
+        onSipLog(
+            "audio_actual playback=${routes.playback?.name ?: "null"} " +
+                "capture=${routes.capture?.name ?: "null"}"
+        )
+    }
+
     // Issue #59: primary callId held specifically to stage a second leg for
     // merge. Only this primary auto-resumes if the staged leg ends unmerged;
     // a manually held primary is never touched.
@@ -387,6 +409,18 @@ class UnifiedCallCoordinator(
     )
 
     init {
+        // #56: actual audio-device sampling follows SIP call publication.
+        // It starts when the first leg appears (the same _sipActiveCall /
+        // _sipSecondaryLeg state that route reports update) and is released
+        // when the last leg ends. Idempotent start/stop makes this safe
+        // across secondary-leg promotion and duplicate emissions.
+        scope.launch {
+            combine(_sipActiveCall, _sipSecondaryLeg) { primary, secondary ->
+                primary != null || secondary != null
+            }.distinctUntilChanged().collect { inCall ->
+                if (inCall) actualRouteProvider.start() else actualRouteProvider.stop()
+            }
+        }
         // #449: complete cross-transport swaps only after Telecom confirms the
         // cellular hold, and auto-resume a held leg when the other transport's
         // leg ends. Snapshot-driven so CellularCallManager needs no new hook.
@@ -1052,6 +1086,12 @@ class UnifiedCallCoordinator(
         // writes a `.partial.wav`; it becomes a `.wav` only after a
         // confirmed stop with a non-empty file (publishRecording).
         val dir = recordingsDirectory()
+        // Issue #60 orphan cleanup: no recording is active here (the active
+        // branch above already stopped it), so every leftover `.partial.wav`
+        // is from an interrupted earlier session and can never be published.
+        // Count only: file names carry call ids/timestamps.
+        val orphans = deleteOrphanedRecordingPartials(dir)
+        if (orphans > 0) onSipLog("sip_recording_orphans_cleaned count=$orphans")
         val freeBytes = runCatching { StatFs(dir.path).availableBytes }.getOrDefault(0L)
         if (freeBytes < RECORDING_MIN_FREE_BYTES) {
             onSipLog("sip_recording_start_refused_storage")
@@ -1135,6 +1175,19 @@ class UnifiedCallCoordinator(
     }
 
     /**
+     * Issue #60: recording is ACTIVE-only, so a hold of the recorded call
+     * stops it through [stopSipRecording] (publish only on an engine-confirmed
+     * stop) no matter which side initiated the hold. Shared by the confirmed
+     * local hold and the remote hold callback; a signal for another leg or
+     * after the stop is a no-op.
+     */
+    private fun stopRecordingForHold(callKey: String) {
+        if (holdStopsRecording(_sipRecordingActive.value, recordingCallId, callKey)) {
+            stopSipRecording()
+        }
+    }
+
+    /**
      * Call-end stop (issue #60): the call is ending, so recording state is
      * cleared even if the engine stop reports failure — the engine is
      * tearing the call down anyway. Scoped to the recording call only.
@@ -1165,6 +1218,18 @@ class UnifiedCallCoordinator(
         if (_sipRecordingActive.value && currentRecordingName == fileName) return false
         val target = recordingDeleteTarget(recordingsDirectory(), fileName) ?: return false
         return runCatching { !target.exists() || target.delete() }.getOrDefault(false)
+    }
+
+    /**
+     * Finished recordings in private storage, newest first (#60 slice B;
+     * names+sizes only). The active recording's partial is never listed
+     * (published finals only); the active final name is excluded
+     * defensively while recording.
+     */
+    fun listSipRecordings(): List<org.evensteven.phone.data.RecordingFileEntry> {
+        val activeFinal = currentRecordingName?.let { org.evensteven.phone.data.recordingFinalName(it) }
+        return org.evensteven.phone.data.listRecordings(recordingsDirectory())
+            .filter { it.name != activeFinal }
     }
 
     fun mergeConference() {
@@ -2361,10 +2426,9 @@ class UnifiedCallCoordinator(
         when (val signal = pendingHolds.onLocalSignal(callKey, onHold)) {
             is HoldSignalResult.Confirmed -> {
                 // Issue #60: recording is ACTIVE-only; a confirmed hold
-                // stops it before the phase leaves ACTIVE.
-                if (signal.hold && recordingCallId == callKey && _sipRecordingActive.value) {
-                    stopSipRecording()
-                }
+                // stops it before the phase leaves ACTIVE (the remote-hold
+                // callback uses the same shared stop path).
+                if (signal.hold) stopRecordingForHold(callKey)
                 publishConfirmedLocalHold(callKey, signal.hold, late = signal.late)
                 // #449/#462: cross-transport continuations wait for this
                 // confirmation before touching the other transport. A late
@@ -2628,6 +2692,7 @@ class UnifiedCallCoordinator(
             callKey = callKey,
             codecName = codecName,
             nowMs = System.currentTimeMillis(),
+            elapsedNowMs = SystemClock.elapsedRealtime(),
             audioRoute = engine?.currentRoute(callKey) ?: info.audioRoute,
             availableRoutes = engine?.availableRoutes() ?: info.availableRoutes,
             availableCaptureRoutes = engine?.availableCaptureRoutes() ?: info.availableCaptureRoutes
@@ -2676,7 +2741,12 @@ class UnifiedCallCoordinator(
         if (secondaryInfo?.callId == callKey) {
             // #59 fix-4: secondary leg ended; clear only leg2, never touch primary.
             val nowMs = System.currentTimeMillis()
-            val ended = SipCallTransitions.classifyEnded(secondaryInfo, nowMs, endedCause)
+            val ended = SipCallTransitions.classifyEnded(
+                secondaryInfo,
+                nowMs,
+                endedCause,
+                elapsedEndMs = SystemClock.elapsedRealtime()
+            )
             val accountId = (secondaryInfo.lineId as? CallLineId.Sip)?.accountId.orEmpty()
             val primaryInfo = _sipActiveCall.value
             if (primaryInfo != null && primaryInfo.isConference &&
@@ -2739,7 +2809,12 @@ class UnifiedCallCoordinator(
         }
 
         val nowMs = System.currentTimeMillis()
-        val ended = SipCallTransitions.classifyEnded(info, nowMs, endedCause)
+        val ended = SipCallTransitions.classifyEnded(
+            info,
+            nowMs,
+            endedCause,
+            elapsedEndMs = SystemClock.elapsedRealtime()
+        )
 
         if (ended.isMissed) {
             SipForegroundService.showMissedCallNotification(
@@ -2831,6 +2906,11 @@ class UnifiedCallCoordinator(
     }
 
     override fun onRemoteHoldChanged(callKey: String, onHold: Boolean) {
+        // Issue #60: a peer-initiated hold pauses the media exactly like a
+        // local hold, so the active recording stops through the same path
+        // (publish only on an engine-confirmed stop) before the phase leaves
+        // ACTIVE. A remote resume never restarts it.
+        if (onHold) stopRecordingForHold(callKey)
         updateSipCallById(callKey) { current -> SipCallTransitions.remoteHold(current, callKey, onHold) }
     }
 

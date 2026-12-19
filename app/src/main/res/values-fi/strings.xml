@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">Video ei ole käytettävissä</string>
     <string name="in_call_camera_failed">Kamera ei ole käytettävissä - kuvaasi ei lähetetä</string>
     <string name="in_call_video_display_failed">Videonnäytön ongelma - et ehkä näe toista osapuolta</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
     <string name="sip_call_rejected">Puhelu hylätty: %1$s</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
@@ -120,6 +121,7 @@
     <string name="reg_registering">Rekisteröidään…</string>
     <string name="reg_registered">Verkossa</string>
     <string name="reg_error">Virhe</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">Pois päältä</string>
 
     <string name="provider_local_name">Paikallinen PBX / LAN</string>
@@ -444,6 +446,11 @@
     <string name="screening_disclaimer">Seuloo saapuvat matkapuhelut, jotka Android toimittaa EvenStevenille. Puhelut voivat silti soida, jos yhteystietojen käyttö, seulontarooli tai soittajan tiedot eivät ole käytettävissä. SIP- ja lähteviä puheluita ei seulota.</string>
     <string name="recording_title">Puhelun tallennus</string>
     <string name="recording_subtitle">Oletuksena pois päältä. Päällä ollessaan jokainen tallennus vaatii silti vahvistuksesi puhelussa.</string>
+    <string name="recordings_title">Tallenteet</string>
+    <string name="recordings_subtitle">Vain tällä laitteella. Poista tallenteet, joita et enää tarvitse.</string>
+    <string name="recordings_size">%1$d tavua</string>
+    <string name="recordings_delete_title">Poista tallenne?</string>
+    <string name="recordings_delete_message">Poista %1$s? Tätä ei voi kumota.</string>
     <string name="recording_consent_title">Tallenntaanko tämä puhelu?</string>
     <string name="recording_consent_body">Tallennus jää vain tälle laitteelle. Keskustelun molemmat osapuolet kuuluvat tallennukseen. Voit lopettaa milloin tahansa.</string>
     <string name="recording_consent_confirm">Aloita tallennus</string>

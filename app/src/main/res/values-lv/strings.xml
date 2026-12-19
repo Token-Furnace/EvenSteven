@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">Video nav pieejams</string>
     <string name="in_call_camera_failed">Kamera nav pieejama - jūsu attēls netiek sūtīts</string>
     <string name="in_call_video_display_failed">Video attēlošanas problēma - jūs, iespējams, neredzat otru personu</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
     <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
@@ -121,6 +122,7 @@
     <string name="reg_registering">Reģistrējas…</string>
     <string name="reg_registered">Tiešsaistē</string>
     <string name="reg_error">Kļūda</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">Izslēgts</string>
 
     <string name="provider_local_name">Vietējā PBX / LAN</string>
@@ -450,6 +452,11 @@
     <string name="screening_disclaimer">Filtrē ienākošos mobilos zvanus, ko Android piegādā EvenSteven. Zvani joprojām var zvanīt, ja nav piekļuves kontaktiem, filtrēšanas lomas vai zvanītāja informācijas. SIP un izejošie zvani netiek filtrēti.</string>
     <string name="recording_title">Zvanu ierakstīšana</string>
     <string name="recording_subtitle">Pēc noklusējuma izslēgts. Ja ieslēgts, katram ierakstam joprojām nepieciešams jūsu apstiprinājums zvanā.</string>
+    <string name="recordings_title">Ieraksti</string>
+    <string name="recordings_subtitle">Tikai šajā ierīcē. Dzēsiet ierakstus, kas vairs nav vajadzīgi.</string>
+    <string name="recordings_size">%1$d baiti</string>
+    <string name="recordings_delete_title">Dzēst ierakstu?</string>
+    <string name="recordings_delete_message">Dzēst ierakstu %1$s? To nevar atsaukt.</string>
     <string name="recording_consent_title">Ierakstīt šo zvanu?</string>
     <string name="recording_consent_body">Ieraksts paliek tikai šajā ierīcē. Abas sarunas puses būs dzirdamas ierakstā. Jūs varat apturēt jebkurā laikā.</string>
     <string name="recording_consent_confirm">Sākt ierakstīšanu</string>

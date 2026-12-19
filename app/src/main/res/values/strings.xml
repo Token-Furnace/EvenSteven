@@ -126,6 +126,7 @@
     <string name="reg_registering">Registering…</string>
     <string name="reg_registered">Online</string>
     <string name="reg_error">Error</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">Disabled</string>
 
     <!-- Providers -->
@@ -321,6 +322,7 @@
     <string name="video_upgrade_request">Incoming video request</string>
     <string name="in_call_camera_failed">Camera unavailable - your picture is not being sent</string>
     <string name="in_call_video_display_failed">Video display problem - you may not see the other person</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Camera permission denied - video not started</string>
     <string name="zrtp_sas_banner">ZRTP code: %1$s</string>
     <string name="zrtp_verify_action">Verify</string>
@@ -469,6 +471,11 @@
     <string name="screening_disclaimer">Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.</string>
     <string name="recording_title">Call recording</string>
     <string name="recording_subtitle">Off by default. When on, each recording still needs your confirmation in the call.</string>
+    <string name="recordings_title">Recordings</string>
+    <string name="recordings_subtitle">On this device only. Delete recordings you no longer need.</string>
+    <string name="recordings_size">%1$d bytes</string>
+    <string name="recordings_delete_title">Delete recording?</string>
+    <string name="recordings_delete_message">Delete %1$s? This cannot be undone.</string>
     <string name="recording_consent_title">Record this call?</string>
     <string name="recording_consent_body">Recording stays on this device only. Both sides of the conversation will be audible in the recording. You can stop at any time.</string>
     <string name="recording_consent_confirm">Start recording</string>

@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">كۆرۈنۈش قولايسىز</string>
     <string name="in_call_camera_failed">كامېرا بار ئەمەس - رەسىمىڭىز ئەۋەتىلمەيۋاتىدۇ</string>
     <string name="in_call_video_display_failed">سىن پېچە ئېكران خاتالىقى - قارشى تەرەپنى كۆرمەسلىكىڭىز مۇمكىن</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">كامېرا ئىجازىتى رەت قىلىندى - سىن باشلانمىدى</string>
     <string name="sip_call_rejected">چاقىرىق رەت قىلىندى: %1$s</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
@@ -120,6 +121,7 @@
     <string name="reg_registering">تىزىملىتىۋاتىدۇ…</string>
     <string name="reg_registered">توردا</string>
     <string name="reg_error">خاتالىق</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">ئۆچۈك</string>
 
     <string name="provider_local_name">يەرلىك PBX / LAN</string>
@@ -444,6 +446,11 @@
     <string name="screening_disclaimer">Android نىڭ EvenSteven غا يەتكۈزگەن كىرىش ئۇيال تېلېفونلىرىنى سۈزۈيدۇ. ئالاقىچىلارغا ئېرىشەلمىسە، سۈزۈش رولى بولمىسا ياكى چاقىرغۇچى ئۇچۇرلىرى يوق بولسا تېلېفونلار يەنىلا جاراڭلاپ قېلىشى مۇمكىن. SIP ۋە چىقىش تېلېفونلىرى سۈزۈلمەيدۇ.</string>
     <string name="recording_title">چاقىرىق خاتىرىلەش</string>
     <string name="recording_subtitle">ئادەتتە ئۆچۈك. ئۇلانغاندا، ھەر خاتىرىلەش يەنىلا سۆھبەت جەريانىدا جەزملەشتۈرۈشىڭىزنى تەلەپ قىلىدۇ.</string>
+    <string name="recordings_title">ئۈنگە ئېلىشلار</string>
+    <string name="recordings_subtitle">پەقەت بۇ ئۈسكۈنىدە. ئېھتىياجىڭىز بولمىغان ئۈنگە ئېلىشلارنى ئۆچۈرۈڭ.</string>
+    <string name="recordings_size">%1$d بايت</string>
+    <string name="recordings_delete_title">ئۈن ئېلىشنى ئۆچۈرۈش؟</string>
+    <string name="recordings_delete_message">%1$s نى ئۆچۈرۈش؟ بۇنى قايتا ئەسلىگە كەلتۈرۈش بولمايدۇ.</string>
     <string name="recording_consent_title">بۇ چاقىرىقنى خاتىرىلەمكچىمۇ؟</string>
     <string name="recording_consent_body">خاتىرىلەش پەقەت بۇ ئۈسكۈنىدە ساقلىنىدۇ. سۆھبەتنىڭ ئىككى تەرىپىمۇ خاتىرىدە ئاڭلىنىدۇ. خالىغان ۋاقىتتا توختىتالايسىز.</string>
     <string name="recording_consent_confirm">خاتىرىلەشنى باشلاڭ</string>

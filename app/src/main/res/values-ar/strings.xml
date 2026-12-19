@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">الفيديو غير متاح</string>
     <string name="in_call_camera_failed">الكاميرا غير متاحة - صورتك لا تُرسل</string>
     <string name="in_call_video_display_failed">مشكلة في عرض الفيديو - قد لا ترى الطرف الآخر</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">تم رفض إذن الكاميرا - لم يبدأ الفيديو</string>
     <string name="sip_call_rejected">تم رفض المكالمة: %1$s</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
@@ -124,6 +125,7 @@
     <string name="reg_registering">جارٍ التسجيل…</string>
     <string name="reg_registered">متصل</string>
     <string name="reg_error">خطأ</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">معطل</string>
 
     <string name="provider_local_name">بدالة محلية / LAN</string>
@@ -468,6 +470,11 @@
     <string name="screening_disclaimer">يفحص المكالمات الخلوية الواردة التي يسلمها Android إلى EvenSteven. قد ترن المكالمات رغم ذلك عند عدم توفر الوصول إلى جهات الاتصال أو دور الفحص أو تفاصيل المتصل. مكالمات SIP والصادرة لا تُفحص.</string>
     <string name="recording_title">تسجيل المكالمات</string>
     <string name="recording_subtitle">معطّل افتراضيًا. عند التفعيل، ما زال كل تسجيل يحتاج تأكيدك أثناء المكالمة.</string>
+    <string name="recordings_title">التسجيلات</string>
+    <string name="recordings_subtitle">على هذا الجهاز فقط. احذف أي تسجيل لم تعد تريده.</string>
+    <string name="recordings_size">%1$d بايت</string>
+    <string name="recordings_delete_title">حذف التسجيل؟</string>
+    <string name="recordings_delete_message">حذف %1$s؟ لا يمكن التراجع عن هذا.</string>
     <string name="recording_consent_title">تسجيل هذه المكالمة؟</string>
     <string name="recording_consent_body">يبقى التسجيل على هذا الجهاز فقط. سيُسمَع طرفا المحادثة في التسجيل. يمكنك الإيقاف في أي وقت.</string>
     <string name="recording_consent_confirm">بدء التسجيل</string>

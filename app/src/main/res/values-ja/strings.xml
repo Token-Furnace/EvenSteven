@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">ビデオは利用できません</string>
     <string name="in_call_camera_failed">カメラを利用できません - 画像が送信されていません</string>
     <string name="in_call_video_display_failed">映像表示の問題 - 相手が見えない場合があります</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">カメラの許可が拒否されました - 映像は開始されていません</string>
     <string name="sip_call_rejected">通話が拒否されました: %1$s</string>
     <string name="route_err_cellular_failed">Android Telecom経由のSIM発信に失敗しました。</string>
@@ -119,6 +120,7 @@
     <string name="reg_registering">登録中…</string>
     <string name="reg_registered">オンライン</string>
     <string name="reg_error">エラー</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">無効</string>
 
     <string name="provider_local_name">ローカルPBX / LAN</string>
@@ -438,6 +440,11 @@
     <string name="screening_disclaimer">AndroidがEvenStevenに届ける着信携帯通話を選別します。連絡先へのアクセス、選別ロール、発信者情報が利用できない場合、通話が着信することがあります。SIP通話と発信通話は選別されません。</string>
     <string name="recording_title">通話の録音</string>
     <string name="recording_subtitle">デフォルトではオフです。オンにしても、録音ごとに通話中の確認が必要です。</string>
+    <string name="recordings_title">録音</string>
+    <string name="recordings_subtitle">このデバイス上のみ。不要な録音は削除してください。</string>
+    <string name="recordings_size">%1$d バイト</string>
+    <string name="recordings_delete_title">録音を削除しますか？</string>
+    <string name="recordings_delete_message">%1$s を削除しますか？元に戻せません。</string>
     <string name="recording_consent_title">この通話を録音しますか？</string>
     <string name="recording_consent_body">録音はこのデバイス上のみに残ります。会話の両側が録音に含まれます。いつでも停止できます。</string>
     <string name="recording_consent_confirm">録音を開始</string>

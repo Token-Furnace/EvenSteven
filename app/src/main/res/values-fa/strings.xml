@@ -81,6 +81,7 @@
     <string name="sip_video_not_available">ویدیو در دسترس نیست</string>
     <string name="in_call_camera_failed">دوربین در دسترس نیست - تصویر شما ارسال نمی‌شود</string>
     <string name="in_call_video_display_failed">خطای نمایش ویدیو - ممکن است طرف دیگر را نبینید</string>
+    <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">دسترسی دوربین رد شد - ویدیو شروع نشد</string>
     <string name="sip_call_rejected">تماس رد شد: %1$s</string>
     <string name="route_err_cellular_failed">برقراری تماس سیم‌کارت از طریق Android Telecom ناموفق بود.</string>
@@ -120,6 +121,7 @@
     <string name="reg_registering">در حال ثبت…</string>
     <string name="reg_registered">آنلاین</string>
     <string name="reg_error">خطا</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
     <string name="reg_disabled">غیرفعال</string>
 
     <string name="provider_local_name">سانترال محلی / LAN</string>
@@ -444,6 +446,11 @@
     <string name="screening_disclaimer">تماس‌های سلولی ورودی را که Android به EvenSteven تحویل می‌دهد غربال می‌کند. اگر دسترسی به مخاطبین، نقش غربال یا جزئیات تماس‌گیرنده در دسترس نباشد، تماس‌ها همچنان ممکن است زنگ بخورند. تماس‌های SIP و خروجی غربال نمی‌شوند.</string>
     <string name="recording_title">ضبط تماس</string>
     <string name="recording_subtitle">به‌طور پیش‌فرض خاموش است. وقتی روشن باشد، هر ضبط همچنان نیازمند تأیید شما در تماس است.</string>
+    <string name="recordings_title">ضبط‌ها</string>
+    <string name="recordings_subtitle">فقط روی این دستگاه. ضبط‌هایی را که دیگر نیاز ندارید حذف کنید.</string>
+    <string name="recordings_size">%1$d بایت</string>
+    <string name="recordings_delete_title">حذف ضبط؟</string>
+    <string name="recordings_delete_message">حذف %1$s؟ قابل بازگشت نیست.</string>
     <string name="recording_consent_title">این تماس ضبط شود؟</string>
     <string name="recording_consent_body">ضبط فقط روی این دستگاه می‌ماند. هر دو طرف گفتگو در ضبط شنیده می‌شوند. هر زمان می‌توانید متوقف کنید.</string>
     <string name="recording_consent_confirm">آغاز ضبط</string>
