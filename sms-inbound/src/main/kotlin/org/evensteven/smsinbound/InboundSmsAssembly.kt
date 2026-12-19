@@ -234,12 +234,18 @@ object InboundAssembly {
     private fun purge(state: InboundState, now: Long): InboundState {
         // A pending message expires on an idle gap OR on its total age: a
         // slow drip of fresh parts can never keep a day-0 part alive.
+        // TTLs are single-clock: a backward clock jump must not stretch a
+        // TTL (negative age expires), and a forward jump is bounded by the
+        // same monotonic age. receivedAt/generation is identity only.
         val pending = state.pending.filterValues {
-            now - it.lastReceivedAt <= state.config.partTtlMillis &&
-                now - it.firstReceivedAt <= state.config.partTtlMillis
+            val idleAge = now - it.lastReceivedAt
+            val totalAge = now - it.firstReceivedAt
+            idleAge in 0..state.config.partTtlMillis &&
+                totalAge in 0..state.config.partTtlMillis
         }
-        val completed = state.completed.filterValues {
-            now - it <= state.config.completedTtlMillis
+        val completed = state.completed.filterValues { completedAt ->
+            val age = now - completedAt
+            age in 0..state.config.completedTtlMillis
         }
         return if (pending.size == state.pending.size &&
             completed.size == state.completed.size

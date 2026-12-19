@@ -74,8 +74,9 @@ internal class SmsCompleteMessageIntake(
                durable: Boolean = false): IntakeOutcome {
         if (!SmsRoleEntry.SMS.matches(intent)) return IntakeOutcome.Refused
         if (!roleHeld(role)) return clearPending()
+        val now = elapsedTime()
         val decoded = try {
-            AndroidInboundSmsAdapter(role, wallTime).decode(intent)
+            AndroidInboundSmsAdapter(role, { now }).decode(intent)
         } catch (e: RuntimeException) {
             log.logSafely("GATE_EXCEPTION category=intake gate=${e.javaClass.simpleName}")
             return IntakeOutcome.Refused
@@ -99,7 +100,6 @@ internal class SmsCompleteMessageIntake(
         val wireIdentity = if (wholeBatch) wireIdentity(intent, first.subscriptionId,
             parts.map { it.partIndex }) else null
         if (durable && wireIdentity == null) return IntakeOutcome.Refused
-        val now = elapsedTime()
         val key = if (!durable && standalone) wireIdentity ?: return IntakeOutcome.Refused else null
         if (key != null) {
             standaloneReceipts.entries.removeAll { now - it.value >= REPLAY_TTL_MS }
@@ -111,7 +111,7 @@ internal class SmsCompleteMessageIntake(
         var acceptedPart = false
         for (part in parts) {
             if (!roleHeld(role)) return clearPending()
-            val result = InboundAssembly.onPart(state, part, log = log)
+            val result = InboundAssembly.onPart(state, part, now, log = log)
             state = result.state
             when (result.outcome) {
                 PartOutcome.CONFLICT -> {

@@ -41,7 +41,7 @@ import org.evensteven.smsprovider.SmsRoleGate
  */
 class AndroidInboundSmsAdapter(
     private val roleGate: SmsRoleGate,
-    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val clock: () -> Long = { android.os.SystemClock.elapsedRealtime() },
 ) {
     sealed interface DecodeResult {
         data class Parts(val parts: List<IncomingPart>) : DecodeResult
