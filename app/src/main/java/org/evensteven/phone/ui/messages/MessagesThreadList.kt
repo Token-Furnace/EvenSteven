@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.messages
 
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -107,7 +108,7 @@ fun ThreadList(
         state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 92.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize().testTag("messages_thread_list")
     ) {
         itemsIndexed(items, key = { index, _ -> keys[index] }) { index, item ->
             ThreadRow(
@@ -133,6 +134,7 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .clickable { onOpen() }
+            .testTag("messages_thread_row")
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

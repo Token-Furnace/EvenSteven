@@ -78,7 +78,10 @@
     <string name="route_err_sip_busy">Another call is already active on SIP.</string>
     <string name="route_err_sip_engine">SIP engine failed to place the call. Call was cancelled and will NOT fall back to SIM.</string>
     <string name="route_err_sip_engine_unavailable">Selected SIP engine is unavailable in this build. SIP calls were cancelled and will NOT fall back to another engine or SIM.</string>
+    <string name="sip_video_not_supported_line">This line has no video</string>
+    <string name="sip_video_not_available">Video not available</string>
     <string name="route_err_cellular_failed">Failed to place SIM call via Android Telecom.</string>
+    <string name="route_err_remote_emergency">Emergency calls are blocked from remote control. Dial on this device.</string>
 
     <!-- InCall -->
     <string name="decline">Decline</string>
@@ -269,6 +272,13 @@
     <string name="messages_send">Send</string>
     <string name="msg_err_invalid_target">Enter a valid SIP URI or number</string>
     <string name="msg_err_empty_body">Message cannot be empty</string>
+    <string name="msg_status_sending">Sending</string>
+    <string name="msg_status_sent">Sent</string>
+    <string name="msg_status_delivered">Delivered</string>
+    <string name="msg_status_failed">Failed</string>
+    <string name="msg_status_not_confirmed">Not confirmed</string>
+    <string name="notif_carrier_reply">Reply</string>
+    <string name="notif_carrier_not_sent">Not sent: %1$s</string>
     <string name="enter_number_or_sip">Enter number or SIP address</string>
     <string name="dialpad_keyboard_open">Type a SIP address</string>
     <string name="dialpad_keypad_open">Show dialpad</string>
@@ -425,7 +435,10 @@
     <string name="generate_topic_button">Generate random topic</string>
     <string name="reconnect_all_button">Reconnect all</string>
     <string name="retry_button">Retry</string>
-    <!-- #489 remote control (W4). TODO(i18n): translate for all locales; English fallback until then. -->
+    <string name="account_caller_id_name">Caller ID Name:</string>
+    <string name="account_caller_id_name_hint">Optional. Shown as your caller name. Leave empty for carrier lookup.</string>
+    <string name="account_caller_id_provider_note">The caller ID number is set by your provider. Many carriers show their own CNAM lookup instead of the name sent.</string>
+    <string name="account_caller_id_name_error">Use up to 32 characters, no quotes or control characters.</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
     <string name="remote_control_banner_tap_to_end">Tap to end session</string>

@@ -263,7 +263,8 @@ version tags, manual dispatch and a weekly schedule. A tag must equal the
 Android version name prefixed with `v`. Download the unsigned distribution
 artifact from a successful run and run `sha256sum -c SHA256SUMS` inside it.
 It contains the standard APK and AAB, a no-AMR smoke APK and the checkout commit.
-Signing and publication are separate release decisions.
+Signing and publication are separate release decisions; the release process,
+versioning and checklist are in [docs/RELEASING.md](docs/RELEASING.md).
 
 To reproduce the draft metadata lint, install fdroidserver 2.4.6 in a virtual
 environment and run `bash scripts/lint-fdroid.sh`. The category names are a

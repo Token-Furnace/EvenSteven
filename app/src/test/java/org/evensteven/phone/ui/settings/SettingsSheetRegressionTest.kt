@@ -399,6 +399,20 @@ class SettingsSheetRegressionTest {
     }
 
     @Test
+    fun isValidCallerIdName_rules() {
+        // Issue #516: empty valid (no display name), unicode OK, <=32 chars,
+        // no control characters, quotes or backslashes.
+        assertTrue(isValidCallerIdName(""))
+        assertTrue(isValidCallerIdName("Bugs Bunny"))
+        assertTrue(isValidCallerIdName("Bügs 🐰"))
+        assertTrue(isValidCallerIdName("x".repeat(32)))
+        assertFalse(isValidCallerIdName("x".repeat(33)))
+        assertFalse(isValidCallerIdName("Bad \"Name\""))
+        assertFalse(isValidCallerIdName("Bad\\Name"))
+        assertFalse(isValidCallerIdName("Bad\u0007Name"))
+    }
+
+    @Test
     fun isValidSipAccountForm_requiresNonBlankUsernameAndDomain() {
         assertTrue(isValidSipAccountForm("101", "pbx.example.com"))
         assertTrue(isValidSipAccountForm(" 101 ", " pbx.example.com "))

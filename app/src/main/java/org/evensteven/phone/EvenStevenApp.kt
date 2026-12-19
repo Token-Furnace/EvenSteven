@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import org.evensteven.phone.sip.LinphoneEngine
+import org.evensteven.phone.sip.baresip.BaresipNativePort
 import org.evensteven.phone.sip.baresip.BaresipSipEngine
 import org.evensteven.phone.sip.baresip.NativeBaresipDialogPort
 import org.evensteven.phone.sip.baresip.NativeBaresipPort
@@ -13,6 +14,7 @@ import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.resolve
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.sip.SipTrustStore
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningCoordinator
@@ -25,9 +27,20 @@ import org.evensteven.phone.data.UnifiedCallLogRepository
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.push.AppPushWakeCallbacks
 import org.evensteven.phone.push.PushConfigHelper
+import org.evensteven.phone.push.PushHostRegistry
+import org.evensteven.phone.push.PushLifecycle
+import org.evensteven.phone.push.PushManagerLifecycle
+import org.evensteven.phone.push.PushNotificationHost
 import org.evensteven.phone.push.PushNotificationManager
+import org.evensteven.phone.push.PushSettingsProvider
+import org.evensteven.phone.push.PushWakeCallbacks
+import org.evensteven.phone.push.SettingsPushSettingsProvider
+import org.evensteven.phone.push.SipAccountWebPushKeyProvider
+import org.evensteven.phone.push.WebPushKeyProvider
 import org.evensteven.phone.service.NothingGlyphManager
+import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +72,14 @@ class EvenStevenApp : Application() {
     lateinit var embeddedTailscaleManager: EmbeddedTailscaleManager
         private set
     lateinit var pushNotificationManager: PushNotificationManager
+        private set
+    lateinit var pushSettingsProvider: PushSettingsProvider
+        private set
+    lateinit var webPushKeyProvider: WebPushKeyProvider
+        private set
+    lateinit var pushWakeCallbacks: PushWakeCallbacks
+        private set
+    lateinit var pushLifecycle: PushLifecycle
         private set
     lateinit var callCoordinator: UnifiedCallCoordinator
         private set
@@ -185,19 +206,10 @@ class EvenStevenApp : Application() {
                 }
             }
         )
-        pushNotificationManager = PushNotificationManager(
-            context = this,
-            settingsRepository = settingsRepository,
-            sipAccountRepository = sipAccountRepository,
-            logSink = { line ->
-                if (::callCoordinator.isInitialized) callCoordinator.onSipLog(line)
-            },
-            onEndpointChanged = {
-                if (::callCoordinator.isInitialized && settingsRepository.current.pushRfc8599Enabled) {
-                    callCoordinator.syncSipAccounts(sipAccountRepository.getAccounts())
-                }
-            },
-            onWakeSip = {
+        pushSettingsProvider = SettingsPushSettingsProvider(settingsRepository)
+        webPushKeyProvider = SipAccountWebPushKeyProvider(sipAccountRepository)
+        pushWakeCallbacks = AppPushWakeCallbacks(
+            wakeSip = {
                 if (settingsRepository.current.embeddedTailscaleEnabled) {
                     embeddedTailscaleManager.startIfEnabled()
                     embeddedTailscaleManager.rebindRelays()
@@ -205,8 +217,31 @@ class EvenStevenApp : Application() {
                 if (::callCoordinator.isInitialized) {
                     callCoordinator.onPushWakeReceived()
                 }
-            }
+            },
+            endpointChanged = {
+                if (::callCoordinator.isInitialized && settingsRepository.current.pushRfc8599Enabled) {
+                    callCoordinator.syncSipAccounts(sipAccountRepository.getAccounts())
+                }
+            },
+            startService = { SipForegroundService.start(this) },
+            logSink = { line ->
+                if (::callCoordinator.isInitialized) callCoordinator.onSipLog(line)
+            },
         )
+        pushNotificationManager = PushNotificationManager(
+            context = this,
+            settingsRepository = settingsRepository,
+            sipAccountRepository = sipAccountRepository,
+            logSink = { line -> pushWakeCallbacks.log(line) },
+            onEndpointChanged = {
+                pushWakeCallbacks.onEndpointChanged(settingsRepository.current.pushUnifiedEndpoint)
+            },
+            onWakeSip = { pushWakeCallbacks.onWakeSip() }
+        )
+        pushLifecycle = PushManagerLifecycle(pushNotificationManager, pushSettingsProvider)
+        // Process-lifetime host for the UnifiedPush receiver. Registered once
+        // in onCreate and never unregistered: it lives as long as the process.
+        PushHostRegistry.register(PushNotificationHost(pushNotificationManager))
         callCoordinator = UnifiedCallCoordinator(
             context = this,
             simRepository = simRepository,
@@ -242,6 +277,13 @@ class EvenStevenApp : Application() {
                             Handler(Looper.getMainLooper()).post(runnable)
                         },
                         socksRelayProvider = ::socksPluginRelayPort,
+                        // Same root list as Linphone (system + bundled Mozilla +
+                        // supplement, + lab CA in debug); the shim reads
+                        // <dataDir>/sip-trust/roots.pem.
+                        nativeConfig = {
+                            SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG)
+                            BaresipNativePort.Config(dataDir = filesDir.absolutePath)
+                        },
                     )
                 },
                 SipEngineKind.LINPHONE to { listener: VoipEngineListener ->

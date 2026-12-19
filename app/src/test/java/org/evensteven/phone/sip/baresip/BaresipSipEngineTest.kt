@@ -90,6 +90,21 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun nativeInitReceivesTrustDataDir() {
+        // SIP TLS trust: the shim loads <dataDir>/sip-trust/roots.pem, so the
+        // app-supplied config must reach port.initialize unchanged.
+        var supplied = 0
+        val trustEngine = BaresipSipEngine(
+            port,
+            listener,
+            nativeConfig = { supplied++; BaresipNativePort.Config(dataDir = "/data/files") },
+        )
+        trustEngine.syncAccounts(listOf(account()))
+        assertEquals(1, supplied)
+        assertEquals("/data/files", port.lastConfig?.dataDir)
+    }
+
+    @Test
     fun unchangedAccountIsNotReadded() {
         engine.syncAccounts(listOf(account()))
         engine.syncAccounts(listOf(account()))

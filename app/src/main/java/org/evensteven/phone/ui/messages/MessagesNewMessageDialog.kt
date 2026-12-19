@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.messages
 
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -69,6 +70,7 @@ fun NewMessageDialogUi(
                                 MaterialTheme.colorScheme.outline
                             )
                             FilterChip(
+                                modifier = Modifier.testTag("messages_new_line_option"),
                                 selected = option.isSelected,
                                 onClick = {
                                     onEvent(
@@ -96,7 +98,7 @@ fun NewMessageDialogUi(
                         onValueChange = { onEvent(NewMessageUiEvent.TargetChanged(it)) },
                         label = { Text(stringResource(R.string.messages_to_hint)) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().testTag("messages_new_target")
                     )
 
                     OutlinedTextField(
@@ -105,7 +107,7 @@ fun NewMessageDialogUi(
                         label = { Text(stringResource(R.string.messages_input_hint)) },
                         minLines = 2,
                         maxLines = 4,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().testTag("messages_new_body")
                     )
 
                     if (offlineWarningText != null) {
@@ -127,7 +129,7 @@ fun NewMessageDialogUi(
             }
         },
         confirmButton = {
-            Button(enabled = state.canSend, onClick = onSendClick) {
+            Button(enabled = state.canSend, onClick = onSendClick, modifier = Modifier.testTag("messages_new_send")) {
                 Text(stringResource(R.string.messages_send))
             }
         },

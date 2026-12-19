@@ -22,7 +22,7 @@ import org.evensteven.smsprovider.ContactResult
 import org.evensteven.smsprovider.SmsRoleGate
 import java.nio.ByteBuffer
 import java.security.MessageDigest
-import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
@@ -243,6 +243,7 @@ class SmsDeliveryEligibilityReceiver internal constructor(
             log = smsRoleLogger,
         )
         val contactWorker = Executors.newSingleThreadExecutor()
-        val deliveryWorker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(8))
+        // Unbounded: Android hands over each text once, so a full queue would lose it.
+        val deliveryWorker = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, LinkedBlockingQueue())
     }
 }

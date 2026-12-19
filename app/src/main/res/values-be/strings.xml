@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">Ужо ідзе актыўны SIP-выклік.</string>
     <string name="route_err_sip_engine">SIP-рухавіку не ўдалося пачаць выклік. Выклік адменены і НЕ пойдзе праз SIM.</string>
     <string name="route_err_sip_engine_unavailable">Абраны SIP-рухавік недаступны ў гэтай зборцы. SIP-выклікі адменены і НЕ будуць пераключацца на іншы рухавік або SIM.</string>
+    <string name="sip_video_not_supported_line">Гэтая лінія не мае відэа</string>
+    <string name="sip_video_not_available">Відэа недаступна</string>
     <string name="route_err_cellular_failed">Не ўдалося здзейсніць выклік праз SIM у Android Telecom.</string>
+    <string name="route_err_remote_emergency">Экстранныя выклікі заблакаваны пры дыстанцыйным кіраванні. Набярыце нумар на гэтай прыладзе.</string>
 
     <string name="decline">Адхіліць</string>
     <string name="answer">Адказаць</string>
@@ -258,6 +261,13 @@
     <string name="messages_send">Адправіць</string>
     <string name="msg_err_invalid_target">Увядзіце карэктны SIP URI або нумар</string>
     <string name="msg_err_empty_body">Паведамленне не можа быць пустым</string>
+    <string name="msg_status_sending">Адпраўка</string>
+    <string name="msg_status_sent">Адпраўлена</string>
+    <string name="msg_status_delivered">Дастаўлена</string>
+    <string name="msg_status_failed">Не ўдалося</string>
+    <string name="msg_status_not_confirmed">Не пацверджана</string>
+    <string name="notif_carrier_reply">Адказаць</string>
+    <string name="notif_carrier_not_sent">Не адпраўлена: %1$s</string>
     <string name="enter_number_or_sip">Увядзіце нумар або SIP-адрас</string>
     <string name="dialpad_keyboard_open">Увядзіце SIP-адрас</string>
     <string name="dialpad_keypad_open">Паказаць клавіятуру</string>
@@ -418,7 +428,10 @@
     <string name="generate_topic_button">Згенераваць выпадковы топік</string>
     <string name="reconnect_all_button">Перападключыць усе</string>
     <string name="retry_button">Паўтарыць</string>
-    <!-- #489 remote control (W4, machine-translated, review welcome) -->
+    <string name="account_caller_id_name">Імя ідэнтыфікатара выкліку:</string>
+    <string name="account_caller_id_name_hint">Неабавязкова. Паказваецца як імя выкліку. Пакіньце пустым для пошуку аператара.</string>
+    <string name="account_caller_id_provider_note">Нумар ідэнтыфікатара выкліку задае аператар. Многія аператары паказваюць уласны пошук CNAM замест адпраўленага імя.</string>
+    <string name="account_caller_id_name_error">Да 32 сімвалаў, без двукоссяў і кіруючых сімвалаў.</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
     <string name="remote_control_banner_tap_to_end">Tap to end session</string>

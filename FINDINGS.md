@@ -1011,3 +1011,230 @@ outgoing dial appearing in the same window before ours is ever observed
 could be bound instead; the window is the 5 s confirm window and the app
 places one dial at a time, so this is a narrow uncertainty, not a tested
 case.
+---
+
+## Issue #18 - VoIP message database reopen regression test
+
+- Branch `fix/issue18-voip-db-reopen-test`, base `origin/main`
+  `7d2e4ce34adced37b999630002202436e66cd0b1` (authored on `d054de2e`, fast-forwarded
+  before the evidence run; the intervening commits are SMS proof packaging only).
+- Scope: test only. **No storage move, no production code change, no dependency
+  change.**
+- Test: `app/src/androidTest/java/org/evensteven/phone/messaging/VoipMessageRepositoryReopenTest.kt`
+  (`AndroidJUnit4`, instrumented).
+
+### Why androidTest (not Robolectric)
+
+`grep -ri robolectric` over `gradle/libs.versions.toml` and every `*.gradle`/`*.gradle.kts`
+in the tree finds nothing: the repo has no Robolectric dependency and no pinned version to
+reuse. Adding a brand-new test dependency needs a product-lead/board decision, so per the
+slice instruction the test goes in the existing `app/src/androidTest` source set
+(androidx.test ext-junit 1.2.1, core 1.6.1, runner 1.6.2), which already compiles.
+`CallLogRealSqliteMigrationTest` is a plain-JVM sqlite-jdbc test of the call-log schema; it
+cannot construct `VoipMessageRepository`, whose storage is an Android `SQLiteOpenHelper`,
+so its pattern does not transfer without Robolectric.
+
+### What the test proves
+
+- The repository is pointed at a disposable database file: a `ContextWrapper` overrides
+  `getApplicationContext()` and `getDatabasePath()` to a per-run `cacheDir` directory, so
+  the real `evensteven_voip_messages.db` is never touched.
+- Populate: account A and account B record inbound messages from the same peer
+  (`100@pbx.example`), plus A outgoing SENT and FAILED ("SIP 408 timeout") messages; B uses
+  `VOIP_SMS_GATEWAY`. Thread keys differ (account-scoped), A shows 3 rows / B 1, unread
+  total 2.
+- Close the `SQLiteOpenHelper` (reflection on the repository's private `dbHelper`; test-only,
+  no production seam added) and construct a fresh repository on the same file: 2
+  conversations, unread total 2, and ids/threads/directions/`is_read`/status/`error_detail`/
+  transport all intact.
+- Append after reopen, `markThreadRead` one thread, close and reopen a third time: 4 rows in
+  A, unread total 1 (A 0 / B 1).
+- Raw read-only `SQLiteDatabase.openDatabase` at the end: `PRAGMA user_version` = 1 and 5
+  rows.
+
+### Evidence (VM132, fleet-android-compiler-02)
+
+Job `helper44-issue18-reopen-r2`, tree staged from the branch worktree, AAR diag377v2
+`94cfc86ebb149ccccab1e3e7b739ff876e9476ef8907bf96b2aa975893459ab0`.
+
+- `:app:assembleDebugAndroidTest` -> BUILD SUCCESSFUL in 1m 40s; `app-debug-androidTest.apk`
+  produced.
+- `:app:testDebugUnitTest` -> BUILD SUCCESSFUL in 57s; **1539 tests, 0 failures, 0 errors,
+  0 skipped**.
+
+### Unsure / owed
+
+- No device or emulator on VM132, so the instrumented test is compiled but not executed.
+  Device lane owes a run, e.g. `./gradlew :app:connectedDebugAndroidTest
+  -Pandroid.testInstrumentationRunnerArguments.class=org.evensteven.phone.messaging.VoipMessageRepositoryReopenTest`
+  on an owned device/emulator.
+- The `|` thread-key delimiter collision remains theoretical and is not exercised here.
+- The reflection seam depends on the private field name `dbHelper`; a repository refactor
+  must update the test. A `@VisibleForTesting close()` would remove the reflection but is a
+  production change and was deliberately not made.
+
+### How an independent checker verifies differently
+
+- Re-clones the branch and confirms the diff is only the new androidTest file plus this
+  FINDINGS section.
+- Runs `:app:assembleDebugAndroidTest` from a clean tree, then executes the class on a
+  device/emulator (the part this host cannot do) and confirms no real VoIP database file
+  changes.
+- Re-runs the full `:app:testDebugUnitTest` and compares the 1539-test baseline.
+
+### Rebase onto current main (2026-12-18, helper-44)
+
+- Branch rebased from `14d5043b` (base `7d2e4ce3`) onto `origin/main`
+  `087bc745` (merge of #462). Only conflict: this FINDINGS file (EOF append
+  vs main's appended sections) — union-resolved, main sections kept plus the
+  #18 section above. Rebased head `2767868c`; diff vs main is only the new
+  androidTest file + this section. No production code touched.
+- VM132 discriminator (identical tree, two AARs): job `es-h44-493a` with the
+  shared runner's diag377v3 override **FAILED** at `:app:compileDebugKotlin`
+  (`BundledTailnetBridge.kt:31 Unresolved reference 'ensureSocksRelay'` —
+  current main calls a symbol diag377v3 lacks; infra staging, not this PR).
+  Rerun `es-h44-493b` with the merge lane's main472 AAR (`42f69610…`, swapped
+  in 21:35Z) preferring runner: **BUILD SUCCESSFUL** —
+  `:app:assembleDebugAndroidTest` produced `app-debug-androidTest.apk`
+  (`sha256 1e9a55b6…`), `:app:testDebugUnitTest` XML **tests=1596
+  failures=0 errors=0 skipped=0 suites=89**.
+- This note is a FINDINGS-only commit on top of the discriminated head.
+  Prior checker AGREE was at the pre-rebase head; fresh CLEAR at the new
+  head is owed (merge/review lane).
+- Still owed: instrumented execution on a device/emulator (unchanged).
+
+## Issue #492 follow-ups — `Refreshing` never re-affirms a failed registration
+
+Branch `fix/issue492-refreshing-503` off `origin/main` c686d373.
+
+The primary #492 guard already landed on main as PR #495 (`fd042c32`):
+`Refreshing` with a current code >= 400 is no longer REGISTERED.
+
+### Follow-up 1 (`a5473f1c`) — sticky SIP error across `Refreshing`
+
+A later `Refreshing` callback that no longer carries `errorInfo` could still
+re-affirm a stale "SIP Online" after a >=400 failure.
+
+- New pure `RegistrationEvidence(registered, lastErrorCode)`:
+  `Ok` sets `registered` and clears the error; `Failed`/`Refreshing`
+  keep the last >=400 code sticky; `Cleared`/`None` drop both;
+  `Progress` changes nothing.
+- `refreshingRegistrationState` refuses REGISTERED when
+  `lastErrorCode >= 400`, so `Progress -> Failed(503) -> Refreshing(503)`
+  and `Failed(503) -> Refreshing(0)` stay `ERROR` until a real `Ok`;
+  an already-registered clean background refresh still maps
+  REGISTERED, and a never-registered refresh stays REGISTERING.
+- `LinphoneEngine` keeps one evidence entry per account, reset on
+  account add/remove.
+
+### Follow-up 2 (this commit) — sticky failure with NO SIP code
+
+Rechecker residual: a `Failed` callback with no SIP code (transport failure /
+captive portal, code 0) left `RegistrationEvidence` unchanged, so
+`Ok -> Failed(0) -> Refreshing(0)` re-affirmed REGISTERED - a false "SIP
+Online" window on a dead uplink.
+
+- `RegistrationEvidence` gains `failedSinceOk`: ANY `Failed` callback sets it;
+  only `Ok` clears it (`Cleared`/`None` reset everything, `Progress` keeps it).
+  `Refreshing` still keeps a >=400 `lastErrorCode` sticky.
+- `refreshingRegistrationState` treats `failedSinceOk` like the >=400 gate:
+  `Ok -> Failed(0) -> Refreshing(0)` is ERROR, never REGISTERED; a clean
+  background refresh (no Failed since Ok, no >=400 sticky) is still
+  REGISTERED, and a never-registered refresh stays REGISTERING.
+- `registrationFailureDetail` gains an optional `stickyCode`: when the current
+  callback carries no SIP code but a >=400 failure is sticky, the detail shows
+  `SIP 503` (plus the #365 Tailscale remedy for io/503) instead of the generic
+  "Registration failed". Default 0 keeps every other caller's rendering
+  unchanged.
+- Pinned by tests: `Ok->Failed(0)->Refreshing(0)` not REGISTERED;
+  `Failed(0)->Ok->Refreshing(0)` REGISTERED; `Ok->Failed(503)->Refreshing(0)`
+  ERROR with `registered=true` (rechecker gap); `Progress` keeps the gate;
+  `Cleared` resets it; sticky-code detail surfacing.
+
+Evidence (VM132 host JVM, offline, flock-serialized; AAR `42f69610…` from PR
+#472 because the older `diag377v2 94cfc86e…` predates `ensureSocksRelay`
+required by current main #52 Slice A and cannot compile it):
+
+- Follow-up 1: targeted `RefreshingRegistrationStateTest` tests=9
+  failures=0; full `:app:testDebugUnitTest` tests=1615 failures=0.
+- Follow-up 2: targeted `RefreshingRegistrationStateTest` (14) +
+  `RegistrationFailureDetailTest` (9) + `LinphoneRegistrationFieldsTest` (8),
+  31 tests, 0 failures; full `:app:testDebugUnitTest`
+  tests=1621 failures=0 errors=0 skipped=0 (BUILD SUCCESSFUL).
+
+### Rebase onto main `84eb24ba` (owner-lane fix, PR #533)
+
+Rebased `fix/issue492-refreshing-503` (`cde1d8c8`) onto `origin/main`
+`84eb24ba`. Only `FINDINGS.md` conflicted; both sections were kept (main's
+newest first, this #492 section last). `LinphoneEngine.kt` and both test files
+auto-merged. Main still has only the primary `Refreshing` code >= 400 guard
+(`registeredAccountIds`); it has no `lastErrorCode` / `failedSinceOk` /
+`stickyCode` logic, so this PR is not redundant.
+
+Re-run on VM132 after rebase (flock-serialized, AAR `42f69610…`,
+`es-main-616` SDK): targeted
+`RefreshingRegistrationStateTest` (14) + `RegistrationFailureDetailTest` (9) +
+`LinphoneRegistrationFieldsTest` (8) = 31 tests, 0 failures; full
+`:app:testDebugUnitTest` **tests=1626 failures=0 errors=0 skipped=0**
+(suites=92, BUILD SUCCESSFUL). Counts grew from 1621 because main's newer
+tests are now included.
+
+Unsure / owed: VM138 `linphone__socks-turn-only__captive-portal`
+re-verify is still owed (device/emulator lane, not run here). Expected
+after this change: `SIP Offline (0/1)` and 0 leaks throughout the
+Progress/Failed 503/Refreshing sequence.
+
+## Issue #59 shared conference contract (media-neutrality audit gap)
+
+Source: merge-helper `in/135-subq-1797614233-FINDINGS.md` ("Audit #59 -
+three-way SIP conference neutrality audit"), verdict bullet 5 = FAIL/gap: no
+shared contract test runs the same conference assertions against both
+adapters, no Linphone conference test exists, and the Baresip
+`Capabilities.conf = true` branch had no test. Relevant fix proposals: F3
+(explicit Baresip capability + test) and F4 (shared contract).
+
+Closed host-side, with no device and no native Linphone run:
+
+- New `ConferenceCapabilityContractTest` runs one contract against both
+  engines' host-testable surfaces: `canConference()` is false, unsupported
+  merge/remove are refused, and a refusal leaves the transport and the live
+  call untouched. Baresip runs for real over `FakeBaresipPort` twice (`conf`
+  false and true). Linphone cannot be constructed on the host JVM (its
+  constructor builds the native core), so its seat pins the same answers from
+  `LinphoneEngine.kt` source: the single literal `canConference` override and
+  the empty/unknown-key guards returning false before
+  `core.addToConference`/`core.removeFromConference`. Precedent:
+  `EngineSwitchSynchronizationTest` source regressions and the pure
+  `linphoneRegistrationFields` helper.
+- `BaresipSipEngine` now states `canConference(): Boolean = false` explicitly
+  instead of inheriting the port default, so the answer cannot drift with
+  `Capabilities.conf` (the JNI shim never sets `CAP_CONF`, and the port has no
+  conference operation).
+- Coordinator parity is pinned too: the merge tile is derived from
+  `canConference()`, the merge attempt is gated by it and returns before
+  `mergeIntoConference`, and `mergeConference()` contains no engine switch,
+  factory lookup or concrete engine type.
+- `LinphoneEngine.canConference()` is pinned as-is (hardcoded false with its
+  device-proof rationale); no engine-switching fallback exists.
+
+Evidence (VM132 host JVM, offline, flock-serialized, AAR `42f69610...`,
+android-36 SDK `es-main-616/job-sdk`, base `1bf7a1c0`):
+
+- Targeted: `ConferenceCapabilityContractTest` 6 + `BaresipSipEngineTest` 129
+  + `RealInterfaceConformanceTest` 3 = 138 tests, 0 failures.
+- Full: `:app:testDebugUnitTest` tests=1655 failures=0 errors=0 skipped=0
+  (suites=96); `:sip-api:test` tests=200 failures=0 errors=0 skipped=0
+  (suites=12). `:engine-baresip:test` has no Kotlin unit tests.
+- Mutation check (not committed): Baresip `canConference` returning
+  `port.capabilities().conf` and Linphone returning true made exactly the two
+  capability seats fail (6 tests, 2 failed), so the contract is not vacuous.
+
+Unsure / not claimed:
+
+- Linphone conference SDK semantics (local mixing vs conference server, leg
+  addressability) remain unverified on device; no native Linphone test was
+  run or faked.
+- `Capabilities.conf` has no port operation behind it; the `conf = true`
+  branch is now tested to still refuse, not to merge.
+- The coordinator checks are source regressions because
+  `UnifiedCallCoordinator` needs an Android runtime.

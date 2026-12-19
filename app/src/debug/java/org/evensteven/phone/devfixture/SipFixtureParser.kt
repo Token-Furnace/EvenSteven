@@ -1,5 +1,6 @@
 package org.evensteven.phone.devfixture
 
+import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
@@ -42,12 +43,14 @@ internal data class SipFixtureAccount(
     val transport: SipTransport,
     val enabled: Boolean,
     val mediaEncryption: SipMediaEncryption,
-    val mediaEncryptionMandatory: Boolean
+    val mediaEncryptionMandatory: Boolean,
+    val callerIdName: String = ""
 )
 
 /** Converts a validated entry into the model the existing repository already persists. */
 internal fun SipFixtureAccount.toSipAccount(): SipAccount = SipAccount(
     displayName = displayName,
+    callerIdName = sanitizeCallerIdName(callerIdName),
     username = username,
     authUsername = authUsername,
     password = password,
@@ -176,6 +179,7 @@ internal object SipFixtureParser {
         var enabled: Boolean? = null
         var mediaEncryption: String? = null
         var mediaEncryptionMandatory: Boolean? = null
+        var callerIdName: String? = null
         for ((key, value) in node.members) {
             when (key) {
                 "displayName" -> displayName = requireString(value, "$path.displayName")
@@ -216,6 +220,7 @@ internal object SipFixtureParser {
                 "mediaEncryption" -> mediaEncryption = requireString(value, "$path.mediaEncryption")
                 "mediaEncryptionMandatory" ->
                     mediaEncryptionMandatory = requireBool(value, "$path.mediaEncryptionMandatory")
+                "callerIdName" -> callerIdName = requireString(value, "$path.callerIdName")
                 else -> throw SipFixtureFormatException("$path has an unsupported key")
             }
         }
@@ -261,7 +266,8 @@ internal object SipFixtureParser {
                 SipMediaEncryption.entries.firstOrNull { it.name == raw }
                     ?: throw SipFixtureFormatException("$path.mediaEncryption must be one of NONE, SRTP, DTLS, ZRTP")
             } ?: SipMediaEncryption.NONE,
-            mediaEncryptionMandatory = mediaEncryptionMandatory ?: false
+            mediaEncryptionMandatory = mediaEncryptionMandatory ?: false,
+            callerIdName = sanitizeCallerIdName(callerIdName ?: "")
         )
     }
 

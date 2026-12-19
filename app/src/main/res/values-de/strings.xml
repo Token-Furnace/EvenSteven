@@ -72,7 +72,10 @@
     <string name="route_err_sip_busy">Es läuft bereits ein aktiver SIP-Anruf.</string>
     <string name="route_err_sip_engine">SIP-Engine konnte den Anruf nicht starten. KEIN Fallback auf SIM.</string>
     <string name="route_err_sip_engine_unavailable">Ausgewählte SIP-Engine ist in diesem Build nicht verfügbar. SIP-Anrufe wurden abgebrochen und werden NICHT auf eine andere Engine oder SIM zurückfallen.</string>
+    <string name="sip_video_not_supported_line">Diese Leitung hat kein Video</string>
+    <string name="sip_video_not_available">Video nicht verfügbar</string>
     <string name="route_err_cellular_failed">SIM-Anruf über Android Telecom fehlgeschlagen.</string>
+    <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
 
     <string name="decline">Ablehnen</string>
     <string name="answer">Annehmen</string>
@@ -250,6 +253,13 @@
     <string name="messages_send">Senden</string>
     <string name="msg_err_invalid_target">Gültige SIP-URI oder Nummer eingeben</string>
     <string name="msg_err_empty_body">Nachricht darf nicht leer sein</string>
+    <string name="msg_status_sending">Wird gesendet</string>
+    <string name="msg_status_sent">Gesendet</string>
+    <string name="msg_status_delivered">Zugestellt</string>
+    <string name="msg_status_failed">Fehlgeschlagen</string>
+    <string name="msg_status_not_confirmed">Nicht bestätigt</string>
+    <string name="notif_carrier_reply">Antworten</string>
+    <string name="notif_carrier_not_sent">Nicht gesendet: %1$s</string>
     <string name="enter_number_or_sip">Nummer oder SIP-Adresse eingeben</string>
     <string name="dialpad_keyboard_open">SIP-Adresse eingeben</string>
     <string name="dialpad_keypad_open">Tastatur anzeigen</string>
@@ -406,7 +416,10 @@
     <string name="generate_topic_button">Zufälliges Thema generieren</string>
     <string name="reconnect_all_button">Alle erneut verbinden</string>
     <string name="retry_button">Erneut versuchen</string>
-    <!-- #489 remote control (W4, machine-translated, review welcome) -->
+    <string name="account_caller_id_name">Anrufer-ID-Name:</string>
+    <string name="account_caller_id_name_hint">Optional. Wird als dein Anrufername angezeigt. Leer lassen für Anbieter-Abfrage.</string>
+    <string name="account_caller_id_provider_note">Die Anrufernummer wird von deinem Anbieter festgelegt. Viele Anbieter zeigen ihre eigene CNAM-Abfrage statt des gesendeten Namens.</string>
+    <string name="account_caller_id_name_error">Max. 32 Zeichen, keine Anführungszeichen oder Steuerzeichen.</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">Gesteuert über %1$s</string>
     <string name="remote_control_banner_tap_to_end">Tippen, um Sitzung zu beenden</string>

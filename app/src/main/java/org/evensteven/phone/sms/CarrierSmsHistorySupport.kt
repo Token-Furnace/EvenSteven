@@ -1,0 +1,91 @@
+package org.evensteven.phone.sms
+
+import android.content.Context
+import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.model.VoipConversation
+import org.evensteven.phone.model.VoipMessage
+import java.util.ServiceLoader
+
+/**
+ * Main-source seam for carrier-SMS history in the Messages screen
+ * (issue #42 overnight §1-B). Mirrors [SmsRoleSupport]: the real
+ * implementation lives in the smsRoleProof source set behind this
+ * interface and is discovered via [ServiceLoader]; release builds
+ * find no implementation and every entry point answers empty/false,
+ * so the Messages surface stays SIP-only exactly as before.
+ *
+ * Implementations must fail closed: without the SMS role held, reads
+ * return empty and sends are refused — never a partial or
+ * wrong-subscription result.
+ */
+interface CarrierSmsHistorySupport {
+
+    /** Carrier conversations from the system provider, newest first. */
+    fun conversations(context: Context): List<VoipConversation>
+
+    /** Messages of one carrier thread (`carrier:<subId>|<digits>`), ascending. */
+    fun messages(context: Context, threadKey: String): List<VoipMessage>
+
+    /** Mark a carrier thread's inbox rows read in the provider. */
+    fun markRead(context: Context, threadKey: String): Boolean
+
+    /**
+     * Send one carrier SMS on the thread's bound subscription.
+     * Implementations may block (sent-report latch); callers must
+     * invoke off the main thread. [address] is the thread's remote
+     * address as stored in the provider.
+     */
+    fun send(
+        context: Context,
+        subscriptionId: Int,
+        address: String,
+        body: String,
+    ): VoipMessageSendResult
+
+    /**
+     * Remove one FAILED outgoing row before its text is sent again. True only
+     * for the caller that removed it, so a double press cannot send twice.
+     */
+    fun takeFailed(context: Context, messageId: String): Boolean = false
+
+    /**
+     * Observe provider changes so new texts appear without reopening
+     * the Messages screen. Returns a handle whose close() unregisters;
+     * null when observation is unavailable (release build).
+     */
+    fun startObserving(context: Context, onChange: () -> Unit): AutoCloseable? = null
+}
+
+/** ServiceLoader-backed holder; empty answers when no impl is present. */
+object CarrierSmsHistoryHolder {
+
+    private val impl: CarrierSmsHistorySupport? by lazy {
+        runCatching {
+            ServiceLoader.load(CarrierSmsHistorySupport::class.java).firstOrNull()
+        }.getOrNull()
+    }
+
+    fun available(): Boolean = impl != null
+
+    fun conversations(context: Context): List<VoipConversation> =
+        impl?.conversations(context).orEmpty()
+
+    fun messages(context: Context, threadKey: String): List<VoipMessage> =
+        impl?.messages(context, threadKey).orEmpty()
+
+    fun markRead(context: Context, threadKey: String): Boolean =
+        impl?.markRead(context, threadKey) ?: false
+
+    fun send(
+        context: Context,
+        subscriptionId: Int,
+        address: String,
+        body: String,
+    ): VoipMessageSendResult? = impl?.send(context, subscriptionId, address, body)
+
+    fun takeFailed(context: Context, messageId: String): Boolean =
+        impl?.takeFailed(context, messageId) ?: false
+
+    fun startObserving(context: Context, onChange: () -> Unit): AutoCloseable? =
+        impl?.startObserving(context, onChange)
+}
