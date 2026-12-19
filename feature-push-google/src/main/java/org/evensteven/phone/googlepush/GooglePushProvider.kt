@@ -93,8 +93,9 @@ class GooglePushProvider(
         GooglePushHostRegistry.register(this)
         started = true
         // getInstance(FirebaseApp) is package-private in com.google.firebase.messaging;
-        // start() always initializes the DEFAULT app above, so the public
-        // default-app instance is the same one B targeted.
+        // start() initializes the DEFAULT app when none exists and reuses an
+        // already-initialized one above; the public default-app instance is
+        // the same one B targeted whenever that app is the default app.
         FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
             if (!task.isSuccessful) {
                 wakeCallbacks.log("Google push: token request failed")
