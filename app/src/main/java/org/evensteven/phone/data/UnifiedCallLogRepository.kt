@@ -408,8 +408,6 @@ class UnifiedCallLogRepository(
                         val name = cursor.getString(2).orEmpty()
                         val accountId = cursor.getString(3).orEmpty()
                         val storedLabel = cursor.getString(4).orEmpty()
-                        val liveLabel = sipAccountRepository.getAccount(accountId)?.effectiveLabel
-                            ?: storedLabel.ifBlank { "SIP" }
 
                         SystemCallLogMapper.mapSipRow(
                             SipCallLogRow(
@@ -428,7 +426,12 @@ class UnifiedCallLogRepository(
                                     CallerNameSource.valueOf(cursor.getString(8).orEmpty())
                                 }.getOrDefault(CallerNameSource.UNKNOWN)
                             ),
-                            lineLabel = liveLabel
+                            // The stored account_label is the call-time
+                            // snapshot; only legacy blank rows fall back to
+                            // the account's current (possibly renamed) label.
+                            lineLabel = SipHistoryLineLabel.resolve(storedLabel) {
+                                sipAccountRepository.getAccount(accountId)?.effectiveLabel
+                            }
                         )
                     }.getOrNull()?.let { list.add(it) }
                 }
