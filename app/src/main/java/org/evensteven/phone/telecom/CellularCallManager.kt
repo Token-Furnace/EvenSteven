@@ -21,7 +21,6 @@ import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
-import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -37,7 +36,6 @@ import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.AudioRoute
-import org.evensteven.phone.model.CallerPresentation
 import org.evensteven.phone.model.CallerPresentationDecision
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.CallLineId
@@ -75,25 +73,6 @@ private data class LoggedAudioState(
     val muted: Boolean,
     val supported: Set<AudioRoute>
 )
-
-/**
- * Boundary mapping from Telecom presentation ints to the pure model.
- * TelecomManager: ALLOWED=1, RESTRICTED=2, UNKNOWN=3, PAYPHONE=4,
- * UNAVAILABLE=5. Anything else (unknown/future values) maps to UNKNOWN:
- * display follows the populated value, but no contact lookup is allowed
- * for it ([CallerPresentationDecision.allowLookup] is ALLOWED-only).
- * Top-level so JVM tests can pin the mapping without a device; the
- * TelecomManager constants are compile-time inlined ints.
- */
-internal fun mapTelecomPresentation(telecomPresentation: Int): CallerPresentation =
-    when (telecomPresentation) {
-        TelecomManager.PRESENTATION_ALLOWED -> CallerPresentation.ALLOWED
-        TelecomManager.PRESENTATION_RESTRICTED -> CallerPresentation.RESTRICTED
-        TelecomManager.PRESENTATION_UNKNOWN -> CallerPresentation.UNKNOWN
-        TelecomManager.PRESENTATION_PAYPHONE -> CallerPresentation.PAYPHONE
-        TelecomManager.PRESENTATION_UNAVAILABLE -> CallerPresentation.UNAVAILABLE
-        else -> CallerPresentation.UNKNOWN
-    }
 
 /**
  * Manages cellular (GSM / VoLTE / VoWiFi / CDMA) calls received from Android's InCallService.
