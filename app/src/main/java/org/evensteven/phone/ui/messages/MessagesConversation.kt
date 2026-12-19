@@ -257,7 +257,7 @@ private fun MessageBubble(
                             item.showSendingIndicator -> {
                                 Icon(
                                     Icons.Rounded.Schedule,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.msg_status_sending),
                                     modifier = Modifier.size(13.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -265,7 +265,13 @@ private fun MessageBubble(
                             item.showSentIndicator -> {
                                 Icon(
                                     Icons.Rounded.Done,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(
+                                        if (item.status == MessageStatusKind.DELIVERED) {
+                                            R.string.msg_status_delivered
+                                        } else {
+                                            R.string.msg_status_sent
+                                        },
+                                    ),
                                     modifier = Modifier.size(14.dp),
                                     tint = Color(0xFF34A853)
                                 )
@@ -273,7 +279,7 @@ private fun MessageBubble(
                             item.canRetry -> {
                                 Icon(
                                     Icons.Rounded.ErrorOutline,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.msg_status_failed),
                                     modifier = Modifier.size(14.dp),
                                     tint = MaterialTheme.colorScheme.error
                                 )
@@ -298,6 +304,14 @@ private fun MessageBubble(
                                         tint = MaterialTheme.colorScheme.error
                                     )
                                 }
+                            }
+                            item.status == MessageStatusKind.UNKNOWN -> {
+                                Icon(
+                                    Icons.Rounded.ErrorOutline,
+                                    contentDescription = stringResource(R.string.msg_status_not_confirmed),
+                                    modifier = Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                             else -> Unit
                         }
