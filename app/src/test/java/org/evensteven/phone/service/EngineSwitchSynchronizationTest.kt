@@ -98,8 +98,10 @@ class EngineSwitchSynchronizationTest {
     fun appDiscoversEngineProvidersInsteadOfNamingAdapters() {
         val app = appSource("src/main/java/org/evensteven/phone/EvenStevenApp.kt")
         assertTrue(app.contains("sipEngineFactories = discoverSipEngineFactories()"))
-        assertTrue(app.contains("ServiceLoader.load(SipEngineFactoryProvider::class.java)"))
-        assertTrue(app.contains("associate"))
+        assertTrue(app.contains("ServiceLoader.load("))
+        assertTrue(app.contains("SipEngineFactoryProvider::class.java"))
+        assertTrue(app.contains("javaClass.classLoader"))
+        assertTrue(app.contains("duplicate SIP engine providers"))
         // The shared app source must compile with no engine module present.
         assertTrue(!app.contains("LinphoneEngine("))
         assertTrue(!app.contains("BaresipSipEngine("))
