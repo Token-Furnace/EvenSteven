@@ -633,6 +633,20 @@ static int shim_init(const char *user_agent, const char *data_dir)
     err = ua_init(user_agent ? user_agent : "EvenSteven", true, true, true);
     if (err)
         goto fail_all;
+    /* Relayed inbound (claude-s20 device finding): relayed calls
+     * (SOCKS+TURN, tailnet) offer media on 127.0.0.1, which baresip leaves
+     * out of its local-address list -> incoming fails call_alloc with
+     * "ua: no laddr for 127.0.0.1" (EINVAL). Add loopback AFTER ua_init so
+     * no SIP listener is opened on it; it only matches loopback
+     * destinations as a local media address. */
+    {
+        struct sa lo;
+        err = sa_set_str(&lo, "127.0.0.1", 0);
+        if (!err)
+            err = net_add_address_ifname(baresip_network(), &lo, "lo");
+        if (err)
+            goto fail_all;
+    }
     err = bevent_register(on_bevent, NULL);
     if (err)
         goto fail_all;
