@@ -2,6 +2,7 @@ package tsbridge
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -1151,7 +1152,13 @@ func (s *sipRelayInstance) handleSocksConnection(ctx context.Context, clientConn
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
 
-	tlsConn, err := s.dialSocksRemote(ctx)
+	var tlsConn net.Conn
+	var err error
+	if s.turnMode {
+		tlsConn, clientConn, err = s.dialSocksRemoteReadingClient(ctx, clientConn)
+	} else {
+		tlsConn, err = s.dialSocksRemote(ctx)
+	}
 	if err != nil {
 		return
 	}
@@ -1160,6 +1167,67 @@ func (s *sipRelayInstance) handleSocksConnection(ctx context.Context, clientConn
 	}
 
 	s.serveFramedConnection(ctx, clientConn, tlsConn, localProxyAddr)
+}
+
+// maxDialBacklog bounds what the engine may send while the SOCKS leg is dialled.
+const maxDialBacklog = 64 << 10
+
+// replayConn hands out bytes already read from the connection before new ones.
+type replayConn struct {
+	net.Conn
+	pre []byte
+}
+
+func (c *replayConn) Read(b []byte) (int, error) {
+	if len(c.pre) > 0 {
+		n := copy(b, c.pre)
+		c.pre = c.pre[n:]
+		return n, nil
+	}
+	return c.Conn.Read(b)
+}
+
+// dialSocksRemoteReadingClient dials the SOCKS leg while reading the engine's
+// messages. With the proxy down the dial fails and the engine's BYE never gets out;
+// it must still end the call's media, or the TURN allocations outlive the call and
+// every rebind renews them. The returned conn replays what was read.
+func (s *sipRelayInstance) dialSocksRemoteReadingClient(ctx context.Context, client net.Conn) (net.Conn, net.Conn, error) {
+	var pre []byte
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		buf := make([]byte, 4096)
+		for len(pre) < maxDialBacklog {
+			n, err := client.Read(buf)
+			if n > 0 {
+				pre = append(pre, buf[:n]...)
+				s.releaseMediaEndedIn(pre)
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	remote, err := s.dialSocksRemote(ctx)
+	_ = client.SetReadDeadline(time.Now())
+	<-done
+	_ = client.SetReadDeadline(time.Time{})
+	return remote, &replayConn{Conn: client, pre: pre}, err
+}
+
+// releaseMediaEndedIn releases the media of calls ended by a BYE in raw.
+func (s *sipRelayInstance) releaseMediaEndedIn(raw []byte) {
+	r := bufio.NewReader(bytes.NewReader(raw))
+	for {
+		frame, err := readSipTcpFrame(r)
+		if err != nil {
+			return
+		}
+		headers, _, _ := splitSipMessage(frame)
+		if meta := parseSipMeta(headers); !meta.isResponse && meta.method == "BYE" {
+			s.releaseCallMediaIfDialogEnded(meta)
+		}
+	}
 }
 
 // socks5Connect drives an RFC 1928/1929 client handshake on an established
@@ -1908,7 +1976,7 @@ func (s *sipRelayInstance) processInboundSocksTurnSip(ctx context.Context, sess 
 		origAddr, origProto, headerAddr := sess.viaState()
 		newHeaders = rewriteSocksTurnInboundVia(newHeaders, origAddr, origProto, headerAddr)
 	} else {
-		newHeaders = rewriteInboundRequestViaTcp(newHeaders, s.localPort)
+		newHeaders = rewriteInboundRequestViaTcp(newHeaders)
 	}
 	// In-dialog requests must re-enter via this loopback leg: rewrite
 	// the remote's advertised Contact to 127.0.0.1:<localPort> (#500
@@ -2551,7 +2619,7 @@ func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
 	// (TCP/TLS) legs, label inbound REQUEST Vias with the loopback
 	// leg's TCP transport so engine replies stay on this connection.
 	if s.transport != "UDP" && !strings.HasPrefix(headers, "SIP/2.0") {
-		newHeaders = rewriteInboundRequestViaTcp(newHeaders, s.localPort)
+		newHeaders = rewriteInboundRequestViaTcp(newHeaders)
 	}
 
 	if isSdpMessage(headers) && len(body) > 0 {
