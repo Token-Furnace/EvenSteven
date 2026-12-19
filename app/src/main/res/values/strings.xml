@@ -52,6 +52,8 @@
     <string name="save">Save</string>
     <string name="edit">Edit</string>
     <string name="delete">Delete</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Reset</string>
     <string name="confirm">Confirm</string>
 

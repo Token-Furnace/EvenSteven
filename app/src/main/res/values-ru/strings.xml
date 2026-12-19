@@ -52,6 +52,8 @@
     <string name="save">Сохранить</string>
     <string name="edit">Редактировать</string>
     <string name="delete">Удалить</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Сбросить</string>
     <string name="confirm">Подтвердить</string>
 

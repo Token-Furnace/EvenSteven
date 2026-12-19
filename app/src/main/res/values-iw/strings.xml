@@ -48,6 +48,8 @@
     <string name="save">שמור</string>
     <string name="edit">ערוך</string>
     <string name="delete">מחק</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">אפס</string>
     <string name="confirm">אישור</string>
 
