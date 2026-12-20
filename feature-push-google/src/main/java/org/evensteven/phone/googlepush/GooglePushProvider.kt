@@ -18,7 +18,8 @@ import org.evensteven.phone.push.PushWakeCallbacks
  * ([PushProvider] in :feature-push, slice 7 part A).
  *
  * The provider is the wake transport itself: [id]/[kind] identify it as the
- * registry key and the settings choice, [availability] says what this build
+ * registry key (no settings mode exists yet - the FCM service selects this
+ * provider through [GooglePushHostRegistry]), [availability] says what this build
  * can honestly do, [state] publishes its runtime state, start/stop own the
  * transport and [testWake]/[deliver] prove and feed the wake path.
  *
@@ -35,7 +36,7 @@ import org.evensteven.phone.push.PushWakeCallbacks
  * [GooglePushAvailability.UNAVAILABLE_CONFIGURED], nothing is registered and
  * the state reports it -- never a fake success.
  */
-class GooglePushProvider(
+open class GooglePushProvider(
     private val context: Context?,
     private val wakeCallbacks: PushWakeCallbacks,
     private val config: GooglePushConfig = googlePushConfigFromBuildConfig(),
@@ -107,9 +108,16 @@ class GooglePushProvider(
         )
     }
 
+    /**
+     * True when this instance can currently wake (not stopped and
+     * available), mirroring the wake gate; the registry additionally
+     * requires slotting. Used by the self-switch liveness check.
+     */
+    internal fun isLive(): Boolean = !stopped &&
+        availability() == PushProviderAvailability.Available
+
     @Synchronized
     override fun start() {
-        stopped = false
         started = false
         val ctx = context
         if (ctx == null) {
@@ -126,14 +134,15 @@ class GooglePushProvider(
             )
             return
         }
-        val app = FirebaseApp.getApps(ctx).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
-            ?: FirebaseApp.initializeApp(ctx, config.toFirebaseOptions())
-        if (app == null) {
+        if (!initializeFirebaseApp()) {
             wakeCallbacks.log("Google push: FirebaseApp could not start")
             GooglePushHostRegistry.unregister(this)
             return
         }
         GooglePushHostRegistry.register(this)
+        // Only a successful start re-arms: every failure path above leaves
+        // a previously stopped provider stopped (no wake resurrection).
+        stopped = false
         started = true
         // getInstance(FirebaseApp) is package-private in com.google.firebase.messaging;
         // start() initializes the DEFAULT app when none exists and reuses an
@@ -146,6 +155,20 @@ class GooglePushProvider(
             }
             onNewToken(task.result)
         }
+    }
+
+    /**
+     * Ensures the default Firebase app exists, initializing it from the
+     * build-injected config when none is present yet; true when an app is
+     * available. Extracted from [start] unchanged (same ordering, same
+     * side effects). Test seam: subclasses override it to inject a start
+     * failure without touching production wiring.
+     */
+    protected open fun initializeFirebaseApp(): Boolean {
+        val ctx = context ?: return false
+        val app = FirebaseApp.getApps(ctx).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+            ?: FirebaseApp.initializeApp(ctx, config.toFirebaseOptions())
+        return app != null
     }
 
     @Synchronized
@@ -234,8 +257,10 @@ class GooglePushProvider(
         if (!wakeAllowed()) return
         when (event) {
             PushProviderEvent.Wake -> wakeViaHostOrCallbacks()
-            // Wake-only by design (see onMessage): an FCM data payload is
-            // never routed through deliverMessage/decrypt semantics.
+            // Wake-only for Message too: the Google transport carries no
+            // UnifiedPush message semantics, so the payload never enters
+            // deliverMessage/decrypt/cancel - the same wake-only rule as
+            // [onMessage] above, never message bytes.
             is PushProviderEvent.Message -> wakeViaHostOrCallbacks()
         }
     }
