@@ -494,6 +494,7 @@ def if_property_spans(text):
             )
 
         if not (_branch_result("== null", "false")
+                and _branch_result("isEmpty()", "true")
                 and _branch_result('equals("true"', "true")
                 and _branch_result('equals("false"', "false")):
             continue

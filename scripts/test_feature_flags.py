@@ -135,7 +135,7 @@ SETTINGS = ROOT / "settings.gradle.kts"
 GOOGLE_VALUE_FRAGMENTS = (
     'equals("true", ignoreCase = true)',
     'equals("false", ignoreCase = true)',
-    "isEmpty()",
+    "isEmpty() -> true",
     "Invalid -PgooglePush value",
 )
 
@@ -204,6 +204,18 @@ class GooglePushSwitch(unittest.TestCase):
         self.assertNotEqual(mutated, self.settings)
         found = google_problems(mutated, self.gradle)
         self.assertTrue(any("F-Droid" in p for p in found), found)
+
+    def test_bare_empty_off_fails(self):
+        # ccpump r2: flipping bare/empty to OFF must fail the pin (the
+        # documented bare opt-in stays ON).
+        mutated_s = self.settings.replace(
+            "isEmpty() -> true", "isEmpty() -> false")
+        mutated_a = self.gradle.replace(
+            "isEmpty() -> true", "isEmpty() -> false")
+        self.assertNotEqual(mutated_s, self.settings)
+        self.assertNotEqual(mutated_a, self.gradle)
+        found = google_problems(mutated_s, mutated_a)
+        self.assertTrue(found, "bare-empty flipped OFF must fail the pin")
 
     def test_hardcoded_google_push_field_fails(self):
         mutated = re.sub(
