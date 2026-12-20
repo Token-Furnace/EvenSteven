@@ -2497,7 +2497,18 @@ class UnifiedCallCoordinator(
         if (fresh?.callId == info.callId) {
             SipCallTransitions.audioRouteRequested(fresh, route)?.let { _sipActiveCall.value = it }
         }
-        engine?.setAudioRoute(info.callId, route)
+        val eng = engine
+        eng?.setAudioRoute(info.callId, route)
+        // #56 slice 5: re-sample Android's actual routes once the request has
+        // left for Telecom/engine. The platform can switch devices without an
+        // AudioDeviceCallback (no addOnCommunicationDeviceChangedListener on
+        // this base), and the stale actual hard-overrides the just-requested
+        // route for the rest of the call, so refresh it here instead of waiting
+        // for the next device add/remove. Only resample when a request was
+        // actually dispatched: no Telecom connection and no engine means
+        // nothing was asked for, and sample() is an inactive-safe no-op that
+        // can neither register nor resurrect routes after stop().
+        if (sipConnections.containsKey(info.callId) || eng != null) actualRouteProvider.sample()
     }
 
     /**
@@ -3018,6 +3029,13 @@ class UnifiedCallCoordinator(
             target, callKey, requested, playback, capture
         ) ?: return
         if (isSecondary) _sipSecondaryLeg.value = updated else _sipActiveCall.value = updated
+        // #56 slice 5: the report was accepted and applied to call state (the
+        // early return above already dropped superseded/unknown-call reports),
+        // so Android's actual routes may have settled on the reported devices
+        // without any AudioDeviceCallback. Re-sample them now; sample() is an
+        // inactive-safe no-op that can neither register nor resurrect routes
+        // after stop().
+        actualRouteProvider.sample()
     }
 
     override fun onSipLog(line: String) {

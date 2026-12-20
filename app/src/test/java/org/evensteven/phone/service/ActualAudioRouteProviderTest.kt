@@ -218,6 +218,43 @@ class ActualAudioRouteProviderTest {
     }
 
     @Test
+    fun resamplePublishesFreshRoutesWhenPlatformChangedBetweenSamples() {
+        var snapshot = ActualAudioSnapshot(
+            communicationType = AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            communicationIsSink = true,
+            communicationIsSource = true
+        )
+        val published = mutableListOf<ActualAudioRoutes>()
+        val provider = ActualAudioRouteProvider(
+            audioManager = null,
+            snapshotSource = { snapshot },
+            onRoutes = { published += it }
+        )
+
+        provider.start()
+        assertEquals(listOf(ActualAudioRoutes(AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH)), published)
+
+        // #56 slice 5: the platform moved to the speaker without any
+        // AudioDeviceCallback (no device add/remove fired). The resample entry
+        // must re-read the source instead of serving the cached routes, so the
+        // stale actual cannot hard-override the just-requested route.
+        snapshot = ActualAudioSnapshot(
+            communicationType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            communicationIsSink = true
+        )
+        provider.sample()
+        assertEquals(
+            listOf(
+                ActualAudioRoutes(AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH),
+                ActualAudioRoutes(AudioRoute.SPEAKER)
+            ),
+            published
+        )
+        assertEquals(AudioRoute.SPEAKER, published.last().playback)
+        assertNull(published.last().capture)
+    }
+
+    @Test
     fun doubleStartPublishesRoutesOnceWithoutDuplicates() {
         val snapshot = ActualAudioSnapshot(
             communicationType = AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
