@@ -206,6 +206,15 @@ class PushAndroidBoundary(unittest.TestCase):
         )
         self.assert_problem("project dependencies")
 
+    def test_extra_arg_project_dependency_fails(self):
+        # Checker finding on #726: project("...", configuration = ...) form
+        # must not slip past the dependency-set extraction.
+        self.append(
+            LIB_BUILD,
+            '\ndependencies {\n    implementation(project(":data", configuration = "default"))\n}\n',
+        )
+        self.assert_problem("project dependencies")
+
     def test_test_project_dependency_fails(self):
         self.append(
             LIB_BUILD,
@@ -361,6 +370,17 @@ class PushAndroidBoundary(unittest.TestCase):
             "import org.evensteven.phone.push.PushNotificationManager\n"
         )
         self.assert_problem("core path imports implementation push type")
+
+    def test_core_path_inline_fq_reference_fails(self):
+        # Checker finding on #726: fully-qualified use without an import
+        # line must not bypass the boundary.
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "SneakyInline.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "val m = org.evensteven.phone.push.PushNotificationManager\n"
+        )
+        self.assert_problem("core path references implementation push type")
 
     def test_core_path_wildcard_push_import_fails(self):
         core = (self.root / "app/src/main/java/org/evensteven/phone/data")

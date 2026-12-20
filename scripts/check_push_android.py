@@ -110,7 +110,8 @@ MOVED = (
 )
 COMPONENT_TAGS = ("activity", "service", "receiver", "provider")
 CONFINEMENT_TAGS = COMPONENT_TAGS + ("activity-alias",)
-PROJECT_DEP = re.compile(r'project\s*\(\s*(?:path\s*=\s*)?"([^"]+)"\s*\)')
+PROJECT_DEP = re.compile(
+    r'project\s*\(\s*(?:path\s*=\s*)?"([^"]+)"(?:\s*,\s*[^)]*)?\s*\)')
 # Push-owned module manifests (#19 slice 4 exported-component confinement).
 PUSH_MODULE_MANIFESTS = (
     "feature-push-android/src/main/AndroidManifest.xml",
@@ -557,11 +558,26 @@ def _check_core_path_imports(root):
         for base in sorted((root / "app" / "src").glob("*/java/org/evensteven/phone/" + pkg)):
             if not base.is_dir():
                 continue
-            for path in sorted(base.rglob("*.kt")):
+            for path in sorted(base.rglob("*.kt")) + \
+                    sorted(base.rglob("*.java")):
                 rel = path.relative_to(root).as_posix()
                 text = strip_kts_comments(
                     path.read_text(encoding="utf-8", errors="replace"))
                 for n, line in enumerate(text.splitlines(), 1):
+                    # Inline fully-qualified references bypass the import
+                    # scan (checker finding on #726): flag implementation
+                    # type names used without an import line too.
+                    if not IMPLEMENTATION_IMPORT.match(line):
+                        for type_name in IMPLEMENTATION_PUSH_TYPES:
+                            if re.search(
+                                    r"\borg\.evensteven\.phone\.push\." +
+                                    type_name + r"\b", line):
+                                out.append(
+                                    f"{rel}:{n}: core path references "
+                                    f"implementation push type "
+                                    f"org.evensteven.phone.push.{type_name} "
+                                    "without import (#19 slice 4)"
+                                )
                     match = IMPLEMENTATION_IMPORT.match(line)
                     if not match:
                         continue
