@@ -751,6 +751,21 @@ subprojects {
         self.assert_fail(self.run_guard(self.make_tree(mutate)),
                          ":feature-push-google")
 
+    def test_google_when_negated_empty_fails(self):
+        # ccpump r1 on #727: `!googlePushRaw.isEmpty() -> true` contains
+        # the canonical substring but inverts bare/false semantics.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "googlePushRaw.isEmpty() -> true",
+                    "!googlePushRaw.isEmpty() -> true", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
     def test_google_coordinate_in_free_module_fails(self):
         tree = self.make_tree(lambda t: append_dependency(
             t, "feature-push-android/build.gradle.kts",

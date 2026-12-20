@@ -505,21 +505,26 @@ def if_property_spans(text):
         # `!false` / `"true".toBoolean()` - makes the canonical
         # branches dead or accepts invalid values, so it must not bind.
         def _canonical(cond, result):
+            # Anchored exact patterns (ccpump #727 r1): a canonical
+            # substring inside a negated/compound condition is NOT
+            # canonical and must not bind.
             first = result.split()[:1]
             c = cond.strip()
             if c == "else":
                 return result.startswith("throw")
-            if "== null" in c:
+            if re.fullmatch(r"googlePushRaw\s*==\s*null", c):
                 return first == ["false"]
-            if "isEmpty()" in c:
+            if re.fullmatch(r"googlePushRaw\.isEmpty\(\)", c):
                 return first == ["true"]
-            if 'equals("true"' in c:
+            if re.fullmatch(
+                    r'googlePushRaw\.equals\("true",\s*ignoreCase\s*=\s*true\)', c):
                 return first == ["true"]
-            if 'equals("false"' in c:
+            if re.fullmatch(
+                    r'googlePushRaw\.equals\("false",\s*ignoreCase\s*=\s*true\)', c):
                 return first == ["false"]
             return False
 
-        if not all(_canonical(c, r) for c, r in conds):
+        if len(conds) != 5 or not all(_canonical(c, r) for c, r in conds):
             continue
         for bound_name, prop in list(bindings.items()):
             if any(re.search(rf"\b{re.escape(bound_name)}\b", cond)

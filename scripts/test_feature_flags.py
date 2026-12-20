@@ -167,6 +167,7 @@ def google_problems(settings: str, app: str):
                     if depth == 0:
                         break
                 j += 1
+            kinds = []
             for line in text[i:j].splitlines():
                 s = line.strip()
                 if not s or s.startswith("//") or "->" not in s:
@@ -176,23 +177,35 @@ def google_problems(settings: str, app: str):
                 first = result.split()[:1]
                 c = cond.strip()
                 if c == "else":
-                    ok = result.startswith("throw")
-                elif "== null" in c:
-                    ok = first == ["false"]
-                elif "isEmpty()" in c:
-                    ok = first == ["true"]
-                elif 'equals("true"' in c:
-                    ok = first == ["true"]
-                elif 'equals("false"' in c:
-                    ok = first == ["false"]
+                    kind, ok = "else", result.startswith("throw")
+                elif re.fullmatch(r"googlePushRaw\s*==\s*null", c):
+                    kind, ok = "null", first == ["false"]
+                elif re.fullmatch(r"googlePushRaw\.isEmpty\(\)", c):
+                    kind, ok = "empty", first == ["true"]
+                elif re.fullmatch(
+                        r'googlePushRaw\.equals\("true",\s*ignoreCase\s*=\s*true\)', c):
+                    kind, ok = "true", first == ["true"]
+                elif re.fullmatch(
+                        r'googlePushRaw\.equals\("false",\s*ignoreCase\s*=\s*true\)', c):
+                    kind, ok = "false", first == ["false"]
                 else:
-                    ok = False
+                    kind, ok = None, False
                 if not ok:
                     out.append(f"{name}: non-canonical when branch: {s!r}")
+                else:
+                    kinds.append(kind)
+            if sorted(kinds) != ["else", "empty", "false", "null", "true"]:
+                out.append(
+                    f"{name}: when shape is not exactly the canonical "
+                    f"five branches: {sorted(kinds)}")
     if "if (googlePush)" not in settings or 'include(":feature-push-google")' not in settings:
         out.append("settings: :feature-push-google not gated on parsed googlePush")
     if "incompatible with -PfdroidWithoutAmr=true" not in settings:
         out.append("settings: missing F-Droid/Google incompatibility guard (#708)")
+    if not re.search(
+            r'googlePush\s*&&\s*providers\.gradleProperty\("fdroidWithoutAmr"\)\.orNull\s*==\s*"true"',
+            settings):
+        out.append("settings: F-Droid combo guard condition not pinned (#708)")
     m = re.search(
         rf'(?m)^[^\n]*buildConfigField\("boolean",\s*"GOOGLE_PUSH",\s*(.+)\)\s*$',
         app,
@@ -290,6 +303,25 @@ class GooglePushSwitch(unittest.TestCase):
         self.assertNotEqual(ma, self.gradle)
         self.assertTrue(google_problems(ms, ma),
                         "truthy non-literal extra branch must fail")
+
+    def test_negated_empty_branch_fails(self):
+        def mut(t):
+            return t.replace("googlePushRaw.isEmpty() -> true",
+                             "!googlePushRaw.isEmpty() -> true", 1)
+        ms, ma = mut(self.settings), mut(self.gradle)
+        self.assertNotEqual(ms, self.settings)
+        self.assertNotEqual(ma, self.gradle)
+        self.assertTrue(google_problems(ms, ma),
+                        "negated isEmpty branch must fail the pin")
+
+    def test_inverted_fdroid_guard_fails(self):
+        mutated = self.settings.replace(
+            'providers.gradleProperty("fdroidWithoutAmr").orNull == "true"',
+            'providers.gradleProperty("fdroidWithoutAmr").orNull != "true"', 1)
+        self.assertNotEqual(mutated, self.settings)
+        found = google_problems(mutated, self.gradle)
+        self.assertTrue(
+            any("F-Droid combo guard condition" in p for p in found), found)
 
     def test_hardcoded_google_push_field_fails(self):
         mutated = re.sub(
