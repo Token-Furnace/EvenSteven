@@ -178,3 +178,15 @@ untagged-interactive message_picture_viewer_carrier CarrierPictureViewerDialog|m
 untagged-interactive settings_recording_delete_button RecordingsSettingsSection|call:TextButton|onClick={pendingDelete=entry} sites=1 # baseline from integration drift: recordings delete-row button; tag per catalog id
 untagged-interactive settings_recording_delete_confirm RecordingsSettingsSection|call:TextButton|onClick={onDeleteRecording(entry.name)} sites=1 # baseline from integration drift: recordings delete-confirm; tag per catalog id
 untagged-interactive settings_recording_delete_dismiss RecordingsSettingsSection|call:TextButton|onClick={pendingDelete=null} sites=1 # baseline from integration drift: recordings delete-dismiss; tag per catalog id
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:OutlinedTextField( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:OutlinedTextField( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:OutlinedTextField( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:OutlinedTextField( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:OutlinedTextField( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:OutlinedTextField( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:SettingsSwitchRow( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:SettingsSwitchRow( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:SettingsSwitchRow( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:SettingsSwitchRow( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:SettingsSwitchRow( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:IconButton( # #489 slice A baseline: tag per ui-catalog.json id, then delete entry
