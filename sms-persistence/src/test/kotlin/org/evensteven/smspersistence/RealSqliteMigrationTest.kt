@@ -62,11 +62,11 @@ class RealSqliteMigrationTest {
             statement.execute(
                 "INSERT INTO inbound_sms (subscription_id, sender, reference," +
                     " body, received_at, unread) VALUES" +
-                    " (1, '+100', 1, 'legacy-1', 10, 1)")
+                    " (1, '+100', 1, 'legacy-1', 20, 1)")
             statement.execute(
                 "INSERT INTO inbound_sms (subscription_id, sender, reference," +
                     " body, received_at, unread) VALUES" +
-                    " (2, '+200', 2, 'legacy-2', 20, 1)")
+                    " (2, '+200', 2, 'legacy-2', 10, 1)")
         }
         connection.close()
     }
@@ -88,6 +88,7 @@ class RealSqliteMigrationTest {
         assertEquals(2, store.count()) // legacy rows preserved
         val rows = store.unread()
         assertEquals(listOf("legacy-1", "legacy-2"), rows.map { it.message.body })
+        assertEquals(listOf(1L, 2L), rows.map { it.id }) // arrival ids keep order across the legacy backward wall jump
         assertEquals(listOf(0L, 0L), rows.map { it.message.generation })
         assertEquals(listOf<Long?>(null, null), rows.map { it.message.providerId })
     }

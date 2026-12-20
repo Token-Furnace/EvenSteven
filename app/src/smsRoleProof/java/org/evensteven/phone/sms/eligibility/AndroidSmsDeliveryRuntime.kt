@@ -208,6 +208,9 @@ private fun smsPresentation(sender: String?): CallerPresentation =
  * message across subscriptions, oldest first, presented as incoming
  * read messages under the single blocked pseudo-thread. Role-gated;
  * empty when the role is not held or the store is unreadable.
+ * Oldest first = arrival order (ascending blocked_sms.id, one global
+ * AUTOINCREMENT space across subscriptions); received_at is display-only
+ * and never the sort key (issue #609).
  */
 internal fun loadBlockedCarrierMessages(
     context: Context,
@@ -221,7 +224,10 @@ internal fun loadBlockedCarrierMessages(
                 "SELECT DISTINCT subscription_id FROM blocked_sms ORDER BY subscription_id",
             ).map { (it.getValue("subscription_id") as Number).toInt() }
             subs.flatMap { store.blockedMessages(it) }
-                .sortedWith(compareBy({ it.message.receivedAt }, { it.id }))
+                // Cross-subscription merge primary is the insertion id: single
+                // global AUTOINCREMENT space keeps oldest-first = arrival across
+                // subscriptions (issue #609); wall receivedAt display-only.
+                .sortedWith(compareBy({ it.id }))
                 .map { row ->
                     org.evensteven.phone.model.VoipMessage(
                         id = "blocked:${row.id}",

@@ -154,11 +154,36 @@ class SmsPersistenceTest {
     }
 
     @Test
-    fun unreadIsOrderedByReceivedAtThenId() {
+    fun unreadIsOrderedByInsertionIdOldestArrivalFirst() {
         store.insert(message(reference = 1, receivedAt = 30L))
         store.insert(message(reference = 2, receivedAt = 10L))
         store.insert(message(reference = 3, receivedAt = 20L))
-        assertEquals(listOf(10L, 20L, 30L), store.unread().map { it.message.receivedAt })
+        // Arrival order is the insertion id PRIMARY, oldest first; the wall
+        // stamps stay display-only (issue #609): ids 1,2,3 keep arrival order
+        // although receivedAt 30,10,20 jumped backwards between arrivals.
+        assertEquals(listOf(1L, 2L, 3L), store.unread().map { it.id })
+        assertEquals(listOf(30L, 10L, 20L), store.unread().map { it.message.receivedAt })
+    }
+
+    @Test
+    fun unreadInsertionOrderSurvivesBackwardForwardAndTiedWallJumps() {
+        store.insert(message(reference = 1, receivedAt = 100L)) // arrival 1
+        store.insert(message(reference = 2, receivedAt = 50L)) // backward jump
+        store.insert(message(reference = 3, receivedAt = 1000L)) // forward jump
+        store.insert(message(reference = 4, receivedAt = 100L)) // tie with row 1
+        assertEquals(listOf(1L, 2L, 3L, 4L), store.unread().map { it.id })
+        assertEquals(listOf(100L, 50L, 1000L, 100L),
+            store.unread().map { it.message.receivedAt })
+    }
+
+    @Test
+    fun subscriptionScopedUnreadKeepsGlobalInsertionOrderAcrossClockJumps() {
+        store.insert(message(subscriptionId = 1, reference = 1, receivedAt = 30L))
+        store.insert(message(subscriptionId = 2, reference = 1, receivedAt = 10L))
+        store.insert(message(subscriptionId = 1, reference = 2, receivedAt = 20L))
+        assertEquals(listOf(1L, 3L), store.unread(1).map { it.id })
+        assertEquals(listOf(2L), store.unread(2).map { it.id })
+        assertEquals(listOf(1L, 2L, 3L), store.unread().map { it.id })
     }
 
     @Test
@@ -175,11 +200,17 @@ class SmsPersistenceTest {
     @Test
     fun reusedReferenceWithNewGenerationIsStoredNotLost() {
         assertEquals(InsertResult.INSERTED,
-            store.insert(message(reference = 7, body = "old", generation = 0)))
+            store.insert(message(reference = 7, body = "old", generation = 0,
+                receivedAt = 10L)))
         assertEquals(InsertResult.INSERTED,
-            store.insert(message(reference = 7, body = "new", generation = 500)))
+            store.insert(message(reference = 7, body = "new", generation = 500,
+                receivedAt = 5L))) // backward clock jump between arrivals
         assertEquals(2, store.count())
+        // Insertion order (ids 1,2) keeps oldest-first arrival; the wall stamp
+        // of the newer arrival is older (issue #609).
         assertEquals(listOf("old", "new"), store.unread().map { it.message.body })
+        assertEquals(listOf(1L, 2L), store.unread().map { it.id })
+        assertEquals(listOf(10L, 5L), store.unread().map { it.message.receivedAt })
     }
 
     @Test
