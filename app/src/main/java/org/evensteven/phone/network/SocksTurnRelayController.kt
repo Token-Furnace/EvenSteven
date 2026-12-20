@@ -2,6 +2,7 @@ package org.evensteven.phone.network
 
 import java.util.concurrent.atomic.AtomicBoolean
 import org.evensteven.feature.TailnetBridge
+import org.evensteven.phone.sip.SocksTurnRelayPolicy
 
 /**
  * Pure JVM controller for SOCKS5 and SOCKS5+TURN network-plugin relays behind
@@ -63,7 +64,17 @@ internal class SocksTurnRelayController(
                 host, remotePort.toLong(), caCertPath,
             ).toInt()
         }.getOrDefault(-1)
-        return port.takeIf { it > 0 }
+        // Issue #625: relay-setup TLS date failures pass through as
+        // their negative codes so admission can render the dedicated
+        // clock-skew reason; any other non-positive stays null.
+        return if (port > 0 ||
+            port == SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED ||
+            port == SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID
+        ) {
+            port
+        } else {
+            null
+        }
     }
 
     fun ensureSocksTurnSipRelay(
@@ -109,7 +120,14 @@ internal class SocksTurnRelayController(
             ensureNetworkMonitor()
             return port
         }
-        return null
+        // Issue #625: pass TLS date codes through (see above).
+        return if (port == SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED ||
+            port == SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID
+        ) {
+            port
+        } else {
+            null
+        }
     }
 
     private fun installRelayEventListenerOnce(bridge: TailnetBridge) {

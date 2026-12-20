@@ -606,6 +606,11 @@ class BaresipSipEngine(
                             "baresip build cannot restrict media to relay; refusing direct fallback: mediaRelayPolicy"
                         SocksTurnRelayPolicy.RefusalKind.MEDIA_ENCRYPTION_REQUIRED ->
                             "media encryption required for relayed calls in this engine: mediaEncryption"
+                        SocksTurnRelayPolicy.RefusalKind.TLS_CERT_DATE ->
+                            "signaling proxy unavailable in this engine: " +
+                                (routeResult.proxy?.type?.name ?: SignalingProxyType.SOCKS5.name) +
+                                " signalingProxyType" +
+                                org.evensteven.phone.sip.CertDateClockSkew.detailSuffix(admission.certDateCause)
                     }
                 }
             }

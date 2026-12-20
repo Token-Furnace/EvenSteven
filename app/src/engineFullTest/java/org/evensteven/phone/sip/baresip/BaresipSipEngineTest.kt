@@ -961,6 +961,35 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun socksTurnTlsCertDateRefusalNamesDateCauseWithoutLeaking() {
+        // Issue #625 Go leg: bridge setup code -2 (expired) must refuse
+        // before the port with the classifier-recognized date detail.
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksTurnRelayProvider = { SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED },
+        )
+        pluginEngine.syncAccounts(listOf(socksTurnAccount()))
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("certificate has expired"))
+        assertTrue(status.detail.contains("signalingProxyType"))
+        assertFalse(
+            status.detail.contains("SOCKS_PASS_SENTINEL") ||
+                status.detail.contains("TURN_PASS_SENTINEL") ||
+                status.detail.contains("socks-sentinel") ||
+                status.detail.contains("turn-sentinel"),
+        )
+        assertTrue(
+            listener.logs.none {
+                it.contains("SOCKS_PASS_SENTINEL") || it.contains("TURN_PASS_SENTINEL")
+            },
+        )
+    }
+
+    @Test
     fun socksTurnMissingPluginRefusesFailClosedAndRemovesExistingAccount() {
         var portValue: Int? = 5123
         val pluginEngine = BaresipSipEngine(

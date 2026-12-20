@@ -3,6 +3,7 @@ package tsbridge
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
@@ -637,13 +638,54 @@ func emitRelayMediaFailed(key, reason string) {
 
 // EnsureSocksRelay opens (or reuses) a loopback SIP relay whose remote
 // leg dials remoteHost:remotePort through an authenticated SOCKS5 proxy
+// relayTLSDateFailureCode maps a relay-setup TLS dial failure to the
+// Ensure* return code (issue #625 Go leg): -2 = peer certificate
+// expired, -3 = peer certificate not yet valid, -1 = anything else.
+// Classification only — verification is unchanged and still fails
+// closed; the codes let Kotlin render the dedicated clock-skew reason
+// (CertDateClockSkew) instead of a bare unavailable error. The typed
+// x509 error is preferred; text fallback mirrors classifyText marker
+// shapes, with the discriminating "is after"/"is before" phrases
+// checked before the generic expired/not-yet-valid markers (Go's
+// combined verdict carries both phrases).
+func relayTLSDateFailureCode(err error) int {
+	if err == nil {
+		return -1
+	}
+	var certErr x509.CertificateInvalidError
+	if errors.As(err, &certErr) {
+		// Portable across Go versions (no Expired field dependency):
+		// the Detail phrase discriminates expired vs not-yet-valid.
+		switch {
+		case strings.Contains(certErr.Detail, "is after"):
+			return -2
+		case strings.Contains(certErr.Detail, "is before"):
+			return -3
+		}
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "is after"):
+		return -2
+	case strings.Contains(msg, "is before"):
+		return -3
+	case strings.Contains(msg, "certificate has expired") || strings.Contains(msg, "has expired"):
+		return -2
+	case strings.Contains(msg, "is not yet valid") || strings.Contains(msg, "not valid until"):
+		return -3
+	}
+	return -1
+}
+
 // and then verified TLS (issue #52 Slice A; owner decision: SOCKS5+TURN
 // is our network plugin below both engines). The engine talks plaintext
 // to the loopback leg; framed SIP then flows with no SDP/media rewrite
 // in this mode (media relaying arrives with the TURN slice). Returns
-// the local port (> 0), or -1 on any failure (fail-closed: callers must
-// refuse registration rather than fall back to direct). The proxy
-// password is never logged.
+// the local port (> 0), -2/-3 when the remote TLS setup failed on a
+// certificate date error (expired / not yet valid — see
+// relayTLSDateFailureCode), or -1 on any other failure (fail-closed:
+// callers must refuse registration rather than fall back to direct).
+// The proxy password is never logged.
 func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPass string, proxyTls bool, remoteHost string, remotePort int, caCertPath string) int {
 	proxyHost = strings.TrimSpace(proxyHost)
 	remoteHost = strings.TrimSpace(remoteHost)
@@ -708,7 +750,7 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 		cancel()
 		mu.Unlock()
 		emitLog("SOCKS SIP relay error for " + key + ": " + err.Error())
-		return -1
+		return relayTLSDateFailureCode(err)
 	}
 	go inst.cleanupLoop(ctx)
 	relays[key] = inst
@@ -724,7 +766,9 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 // in verified TLS when proxyTls is true) plus verified SIP-over-TLS, and
 // whose SDP/RTP/RTCP media is strictly relayed through an RFC 5766/8656
 // TURN allocation (default TLS, or TCP/UDP). Returns the local loopback
-// port (> 0) or -1 on any validation/setup error (fail-closed).
+// port (> 0), -2/-3 on remote TLS certificate date failures (see
+// relayTLSDateFailureCode), or -1 on any other validation/setup error
+// (fail-closed).
 // Credentials are never logged.
 func EnsureSocksTurnRelay(
 	proxyHost string, proxyPort int, proxyUser string, proxyPass string, proxyTls bool,
@@ -810,7 +854,7 @@ func EnsureSocksTurnRelay(
 		cancel()
 		mu.Unlock()
 		emitLog("SOCKS+TURN relay error for " + key + ": " + err.Error())
-		return -1
+		return relayTLSDateFailureCode(err)
 	}
 	go inst.cleanupLoop(ctx)
 	relays[key] = inst
