@@ -1,6 +1,7 @@
 package org.evensteven.remotecontrol
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -788,5 +789,37 @@ class RemoteControlActionPlannerTest {
         assertEquals("NOT_ENABLED", code(RemoteControlActionPlan.Reason.TARGET_NOT_EDITABLE))
         assertEquals("INVALID_PAYLOAD", code(RemoteControlActionPlan.Reason.INVALID_REQUEST))
         assertEquals("UNSUPPORTED_ACTION", code(RemoteControlActionPlan.Reason.UNSUPPORTED_ACTION))
+    }
+
+    @Test
+    fun wireCodesAndAuditOutcomesNeverEmitFailedFamily() {
+        // F-07 pin (RECON-507): interruption must never map to a failed
+        // outcome anywhere in the planner layer. Every Reason maps to a
+        // #502 errorBody code (schema enum), and the audit mapping only
+        // ever produces ACCEPTED / REJECTED_* outcomes.
+        val schemaCodes = setOf(
+            "AUTH_REFUSED", "REPLAY_REFUSED", "STALE_TIMESTAMP",
+            "IDEMPOTENCY_CONFLICT", "REF_NOT_FOUND", "NOT_VISIBLE",
+            "NOT_ENABLED", "EMERGENCY_NUMBER_BLOCKED", "INVALID_PAYLOAD",
+            "UNSUPPORTED_ACTION", "SESSION_IDLE_CLOSED", "INTERNAL",
+        )
+        val reasons = RemoteControlActionPlan.Reason.entries
+        for (reason in reasons) {
+            val code = RemoteControlActionPlan.Rejected(reason).wireErrorCode()
+            assertTrue("wire code in schema enum: $code", code in schemaCodes)
+            assertFalse("no failed-family wire code: $code", code.contains("FAIL"))
+        }
+        for (reason in reasons) {
+            val outcome = RemoteControlActionAudit.auditOutcomeFor(
+                RemoteControlActionPlan.Rejected(reason),
+                dispatched = false,
+            )
+            assertTrue(
+                "audit outcome is acceptance/rejection only: $outcome",
+                outcome == RemoteControlAuditOutcome.REJECTED_EMERGENCY ||
+                    outcome == RemoteControlAuditOutcome.REJECTED_CONFLICT ||
+                    outcome == RemoteControlAuditOutcome.REJECTED_MALFORMED,
+            )
+        }
     }
 }

@@ -381,7 +381,14 @@ sealed class RemoteControlActionPlan {
         UNSUPPORTED_ACTION,
     }
 
-    /** #502 api-schema `errorBody.code` for this reason (transport-owned mapping). */
+    /**
+     * #502 api-schema `errorBody.code` for this reason (transport-owned mapping).
+     *
+     * F-07 (RECON-507): the planner has no interruption concept and never
+     * maps any refusal to a `failed`-family outcome. Interruption
+     * outcomes (`interrupted`, never `failed-real-bug`) are owned by the
+     * session/transport layer; nothing here may emit them.
+     */
     fun wireErrorCode(): String = when (this) {
         is Rejected -> when (reason) {
             Reason.EMERGENCY_NUMBER -> "EMERGENCY_NUMBER_BLOCKED"
