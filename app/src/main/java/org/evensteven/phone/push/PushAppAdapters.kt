@@ -84,7 +84,7 @@ class PushNotificationHost(
 class AppPushWakeCallbacks(
     private val wakeSip: () -> Unit,
     private val endpointChanged: (String) -> Unit,
-    private val startService: () -> Unit,
+    private val startService: () -> Boolean,
     private val logSink: (String) -> Unit,
 ) : PushWakeCallbacks {
 
@@ -92,7 +92,7 @@ class AppPushWakeCallbacks(
 
     override fun onEndpointChanged(endpoint: String) = endpointChanged(endpoint)
 
-    override fun startSipService() = startService()
+    override fun startSipService(): Boolean = startService()
 
     override fun log(category: String) = logSink(category)
 }

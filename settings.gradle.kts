@@ -45,6 +45,11 @@ if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":data")
     include(":sip-api")
     include(":telecom-sim")
-    include(":engine-baresip")
+    // Issue #25: an engine-free build drops the baresip engine module; the
+    // app then discovers no SIP provider and SIP surfaces stay unavailable.
+    // Presence selects the variant, mirroring the shellOnly guard above.
+    if (!providers.gradleProperty("engineFree").isPresent) {
+        include(":engine-baresip")
+    }
     include(":sms-persistence", ":sms-provider", ":sms-inbound")
 }

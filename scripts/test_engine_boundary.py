@@ -4,6 +4,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "app/src/main/java/org/evensteven/phone"
+ENGINE_FULL = ROOT / "app/src/engineFull/java/org/evensteven/phone"
+BARESIP_ENGINE = ROOT / "engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip"
 
 
 class EngineBoundary(unittest.TestCase):
@@ -15,13 +17,39 @@ class EngineBoundary(unittest.TestCase):
                               "BaresipSipEngine", "com.tutpro."):
                     self.assertNotIn(token, source, f"{path.name} depends on {token}")
 
-    def test_application_selects_engine(self):
-        constructors = [p.relative_to(SRC).as_posix() for p in SRC.rglob("*.kt")
-                        if "LinphoneEngine(" in p.read_text()]
-        self.assertEqual(sorted(constructors), ["EvenStevenApp.kt", "sip/LinphoneEngine.kt"])
-        baresip_constructors = [p.relative_to(SRC).as_posix() for p in SRC.rglob("*.kt")
-                                if "BaresipSipEngine(" in p.read_text()]
-        self.assertEqual(sorted(baresip_constructors), ["EvenStevenApp.kt"])
+    def test_application_discovers_engine_providers(self):
+        # Issue #25: adapters live behind ServiceLoader providers, never in
+        # shared app sources, so -PengineFree can compile the same app.
+        linphone_constructors = sorted(
+            p.relative_to(ROOT).as_posix()
+            for base in (SRC, ENGINE_FULL)
+            for p in base.rglob("*.kt")
+            if "LinphoneEngine(" in p.read_text()
+        )
+        self.assertEqual(
+            linphone_constructors,
+            [
+                "app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt",
+                "app/src/engineFull/java/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt",
+            ],
+        )
+        baresip_constructors = sorted(
+            p.relative_to(ROOT).as_posix()
+            for base in (BARESIP_ENGINE, ENGINE_FULL)
+            for p in base.rglob("*.kt")
+            if "BaresipSipEngine(" in p.read_text()
+        )
+        self.assertEqual(
+            baresip_constructors,
+            [
+                "app/src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt",
+                "engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt",
+            ],
+        )
+        app = (SRC / "EvenStevenApp.kt").read_text()
+        self.assertIn("ServiceLoader.load(", app)
+        self.assertIn("SipEngineFactoryProvider::class.java", app)
+        self.assertIn("javaClass.classLoader", app)
         coordinator = (SRC / "service/UnifiedCallCoordinator.kt").read_text()
         # #46D/#47: the factory receives a binding-wrapped listener, not `this` bare.
         self.assertIn("EngineBinding(this)", coordinator)

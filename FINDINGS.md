@@ -1103,6 +1103,54 @@ Job `helper44-issue18-reopen-r2`, tree staged from the branch worktree, AAR diag
   head is owed (merge/review lane).
 - Still owed: instrumented execution on a device/emulator (unchanged).
 
+### Storage separation slice (2026-12-19, helper-44)
+
+Branch `refactor/issue18-message-store-contract` off `origin/main` `d2916ea1`.
+Scope: conversation storage behind a transport-free `:core-messaging`
+contract; SQLite stays in `:app` as adapter only. No DB name/version/schema
+change, no new permissions, no dependency added to any module.
+
+- New `:core-messaging` surface (`VoipMessageStore.kt`): `VoipMessageStore`
+  interface (record/update/read/delete/migrate + synchronous
+  `conversationList()`/`unreadTotal()` snapshots; only `:core-model` types,
+  no Android/coroutines/SIP) and pure `VoipMessageFactory`
+  (incoming/outgoing construction with injected `timestampMs` + `newId`;
+  normalize/thread-key delegated to `VoipMessageThreading`, so stored
+  thread-key format is unchanged).
+- `:app` adapter: `VoipMessageRepository` now `: VoipMessageStore`. Class
+  name, `DB_NAME`/`DB_VERSION` pin, private `dbHelper` field, SQLite schema
+  and StateFlow surface (`conversations`, `totalUnreadCount`,
+  `messagesVersion`) are unchanged, so existing callers, the companion
+  statics and the reopen test above compile/run unchanged. Record
+  construction delegates to the factory; the adapter supplies
+  `System.currentTimeMillis()` / `UUID.randomUUID()` and resolves a null
+  `timestampMs` to now. Adapter-only extras (provider cursor/history,
+  status queries) stay concrete-only, outside the contract.
+- Boundary guard extended in the existing tool
+  (`scripts/check_core_messaging.py`): contract/factory declarations must
+  exist in `:core-messaging`, and the adapter must implement
+  `VoipMessageStore`. Mutation tests added to
+  `scripts/test_check_core_messaging.py` (missing contract, dropped
+  `: VoipMessageStore`).
+- Design deviation from the seat sketch: no observable sub-interface with
+  StateFlow in `:core-messaging` (keeps the module coroutines-free);
+  flows remain the adapter's presentation surface, snapshots are the
+  contract surface.
+- Evidence (es-ship, VM19400 builder): `:core-messaging:test` BUILD
+  SUCCESSFUL (40 tests, 0 failures, incl. 7 new `VoipMessageFactoryTest`);
+  combined online run `:core-messaging:test
+  :app:testDebugUnitTest --tests '*VoipMessage*'
+  :app:assembleDebugAndroidTest` BUILD SUCCESSFUL in 4m 23s (app targeted
+  4/0, androidTest APK assembled); boundary checker 0 violations +
+  `test_check_core_messaging.py` 14/14 OK. Offline (`--offline`) app runs
+  fail before tests on both es-ship builders and VM132: zxing-android-
+  embedded 4.3.0 (`596b4e95`, on main since 2026-12-19 13:23Z) is absent
+  from builder caches — infra cache-miss, classified by identical-tree
+  runs on three builders; the online run above warmed the cache.
+- Still owed: instrumented reopen execution on an emulator/device
+  (unchanged); PR freeze exception requested (architecture slice for
+  main, coordinate merge lane).
+
 ## Issue #492 follow-ups — `Refreshing` never re-affirms a failed registration
 
 Branch `fix/issue492-refreshing-503` off `origin/main` c686d373.
@@ -1238,3 +1286,324 @@ Unsure / not claimed:
   branch is now tested to still refuse, not to merge.
 - The coordinator checks are source regressions because
   `UnifiedCallCoordinator` needs an Android runtime.
+
+## #532 end-reason surfacing (slice 2, Refs #532)
+
+Inventory at `8260101b` (after #543 slice 1): both engines already report
+`onCallEnded(key, reason)` as free text. The linphone adapter builds
+`"SIP <code> <phrase>"` from `Call.errorInfo` on End/Error but a bare
+`Released` overwrote it with the generic core message. The baresip adapter
+forwards the pinned shim's dialog-close text verbatim (documented as
+`"486 ..."`, `"487 ..."` or plain text) and emits `"Call ended"` from its
+`reconcileEnd` query, which has no reason. The coordinator dropped the text
+entirely: it chose `sipEnds.ended(key) ?: DisconnectCause.REMOTE` and called
+`markDisconnected(cause)`, producing Telecom's empty
+`(REMOTE) Label/Description/Reason`. #543 had already added the
+upgrade-rejection event (`onSipVideoUpgradeRejected`) and the 488 video
+audio-redial, but the rejection text was not structured and the optimistic
+video toggle was never reverted.
+
+Mechanism per engine (honest availability):
+
+- linphone: `errorInfo.protocolCode` + `phrase` are available on End, Error
+  and still on Released; now mapped by the pure `callEndReasonText` used by
+  all three paths. `ErrorInfo` exposes no SIP `Server` header.
+- baresip: the reason is only the shim string passed to
+  `onCallEnded(callId, epoch, reason)`; a blank reason now becomes
+  "Call ended". `dialogState` reports alive/ended only, so `reconcileEnd`
+  cannot recover a code. `setVideoEnabled`/`respondToRemoteVideoUpgrade`
+  port refusals are native error codes, NOT SIP responses, and are
+  surfaced as `onSipVideoUpgradeRejected` with the text
+  `"video update failed (native error N)"` (only for an upgrade request).
+- server header: unavailable app-side on both engines; `SipEndReason.server`
+  is filled only if the text itself embeds `Server: ...`.
+
+Changes: new pure `SipEndReason` parser in `sip-api` (code/phrase/server +
+final-response/busy/media-rejection classification);
+`SipCallTransitions.endedSipCode` delegates to it, plus
+`shouldSurfaceOutgoingRejection` (never-connected outgoing call, final
+non-busy response) and `videoUpgradeFailed` (revert the optimistic toggle,
+never terminal). The coordinator fills Telecom Label/Description/Reason
+from the parsed final response, shows `sip_call_rejected` for other final
+rejections, keeps `sip_video_not_supported_line` (+ code) for the 488 video
+redial, and reverts video state on `onSipVideoUpgradeRejected`. All new
+strings are in EN + the 17 supported locales (machine-translated, native
+review owed).
+
+Follow-up review fixes (same slice):
+- `videoUpgradeFailed` reverted `localVideoEnabled` to
+  `remoteVideoEnabled`; on a remote-video call a refused LOCAL upgrade
+  re-claimed the camera as ON right after `emitVideoState` reported it OFF
+  (subset regression vs main). It now restores the pre-toggle local flag
+  captured by the coordinator (`null` capture -> OFF) and never copies the
+  remote flag into local; `isVideoCall` stays `local || remote`.
+- A synchronous rejection (baresip port refusal, linphone `update` rc
+  failure) runs `onSipVideoUpgradeRejected` inside the engine call, and the
+  coordinator then overwrote the applied revert with its optimistic
+  snapshot. The toggle now arms a sequence token before the engine call,
+  the rejection callback bumps it, and the optimistic write (plus speaker
+  switch) is committed only while the token is still current. The async
+  StreamsRunning verdict path is unchanged.
+- A locally-canceled/hung-up outgoing call carrying a final response
+  (487 for our CANCEL, or a 4xx racing the hangup) is no longer surfaced as
+  "Call rejected" nor audio-redialed: the coordinator passes its local end
+  cause into the surfacing decision.
+
+Evidence (VM132, offline, flock-serialized, SDK `es-main-616/job-sdk`):
+- Staged AAR: the prescribed `42f69610...` does not export the
+  `RelayEventCallback`/`ensureSocksTurnRelay` API current main compiles
+  against (`BundledTailnetBridge.kt` unresolved references), so the newest
+  compatible lab AAR `a48d5af7...` was used for this build only.
+- Full `:app:testDebugUnitTest` + `:sip-api:test` + `:engine-baresip:test`
+  green after the follow-up: app tests=1681 failures=0 errors=0 skipped=0
+  (suites=99), sip-api tests=216 failures=0 errors=0 skipped=0
+  (suites=14), engine-baresip has no Kotlin unit tests; `:core-model:test`
+  green; `scripts/check_locale_parity.py` and `scripts/check_sip_api.py`
+  PASS. Targeted SipCallTransitions (161), CrossTransportCoordinatorOrdering
+  (10), CallEndReasonText (2) and BaresipSipEngine (139) suites green.
+- New pins: remote-video-active refused local upgrade keeps
+  `remoteVideoEnabled=true`, `isVideoCall=true`, `localVideoEnabled=false`;
+  coordinator ordering pins prove the engine call precedes a
+  sequence-guarded optimistic commit, the rejection bumps the token before
+  applying the captured-flag revert, and exactly one user notice is emitted
+  per rejection. The first pin fails against `ab219213` (old code copied the
+  remote flag into local); the ordering pins fail against its unguarded
+  post-engine write.
+
+### Follow-up 3: video-toggle rejection bookkeeping
+
+Rechecker caveats: the rejection callback carries no attempt token; a late
+rejection bumped/reinserted the sequence after call end; a duplicate emitted
+a second notice and reverted again; the locallyEnded suppression had no
+behavioral pin.
+
+Mechanism: new pure `SipVideoToggleTracker` (app service) replaces the
+coordinator's `videoToggleSeq`/`preToggleLocalVideo` maps.
+- One monotonic sequence per call. `begin` captures the pre-toggle local flag
+  and whether a verdict is owed (`toggleVideo.nextEnabled`, or
+  `respondToVideoUpgrade.canAccept` - engines only reject upgrades).
+- `consumeRejection` is exact-once: it accepts only the newest attempt of an
+  active call that owes a verdict. A duplicate, a rejection after call end,
+  or a rejection for a plain video-off/declined toggle returns null: no
+  sequence insertion, no revert, no notice. The coordinator early-returns
+  before touching any state.
+- `commit` resolves an attempt that owes no verdict. An upgrade attempt keeps
+  its capture until the asynchronous StreamsRunning/End verdict: that
+  verdict arrives after the optimistic commit, so clearing on commit would
+  silently drop it (the reason the naive "clear on successful commit" was
+  not used). `clearSipActiveCall` clears the call, so nothing leaks past end.
+- Honest limit: with two outstanding upgrade attempts that both expect a
+  verdict, the older rejection can consume the newer attempt (the callback
+  cannot tell them apart). It restores the newer attempt's captured flag -
+  never an invented state - so at worst the newer verdict is lost and one
+  extra notice is shown. Every other stale case is attributed safely
+  because every new attempt bumps the sequence, and an attempt that owes no
+  verdict is never consumed.
+
+Tests: new `SipVideoToggleTrackerTest` (6 pins: late-after-end leaves no
+attempt/sequence, duplicate consumed once, stale rejection cannot invalidate
+a newer in-flight toggle, synchronous rejection invalidates the in-flight
+commit, async rejection restores the capture, non-upgrade never consumes).
+`CrossTransportCoordinatorOrderingTest` now pins that the rejection has no
+unconditional sequence/capture mutation and early-returns when the tracker
+returns null, plus call-end clearing. `SipCallTransitionsTest` pins
+`locallyEnded=true` for both `shouldSurfaceOutgoingRejection` (487/488) and
+`shouldRedialAudioAfterVideoReject` (which now takes `locallyEnded`, so the
+redial guard is testable at the pure layer).
+
+Evidence (VM132, offline, same staged AAR `a48d5af7...`, re-verified with
+`javap` that it exports `ensureSocksTurnRelay` + `RelayEventCallback`):
+- Targeted tracker + ordering + SipCallTransitions: 178 tests, 0 failures.
+- Full `:app:testDebugUnitTest` + `:sip-api:test` + `:engine-baresip:test`:
+  app tests=1688 failures=0 errors=0 skipped=0, sip-api tests=216
+  failures=0 errors=0 skipped=0.
+- Would-fail proof: the updated ordering pins run against `132e0589`
+  source fail 2/11 (`sipVideoRejectionIsNotOverwrittenByTheOptimisticToggle`,
+  `sipCallEndClearsThePendingVideoToggle`).
+
+Unavailable / not claimed:
+- No SIP code is available from baresip's `dialogState`; the exact 488 from
+  the P1 capture still depends on the shim's reason text.
+- Structured #489 seen/events JSON (code, reason, request type, rejected
+  m-lines) is not implemented here; #489 has no production capture yet.
+- liblinphone's Error state remains terminal for the call (#543 behavior
+  unchanged); the upgrade survives only on the settled-StreamsRunning
+  verdict path.
+- Device proof is owed to the phone lanes (claude-s20/s25): a real voip.ms
+  488 to a video INVITE and a mid-call upgrade rejection.
+
+## #532 follow-up 4: in-call strict-error surface (helper44, Refs #532)
+
+Bug (141-subq close-check): InCallActivity did not collect `lastStrictError`, so
+PR577's StrictRouteErrorDialog rendered only in MainActivity - invisible exactly
+mid-call (rejection / failed video upgrade / cross-transport rollback busy while
+the call screen is up).
+
+Mechanism (app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt,
++15 lines, MainActivity untouched outside in-call context):
+- Collect: `val strictError by app.callCoordinator.lastStrictError.collectAsState()`
+  inside setContent, next to the other coordinator collects.
+- Render: `strictError?.let { errorMsg -> StrictRouteErrorDialog(message = errorMsg,
+  onDismiss = { app.callCoordinator.consumeStrictError() }) }` inside EvenStevenTheme,
+  after the `primary == null` render guard closes - outside the PixelInCallScreen
+  branch - so the dialog rides the activity even while the call screen branch is
+  skipped.
+- consume/dismiss semantics identical to MainActivity.kt:1568: the dismiss lambda
+  captures only `EvenStevenApp` (no activity), calls the same shared
+  `consumeStrictError()`, which nulls `_lastStrictError` (UnifiedCallCoordinator.kt).
+  One dismiss therefore closes the surface everywhere; a consumed error reads null
+  after rotation/config change (no re-show); StateFlow conflates identical values so
+  one error instance shows one dialog while non-null and dismiss consumes once.
+  No coordinator change, no second dialog system (reuses components.StrictRouteErrorDialog).
+- Call end while dialog up: the existing LaunchedEffect(primary == null) finish()
+  path tears the activity down with the dialog in it; no activity capture in the
+  dismiss lambda, so teardown cannot crash or leak.
+
+Single-surface choice: both activities render from the same single coordinator
+error state; only the foreground surface is visible (InCallActivity singleTask on
+top, MainActivity paused behind it). Dismiss in either goes through the same
+consumeStrictError(), so exactly one dismiss closes the dialog everywhere; no
+per-activity dedupe or focus gating was added, matching MainActivity's unconditional
+precedent (it renders whenever the error is present). Honest residual: while
+InCallActivity is up, a rejected video upgrade can show both the #42
+VideoFailureBanner (InCallScreen.kt:1188, plain sip_video_not_available, auto-clears
+on recovery/new attempt) and this dialog (code/phrase-bearing message) - different
+issues' surfaces, both derived from the same single error instance; the banner was
+left untouched (out of scope).
+
+Tests: new host pin class
+app/src/test/java/org/evensteven/phone/ui/incall/InCallStrictErrorSurfaceTest.kt
+(5 pins). Labeled honestly: source-ordering pins per CrossTransportCoordinatorOrderingTest
+precedent - InCallActivity needs an Android runtime and this module ships JUnit for
+host tests only; no pure state logic was extractable minimally without inventing a
+second dialog model. Pins: collect inside setContent before the render site; reuse of
+components.StrictRouteErrorDialog with message/onDismiss wiring; dismiss matches
+MainActivity's single-surface consume and consumeStrictError nulls the shared flow;
+dialog block outside the primary guard with flow-derived visibility only (no
+rememberSaveable local dialog state, no AlertDialog second system); the call-end
+finish() path unchanged.
+
+Evidence (es-ship run on the builder, staged AAR a48d5af7015d sha-verified,
+-x :app:verifyDebug16kNativeInputs per stub-AAR precedent; SDK/flock handled by
+es-ship):
+- Targeted: `gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.ui.incall.InCallStrictErrorSurfaceTest
+  -x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL in 59s,
+  app tests=5 failures=0 errors=0 skipped=0.
+- Full regression: `gradle --console=plain :app:testDebugUnitTest
+  -x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL in 2m26s,
+  app tests=1753 failures=0 errors=0 skipped=0 (MainActivity/dialog tests green,
+  incl. MainNavigationStateTest plan pins).
+
+Emulator visual proof: OWED to the phone/emulator lanes (no phone steps in this
+slice; claude-s20/s25 own the phones): mid-call video-toggle rejection shows the
+dialog on InCallActivity with code/phrase; dismiss consumes once; rotation after
+consume shows nothing; call end while dialog up tears down cleanly.
+
+## #643 in-call screen rotation unlock (helper44, Refs #643)
+
+Inventory at origin/main a119f5d172dab32b3c00b61ad6cd592f009704d2 (fetched
+2026-12-19 ~21:15Z; issues-b checklist anchors re-verified at same head):
+- Manifest app/src/main/AndroidManifest.xml:131-139 InCallActivity:
+  excludeFromRecents=true / exported=false / launchMode=singleTask /
+  screenOrientation="portrait" (:136) / showOnLockScreen / showWhenLocked /
+  turnScreenOn; no configChanges anywhere in the app (repo-wide grep zero hits).
+- The lock is the only orientation policy repo-wide: grep screenOrientation =
+  1 hit (the lock itself); setRequestedOrientation / onConfigurationChanged /
+  configChanges = zero hits in main sources; no layout-land resources (in-call
+  UI is Compose-only; res/ has no -land qualifiers), no docs mention.
+- Recreate-on-rotation hazards traced (why no-recreate is the hard requirement):
+  - InCallActivity.onDestroy() :412 setSipVideoWindows(null, null) unbinds the
+    engine video windows on teardown; rebind happens only after the new instance
+    composes PixelInCallScreen's LaunchedEffect (InCallScreen.kt:206-213) with
+    fresh TextureViews (AndroidView factories :288-293 remote, :1117-1122
+    preview). The unbind->rebind window is a video-surface gap with dropped
+    frames until rebind; the call itself survives recreate (audio path, Telecom
+    EvenStevenInCallService binding, app.callCoordinator singleton flows all
+    unaffected) but render does not resume seamlessly - exactly what #643's
+    "rotation must never drop/end the call" forbids risking.
+  - Compose state on recreate: rememberSaveable survives (showKeypad :80,
+    dtmfText keyed by callId :86); remember{} resets lose the recording-consent
+    dialog (:79) and pendingVideoAction mid camera-permission flow (:88-90);
+    onCreate savedInstanceState!=null skips handleActionIntent (:58) so an
+    ACTION_ANSWER racing the recreate is dropped (onNewIntent covers later
+    intents only); strict-error dialog is flow-derived so no re-show (comment
+    :365 already anticipates rotation).
+- Landscape-readiness inventory (InCallScreen.kt PixelInCallScreen): remote video
+  TextureView fillMaxSize (:293) full-screen adapts; preview PiP fixed
+  104x148dp TopEnd (:1109-1122) stays a portrait-aspect window; control tiles
+  weight(1f) reflow (PixelControlTile.kt:51, 58dp circles); hangup Button
+  fillMaxWidth(0.56f) height 60dp; DTMF keys weight(1f) height 48dp rows
+  spacedBy(12dp) widen in landscape; avatar 136dp centered via weight spacers;
+  incoming buttons weight(1f) height 64dp; AlertDialogs reflow. Host-side
+  verdict: landscape simply reflows - no fixed-width overflow found; vertical
+  crowding on short landscape screens and the portrait-aspect PiP are cosmetic.
+- Existing tests: InCallStrictErrorSurfaceTest (PR640 merged, on main) and
+  CrossTransportCoordinatorOrderingTest source-pin style with dual-path File
+  fallback; no test read AndroidManifest before this change; nothing pinned the
+  portrait lock (so removing it breaks no pin).
+
+Decision rationale: lane tasking fixes rather than closes (the issue's
+close-if-intentional fork was not taken; issues-b A/B checklist stays open with
+product-lead - this implements Fork B minimally host-side).
+- screenOrientation="fullSensor": Android semantics - the device sensor
+  determines any of the four orientations regardless of what the device supports
+  by default, and the sensor is used even if the user locked sensor-based
+  rotation. Covers portrait+landscape both directions, including the emulator
+  matrix lock legs (0 portrait / 1 landscape / 3 reverse landscape) on devices
+  that do not default to all four. Not in Android 16's ignored-value list for
+  smallestWidth>=600dp screens (targetSdk 36) unlike portrait/landscape/
+  reverse*/sensorPortrait/sensorLandscape/user*.
+- configChanges="orientation|screenSize|screenLayout": docs note - orientation
+  must ship screenLayout and screenSize for API 13+ because screen layout and
+  screen size change portrait<->landscape. Declaring them means the activity
+  does NOT recreate mid-call: no unbind/rebind window, remember{} states kept,
+  ACTION_ANSWER race gone, video surfaces keep their TextureView instances and
+  the engine keeps rendering into them across the rotate. keyboardHidden
+  omitted deliberately: hardware-keyboard slide is out of the issue's scope and
+  the rotation family is fully covered by the trio.
+- No layout changes: inventory found no breakage, so none adapted; limits
+  documented instead. Diff = 2 manifest lines + 1 test class (~100 lines,
+  well under freeze).
+
+Mechanism (files/lines): app/src/main/AndroidManifest.xml:131-139 -
+screenOrientation "portrait"->"fullSensor" (:136), +android:configChanges=
+"orientation|screenSize|screenLayout" (:134). New pin class
+app/src/test/java/org/evensteven/phone/ui/incall/InCallRotationLockTest.kt
+(3 pins): fullSensor present and portrait lock gone in the InCallActivity
+block; configChanges declared with orientation+screenSize+screenLayout tokens;
+InCallActivity never re-locks at runtime (no setRequestedOrientation /
+SCREEN_ORIENTATION_PORTRAIT in source). No logic extracted, so no pure
+orientation-policy tests beyond the manifest/source pins.
+
+Tests host-side on builder VM19400 (es-ship run, stub-AAR precedent
+-x :app:verifyDebug16kNativeInputs):
+- Targeted: gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.ui.incall.InCallRotationLockTest
+  -x :app:verifyDebug16kNativeInputs -> BUILD SUCCESSFUL 1m24s,
+  app tests=3 failures=0 errors=0 skipped=0, exit 0.
+- Full regression: gradle --console=plain :app:testDebugUnitTest
+  -x :app:verifyDebug16kNativeInputs -> BUILD SUCCESSFUL 2m4s,
+  app tests=1792 failures=0 errors=0 skipped=0, exit 0.
+- Play gate #2 merged release manifest: gradle :app:processReleaseMainManifest
+  then python3 scripts/check_play_manifest.py
+  app/build/intermediates/merged_manifest/release/processReleaseMainManifest/
+  AndroidManifest.xml -> "Verified release package, SDK floor, debug flags, call
+  screening service and 28 permissions", exit 0; grep of the merged release
+  manifest shows fullSensor+configChanges on InCallActivity. Permissions
+  unchanged (28), no SDK/permission/role/store/delivery change -> no other
+  Play-facing impact to record.
+
+Unsure: (1) visual landscape verdict (PiP aspect, control-deck crowding on
+short landscape, engine-side video TextureView aspect scaling) is emulator/
+device proof - L6/P8 both directions rerun + portrait regression per the
+issues-b fork-B checklist, owed to the emulator lane; (2) reverse portrait
+(180 deg) now rotates the UI upside down when the phone is upside down -
+fullSensor superset accepted deliberately; product-lead A/B call still open
+on the issue; (3) rotation during RINGING / on the lock screen is allowed by
+fullSensor - judged sensible for in-call; (4) engine unbind/rebind paths are
+not exercised host-side because configChanges avoids recreate entirely, which
+is the point of the no-recreate contract.
+
+Emulator rotation proof owed emulator lane (state in PR body) - no emulators
+run in the leads VM per lane rules.

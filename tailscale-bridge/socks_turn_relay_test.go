@@ -1297,7 +1297,37 @@ func TestRewriteInboundContactLoopback(t *testing.T) {
 			name:     "display name angle uri",
 			headers:  "Contact: \"VoIP\"<sip:bob@10.203.63.1:5060>\r\n",
 			forceTcp: true,
-			want:     "Contact: \"VoIP\"<sip:bob@127.0.0.1:5123>\r\n",
+			want:     "Contact: \"VoIP\"<sip:bob@127.0.0.1:5123;transport=tcp>\r\n",
+		},
+		{
+			name:     "sips scheme normalized to sip with tcp transport",
+			headers:  "Contact: <sips:bob@208.100.60.52:5061>\r\n",
+			forceTcp: true,
+			want:     "Contact: <sip:bob@127.0.0.1:5123;transport=tcp>\r\n",
+		},
+		{
+			name:     "sips scheme compact m header with tls normalized",
+			headers:  "m: <sips:alice@208.100.60.52:5061;transport=tls;ob>\r\n",
+			forceTcp: true,
+			want:     "m: <sip:alice@127.0.0.1:5123;transport=tcp;ob>\r\n",
+		},
+		{
+			name:     "bare sips with transport=tls avoids duplicate transport param",
+			headers:  "Contact: sips:bob@208.100.60.52:5061;transport=tls;expires=300\r\n",
+			forceTcp: true,
+			want:     "Contact: sip:bob@127.0.0.1:5123;transport=tcp;expires=300\r\n",
+		},
+		{
+			name:     "bare sips with transport=tls preserves URI query headers",
+			headers:  "Contact: sips:bob@208.100.60.52:5061;transport=tls?subject=keep\r\n",
+			forceTcp: true,
+			want:     "Contact: sip:bob@127.0.0.1:5123;transport=tcp?subject=keep\r\n",
+		},
+		{
+			name:     "folded multi-entry Contact rewrites continuation URI",
+			headers:  "Contact: <sip:a@208.100.60.51:5061;transport=tls>,\r\n <sips:b@208.100.60.52:5061>\r\n",
+			forceTcp: true,
+			want:     "Contact: <sip:a@127.0.0.1:5123;transport=tcp>, <sip:b@127.0.0.1:5123;transport=tcp>\r\n",
 		},
 		{
 			name:     "bare uri keeps udp transport when not forced",
@@ -2022,6 +2052,128 @@ func TestHangupWhileSocksDead(t *testing.T) {
 	}
 	if !ended.isClosed() {
 		t.Fatal("media of the ended call still allocated")
+	}
+	if other.isClosed() {
+		t.Fatal("media of another call released")
+	}
+}
+
+// gatedConn parks engine bytes behind a gate so #573's race window can be
+// driven deterministically: the BYE sits unread in the socket buffer until
+// the test opens the gate, which happens only after the SOCKS dial failed.
+// A read deadline that is already past closes deadCh, so a blocked reader
+// fails out without ever touching the buffered bytes.
+type gatedConn struct {
+	net.Conn
+	gate     chan struct{}
+	mu       sync.Mutex
+	deadline time.Time
+	dead     chan struct{}
+	deadHit  chan struct{}
+	deadOnce sync.Once
+}
+
+func (g *gatedConn) SetReadDeadline(t time.Time) error {
+	g.mu.Lock()
+	g.deadline = t
+	past := !t.IsZero() && !t.After(time.Now())
+	if past {
+		if g.dead != nil {
+			close(g.dead)
+			g.dead = nil
+		}
+		g.deadOnce.Do(func() { close(g.deadHit) })
+	} else if g.dead == nil {
+		g.dead = make(chan struct{})
+	}
+	g.mu.Unlock()
+	return g.Conn.SetReadDeadline(t)
+}
+
+func (g *gatedConn) Read(b []byte) (int, error) {
+	g.mu.Lock()
+	dead := g.dead
+	dl := g.deadline
+	g.mu.Unlock()
+	select {
+	case <-g.gate:
+	case <-dead:
+		return 0, os.ErrDeadlineExceeded
+	}
+	g.mu.Lock()
+	past := !dl.IsZero() && !dl.After(time.Now())
+	g.mu.Unlock()
+	if past {
+		return 0, os.ErrDeadlineExceeded
+	}
+	return g.Conn.Read(b)
+}
+
+// TestByeAfterSocksDialFailureReleasesMedia pins #573: the SOCKS dial fails
+// at a controlled time while the engine's BYE is still parked in the socket
+// buffer behind the gate; the BYE arrives after the dial failure and must
+// still be parsed so the call's media/TURN allocation is released.
+func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
+	_, _ = installTestCallbacks(t)
+	dialStarted := make(chan struct{})
+	failDial := make(chan error, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key: "bye-after-dial-fail", transport: "SOCKS5TURN",
+		remoteHost: "127.0.0.1", remotePort: 5061,
+		ctx: ctx, cancel: cancel, socksMode: true, turnMode: true, turnCfg: &turnConfig{},
+		socksProxyHost: "127.0.0.1", socksProxy: "127.0.0.1:1",
+		dialSocksRemoteFn: func(context.Context) (net.Conn, error) {
+			close(dialStarted)
+			err := <-failDial
+			return nil, err
+		},
+	}
+	ended, other := stubRelayPair(t, "ended-call"), stubRelayPair(t, "other-call")
+	defer other.close()
+	ended.markEstablished()
+	other.markEstablished()
+	inst.audioRelays = []*mediaRelayPair{ended, other}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	engine, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	relayRaw, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relaySide := &gatedConn{Conn: relayRaw, gate: make(chan struct{}), deadHit: make(chan struct{})}
+
+	handleDone := make(chan struct{})
+	go func() {
+		inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+		close(handleDone)
+	}()
+
+	<-dialStarted
+	bye := "BYE sip:echo@example.invalid SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1:40000;branch=z9hG4bK-bye\r\n" +
+		"Call-ID: ended-call\r\nCSeq: 3 BYE\r\nContent-Length: 0\r\n\r\n"
+	if _, err := engine.Write([]byte(bye)); err != nil {
+		t.Fatalf("BYE not parked: %v", err)
+	}
+	failDial <- io.EOF
+	select {
+	case <-relaySide.deadHit:
+	case <-time.After(5 * time.Second):
+		t.Fatal("bridge never stopped reading after the dial failed")
+	}
+	close(relaySide.gate)
+	<-handleDone
+	if !ended.isClosed() {
+		t.Fatal("#573 race: BYE after the failed SOCKS dial never parsed, media of the ended call still allocated")
 	}
 	if other.isClosed() {
 		t.Fatal("media of another call released")

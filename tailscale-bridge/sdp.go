@@ -419,17 +419,41 @@ func rewriteSocksTurnOutboundHeaders(headers, localClientAddr, localProxyAddr, h
 // rewriteInboundRequestViaTcp labels the top Via of a request from the remote TLS
 // leg with the loopback leg's transport. Engines pick the return path from it: with
 // "TLS" they open a new TLS connection to the plain TCP relay port and every reply
-// (180, 200) is lost. Replies get "TLS" back in rewriteSocksTurnOutboundHeaders.
+// (180, 200) is lost. Replies get "TLS" back in rewriteSocksTurnOutboundHeaders or
+// processOutboundSocksSignalingSip.
 func rewriteInboundRequestViaTcp(headers string) string {
-	lines := strings.Split(headers, "\n")
-	for i, line := range lines {
-		lower := strings.ToLower(strings.TrimSpace(line))
-		if strings.HasPrefix(lower, "via:") || strings.HasPrefix(lower, "v:") {
-			lines[i] = replaceCaseInsensitiveOnce(line, "SIP/2.0/TLS", "SIP/2.0/TCP")
-			break
+	return rewriteTopViaTransport(headers, "SIP/2.0/TLS", "SIP/2.0/TCP")
+}
+
+func rewriteOutboundResponseViaTcpToTls(headers string) string {
+	return rewriteTopViaTransport(headers, "SIP/2.0/TCP", "SIP/2.0/TLS")
+}
+
+func rewriteTopViaTransport(headers, fromProto, toProto string) string {
+	blocks, lineEnding := parseLogicalSipHeaders(headers)
+	out := make([]string, 0, len(blocks))
+	done := false
+	for i, blk := range blocks {
+		if !done && i >= 1 {
+			if name, _ := splitSipHeaderLine(blk.unfolded); name == "via" || name == "v" {
+				done = true
+				for j, raw := range blk.rawLines {
+					if c := strings.IndexByte(raw, ','); c >= 0 {
+						if next := replaceCaseInsensitiveOnce(raw[:c], fromProto, toProto); next != raw[:c] {
+							blk.rawLines[j] = next + raw[c:]
+						}
+						break
+					}
+					if next := replaceCaseInsensitiveOnce(raw, fromProto, toProto); next != raw {
+						blk.rawLines[j] = next
+						break
+					}
+				}
+			}
 		}
+		out = append(out, blk.rawLines...)
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(out, lineEnding)
 }
 
 // rewriteSocksTurnInboundVia restores the engine's original loopback Via sent-by and
@@ -461,68 +485,164 @@ func rewriteSocksTurnInboundVia(headers, origAddr, origTransport, headerAddr str
 // rewriteInboundContactLoopback rewrites the host:port of the inbound
 // Contact URI to the loopback relay endpoint so in-dialog requests
 // (ACK/BYE) from the engine re-enter this bridge instead of dialing
-// the remote's advertised Contact directly (#500 follow-up from the
-// live S20 proof: voip.ms 200 OK Contact has no Record-Route to save
-// the dialog). With forceTcp, an explicit transport param is
-// normalized to tcp (the framed loopback leg); UDP legs keep theirs.
+// the remote's advertised Contact directly (#500 follow-up). With
+// forceTcp, sips: is normalized to sip: and transport=tcp is enforced
+// (adding it when absent).
 func rewriteInboundContactLoopback(headers string, localPort int, forceTcp bool) string {
+	rewritten, _ := rewriteInboundContactLoopbackCapture(headers, localPort, forceTcp)
+	return rewritten
+}
+
+// rewriteInboundContactLoopbackCapture behaves like
+// rewriteInboundContactLoopback and also returns the first original
+// upstream Contact URI before rewriting so the relay can restore the
+// true target URI on outbound in-dialog requests (#53 Slice B).
+func rewriteInboundContactLoopbackCapture(headers string, localPort int, forceTcp bool) (string, string) {
 	if localPort <= 0 {
-		return headers
+		return headers, ""
 	}
-	lineEnding := "\r\n"
-	if !strings.Contains(headers, "\r\n") {
-		lineEnding = "\n"
-	}
-	lines := strings.Split(strings.ReplaceAll(headers, "\r\n", "\n"), "\n")
+	blocks, lineEnding := parseLogicalSipHeaders(headers)
 	replacement := "127.0.0.1:" + strconv.Itoa(localPort)
-	for i, line := range lines {
-		lower := strings.ToLower(strings.TrimSpace(line))
-		if !strings.HasPrefix(lower, "contact:") && !strings.HasPrefix(lower, "m:") {
+	var firstOrigURI string
+	outLines := make([]string, 0, len(blocks))
+	for _, blk := range blocks {
+		name, _ := splitSipHeaderLine(blk.unfolded)
+		if name != "contact" && name != "m" {
+			outLines = append(outLines, blk.rawLines...)
 			continue
 		}
-		colon := strings.IndexByte(line, ':')
+		colon := strings.IndexByte(blk.unfolded, ':')
 		if colon < 0 {
+			outLines = append(outLines, blk.rawLines...)
 			continue
 		}
-		prefix, val := line[:colon+1], line[colon+1:]
-		uriStart, uriEnd := -1, -1
-		if lt := strings.IndexByte(val, '<'); lt >= 0 {
-			if gt := strings.IndexByte(val[lt:], '>'); gt >= 0 {
-				uriStart, uriEnd = lt+1, lt+gt
+		prefix, val := blk.unfolded[:colon+1], blk.unfolded[colon+1:]
+		entries := splitHeaderValues(val)
+		if len(entries) <= 1 {
+			rewrittenEntry, origURI := rewriteContactEntry(val, replacement, forceTcp, true)
+			if origURI != "" {
+				if firstOrigURI == "" {
+					firstOrigURI = origURI
+				}
+				outLines = append(outLines, prefix+rewrittenEntry)
+				continue
+			}
+			outLines = append(outLines, blk.rawLines...)
+			continue
+		}
+		changed := false
+		for idx, entry := range entries {
+			rewrittenEntry, origURI := rewriteContactEntry(entry, replacement, forceTcp, false)
+			if origURI != "" {
+				if firstOrigURI == "" {
+					firstOrigURI = origURI
+				}
+				entries[idx] = rewrittenEntry
+				changed = true
 			}
 		}
-		if uriStart < 0 {
-			// Bare form: first token of the value is the URI.
-			trimmedLeft := len(val) - len(strings.TrimLeft(val, " \t"))
-			uriStart = trimmedLeft
-			uriEnd = trimmedLeft
-			for uriEnd < len(val) && val[uriEnd] != ';' && val[uriEnd] != ' ' && val[uriEnd] != '\t' && val[uriEnd] != ',' {
-				uriEnd++
-			}
+		if changed {
+			outLines = append(outLines, prefix+" "+strings.Join(entries, ", "))
+		} else {
+			outLines = append(outLines, blk.rawLines...)
 		}
-		if uriStart < 0 || uriEnd <= uriStart {
-			continue
-		}
-		uri := val[uriStart:uriEnd]
-		schemeEnd := strings.Index(uri, ":")
-		if schemeEnd < 0 {
-			continue
-		}
-		hostStart := schemeEnd + 1
-		if at := strings.LastIndex(uri[:firstSemicolon(uri, hostStart)], "@"); at >= 0 {
-			hostStart = at + 1
-		}
-		hostEnd := firstSemicolon(uri, hostStart)
-		if hostEnd <= hostStart {
-			continue
-		}
-		newURI := uri[:hostStart] + replacement + uri[hostEnd:]
-		if forceTcp {
-			newURI = replaceTransportParamTcp(newURI)
-		}
-		lines[i] = prefix + val[:uriStart] + newURI + val[uriEnd:]
 	}
-	return strings.Join(lines, lineEnding)
+	return strings.Join(outLines, lineEnding), firstOrigURI
+}
+
+func rewriteContactEntry(val, replacement string, forceTcp, preserveWhitespace bool) (string, string) {
+	uriStart, uriEnd := -1, -1
+	bracketed := false
+	if lt := strings.IndexByte(val, '<'); lt >= 0 {
+		if gt := strings.IndexByte(val[lt:], '>'); gt >= 0 {
+			uriStart, uriEnd = lt+1, lt+gt
+			bracketed = true
+		}
+	}
+	if uriStart < 0 {
+		// Bare form: first token of the value is the URI.
+		trimmedLeft := len(val) - len(strings.TrimLeft(val, " \t"))
+		uriStart = trimmedLeft
+		uriEnd = trimmedLeft
+		for uriEnd < len(val) && val[uriEnd] != ';' && val[uriEnd] != ' ' && val[uriEnd] != '\t' && val[uriEnd] != ',' {
+			uriEnd++
+		}
+	}
+	if uriStart < 0 || uriEnd <= uriStart {
+		return val, ""
+	}
+	uri := val[uriStart:uriEnd]
+	schemeEnd := strings.Index(uri, ":")
+	if schemeEnd < 0 {
+		return val, ""
+	}
+	hostStart := schemeEnd + 1
+	hostEnd := firstSemicolon(uri, hostStart)
+	if q := strings.IndexByte(uri[hostStart:hostEnd], '?'); q >= 0 {
+		hostEnd = hostStart + q
+	}
+	if at := strings.LastIndex(uri[hostStart:hostEnd], "@"); at >= 0 {
+		hostStart += at + 1
+		hostEnd = firstSemicolon(uri, hostStart)
+		if q := strings.IndexByte(uri[hostStart:hostEnd], '?'); q >= 0 {
+			hostEnd = hostStart + q
+		}
+	}
+	if hostEnd <= hostStart {
+		return val, ""
+	}
+	newURI := uri[:hostStart] + replacement + uri[hostEnd:]
+	tail := val[uriEnd:]
+	if forceTcp {
+		if len(newURI) >= 5 && strings.EqualFold(newURI[:5], "sips:") {
+			newURI = "sip:" + newURI[5:]
+		}
+		if !bracketed {
+			tail = stripTransportParam(tail)
+		}
+		newURI = replaceTransportParamTcp(newURI)
+	}
+	if !preserveWhitespace {
+		return strings.TrimSpace(val[:uriStart] + newURI + tail), uri
+	}
+	return val[:uriStart] + newURI + tail, uri
+}
+
+func stripTransportParam(params string) string {
+	var b strings.Builder
+	rest := params
+	for len(rest) > 0 {
+		semi := strings.IndexByte(rest, ';')
+		if semi < 0 {
+			b.WriteString(rest)
+			break
+		}
+		if semi > 0 {
+			b.WriteString(rest[:semi])
+		}
+		after := rest[semi+1:]
+		next := strings.IndexByte(after, ';')
+		var tok string
+		if next < 0 {
+			tok = after
+			rest = ""
+		} else {
+			tok = after[:next]
+			rest = after[next:]
+		}
+		if q := strings.IndexByte(tok, '?'); q >= 0 {
+			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(tok[:q])), "transport=") {
+				b.WriteString(tok[q:])
+				continue
+			}
+		}
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(tok)), "transport=") {
+			continue
+		}
+		b.WriteByte(';')
+		b.WriteString(tok)
+	}
+	return b.String()
 }
 
 // rewriteOutboundRequestUriRemote restores the Request-URI host:port
@@ -531,7 +651,15 @@ func rewriteInboundContactLoopback(headers string, localPort int, forceTcp bool)
 // rewriteInboundContactLoopback). Only the exact loopback endpoint is
 // rewritten; provider-targeted Request-URIs pass through untouched.
 func rewriteOutboundRequestUriRemote(headers string, localPort int, remoteHost string, remotePort int) string {
-	if localPort <= 0 || remoteHost == "" || remotePort <= 0 {
+	return rewriteOutboundRequestUriTarget(headers, localPort, "", remoteHost, remotePort)
+}
+
+// rewriteOutboundRequestUriTarget restores the Request-URI to
+// savedTargetURI (if non-empty, preserving scheme/user/params such as
+// sips:) or fallbackHost:fallbackPort when the Request-URI currently
+// addresses the relay loopback endpoint.
+func rewriteOutboundRequestUriTarget(headers string, localPort int, savedTargetURI, fallbackHost string, fallbackPort int) string {
+	if localPort <= 0 {
 		return headers
 	}
 	lineEnd := strings.Index(headers, "\n")
@@ -555,21 +683,99 @@ func rewriteOutboundRequestUriRemote(headers string, localPort int, remoteHost s
 	}
 	hostStart := schemeEnd + 1
 	segEnd := firstSemicolon(uri, hostStart)
+	if q := strings.IndexByte(uri[hostStart:segEnd], '?'); q >= 0 {
+		segEnd = hostStart + q
+	}
 	if at := strings.LastIndex(uri[hostStart:segEnd], "@"); at >= 0 {
 		hostStart += at + 1
 	}
 	hostport := uri[hostStart:segEnd]
-	loopback4 := "127.0.0.1:" + strconv.Itoa(localPort)
-	if hostport != loopback4 && hostport != "[::1]:"+strconv.Itoa(localPort) {
+	if !isLoopbackPortHost(hostport, localPort) {
 		return headers
 	}
-	target := remoteHost
-	if strings.Contains(remoteHost, ":") && !strings.HasPrefix(remoteHost, "[") {
-		target = "[" + remoteHost + "]"
+	if savedTargetURI != "" {
+		return first[:sp1+1] + savedTargetURI + rest[sp2rel:] + headers[lineEnd:]
 	}
-	target += ":" + strconv.Itoa(remotePort)
+	if fallbackHost == "" || fallbackPort <= 0 {
+		return headers
+	}
+	target := fallbackHost
+	if strings.Contains(fallbackHost, ":") && !strings.HasPrefix(fallbackHost, "[") {
+		target = "[" + fallbackHost + "]"
+	}
+	target += ":" + strconv.Itoa(fallbackPort)
 	newURI := uri[:hostStart] + target + uri[segEnd:]
 	return first[:sp1+1] + newURI + rest[sp2rel:] + headers[lineEnd:]
+}
+
+func rewriteOutboundRequestUriStrict(headers, strictFirstURI string) (string, string) {
+	if strictFirstURI == "" {
+		return headers, ""
+	}
+	lineEnd := strings.Index(headers, "\n")
+	if lineEnd < 0 {
+		lineEnd = len(headers)
+	}
+	first := headers[:lineEnd]
+	sp1 := strings.IndexByte(first, ' ')
+	if sp1 < 0 {
+		return headers, ""
+	}
+	rest := first[sp1+1:]
+	sp2rel := strings.IndexByte(rest, ' ')
+	if sp2rel < 0 {
+		return headers, ""
+	}
+	origURI := rest[:sp2rel]
+	return first[:sp1+1] + strictFirstURI + rest[sp2rel:] + headers[lineEnd:], origURI
+}
+
+func extractRouteUri(entry string) string {
+	trimmed := strings.TrimSpace(entry)
+	if lt := strings.IndexByte(trimmed, '<'); lt >= 0 {
+		if gt := strings.IndexByte(trimmed[lt:], '>'); gt >= 0 {
+			return trimmed[lt+1 : lt+gt]
+		}
+	}
+	if end := strings.IndexAny(trimmed, " \t,"); end >= 0 {
+		return trimmed[:end]
+	}
+	return trimmed
+}
+
+func routeEntryHasLr(entry string) bool {
+	inQuotes := false
+	escaped := false
+	lower := strings.ToLower(entry)
+	for i := 0; i+3 <= len(lower); i++ {
+		c := lower[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if inQuotes {
+			if c == '\\' {
+				escaped = true
+			} else if c == '"' {
+				inQuotes = false
+			}
+			continue
+		}
+		if c == '"' {
+			inQuotes = true
+			continue
+		}
+		if lower[i:i+3] == ";lr" {
+			if i+3 == len(lower) {
+				return true
+			}
+			switch lower[i+3] {
+			case ';', '?', '=', ',', '>', ' ', '\t':
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func firstSemicolon(s string, from int) int {
@@ -584,14 +790,320 @@ func replaceTransportParamTcp(uri string) string {
 	lowerRest := strings.ToLower(rest)
 	idx := strings.Index(lowerRest, ";transport=")
 	if idx < 0 {
-		return uri
+		if q := strings.IndexByte(rest, '?'); q >= 0 {
+			return rest[:q] + ";transport=tcp" + rest[q:]
+		}
+		return rest + ";transport=tcp"
 	}
 	valStart := idx + len(";transport=")
 	valEnd := valStart
-	for valEnd < len(rest) && rest[valEnd] != ';' {
+	for valEnd < len(rest) && rest[valEnd] != ';' && rest[valEnd] != '?' {
 		valEnd++
 	}
 	return rest[:valStart] + "tcp" + rest[valEnd:]
+}
+
+func isLoopbackPortHost(hostport string, localPort int) bool {
+	portStr := strconv.Itoa(localPort)
+	return strings.EqualFold(hostport, "127.0.0.1:"+portStr) ||
+		strings.EqualFold(hostport, "[::1]:"+portStr)
+}
+
+// splitSipHeaderLine splits a SIP header line into lowercased header name
+// (with RFC 3261 HCOLON pre-colon whitespace trimmed) and trimmed value.
+func splitSipHeaderLine(line string) (string, string) {
+	trimmed := strings.TrimSpace(line)
+	colon := strings.IndexByte(trimmed, ':')
+	if colon <= 0 {
+		return "", ""
+	}
+	name := strings.ToLower(strings.TrimSpace(trimmed[:colon]))
+	if name == "" || strings.ContainsAny(name, " \t") {
+		return "", ""
+	}
+	return name, strings.TrimSpace(trimmed[colon+1:])
+}
+
+// splitHeaderValues splits a multi-value SIP header value on top-level commas
+// outside double quotes and angle brackets.
+func splitHeaderValues(val string) []string {
+	var out []string
+	inQuotes := false
+	escaped := false
+	inAngle := false
+	start := 0
+	for i := 0; i < len(val); i++ {
+		c := val[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if inQuotes {
+			if c == '\\' {
+				escaped = true
+			} else if c == '"' {
+				inQuotes = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inQuotes = true
+		case '<':
+			inAngle = true
+		case '>':
+			inAngle = false
+		case ',':
+			if !inAngle {
+				if item := strings.TrimSpace(val[start:i]); item != "" {
+					out = append(out, item)
+				}
+				start = i + 1
+			}
+		}
+	}
+	if tail := strings.TrimSpace(val[start:]); tail != "" {
+		out = append(out, tail)
+	}
+	return out
+}
+
+func extractHeaderUriHostPort(entry string) string {
+	uri := strings.TrimSpace(entry)
+	if lt := strings.IndexByte(uri, '<'); lt >= 0 {
+		if gt := strings.IndexByte(uri[lt:], '>'); gt >= 0 {
+			uri = uri[lt+1 : lt+gt]
+		}
+	} else if end := strings.IndexAny(uri, "; \t"); end >= 0 {
+		uri = uri[:end]
+	}
+	schemeEnd := strings.IndexByte(uri, ':')
+	if schemeEnd < 0 {
+		return ""
+	}
+	hostStart := schemeEnd + 1
+	hostEnd := firstSemicolon(uri, hostStart)
+	if q := strings.IndexByte(uri[hostStart:hostEnd], '?'); q >= 0 {
+		hostEnd = hostStart + q
+	}
+	if at := strings.LastIndex(uri[hostStart:hostEnd], "@"); at >= 0 {
+		hostStart += at + 1
+	}
+	if hostEnd <= hostStart {
+		return ""
+	}
+	return uri[hostStart:hostEnd]
+}
+
+type logicalSipHeader struct {
+	rawLines []string
+	unfolded string
+}
+
+func parseLogicalSipHeaders(headers string) ([]logicalSipHeader, string) {
+	lineEnding := "\r\n"
+	if !strings.Contains(headers, "\r\n") {
+		lineEnding = "\n"
+	}
+	lines := strings.Split(strings.ReplaceAll(headers, "\r\n", "\n"), "\n")
+	blocks := make([]logicalSipHeader, 0, len(lines))
+	for i, line := range lines {
+		if i > 0 && len(blocks) > 0 && (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) {
+			last := &blocks[len(blocks)-1]
+			last.rawLines = append(last.rawLines, line)
+			if piece := strings.TrimSpace(line); piece != "" {
+				if last.unfolded != "" {
+					last.unfolded += " " + piece
+				} else {
+					last.unfolded = piece
+				}
+			}
+			continue
+		}
+		blocks = append(blocks, logicalSipHeader{
+			rawLines: []string{line},
+			unfolded: line,
+		})
+	}
+	return blocks, lineEnding
+}
+
+func extractHeaderParam(val, paramLower string) string {
+	inQuotes := false
+	escaped := false
+	inAngle := false
+	firstElemEnd := len(val)
+	for i := 0; i < len(val); i++ {
+		c := val[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if inQuotes {
+			if c == '\\' {
+				escaped = true
+			} else if c == '"' {
+				inQuotes = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inQuotes = true
+		case '<':
+			inAngle = true
+		case '>':
+			inAngle = false
+		case ',':
+			if !inAngle {
+				firstElemEnd = i
+			}
+		}
+		if firstElemEnd != len(val) {
+			break
+		}
+	}
+	elem := val[:firstElemEnd]
+	inQuotes = false
+	escaped = false
+	inAngle = false
+	for i := 0; i < len(elem); i++ {
+		c := elem[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if inQuotes {
+			if c == '\\' {
+				escaped = true
+			} else if c == '"' {
+				inQuotes = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inQuotes = true
+		case '<':
+			inAngle = true
+		case '>':
+			inAngle = false
+		case ';':
+			if !inAngle {
+				rest := elem[i+1:]
+				eq := -1
+				end := len(rest)
+				for j := 0; j < len(rest); j++ {
+					if rest[j] == ';' {
+						end = j
+						break
+					}
+					if rest[j] == '=' && eq < 0 {
+						eq = j
+					}
+				}
+				if eq > 0 && eq < end {
+					if strings.ToLower(strings.TrimSpace(rest[:eq])) == paramLower {
+						return strings.TrimSpace(rest[eq+1 : end])
+					}
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// extractAndStripHeaders removes every header whose lowercased name matches
+// any key in names (supporting RFC 3261 header line folding and HCOLON folds),
+// returning the remaining headers and extracted individual header values in wire order.
+func extractAndStripHeaders(headers string, names map[string]bool) (string, map[string][]string) {
+	blocks, lineEnding := parseLogicalSipHeaders(headers)
+	extracted := make(map[string][]string)
+	kept := make([]string, 0, len(blocks))
+	for i, blk := range blocks {
+		if i > 0 {
+			if name, val := splitSipHeaderLine(blk.unfolded); names[name] {
+				if val != "" {
+					extracted[name] = append(extracted[name], splitHeaderValues(val)...)
+				}
+				continue
+			}
+		}
+		kept = append(kept, blk.rawLines...)
+	}
+	return strings.Join(kept, lineEnding), extracted
+}
+
+// stripLoopbackUriHeaderEntries removes URI entries targeting loopbackPort
+// from any header matching targetNameLower (e.g. "route" or "record-route"),
+// unfolding RFC 3261 continuation lines attached to matching headers.
+func stripLoopbackUriHeaderEntries(headers, targetNameLower string, localPort int) string {
+	if localPort <= 0 {
+		return headers
+	}
+	blocks, lineEnding := parseLogicalSipHeaders(headers)
+	keptLines := make([]string, 0, len(blocks))
+	for i, blk := range blocks {
+		if i == 0 {
+			keptLines = append(keptLines, blk.rawLines...)
+			continue
+		}
+		name, val := splitSipHeaderLine(blk.unfolded)
+		if name != targetNameLower {
+			keptLines = append(keptLines, blk.rawLines...)
+			continue
+		}
+		colon := strings.IndexByte(blk.unfolded, ':')
+		headerLabel := strings.TrimSpace(blk.unfolded[:colon])
+		var keptEntries []string
+		for _, entry := range splitHeaderValues(val) {
+			if hp := extractHeaderUriHostPort(entry); hp != "" && isLoopbackPortHost(hp, localPort) {
+				continue
+			}
+			keptEntries = append(keptEntries, entry)
+		}
+		if len(keptEntries) > 0 {
+			keptLines = append(keptLines, headerLabel+": "+strings.Join(keptEntries, ", "))
+		}
+	}
+	return strings.Join(keptLines, lineEnding)
+}
+
+func insertHeaderLines(headers string, newLines []string, afterStartLine bool) string {
+	if len(newLines) == 0 {
+		return headers
+	}
+	lineEnding := "\r\n"
+	if !strings.Contains(headers, "\r\n") {
+		lineEnding = "\n"
+	}
+	lines := strings.Split(strings.ReplaceAll(headers, "\r\n", "\n"), "\n")
+	if len(lines) == 0 {
+		return headers
+	}
+	var out []string
+	if afterStartLine {
+		out = make([]string, 0, len(lines)+len(newLines))
+		out = append(out, lines[0])
+		out = append(out, newLines...)
+		out = append(out, lines[1:]...)
+		return strings.Join(out, lineEnding)
+	}
+	// Insert before Content-Length/l: when present at the end of headers.
+	insertAt := len(lines)
+	for i := len(lines) - 1; i >= 1; i-- {
+		name, _ := splitSipHeaderLine(lines[i])
+		if name == "content-length" || name == "l" {
+			insertAt = i
+			continue
+		}
+		break
+	}
+	out = make([]string, 0, len(lines)+len(newLines))
+	out = append(out, lines[:insertAt]...)
+	out = append(out, newLines...)
+	out = append(out, lines[insertAt:]...)
+	return strings.Join(out, lineEnding)
 }
 
 func replaceCaseInsensitiveOnce(s, old, newStr string) string {
@@ -618,20 +1130,23 @@ func replaceCaseInsensitiveAll(s, old, newStr string) string {
 }
 
 type sipMeta struct {
-	isResponse bool
-	statusCode int
-	method     string
-	cseqMethod string
-	callID     string
+	isResponse   bool
+	statusCode   int
+	method       string
+	cseqMethod   string
+	callID       string
+	fromTag      string
+	toTag        string
+	topViaBranch string
 }
 
 func parseSipMeta(headers string) sipMeta {
 	var meta sipMeta
-	lines := strings.Split(strings.ReplaceAll(headers, "\r\n", "\n"), "\n")
-	if len(lines) == 0 {
+	blocks, _ := parseLogicalSipHeaders(headers)
+	if len(blocks) == 0 {
 		return meta
 	}
-	first := strings.TrimSpace(lines[0])
+	first := strings.TrimSpace(blocks[0].unfolded)
 	if strings.HasPrefix(first, "SIP/2.0 ") {
 		meta.isResponse = true
 		fields := strings.Fields(first)
@@ -643,19 +1158,24 @@ func parseSipMeta(headers string) sipMeta {
 	} else if fields := strings.Fields(first); len(fields) >= 1 {
 		meta.method = strings.ToUpper(fields[0])
 	}
-	for _, rawLine := range lines[1:] {
-		trimmed := strings.TrimSpace(rawLine)
-		lower := strings.ToLower(trimmed)
-		switch {
-		case strings.HasPrefix(lower, "cseq:"):
-			fields := strings.Fields(strings.TrimSpace(trimmed[5:]))
+	for _, blk := range blocks[1:] {
+		name, val := splitSipHeaderLine(blk.unfolded)
+		switch name {
+		case "cseq":
+			fields := strings.Fields(val)
 			if len(fields) >= 2 {
 				meta.cseqMethod = strings.ToUpper(fields[1])
 			}
-		case strings.HasPrefix(lower, "call-id:"):
-			meta.callID = strings.TrimSpace(trimmed[8:])
-		case strings.HasPrefix(lower, "i:"):
-			meta.callID = strings.TrimSpace(trimmed[2:])
+		case "call-id", "i":
+			meta.callID = val
+		case "from", "f":
+			meta.fromTag = extractHeaderParam(val, "tag")
+		case "to", "t":
+			meta.toTag = extractHeaderParam(val, "tag")
+		case "via", "v":
+			if meta.topViaBranch == "" {
+				meta.topViaBranch = extractHeaderParam(val, "branch")
+			}
 		}
 	}
 	if !meta.isResponse && meta.method == "" {
@@ -676,25 +1196,44 @@ func isDialogEndMessage(m sipMeta) bool {
 // synthesizeSip503 builds a minimal RFC 3261 503 Service Unavailable response echoing
 // Via/From/To/Call-ID/CSeq from the failed SIP request headers.
 func synthesizeSip503(reqHeaders string, reason string) []byte {
-	lines := strings.Split(strings.ReplaceAll(reqHeaders, "\r\n", "\n"), "\n")
-	var out []string
-	out = append(out, "SIP/2.0 503 Service Unavailable")
-	for _, rawLine := range lines[1:] {
-		trimmed := strings.TrimSpace(rawLine)
-		lower := strings.ToLower(trimmed)
-		switch {
-		case strings.HasPrefix(lower, "via:"), strings.HasPrefix(lower, "v:"),
-			strings.HasPrefix(lower, "from:"), strings.HasPrefix(lower, "f:"),
-			strings.HasPrefix(lower, "to:"), strings.HasPrefix(lower, "t:"),
-			strings.HasPrefix(lower, "call-id:"), strings.HasPrefix(lower, "i:"),
-			strings.HasPrefix(lower, "cseq:"):
+	return synthesizeSipResponse(reqHeaders, "SIP/2.0 503 Service Unavailable", reason, true)
+}
+
+// synthesizeSipResponse builds a minimal RFC 3261 SIP response with
+// statusLine echoing Via/From/To/Call-ID/CSeq from headers (no
+// Contact/Record-Route/body) so blocked 3xx redirects and inbound REFERs
+// fail closed cleanly.
+func synthesizeSipResponse(headers, statusLine, reason string, includeReason bool) []byte {
+	statusCode := 0
+	if fields := strings.Fields(statusLine); len(fields) >= 2 {
+		if c, err := strconv.Atoi(fields[1]); err == nil {
+			statusCode = c
+		}
+	}
+	blocks, _ := parseLogicalSipHeaders(headers)
+	out := make([]string, 0, len(blocks)+3)
+	out = append(out, statusLine)
+	for i := 1; i < len(blocks); i++ {
+		trimmed := strings.TrimSpace(blocks[i].unfolded)
+		name, val := splitSipHeaderLine(trimmed)
+		switch name {
+		case "via", "v", "from", "f", "call-id", "i", "cseq":
+			out = append(out, trimmed)
+		case "to", "t":
+			if statusCode >= 200 && extractHeaderParam(val, "tag") == "" {
+				trimmed += ";tag=esbridge"
+			}
 			out = append(out, trimmed)
 		}
 	}
 	safeReason := strings.ReplaceAll(strings.ReplaceAll(reason, "\r", ""), "\n", "")
 	safeReason = strings.ReplaceAll(safeReason, `"`, "")
 	if safeReason != "" {
-		out = append(out, fmt.Sprintf(`Reason: SIP ;cause=503 ;text="%s"`, safeReason))
+		if includeReason {
+			out = append(out, fmt.Sprintf(`Reason: SIP ;cause=503 ;text="%s"`, safeReason))
+		} else {
+			out = append(out, fmt.Sprintf(`Warning: 399 evensteven "%s"`, safeReason))
+		}
 	}
 	out = append(out, "Content-Length: 0")
 	return []byte(strings.Join(out, "\r\n") + "\r\n\r\n")

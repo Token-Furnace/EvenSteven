@@ -60,6 +60,7 @@ class PushSessionTest {
         val endpointChanges = mutableListOf<String>()
         var wakes = 0
         var serviceStarts = 0
+        var startOk = true
 
         override fun onWakeSip() {
             wakes++
@@ -69,8 +70,9 @@ class PushSessionTest {
             endpointChanges += endpoint
         }
 
-        override fun startSipService() {
+        override fun startSipService(): Boolean {
             serviceStarts++
+            return startOk
         }
 
         override fun log(category: String) {
@@ -130,15 +132,29 @@ class PushSessionTest {
         }
     }
 
-    private class QueuedScheduler : PushScheduler {
+    private inner class QueuedScheduler : PushScheduler {
         private val tasks = ArrayDeque<() -> Unit>()
+        val delayed = mutableListOf<Pair<Long, () -> Unit>>()
 
         override fun post(block: () -> Unit) {
             tasks.addLast(block)
         }
 
+        override fun postDelayed(block: () -> Unit, delayMs: Long) {
+            delayed += delayMs to block
+        }
+
         fun runAll() {
             while (tasks.isNotEmpty()) tasks.removeFirst()()
+        }
+
+        fun fireDelayed() {
+            while (delayed.isNotEmpty()) {
+                val (delayMs, block) = delayed.removeFirst()
+                // Time passes before the task fires, as on the real main looper.
+                elapsed.set(elapsed.nowMs() + delayMs)
+                block()
+            }
         }
     }
 
@@ -150,8 +166,12 @@ class PushSessionTest {
         }
     }
 
-    private class FixedClock(private var now: Long = 1_000L) : PushClock {
+    private class FixedClock(private var now: Long = 1_000L) : PushClock, PushMonotonicClock {
         override fun nowMs(): Long = now
+
+        fun set(t: Long) {
+            now = t
+        }
     }
 
     private class FakeKeys : WebPushKeyProvider {
@@ -166,6 +186,7 @@ class PushSessionTest {
     private lateinit var scheduler: QueuedScheduler
     private lateinit var wakeLock: RecordingWakeLock
     private lateinit var clock: FixedClock
+    private lateinit var elapsed: FixedClock
     private var decryptResult: ByteArray? = null
     private var decryptCalls = 0
 
@@ -177,7 +198,9 @@ class PushSessionTest {
         scheduler = QueuedScheduler()
         wakeLock = RecordingWakeLock()
         clock = FixedClock()
+        elapsed = FixedClock()
         decryptCalls = 0
+        PushBindState.clear()
         return PushSession(
             settings = settings,
             wakeCallbacks = callbacks,
@@ -187,6 +210,7 @@ class PushSessionTest {
             wakeLock = wakeLock,
             clock = clock,
             webPushKeys = FakeKeys(),
+            elapsed = elapsed,
             decrypt = { _, _ ->
                 decryptCalls++
                 decryptResult
@@ -438,5 +462,252 @@ class PushSessionTest {
         assertEquals(0, callbacks.serviceStarts)
         assertEquals(0, callbacks.wakes)
         assertTrue(callbacks.logs.any { it.contains("cancelled") })
+    }
+
+    // -- ported wake-retry semantics (main a7137445 / #42) --------------
+
+    @Test
+    fun successfulWake_recordsHonestStateWithoutRetry() {
+        val session = newSession()
+        PushBindState.clear()
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+
+        assertEquals(1, callbacks.serviceStarts)
+        assertEquals(1, callbacks.wakes)
+        assertTrue(scheduler.delayed.isEmpty())
+        assertTrue(session.state.lastWakeOk)
+        assertEquals("", session.state.lastWakeError)
+        assertEquals(1_000L, session.state.lastWakeAtMs)
+        assertFalse(callbacks.logs.any { it.contains("denied") })
+    }
+
+    @Test
+    fun deniedWake_recordsHonestFailureStateAndRetries() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+
+        assertEquals(1, callbacks.serviceStarts)
+        assertEquals(1, callbacks.wakes)
+        assertFalse(session.state.lastWakeOk)
+        assertEquals(PushWakeRetry.ERROR_FGS_START_DENIED, session.state.lastWakeError)
+        assertEquals(1_000L, session.state.lastWakeAtMs)
+        assertTrue(callbacks.logs.any { it.contains("Push wake received — waking SIP") })
+        assertTrue(callbacks.logs.any { it.contains("bind age never ms") })
+        // First retry scheduled at the 250ms delay of attempt 0.
+        assertEquals(1, scheduler.delayed.size)
+        assertEquals(250L, scheduler.delayed.first().first)
+    }
+
+    @Test
+    fun deniedWake_retryChainBoundedByBudget() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+        scheduler.fireDelayed()
+
+        // Early start + retries at attempts 0..2 restart SIP; the 2000ms retry 3
+        // would fire at sinceWake 3750ms where 3750 + 2000 > the 5s window, so the
+        // fire-time re-check stops the chain before it restarts SIP again.
+        assertEquals(4, callbacks.serviceStarts)
+        assertTrue(callbacks.logs.any { it.contains("denied on retry 2") })
+        assertTrue(callbacks.logs.any { it.contains("retry window spent (attempt 3)") })
+        assertFalse(callbacks.logs.any { it.contains("denied on retry 3") })
+        assertFalse(session.state.lastWakeOk)
+        assertEquals(PushWakeRetry.ERROR_FGS_START_DENIED, session.state.lastWakeError)
+        // Retries never wake SIP again: exactly the one onWakeSip from the wake itself.
+        assertEquals(1, callbacks.wakes)
+    }
+
+    @Test
+    fun retryChain_stopsOnSuccess() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+        callbacks.startOk = true
+        scheduler.fireDelayed()
+
+        assertTrue(callbacks.logs.any { it.contains("succeeded on retry 0") })
+        assertTrue(session.state.lastWakeOk)
+        assertEquals("", session.state.lastWakeError)
+        // No further retries after success: early start plus the one retry only.
+        assertEquals(2, callbacks.serviceStarts)
+    }
+
+    @Test
+    fun newerWake_invalidatesPendingRetryChain() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+        val pending = scheduler.delayed.size
+        assertTrue(pending > 0)
+
+        // A second wake bumps the generation: the first chain must not restart SIP.
+        callbacks.startOk = true
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+        scheduler.fireDelayed()
+
+        assertTrue(callbacks.logs.none { it.contains("denied on retry") })
+        assertTrue(callbacks.logs.none { it.contains("succeeded on retry") })
+        // Two early starts only: the stale chain restarts nothing.
+        assertEquals(2, callbacks.serviceStarts)
+        assertEquals(2, callbacks.wakes)
+    }
+
+    @Test
+    fun stop_invalidatesPendingRetryChain() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+        assertTrue(scheduler.delayed.isNotEmpty())
+
+        session.stop()
+        scheduler.fireDelayed()
+
+        assertTrue(callbacks.logs.none { it.contains("denied on retry") })
+        assertTrue(callbacks.logs.none { it.contains("succeeded on retry") })
+        // The cancelled chain restarts nothing: early start only.
+        assertEquals(1, callbacks.serviceStarts)
+    }
+
+    @Test
+    fun oldBind_lendsNoRaiseWindow_retriesExhaustedImmediately() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+        clock.set(1_000L)
+        PushBindState.onBound(1_000L)
+        clock.set(7_000L) // bind is 6s old: older than the 5s raise window
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+
+        assertEquals(1, callbacks.serviceStarts)
+        assertTrue(scheduler.delayed.isEmpty())
+        assertTrue(callbacks.logs.any { it.contains("retry exhausted (attempt 0)") })
+        assertTrue(callbacks.logs.any { it.contains("bind age 6000 ms") })
+        PushBindState.clear()
+    }
+
+    @Test
+    fun freshBind_anchorsBudgetAtLaterOfWakeAndBind() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+        clock.set(1_000L)
+        PushBindState.onBound(1_000L)
+        clock.set(2_000L) // bind 1s old; wake just received
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+
+        // Budget anchor = max(sinceWake ~0, bindAge 1000) = 1000ms: attempt 0 (250) fits.
+        assertEquals(1, scheduler.delayed.size)
+        assertEquals(250L, scheduler.delayed.first().first)
+        scheduler.fireDelayed()
+        assertTrue(callbacks.logs.any { it.contains("denied on retry 0") })
+        PushBindState.clear()
+    }
+
+    @Test
+    fun windowSpentAtFireTime_stopsRetry() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+        elapsed.set(1_000L)
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+        // 4.9s pass before the retry fires: only 100ms of window left, delay 250 would exceed it.
+        elapsed.set(5_900L)
+        scheduler.fireDelayed()
+
+        assertTrue(callbacks.logs.any { it.contains("retry window spent (attempt 0)") })
+        assertEquals(1, callbacks.serviceStarts) // early start only: the retry never restarts SIP
+    }
+
+    @Test
+    fun messageWakeWord_wakesWithoutDecryption() {
+        val session = newSession()
+        PushBindState.clear()
+        settings.webPushEncrypted = true
+
+        session.handleUnifiedPushMessage("evensteven-messages".toByteArray())
+        scheduler.runAll()
+
+        assertEquals(0, decryptCalls)
+        assertEquals(1, wakeLock.acquisitions)
+        assertEquals(1, callbacks.serviceStarts)
+        assertEquals(1, callbacks.wakes)
+    }
+
+    @Test
+    fun messageWakeWordConstant_matchesMain() {
+        assertEquals("evensteven-messages", PushSession.MESSAGE_WAKE.decodeToString())
+    }
+
+    @Test
+    fun boundaryElapsedPlusDelayEqualsWindow_stillRetries() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+        elapsed.set(1_000L)
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+        // At fire time (after the fake advances the 250ms delay) sinceWake is 4750ms:
+        // 4750 + 250 == 5000 exactly, the boundary the window still allows.
+        elapsed.set(5_500L)
+        scheduler.fireDelayed()
+
+        assertTrue(callbacks.logs.any { it.contains("denied on retry 0") })
+        assertEquals(2, callbacks.serviceStarts)
+        assertFalse(callbacks.logs.any { it.contains("window spent") })
+    }
+
+    @Test
+    fun clockBackwards_exhaustsRetryImmediately() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+
+        session.handleIncomingPushWake()
+        elapsed.set(900L) // monotonic clock jumped backwards before the round-trip lands
+        scheduler.runAll()
+
+        assertTrue(scheduler.delayed.isEmpty())
+        assertTrue(callbacks.logs.any { it.contains("retry exhausted (attempt 0)") })
+        assertEquals(1, callbacks.serviceStarts)
+    }
+
+    @Test
+    fun messageWakeWordUnencrypted_stillWakesWithoutDecrypt() {
+        val session = newSession()
+        PushBindState.clear()
+        settings.webPushEncrypted = false
+
+        session.handleUnifiedPushMessage("evensteven-messages".toByteArray())
+        scheduler.runAll()
+
+        assertEquals(0, decryptCalls)
+        assertEquals(1, callbacks.wakes)
     }
 }

@@ -1,9 +1,12 @@
 package org.evensteven.phone.ui.incall
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.TextureView
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -13,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,8 +87,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -102,6 +110,7 @@ import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.labelRes
 
 @Composable
@@ -130,6 +139,13 @@ internal fun PixelInCallScreen(
     recordingActive: Boolean = false,
     onToggleRecording: () -> Unit = {},
     onSelectAudioRoute: (AudioRoute) -> Unit,
+    /**
+     * Actual Android playback route while the device sampler has data
+     * (#56), else null: the engine-confirmed route stays in charge.
+     */
+    actualPlayback: AudioRoute? = null,
+    /** Actual Android capture route while sampled, else null. */
+    actualCapture: AudioRoute? = null,
     dtmfTyped: String,
     onDtmfDigit: (Char) -> Unit,
     /**
@@ -150,12 +166,15 @@ internal fun PixelInCallScreen(
     // #56: show the confirmed playback route when the engine has reported
     // one (requested ?: legacy fallback otherwise), and surface a confirmed
     // capture route that differs from playback (e.g. headset output with
-    // the handset microphone) in the route dialog below.
+    // the handset microphone) in the route dialog below. Actual Android
+    // device state wins over the engine-confirmed value per side.
     val routeDisplay = InCallLogic.reportedRouteDisplay(
         requested = call.requestedAudioRoute,
         confirmedPlayback = call.confirmedAudioRoute,
         confirmedCapture = call.confirmedCaptureAudioRoute,
-        legacyFallback = call.audioRoute
+        legacyFallback = call.audioRoute,
+        actualPlayback = actualPlayback,
+        actualCapture = actualCapture
     )
     // Issue #29/#30: the keypad (and its compact layout) is effective only
     // while this call can send DTMF (ACTIVE). A keypad requested during
@@ -179,18 +198,57 @@ internal fun PixelInCallScreen(
         localVideo = call.localVideoEnabled,
         remoteVideo = call.remoteVideoEnabled
     )
+    // Issue #631: never keep the remote surface alive for a held or
+    // video-off peer; the last frame would freeze on screen (privacy).
+    val remoteVideoLive = InCallLogic.remoteVideoActive(call)
+    val showRemoteVideoSurface = showVideoStage && remoteVideoLive
 
-    LaunchedEffect(showVideoStage, remoteTextureView, previewTextureView) {
-        if (showVideoStage) {
-            onBindVideoWindows(remoteTextureView, previewTextureView)
-        } else {
-            onBindVideoWindows(null, null)
-        }
+    LaunchedEffect(showVideoStage, showRemoteVideoSurface, remoteTextureView, previewTextureView) {
+        onBindVideoWindows(
+            // Unbind (null) the remote window in the same state emission that
+            // hides the surface, so the engine cannot paint another stale frame.
+            if (showRemoteVideoSurface) remoteTextureView else null,
+            if (showVideoStage) previewTextureView else null
+        )
     }
 
     DisposableEffect(Unit) {
         onDispose {
             onBindVideoWindows(null, null)
+        }
+    }
+
+    // Media overlay slice: on the video stage the identity header sits on a
+    // dark contrast scrim, and the control grid (except mute and hangup)
+    // auto-hides after a few idle seconds. Any accessibility aid disables
+    // auto-hide: a deck that vanishes for a screen-reader user is a trap.
+    val onVideoScrim = InCallLogic.headerOnVideoScrim(showVideoStage)
+    val accessibilityManager = remember(context) {
+        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+    }
+    val a11yEnabled = InCallLogic.accessibilityEnabledForAutoHide(
+        touchExplorationEnabled = accessibilityManager?.isTouchExplorationEnabled == true,
+        accessibilityServiceEnabled = accessibilityManager?.isEnabled == true
+    )
+    var controlsVisible by remember { mutableStateOf(true) }
+    var controlsInteraction by remember { mutableLongStateOf(0L) }
+    val noteControlsInteraction = {
+        controlsVisible = true
+        controlsInteraction += 1L
+    }
+    val controlsShown = InCallLogic.controlsPanelVisible(
+        showVideoStage, a11yEnabled, controlsVisible,
+        keypadVisible = keypadVisible, callOnHold = call.isOnHold
+    )
+    LaunchedEffect(showVideoStage, a11yEnabled, controlsInteraction, keypadVisible, call.isOnHold) {
+        if (InCallLogic.autoHideEligible(showVideoStage, a11yEnabled) &&
+            !InCallLogic.autoHideSuppressedByMode(keypadVisible, call.isOnHold)
+        ) {
+            controlsVisible = true
+            delay(CONTROLS_AUTO_HIDE_MS)
+            controlsVisible = false
+        } else {
+            controlsVisible = true
         }
     }
 
@@ -230,14 +288,29 @@ internal fun PixelInCallScreen(
             .then(backgroundModifier)
     ) {
         if (showVideoStage) {
-            // Full-screen remote video surface
-            AndroidView(
-                factory = { ctx ->
-                    TextureView(ctx).also { remoteTextureView = it }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+            if (showRemoteVideoSurface) {
+                // Full-screen remote video surface
+                AndroidView(
+                    factory = { ctx ->
+                        TextureView(ctx).also { remoteTextureView = it }
+                    },
+                    onRelease = { remoteTextureView = null },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                // Issue #631: the remote picture is off or the call is held.
+                // Compose no video surface at all and cover the stage with an
+                // opaque background, so no frozen last frame can remain
+                // visible; the avatar + "video is off" placeholder is drawn
+                // by the content column below.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(backgroundModifier)
+                )
+            }
             // Subtle top/bottom scrim so overlays remain readable over bright video
+            val videoStageLabel = stringResource(R.string.video)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -251,6 +324,14 @@ internal fun PixelInCallScreen(
                             )
                         )
                     )
+                    // The stage has no other click action today: a tap only
+                    // shows the controls or restarts their auto-hide timer.
+                    // TalkBack users get them via the panel, which never hides.
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { noteControlsInteraction() }
+                    .semantics { contentDescription = videoStageLabel }
             )
         }
 
@@ -457,6 +538,12 @@ internal fun PixelInCallScreen(
                 }
             }
 
+            // Media item (b): camera/display failure or rejected video upgrade.
+            if (InCallLogic.shouldShowVideoFailureBanner(call)) {
+                Spacer(Modifier.height(10.dp))
+                VideoFailureBanner(call.videoFailure)
+            }
+
             // Secondary / Held Call Banner (Swap / Merge)
             val secondaryCall = secondary
             if (InCallLogic.showsSecondaryBanner(secondaryCall)) {
@@ -501,39 +588,41 @@ internal fun PixelInCallScreen(
 
             // Caller Identity (compacts cleanly when DTMF keypad is open on small screens)
             val callerBadge = InCallLogic.callerSourceBadge(call, presentationAllowsName)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = call.remoteName.ifBlank { call.remoteNumber },
-                    style = if (keypadVisible) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                    maxLines = if (keypadVisible) 1 else 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (callerBadge != null) {
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        imageVector = callerSourceBadgeIcon(callerBadge),
-                        // Spoken provenance (issue #37): a saved contact is not
-                        // the same claim as a caller/network-supplied name.
-                        // NUMBER is gated off by callerSourceBadge today; its
-                        // description reuses the dialpad string if that changes.
-                        contentDescription = stringResource(
-                            when (callerBadge) {
-                                CallerSourceBadge.CONTACT -> R.string.caller_source_contact
-                                CallerSourceBadge.NETWORK -> R.string.caller_source_network
-                                CallerSourceBadge.NUMBER -> R.string.dialpad_desc
-                            }
-                        ),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(if (keypadVisible) 20.dp else 24.dp)
+            IdentityScrim(onVideo = onVideoScrim) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = call.remoteName.ifBlank { call.remoteNumber },
+                        style = if (keypadVisible) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Normal,
+                        textAlign = TextAlign.Center,
+                        maxLines = if (keypadVisible) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (callerBadge != null) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = callerSourceBadgeIcon(callerBadge),
+                            // Spoken provenance (issue #37): a saved contact is not
+                            // the same claim as a caller/network-supplied name.
+                            // NUMBER is gated off by callerSourceBadge today; its
+                            // description reuses the dialpad string if that changes.
+                            contentDescription = stringResource(
+                                when (callerBadge) {
+                                    CallerSourceBadge.CONTACT -> R.string.caller_source_contact
+                                    CallerSourceBadge.NETWORK -> R.string.caller_source_network
+                                    CallerSourceBadge.NUMBER -> R.string.dialpad_desc
+                                }
+                            ),
+                            tint = if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(if (keypadVisible) 20.dp else 24.dp)
+                        )
+                    }
                 }
             }
 
@@ -592,6 +681,8 @@ internal fun PixelInCallScreen(
             if (recordingActive || recordingEnabled) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (recordingActive) {
+                        // Visible text itself is the recording announcement;
+                        // no stateDescription (it would repeat the same words).
                         Text(
                             text = stringResource(R.string.recording_active),
                             style = MaterialTheme.typography.labelLarge,
@@ -599,9 +690,20 @@ internal fun PixelInCallScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                     }
+                    val recordingToggleStateDesc = stringResource(
+                        if (recordingActive) R.string.access_state_on else R.string.access_state_off
+                    )
                     TextButton(
                         onClick = onToggleRecording,
-                        enabled = recordingActive || recordingEnabled
+                        enabled = recordingActive || recordingEnabled,
+                        // Issue #60 slice C follow-up: merge the on/off state into
+                        // the clickable button node itself (PixelControlTile
+                        // pattern after clickable), so TalkBack reads one focus
+                        // stop: <Stop recording>, <On>. The semantics modifier
+                        // sits after the button's own clickable semantics.
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            stateDescription = recordingToggleStateDesc
+                        }
                     ) {
                         Text(
                             stringResource(
@@ -615,26 +717,32 @@ internal fun PixelInCallScreen(
 
             if (!keypadVisible && call.remoteNumber.isNotBlank() && call.remoteNumber != call.remoteName) {
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    text = call.remoteNumber,
-                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                IdentityScrim(onVideo = onVideoScrim) {
+                    Text(
+                        text = call.remoteNumber,
+                        style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
+                        color = if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Spacer(Modifier.height(if (keypadVisible) 4.dp else 8.dp))
 
             // Isolated timer composable so 500ms ticks don't recompose avatar/controls
-            CallStatusTimerText(
-                callId = call.callId,
-                phase = call.phase,
-                connectedAtMs = call.connectedAtMs
-            )
+            IdentityScrim(onVideo = onVideoScrim) {
+                CallStatusTimerText(
+                    callId = call.callId,
+                    phase = call.phase,
+                    connectedAtMs = call.connectedAtMs,
+                    connectedElapsedMs = call.connectedElapsedMs,
+                    textColor = if (onVideoScrim) Color.White else null
+                )
+            }
 
             if (!keypadVisible) {
-                if (showVideoStage) {
+                if (showVideoStage && remoteVideoLive) {
                     Spacer(Modifier.weight(1f))
                 } else {
                     Spacer(Modifier.weight(1f))
@@ -695,6 +803,18 @@ internal fun PixelInCallScreen(
                                 }
                             }
                         }
+                    }
+
+                    // Issue #631: remote video is off or the call is held -
+                    // say so under the avatar instead of leaving a frozen frame.
+                    if (showVideoStage) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.in_call_remote_video_off),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("incall_remote_video_off")
+                        )
                     }
 
                     Spacer(Modifier.weight(1f))
@@ -819,7 +939,14 @@ internal fun PixelInCallScreen(
                 Surface(
                     shape = RoundedCornerShape(32.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // Hidden-state marker (only while the auto-hide grid is
+                        // gone; mute and hangup stay on screen).
+                        .then(
+                            if (!controlsShown) Modifier.testTag("incall_controls_hidden")
+                            else Modifier
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
@@ -830,19 +957,26 @@ internal fun PixelInCallScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.Top
                         ) {
-                            PixelControlTile(
-                                icon = Icons.Rounded.Dialpad,
-                                label = stringResource(R.string.keypad),
-                                active = keypadVisible,
-                                // Issue #29/#30: no dead keys — the keypad opens
-                                // only while the call can send DTMF (ACTIVE).
-                                enabled = call.canSendDtmf,
-                                stateDescription = stringResource(
-                                    if (keypadVisible) R.string.access_state_on else R.string.access_state_off
-                                ),
-                                testTag = "incall_keypad",
-                                onClick = onToggleKeypad
-                            )
+                            if (controlsShown) {
+                                PixelControlTile(
+                                    icon = Icons.Rounded.Dialpad,
+                                    label = stringResource(R.string.keypad),
+                                    active = keypadVisible,
+                                    // Issue #29/#30: no dead keys — the keypad opens
+                                    // only while the call can send DTMF (ACTIVE).
+                                    enabled = call.canSendDtmf,
+                                    stateDescription = stringResource(
+                                        if (keypadVisible) R.string.access_state_on else R.string.access_state_off
+                                    ),
+                                    testTag = "incall_keypad",
+                                    onClick = {
+                                        noteControlsInteraction()
+                                        onToggleKeypad()
+                                    }
+                                )
+                            }
+                            // Mute is always visible, even when the rest of the grid
+                            // auto-hides: a video call must stay silenceable.
                             PixelControlTile(
                                 icon = if (call.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
                                 label = stringResource(R.string.mute),
@@ -851,45 +985,57 @@ internal fun PixelInCallScreen(
                                     if (call.isMuted) R.string.access_state_on else R.string.access_state_off
                                 ),
                                 testTag = "incall_mute",
-                                onClick = onToggleMute
-                            )
-                            PixelControlTile(
-                                icon = audioRouteIcon(routeDisplay.primary),
-                                label = stringResource(routeDisplay.primary.labelRes),
-                                active = routeDisplay.primary != AudioRoute.EARPIECE,
-                                testTag = "incall_audio_route",
                                 onClick = {
-                                    if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size)) {
-                                        showAudioDialog = true
-                                    } else {
-                                        onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary))
-                                    }
+                                    noteControlsInteraction()
+                                    onToggleMute()
                                 }
                             )
-                            // Issue #29/#30: hold/resume and merge are independent
-                            // controls. Mergeable calls must still offer hold
-                            // (previously the merge tile replaced it); tiles
-                            // share the row by weight, so both fit.
-                            if (call.canMerge) {
+                            if (controlsShown) {
                                 PixelControlTile(
-                                    icon = Icons.AutoMirrored.Rounded.CallMerge,
-                                    label = stringResource(R.string.merge),
-                                    active = false,
-                                    testTag = "incall_merge",
-                                    onClick = onMerge
+                                    icon = audioRouteIcon(routeDisplay.primary),
+                                    label = stringResource(routeDisplay.primary.labelRes),
+                                    active = routeDisplay.primary != AudioRoute.EARPIECE,
+                                    testTag = "incall_audio_route",
+                                    onClick = {
+                                        noteControlsInteraction()
+                                        if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size)) {
+                                            showAudioDialog = true
+                                        } else {
+                                            onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary))
+                                        }
+                                    }
+                                )
+                                // Issue #29/#30: hold/resume and merge are independent
+                                // controls. Mergeable calls must still offer hold
+                                // (previously the merge tile replaced it); tiles
+                                // share the row by weight, so both fit.
+                                if (call.canMerge) {
+                                    PixelControlTile(
+                                        icon = Icons.AutoMirrored.Rounded.CallMerge,
+                                        label = stringResource(R.string.merge),
+                                        active = false,
+                                        testTag = "incall_merge",
+                                        onClick = {
+                                            noteControlsInteraction()
+                                            onMerge()
+                                        }
+                                    )
+                                }
+                                PixelControlTile(
+                                    icon = if (call.isOnHold) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                    label = stringResource(if (call.isOnHold) R.string.resume else R.string.hold),
+                                    active = call.isOnHold,
+                                    enabled = call.canToggleHold,
+                                    testTag = "incall_hold",
+                                    onClick = {
+                                        noteControlsInteraction()
+                                        onToggleHold()
+                                    }
                                 )
                             }
-                            PixelControlTile(
-                                icon = if (call.isOnHold) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                                label = stringResource(if (call.isOnHold) R.string.resume else R.string.hold),
-                                active = call.isOnHold,
-                                enabled = call.canToggleHold,
-                                testTag = "incall_hold",
-                                onClick = onToggleHold
-                            )
                         }
 
-                        if (call.transportType == CallTransportType.SIP) {
+                        if (controlsShown && call.transportType == CallTransportType.SIP) {
                             Spacer(Modifier.height(12.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -905,7 +1051,10 @@ internal fun PixelInCallScreen(
                                         if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
                                     ),
                                     testTag = "incall_video",
-                                    onClick = onToggleVideo
+                                    onClick = {
+                                        noteControlsInteraction()
+                                        onToggleVideo()
+                                    }
                                 )
                                 if (call.localVideoEnabled && call.canSwitchCamera) {
                                     PixelControlTile(
@@ -913,7 +1062,10 @@ internal fun PixelInCallScreen(
                                         label = stringResource(R.string.switch_camera),
                                         active = false,
                                         testTag = "incall_switch_camera",
-                                        onClick = onSwitchCamera
+                                        onClick = {
+                                            noteControlsInteraction()
+                                            onSwitchCamera()
+                                        }
                                     )
                                 } else {
                                     Spacer(Modifier.weight(1f))
@@ -922,11 +1074,12 @@ internal fun PixelInCallScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(if (controlsShown) 18.dp else 10.dp))
 
-                        // Iconic Pixel Red Pill Hang-Up Button
+                        // Iconic Pixel Red Pill Hang-Up Button (always visible)
                         Button(
                             onClick = {
+                                noteControlsInteraction()
                                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                                 onHangup()
                             },
@@ -1173,17 +1326,60 @@ internal fun PixelInCallScreen(
 }
 
 @Composable
+private fun VideoFailureBanner(failure: VideoFailure?) {
+    val textRes = when (failure) {
+        VideoFailure.CAMERA_NOT_WORKING -> R.string.in_call_camera_failed
+        VideoFailure.VIDEO_DISPLAY_ERROR -> R.string.in_call_video_display_failed
+        VideoFailure.UPGRADE_REJECTED -> R.string.sip_video_not_available
+        null -> return
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("in_call_video_failure_banner")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Rounded.VideocamOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(textRes),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
 private fun CallStatusTimerText(
     callId: String,
     phase: CallPhase,
-    connectedAtMs: Long
+    connectedAtMs: Long,
+    connectedElapsedMs: Long,
+    textColor: Color? = null
 ) {
-    var elapsedSec by remember(callId, connectedAtMs) { mutableLongStateOf(0L) }
+    var elapsedSec by remember(callId, connectedAtMs, connectedElapsedMs) { mutableLongStateOf(0L) }
 
-    LaunchedEffect(phase, connectedAtMs) {
+    LaunchedEffect(phase, connectedAtMs, connectedElapsedMs) {
         if (connectedAtMs > 0L && (phase == CallPhase.ACTIVE || phase == CallPhase.ON_HOLD)) {
             while (true) {
-                elapsedSec = InCallLogic.elapsedSeconds(System.currentTimeMillis(), connectedAtMs)
+                elapsedSec = InCallLogic.elapsedSeconds(
+                    System.currentTimeMillis(),
+                    connectedAtMs,
+                    connectedElapsedMs,
+                    SystemClock.elapsedRealtime()
+                )
                 delay(500L)
             }
         } else {
@@ -1201,12 +1397,37 @@ private fun CallStatusTimerText(
         text = statusLine,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Medium,
-        color = if (phase == CallPhase.ON_HOLD) {
+        // Over video the caller forces white; otherwise hold stays an error
+        // color and the live timer uses the theme primary.
+        color = textColor ?: if (phase == CallPhase.ON_HOLD) {
             MaterialTheme.colorScheme.error
         } else {
             MaterialTheme.colorScheme.primary
         }
     )
+}
+
+/**
+ * Contrast scrim for the caller identity while the full-screen video stage is
+ * shown: a rounded translucent black panel so white text stays readable over
+ * any video frame. Audio calls render the content untouched, keeping the
+ * theme's onSurface colors and the original layout.
+ */
+@Composable
+private fun IdentityScrim(onVideo: Boolean, content: @Composable () -> Unit) {
+    if (!onVideo) {
+        content()
+        return
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.Black.copy(alpha = VIDEO_HEADER_SCRIM_ALPHA))
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
 }
 
 @Composable

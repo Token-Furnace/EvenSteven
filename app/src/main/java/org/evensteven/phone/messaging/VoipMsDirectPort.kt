@@ -1,0 +1,217 @@
+package org.evensteven.phone.messaging
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * The voip.ms "SMS/MMS Webhook URL (3CX)" sending address, used directly: the
+ * app user's own token opens exactly this one line's messages ([token] is not
+ * a provider login). There is no fetch side here: voip.ms calls the DID's
+ * webhook itself, and the token alone cannot read messages, so receiving stays
+ * on the relay or webhook paths.
+ *
+ * voip.ms' answer says only whether it took the message ("sent"), never
+ * whether it arrived, so [ProviderStatus.ACCEPTED] is the ceiling here and
+ * DELIVERED is never reported from this address. The provider also gives no
+ * reason when it refuses, and it takes even impossible numbers as "sent", so
+ * everything checkable is checked before the request leaves.
+ */
+data class VoipMsDirectConfig(val token: String, val from: String = "") {
+    /** The number this line sends from; voip.ms needs "SMS/MMS Webhook URL (3CX)" on in its DID settings. */
+    val sendFrom: String?
+        get() = NanpNumber.digits(from)?.let { "+1$it" }
+
+    val isUsable: Boolean
+        get() = token.isNotBlank() && token.none { it <= ' ' } && sendFrom != null
+
+    /** Never prints the token or the number. */
+    override fun toString(): String = "VoipMsDirectConfig"
+}
+
+/** [ProviderMessagePort] straight to voip.ms' 3CX address. Blocking: off-main-thread only. */
+class VoipMsDirectPort(
+    private val config: VoipMsDirectConfig,
+    private val endpoint: String = DEFAULT_ENDPOINT,
+    private val readTimeoutMs: Int = 60_000,
+) : ProviderMessagePort {
+    init {
+        require(readTimeoutMs > 0) { "readTimeoutMs must be positive" }
+        val uri = runCatching { URI(endpoint) }.getOrNull() ?: throw IllegalArgumentException("endpoint must be a URL")
+        val safe = uri.scheme == "https" || (uri.scheme == "http" && uri.host in LOCAL_TEST_HOSTS)
+        require(safe) { "endpoint must be https" }
+    }
+
+    private class Answer(val code: Int, val body: ByteArray)
+
+    /**
+     * Outcomes by clientRef, for the life of this port (one process): voip.ms'
+     * 3CX address has no reference field, so the provider cannot keep the
+     * port's promise itself. A repeat of the same clientRef is answered from
+     * here WITHOUT a second request, whatever the first outcome was. The cache
+     * dies with the process: after an app restart the same reference may leave
+     * again, and the caller must not repeat it before then.
+     */
+    private val outcomes = ConcurrentHashMap<String, ProviderSendOutcome>()
+
+    override fun fetch(cursor: String): ProviderFetch = ProviderFetch.Unavailable("direct_no_fetch")
+
+    override fun media(ref: String): ByteArray? = null
+
+    // wakeAt stays the interface default: this address cannot wake the phone.
+
+    override fun send(message: ProviderOutgoing): ProviderSendOutcome = synchronized(outcomes) {
+        outcomes[message.clientRef] ?: sendOnce(message).also { outcomes[message.clientRef] = it }
+    }
+
+    private fun sendOnce(message: ProviderOutgoing): ProviderSendOutcome {
+        refuseLocally(message)?.let { return it }
+        return sendRequest(message)
+    }
+
+    /**
+     * voip.ms refuses without a reason and charges even for messages it takes,
+     * so every checkable limit is checked here, before any request. Null: the
+     * request may leave. Refused: nothing was sent, locally.
+     */
+    private fun refuseLocally(message: ProviderOutgoing): ProviderSendOutcome.Answered? {
+        if (!config.isUsable) return refused()
+        if (NanpNumber.digits(message.peer) == null) return refused()
+        val limit = if (message.media.isEmpty()) TEXT_WITHOUT_PICTURE else ProviderSendPolicy.MAX_TEXT
+        if (message.text.length > limit) return refused()
+        if (message.media.size > ProviderSendPolicy.MAX_MEDIA) return refused()
+        if (message.media.any { it.bytes.size > MAX_MEDIA_BYTES_PER_FILE }) return refused()
+        if (message.media.sumOf { it.bytes.size.toLong() } > ProviderSendPolicy.MAX_MEDIA_BYTES) return refused()
+        if (message.media.any { mediaMime(it.contentType) == null }) return refused()
+        return null
+    }
+
+    private fun refused() = ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+
+    private fun sendRequest(message: ProviderOutgoing): ProviderSendOutcome {
+        val from = config.sendFrom ?: return refused()
+        val digits = NanpNumber.digits(message.peer) ?: return refused()
+        val to = "+1$digits"
+        return try {
+            val answer = request(json(message, from, to).toByteArray(Charsets.UTF_8))
+            when (val status = statusOf(answer)) {
+                ProviderStatus.ACCEPTED -> ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED)
+                ProviderStatus.REFUSED -> ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+                else -> ProviderSendOutcome.NoAnswer // malformed, or an answer this port does not understand
+            }
+        } catch (_: IOException) {
+            ProviderSendOutcome.NoAnswer // timeout, lost connection, answer too large: unknown, never retried here
+        } catch (_: org.json.JSONException) {
+            ProviderSendOutcome.NoAnswer // unreadable answer
+        }
+    }
+
+    /**
+     * voip.ms answers HTTP 200 even when it refused, so only the payload
+     * decides; anything else (also HTTP 200 with other content) is no answer.
+     */
+    private fun statusOf(answer: Answer): ProviderStatus? {
+        if (answer.code != 200) return null
+        val root = JSONObject(String(answer.body, Charsets.UTF_8))
+        val data = root.optJSONObject("data") ?: return null
+        val payload = data.optJSONObject("payload")
+        val event = data.optString("eventType").orEmpty()
+        // voip.ms puts the answer in payload.status when it refuses and in payload.to.status when it accepts.
+        val status = payload?.optString("status").orEmpty()
+            .ifEmpty { payload?.optJSONObject("to")?.optString("status").orEmpty() }
+        return when {
+            status == "sent" -> ProviderStatus.ACCEPTED // the provider took it; never DELIVERED from here
+            status in refusedStatuses -> ProviderStatus.REFUSED
+            status.isEmpty() && event in refusedEvents -> ProviderStatus.REFUSED
+            else -> null
+        }
+    }
+
+    private fun json(message: ProviderOutgoing, from: String, to: String): String {
+        val root = JSONObject()
+            .put("from", from)
+            .put("to", to)
+            .put("text", message.text)
+        if (message.media.isNotEmpty()) {
+            root.put(
+                "media_urls",
+                JSONArray(message.media.map { "data:${mediaMime(it.contentType) ?: error("unreachable")};base64,${Base64.getEncoder().encodeToString(it.bytes)}" }),
+            )
+        }
+        return root.toString()
+    }
+
+    private fun request(body: ByteArray): Answer {
+        val connection = URL(endpoint).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 15_000
+            connection.readTimeout = readTimeoutMs
+            connection.instanceFollowRedirects = false // a redirect would carry the token elsewhere
+            connection.useCaches = false
+            connection.setRequestProperty("Authorization", "Bearer ${config.token}")
+            connection.doOutput = true
+            connection.setFixedLengthStreamingMode(body.size)
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(body) }
+            val code = connection.responseCode
+            val stream = if (code < 400) connection.inputStream else connection.errorStream
+            return Answer(code, stream?.use { readAtMost(it, MAX_ANSWER) } ?: ByteArray(0))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun readAtMost(stream: InputStream, limit: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(16_384)
+        while (true) {
+            val n = stream.read(buffer)
+            if (n < 0) return out.toByteArray()
+            if (out.size() + n > limit) throw IOException("too_large")
+            out.write(buffer, 0, n)
+        }
+    }
+
+    companion object {
+        /** https, normal certificate check, no pinning: voip.ms' own certificate is the one to trust. */
+        private const val DEFAULT_ENDPOINT = "https://voip.ms/api/3cx/msg"
+        /** Plain HTTP only to this device itself is for JVM tests; Android blocks it anyway. */
+        private val LOCAL_TEST_HOSTS = setOf("127.0.0.1", "localhost")
+        private const val TEXT_WITHOUT_PICTURE = 160
+        private const val MAX_MEDIA_BYTES_PER_FILE = 1_300_000
+        private const val MAX_ANSWER = 4_000_000 // the answer echoes the pictures back
+
+        private val refusedStatuses = setOf("failed", "sending_failed")
+        private val refusedEvents = setOf("message.sending_failed", "message.failed")
+
+        /** voip.ms takes JPG, GIF, PNG, MP3, WAV, MIDI, MP4, 3GP only; null: not sendable. */
+        private fun mediaMime(contentType: String): String? {
+            val t = contentType.trim().lowercase()
+            if (t.isEmpty()) return null
+            if ('/' in t) return ALLOWED_MIME[t] // a declared mime must be one voip.ms reads, spellings canonicalised
+            return BARE_MIME[t]
+        }
+
+        private val ALLOWED_MIME = mapOf(
+            "image/jpeg" to "image/jpeg", "image/jpg" to "image/jpeg", "image/pjpeg" to "image/jpeg",
+            "image/gif" to "image/gif", "image/png" to "image/png",
+            "audio/mpeg" to "audio/mpeg", "audio/mp3" to "audio/mpeg", "audio/x-mpeg" to "audio/mpeg",
+            "audio/wav" to "audio/wav", "audio/x-wav" to "audio/wav", "audio/wave" to "audio/wav",
+            "audio/midi" to "audio/midi", "audio/x-midi" to "audio/midi", "audio/mid" to "audio/midi",
+            "video/mp4" to "video/mp4", "audio/mp4" to "audio/mp4",
+            "video/3gpp" to "video/3gpp", "video/3gp" to "video/3gpp",
+        )
+        private val BARE_MIME = mapOf(
+            "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "gif" to "image/gif", "png" to "image/png",
+            "mp3" to "audio/mpeg", "wav" to "audio/wav", "midi" to "audio/midi", "mid" to "audio/midi",
+            "mp4" to "video/mp4", "3gp" to "video/3gpp", "3gpp" to "video/3gpp",
+        )
+    }
+}

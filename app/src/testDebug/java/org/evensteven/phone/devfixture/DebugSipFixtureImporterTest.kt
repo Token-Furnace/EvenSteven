@@ -34,12 +34,15 @@ class DebugSipFixtureImporterTest {
 
     private class FakeStore(
         initial: List<SipAccount> = emptyList(),
-        private val undecryptable: Boolean = false
+        private val undecryptable: Boolean = false,
+        private val refuseSaves: Boolean = false
     ) : FixtureAccountStore {
         val lines = initial.toMutableList()
         override fun getAccounts(): List<SipAccount> = lines.toList()
-        override fun saveAccount(account: SipAccount) {
+        override fun saveAccount(account: SipAccount): Boolean {
+            if (refuseSaves) return false
             lines.add(account)
+            return true
         }
 
         override fun hasUndecryptableStore(): Boolean = undecryptable
@@ -745,6 +748,19 @@ class DebugSipFixtureImporterTest {
     fun run_undecryptableStoreFailsClosedAndKeepsTheFixtureForRetry() {
         val file = fixtureFile(doc(minimalAccount()))
         val store = FakeStore(undecryptable = true)
+
+        assertEquals(FixtureRunResult.SkippedUndecryptableStore, DebugSipFixtureImporter.run(file, store))
+
+        assertTrue("nothing may be written", store.lines.isEmpty())
+        assertTrue("fixture must be kept so the operator can retry", file.exists())
+    }
+
+    // Issue #591: a save refused by the repository (unreadable store)
+    // must fail closed the same way, keeping the fixture for a retry.
+    @Test
+    fun run_refusedSaveFailsClosedAndKeepsTheFixtureForRetry() {
+        val file = fixtureFile(doc(minimalAccount()))
+        val store = FakeStore(refuseSaves = true)
 
         assertEquals(FixtureRunResult.SkippedUndecryptableStore, DebugSipFixtureImporter.run(file, store))
 

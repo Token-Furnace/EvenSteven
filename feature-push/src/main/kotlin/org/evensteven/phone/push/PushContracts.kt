@@ -49,7 +49,13 @@ interface PushWakeCallbacks {
 
     fun onEndpointChanged(endpoint: String)
 
-    fun startSipService()
+    /**
+     * Starts the SIP foreground service as early as possible inside the
+     * distributor's raise window: the scheduler round-trip may spend the
+     * ~5 s window, and startForegroundService is safe off its thread.
+     * True when the start was dispatched without an exception.
+     */
+    fun startSipService(): Boolean
 
     /** One short category line, never message content or endpoint material. */
     fun log(category: String)
@@ -164,8 +170,11 @@ fun interface PushClientFactory {
 }
 
 /** Runs one block on the manager's thread (the Android main thread in production). */
-fun interface PushScheduler {
+interface PushScheduler {
     fun post(block: () -> Unit)
+
+    /** Runs one block after delayMs on the manager's thread; jitter is tolerated by re-checking at fire time. */
+    fun postDelayed(block: () -> Unit, delayMs: Long)
 }
 
 /** Short partial wake lock held while a wake is handed to SIP. */
@@ -175,6 +184,11 @@ fun interface PushWakeLock {
 
 /** Wall clock for the last-wake timestamp. */
 fun interface PushClock {
+    fun nowMs(): Long
+}
+
+/** Monotonic clock for raise-window budgeting: distinct type so wall and elapsed cannot be swapped. */
+fun interface PushMonotonicClock {
     fun nowMs(): Long
 }
 

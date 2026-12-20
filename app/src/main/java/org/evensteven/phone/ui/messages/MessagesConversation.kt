@@ -42,6 +42,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.messaging.ProviderMediaStore
 
 /** Registration dot color for the pure [RegistrationKind] (no model/Android-res dependency). */
 @Composable
@@ -86,7 +90,8 @@ fun ThreadConversation(
     onDeleteThread: () -> Unit,
     onLongPressMessage: (MessageItemUi) -> Unit,
     onRetryMessage: (MessageItemUi) -> Unit,
-    onTapMessage: (MessageItemUi) -> Unit = {}
+    onTapMessage: (MessageItemUi) -> Unit = {},
+    picturesOf: @Composable (MessageItemUi) -> List<ProviderMediaStore.Item> = { emptyList() }
 ) {
     val statusDot = registrationKindColor(
         registrationKind,
@@ -170,7 +175,8 @@ fun ThreadConversation(
                 isOnline = isOnline,
                 onLongPress = { onLongPressMessage(msg) },
                 onRetry = { onRetryMessage(msg) },
-                onTap = { onTapMessage(msg) }
+                onTap = { onTapMessage(msg) },
+                pictures = picturesOf(msg)
             )
         }
     }
@@ -183,7 +189,8 @@ private fun MessageBubble(
     isOnline: Boolean,
     onLongPress: () -> Unit,
     onRetry: () -> Unit,
-    onTap: () -> Unit = {}
+    onTap: () -> Unit = {},
+    pictures: List<ProviderMediaStore.Item> = emptyList()
 ) {
     val view = LocalView.current
     Row(
@@ -212,19 +219,32 @@ private fun MessageBubble(
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 item.id.takeIf { it.startsWith("mms:") }?.substringAfterLast(':')?.toLongOrNull()?.takeIf { it > 0 }?.let { part ->
                     val ctx = androidx.compose.ui.platform.LocalContext.current
+                    var viewerPart by remember(part) { mutableStateOf<Long?>(null) }
+                    var decodeAttempted by remember(part) { mutableStateOf(false) }
                     val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, part) {
-                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            runCatching { ctx.contentResolver.openInputStream(android.net.Uri.parse("content://mms/part/$part"))?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }) }?.let { it.asImageBitmap() } }.getOrNull()
+                        val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            decodeBoundedUri(ctx, android.net.Uri.parse("content://mms/part/$part"))
+                        }
+                        value = decoded
+                        decodeAttempted = true
+                    }
+                    if (picture == null && decodeAttempted && !item.id.endsWith(":pending")) {
+                        PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
+                    } else {
+                        picture?.let { bmp ->
+                            androidx.compose.foundation.Image(
+                                bitmap = bmp,
+                                contentDescription = stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
+                                Modifier
+                                    .testTag("message_picture")
+                                    .widthIn(max = 240.dp)
+                                    .clickable { viewerPart = part },
+                            )
                         }
                     }
-                    picture?.let {
-                        androidx.compose.foundation.Image(
-                            it,
-                            stringResource(R.string.messages_mms_picture_description, it.width, it.height),
-                            Modifier.testTag("message_picture").widthIn(max = 240.dp)
-                        )
-                    }
+                    viewerPart?.let { CarrierPictureViewerDialog(it) { viewerPart = null } }
                 }
+                ProviderPictures(pictures)
                 if (item.body.isNotBlank()) Text(
                     text = item.body,
                     style = MaterialTheme.typography.bodyMedium,
@@ -235,12 +255,7 @@ private fun MessageBubble(
                     }
                 )
                 if (item.id.endsWith(":pending")) {
-                    Text(
-                        text = stringResource(R.string.messages_mms_tap_to_retry),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("message_picture_retry_hint")
-                    )
+                    PicturePendingRow(Modifier.testTag("message_picture_retry_hint"))
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(

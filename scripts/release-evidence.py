@@ -473,8 +473,15 @@ def _int_attr(element, name):
     except ValueError:
         try:
             return int(float(raw))
-        except ValueError:
+        except (ValueError, OverflowError):
             return 0
+
+
+def _local_tag(element):
+    tag = element.tag
+    if not isinstance(tag, str):
+        return None
+    return tag.rsplit("}", 1)[-1]
 
 
 def _junit_sums(test_results_dir):
@@ -497,18 +504,62 @@ def _junit_sums(test_results_dir):
         return _with_passed(totals)
     for xml_path in xml_files:
         try:
-            tree = ET.parse(xml_path)
-        except (ET.ParseError, OSError) as exc:
+            payload = xml_path.read_bytes()
+        except OSError as exc:
+            _warn(f"cannot read JUnit XML {xml_path}: {exc} (skipping)")
+            continue
+        # Strip NULs so UTF-16LE/BE DOCTYPEs (BOM or declared), whose
+        # "<!doctype" bytes are interleaved with NULs, are caught too.
+        if b"<!doctype" in payload.replace(b"\x00", b"").lower():
+            # The salvaged Kotlin parser sets disallow-doctype-decl and
+            # expand-entity-references=false. Reject the document rather than
+            # let expat resolve entities (XXE / entity expansion).
+            _warn(
+                f"cannot parse JUnit XML {xml_path}: "
+                "DOCTYPE is not allowed (skipping)"
+            )
+            continue
+        try:
+            document = ET.fromstring(payload)
+        except (ET.ParseError, LookupError) as exc:
             _warn(f"cannot parse JUnit XML {xml_path}: {exc} (skipping)")
             continue
-        for element in tree.getroot().iter():
-            tag = element.tag
-            if not isinstance(tag, str):
+        # Count actual <testcase> elements: suite attributes can be truncated
+        # or inflated and must not lie when nodes are present.
+        for element in document.iter():
+            if _local_tag(element) != "testcase":
                 continue
-            if tag.rsplit("}", 1)[-1] != "testsuite":
+            has_failure = False
+            has_skipped = False
+            has_error = False
+            for child in element:
+                child_tag = _local_tag(child)
+                if child_tag in ("failure", "error"):
+                    has_failure = True
+                    if child_tag == "error":
+                        has_error = True
+                elif child_tag == "skipped":
+                    has_skipped = True
+            totals["total"] += 1
+            # A testcase counts once: failure (and error) wins over skipped.
+            if has_failure:
+                totals["failed"] += 1
+            elif has_skipped:
+                totals["skipped"] += 1
+            # errors stays a subset of failed for schema compatibility.
+            if has_error:
+                totals["errors"] += 1
+        # Suites with no <testcase> nodes at all keep the old attribute
+        # semantics (older fixtures emit report-only suites).
+        for element in document.iter():
+            if _local_tag(element) != "testsuite":
+                continue
+            if any(_local_tag(node) == "testcase" for node in element.iter()):
                 continue
             totals["total"] += _int_attr(element, "tests")
-            totals["failed"] += _int_attr(element, "failures")
+            totals["failed"] += _int_attr(element, "failures") + _int_attr(
+                element, "errors"
+            )
             totals["errors"] += _int_attr(element, "errors")
             totals["skipped"] += _int_attr(element, "skipped")
     return _with_passed(totals)
@@ -516,9 +567,11 @@ def _junit_sums(test_results_dir):
 
 def _with_passed(totals):
     result = dict(totals)
-    result["passed"] = (
-        result["total"] - result["failed"] - result["errors"] - result["skipped"]
-    )
+    # errors are already folded into failed; subtracting them again here
+    # would double-count them.
+    # Clamp: inconsistent suite attributes (fallback mode) can sum
+    # failed/skipped past total; passed must never go negative.
+    result["passed"] = max(0, result["total"] - result["failed"] - result["skipped"])
     return {
         "name": "gradle-jvm",
         "total": result["total"],
@@ -736,10 +789,20 @@ def cmd_verify(args):
                             f"tests.runs[gradle-jvm].{field}: missing in manifest"
                         )
                     elif run[field] != fresh_run[field]:
-                        mismatches.append(
-                            f"tests.runs[gradle-jvm].{field}: "
-                            f"manifest={run[field]!r} recomputed={fresh_run[field]!r}"
-                        )
+                        # Pre-#587 manifests stored failed excluding errors
+                        # (same schema string). Accept that convention too;
+                        # generate always writes the new one.
+                        if not (
+                            field == "failed"
+                            and isinstance(run[field], int)
+                            and not isinstance(run[field], bool)
+                            and run[field]
+                            == fresh_run["failed"] - fresh_run["errors"]
+                        ):
+                            mismatches.append(
+                                f"tests.runs[gradle-jvm].{field}: "
+                                f"manifest={run[field]!r} recomputed={fresh_run[field]!r}"
+                            )
 
     commit_path = Path(args.dist) / "commit.txt"
     if commit_path.is_file():

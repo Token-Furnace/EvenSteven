@@ -243,6 +243,60 @@ class FullScreenIntentCompatTest {
         assertTrue("SIP hangup must carry the per-call SIP data URI", hangup.contains("sipActionUri(call.callId)"))
     }
 
+    @Test
+    fun sipNotificationAnswerWithVideo_areBroadcastsWithPerCallUriWhenOfferPresent() {
+        val source = mainSource("service/SipForegroundService.kt")
+        // Verify answerVideoIntent is conditionally created based on incomingVideoOffer.
+        // Slice from the declaration, not after the condition: substringAfter the
+        // full "val answerVideoIntent = if (call.incomingVideoOffer)" marker would
+        // drop the condition text itself, making the assert below unsatisfiable.
+        val answerVideoSection = source.substringAfter("val answerVideoIntent").substringBefore("if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)")
+        assertTrue("Video answer must be conditionally built on incomingVideoOffer", answerVideoSection.contains("if (call.incomingVideoOffer)"))
+        assertTrue("Video answer must be a broadcast PendingIntent", answerVideoSection.contains("PendingIntent.getBroadcast("))
+        // Verify it uses request code 4 (avoids collision with answer=1, decline=2)
+        assertTrue("Video answer must use request code 4", answerVideoSection.contains("4,"))
+        // Verify it uses ACTION_ANSWER_WITH_VIDEO and per-call URI
+        assertTrue("Video answer must use ACTION_ANSWER_WITH_VIDEO", answerVideoSection.contains("ACTION_ANSWER_WITH_VIDEO"))
+        assertTrue("Video answer must carry the per-call SIP data URI", answerVideoSection.contains("sipActionUri(call.callId)"))
+    }
+
+    @Test
+    fun sipNotification_addActionVideoAnswerOnApi31PlusWhenOfferPresent() {
+        val source = mainSource("service/SipForegroundService.kt")
+        // Verify CallStyle notification adds video action when offer present
+        val callStyleSection = source.substringAfter(".setStyle(Notification.CallStyle.forIncomingCall").substringBefore("if (runCatching { nm.notify(CALL_NOTIFICATION_ID, notif) })")
+        assertTrue("API31+ CallStyle notification must add video answer action when offer present", 
+            callStyleSection.contains("answerVideoIntent?.let"))
+        assertTrue("Video answer action on CallStyle must use addAction",
+            callStyleSection.contains("addAction("))
+        assertTrue("Video answer action must use answer_with_video string",
+            callStyleSection.contains("R.string.answer_with_video"))
+    }
+
+    @Test
+    fun sipNotification_addActionVideoAnswerOnFallbackWhenOfferPresent() {
+        val source = mainSource("service/SipForegroundService.kt")
+        val fallbackSection = source.substringAfter("val fallback = NotificationCompat.Builder").substringBefore("if (runCatching { nm.notify(CALL_NOTIFICATION_ID, fallback) })")
+        assertTrue("Fallback notification must add video answer action when offer present",
+            fallbackSection.contains("call.incomingVideoOffer"))
+        assertTrue("Fallback video action must use answer_with_video string",
+            fallbackSection.contains("R.string.answer_with_video"))
+    }
+
+    @Test
+    fun sipActionReceiver_handlesAnswerWithVideo() {
+        val source = mainSource("service/CallActionReceiver.kt")
+        // Verify ACTION_ANSWER_WITH_VIDEO constant is defined
+        assertTrue("CallActionReceiver must define ACTION_ANSWER_WITH_VIDEO",
+            source.contains("ACTION_ANSWER_WITH_VIDEO"))
+        // Verify the receiver handles ACTION_ANSWER_WITH_VIDEO and calls answerCurrentOrById with withVideo=true
+        val whenBlock = source.substringAfter("when (intent.action)").substringBefore("}", source.substringAfter("when (intent.action)"))
+        assertTrue("Receiver must handle ACTION_ANSWER_WITH_VIDEO in onReceive",
+            whenBlock.contains("ACTION_ANSWER_WITH_VIDEO"))
+        assertTrue("ACTION_ANSWER_WITH_VIDEO must call answerCurrentOrById with withVideo=true",
+            whenBlock.contains("withVideo = true"))
+    }
+
     private fun decisionFor(
         sdkInt: Int,
         raw: Boolean,

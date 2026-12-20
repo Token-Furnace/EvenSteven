@@ -48,6 +48,8 @@
     <string name="save">Salvesta</string>
     <string name="edit">Muuda</string>
     <string name="delete">Kustuta</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Lähtesta</string>
     <string name="confirm">Kinnita</string>
 
@@ -58,6 +60,9 @@
     <string name="no_lines_available">Saadaolevaid SIM-kaarte ega SIP-kontosid pole</string>
     <string name="section_sim_cards">SIM-kaardid</string>
     <string name="section_sip_accounts">SIP-kontod</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Kaudu: %1$s</string>
     <string name="emergency_override_hint">Hädaabinumber — valitakse mobiilivõrgu kaudu</string>
 
@@ -74,6 +79,11 @@
     <string name="route_err_sip_engine_unavailable">Valitud SIP-mootor pole selles järgus saadaval. SIP-kõned tühistati ega suunata teisele mootorile ega SIM-ile ümber.</string>
     <string name="sip_video_not_supported_line">Sell liinil pole videot</string>
     <string name="sip_video_not_available">Video pole saadaval</string>
+    <string name="in_call_camera_failed">Kaamera pole saadaval - teie pilti ei saadeta</string>
+    <string name="in_call_video_display_failed">Videokuva probleem - te ei pruugi teist inimest näha</string>
+    <string name="in_call_remote_video_off">Video is off</string>
+    <string name="in_call_camera_permission_denied">Kaamera luba keelatud - videot ei alustatud</string>
+    <string name="sip_call_rejected">Kõne tagasi lükatud: %1$s</string>
     <string name="route_err_cellular_failed">SIM-kõne alustamine Android Telecomi kaudu ebaõnnestus.</string>
     <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
 
@@ -111,6 +121,8 @@
     <string name="reg_registering">Registreerimine…</string>
     <string name="reg_registered">Võrgus</string>
     <string name="reg_error">Viga</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="reg_disabled">Keelatud</string>
 
     <string name="provider_local_name">Kohalik PBX / LAN</string>
     <string name="provider_custom_name">Kohandatud SIP</string>
@@ -253,6 +265,16 @@
     <string name="messages_send">Saada</string>
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
+    <string name="msg_err_too_large">Selle liini kaudu saatmiseks liiga pikk või liiga suur</string>
+    <string name="msgserver_title">Pildid ja pikad sõnumid</string>
+    <string name="msgserver_off">Väljas: see liin saab ainult lühikesi sõnumeid</string>
+    <string name="msgserver_on">Sees, serveri %1$s kaudu</string>
+    <string name="msgserver_scan">Skanni kood</string>
+    <string name="msgserver_paste">Kleebi kood</string>
+    <string name="msgserver_hint">Koodi näitab sinu sõnumiserver. voip.ms-i sisselogimisandmed jäävad serverisse.</string>
+    <string name="msgserver_confirm">Kas tuua numbri %1$s pildid ja pikad sõnumid serveri %2$s kaudu?</string>
+    <string name="msgserver_bad">See ei ole sidumiskood</string>
+    <string name="msgserver_failed">Sidumine ebaõnnestus. Kuva uus kood ja proovi uuesti.</string>
     <string name="msg_status_sending">Saatmine</string>
     <string name="msg_status_sent">Saadetud</string>
     <string name="msg_status_delivered">Edastatud</string>
@@ -345,13 +367,38 @@
     <string name="call_stats_traffic">%1$s kbps • Paketid %2$s • Kadu %3$s</string>
     <string name="privacy_policy">Privaatsuspoliitika</string>
     <string name="privacy_unavailable">Ükski brauser ei suutnud privaatsuspoliitikat avada.</string>
+    <string name="sip_account_store_unreadable">Salvestatud ridu ei saanud lugeda, seega muudatusi ei salvestatud ja olemasolevad read jäid muutmata.</string>
     <string name="history_outgoing">Väljuv kõne</string>
     <string name="history_missed">Vastamata kõne</string>
     <string name="history_declined">Tagasi lükatud</string>
     <string name="history_blocked">Blokeeritud</string>
+    <string name="messages_blocked_folder_no_reply">Vastused on blokeeritud kaustas keelatud</string>
     <string name="history_elsewhere">Vastatud mujal</string>
     <string name="history_voicemail">Kõnepost</string>
     <string name="history_unknown">Teadmata</string>
+    <string name="push_wake_choice_title">Kuidas kõned seda telefoni äratab</string>
+    <string name="push_wake_choice_always_on">Alati ühendatud</string>
+    <string name="push_wake_choice_always_on_req">Lisarakendust ega serverit pole vaja. SIP-ühendus jääb kogu aeg avatuks, seega on aku kasutus kõige suurem.</string>
+    <string name="push_wake_choice_unified_req">Vajab UnifiedPushi jaoturrakendust (nt ntfy, Sunup või NextPush). Üks jaotur teenindab kõiki sinu rakendusi.</string>
+    <string name="push_wake_choice_ntfy">Minu oma ntfy-server</string>
+    <string name="push_wake_choice_ntfy_req">Vajab sinu ntfy-serveri aadressi ja teemat. Telefon hoiab selle serveriga ühte ühendust.</string>
+    <string name="push_wake_choice_google">Google push</string>
+    <string name="push_wake_choice_google_req">Kasutab telefoni Google Play teenuseid. Pakuvad seda ainult Google pushi sisaldavad versioonid.</string>
+    <string name="push_wake_state_active">Kasutusel</string>
+    <string name="push_wake_state_ready">Valmis</string>
+    <string name="push_wake_state_needs_setup">Vajab seadistamist</string>
+    <string name="push_wake_state_unavailable">Pole saadaval</string>
+    <string name="push_wake_state_always_on_lines">Registreeritud SIP-liine: %1$d</string>
+    <string name="push_wake_state_no_sip_lines">Praegu pole ühtegi SIP-liini registreeritud</string>
+    <string name="push_wake_state_no_distributor">jaoturit pole paigaldatud</string>
+    <string name="push_wake_state_no_ntfy_config">server või teema määramata</string>
+    <string name="push_wake_fallback_no_distributor">UnifiedPush on valitud, kuid jaoturit pole paigaldatud. Kõned ei pruugi telefoni ärata: paigalda see või vali muu viis.</string>
+    <string name="push_wake_fallback_ntfy">Sinu ntfy-server on valitud, kuid server või teema on määramata. Kõned ei pruugi telefoni ärata: seadista need või vali muu viis.</string>
+    <string name="push_wake_fallback_google">Google push on valitud, kuid see versioon seda ei sisalda. Kõned ei pruugi telefoni ärata: vali muu viis.</string>
+    <string name="push_wake_test_hint">Test äratab selle rakenduse kohapeal. See ei tõesta saatjat ega jaoturit.</string>
+    <string name="push_wake_test_seen">Äratamine käsitleti rakenduses. Saatja pole ikka tõestatud.</string>
+    <string name="push_wake_test_not_seen">Pole veel tõestatud: äratamist pole salvestatud.</string>
+    <string name="push_wake_configure">Seadista</string>
     <string name="history_name_source_contact">Kontakt</string>
     <string name="history_name_source_cached">Vahemälu nimi</string>
     <string name="caller_label_add_title">Lisa silt</string>
@@ -399,6 +446,13 @@
     <string name="screening_disclaimer">Sõelub sissetulevaid mobiilikõnesid, mille Android EvenStevenile edastab. Kõned võivad siiski heliseda, kui kontaktidele juurdepääs, sõelumisroll või helistaja andmed puuduvad. SIP- ja väljaminevaid kõnesid ei sõeluta.</string>
     <string name="recording_title">Kõnede salvestamine</string>
     <string name="recording_subtitle">Vaikimisi väljas. Kui sisse lülitatud, vajab iga salvestus siiski teie kinnitust kõnes.</string>
+    <string name="recordings_delete_for">Kustuta %1$s</string>
+    <string name="recording_title_with_marker">%1$s • Salvestamine</string>
+    <string name="recordings_title">Salvestised</string>
+    <string name="recordings_subtitle">Ainult selles seadmes. Kustuta salvestised, mida enam ei vaja.</string>
+    <string name="recordings_size">%1$d baiti</string>
+    <string name="recordings_delete_title">Kustuta salvestis?</string>
+    <string name="recordings_delete_message">Kustuta %1$s? Seda ei saa tühistää.</string>
     <string name="recording_consent_title">Salvestada see kõne?</string>
     <string name="recording_consent_body">Salvestus jääb ainult sellesse seadmesse. Vestluse mõlemad pooled on salvestuses kuulda. Saate igal ajal peatada.</string>
     <string name="recording_consent_confirm">Alusta salvestamist</string>
@@ -419,6 +473,7 @@
     <string name="messages_mms_add_picture">Lisa pilt</string>
     <string name="messages_mms_tap_to_retry">Allalaadimise uuesti proovimiseks puuduta</string>
     <string name="messages_mms_picture_not_sent">Pilti ei saanud saata</string>
+    <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>
     <string name="messages_mms_picture_message">Pilditeade</string>
     <string name="messages_mms_picture_not_downloaded">Pilt on alla laadimata</string>
     <string name="messages_mms_picture_description">Pilt %1$dx%2$d</string>
@@ -428,6 +483,9 @@
     <string name="messages_mms_downloading">Laadimine…</string>
     <string name="messages_mms_group_participants">Rühm · %1$d osalejat</string>
     <string name="messages_mms_unsupported_attachment">Toetamata manus</string>
+    <string name="messages_mms_download">Laadi alla</string>
+    <string name="messages_mms_dismiss">Loobu</string>
+    <string name="messages_mms_access_unavailable">Sõnum pole saadaval</string>
     <string name="messages_mms_empty_carrier_messages">Operaatori sõnumeid pole</string>
     <string name="retry_button">Proovi uuesti</string>
     <string name="account_caller_id_name">Helistaja ID nimi:</string>

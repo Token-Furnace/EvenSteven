@@ -72,10 +72,58 @@ fun publishRecording(directory: File, partialName: String): String? {
     }
 }
 
+/** One finished recording in private storage (#60): publish name + byte size only, never content. */
+data class RecordingFileEntry(val name: String, val sizeBytes: Long, val modifiedMs: Long)
+
+/**
+ * Lists finished recordings in [directory] (#60): published `.wav` files
+ * only (no `.partial.wav`, no subdirectories), newest first by mtime.
+ * Names stay inside [directory] via [recordingDeleteTarget]; unreadable
+ * entries are skipped. Pure file listing - no content is read.
+ */
+fun listRecordings(directory: File): List<RecordingFileEntry> {
+    val entries = directory.listFiles() ?: return emptyList()
+    return entries
+        .filter { it.isFile && recordingFinalName(it.name) == null && it.name.endsWith(".wav") }
+        .mapNotNull { entry ->
+            val target = recordingDeleteTarget(directory, entry.name) ?: return@mapNotNull null
+            runCatching { RecordingFileEntry(target.name, target.length(), target.lastModified()) }.getOrNull()
+        }
+        .sortedByDescending { it.modifiedMs }
+}
+
 /** Deletes a partial recording inside [directory] without publishing it (#60). */
 fun discardRecordingPartial(directory: File, partialName: String) {
     recordingDeleteTarget(directory, partialName)?.delete()
 }
+
+/**
+ * Orphan cleanup (issue #60): deletes every `*.partial.wav` left in
+ * [directory] by an interrupted earlier recording and returns how many were
+ * removed. Callers run this only when no recording is active, so every
+ * existing partial is an orphan by definition. Final `.wav` files and
+ * unrelated entries are never touched; subdirectories are not descended and
+ * names that do not stay inside [directory] are skipped.
+ */
+fun deleteOrphanedRecordingPartials(directory: File): Int {
+    val entries = directory.listFiles() ?: return 0
+    var deleted = 0
+    for (entry in entries) {
+        if (recordingFinalName(entry.name) == null) continue
+        val target = recordingDeleteTarget(directory, entry.name) ?: continue
+        if (target.isFile && target.delete()) deleted++
+    }
+    return deleted
+}
+
+/**
+ * Whether a hold for [callKey] must stop the active recording (issue #60).
+ * Recording is ACTIVE-only and belongs to exactly one call, so both a
+ * confirmed local hold and a peer-initiated remote hold stop it, while a
+ * signal for another leg or any signal after the stop is a no-op.
+ */
+fun holdStopsRecording(recordingActive: Boolean, recordingCallId: String?, callKey: String): Boolean =
+    recordingActive && recordingCallId == callKey
 
 fun recordingDeleteTarget(directory: File, fileName: String): File? {
     if (fileName.isBlank() || fileName.contains('/') || fileName.contains('\\') ||

@@ -45,11 +45,13 @@ class CarrierInboundIntake(
     config: InboundConfig = InboundConfig(),
     clock: () -> Long = { 0L },
     journal: PendingJournal? = null,
+    /** Monotonic clock for TTL decisions; falls back to [clock] when unset. */
+    elapsedClock: () -> Long = { 0L },
     private val alertMode: InboundAlertMode = InboundAlertMode.ALL,
     private val contactLookup: (String) -> SenderContactOutcome = { SenderContactOutcome.UNSAVED },
     private val notify: (AssembledMessage) -> Boolean = { true },
 ) {
-    private val assembler = PersistentInboundAssembler(store, config, clock, journal)
+    private val assembler = PersistentInboundAssembler(store, config, clock, journal, elapsedClock)
 
     @Synchronized
     fun accept(part: IncomingPart): CarrierInboundResult {

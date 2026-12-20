@@ -1,6 +1,8 @@
 # Optional-feature matrix per build variant (issue #24)
 
-What is actually in each build, driven by six Gradle properties. The Play
+What is actually in each build, driven by seven Gradle properties
+(six landed; `fcmPush` is proposed in `docs/PUSH-GOOGLE-OPTION.md`,
+not yet on main). The Play
 build is the **absence** of properties: there is no `play` flavor. The
 non-Play SMS ship build is the absence of Play properties plus the two
 SMS opt-ins (see `docs/SMS-NONPLAY-RELEASE.md`).
@@ -14,6 +16,7 @@ SMS opt-ins (see `docs/SMS-NONPLAY-RELEASE.md`).
 | `smsRoleProof` | `false` | Creates the only flavor (`smsRoleProof`, dimension `smsRoleScope`, appId suffix `.smsroleproof`), links `:sms-inbound/:sms-persistence/:sms-provider`, `BuildConfig.SMS_ROLE_PROOF`. |
 | `smsProofShip` | `false` | Requires `smsRoleProof` (configuration fails otherwise). Drops the appId suffix (ship installs as `org.evensteven.phone`) and enables the proof **release** variant. |
 | `withoutEmbeddedTailscale` | `false` | `BuildConfig.WITHOUT_EMBEDDED_TAILSCALE`; **reporting-only** — the bridge AAR still ships in every build. |
+| `fcmPush` (proposed, slice 6) | `false` | Creates flavor `fcm` (dimension `pushScope`), adds `firebase-messaging` (Firebase BOM); `BuildConfig.FCM_PUSH`. **Not yet on main** — see `docs/PUSH-GOOGLE-OPTION.md`. |
 | `shellOnly` | absent | Presence-based (`-PshellOnly=false` still triggers): excludes `:app`, `:feature-api`, `:screening-core`, `:data`, `:sip-api`, `:telecom-sim`, `:engine-baresip`, `:sms-*` from the build. |
 
 ## Variants producible
@@ -24,6 +27,7 @@ SMS opt-ins (see `docs/SMS-NONPLAY-RELEASE.md`).
 | `-PsmsRoleProof=true` | + `smsRoleProofDebug` (release variant disabled) |
 | `-PsmsRoleProof=true -PsmsProofShip=true` | + `smsRoleProofRelease` |
 | `-PsmsProofShip=true` alone | configuration failure |
+| `-PfcmPush=true` (proposed) | + `fcmDebug`, `fcmRelease` |
 | `-PshellOnly` | `:app` absent; `:shell` `debug`/`release` |
 
 Signing: `signingConfigs.release` exists only when `keystore.properties`
@@ -40,6 +44,7 @@ Debug builds use the AGP debug signer.
 | Linphone engine | Bundled (SDK 5.4.129) | Bundled (source-built by recipe) | Bundled | Bundled | None |
 | Baresip engine (`:engine-baresip`) | Module linked, factory registered fail-closed; native payload not built/packaged by default | Same | Same | Same | Module excluded |
 | Push (UnifiedPush/ntfy) | Bundled (`:feature-push` unconditional), runtime toggles default off | Same | Same | Same | Not on shell classpath |
+| Google push (FCM) | Absent | Absent (recipe sets no such property) | Only with `-PfcmPush=true` (proposed, not yet on main) | Only with `-PfcmPush=true` (proposed) | Not on shell classpath |
 | Recording | In-app, consent-gated, default off; baresip refuses | Same | Same | Same | None |
 | Call screening | Bundled (`:screening-core` + service); role opt-in at runtime | Same | Same | Same | Excluded |
 

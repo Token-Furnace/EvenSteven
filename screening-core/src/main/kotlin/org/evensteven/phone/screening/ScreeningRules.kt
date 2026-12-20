@@ -54,10 +54,18 @@ data class IncomingCall(
 /**
  * SMS sender and presentation for SMS-specific screening.
  * Mirrors [IncomingCall] but named for clarity in the SMS context.
+ *
+ * [identity] defaults to Unsaved exactly like [IncomingCall]; the runtime
+ * resolves it from the intake contact lookup (Saved when the sender is a
+ * saved contact, ContactsUnavailable/LookupError when attribution is
+ * impossible) and the rules fail open on those exactly as calls do.
+ * [body] is the assembled message text the keyword rules match.
  */
 data class IncomingSms(
     val sender: String?,
     val presentation: CallerPresentation = CallerPresentation.ALLOWED,
+    val identity: CallerIdentity = CallerIdentity.Unsaved,
+    val body: String = "",
 )
 
 /** SMS screening configuration (Issue #448). */
@@ -69,6 +77,21 @@ data class SmsScreeningConfig(
     val explicitDeny: Set<String> = emptySet(),
     val explicitAllow: Set<String> = emptySet(),
     val keywordRules: Set<String> = emptySet(),  // comma-joined "pattern|action"
+)
+
+/**
+ * Union the call-screening (#36) explicit deny/allow lists into this SMS
+ * config (issue #448: one blocked-sender list where it makes sense).
+ * Only the explicit lists are shared — enabled/toggles/foreign prefixes/
+ * keyword rules stay SMS-specific. Sharing cannot weaken either side:
+ * deny still wins over allow in both matchers, so a number denied for
+ * calls is denied for SMS even if SMS-allowed, and vice versa.
+ */
+fun SmsScreeningConfig.withSharedCallScreeningLists(
+    call: ScreeningConfig,
+): SmsScreeningConfig = copy(
+    explicitDeny = explicitDeny + call.explicitDeny,
+    explicitAllow = explicitAllow + call.explicitAllow,
 )
 
 /** Document matching for SMS keyword rules. */
@@ -164,26 +187,48 @@ object ScreeningRules {
 
     /**
      * SMS screening decision with per-number deny/allow and keyword rules.
-     * Precedence (highest first):
+     * Precedence (highest first), mirroring call [decide] wherever both
+     * matchers share a rule:
      *  1. disabled/fail-open role gates → allow
-     *  2. withheld presentation → silent reject when opt-in, else allow
-     *  3. unknown/unavailable presentation → fail open (allow)
-     *  4. null/empty sender → fail open (allow)
-     *  5. explicit deny (NANP-canonical, wins over allow)
-     *  6. explicit allow (wins over keyword: an explicitly allowed
+     *  2. emergency sender digits (911/112/999/000 and their +/0/1-country
+     *     forms) → allow: beats EVERY rule below, withheld included
+     *  3. withheld presentation → silent reject when opt-in, else allow
+     *  4. unknown/unavailable presentation → fail open (allow)
+     *  5. null/empty sender → fail open (allow) — reached only when the
+     *     withheld rule above already allowed (blank sender + withheld
+     *     presentation is the withheld decision, not fail-open)
+     *  6. explicit deny (NANP-canonical, wins over allow)
+     *  7. explicit allow (wins over keyword: an explicitly allowed
      *     sender is never keyword-rejected — review HOLD #498)
-     *  7. keyword rule
-     *  8. unsaved/rejectUnknown → silent reject
-     *  9. foreign prefix → reject
-     *  10. otherwise → allow
+     *  8. saved contact / contacts-unavailable / lookup-error identity →
+     *     allow, exactly like call [decide] lines: the identity block sits
+     *     after explicit allow and before the keyword/rejectUnknown/foreign
+     *     rules, so a saved contact rings despite rejectUnknown and foreign
+     *     prefixes, and an unattributable lookup fails open instead of
+     *     rejecting everyone when contacts is unreadable
+     *  9. keyword rule matched against the message BODY (case-sensitive
+     *     substring), never the sender digits; short-code senders (exactly
+     *     5 digits) bypass keyword rules
+     * 10. unsaved/rejectUnknown → silent reject
+     * 11. foreign prefix → reject
+     * 12. otherwise → allow
      *
-     * Emergency numbers (911/112/999/000) bypass all blocking rules.
      * NANP matching reuses [canonicalNumber] (issue #36/#455): the
      * `.removePrefix("+")` calls below are no-ops with that impl and
      * keep the comparison in bare-digit space either way.
      */
     fun decideSms(sms: IncomingSms, config: SmsScreeningConfig): ScreeningDecision {
         if (!config.enabled) return ScreeningDecision.AllowRing
+
+        // Emergency senders bypass EVERY blocking rule, withheld included: an
+        // emergency text must get through even when rejectWithheld is opted in,
+        // so this check deliberately sits ABOVE the withheld rule below.
+        val normalizedEmergency = normalize(sms.sender)
+        if (normalizedEmergency.isNotEmpty() &&
+            isEmergencyDigits(normalizedEmergency.removePrefix("+"))
+        ) {
+            return ScreeningDecision.AllowRing
+        }
 
         if (sms.presentation == CallerPresentation.WITHHELD) {
             return if (config.rejectWithheld) ScreeningDecision.SilentReject(RejectReason.WITHHELD)
@@ -196,14 +241,11 @@ object ScreeningRules {
         }
 
         val normalized = normalize(sms.sender)
-        // Null/empty sender or lone "+" fails open
+        // Null/empty sender or lone "+" fails open. A blank sender carrying the
+        // WITHHELD presentation was already decided by the withheld rule above
+        // (opt-in rejects, opt-out allows), so this fail-open only sees senders
+        // that are not withheld-with-opt-in.
         if (normalized.isEmpty()) return ScreeningDecision.AllowRing
-
-        // Emergency numbers (911, 112, 999, 000) always bypass ALL SMS blocking rules
-        // and return Allow unconditionally, before explicitDeny/keyword/foreign/unknown rules.
-        when (normalized) {
-            "911", "112", "999", "000" -> return ScreeningDecision.AllowRing
-        }
 
         // Per-number deny wins over allow (NANP-canonical matching)
         val canonical = canonicalNumber(normalized)
@@ -226,7 +268,21 @@ object ScreeningRules {
         }
         if (allowMatch) return ScreeningDecision.AllowRing
 
-        // Keyword rule check (below explicit allow, above rejectUnknown)
+        // Contact identity block mirroring call decide() lines exactly: saved
+        // contacts ring despite rejectUnknown/foreign, and an unattributable
+        // lookup (contacts unavailable / lookup error) fails open instead of
+        // rejecting everyone while contacts is unreadable. Only a confirmed
+        // unsaved sender continues to the keyword/unknown/foreign rules.
+        when (sms.identity) {
+            is CallerIdentity.Saved -> return ScreeningDecision.AllowRing
+            CallerIdentity.ContactsUnavailable,
+            CallerIdentity.LookupError -> return ScreeningDecision.AllowRing
+            CallerIdentity.Unsaved -> Unit
+        }
+
+        // Keyword rule check (below explicit allow and the identity block,
+        // above rejectUnknown). The pattern matches the message BODY as a
+        // case-sensitive substring — never the sender digits.
         // Short codes (5 digits) bypass keyword matching
         val isShortCode = normalized.length == 5 && normalized.all { it in '0'..'9' }
         if (!isShortCode) {
@@ -235,7 +291,7 @@ object ScreeningRules {
                 if (parts.size == 2) {
                     val pattern = parts[0].trim()
                     val action = parts[1].trim()
-                    if (pattern.isNotEmpty() && normalized.contains(pattern)) {
+                    if (pattern.isNotEmpty() && sms.body.contains(pattern)) {
                         return when (action) {
                             "silent_reject" -> ScreeningDecision.SilentReject(RejectReason.UNKNOWN)
                             "reject_to_folder" -> ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
@@ -257,6 +313,29 @@ object ScreeningRules {
         }
 
         return ScreeningDecision.AllowRing
+    }
+
+    /**
+     * Emergency-sender digit test: the bare emergency cores 911/112/999/000
+     * plus their dialing variants — a leading '+' was already stripped by the
+     * caller, a leading '0' (0911/0112) and a leading NANP country code '1'
+     * (+1911/+1999, i.e. 1 followed by the core) fold onto the same core.
+     * Digits-only comparison after [normalize]: formatting never hides an
+     * emergency sender, and nothing longer that merely starts with a core
+     * (a 10-digit number beginning 911…) matches.
+     */
+    private fun isEmergencyDigits(digits: String): Boolean {
+        if (digits.isEmpty()) return false
+        val cores = setOf("911", "112", "999", "000")
+        if (digits in cores) return true
+        val stripped = digits.trimStart('0')
+        if (stripped in cores) return true
+        if (stripped.length > 3 && stripped.startsWith("1") &&
+            stripped.substring(1) in cores
+        ) {
+            return true
+        }
+        return false
     }
 }
 

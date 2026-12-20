@@ -29,3 +29,13 @@ val RegistrationState.labelRes: Int
         RegistrationState.ERROR -> R.string.reg_error
     }
 
+
+/** App-side localized message for a [org.evensteven.phone.sip.Socks5TlsDialer.FailureCategory]. */
+val org.evensteven.phone.sip.Socks5TlsDialer.FailureCategory.labelRes: Int
+    @androidx.annotation.StringRes get() = when (this) {
+        org.evensteven.phone.sip.Socks5TlsDialer.FailureCategory.CertificateExpired,
+        org.evensteven.phone.sip.Socks5TlsDialer.FailureCategory.CertificateNotYetValid,
+        org.evensteven.phone.sip.Socks5TlsDialer.FailureCategory.CertificateDateInvalid ->
+            org.evensteven.phone.R.string.cert_date_wrong
+        else -> org.evensteven.phone.R.string.reg_error
+    }
