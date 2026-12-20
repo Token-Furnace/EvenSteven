@@ -65,8 +65,11 @@ class FakeCallbacks : PushWakeCallbacks {
         endpointChanges += endpoint
     }
 
-    override fun startSipService() {
+    var startOk = true
+
+    override fun startSipService(): Boolean {
         serviceStarts++
+        return startOk
     }
 
     override fun log(category: String) {
@@ -138,13 +141,25 @@ class FakeUnifiedPush : PushUnifiedPushOps {
 
 class QueuedScheduler : PushScheduler {
     private val tasks = ArrayDeque<() -> Unit>()
+    val delayed = mutableListOf<Pair<Long, () -> Unit>>()
 
     override fun post(block: () -> Unit) {
         tasks.addLast(block)
     }
 
+    override fun postDelayed(block: () -> Unit, delayMs: Long) {
+        delayed += delayMs to block
+    }
+
     fun runAll() {
         while (tasks.isNotEmpty()) tasks.removeFirst()()
+    }
+
+    fun fireDelayed() {
+        while (delayed.isNotEmpty()) {
+            val (_, block) = delayed.removeFirst()
+            block()
+        }
     }
 }
 
@@ -156,8 +171,12 @@ class RecordingWakeLock : PushWakeLock {
     }
 }
 
-class FixedClock(private var now: Long = 1_000L) : PushClock {
+class FixedClock(private var now: Long = 1_000L) : PushClock, PushMonotonicClock {
     override fun nowMs(): Long = now
+
+    fun set(t: Long) {
+        now = t
+    }
 }
 
 class FakeKeys : WebPushKeyProvider {

@@ -72,8 +72,9 @@ class PushSessionProviderHostTest {
             endpointChanges += endpoint
         }
 
-        override fun startSipService() {
+        override fun startSipService(): Boolean {
             serviceStarts++
+            return true
         }
 
         override fun log(category: String) {
@@ -133,9 +134,14 @@ class PushSessionProviderHostTest {
 
     private class QueuedScheduler : PushScheduler {
         private val tasks = ArrayDeque<() -> Unit>()
+        val delayed = mutableListOf<Pair<Long, () -> Unit>>()
 
         override fun post(block: () -> Unit) {
             tasks.addLast(block)
+        }
+
+        override fun postDelayed(block: () -> Unit, delayMs: Long) {
+            delayed += delayMs to block
         }
 
         fun runAll() {
@@ -151,7 +157,7 @@ class PushSessionProviderHostTest {
         }
     }
 
-    private class FixedClock(private var now: Long = 1_000L) : PushClock {
+    private class FixedClock(private var now: Long = 1_000L) : PushClock, PushMonotonicClock {
         override fun nowMs(): Long = now
     }
 
@@ -188,6 +194,7 @@ class PushSessionProviderHostTest {
             wakeLock = wakeLock,
             clock = clock,
             webPushKeys = FakeKeys(),
+            elapsed = clock,
             decrypt = { _, _ ->
                 decryptCalls++
                 decryptResult

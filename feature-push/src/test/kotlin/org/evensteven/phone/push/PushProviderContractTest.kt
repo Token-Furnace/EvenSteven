@@ -64,6 +64,7 @@ abstract class PushProviderContractTest {
             wakeLock = wakeLock,
             clock = FixedClock(),
             webPushKeys = FakeKeys(),
+            elapsed = FixedClock(),
             decrypt = { _, _ -> null },
         )
         val unifiedPushProvider = UnifiedPushProvider(session, settings, unifiedPush)
@@ -277,6 +278,7 @@ class UnifiedPushShapeProviderContractTest : PushProviderContractTest() {
             wakeLock = h.wakeLock,
             clock = FixedClock(),
             webPushKeys = FakeKeys(),
+            elapsed = FixedClock(),
             decrypt = { _, _ -> "{\"type\":\"call\"}".toByteArray() },
         )
         session.startOrUpdate()
@@ -310,6 +312,7 @@ class UnifiedPushShapeProviderContractTest : PushProviderContractTest() {
             wakeLock = h.wakeLock,
             clock = FixedClock(),
             webPushKeys = FakeKeys(),
+            elapsed = FixedClock(),
             decrypt = { _, _ -> "{\"type\":\"cancel\"}".toByteArray() },
         )
         session.startOrUpdate()
