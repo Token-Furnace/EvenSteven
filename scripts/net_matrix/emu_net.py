@@ -10,7 +10,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 import subprocess
 from pathlib import Path
+import time
 from typing import Sequence
+
+
+# Allowed clock-offset specifications (signed seconds since "now"). These are
+# the only offsets the issue #598 clock cells may sweep. -31536000 is -1 year,
+# +86400 is +1 day.
+CLOCK_OFFSETS: tuple[str, ...] = ("+141", "-141", "+600", "+86400", "-31536000")
 
 
 @dataclass(frozen=True)
@@ -19,6 +26,8 @@ class NetnsConfig:
     subnet_octet: int = 99
     emu_ip_a: str | None = None
     emu_ip_b: str | None = None
+    adb_bin: str = "adb"
+    serial: str | None = None
 
     @property
     def ns_name(self) -> str:
@@ -161,6 +170,90 @@ def build_emulator_command(
         "-no-boot-anim",
         "-memory", str(memory_mb),
         "-dns-server", dns_server,
+    ]
+
+
+def _adb(cfg: NetnsConfig) -> list[str]:
+    """Build the adb invocation prefix for ``cfg`` (optional -s serial)."""
+    return [cfg.adb_bin] + (["-s", cfg.serial] if cfg.serial else [])
+
+
+def _parse_offset_seconds(offset_spec: str) -> int:
+    """Parse a signed-seconds offset spec (e.g. ``"+141"``, ``"-31536000"``).
+
+    Only the offsets in :data:`CLOCK_OFFSETS` are accepted.
+    """
+    if not offset_spec or offset_spec[0] not in "+-":
+        raise ValueError(f"invalid offset_spec (must start with '+' or '-'): {offset_spec!r}")
+    if offset_spec not in CLOCK_OFFSETS:
+        raise ValueError(f"offset_spec not in allowed set {CLOCK_OFFSETS}: {offset_spec!r}")
+    return int(offset_spec)  # int() understands the leading sign
+
+
+def build_clock_disable_commands(cfg: NetnsConfig) -> list[list[str]]:
+    """Disable automatic time and automatic time-zone on the emulator.
+
+    Proven clock-set method (issue #598 context, VM136):
+    ``adb root; settings put global auto_time 0/auto_time_zone 0`` so a manual
+    ``date`` set sticks. Returns the command list.
+    """
+    adb = _adb(cfg)
+    return [
+        [*adb, "root"],
+        [*adb, "shell", "settings put global auto_time 0"],
+        [*adb, "shell", "settings put global auto_time_zone 0"],
+    ]
+
+
+def build_clock_set_command(cfg: NetnsConfig, offset_spec: str, *, now_fn=None) -> list[list[str]]:
+    """Set the emulator wall clock to ``now + offset_spec`` seconds.
+
+    Uses ``adb shell date -D @%s @<epoch>`` (the proven VM136 form) followed by
+    a read-back of ``date +%s``. Epoch is regenerated on each call via
+    ``now_fn`` (default ``time.time``) so live execution never uses a stale plan.
+    """
+    seconds = _parse_offset_seconds(offset_spec)
+    epoch = int(now_fn() if now_fn is not None else time.time()) + seconds
+    adb = _adb(cfg)
+    return [
+        [*adb, "shell", f"date -D @%s @{epoch}"],
+        [*adb, "shell", "date +%s"],
+    ]
+
+
+def build_clock_read_saved_commands(cfg: NetnsConfig) -> list[list[str]]:
+    """Read the current ``auto_time``/``auto_time_zone`` values (save step).
+
+    Live clock execution MUST run these before any disable put and restore
+    exactly the values read here (mirrors ``scripts/clock_matrix.sh``
+    SAVED_AUTO_TIME/SAVED_AUTO_TZ), never a hard-coded ``1``.
+    """
+    adb = _adb(cfg)
+    return [
+        [*adb, "shell", "settings get global auto_time"],
+        [*adb, "shell", "settings get global auto_time_zone"],
+    ]
+
+
+def build_clock_restore_commands(
+    cfg: NetnsConfig, saved_auto_time: str, saved_auto_tz: str
+) -> list[list[str]]:
+    """Restore the SAVED ``auto_time``/``auto_time_zone`` values (finally).
+
+    ``saved_auto_time``/``saved_auto_tz`` are the values read back by
+    :func:`build_clock_read_saved_commands` before disable (``"0"``/``"1"``
+    on a live device; a ``"<saved_...>"`` placeholder only in a dry-run plan,
+    which executes nothing). Every clock cell MUST run these in a
+    ``finally``/teardown block so the original settings are restored even
+    when the cell fails.
+    """
+    for name, value in (("auto_time", saved_auto_time), ("auto_time_zone", saved_auto_tz)):
+        if not value or any(c.isspace() for c in value):
+            raise ValueError(f"invalid saved {name} value: {value!r}")
+    adb = _adb(cfg)
+    return [
+        [*adb, "shell", f"settings put global auto_time {saved_auto_time}"],
+        [*adb, "shell", f"settings put global auto_time_zone {saved_auto_tz}"],
     ]
 
 
