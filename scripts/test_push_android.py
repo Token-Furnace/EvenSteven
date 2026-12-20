@@ -192,6 +192,36 @@ class PushAndroidBoundary(unittest.TestCase):
         )
         self.assert_problem("project dependencies")
 
+    def test_data_project_dependency_fails(self):
+        self.append(
+            LIB_BUILD,
+            '\ndependencies {\n    implementation(project(":data"))\n}\n',
+        )
+        self.assert_problem("project dependencies")
+
+    def test_path_kwarg_project_dependency_fails(self):
+        self.append(
+            LIB_BUILD,
+            '\ndependencies {\n    implementation(project(path = ":data"))\n}\n',
+        )
+        self.assert_problem("project dependencies")
+
+    def test_extra_arg_project_dependency_fails(self):
+        # Checker finding on #726: project("...", configuration = ...) form
+        # must not slip past the dependency-set extraction.
+        self.append(
+            LIB_BUILD,
+            '\ndependencies {\n    implementation(project(":data", configuration = "default"))\n}\n',
+        )
+        self.assert_problem("project dependencies")
+
+    def test_test_project_dependency_fails(self):
+        self.append(
+            LIB_BUILD,
+            '\ndependencies {\n    testImplementation(project(":data"))\n}\n',
+        )
+        self.assert_problem("project dependencies")
+
     def test_application_plugin_fails(self):
         p = self.root / LIB_BUILD
         p.write_text(
@@ -266,6 +296,125 @@ class PushAndroidBoundary(unittest.TestCase):
             "import org.evensteven.phone.model.SipAccount\n",
         )
         self.assertEqual(guard.problems(self.root), [])
+
+    # -- #19 slice 4 exported-component confinement ---------------------
+
+    def test_component_without_exported_fails(self):
+        self.edit(
+            LIB_MANIFEST,
+            "    <application>",
+            '    <activity android:name="org.evensteven.phone.push.BogusActivity" />\n'
+            "    <application>",
+        )
+        self.assert_problem("without explicit android:exported")
+
+    def test_exported_component_outside_allowlist_fails(self):
+        self.edit(
+            LIB_MANIFEST,
+            "    <application>",
+            '    <receiver android:name="org.evensteven.phone.push.BogusReceiver" '
+            'android:exported="true" />\n'
+            "    <application>",
+        )
+        self.assert_problem("outside the push allowlist")
+
+    def test_exported_google_service_in_allowlist(self):
+        # The Google module's own FCM service is the only other push-owned
+        # component allowed to be exported; it stays green as exported=false.
+        google = self.root / "feature-push-google/src/main/AndroidManifest.xml"
+        google.parent.mkdir(parents=True, exist_ok=True)
+        google.write_text(
+            '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+            "<application>"
+            '<service android:name="org.evensteven.phone.googlepush.'
+            'EvenStevenFirebaseMessagingService" android:exported="true" />'
+            "</application></manifest>"
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(any("outside the push allowlist" in p for p in found), found)
+
+    def test_exported_component_outside_allowlist_google_fails(self):
+        google = self.root / "feature-push-google/src/main/AndroidManifest.xml"
+        google.parent.mkdir(parents=True, exist_ok=True)
+        google.write_text(
+            '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+            "<application>"
+            '<service android:name="org.evensteven.phone.googlepush.BogusService" '
+            'android:exported="true" />'
+            "</application></manifest>"
+        )
+        self.assert_problem("outside the push allowlist")
+
+    # -- #19 slice 4 app push package anti-resurrection ------------------
+
+    def test_resurrected_sneaky_push_file_in_app_fails(self):
+        (
+            self.root / "app/src/main/java/org/evensteven/phone/push/SneakyPush.kt"
+        ).write_text("package org.evensteven.phone.push\n")
+        self.assert_problem("resurrected push file outside allowlist")
+
+    def test_push_adapters_allowlisted(self):
+        self.assertEqual(
+            sorted(p.name for p in
+                   (self.root / "app/src/main/java/org/evensteven/phone/push").glob("*")),
+            ["PushAppAdapters.kt"],
+        )
+
+    # -- #19 slice 4 app core-path import boundary -----------------------
+
+    def test_core_path_import_of_implementation_push_type_fails(self):
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "SneakyCore.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "import org.evensteven.phone.push.PushNotificationManager\n"
+        )
+        self.assert_problem("core path imports implementation push type")
+
+    def test_core_path_inline_fq_reference_fails(self):
+        # Checker finding on #726: fully-qualified use without an import
+        # line must not bypass the boundary.
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "SneakyInline.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "val m = org.evensteven.phone.push.PushNotificationManager\n"
+        )
+        self.assert_problem("core path references implementation push type")
+
+    def test_core_path_wildcard_push_import_fails(self):
+        core = (self.root / "app/src/main/java/org/evensteven/phone/data")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "SneakyData.kt").write_text(
+            "package org.evensteven.phone.data\n"
+            "import org.evensteven.phone.push.*\n"
+        )
+        self.assert_problem("core path imports implementation push")
+
+    def test_core_path_contract_import_allowed(self):
+        core = (self.root / "app/src/main/java/org/evensteven/phone/network")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "OkNetwork.kt").write_text(
+            "package org.evensteven.phone.network\n"
+            "import org.evensteven.phone.push.PushMode\n"
+            "import org.evensteven.phone.push.PushConfigHelper\n"
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(
+            any("core path imports implementation push type" in p for p in found), found)
+
+    def test_composition_root_manager_reference_allowed(self):
+        # EvenStevenApp (composition root) keeps its legitimate manager-type
+        # reference; the rule scans core-path packages only.
+        root_pkg = self.root / "app/src/main/java/org/evensteven/phone"
+        root_pkg.mkdir(parents=True, exist_ok=True)
+        (root_pkg / "CompositionRoot.kt").write_text(
+            "package org.evensteven.phone\n"
+            "import org.evensteven.phone.push.PushNotificationManager\n"
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(
+            any("core path imports implementation push type" in p for p in found), found)
 
     def test_resurrected_manager_in_app_fails(self):
         (
