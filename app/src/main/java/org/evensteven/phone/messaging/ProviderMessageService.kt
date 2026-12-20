@@ -209,7 +209,8 @@ class ProviderMessageService(
         override fun status(clientRef: String) =
             repository.getMessage(clientRef)?.takeIf { it.accountId == accountId && isOutgoing(it.id) }?.status
 
-        override fun setStatus(clientRef: String, status: VoipMessageStatus) = repository.updateStatus(clientRef, status)
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) =
+            repository.updateStatus(clientRef, status, errorDetail)
 
         override fun unanswered() =
             repository.getMessagesByStatus(accountId, VoipMessageStatus.SENDING).filter { isOutgoing(it.id) }.map(::outgoing)

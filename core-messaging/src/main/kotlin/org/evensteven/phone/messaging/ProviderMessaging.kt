@@ -68,8 +68,11 @@ data class ProviderOutgoing(
 )
 
 sealed class ProviderSendOutcome {
-    /** The provider answered; only [ProviderStatus.ACCEPTED] may be shown as sent. */
-    data class Answered(val status: ProviderStatus) : ProviderSendOutcome()
+    /**
+     * The provider answered; only [ProviderStatus.ACCEPTED] may be shown as sent.
+     * [reason] is a fixed category, never message content, an address, a token or a number.
+     */
+    data class Answered(val status: ProviderStatus, val reason: String = "") : ProviderSendOutcome()
 
     /** No answer. The message may have left: repeat with the same reference only. */
     data object NoAnswer : ProviderSendOutcome()
