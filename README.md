@@ -65,8 +65,9 @@ SMS modules are linked only by the debug-only `smsRoleProof` flavor
 services in its manifest (`shell/build.gradle.kts`,
 `shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
 `-PshellOnly` drops `:app`, `:feature-api`, `:screening-core`, `:data`,
-`:sip-api`, `:telecom-sim`, `:feature-push-android` and `:sms-*` in
-`settings.gradle.kts`.
+`:sip-api`, `:telecom-sim`, `:feature-push-android`, `:engine-baresip` and
+`:sms-*` in `settings.gradle.kts` (`:feature-push-google` likewise, under
+`-PgooglePush`).
 
 Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 `:app` -> `:feature-api` directly); the `:sms-*` modules also declare
