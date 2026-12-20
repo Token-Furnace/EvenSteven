@@ -498,18 +498,28 @@ def if_property_spans(text):
                 and _branch_result('equals("true"', "true")
                 and _branch_result('equals("false"', "false")):
             continue
-        # No other branch may yield true (an always-true or permissive
-        # first branch makes the canonical branches dead code), and the
-        # else must throw (invalid values rejected, never accepted) -
-        # ccpump r2 on #727.
-        if any(result.split()[:1] == ["true"]
-               and "isEmpty()" not in cond
-               and 'equals("true"' not in cond
-               for cond, result in conds):
-            continue
-        if not any(cond.strip() == "else"
-                   and result.startswith("throw")
-                   for cond, result in conds):
+        # Exact canonical shape only (ccpump r2/r1 on #727): every
+        # branch must be one of the four canonical condition/result
+        # pairs or a throwing else. Any extra branch - always-true,
+        # permissive catch-all, or truthy non-literal result such as
+        # `!false` / `"true".toBoolean()` - makes the canonical
+        # branches dead or accepts invalid values, so it must not bind.
+        def _canonical(cond, result):
+            first = result.split()[:1]
+            c = cond.strip()
+            if c == "else":
+                return result.startswith("throw")
+            if "== null" in c:
+                return first == ["false"]
+            if "isEmpty()" in c:
+                return first == ["true"]
+            if 'equals("true"' in c:
+                return first == ["true"]
+            if 'equals("false"' in c:
+                return first == ["false"]
+            return False
+
+        if not all(_canonical(c, r) for c, r in conds):
             continue
         for bound_name, prop in list(bindings.items()):
             if any(re.search(rf"\b{re.escape(bound_name)}\b", cond)

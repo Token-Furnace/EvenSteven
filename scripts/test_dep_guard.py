@@ -735,6 +735,22 @@ subprojects {
         self.assert_fail(self.run_guard(self.make_tree(mutate)),
                          ":feature-push-google")
 
+    def test_google_when_truthy_nonliteral_branch_fails(self):
+        # ccpump r1 on #727: `isNotBlank() -> !false` accepts invalid
+        # values as ON despite the canonical branches all being present.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "    else -> throw",
+                    "    googlePushRaw.isNotBlank() -> !false\n"
+                    "    else -> throw", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
     def test_google_coordinate_in_free_module_fails(self):
         tree = self.make_tree(lambda t: append_dependency(
             t, "feature-push-android/build.gradle.kts",

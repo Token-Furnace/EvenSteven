@@ -151,11 +151,44 @@ def google_problems(settings: str, app: str):
                 out.append(f"{name}: missing googlePush value fragment {frag!r}")
         if "else -> throw" not in text:
             out.append(f"{name}: missing rejecting else branch (#708)")
-        for line in text.splitlines():
-            if ("-> true" in line and "isEmpty()" not in line
-                    and 'equals("true"' not in line):
-                out.append(
-                    f"{name}: unexpected true-result branch: {line.strip()!r}")
+        # Exact canonical shape inside the googlePush when block only:
+        # four canonical condition/result pairs + throwing else. Any
+        # extra branch (always-true, permissive catch-all, truthy
+        # non-literal result) is a problem - ccpump r2/r1 on #727.
+        start = text.find("val googlePush = when {")
+        if start >= 0:
+            i = text.find("{", start)
+            depth, j = 0, i
+            while j < len(text):
+                if text[j] == "{":
+                    depth += 1
+                elif text[j] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            for line in text[i:j].splitlines():
+                s = line.strip()
+                if not s or s.startswith("//") or "->" not in s:
+                    continue
+                cond, result = s.split("->", 1)
+                result = result.strip()
+                first = result.split()[:1]
+                c = cond.strip()
+                if c == "else":
+                    ok = result.startswith("throw")
+                elif "== null" in c:
+                    ok = first == ["false"]
+                elif "isEmpty()" in c:
+                    ok = first == ["true"]
+                elif 'equals("true"' in c:
+                    ok = first == ["true"]
+                elif 'equals("false"' in c:
+                    ok = first == ["false"]
+                else:
+                    ok = False
+                if not ok:
+                    out.append(f"{name}: non-canonical when branch: {s!r}")
     if "if (googlePush)" not in settings or 'include(":feature-push-google")' not in settings:
         out.append("settings: :feature-push-google not gated on parsed googlePush")
     if "incompatible with -PfdroidWithoutAmr=true" not in settings:
@@ -245,6 +278,18 @@ class GooglePushSwitch(unittest.TestCase):
         self.assertNotEqual(ma, self.gradle)
         self.assertTrue(google_problems(ms, ma),
                         "accepting else must fail the pin")
+
+    def test_truthy_nonliteral_extra_branch_fails(self):
+        def mut(t):
+            return t.replace(
+                "    else -> throw",
+                "    googlePushRaw.isNotBlank() -> !false\n"
+                "    else -> throw", 1)
+        ms, ma = mut(self.settings), mut(self.gradle)
+        self.assertNotEqual(ms, self.settings)
+        self.assertNotEqual(ma, self.gradle)
+        self.assertTrue(google_problems(ms, ma),
+                        "truthy non-literal extra branch must fail")
 
     def test_hardcoded_google_push_field_fails(self):
         mutated = re.sub(
