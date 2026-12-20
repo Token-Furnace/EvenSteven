@@ -124,5 +124,97 @@ class FeatureFlags(unittest.TestCase):
         self.assertTrue(any("Android" in p for p in found), found)
 
 
+SETTINGS = ROOT / "settings.gradle.kts"
+
+# Issue #708: the googlePush switch must use VALUE semantics in both
+# settings (module inclusion) and app (dependency + BuildConfig), never
+# presence: bare/empty and =true are ON (documented bare opt-in kept),
+# absent and =false are OFF, anything else is rejected at configuration,
+# and fdroidWithoutAmr=true + Google-ON is rejected in settings before
+# any project configures.
+GOOGLE_VALUE_FRAGMENTS = (
+    'equals("true", ignoreCase = true)',
+    'equals("false", ignoreCase = true)',
+    "isEmpty()",
+    "Invalid -PgooglePush value",
+)
+
+
+def google_problems(settings: str, app: str):
+    """Return #708 googlePush switch problems for the given texts."""
+    out = []
+    for name, text in (("settings", settings), ("app", app)):
+        if 'gradleProperty("googlePush").isPresent' in text:
+            out.append(f"{name}: presence-based googlePush (.isPresent) trap (#708)")
+        for frag in GOOGLE_VALUE_FRAGMENTS:
+            if frag not in text:
+                out.append(f"{name}: missing googlePush value fragment {frag!r}")
+    if "if (googlePush)" not in settings or 'include(":feature-push-google")' not in settings:
+        out.append("settings: :feature-push-google not gated on parsed googlePush")
+    if "incompatible with -PfdroidWithoutAmr=true" not in settings:
+        out.append("settings: missing F-Droid/Google incompatibility guard (#708)")
+    m = re.search(
+        rf'(?m)^[^\n]*buildConfigField\("boolean",\s*"GOOGLE_PUSH",\s*(.+)\)\s*$',
+        app,
+    )
+    if m is None:
+        out.append("missing BuildConfig field GOOGLE_PUSH")
+    elif m.group(1).strip() != "googlePush.toString()":
+        out.append(f"BuildConfig GOOGLE_PUSH not sourced from googlePush: {m.group(1)!r}")
+    if "if (googlePush)" not in app or 'project(":feature-push-google")' not in app:
+        out.append("app: :feature-push-google dependency not gated on parsed googlePush")
+    return out
+
+
+class GooglePushSwitch(unittest.TestCase):
+    def setUp(self):
+        self.settings = SETTINGS.read_text()
+        self.gradle = APP_GRADLE.read_text()
+
+    def test_real_tree_value_semantics_ok(self):
+        self.assertEqual(google_problems(self.settings, self.gradle), [])
+
+    def test_presence_trap_in_app_fails(self):
+        mutated = self.gradle.replace(
+            'providers.gradleProperty("googlePush").orNull',
+            'providers.gradleProperty("googlePush").isPresent',
+        )
+        self.assertNotEqual(mutated, self.gradle)
+        found = google_problems(self.settings, mutated)
+        self.assertTrue(any("presence" in p for p in found), found)
+
+    def test_presence_trap_in_settings_fails(self):
+        mutated = self.settings.replace("if (googlePush) {", "if (providers.gradleProperty(\"googlePush\").isPresent) {")
+        self.assertNotEqual(mutated, self.settings)
+        found = google_problems(mutated, self.gradle)
+        self.assertTrue(any("presence" in p for p in found), found)
+
+    def test_missing_invalid_rejection_fails(self):
+        mutated = self.settings.replace(
+            "Invalid -PgooglePush value", "Invalid googlePush value"
+        )
+        self.assertNotEqual(mutated, self.settings)
+        found = google_problems(mutated, self.gradle)
+        self.assertTrue(any("Invalid -PgooglePush" in p for p in found), found)
+
+    def test_missing_fdroid_guard_fails(self):
+        mutated = self.settings.replace(
+            "incompatible with -PfdroidWithoutAmr=true", "incompatible inputs"
+        )
+        self.assertNotEqual(mutated, self.settings)
+        found = google_problems(mutated, self.gradle)
+        self.assertTrue(any("F-Droid" in p for p in found), found)
+
+    def test_hardcoded_google_push_field_fails(self):
+        mutated = re.sub(
+            r'(buildConfigField\("boolean",\s*"GOOGLE_PUSH",\s*)googlePush\.toString\(\)',
+            r"\1false",
+            self.gradle,
+        )
+        self.assertNotEqual(mutated, self.gradle)
+        found = google_problems(self.settings, mutated)
+        self.assertTrue(any("GOOGLE_PUSH" in p for p in found), found)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

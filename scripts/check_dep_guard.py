@@ -59,7 +59,9 @@ its module's every settings include(...) sits inside `if (... gradleProperty
 ("NAME") ...) { }` blocks AND every project dependency reaching that module
 from another module sits inside a guard testing one of those properties.
 `val googlePush = providers.gradleProperty("googlePush").isPresent` bindings
-are followed. A declaration itself may also carry the opt-in guard (e.g. a
+are followed, as are issue-#708 value-semantics bindings (`val googlePushRaw =
+providers.gradleProperty("googlePush").orNull` plus `val googlePush = when {
+... }` reading the raw val, resolved transitively). A declaration itself may also carry the opt-in guard (e.g. a
 project dependency inside `if (googlePush) { }`). The token set is broad on
 purpose: com.google.firebase, com.google.android.gms, com.google.android.gcm,
 firebase, play-services, embedded-fcm/embedded_fcm and google-push, matching
@@ -457,6 +459,25 @@ def if_property_spans(text):
                        m.group(2))
         if pm:
             bindings[m.group(1)] = pm.group(1)
+    # Issue #708 value-semantics form: `val googlePush = when { ... }`
+    # whose branches read a property-bound raw val (googlePushRaw)
+    # inherit that property's binding, so `if (googlePush)` guards
+    # resolve to the underlying Gradle property like the presence form.
+    for m in re.finditer(r"\b(?:val|var)\s+([A-Za-z_]\w*)\s*=\s*when\s*\{",
+                         text):
+        i, depth = m.end() - 1, 0
+        while i < len(text):
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        body = text[m.end():i]
+        for bound_name, prop in list(bindings.items()):
+            if re.search(rf"\b{re.escape(bound_name)}\b", body):
+                bindings[m.group(1)] = prop
     spans = []
     for m in re.finditer(r"\bif\s*\(", text):
         i, depth = m.end() - 1, 0

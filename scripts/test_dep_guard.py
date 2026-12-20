@@ -575,7 +575,7 @@ class DepGuardTests(unittest.TestCase):
         def mutate(tree):
             p = Path(tree) / "settings.gradle.kts"
             text = p.read_text()
-            old = ('    if (providers.gradleProperty("googlePush").isPresent) {\n'
+            old = ('    if (googlePush) {\n'
                    '        include(":feature-push-google")\n'
                    '    }\n')
             self.assertIn(old, text)
