@@ -17,7 +17,7 @@ defines that artifact. It changes no Play-facing configuration.
 | CI candidate names | `app-smsRoleProof-<abi>-release-unsigned.apk` per split (+ universal) in artifact `evensteven-smsproof-<sha>` (unsigned evidence build, tags/dispatch only) |
 | Signing | Release signing via the existing `keystore.properties` mechanism (`signingConfigs.release`, applied only when the file exists on the builder). **Ship asset must be signed on the lab builder (VM132-class) with the owner-held release keystore** — the same signer family as other lab builds. CI has no keystore and produces the unsigned candidate only; never publish the CI unsigned APK as the installable asset. Debug-variant proof builds (lab debug signer) remain dev/test builds only. |
 | Minification | Release defaults (`isMinifyEnabled`/`isShrinkResources`, `proguard-rules.pro`) — identical to the Play release build |
-| 16 KiB | Same preBuild native gate + bundle/APK verifiers as the standard release (the proof flavor adds no native libs; the gate runs on its variants too) |
+| 16 KiB | Same preBuild native gate + bundle/APK verifiers as the standard release; CI runs `verify-bundle-splits.py` + `verify-16k-apk.py` on the SMS ship splits (tags/dispatch, issue #5) |
 
 ## Why `-PsmsProofShip` exists
 
@@ -93,6 +93,11 @@ above is the first non-Play channel.
   descriptor-logged only; no MMS compose/display wiring
   (`MessagesTab` has no MMS path today — #42 AC2 partial). The release
   must not claim MMS support it does not have.
+- [ ] 16 KiB verified on the exact ship splits: bundle-split and
+  per-APK `verify-bundle-splits.py` / `verify-16k-apk.py` PASS_16K
+  (arm64 + universal graded; armeabi zipalign-only, fail-closed
+  ungraded) — CI step "Verify non-Play SMS ship splits (16 KiB)" on
+  tags/dispatch, or the RELEASING.md checklist commands run locally.
 - [ ] Signed asset verified: `apksigner verify --print-certs` signer
   matches the lab release identity; SHA-256 recorded; clean install +
   default-SMS role grant + one real send/receive round-trip on S25
