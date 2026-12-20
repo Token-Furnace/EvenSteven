@@ -26,7 +26,7 @@ class CarrierSmsHistoryMapperTest {
         subscriptionId: Int = 1,
         address: String = "+12125550101",
         body: String = "hello",
-        dateMs: Long = providerId * 1_000L,
+        dateMs: Long = 20_000L - providerId * 1_000L,
         type: Int = MESSAGE_TYPE_INBOX,
         read: Boolean = true,
         delivered: Boolean = false,
@@ -121,22 +121,32 @@ class CarrierSmsHistoryMapperTest {
     }
 
     @Test
-    fun conversationsSortNewestFirstMessagesAscend() {
+    fun conversationsSortNewestFirstMessagesAscendByInsertion() {
+        // Clock-jump rows: within thread ...101 row 3 arrives later but is
+        // stamped older (500 < 1000); within thread ...102 row 4 arrives later
+        // stamped older than row 2 (800 < 900 after the jump). Insertion order
+        // (providerId asc) must win everywhere; wall stays display-only.
         val rows = listOf(
-            row(1, address = "+12125550101", dateMs = 100L, body = "a1"),
+            row(1, address = "+12125550101", dateMs = 1000L, body = "a1"),
             row(2, address = "+12125550102", dateMs = 900L, body = "b1"),
             row(3, address = "+12125550101", dateMs = 500L, body = "a2"),
-            row(4, address = "+12125550102", dateMs = 950L, body = "b2"),
+            row(4, address = "+12125550102", dateMs = 800L, body = "b2"),
         )
 
         val (conversations, byThread) = CarrierSmsHistoryMapper.mapHistory(rows)
 
+        // thread ...102 carries max providerId 4 > 3: newest-first by insertion.
         assertEquals("carrier:1|2125550102", conversations[0].threadKey)
-        assertEquals(950L, conversations[0].lastTimestampMs)
+        // display-only wall of the latest-inserted row (4, stamped 800).
+        assertEquals(800L, conversations[0].lastTimestampMs)
         assertEquals("b2", conversations[0].lastMessagePreview)
         assertEquals(
             listOf("a1", "a2"),
             byThread.getValue("carrier:1|2125550101").map { it.body },
+        )
+        assertEquals(
+            listOf("b1", "b2"),
+            byThread.getValue("carrier:1|2125550102").map { it.body },
         )
     }
 

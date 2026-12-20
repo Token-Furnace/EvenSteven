@@ -74,12 +74,22 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             blockedCache = null
             return emptyList()
         }
-        return blockedCache ?: org.evensteven.phone.sms.eligibility
-            .loadBlockedCarrierMessages(context)
-            .sortedBy { it.timestampMs }
-            .takeLast(MAX_BLOCKED_ROWS)
-            .also { blockedCache = it }
+        return blockedCache ?: keepLatestBlockedRows(
+            org.evensteven.phone.sms.eligibility.loadBlockedCarrierMessages(context),
+        ).also { blockedCache = it }
     }
+
+    /**
+     * #609 follow-up: blocked_sms.id AUTOINCREMENT is the insert order;
+     * ascending PRIMARY keeps the latest-inserted MAX_BLOCKED_ROWS rows
+     * (oldest-first among kept) under clock jumps. Wall timestampMs stays
+     * display-only; unparseable ids sort oldest-first (dropped first when
+     * over the cap).
+     */
+    internal fun keepLatestBlockedRows(messages: List<VoipMessage>): List<VoipMessage> =
+        messages
+            .sortedBy { it.id.removePrefix("blocked:").toLongOrNull() ?: Long.MIN_VALUE }
+            .takeLast(MAX_BLOCKED_ROWS)
 
     override fun markRead(context: Context, threadKey: String): Boolean {
         val gate = AndroidSmsRoleGate(context)
@@ -443,10 +453,11 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 projection,
                 null,
                 null,
-                // #609: _ID is the provider's insert order (persisted at insert);
-                // DESC tiebreak keeps newest inserted first among equal DATE rows
-                // and pins the MAX_ROWS cap boundary.
-                "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC",
+                // #609 follow-up: _ID is the provider's insert order (persisted
+                // at insert); DESC primary keeps the arrival-newest rows inside
+                // the MAX_ROWS cap under clock jumps. Wall DATE stays
+                // display-only (rows carry dateMs for display).
+                "${Telephony.Sms._ID} DESC",
             )?.use { cursor ->
                 val out = mutableListOf<CarrierSmsHistoryMapper.CarrierSmsRow>()
                 while (cursor.moveToNext() && out.size < MAX_ROWS) {
