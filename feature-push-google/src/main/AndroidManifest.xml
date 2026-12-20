@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Google push adapter declarations (#19 slice 7 part B). This module is
+  included only under -PgooglePush; the default build contains none of
+  this. No permissions are declared here (the app manifest owns them).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- FCM receive entry point for the optional Google wake transport. -->
+        <service
+            android:name="org.evensteven.phone.googlepush.EvenStevenFirebaseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
