@@ -182,7 +182,14 @@ jobs:
         # 64-bit graded; the armeabi-v7a (32-bit) split is checked for
         # zipalign only and must fail closed as ungraded, never pass
         # vacuously. The bundle-split verifier needs the SMS AAB, so
-        # build it here from the same flags (unsigned, CI-only).
+        # build it here (unsigned, CI-only). It deliberately omits
+        # -PabiSplits=true: bundleRelease with abi splits in one
+        # invocation fails AGP buildReleasePreBundle ("more than one
+        # matching element", proven in the engine-free step below), so
+        # bundletool derives the arm64 splits from the universal AAB
+        # (base versionCode, not the SMS ship split scheme); the
+        # verifiers grade native libs/zipalign only, never versionCode.
+        # This step is tag/manual-gated, hence unproven by PR CI.
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         run: |
           gradle :app:bundleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true --no-daemon --console=plain
