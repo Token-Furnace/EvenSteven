@@ -2845,7 +2845,7 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, false)
 			if err != nil {
 				emitLog("SOCKS+TURN audio allocate FAILED for " + s.key + ": " + err.Error())
-				return failSetup("turn-allocate-failed")
+				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
@@ -2880,7 +2880,7 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, true)
 			if err != nil {
 				emitLog("SOCKS+TURN video allocate FAILED for " + s.key + ": " + err.Error())
-				return failSetup("turn-allocate-failed")
+				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
@@ -3006,7 +3006,7 @@ func (s *sipRelayInstance) processInboundSocksTurnSipRouted(ctx context.Context,
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, false)
 			if err != nil {
 				emitLog("SOCKS+TURN inbound audio allocate FAILED for " + s.key + ": " + err.Error())
-				return failSetup("turn-allocate-failed")
+				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
@@ -3028,7 +3028,7 @@ func (s *sipRelayInstance) processInboundSocksTurnSipRouted(ctx context.Context,
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, true)
 			if err != nil {
 				emitLog("SOCKS+TURN inbound video allocate FAILED for " + s.key + ": " + err.Error())
-				return failSetup("turn-allocate-failed")
+				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
@@ -3830,15 +3830,19 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 	s.mu.Unlock()
 
 	failed, pending := false, false
+	dateReason := ""
 	for _, p := range pairs {
 		if s.ctx != nil && s.ctx.Err() != nil {
 			return
 		}
 		if err := s.rebindPair(p, cfg); err != nil {
+			if r := turnAllocFailureReason(err, ""); r != "" && dateReason == "" {
+				dateReason = r
+			}
 			if p.isEstablished() && !p.isClosed() {
 				// A live call waits out the grace window; the retry
 				// loop re-allocates until the network is usable.
-				s.onTurnAllocationFailed(p, "turn-rebind-failed")
+				s.onTurnAllocationFailed(p, turnAllocFailureReason(err, "turn-rebind-failed"))
 				pending = true
 				continue
 			}
@@ -3866,6 +3870,9 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 			// mark failed so OnRelayRebound is NOT emitted for a
 			// session whose SIP leg was never re-established. With a live
 			// call the leg keeps redialling and emitReboundWhenSipUp waits.
+			if r := turnAllocFailureReason(err, ""); r != "" && dateReason == "" {
+				dateReason = r
+			}
 			if !s.hasEstablishedPair() {
 				failed = true
 			}
@@ -3878,7 +3885,13 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 		return
 	}
 	if failed {
-		emitRelayMediaFailed(s.key, "turn-rebind-failed")
+		// Aggregate emit keeps the first date-classified cause when
+		// one was seen (#625 TURN leg); otherwise the generic code.
+		reason := dateReason
+		if reason == "" {
+			reason = "turn-rebind-failed"
+		}
+		emitRelayMediaFailed(s.key, reason)
 		return
 	}
 	if pending {

@@ -1634,7 +1634,17 @@ class UnifiedCallCoordinator(
      * falls back to direct media and never logs [relayKey] or raw [reason].
      */
     fun onSocksTurnRelayMediaFailed(relayKey: String, reason: String) {
-        onSipLog("SOCKS+TURN media relay lost — terminating affected calls (fail-closed)")
+        // Reason codes are fixed bridge constants (never raw error
+        // text); the certificate-date codes are allowlisted so a
+        // skewed device clock is diagnosable from the SIP log (#625).
+        val reasonSuffix = if (
+            reason == "tls-cert-date-expired" || reason == "tls-cert-date-not-yet-valid"
+        ) {
+            " reason=$reason"
+        } else {
+            ""
+        }
+        onSipLog("SOCKS+TURN media relay lost — terminating affected calls (fail-closed)$reasonSuffix")
         engine?.terminateRelayCallsOnFailure(relayKey, reason)
     }
 

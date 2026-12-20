@@ -137,6 +137,26 @@ func TestRelayTLSDateFailureCode(t *testing.T) {
 	}
 }
 
+// TestTurnAllocFailureReason pins the TURN-leg reason mapping
+// (issue #625): date-classified allocation failures name the date
+// cause; everything else keeps the caller's generic reason.
+func TestTurnAllocFailureReason(t *testing.T) {
+	expired := x509.CertificateInvalidError{Detail: "current time 2026-06-01 is after 2026-01-01"}
+	notYet := x509.CertificateInvalidError{Detail: "current time 2026-01-01 is before 2027-01-01"}
+	if got := turnAllocFailureReason(expired, "turn-allocate-failed"); got != "tls-cert-date-expired" {
+		t.Fatalf("expired reason = %q, want tls-cert-date-expired", got)
+	}
+	if got := turnAllocFailureReason(fmt.Errorf("dial: %w", notYet), "turn-rebind-failed"); got != "tls-cert-date-not-yet-valid" {
+		t.Fatalf("not-yet-valid reason = %q, want tls-cert-date-not-yet-valid", got)
+	}
+	if got := turnAllocFailureReason(errors.New("connection refused"), "turn-allocate-failed"); got != "turn-allocate-failed" {
+		t.Fatalf("generic reason = %q, want turn-allocate-failed passthrough", got)
+	}
+	if got := turnAllocFailureReason(nil, "turn-rebind-failed"); got != "turn-rebind-failed" {
+		t.Fatalf("nil reason = %q, want turn-rebind-failed passthrough", got)
+	}
+}
+
 // TestDialSocksRemoteCertDateCode drives a real setup dial against
 // TLS registrars with expired / not-yet-valid leaves (issue #625 Go
 // leg): the handshake failure must classify to -2 / -3 so Ensure*
