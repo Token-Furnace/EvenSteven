@@ -103,6 +103,11 @@ class SipForegroundService : Service() {
         if (fgsRetryAttempt >= delaysMs.size) {
             // Avoid Android 14+ ForegroundServiceDidNotStartInTimeException crash
             Log.e(TAG, "onCreate: startForeground failed after retries, stopping self")
+            // Publish before stopSelf(): onDestroy (and its push stop()) is
+            // asynchronous and not guaranteed if the process dies first.
+            runCatching {
+                EvenStevenApp.instance.pushNotificationManager.onSipForegroundStartFailed()
+            }
             stopSelf()
             return
         }
