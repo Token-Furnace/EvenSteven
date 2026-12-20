@@ -654,11 +654,17 @@ func TestPumpsDropUntilTargetsLearned(t *testing.T) {
 // fakePacketConn is a scriptable net.PacketConn for pump tests: the
 // first ReadFrom returns readPacket from readAddr, later reads block
 // until Close; WriteTo always fails with writeErr (when set).
+type fakePacket struct {
+	pkt  []byte
+	addr net.Addr
+}
+
 type fakePacketConn struct {
 	mu         sync.Mutex
 	readPacket []byte
 	readAddr   net.Addr
 	readDone   bool
+	queue      []fakePacket
 	writeErr   error
 	writes     int
 	closedCh   chan struct{}
@@ -669,8 +675,24 @@ func newFakePacketConn() *fakePacketConn {
 	return &fakePacketConn{closedCh: make(chan struct{})}
 }
 
+// enqueuePacket scripts one queued ReadFrom packet (FIFO, drained
+// before the single readPacket/readAddr behavior below).
+func (f *fakePacketConn) enqueuePacket(pkt []byte, addr net.Addr) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.queue = append(f.queue, fakePacket{pkt: pkt, addr: addr})
+}
+
 func (f *fakePacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
 	f.mu.Lock()
+	if len(f.queue) > 0 {
+		head := f.queue[0]
+		f.queue = f.queue[1:]
+		n := copy(p, head.pkt)
+		addr := head.addr
+		f.mu.Unlock()
+		return n, addr, nil
+	}
 	if !f.readDone && f.readPacket != nil {
 		f.readDone = true
 		n := copy(p, f.readPacket)
@@ -1083,6 +1105,104 @@ func TestPeerIsLoopback(t *testing.T) {
 // once SDP processing binds the local/remote targets, packets from any
 // other source are dropped (never forwarded, never overwrite the bound
 // target), while packets from the bound sources still forward.
+// TestIsTailnetAddr pins the CGNAT/ULA ranges used by the RX pump's
+// NAT-source learning (#377 hop2).
+func TestIsTailnetAddr(t *testing.T) {
+	cases := []struct {
+		ip   string
+		want bool
+	}{
+		{"100.64.0.1", true},
+		{"100.72.205.80", true},
+		{"100.127.255.255", true},
+		{"100.63.255.255", false},
+		{"100.128.0.1", false},
+		{"10.203.63.1", false},
+		{"192.168.1.1", false},
+		{"8.8.8.8", false},
+		{"fd7a:115c::1", true},
+		{"fd7a:115d::1", false},
+		{"fe80::1", false},
+		{"2001:db8::1", false},
+	}
+	for _, tc := range cases {
+		if got := isTailnetAddr(net.ParseIP(tc.ip)); got != tc.want {
+			t.Fatalf("isTailnetAddr(%s) = %v, want %v", tc.ip, got, tc.want)
+		}
+	}
+	if isTailnetAddr(nil) {
+		t.Fatal("isTailnetAddr(nil) = true, want false")
+	}
+}
+
+// TestPumpTailnetLearnsNatSourceAfterSdpBind is the #377 hop2
+// reproduction: SDP binds remoteTarget to the PBX LAN IP
+// (10.203.63.1:20016) but return media arrives from the subnet
+// router's tailnet IP (100.72.205.80:42441, NAT source). Pre-fix the
+// packet is spoof-dropped forever (RX=0); post-fix the pump learns/
+// rebinds the tailnet source once and forwards, while a later
+// foreign non-tailnet source still drops.
+func TestPumpTailnetLearnsNatSourceAfterSdpBind(t *testing.T) {
+	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = localConn.Close() }()
+	phoneSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = phoneSock.Close() }()
+	phoneAddr := phoneSock.LocalAddr().(*net.UDPAddr)
+
+	tail := newFakePacketConn()
+	defer func() { _ = tail.Close() }()
+	natSrc := &net.UDPAddr{IP: net.ParseIP("100.72.205.80"), Port: 42441}
+	foreignSrc := &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: 53000}
+	tail.enqueuePacket([]byte("down-nat-1"), natSrc)
+	tail.enqueuePacket([]byte("down-nat-2"), natSrc)
+	tail.enqueuePacket([]byte("down-foreign"), foreignSrc)
+
+	relay := &rtpRelay{
+		localConn:  localConn,
+		tailConn:   tail,
+		localPort:  localConn.LocalAddr().(*net.UDPAddr).Port,
+		lastActive: time.Now(),
+		kind:       "audio-rtp",
+	}
+	relay.setLocalTarget(phoneAddr.Port)
+	relay.setRemoteTarget("10.203.63.1", 20016)
+	go relay.pumpTailnetToLocal(tail, 0)
+
+	buf := make([]byte, 64)
+	readPhone := func(want string) {
+		t.Helper()
+		_ = phoneSock.SetReadDeadline(time.Now().Add(2 * time.Second))
+		n, _, err := phoneSock.ReadFromUDP(buf)
+		if err != nil {
+			t.Fatalf("phone did not receive %q: %v", want, err)
+		}
+		if string(buf[:n]) != want {
+			t.Fatalf("phone received %q, want %q", buf[:n], want)
+		}
+	}
+	readPhone("down-nat-1")
+	readPhone("down-nat-2")
+
+	// Foreign non-tailnet source still drops after learning.
+	_ = phoneSock.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if n, _, err := phoneSock.ReadFromUDP(buf); err == nil {
+		t.Fatalf("foreign source packet forwarded (%d bytes), want drop", n)
+	}
+
+	relay.mu.Lock()
+	bound := relay.remoteTarget
+	relay.mu.Unlock()
+	if !udpAddrEqual(addrToUDPAddr(bound), natSrc) {
+		t.Fatalf("remoteTarget = %v, want learned NAT source %v", bound, natSrc)
+	}
+}
+
 func TestPumpsRejectSpoofedSourcesAfterSdpBind(t *testing.T) {
 	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
