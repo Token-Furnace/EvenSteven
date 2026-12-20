@@ -188,7 +188,8 @@
         "text": "sim.effectiveLabel (title); simSubtitle(effectiveLabel, systemLabel, phoneNumber, slotIndex) (subtitle)",
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "separatorResource": "R.string.display_separator_bullet"
       },
       "states": [
         "title = sim.effectiveLabel",

@@ -1258,7 +1258,7 @@
         "tap: dismiss dialog without side effects"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:411",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:420",
       "dataSource": "ThreadUiEvent.ActionDismissed",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:257",
       "enginePaths": {
@@ -1267,7 +1267,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "dismissButton of the AlertDialog; confirmButton is empty.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:355"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:420"
     },
     {
       "id": "messages_new_message_dialog",
@@ -1944,6 +1944,37 @@
       },
       "conditions": "state.primaryAction == null && downloading",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MmsMessageCard.kt:135"
+    },
+    {
+      "id": "messages_add_picture",
+      "parent": "messages_tab",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_mms_add_picture",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_carrier_sms_and_not_blocked",
+        "hidden_when_blocked_thread"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for carrier SMS conversation; testTag messages_add_picture",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:247",
+      "dataSource": "conversation.transport == CARRIER_SMS && !isBlockedThread",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:218",
+      "enginePaths": {
+        "baresip": "Not involved: carrier SMS/MMS attach path.",
+        "linphone": "Not involved: carrier SMS/MMS attach path.",
+        "parity": "cellular-only",
+        "parityNote": "not_applicable"
+      },
+      "conditions": "Shown only for carrier SMS conversations that are not blocked; launches system photo picker and sends MMS picture.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:246"
     }
   ]
 }

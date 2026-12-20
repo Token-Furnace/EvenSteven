@@ -582,7 +582,9 @@
         "text": "rec.lineLabel • dd MMM, HH:mm; trailing rec.durationSec s when duration > 0",
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "lineStatusFormatResource": "R.string.line_status_format",
+        "durationResource": "R.string.duration_seconds_short"
       },
       "states": [
         "showDuration when UnifiedCallRecord.durationSec > 0",

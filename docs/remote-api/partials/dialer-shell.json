@@ -189,16 +189,16 @@
         "tap"
       ],
       "codePath": "Surface clickable → context.startActivity(InCallActivity, FLAG_ACTIVITY_SINGLE_TOP)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:892",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:901",
       "dataSource": "callState.primaryCall (remoteName, remoteNumber)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:891",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:892",
       "enginePaths": {
         "baresip": "call state via UnifiedCallCoordinator",
         "linphone": "call state via UnifiedCallCoordinator",
         "parity": "identical"
       },
       "conditions": "callState.primaryCall != null",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:891"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:900"
     },
     {
       "id": "main_set_default_dialer_button",
@@ -252,19 +252,19 @@
         "tap"
       ],
       "codePath": "IconButton onClick { dismissDefaultBanner = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:988",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1044",
       "sourceRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1035"
       ],
       "dataSource": "dismissDefaultBanner",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:357",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:361",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Inside main_default_dialer_banner (second instance at line 950 in wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:990"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:999"
     },
     {
       "id": "main_fab_open_dialpad",
@@ -945,7 +945,8 @@
         "text": null,
         "stringResource": "R.string.select_line",
         "contentDescriptionResource": null,
-        "contentDescriptionText": "Select line: <currentLineLabel>"
+        "contentDescriptionText": "Select line: <currentLineLabel>",
+        "accessibilityFormatResource": "R.string.label_value_format"
       },
       "states": [
         "kind_sim",
@@ -1040,7 +1041,8 @@
         "text": "<sim.effectiveLabel> · <systemLabel> • <phoneNumber>",
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "separatorResource": "R.string.display_separator_bullet"
       },
       "states": [
         "enabled",
@@ -1098,7 +1100,8 @@
         "text": "<sip.effectiveLabel> · <username>@<domain> • <registration label>",
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "lineStatusFormatResource": "R.string.line_status_format"
       },
       "states": [
         "registration_registered",
@@ -1191,7 +1194,8 @@
         "text": null,
         "stringResource": "R.string.sip_uri_needs_sip_line",
         "contentDescriptionResource": null,
-        "contentDescriptionText": "Select line: <sip_uri_needs_sip_line>"
+        "contentDescriptionText": "Select line: <sip_uri_needs_sip_line>",
+        "accessibilityFormatResource": "R.string.label_value_format"
       },
       "states": [
         "visible_when_sip_like_input_with_sim_selected"
@@ -1892,7 +1896,8 @@
         "text": "Call via SIM | <line label> | Call",
         "stringResource": "R.string.call_via_sim",
         "contentDescriptionResource": null,
-        "contentDescriptionText": "Call via SIM: <line label>"
+        "contentDescriptionText": "Call via SIM: <line label>",
+        "accessibilityFormatResource": "R.string.label_value_format"
       },
       "states": [
         "enabled_when_can_call_sim",
@@ -1928,7 +1933,8 @@
         "stringResource": "R.string.audio",
         "contentDescriptionResource": null,
         "contentDescriptionText": "Call via SIP: Audio",
-        "contentDescriptionPrefixResource": "R.string.call_via_sip"
+        "contentDescriptionPrefixResource": "R.string.call_via_sip",
+        "accessibilityFormatResource": "R.string.label_value_format"
       },
       "states": [
         "enabled_when_can_call_sip",
@@ -1962,7 +1968,8 @@
         "stringResource": "R.string.video",
         "contentDescriptionResource": null,
         "contentDescriptionText": "Call via SIP: Video",
-        "contentDescriptionPrefixResource": "R.string.call_via_sip"
+        "contentDescriptionPrefixResource": "R.string.call_via_sip",
+        "accessibilityFormatResource": "R.string.label_value_format"
       },
       "states": [
         "enabled_when_can_call_sip",
@@ -1996,7 +2003,8 @@
         "stringResource": "R.string.audio",
         "contentDescriptionResource": null,
         "contentDescriptionText": "Call via SIP: Audio",
-        "contentDescriptionPrefixResource": "R.string.call_via_sip"
+        "contentDescriptionPrefixResource": "R.string.call_via_sip",
+        "accessibilityFormatResource": "R.string.label_value_format"
       },
       "states": [
         "enabled_when_number_nonblank",
@@ -2034,7 +2042,8 @@
         "stringResource": "R.string.video",
         "contentDescriptionResource": null,
         "contentDescriptionText": "Call via SIP: Video",
-        "contentDescriptionPrefixResource": "R.string.call_via_sip"
+        "contentDescriptionPrefixResource": "R.string.call_via_sip",
+        "accessibilityFormatResource": "R.string.label_value_format"
       },
       "states": [
         "enabled_when_number_nonblank",
@@ -2305,7 +2314,8 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": "contentDescription parameter"
+        "contentDescriptionText": "contentDescription parameter",
+        "accessibilityFormatResource": "R.string.label_value_format"
       },
       "states": [
         "enabled_when_number_nonblank",

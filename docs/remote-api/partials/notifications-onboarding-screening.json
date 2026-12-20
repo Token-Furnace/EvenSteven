@@ -11,7 +11,9 @@
         "text": "<remoteName or remoteNumber>",
         "stringResource": "R.string.notif_answer; R.string.notif_decline",
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "contentTextResource": "R.string.incoming_call_sip_line_number",
+        "fallbackContentTextResource": "R.string.incoming_call_sip_line"
       },
       "states": [
         "android13_callstyle: Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent), category call, ongoing",
@@ -51,7 +53,8 @@
         "stringResource": "R.string.notif_hangup",
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceRecordingTitle": "R.string.recording_title_with_marker"
+        "stringResourceRecordingTitle": "R.string.recording_title_with_marker",
+        "lineStatusFormatResource": "R.string.line_status_format"
       },
       "states": [
         "android13_callstyle_with_service: Notification.CallStyle.forOngoingCall(caller, hangupIntent), chronometer, posted via startForeground id 1004",
@@ -511,10 +514,10 @@
         "invoke onWakeSip callback",
         "register/unregister UnifiedPush distributor"
       ],
-      "codePath": "app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:37",
+      "codePath": "feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt",
+      "codeRef": "feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:48",
       "dataSource": "SettingsSnapshot + SipAccountRepository + DirectNtfyClient/UnifiedPushProtocol",
-      "dataRef": "app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:37",
+      "dataRef": "feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:48",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -522,8 +525,8 @@
         "parityNote": "same"
       },
       "conditions": "Posts no user notification itself; it only raises the SIP foreground service and wakes SIP. Started/updated from SipForegroundService.onCreate and settings changes.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:37",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:37-128,166-253; app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:131; UnifiedPushReceiver.kt",
+      "sourceRef": "feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:48",
+      "sourceRefAlso": "feature-push/src/main/kotlin/org/evensteven/phone/push/PushSession.kt:56-168,221-382; app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:131; feature-push-android/src/main/java/org/evensteven/phone/push/UnifiedPushReceiver.kt",
       "dataRefAlso": "pushEnabled, pushMode, pushDistributorPackage, pushUnifiedEndpoint, pushNtfyServerUrl, pushNtfyTopic, pushWebPushEncrypted, ntfy auth token, web push keys"
     },
     {
@@ -1216,7 +1219,7 @@
         "rendered only when explicitDeny is non-empty and screening is enabled",
         "entries sorted",
         "each row has a Remove action (R.string.remove)",
-        "entry remove button (TextButton onRemove at app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:211, string R.string.remove)"
+        "entry remove button (TextButton onRemove at app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:303, string R.string.remove)"
       ],
       "actions": [
         "Remove -> onSetScreeningRules(deny - entry, allow unchanged)"
@@ -1235,7 +1238,7 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:169",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:169-175,186-217; app/src/main/res/values/strings.xml:36,412",
       "dataRefAlso": "explicitDeny",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:211"
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:303"
     },
     {
       "id": "screening_allowed_list",
@@ -1252,7 +1255,7 @@
         "rendered only when explicitAllow is non-empty and screening is enabled",
         "entries sorted",
         "each row has a Remove action (R.string.remove)",
-        "entry remove button (TextButton onRemove at app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:211, string R.string.remove)"
+        "entry remove button (TextButton onRemove at app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:303, string R.string.remove)"
       ],
       "actions": [
         "Remove -> onSetScreeningRules(deny unchanged, allow - entry)"
@@ -1271,7 +1274,7 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:176",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:176-182,186-217; app/src/main/res/values/strings.xml:36,413",
       "dataRefAlso": "explicitAllow",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:211"
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:303"
     },
     {
       "id": "screening_service_call_response",
@@ -1650,6 +1653,218 @@
       "conditions": "never visible at this base; would label a withheld-number caller only if a future consumer renders ScreeningCallerPresentation.labelRes",
       "sourceRef": "app/src/main/java/org/evensteven/phone/model/CallerPresentationLabels.kt:41",
       "stringRef": "app/src/main/res/values/strings.xml:379"
+    },
+    {
+      "id": "sms_screening_section_header",
+      "parent": "SmsScreeningSettingsSection",
+      "kind": "section_header",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_screening_section_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always_shown_with_section"
+      ],
+      "actions": [],
+      "codePath": "SettingsSectionHeader(title = stringResource(R.string.sms_screening_section_title))",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:231",
+      "dataSource": "static section title",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:231",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "visible when parent (SmsScreeningSettingsSection) is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:230"
+    },
+    {
+      "id": "sms_screening_disclaimer_text",
+      "parent": "SmsScreeningSettingsSection",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_screening_disclaimer",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always_shown_with_section"
+      ],
+      "actions": [],
+      "codePath": "Text(text = stringResource(R.string.sms_screening_disclaimer)) under the enable switch",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:243",
+      "dataSource": "static text",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:243",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "visible when parent (SmsScreeningSettingsSection) is shown; shown even when SMS screening is disabled",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:242"
+    },
+    {
+      "id": "sms_screening_enable_switch",
+      "parent": "SmsScreeningSettingsSection",
+      "kind": "settings_row",
+      "role": "sms_screening_master_toggle",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_screening_enable_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "subtitleResource": "R.string.sms_screening_enable_subtitle"
+      },
+      "states": [
+        "checked = state.enabled",
+        "always shown"
+      ],
+      "actions": [
+        "toggle -> onSetSmsScreeningEnabled"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:235",
+      "dataSource": "SmsScreeningSectionState.enabled",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:195",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "visible when parent (SmsScreeningSettingsSection) is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:236"
+    },
+    {
+      "id": "sms_screening_saved_senders_only_switch",
+      "parent": "SmsScreeningSettingsSection",
+      "kind": "settings_row",
+      "role": "sms_alert_filter_toggle",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_saved_senders_only_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "subtitleResource": "R.string.sms_saved_senders_only_subtitle"
+      },
+      "states": [
+        "checked = savedSendersOnly",
+        "always shown (independent of SMS screening enabled)"
+      ],
+      "actions": [
+        "toggle -> onSetSmsSavedSendersOnly"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:248",
+      "dataSource": "SmsScreeningSectionState.savedSendersOnly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:198",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "visible when parent (SmsScreeningSettingsSection) is shown; independent of screening enabled",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:249"
+    },
+    {
+      "id": "sms_screening_reject_unknown_switch",
+      "parent": "SmsScreeningSettingsSection",
+      "kind": "settings_row",
+      "role": "sms_screening_policy_toggle",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_screening_reject_unknown_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "subtitleResource": "R.string.sms_screening_reject_unknown_subtitle"
+      },
+      "states": [
+        "visible only when SMS screening enabled",
+        "checked = rejectUnknown"
+      ],
+      "actions": [
+        "toggle -> onSetSmsScreeningRejectUnknown"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:257",
+      "dataSource": "SmsScreeningSectionState.rejectUnknown",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:196",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "visible only when state.enabled is true",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:258"
+    },
+    {
+      "id": "sms_screening_reject_withheld_switch",
+      "parent": "SmsScreeningSettingsSection",
+      "kind": "settings_row",
+      "role": "sms_screening_policy_toggle",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_screening_reject_withheld_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "subtitleResource": "R.string.sms_screening_reject_withheld_subtitle"
+      },
+      "states": [
+        "visible only when SMS screening enabled",
+        "checked = rejectWithheld"
+      ],
+      "actions": [
+        "toggle -> onSetSmsScreeningRejectWithheld"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:263",
+      "dataSource": "SmsScreeningSectionState.rejectWithheld",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:197",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "visible only when state.enabled is true",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:264"
+    },
+    {
+      "id": "sms_screening_shared_lists_hint",
+      "parent": "SmsScreeningSettingsSection",
+      "kind": "text",
+      "role": "hint",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_screening_shared_lists_hint",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible only when SMS screening enabled"
+      ],
+      "actions": [],
+      "codePath": "Text(text = stringResource(R.string.sms_screening_shared_lists_hint)) under the policy toggles",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:271",
+      "dataSource": "static text",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:271",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "visible only when state.enabled is true; no SMS number editor (shared lists edited in Call screening section)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt:270"
     }
   ]
 }

@@ -839,7 +839,9 @@
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
         "nameSourceCachedResource": "R.string.history_name_source_cached",
-        "nameSourceContactResource": "R.string.history_name_source_contact"
+        "nameSourceContactResource": "R.string.history_name_source_contact",
+        "separatorResource": "R.string.display_separator_bullet",
+        "durationResource": "R.string.duration_seconds_short"
       },
       "states": [
         "blank segments filtered out",
