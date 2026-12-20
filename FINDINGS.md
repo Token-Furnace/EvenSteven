@@ -2161,3 +2161,24 @@ dump's "absent, not off-screen" wording, not reproduced here; the fix removes
 the squeeze regardless by composing the deck at intrinsic height.
 (3) Scroll position on resuming/rotating back is not pinned; it resets with
 the modifier leaving the tree.
+
+Rebase re-verify (owner rebase onto FRESH origin/main 0c9cc245d, base was
+5cfdce09e, PR head 78e05e120 -> rebased 228ac1377 + this note): conflict
+only FINDINGS.md (main's #595 section and this #714 section both append at
+end) - resolved keeping both, #714 last; code files auto-merged clean.
+Redundancy check: main has zero incall commits 5cfdce09e..0c9cc245d and
+`git grep heldLandscape origin/main` empty - no equivalent held-deck scroll
+fix landed, nothing duplicated; PR diff vs new base unchanged (+336/-6, 4
+files). Builder rerun on the rebased tree via es-ship (VM19400, staged store
+AAR de8e00f559715de66d114e5e57c0e44ab50800ca-d4f3d1ba289f7d44f4c448c874ce16e4502775d94f4a02a35a2cdd2dca29b3b9.aar,
+sha-named tree == origin/main tailscale-bridge de8e00f5..., compile-verified):
+targeted `gradle --console=plain --no-daemon :app:testDebugUnitTest --tests
+org.evensteven.phone.ui.incall.InCallLandscapeOnHoldTest
+-x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL exit 0 in 1m17s, app
+tests=9 failures=0 errors=0 skipped=0; full `gradle --console=plain
+--no-daemon :app:testDebugUnitTest -x :app:verifyDebug16kNativeInputs` ->
+BUILD SUCCESSFUL exit 0 in 19s (incremental after targeted), app tests=1899
+failures=0 errors=0 skipped=0, 119 classes, fresh XMLs. -x
+:app:verifyDebug16kNativeInputs stub precedent kept, reported; builder
+journal CorruptedCacheException stacks are known infra noise, exit 0 with
+totals.
