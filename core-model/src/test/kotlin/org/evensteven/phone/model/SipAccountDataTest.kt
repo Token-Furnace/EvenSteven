@@ -87,6 +87,7 @@ class SipAccountDataTest {
         assertTrue(rendered.contains("turnRelayPassword=<redacted>"))
         assertTrue(rendered.contains("alice"))
         assertTrue(rendered.contains("example.com"))
+        assertTrue(rendered.contains("turnRelayTransport=TLS"))
     }
 
     @Test

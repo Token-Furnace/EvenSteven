@@ -89,7 +89,8 @@ data class SipAccount(
             " signalingProxyTls=$signalingProxyTls, mediaRelayPolicy=$mediaRelayPolicy," +
             " turnRelayHost=$turnRelayHost, turnRelayPort=$turnRelayPort," +
             " turnRelayUsername=$turnRelayUsername, turnRelayPassword=<redacted>," +
-            " turnRelayRealm=$turnRelayRealm, transport=$transport, preset=$preset," +
+            " turnRelayRealm=$turnRelayRealm," +
+            " turnRelayTransport=$turnRelayTransport, transport=$transport, preset=$preset," +
             " enabled=$enabled, useEmbeddedTailscale=$useEmbeddedTailscale," +
             " mediaEncryption=$mediaEncryption," +
             " mediaEncryptionMandatory=$mediaEncryptionMandatory," +

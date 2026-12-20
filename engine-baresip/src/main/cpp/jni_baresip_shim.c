@@ -609,8 +609,9 @@ static void shim_teardown_logging(void)
  * Server-name binding (issue #51 remainder 5): pinned libre verifies the
  * certificate hostname against the dialed connection host: sip/transp.c
  * conn_send() calls tls_set_verify_server(conn->sc, host), and
- * src/tls/openssl/tls.c maps that to SSL_set1_host (or the IP parameter
- * for IP literals) plus SNI. The Kotlin port preflight binds
+ * src/tls/openssl/tls.c maps that to SSL_set1_host plus SNI for
+ * hostnames, or the IP parameter for IP literals. The Kotlin port
+ * preflight binds
  * Account.tlsServerName to that same dialed route host for direct TLS
  * accounts (SignalingRoute sets both to the route host) and refuses
  * mismatches before any bridge call, so the name libre verifies is

@@ -403,8 +403,13 @@ class NativeBaresipPortTest {
             NativeBaresipPort.ERROR_UNSUPPORTED_SETTING,
             (mismatch as BaresipNativePort.Result.Error).code,
         )
+        val blankName = port.addAccount(account().copy(tlsServerName = "  "))
+        assertEquals(
+            NativeBaresipPort.ERROR_UNSUPPORTED_SETTING,
+            (blankName as BaresipNativePort.Result.Error).code,
+        )
         assertTrue(
-            port.addAccount(account().copy(tlsServerName = "  "))
+            port.addAccount(account().copy(routeHostBare = " "))
                 is BaresipNativePort.Result.Error,
         )
         assertEquals(0, bridge.addCount)
@@ -414,6 +419,22 @@ class NativeBaresipPortTest {
             .copy(tlsServerName = "2001:DB8::1")
         assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(bracketed))
         assertEquals(1, bridge.addCount)
+
+        // Reverse variant: bracketed name vs bare IPv6 route host.
+        val reverseBracketed = account(routeHostBare = "2001:db8::2")
+            .copy(id = "acc-3", tlsServerName = "[2001:db8::2]")
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(reverseBracketed))
+        assertEquals(2, bridge.addCount)
+
+        // The same gate applies on updateAccount, before any bridge call.
+        val badUpdate = port.updateAccount(
+            account().copy(tlsServerName = "other.example.com"),
+        )
+        assertEquals(
+            NativeBaresipPort.ERROR_UNSUPPORTED_SETTING,
+            (badUpdate as BaresipNativePort.Result.Error).code,
+        )
+        assertEquals(0, bridge.updateCount)
     }
 
     @Test
