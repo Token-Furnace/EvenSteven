@@ -2,6 +2,7 @@ package tsbridge
 
 import (
 	"encoding/hex"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -23,9 +24,19 @@ import (
 //   - A foreign app / adb shell dialer holds its client socket in
 //     ITS process, so that socket's inode is never in our fd table.
 //
-// peerIsOwnProcess therefore looks up the CLIENT endpoint's inode in
-// /proc/net/tcp (or tcp6) and requires it to be present in
-// /proc/self/fd.
+// The gate therefore looks up the CLIENT endpoint's inode — first
+// via the netlink inet_diag dump (peer_netlink.go), then in
+// /proc/net/tcp{,6}, then in /proc/self/net/tcp{,6} — and compares
+// it with /proc/self/fd. The result is three-valued
+// (peerOwnership, below): verified-own, verified-foreign, or
+// unverifiable. Only verified-foreign (or a real foreign
+// SO_PEERCRED UID, see peer_cred.go) refuses; unverifiable
+// accepts with a one-shot log — on Android the app UID cannot
+// read either /proc table (proven on emu5594), so the fail-closed
+// #646 posture refused every legitimate relay leg there, and
+// unverifiable restores the pre-#646 token-gate posture ONLY
+// where socket ownership cannot be established at all. A found
+// inode that is not ours is still a hard refusal on every path.
 //
 // Orientation matters (verified live, see FINDINGS): an accepted
 // connection has two /proc/net/tcp entries — the SERVER-side socket
@@ -43,23 +54,72 @@ import (
 // frames, so the client inode is stable while it is looked up.
 // Inode-keyed (not pid-keyed), so pid reuse is irrelevant.
 //
-// Fail-closed: any unreadable table, missing entry, non-ESTABLISHED
-// state, or inode absent from our fd table refuses the connection.
+// Decision: a found client inode in our fd table is
+// verified-own; a found client inode not in our (readable) fd
+// table is verified-foreign; every lookup failing (denied,
+// unreadable, not found) or the fd table itself being unreadable
+// is unverifiable. relayPeerUIDRefused (peer_cred.go) refuses
+// only verified-foreign (plus real foreign peer creds).
 
-// procNetTCPPaths / procNetTCP6Paths are tried in order. The first
-// path is the kernel-global table; the /proc/self/net fallback
-// names the same network-namespace table through our own pid
-// directory, which stays readable by this process itself even
-// under hidepid / SELinux policies that deny other pids' (or the
-// global) /proc/net entries to an app process. Whether Android's
-// untrusted_app domain may read either path must still be probed
-// on a device (see FINDINGS); both are attempted so a denial on
-// one does not decide the outcome.
+// procNetTCPPaths / procNetTCP6Paths are tried in lookup order
+// after netlink: (b) /proc/net/tcp{,6} (kernel-global table),
+// then (c) /proc/self/net/tcp{,6} (same netns table through our
+// own pid directory). On Android both are denied to the app UID
+// (proven on emu5594), so (c) is a belt-and-braces fallback for
+// policies that deny only one spelling; a denial or empty result
+// on one path never decides the outcome by itself — all paths
+// are attempted before the peer is called unverifiable.
 var (
 	procNetTCPPaths  = []string{"/proc/net/tcp", "/proc/self/net/tcp"}
 	procNetTCP6Paths = []string{"/proc/net/tcp6", "/proc/self/net/tcp6"}
 	procSelfFDPath   = "/proc/self/fd"
 )
+
+// peerOwnership is the three-valued result of the socket-inode
+// ownership check. The zero value is the safe-to-log default
+// (unverifiable), never "own".
+type peerOwnership int
+
+const (
+	// peerUnverifiable: no lookup path could establish the
+	// client socket's inode (netlink and every /proc table
+	// errored/denied/not-found, the fd table was unreadable, or
+	// the conn has no TCP addresses). The gate ACCEPTS
+	// (token gate only) — refusing here is what broke Android.
+	peerUnverifiable peerOwnership = iota
+	// peerOwn: the client socket's inode was found and is in
+	// our own fd table (verified-own).
+	peerOwn
+	// peerForeign: the client socket's inode was found and is
+	// NOT in our (readable) fd table (verified-foreign). The
+	// gate refuses.
+	peerForeign
+)
+
+func (o peerOwnership) String() string {
+	switch o {
+	case peerOwn:
+		return "verified-own"
+	case peerForeign:
+		return "verified-foreign"
+	default:
+		return "unverifiable"
+	}
+}
+
+// peerOwnershipForInode classifies one found inode against this
+// process's fd set. An unreadable fd directory makes the result
+// unverifiable, not foreign: "not in a set we could not read"
+// proves nothing about the dialer.
+func peerOwnershipForInode(inode string, own map[string]bool, fdReadable bool) peerOwnership {
+	if !fdReadable {
+		return peerUnverifiable
+	}
+	if own[inode] {
+		return peerOwn
+	}
+	return peerForeign
+}
 
 // tcpConnAddrs unwraps a (possibly TLS-wrapped) conn one NetConn
 // level like productionPeerCredUID, then requires both addresses
@@ -202,13 +262,19 @@ func parseProcNetTCP(data []byte, wantLocalIP net.IP, wantLocalPort int, wantRem
 // ownSocketInodesFrom collects the socket inodes owned by this
 // process by readlink-ing every entry of fdDir (normally
 // /proc/self/fd). Entries that vanish or cannot be read are
-// skipped individually; a directory that cannot be listed at all
-// yields an empty set (caller fails closed).
+// skipped individually; readable=false when the directory itself
+// cannot be listed at all (callers must not treat an empty set
+// from an unreadable directory as proof of foreign ownership).
 func ownSocketInodesFrom(fdDir string) map[string]bool {
+	own, _ := ownSocketInodesFromReadable(fdDir)
+	return own
+}
+
+func ownSocketInodesFromReadable(fdDir string) (map[string]bool, bool) {
 	own := make(map[string]bool)
 	entries, err := os.ReadDir(fdDir)
 	if err != nil {
-		return own
+		return own, false
 	}
 	for _, e := range entries {
 		target, err := os.Readlink(filepath.Join(fdDir, e.Name()))
@@ -219,7 +285,7 @@ func ownSocketInodesFrom(fdDir string) map[string]bool {
 			own[inode] = true
 		}
 	}
-	return own
+	return own, true
 }
 
 func parseSocketInodeLink(target string) (string, bool) {
@@ -238,29 +304,25 @@ func parseSocketInodeLink(target string) (string, bool) {
 	return inode, true
 }
 
-func readFirstReadable(paths []string) ([]byte, bool) {
-	for _, p := range paths {
-		data, err := os.ReadFile(p)
-		if err == nil {
-			return data, true
-		}
-	}
-	return nil, false
-}
-
-// peerIsOwnProcessFromProc is the injectable core of
-// productionPeerIsOwnProcess: paths are the proc tables and the
-// fd directory to consult. It expects conn to be the ACCEPTED
-// (server-side) connection — LocalAddr is our listener,
-// RemoteAddr is the dialer — and verifies that the CLIENT-side
-// socket entry (local = RemoteAddr, remote = LocalAddr) carries
-// an inode owned by this process. See the file header for why
-// the client orientation, not the server orientation, is the
-// discriminator.
-func peerIsOwnProcessFromProc(conn net.Conn, tcpPaths, tcp6Paths []string, fdDir string) bool {
+// peerOwnershipFromProcDetailed is the injectable /proc core of
+// the ownership check: paths are the proc tables (in lookup
+// order; production passes /proc/net/tcp{,6} then
+// /proc/self/net/tcp{,6}) and the fd directory to consult. It
+// expects conn to be the ACCEPTED (server-side) connection —
+// LocalAddr is our listener, RemoteAddr is the dialer — and
+// looks up the CLIENT-side socket entry (local = RemoteAddr,
+// remote = LocalAddr). See the file header for why the client
+// orientation, not the server orientation, is the discriminator.
+//
+// Returns the three-valued ownership, the path that supplied the
+// inode ("" when none did), and a short per-path attempt summary
+// for logs/probe detail. Every path is tried: a readable table
+// without the entry does not stop the next spelling from being
+// consulted. No inode found anywhere -> unverifiable.
+func peerOwnershipFromProcDetailed(conn net.Conn, tcpPaths, tcp6Paths []string, fdDir string) (peerOwnership, string, string) {
 	local, remote, ok := tcpConnAddrs(conn)
 	if !ok {
-		return false
+		return peerUnverifiable, "", "proc: conn has no TCP addresses"
 	}
 	// Listeners in this package are tcp4 127.0.0.1; a v6 endpoint
 	// on either side selects the tcp6 table.
@@ -268,14 +330,32 @@ func peerIsOwnProcessFromProc(conn net.Conn, tcpPaths, tcp6Paths []string, fdDir
 	if (local.IP != nil && local.IP.To4() == nil) || (remote.IP != nil && remote.IP.To4() == nil) {
 		paths = tcp6Paths
 	}
-	data, readable := readFirstReadable(paths)
-	if !readable {
-		return false
+	own, fdReadable := ownSocketInodesFromReadable(fdDir)
+	var attempts []string
+	for _, p := range paths {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			attempts = append(attempts, fmt.Sprintf("%s: %v", p, err))
+			continue
+		}
+		// Client endpoint is the dialer's socket.
+		inode, found := parseProcNetTCP(data, remote.IP, remote.Port, local.IP, local.Port)
+		if !found {
+			attempts = append(attempts, fmt.Sprintf("%s: not-found", p))
+			continue
+		}
+		return peerOwnershipForInode(inode, own, fdReadable), p, fmt.Sprintf("%s: found inode %s", p, inode)
 	}
-	// Client endpoint is the dialer's socket.
-	inode, found := parseProcNetTCP(data, remote.IP, remote.Port, local.IP, local.Port)
-	if !found {
-		return false
-	}
-	return ownSocketInodesFrom(fdDir)[inode]
+	return peerUnverifiable, "", strings.Join(attempts, "; ")
+}
+
+// peerIsOwnProcessFromProc is the boolean projection of the
+// three-valued /proc core, kept for existing callers/tests:
+// true only for verified-own. Note the gate
+// (relayPeerUIDRefused) does NOT use this projection — it must
+// distinguish verified-foreign (refuse) from unverifiable
+// (accept, token gate only).
+func peerIsOwnProcessFromProc(conn net.Conn, tcpPaths, tcp6Paths []string, fdDir string) bool {
+	ownership, _, _ := peerOwnershipFromProcDetailed(conn, tcpPaths, tcp6Paths, fdDir)
+	return ownership == peerOwn
 }
