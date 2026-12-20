@@ -107,6 +107,27 @@ class InboundBoundsTest {
     }
 
     @Test
+    fun pendingEvictsOldestByMonotonicActivityNotWallUnderBackwardJump() {
+        // #609: a backward wall-clock jump between two pending messages must not
+        // reorder which pending is evicted first. Eviction follows monotonic
+        // activity (lastElapsedAt); wall lastReceivedAt is display-only, so the
+        // wall-oldest message (reference 2, received while the wall read 900)
+        // survives and the monotonic-oldest (reference 1) is evicted first.
+        val config = InboundConfig(maxPendingMessagesPerSubscription = 2)
+        var state = InboundAssembly.initial(config)
+        fun submit(reference: Int, wallNow: Long, elapsedNow: Long) {
+            val part = IncomingPart(1, "+100", reference, 0, 2, "x",
+                wallNow, elapsedNow)
+            state = InboundAssembly.onPart(state, part, wallNow, elapsedNow).state
+        }
+        submit(1, wallNow = 1000, elapsedNow = 100) // monotonic-oldest
+        submit(2, wallNow = 900, elapsedNow = 200) // wall-oldest (backward jump)
+        submit(3, wallNow = 950, elapsedNow = 300)
+        assertEquals(setOf(2, 3),
+            state.pending.keys.map { it.reference }.toSet())
+    }
+
+    @Test
     fun simSubscriptionCapsAreSeparate() {
         val harness = InboundHarness(config = InboundConfig(
             maxPendingMessagesPerSubscription = 1))

@@ -2,7 +2,9 @@
 
 Sanitized evidence snapshot committed per #481 acceptance ("results table
 posted on the board and committed as sanitized evidence"). One row per cell
-in `scripts/net_matrix/matrix.py:build_matrix()` (34 cells), in matrix order.
+in `scripts/net_matrix/matrix.py:build_matrix()` (46 cells: 34 #481 cells
+plus 12 #598 wrong-clock cells appended 2026-12-20, NOT-RUN until their
+VM136 live legs execute), in matrix order.
 Status vocabulary: `PASS`, `FAIL`, `BLOCKED`, `NOT-RUN`.
 
 Latest-run-wins: where a cell ran more than once on VM138, the row carries
@@ -58,6 +60,19 @@ inferred.
 | `baresip__tailnet-only__loopback-peer-refused` | baresip | tailnet-only | loopback-peer-refused | **BLOCKED** | - | - | libbaresip.so not bundled; engine cannot start |
 | `baresip__socks-turn-only__loopback-peer-refused` | baresip | socks-turn-only | loopback-peer-refused | **BLOCKED** | - | - | libbaresip.so not bundled; engine cannot start |
 | `baresip__both__simultaneous-dual-path` | baresip | both | simultaneous-dual-path | **BLOCKED** | - | - | libbaresip.so not bundled; engine cannot start |
+
+| `linphone__socks-turn-only__tls-surface-baseline` | linphone | socks-turn-only | tls-surface-baseline | **NOT-RUN** | - | - | #598 clock cell added 2026-12-20; dry-run plan verified only, no live run yet |
+| `linphone__socks-turn-only__tls-surface-minus-1yr` | linphone | socks-turn-only | tls-surface-minus-1yr | **NOT-RUN** | - | - | #598 clock cell added 2026-12-20; dry-run plan verified only, no live run yet |
+| `linphone__socks-turn-only__turn-login-plus-1d` | linphone | socks-turn-only | turn-login-plus-1d | **NOT-RUN** | - | - | #598 clock cell added 2026-12-20; dry-run plan verified only, no live run yet |
+| `linphone__socks-turn-only__turn-login-minus-1yr` | linphone | socks-turn-only | turn-login-minus-1yr | **NOT-RUN** | - | - | #598 clock cell added 2026-12-20; dry-run plan verified only, no live run yet |
+| `linphone__tailnet-only__tsnet-skew-plus-1d` | linphone | tailnet-only | tsnet-skew-plus-1d | **NOT-RUN** | - | - | #598 clock cell added 2026-12-20; dry-run plan verified only, no live run yet |
+| `linphone__tailnet-only__tsnet-skew-minus-1yr` | linphone | tailnet-only | tsnet-skew-minus-1yr | **NOT-RUN** | - | - | #598 clock cell added 2026-12-20; dry-run plan verified only, no live run yet |
+| `baresip__socks-turn-only__tls-surface-baseline` | baresip | socks-turn-only | tls-surface-baseline | **NOT-RUN** | - | - | #598 clock cell added 2026-12-20; dry-run plan verified only, no live run yet |
+| `baresip__socks-turn-only__tls-surface-minus-1yr` | baresip | socks-turn-only | tls-surface-minus-1yr | **NOT-RUN** | - | - | #598 clock cell added 2026-12-20; dry-run plan verified only, no live run yet |
+| `baresip__socks-turn-only__turn-login-plus-1d` | baresip | socks-turn-only | turn-login-plus-1d | **NOT-RUN** | - | - | #598 clock cell added 2026-12-20; dry-run plan verified only, no live run yet |
+| `baresip__socks-turn-only__turn-login-minus-1yr` | baresip | socks-turn-only | turn-login-minus-1yr | **NOT-RUN** | - | - | #598 clock cell added 2026-12-20; dry-run plan verified only, no live run yet |
+| `baresip__tailnet-only__tsnet-skew-plus-1d` | baresip | tailnet-only | tsnet-skew-plus-1d | **NOT-RUN** | - | - | #598 clock cell added 2026-12-20; dry-run plan verified only, no live run yet |
+| `baresip__tailnet-only__tsnet-skew-minus-1yr` | baresip | tailnet-only | tsnet-skew-minus-1yr | **NOT-RUN** | - | - | #598 clock cell added 2026-12-20; dry-run plan verified only, no live run yet |
 
 ## Follow-up bugs filed from these runs
 

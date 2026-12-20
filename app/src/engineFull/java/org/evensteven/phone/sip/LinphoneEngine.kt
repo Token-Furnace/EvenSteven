@@ -1250,12 +1250,19 @@ class LinphoneEngine(
                 call.state == Call.State.UpdatedByRemote &&
                 remoteHasVideo &&
                 call.currentParams?.isVideoEnabled != true
-            var upgradeSent = !enabled
+            var upgradeSent = false
             if (pendingRemoteVideoUpgrade) {
-                call.acceptUpdate(params)
-                pendingVideoUpgradeKeys += key
-                upgradeSent = true
-                log("Accepted pending remote video upgrade")
+                val acceptRc = call.acceptUpdate(params)
+                if (acceptRc == 0) {
+                    pendingVideoUpgradeKeys += key
+                    upgradeSent = true
+                    log("Accepted pending remote video upgrade")
+                } else {
+                    log("Video upgrade send failed rc=$acceptRc")
+                    if (enabled && key in connectedKeys) {
+                        listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                    }
+                }
             } else {
                 val updateRc = call.update(params)
                 if (enabled && key in connectedKeys) {
@@ -1264,11 +1271,16 @@ class LinphoneEngine(
                         upgradeSent = true
                     } else {
                         log("Video upgrade send failed rc=$updateRc")
+                        // #642: a failed send must not leave the camera
+                        // flagged as enabled (no false Video ON state).
+                        call.isCameraEnabled = false
                         listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
                     }
                 } else if (updateRc == 0) {
                     upgradeSent = true
                 }
+                // Camera-off (disable) only claims success on an accepted update.
+                if (!enabled && updateRc == 0) upgradeSent = true
             }
             if (!enabled) pendingVideoUpgradeKeys.remove(key) // #532: user cancelled the pending upgrade; no verdict owed
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
@@ -1291,9 +1303,18 @@ class LinphoneEngine(
             params.isVideoEnabled = accept
             params.videoDirection = if (accept) MediaDirection.SendRecv else MediaDirection.Inactive
             call.isCameraEnabled = accept
-            call.acceptUpdate(params)
+            val acceptRc = call.acceptUpdate(params)
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
-            log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
+            if (acceptRc == 0) {
+                log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
+            } else {
+                log("Video upgrade ${if (accept) "accept" else "decline"} failed rc=$acceptRc")
+                if (accept) {
+                    listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                }
+            }
+            // Keep derived-state emission (currentParams) even on failure so the
+            // UI reflects actual media state; never emit the success-shaped log.
             emitVideoState(key, call, incomingVideoOffer = false)
         }.onFailure { err ->
             log("Video upgrade response error: ${err.javaClass.simpleName}")
@@ -1531,12 +1552,17 @@ class LinphoneEngine(
             runCatching { call.isCameraEnabled }.getOrDefault(true)
         val remoteActive = videoEnabled &&
             (dir == MediaDirection.SendRecv || dir == MediaDirection.RecvOnly)
+        // Issue #642: derive the codec chip from the settled params at this
+        // transition (connectedBadge), so a mid-call video upgrade updates
+        // the badge instead of keeping the initial audio-only snapshot.
+        val codecBadge = connectedBadge(call)
         listener.onCallVideoStateChanged(
             callKey = key,
             localVideoEnabled = localActive,
             remoteVideoEnabled = remoteActive,
             incomingVideoOffer = incomingVideoOffer,
-            canSwitchCamera = canSwitchCamera()
+            canSwitchCamera = canSwitchCamera(),
+            codecName = codecBadge
         )
     }
 

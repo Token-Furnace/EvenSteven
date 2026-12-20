@@ -483,19 +483,23 @@ object SipCallTransitions {
         local: Boolean,
         remote: Boolean,
         incomingOffer: Boolean,
-        canSwitch: Boolean
+        canSwitch: Boolean,
+        codecName: String? = null
     ): VideoStateResult {
         if (current == null || current.callId != callKey) {
             return VideoStateResult(current, false, false, false, false)
         }
         val wasVideo = current.isVideoCall
         val nowVideo = local || remote
+        // Issue #642: codec chip follows negotiated media after upgrade.
+        val badgeUpdate = codecName?.takeIf { it.isNotBlank() }
         val updated = current.copy(
             isVideoCall = nowVideo,
             localVideoEnabled = local,
             remoteVideoEnabled = remote,
             incomingVideoOffer = incomingOffer,
             canSwitchCamera = canSwitch,
+            detailBadge = badgeUpdate ?: current.detailBadge,
             // Media item (b): only working video clears a reported failure.
             // A rejection is followed by a StreamsRunning with video still
             // off, so clearing unconditionally would erase the banner in the
@@ -520,6 +524,11 @@ object SipCallTransitions {
     fun toggleVideo(current: UnifiedCallInfo?, hasCameraPermission: Boolean): ToggleVideoResult? {
         val info = current ?: return null
         val nextEnabled = !info.localVideoEnabled
+        // #49/#706/#532: honour the INVITE-pinned (or legacy live-domain) audio-only
+        // verdict on mid-call video initiation. Disabling is never gated. Coordinator
+        // pre-gates pinned calls before reaching this pure layer; this defence keeps
+        // any future caller from sending a doomed video re-INVITE on a pinned call.
+        if (nextEnabled && info.pinnedAudioOnlyProvider == true) return null
         if (nextEnabled && !hasCameraPermission) return null
         val updated = info.copy(
             localVideoEnabled = nextEnabled,
@@ -547,6 +556,10 @@ object SipCallTransitions {
         hasCameraPermission: Boolean
     ): VideoUpgradeResult? {
         val info = current ?: return null
+        // #49/#706/#532: accepting a remote video upgrade on a pinned audio-only
+        // call would send a doomed re-INVITE (provider 488). Decline (accept=false)
+        // is never gated. Pure defence-in-depth; coordinator pre-gates pinned calls.
+        if (accept && info.pinnedAudioOnlyProvider == true) return null
         val canAccept = accept && hasCameraPermission
         val updated = info.copy(
             incomingVideoOffer = false,

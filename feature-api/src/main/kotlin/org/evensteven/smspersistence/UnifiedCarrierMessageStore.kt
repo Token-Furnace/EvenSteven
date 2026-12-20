@@ -184,6 +184,13 @@ data class MmsThread(
  * any storage detail. An in-memory reference implementation is provided by
  * [InMemoryUnifiedCarrierMessageStore]; a production implementation backs
  * this over SQLite or DataStore.
+ *
+ * Ordering (#609): every entry list is oldest first in arrival order — the
+ * store's monotonic insertion counter primary, wall [receivedAt] demoted to a
+ * display-only secondary tie-break, so a device clock jump never reorders
+ * history. Re-import updates an existing entry in place and preserves its
+ * insertion position. The thread list of [mmsThreads] itself stays
+ * participant-hash ordered (deterministic, clock-immune).
  */
 interface UnifiedCarrierMessageStore {
     /**
@@ -280,8 +287,11 @@ class InMemoryUnifiedCarrierMessageStore : UnifiedCarrierMessageStore {
     override fun all(subscriptionId: Int?): List<UnifiedThreadEntry> =
         entries.values
             .filter { subscriptionId == null || it.subscriptionId == subscriptionId }
+            // #609: arrival order primary (insertion counter), wall receivedAt
+            // demoted to a display-only tie-break: a device clock jump must
+            // never reorder history.
             .sortedWith(
-                compareBy({ it.receivedAt }, { insertionOrder[it.ref.key] ?: 0L }),
+                compareBy({ insertionOrder[it.ref.key] ?: 0L }, { it.receivedAt }),
             )
 
     override fun inbox(subscriptionId: Int?): List<UnifiedThreadEntry> =
@@ -297,11 +307,15 @@ class InMemoryUnifiedCarrierMessageStore : UnifiedCarrierMessageStore {
                     (subscriptionId == null || it.subscriptionId == subscriptionId)
             }
             .groupBy { it.threadKey!! }
+        // Thread list order stays the participant-hash sort: deterministic and
+        // clock-immune (#609); wall never enters thread ordering.
         return grouped.entries.sortedBy { it.key.value }.map {
             MmsThread(
                 key = it.key,
+                // #609: arrival order primary (insertion counter), wall receivedAt
+                // demoted to a display-only tie-break inside each thread.
                 entries = it.value.sortedWith(
-                    compareBy({ it.receivedAt }, { insertionOrder[it.ref.key] ?: 0L }),
+                    compareBy({ insertionOrder[it.ref.key] ?: 0L }, { it.receivedAt }),
                 ),
             )
         }

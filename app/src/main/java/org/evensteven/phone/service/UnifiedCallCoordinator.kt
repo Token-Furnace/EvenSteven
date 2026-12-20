@@ -1952,6 +1952,19 @@ class UnifiedCallCoordinator(
 
     // ---------------------------------------------------------------- SIP Call Control
 
+    // #49/#706: single seam for the mid-call/answer audio-only verdict. Pinned
+    // verdict wins (legacyDomain lambda never evaluated); only pin-null legacy
+    // incoming/outgoing reads the live account domain. Pin-null has no INVITE
+    // verdict to honour: outgoing placement already decides on live domain, so
+    // a live check at mid-call toggle mirrors placement (account edited TO
+    // voip.ms mid-call -> refuse; edited AWAY -> allow). Legacy incoming
+    // pin-null keeps the same answer-time live-read semantics. This is the
+    // ONLY repository-read path for this verdict (answer + both mid-call initiations).
+    private fun videoInitiationIsAudioOnlyProvider(info: UnifiedCallInfo): Boolean =
+        SipCallTransitions.answerIsAudioOnlyProvider(info) {
+            (info.lineId as? CallLineId.Sip)?.accountId?.let { sipAccountRepository.getAccount(it)?.domain }
+        }
+
     fun answerSipCall(callId: String, withVideo: Boolean = false) {
         val isSecondary = _sipSecondaryLeg.value?.callId == callId
         val info = (if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value) ?: return
@@ -1964,14 +1977,11 @@ class UnifiedCallCoordinator(
             onSipLog("answer refused: incoming call no longer live")
             return
         }
-        val answerAccountId = (info.lineId as? CallLineId.Sip)?.accountId
         // #49: the INVITE-pinned verdict wins and the repository is never
         // read for it; only the legacy no-snapshot path reads the (possibly
         // edited) live account domain, exactly as before.
         val canVideo = withVideo &&
-            !SipCallTransitions.answerIsAudioOnlyProvider(info) {
-                answerAccountId?.let { sipAccountRepository.getAccount(it)?.domain }
-            } &&
+            !videoInitiationIsAudioOnlyProvider(info) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
         if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
@@ -1996,6 +2006,15 @@ class UnifiedCallCoordinator(
 
     fun toggleSipVideo() {
         val info = _sipActiveCall.value ?: return
+        // #49/#706/#532: honour the audio-only verdict before any toggle state/engine
+        // call. Enabling only; disabling is never gated (and performs no repo read).
+        // Refusal: state unchanged, no engine call, no seq begun, so a later genuine
+        // rejection callback / videoToggles sequencing is untouched.
+        if (!info.localVideoEnabled && videoInitiationIsAudioOnlyProvider(info)) {
+            _lastStrictError.value = appContext.getString(R.string.sip_video_not_available)
+            onSipLog("sip_video_upgrade_rejected")
+            return
+        }
         val hasPermission =
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val result = SipCallTransitions.toggleVideo(info, hasPermission) ?: return
@@ -2020,6 +2039,20 @@ class UnifiedCallCoordinator(
 
     fun respondToRemoteVideoUpgrade(accept: Boolean) {
         val info = _sipActiveCall.value ?: return
+        // #49/#706/#532: accepting a remote upgrade on an audio-only call would send
+        // a doomed video re-INVITE (provider 488). accept==false (decline) is never
+        // gated and performs no repo read. Refusal: no engine call, no seq begun.
+        // Only the local offer flag is cleared so the in-call UI does not keep
+        // prompting for an upgrade we just refused (the engine/remote pending
+        // offer itself is untouched: no engine call means no consumeRejection
+        // path exists here, and a later decline or genuine rejection callback
+        // is unaffected).
+        if (accept && videoInitiationIsAudioOnlyProvider(info)) {
+            _lastStrictError.value = appContext.getString(R.string.sip_video_not_available)
+            onSipLog("sip_video_upgrade_rejected")
+            _sipActiveCall.value = info.copy(incomingVideoOffer = false)
+            return
+        }
         val hasPermission =
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val result = SipCallTransitions.respondToVideoUpgrade(info, accept, hasPermission) ?: return
@@ -2464,7 +2497,18 @@ class UnifiedCallCoordinator(
         if (fresh?.callId == info.callId) {
             SipCallTransitions.audioRouteRequested(fresh, route)?.let { _sipActiveCall.value = it }
         }
-        engine?.setAudioRoute(info.callId, route)
+        val eng = engine
+        eng?.setAudioRoute(info.callId, route)
+        // #56 slice 5: re-sample Android's actual routes once the request has
+        // left for Telecom/engine. The platform can switch devices without an
+        // AudioDeviceCallback (no addOnCommunicationDeviceChangedListener on
+        // this base), and the stale actual hard-overrides the just-requested
+        // route for the rest of the call, so refresh it here instead of waiting
+        // for the next device add/remove. Only resample when a request was
+        // actually dispatched: no Telecom connection and no engine means
+        // nothing was asked for, and sample() is an inactive-safe no-op that
+        // can neither register nor resurrect routes after stop().
+        if (sipConnections.containsKey(info.callId) || eng != null) actualRouteProvider.sample()
     }
 
     /**
@@ -2910,18 +2954,28 @@ class UnifiedCallCoordinator(
         localVideoEnabled: Boolean,
         remoteVideoEnabled: Boolean,
         incomingVideoOffer: Boolean,
-        canSwitchCamera: Boolean
+        canSwitchCamera: Boolean,
+        codecName: String
     ) {
         val secondary = _sipSecondaryLeg.value
         val isSecondary = secondary?.callId == callKey
         val info = if (isSecondary) secondary else _sipActiveCall.value ?: return
+        val resolvedCodec = codecName.takeIf { it.isNotBlank() } ?: run {
+            val st = engine?.getCallStats(callKey)
+            if (st != null && st.videoCodec.isNotBlank()) {
+                "${st.audioCodec} / ${st.videoCodec}"
+            } else {
+                null
+            }
+        }
         val result = SipCallTransitions.videoState(
             current = info,
             callKey = callKey,
             local = localVideoEnabled,
             remote = remoteVideoEnabled,
             incomingOffer = incomingVideoOffer,
-            canSwitch = canSwitchCamera
+            canSwitch = canSwitchCamera,
+            codecName = resolvedCodec
         )
         val updated = result.info ?: return
         if (updated.callId != callKey) return
@@ -2985,6 +3039,13 @@ class UnifiedCallCoordinator(
             target, callKey, requested, playback, capture
         ) ?: return
         if (isSecondary) _sipSecondaryLeg.value = updated else _sipActiveCall.value = updated
+        // #56 slice 5: the report was accepted and applied to call state (the
+        // early return above already dropped superseded/unknown-call reports),
+        // so Android's actual routes may have settled on the reported devices
+        // without any AudioDeviceCallback. Re-sample them now; sample() is an
+        // inactive-safe no-op that can neither register nor resurrect routes
+        // after stop().
+        actualRouteProvider.sample()
     }
 
     override fun onSipLog(line: String) {

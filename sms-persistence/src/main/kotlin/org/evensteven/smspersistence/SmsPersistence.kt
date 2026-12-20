@@ -55,11 +55,16 @@ object SmsSchema {
         DELETE FROM pending_part
         WHERE subscription_id = ? AND sender = ? AND reference = ?"""
     const val PENDING_CLEAR_ALL = "DELETE FROM pending_part"
+    /** Pending reassembly order is the part's identity key: clock-immune and
+     * deterministic (issue #609). A true arrival column would need a schema
+     * migration, which is BLOCKED here, so the PK sort avoids it; rowid churns
+     * under INSERT OR REPLACE and is never a sort key. first_received_at stays
+     * display-only (wall clock, never primary). */
     const val SELECT_PENDING = """
         SELECT subscription_id, sender, reference, part_index, total_parts,
                body, first_received_at, last_received_at, conflicted, generation
         FROM pending_part
-        ORDER BY first_received_at, subscription_id, sender, reference, part_index"""
+        ORDER BY subscription_id, sender, reference, part_index"""
     const val COUNT_PENDING = "SELECT COUNT(*) AS n FROM pending_part"
     const val INSERT = """
         INSERT OR IGNORE INTO inbound_sms
@@ -87,15 +92,19 @@ object SmsSchema {
         SELECT subscription_id, sender, reference, generation, completed_at
         FROM completed_marker WHERE completed_at >= ?"""
     const val PRUNE_COMPLETED = "DELETE FROM completed_marker WHERE completed_at < ?"
+    /** Unread inbox order is insertion order: id is INTEGER PRIMARY KEY
+     * AUTOINCREMENT (rowid alias, global across subscriptions), so ascending id
+     * is oldest-arrival-first and clock-immune (issue #609). received_at stays
+     * display-only; the wall clock is never a sort key here. */
     const val SELECT_UNREAD = """
         SELECT id, subscription_id, sender, reference, body, received_at,
                generation, provider_id, unread
-        FROM inbound_sms WHERE unread = 1 ORDER BY received_at, id"""
+        FROM inbound_sms WHERE unread = 1 ORDER BY id"""
     const val SELECT_UNREAD_BY_SUBSCRIPTION = """
         SELECT id, subscription_id, sender, reference, body, received_at,
                generation, provider_id, unread
         FROM inbound_sms WHERE unread = 1 AND subscription_id = ?
-        ORDER BY received_at, id"""
+        ORDER BY id"""
     const val SELECT_BY_PROVIDER_ID = """
         SELECT id, subscription_id, sender, reference, body, received_at,
                generation, provider_id, unread
@@ -139,11 +148,16 @@ object SmsSchema {
      * WHERE guard makes the migration idempotent (no-op once clean). */
     const val MIGRATE_BLOCKED_UNREAD_READ =
         "UPDATE blocked_sms SET unread = 0 WHERE unread = 1"
+    /** Blocked folder per-subscription cap is arrival-newest: id DESC keeps the
+     * 500 latest insertions (rowid alias, global across subscriptions), so a
+     * backward wall jump cannot drop a just-arrived row stamped older (issue
+     * #609). received_at stays display-only; the folder's oldest-first contract
+     * is arrival order, applied by the consumer's ascending id merge. */
     const val SELECT_BLOCKED_BY_SUBSCRIPTION = """
         SELECT id, subscription_id, sender, reference, body, received_at,
                generation, provider_id, unread
         FROM blocked_sms WHERE subscription_id = ?
-        ORDER BY received_at DESC, id DESC LIMIT 500"""
+        ORDER BY id DESC LIMIT 500"""
     const val INSERT_AUDIT = """
         INSERT INTO sms_audit (message_id, sender, decision, reason, timestamp_ms)
         VALUES (?, ?, ?, ?, ?)"""

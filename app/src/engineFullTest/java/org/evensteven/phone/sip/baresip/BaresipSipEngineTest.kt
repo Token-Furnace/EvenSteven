@@ -1678,6 +1678,100 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun respondAcceptClearsPendingRemoteVideoUpgrade() {
+        // #595 R2: the pending offer was answered, so a later enable must
+        // send a fresh re-INVITE instead of re-responding to a consumed offer.
+        val key = startCall()
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.respondToRemoteVideoUpgrade(key, true)
+        assertEquals(listOf(key to true), port.videoUpgrades)
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true), port.videoEnabled)
+        assertEquals(listOf(key to true), port.videoUpgrades)
+    }
+
+    @Test
+    fun respondDeclineClearsPendingRemoteVideoUpgrade() {
+        // #595 R2: a declined offer is consumed too; a later enable is a
+        // fresh local re-INVITE, not a second response to the same offer.
+        val key = startCall()
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.respondToRemoteVideoUpgrade(key, false)
+        assertEquals(listOf(key to false), port.videoUpgrades)
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true), port.videoEnabled)
+        assertEquals(listOf(key to false), port.videoUpgrades)
+    }
+
+    @Test
+    fun setVideoEnabledAcceptPendingClearsPendingRemoteVideoUpgrade() {
+        // #595 R2: accepting via setVideoEnabled consumes the offer, so the
+        // second enable must not respond to it again.
+        val key = startCall()
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true), port.videoUpgrades)
+        assertTrue(port.videoEnabled.isEmpty())
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true), port.videoEnabled)
+        assertEquals(listOf(key to true), port.videoUpgrades)
+    }
+
+    @Test
+    fun newRemoteVideoOfferReArmsPendingRemoteVideoUpgrade() {
+        // #595 R2: clearing on respond must not lose a genuinely new offer;
+        // the next VideoState(incoming=true) re-arms the accept-pending route.
+        val key = startCall()
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.respondToRemoteVideoUpgrade(key, true)
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true, key to true), port.videoUpgrades)
+        assertTrue(port.videoEnabled.isEmpty())
+    }
+
+    @Test
+    fun respondErrorStillClearsPendingRemoteVideoUpgrade() {
+        // #595 R2 result semantics: the respond attempt consumes the pending
+        // offer even when the port refuses (Error/Unsupported); the refusal is
+        // already surfaced as onSipVideoUpgradeRejected, and a genuine new
+        // offer re-arms the flag via VideoState(incoming=true). Pinned per
+        // FINDINGS-595R2 decision (clear unconditionally after the attempt).
+        val key = startCall()
+        port.videoUpgradeResult = BaresipNativePort.Result.Error(415, "refused")
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.respondToRemoteVideoUpgrade(key, true)
+        assertEquals(listOf("$key:video upgrade failed (native error 415)"), listener.videoUpgradeRejections)
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true), port.videoEnabled)
+        assertEquals(listOf(key to true), port.videoUpgrades)
+    }
+
+    @Test
     fun refusedVideoDisableIsNotReportedAsUpgradeRejection() {
         val key = startCall()
         port.videoEnabledResult = BaresipNativePort.Result.Error(488, "refused")
@@ -2221,7 +2315,7 @@ class BaresipSipEngineTest {
         )
         assertEquals(listOf("acc-1:sip:bob:Bob:hello:m-2"), listener.messages)
         assertEquals(listOf("m-2:DELIVERED:"), listener.messageStates)
-        assertEquals(listOf("$liveKey:true:false:true:true"), listener.videoStates)
+        assertEquals(listOf("$liveKey:true:false:true:true:"), listener.videoStates)
     }
 
     // ------------------------------------------ issue #44 S1 reconcileEnd

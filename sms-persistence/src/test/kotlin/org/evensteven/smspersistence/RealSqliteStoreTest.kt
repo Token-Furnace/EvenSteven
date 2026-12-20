@@ -165,10 +165,13 @@ class RealSqliteStoreTest {
         val store = store()
         assertEquals(InsertResult.INSERTED, store.insert(message(generation = 0)))
         assertEquals(InsertResult.INSERTED,
-            store.insert(message(body = "new", generation = 500)))
+            store.insert(message(body = "new", generation = 500, receivedAt = 5L)))
         assertEquals(2, store.count())
+        // Insertion order primary: the newer arrival keeps its place although
+        // its wall stamp jumped backwards (issue #609).
         assertEquals(listOf("hello", "new"),
             store.unread().map { it.message.body })
+        assertEquals(listOf(1L, 2L), store.unread().map { it.id })
     }
 
     @Test
@@ -593,5 +596,62 @@ class RealSqliteStoreTest {
             ),
             store.keywordRules(),
         )
+    }
+
+    // ---- #609 ordering: blocked folder arrival-primary ----
+
+    @Test
+    fun blockedPerSubscriptionIsArrivalNewestAcrossBackwardWallJump() {
+        val store = store()
+        store.saveBlockedSms(message(reference = 1, receivedAt = 100L))
+        store.saveBlockedSms(message(reference = 2, receivedAt = 50L)) // backward jump
+        store.saveBlockedSms(message(reference = 3, receivedAt = 10L)) // backward again
+        val ids = store.blockedMessages(1).map { it.id }
+        assertEquals(listOf(3L, 2L, 1L), ids) // id DESC = arrival-newest first
+        assertEquals(listOf(10L, 50L, 100L),
+            store.blockedMessages(1).map { it.message.receivedAt })
+    }
+
+    @Test
+    fun blockedFolderCapIsArrivalNewestNotWallNewestUnderBackwardDrift() {
+        val store = store()
+        val total = 520
+        repeat(total) { i ->
+            // wall drifts backwards as arrivals proceed: arrival-newest is the
+            // highest ids, wall-newest would be the earliest insertions
+            store.saveBlockedSms(
+                message(reference = i, receivedAt = (1000 - i).toLong()))
+        }
+        val blocked = store.blockedMessages(1)
+        assertEquals(500, blocked.size)
+        val ids = blocked.map { it.id }.sorted()
+        assertEquals(21L, ids.first())
+        assertEquals(total.toLong(), ids.last())
+    }
+
+    // ---- #609 ordering: pending reassembly identity-key order ----
+
+    @Test
+    fun pendingReassemblyOrderIsIdentityKeyAcrossBackwardWallJump() {
+        val connection = connection()
+        connection.createStatement().use { it.execute(SmsSchema.CREATE_PENDING) }
+        val database = JdbcSqlDatabase(connection)
+        // M1 reference 10 first_received_at 1000; M2 reference 99 arrives later
+        // stamped 500 (backward jump): identity-key order must win.
+        database.execute(SmsSchema.PENDING_RECORD,
+            listOf(1, "+A", 10, 0, 2, "a0", 1000L, 1000L, 0, 0L))
+        database.execute(SmsSchema.PENDING_RECORD,
+            listOf(1, "+A", 10, 1, 2, "a1", 1000L, 1001L, 0, 0L))
+        database.execute(SmsSchema.PENDING_RECORD,
+            listOf(1, "+A", 99, 0, 1, "b0", 500L, 500L, 0, 0L))
+        val order = database.query(SmsSchema.SELECT_PENDING).map {
+            Triple((it.getValue("reference") as Number).toLong(),
+                (it.getValue("part_index") as Number).toLong(),
+                (it.getValue("first_received_at") as Number).toLong())
+        }
+        assertEquals(listOf(
+            Triple(10L, 0L, 1000L),
+            Triple(10L, 1L, 1000L),
+            Triple(99L, 0L, 500L)), order)
     }
 }
