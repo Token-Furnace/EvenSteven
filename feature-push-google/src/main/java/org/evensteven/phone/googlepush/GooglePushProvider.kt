@@ -106,7 +106,7 @@ class GooglePushProvider(
             )
             return
         }
-        val app = FirebaseApp.getApps(ctx).firstOrNull()
+        val app = FirebaseApp.getApps(ctx).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
             ?: FirebaseApp.initializeApp(ctx, config.toFirebaseOptions())
         if (app == null) {
             wakeCallbacks.log("Google push: FirebaseApp could not start")
