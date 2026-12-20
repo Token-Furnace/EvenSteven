@@ -30,7 +30,7 @@ class SipEndRequestsTest {
         assertEquals(1, sends)
         assertEquals(0, finishes)
         assertNull(requests.ended("b"))
-        assertEquals(7, requests.ended("a"))
+        assertEquals(7, requests.ended("a")?.cause)
         assertNull(requests.ended("a"))
     }
 
@@ -39,7 +39,7 @@ class SipEndRequestsTest {
             tracked = true
             end {
                 tracked = false
-                assertEquals(7, requests.ended("a"))
+                assertEquals(7, requests.ended("a")?.cause)
                 accepted
             }
             assertNull(requests.ended("a"))
@@ -86,6 +86,13 @@ class SipEndRequestsTest {
         assertEquals(2, sends)
     }
 
+    @Test fun reasonTextIsReturnedWithTheCauseOnce() {
+        requests.request("a", 8, { owner }, { tracked }, { sends++; true }, { finishes++ }, { reads++; live },
+            reasonText = "Connection lost")
+        assertEquals(SipEndRequests.Ended(8, "Connection lost"), requests.ended("a"))
+        assertNull(requests.ended("a"))
+    }
+
     @Test fun unknownOrReplacedCallDoesNotRearm() {
         end { true }
         live = false
@@ -93,11 +100,11 @@ class SipEndRequestsTest {
         end { true }
         assertEquals(1, sends)
         assertEquals(1, reads)
-        assertEquals(7, requests.ended("a"))
+        assertEquals(7, requests.ended("a")?.cause)
         end { true }
         owner = false
         checks.last().invoke()
         assertEquals(1, reads)
-        assertEquals(7, requests.ended("a"))
+        assertEquals(7, requests.ended("a")?.cause)
     }
 }

@@ -82,6 +82,7 @@
     <string name="sip_video_not_available">Video nicht verfügbar</string>
     <string name="in_call_camera_failed">Kamera nicht verfügbar - Ihr Bild wird nicht gesendet</string>
     <string name="in_call_video_display_failed">Videoproblem - Sie sehen die andere Person möglicherweise nicht</string>
+    <string name="in_call_connection_lost">Verbindung unterbrochen</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameraerlaubnis verweigert - Video nicht gestartet</string>
     <string name="sip_call_rejected">Anruf abgelehnt: %1$s</string>

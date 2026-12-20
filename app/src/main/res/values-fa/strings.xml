@@ -82,6 +82,7 @@
     <string name="sip_video_not_available">ویدیو در دسترس نیست</string>
     <string name="in_call_camera_failed">دوربین در دسترس نیست - تصویر شما ارسال نمی‌شود</string>
     <string name="in_call_video_display_failed">خطای نمایش ویدیو - ممکن است طرف دیگر را نبینید</string>
+    <string name="in_call_connection_lost">اتصال قطع شد</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">دسترسی دوربین رد شد - ویدیو شروع نشد</string>
     <string name="sip_call_rejected">تماس رد شد: %1$s</string>
