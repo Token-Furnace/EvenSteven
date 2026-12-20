@@ -2003,12 +2003,157 @@ func TestPruneRelaysReturnsExpired(t *testing.T) {
 	stale := &mediaRelayPair{callID: "old", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
 	fresh := &mediaRelayPair{callID: "new", rtp: &rtpRelay{lastActive: time.Now()}}
 	list := []*mediaRelayPair{stale, fresh}
-	expired := pruneRelays(&list, 10*time.Minute)
+	expired := pruneRelays(&list, 10*time.Minute, false)
 	if len(expired) != 1 || expired[0] != stale {
 		t.Fatalf("expired = %v, want [stale]", expired)
 	}
 	if len(list) != 1 || list[0] != fresh {
 		t.Fatalf("kept = %v, want [fresh]", list)
+	}
+}
+
+// TestPruneRelaysKeepsEstablishedIdlePair pins the #53
+// reconciliation: an established (200 OK) pair survives idle pruning
+// even when its media has been silent past maxIdle (held call);
+// unestablished idle pairs still expire. Dialog-end release paths
+// remove established pairs; prune is only the leak backstop for
+// unestablished pairs.
+func TestPruneRelaysKeepsEstablishedIdlePair(t *testing.T) {
+	established := &mediaRelayPair{callID: "answered", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
+	established.markEstablished()
+	stale := &mediaRelayPair{callID: "leaked", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
+	fresh := &mediaRelayPair{callID: "new", rtp: &rtpRelay{lastActive: time.Now()}}
+	list := []*mediaRelayPair{established, stale, fresh}
+	expired := pruneRelays(&list, 10*time.Minute, false)
+	if len(expired) != 1 || expired[0] != stale {
+		t.Fatalf("expired = %v, want [leaked]", expired)
+	}
+	if len(list) != 2 || list[0] != established || list[1] != fresh {
+		t.Fatalf("kept = %v, want [answered new]", list)
+	}
+}
+
+// TestPruneRelaysReapsEstablishedWhenNoLiveSessions pins the #53
+// watchdog follow-up: with reapEstablished set (cleanupLoop passes
+// it only when the instance has no live framed sessions), an idle
+// established pair whose dialog was abandoned (engine gone, no
+// BYE/CANCEL ever observed) is reaped; a fresh established pair is
+// still kept by the idle check.
+func TestPruneRelaysReapsEstablishedWhenNoLiveSessions(t *testing.T) {
+	abandoned := &mediaRelayPair{callID: "answered", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
+	abandoned.markEstablished()
+	live := &mediaRelayPair{callID: "flowing", rtp: &rtpRelay{lastActive: time.Now()}}
+	live.markEstablished()
+	list := []*mediaRelayPair{abandoned, live}
+	expired := pruneRelays(&list, 10*time.Minute, true)
+	if len(expired) != 1 || expired[0] != abandoned {
+		t.Fatalf("expired = %v, want [answered]", expired)
+	}
+	if len(list) != 1 || list[0] != live {
+		t.Fatalf("kept = %v, want [flowing]", list)
+	}
+}
+
+// TestReplaceTurnAllocsOnClosedPairReleasesNewAllocs pins the stale
+// rebind case (issue #53 reconciliation): a rebind that finishes
+// allocating fresh TURN allocations for a pair closed in the
+// meantime must release both new allocations exactly once and report
+// ErrClosed — never leak them or resurrect the pair.
+func TestReplaceTurnAllocsOnClosedPairReleasesNewAllocs(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass-secret", "lab.realm")
+	cfg := turnConfig{
+		host:      srv.host,
+		port:      srv.port,
+		user:      "turn-user",
+		pass:      "turn-pass-secret",
+		realm:     "lab.realm",
+		transport: "TLS",
+		rootCAs:   pool,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+
+	pair := stubRelayPair(t, "stale-rebind")
+	pair.close()
+	if !pair.isClosed() {
+		t.Fatal("stub pair not closed")
+	}
+
+	before := readStats(t)
+	newRtp, err := newTurnAllocation(ctx, cfg, nil)
+	if err != nil {
+		t.Fatalf("newTurnAllocation rtp: %v", err)
+	}
+	defer func() { _ = newRtp.Close() }()
+	newRtcp, err := newTurnAllocation(ctx, cfg, nil)
+	if err != nil {
+		t.Fatalf("newTurnAllocation rtcp: %v", err)
+	}
+	defer func() { _ = newRtcp.Close() }()
+
+	err = pair.replaceTurnAllocs(newRtp, newRtcp)
+	if err != net.ErrClosed {
+		t.Fatalf("replaceTurnAllocs on closed pair = %v, want ErrClosed", err)
+	}
+	after := readStats(t)
+	if after.AllocationsActive != before.AllocationsActive {
+		t.Fatalf("allocationsActive leaked: before=%d after=%d", before.AllocationsActive, after.AllocationsActive)
+	}
+	if after.WithdrawalsTotal != before.WithdrawalsTotal+2 {
+		t.Fatalf("withdrawals = %d, want %d (both new allocs released)", after.WithdrawalsTotal, before.WithdrawalsTotal+2)
+	}
+	if !pair.isClosed() {
+		t.Fatal("closed pair was resurrected")
+	}
+}
+
+// TestCleanupPruneReapsEstablishedOnlyWithoutLiveSessions pins the
+// cleanupLoop wiring (issue #53 watchdog): pruneIdlePairs reaps an
+// idle established pair only when the turnMode instance has no live
+// framed sessions; with a live session it is kept, and a non-turnMode
+// instance never reaps established pairs.
+func TestCleanupPruneReapsEstablishedOnlyWithoutLiveSessions(t *testing.T) {
+	mkEstablishedIdle := func(callID string) *mediaRelayPair {
+		p := stubRelayPair(t, callID)
+		t.Cleanup(func() { p.close() })
+		p.rtp.lastActive = time.Now().Add(-11 * time.Minute)
+		p.markEstablished()
+		return p
+	}
+
+	// No live sessions: abandoned established pair is reaped+closed.
+	inst := &sipRelayInstance{key: "watchdog-test", turnMode: true, socksMode: true}
+	abandoned := mkEstablishedIdle("abandoned")
+	inst.audioRelays = []*mediaRelayPair{abandoned}
+	inst.pruneIdlePairs()
+	if len(inst.audioRelays) != 0 {
+		t.Fatalf("audioRelays = %v, want empty (abandoned reaped)", inst.audioRelays)
+	}
+	if !abandoned.isClosed() {
+		t.Fatal("reaped pair was not closed")
+	}
+
+	// Live session present: held established pair is kept.
+	held := mkEstablishedIdle("held")
+	inst.audioRelays = []*mediaRelayPair{held}
+	inst.sessions = []*framedSession{{}}
+	inst.pruneIdlePairs()
+	if len(inst.audioRelays) != 1 || inst.audioRelays[0] != held {
+		t.Fatalf("audioRelays = %v, want [held] kept", inst.audioRelays)
+	}
+	if held.isClosed() {
+		t.Fatal("held pair was closed")
+	}
+
+	// Non-turnMode instance: established pairs are never reaped by
+	// this path (plain instances do not register in s.sessions).
+	plain := &sipRelayInstance{key: "plain-test"}
+	plainPair := mkEstablishedIdle("plain-established")
+	plain.audioRelays = []*mediaRelayPair{plainPair}
+	plain.pruneIdlePairs()
+	if len(plain.audioRelays) != 1 || plain.audioRelays[0] != plainPair {
+		t.Fatalf("audioRelays = %v, want [plain-established] kept", plain.audioRelays)
 	}
 }
 

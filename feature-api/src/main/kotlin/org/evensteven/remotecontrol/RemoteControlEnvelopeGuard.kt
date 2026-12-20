@@ -21,6 +21,20 @@ import java.util.concurrent.ConcurrentHashMap
  * - requestId is idempotent for identical payloads and conflicts on different payloads.
  * - Emergency-number targets are unconditionally hard-blocked before dispatch.
  * - toString() redacts PII/sensitive material (target, payload, signature).
+ *
+ * Clock domains (#689): two injected clocks, never mixed.
+ * - [clockMs] is the WALL clock (`System.currentTimeMillis()` by default). It is used
+ *   ONLY for the signature-timestamp skew check against [maxSkewMs] (unchanged bound),
+ *   because envelope timestamps are wall-clock stamps from the sender.
+ * - [elapsedMs] is the MONOTONIC clock (default: `System.nanoTime()` in millis, the
+ *   pure-JVM/JDK equivalent of Android's elapsed-realtime seam used by e.g.
+ *   SmsCompleteMessageIntake's `elapsedTime` injection; this module is Android-free,
+ *   so `android.os.SystemClock` must not be referenced here). It alone drives nonce
+ *   and idempotency expiries/eviction, so a forward wall jump cannot expire entries
+ *   early (replay window shrinks) and a backward wall jump cannot immortalise them.
+ * Residual: if [elapsedMs] is not injected by a future wiring caller, the nanoTime
+ * default already gives the monotonic domain; surfacing any wall-skew hint to the
+ * sender is deferred to wiring (rc-integrate owns it), not this library guard.
  */
 data class RemoteControlEnvelope(
     val requestId: String,
@@ -170,6 +184,11 @@ class RemoteControlEnvelopeGuard(
     private val idempotencyTtlMs: Long = 300_000L,
     private val maxNonceEntries: Int = 10_000,
     private val maxIdempotencyEntries: Int = 10_000,
+    /**
+     * Monotonic clock for nonce/idempotency TTLs only (see class KDoc). Appended last
+     * with a default so existing positional/named callers keep compiling unchanged.
+     */
+    private val elapsedMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     init {
         require(maxSkewMs >= 0) { "maxSkewMs must not be negative" }
@@ -179,12 +198,13 @@ class RemoteControlEnvelopeGuard(
         require(maxIdempotencyEntries > 0) { "maxIdempotencyEntries must be positive" }
     }
 
-    private data class NonceEntry(val keyId: String, val nonce: String, val expiresAtMs: Long)
+    // Expiries are in the MONOTONIC (elapsedMs) domain, never wall time.
+    private data class NonceEntry(val keyId: String, val nonce: String, val expiresAtMonoMs: Long)
     private data class IdempotencyEntry(
         val requestId: String,
         val fingerprint: String,
         val outcome: GuardOutcome,
-        val expiresAtMs: Long,
+        val expiresAtMonoMs: Long,
     )
 
     // Access synchronized on this guard instance for deterministic eviction.
@@ -202,7 +222,9 @@ class RemoteControlEnvelopeGuard(
      */
     @Synchronized
     fun evaluate(envelope: RemoteControlEnvelope): GuardOutcome {
+        // Wall clock: skew check ONLY. Monotonic clock: TTL expiry/eviction ONLY.
         val now = clockMs()
+        val monoNow = elapsedMs()
 
         val structural = validateStructure(envelope)
         if (structural != null) return structural
@@ -217,7 +239,7 @@ class RemoteControlEnvelopeGuard(
             return GuardOutcome.RejectedEmergencyNumber(envelope.requestId)
         }
 
-        evictExpired(now)
+        evictExpired(monoNow)
 
         val fingerprint = idempotencyFingerprint(envelope)
         val existing = idempotencyMap[envelope.requestId]
@@ -244,13 +266,13 @@ class RemoteControlEnvelopeGuard(
         }
 
         // Reserve nonce only after successful verification (invalid signatures don't burn nonces).
-        val nonceEntry = NonceEntry(envelope.keyId, envelope.nonce, now + nonceTtlMs)
+        val nonceEntry = NonceEntry(envelope.keyId, envelope.nonce, safeAddMono(monoNow, nonceTtlMs))
         nonceOrder.addLast(nonceEntry)
         nonceSet.add(nonceKey)
         evictNonceOverflow()
 
         val accepted = GuardOutcome.Accepted(envelope)
-        val idemEntry = IdempotencyEntry(envelope.requestId, fingerprint, accepted, now + idempotencyTtlMs)
+        val idemEntry = IdempotencyEntry(envelope.requestId, fingerprint, accepted, safeAddMono(monoNow, idempotencyTtlMs))
         idempotencyOrder.addLast(idemEntry)
         idempotencyMap[envelope.requestId] = idemEntry
         evictIdempotencyOverflow()
@@ -273,16 +295,22 @@ class RemoteControlEnvelopeGuard(
 
     private fun nonceKey(keyId: String, nonce: String): String = keyId.length.toString() + ":" + keyId + "|" + nonce
 
-    private fun evictExpired(now: Long) {
+    /** Saturating add for monotonic expiries (mirrors the rate limiter's safeAdd). */
+    private fun safeAddMono(now: Long, ttlMs: Long): Long {
+        val r = now + ttlMs
+        return if (ttlMs > 0 && r < now) Long.MAX_VALUE else r
+    }
+
+    private fun evictExpired(monoNow: Long) {
         while (true) {
             val head = nonceOrder.peekFirst() ?: break
-            if (head.expiresAtMs > now) break
+            if (head.expiresAtMonoMs > monoNow) break
             nonceOrder.removeFirst()
             nonceSet.remove(nonceKey(head.keyId, head.nonce))
         }
         while (true) {
             val head = idempotencyOrder.peekFirst() ?: break
-            if (head.expiresAtMs > now) break
+            if (head.expiresAtMonoMs > monoNow) break
             idempotencyOrder.removeFirst()
             // Only remove if it's the same entry (not replaced, though replacement shouldn't happen).
             val cur = idempotencyMap[head.requestId]

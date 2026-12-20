@@ -47,12 +47,13 @@ class BaresipSipEngineTest {
         mandatory: Boolean = true,
         enabled: Boolean = true,
         username: String = "alice",
+        domain: String = "example.com",
     ) = SipAccount(
         id = id,
         displayName = "Alice",
         username = username,
         password = "secret",
-        domain = "example.com",
+        domain = domain,
         port = 5061,
         transport = transport,
         mediaEncryption = media,
@@ -961,6 +962,35 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun socksTurnTlsCertDateRefusalNamesDateCauseWithoutLeaking() {
+        // Issue #625 Go leg: bridge setup code -2 (expired) must refuse
+        // before the port with the classifier-recognized date detail.
+        val pluginEngine = BaresipSipEngine(
+            port,
+            listener,
+            socksTurnRelayProvider = { SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED },
+        )
+        pluginEngine.syncAccounts(listOf(socksTurnAccount()))
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("certificate has expired"))
+        assertTrue(status.detail.contains("signalingProxyType"))
+        assertFalse(
+            status.detail.contains("SOCKS_PASS_SENTINEL") ||
+                status.detail.contains("TURN_PASS_SENTINEL") ||
+                status.detail.contains("socks-sentinel") ||
+                status.detail.contains("turn-sentinel"),
+        )
+        assertTrue(
+            listener.logs.none {
+                it.contains("SOCKS_PASS_SENTINEL") || it.contains("TURN_PASS_SENTINEL")
+            },
+        )
+    }
+
+    @Test
     fun socksTurnMissingPluginRefusesFailClosedAndRemovesExistingAccount() {
         var portValue: Int? = 5123
         val pluginEngine = BaresipSipEngine(
@@ -1394,6 +1424,7 @@ class BaresipSipEngineTest {
         assertEquals("Alice", snapshot?.lineLabel)
         assertEquals(SipMediaEncryption.SRTP, snapshot?.mediaEncryption)
         assertEquals(true, snapshot?.enabledAtPin)
+        assertEquals(false, snapshot?.audioOnlyProvider)
         assertTrue(engine.hasCall("call-9"))
 
         engine.answer("call-9")
@@ -1412,6 +1443,16 @@ class BaresipSipEngineTest {
         port.emitCallEnded("call-9", epoch, "normal")
         assertFalse(engine.hasCall("call-9"))
         assertEquals(listOf("call-9:normal"), listener.ended)
+    }
+
+    @Test
+    fun incomingSnapshotPinsAudioOnlyProviderFromCapturedAccount() {
+        // #49: the verdict comes from the account captured at INVITE, so an
+        // edit after the pin cannot change what the snapshot carries.
+        engine.syncAccounts(listOf(account(domain = "toronto3.voip.ms")))
+        val epoch = port.epochOf("call-ao")
+        port.emitIncomingCall("call-ao", epoch, "acc-1", "+1555", "Bob")
+        assertEquals(true, listener.incomingSnapshots.single()?.audioOnlyProvider)
     }
 
     @Test

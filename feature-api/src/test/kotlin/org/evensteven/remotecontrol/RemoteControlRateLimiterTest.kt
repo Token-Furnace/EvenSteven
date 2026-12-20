@@ -26,8 +26,13 @@ class RemoteControlRateLimiterTest {
         baseLockoutMs: Long = 1000L,
         maxLockoutMs: Long = 60_000L,
         maxAuthSources: Int = 8,
+        // #689: when null, the monotonic clock tracks the same fake (legacy harness
+        // behaviour for pre-existing lockout/refill tests). Jump tests pass a
+        // separate monotonic FakeClock so wall jumps can be modelled independently.
+        monoClock: FakeClock? = null,
     ): RemoteControlRateLimiter = RemoteControlRateLimiter(
         clockMs = clock.supplier(),
+        elapsedMs = (monoClock ?: clock).supplier(),
         burstCapacity = burstCapacity,
         refillTokensPerSecond = refillTokensPerSecond,
         sensitiveBurstCapacity = sensitiveBurstCapacity,
@@ -286,16 +291,23 @@ class RemoteControlRateLimiterTest {
 
     @Test
     fun nonMonotonicClockJumpBackwardsDoesNotUnlockAuth() {
+        // #689 (updated): the wall clock (token refill) jumping backwards must not
+        // move the lockout at all — the monotonic clock is the sole lockout domain.
+        // Old behaviour asserted retryAfterMs=6000 here (1000+5000 at wall=0), i.e. a
+        // backward jump EXTENDED the lockout; that encoding is superseded.
         val clock = FakeClock(1000)
-        val rl = limiter(clock, maxConsecutiveFailures = 2, baseLockoutMs = 5000L)
+        val mono = FakeClock(0)
+        val rl = limiter(clock, maxConsecutiveFailures = 2, baseLockoutMs = 5000L, monoClock = mono)
         rl.recordAuthFailure("p")
         rl.recordAuthFailure("p")
         assertTrue(rl.checkAuthLockout("p") is Decision.LockedOut)
-        // Jump backwards before lockout started.
+        // Jump the wall clock backwards before the lockout started; monotonic unmoved.
         clock.set(0)
-        // lockedUntilMs was computed as 1000+5000=6000, so still locked at "now"=0.
         val d = rl.checkAuthLockout("p")
-        assertEquals(Decision.LockedOut(retryAfterMs = 6000L), d)
+        assertEquals(Decision.LockedOut(retryAfterMs = 5000L), d)
+        // Real (monotonic) time expiring the lockout unlocks it regardless of wall.
+        mono.advance(5000)
+        assertEquals(Decision.Allowed, rl.checkAuthLockout("p"))
     }
 
     @Test
@@ -362,5 +374,49 @@ class RemoteControlRateLimiterTest {
         // b is unaffected.
         assertEquals(Decision.Allowed, rl.checkAuthLockout("b"))
         assertEquals(Decision.Allowed, rl.recordAuthFailure("b"))
+    }
+
+    // #689: wall jumps must not move the monotonic lockout in either direction;
+    // retryAfterMs is the monotonic remaining time, never a wall difference.
+
+    @Test
+    fun forwardWallJumpDoesNotEndLockoutEarly() {
+        val clock = FakeClock(1_000_000)
+        val mono = FakeClock(0)
+        val rl = limiter(clock, maxConsecutiveFailures = 2, baseLockoutMs = 5000L, monoClock = mono)
+        rl.recordAuthFailure("p")
+        assertEquals(Decision.LockedOut(retryAfterMs = 5000L), rl.recordAuthFailure("p"))
+
+        // Forward wall jump (+1h) with only 100ms of real (monotonic) elapsed time.
+        clock.advance(3_600_000)
+        mono.advance(100)
+        // Still locked, retryAfter from monotonic remaining only (4900, sane).
+        assertEquals(Decision.LockedOut(retryAfterMs = 4900L), rl.checkAuthLockout("p"))
+        // A further failure while locked reports the same remaining, no escalation.
+        assertEquals(Decision.LockedOut(retryAfterMs = 4900L), rl.recordAuthFailure("p"))
+
+        // Lockout expires at the real monotonic deadline despite the jumped wall.
+        mono.advance(4900)
+        assertEquals(Decision.Allowed, rl.checkAuthLockout("p"))
+    }
+
+    @Test
+    fun backwardWallJumpDoesNotExtendLockoutBeyondRealLockout() {
+        val clock = FakeClock(1_000_000)
+        val mono = FakeClock(0)
+        val rl = limiter(clock, maxConsecutiveFailures = 2, baseLockoutMs = 5000L, monoClock = mono)
+        rl.recordAuthFailure("p")
+        rl.recordAuthFailure("p")
+
+        // Backward wall jump (-1h) with 1000ms of real elapsed time.
+        clock.set(clock.now - 3_600_000)
+        mono.advance(1000)
+        // Still locked, but retryAfter is lockoutMs minus REAL elapsed (4000),
+        // not extended by the wall gap.
+        assertEquals(Decision.LockedOut(retryAfterMs = 4000L), rl.checkAuthLockout("p"))
+
+        // Expires after exactly lockoutMs of real time, however far wall jumped back.
+        mono.advance(4000)
+        assertEquals(Decision.Allowed, rl.checkAuthLockout("p"))
     }
 }

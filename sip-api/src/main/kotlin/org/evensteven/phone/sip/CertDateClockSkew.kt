@@ -71,6 +71,18 @@ object CertDateClockSkew {
     /** True when [text] names a certificate date failure (clock-skew candidate). */
     fun isClockSkewText(text: String?): Boolean = classifyText(text) != null
 
+    /**
+     * Detail suffix naming a date cause in classifier-recognized words
+     * (#625 relay-setup leg): engines append it to the refusal detail
+     * so existing surfaces classify it and render the dedicated
+     * clock-skew reason. Empty for null (defensive).
+     */
+    fun detailSuffix(cause: CertDateCause?): String = when (cause) {
+        CertDateCause.EXPIRED -> " (certificate has expired)"
+        CertDateCause.NOT_YET_VALID -> " (certificate is not yet valid)"
+        null -> ""
+    }
+
     /** Pure wall-clock classification of a certificate validity window. */
     fun classifyValidity(notBeforeMillis: Long, notAfterMillis: Long, nowMillis: Long): CertDateValidity = when {
         nowMillis < notBeforeMillis -> CertDateValidity.NOT_YET_VALID

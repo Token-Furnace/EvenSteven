@@ -8,9 +8,12 @@ import android.telecom.ConnectionService
 import android.telecom.DisconnectCause
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
+import android.util.Log
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.service.UnifiedCallCoordinator
+
+private const val TAG = "VoipConnection"
 
 /**
  * Self-Managed ConnectionService exclusively for EvenSteven SIP calls.
@@ -160,6 +163,24 @@ class VoipConnection(
             AudioRoute.EARPIECE -> CallAudioState.ROUTE_EARPIECE
         }
         setAudioRoute(telecomRoute)
+    }
+
+    /**
+     * #599 reverse sync: pushes this call's mute into Telecom so the
+     * system/headset UI state agrees with the SIP engine + in-call UI.
+     * [android.telecom.Connection] has no setMuted API (javap android-35/36:
+     * CAPABILITY_MUTE plus the onMuteStateChanged callback only), so the
+     * bound default-dialer InCallService mute request is used — the same push
+     * the cellular toggle makes (CellularCallManager.toggleMute). Telecom
+     * echoes an honored request through onCallAudioStateChanged /
+     * onMuteStateChanged; the coordinator's equal-state no-op absorbs the
+     * echo so the push cannot toggle-loop.
+     */
+    fun setMuted(muted: Boolean) {
+        if (sipCallId.isNullOrBlank()) return
+        runCatching {
+            EvenStevenApp.instance.cellularCallManager.inCallService?.setMuted(muted)
+        }.onFailure { Log.w(TAG, "setMuted push refused: ${it.message}") }
     }
 
     /**

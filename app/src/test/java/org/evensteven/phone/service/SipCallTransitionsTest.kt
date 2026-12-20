@@ -14,6 +14,7 @@ import org.evensteven.phone.model.ConferenceLeg
 import org.evensteven.phone.service.MergeAction
 import org.evensteven.phone.service.MergeLegDescriptor
 import org.evensteven.phone.service.UnifiedCallActionPlanner
+import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -2278,6 +2279,76 @@ class SipCallTransitionsTest {
         assertFalse(SipCallTransitions.isAudioOnlyProviderDomain(null))
         assertFalse(SipCallTransitions.isAudioOnlyProviderDomain(""))
         assertFalse(SipCallTransitions.isAudioOnlyProviderDomain("[2001:db8::1]:5061"))
+    }
+
+    // =========================================================================
+    // #49: audio-only-provider verdict pinned at INVITE; answer consumes pin.
+    // =========================================================================
+
+    private fun snapshot(audioOnlyProvider: Boolean?): IncomingAccountSnapshot =
+        IncomingAccountSnapshot(
+            lineLabel = "Office SIP",
+            transportLabel = "TLS",
+            mediaEncryption = SipMediaEncryption.NONE,
+            enabledAtPin = true,
+            audioOnlyProvider = audioOnlyProvider
+        )
+
+    @Test
+    fun incomingPinnedAudioOnlyProvider_snapshotVerdictWinsAndMissingVerdictFailsClosed() {
+        assertEquals(true, SipCallTransitions.incomingPinnedAudioOnlyProvider(snapshot(true)))
+        assertEquals(false, SipCallTransitions.incomingPinnedAudioOnlyProvider(snapshot(false)))
+        // Snapshot present but the engine supplied no verdict: fail closed.
+        assertEquals(true, SipCallTransitions.incomingPinnedAudioOnlyProvider(snapshot(null)))
+        // Legacy: no snapshot means no pin, so the repository fallback stays.
+        assertNull(SipCallTransitions.incomingPinnedAudioOnlyProvider(null))
+    }
+
+    @Test
+    fun answerIsAudioOnlyProvider_pinnedVerdictIgnoresEditedRepositoryDomain() {
+        var reads = 0
+        val editedToVoipMs = {
+            reads++
+            "voip.ms"
+        }
+        // Pinned false: the account edited TO voip.ms during ringing must not
+        // flip the answer to audio-only (video stays allowed, camera perm aside).
+        assertFalse(
+            SipCallTransitions.answerIsAudioOnlyProvider(
+                sipCall(isIncoming = true, phase = CallPhase.INCOMING)
+                    .copy(pinnedAudioOnlyProvider = false),
+                editedToVoipMs
+            )
+        )
+        assertEquals("pinned path must not read the repository", 0, reads)
+        // Pinned true: the account edited AWAY from voip.ms stays audio-only.
+        assertTrue(
+            SipCallTransitions.answerIsAudioOnlyProvider(
+                sipCall(isIncoming = true, phase = CallPhase.INCOMING)
+                    .copy(pinnedAudioOnlyProvider = true),
+                editedToVoipMs
+            )
+        )
+        assertEquals(0, reads)
+    }
+
+    @Test
+    fun answerIsAudioOnlyProvider_legacyPathKeepsRepositoryBehavior() {
+        val legacyInfo = sipCall(isIncoming = true, phase = CallPhase.INCOMING)
+        assertTrue(SipCallTransitions.answerIsAudioOnlyProvider(legacyInfo) { "voip.ms" })
+        assertTrue(SipCallTransitions.answerIsAudioOnlyProvider(legacyInfo) { "toronto3.voip.ms:5061" })
+        assertFalse(SipCallTransitions.answerIsAudioOnlyProvider(legacyInfo) { "pbx.example.net" })
+        // Legacy null domain: video allowed, exactly as before the pin.
+        assertFalse(SipCallTransitions.answerIsAudioOnlyProvider(legacyInfo) { null })
+    }
+
+    @Test
+    fun answerCarriesPinnedAudioOnlyProviderForward() {
+        val incoming = sipCall(isIncoming = true, phase = CallPhase.INCOMING)
+            .copy(pinnedAudioOnlyProvider = true)
+        val answered = SipCallTransitions.answer(incoming, callId, canVideo = false)
+        assertEquals(true, answered?.pinnedAudioOnlyProvider)
+        assertFalse(answered?.isVideoCall ?: true)
     }
 
     // =========================================================================

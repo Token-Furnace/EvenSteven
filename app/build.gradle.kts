@@ -39,6 +39,11 @@ if (smsProofShip && !smsRoleProof) {
 val withoutEmbeddedTailscale =
     providers.gradleProperty("withoutEmbeddedTailscale").orNull == "true"
 
+// Optional Google (FCM) push transport: presence-style like shellOnly.
+// Absent by default, so the free/default build has no com.google.firebase /
+// com.google.android.gms artifact (scripts/check_dep_guard.py proves it).
+val googlePush = providers.gradleProperty("googlePush").isPresent
+
 // APK splits and the pre-build check must agree on the ABIs we ship.
 val shippedAbis = listOf("arm64-v8a", "armeabi-v7a")
 
@@ -67,6 +72,7 @@ android {
         buildConfigField("boolean", "ENGINE_FREE", engineFree.toString())
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
         buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
+        buildConfigField("boolean", "GOOGLE_PUSH", googlePush.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -227,6 +233,12 @@ dependencies {
     implementation(project(":core-messaging"))
     implementation(project(":feature-push"))
     implementation(project(":feature-push-android"))
+    if (googlePush) {
+        // Optional Google push transport: the module is only in the build
+        // with -PgooglePush (settings.gradle.kts), and this line is only
+        // evaluated then, so the free build can never resolve it.
+        implementation(project(":feature-push-google"))
+    }
     implementation(project(":data"))
     implementation(project(":telecom-sim"))
     implementation(project(":feature-api"))
