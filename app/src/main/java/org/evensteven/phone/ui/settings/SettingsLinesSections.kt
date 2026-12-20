@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -396,7 +397,8 @@ internal fun SipEngineSection(
             RadioButton(
                 selected = selected,
                 onClick = { onSelect(kind) },
-                enabled = available
+                enabled = available,
+                modifier = Modifier.testTag("sip_engine_radio_${kind.name.lowercase()}")
             )
             Column(Modifier.weight(1f)) {
                 Text(
