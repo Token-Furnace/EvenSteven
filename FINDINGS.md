@@ -1787,3 +1787,64 @@ mention of the guard existed before this section.
 - The `FailureCategory.labelRes` wiring from 2ca17fe6 still has no production
   caller (dialer unconsumed by engines per its own scope note); not touched
   here to avoid churn — flagged for the engine-consumption slice.
+
+## Rebase onto current main (2026-12-20 re-verify, helper44)
+
+Rebased from old base `origin/main 32640958` onto fresh `origin/main 00bb569c0`
+(merge of #666); PR commit fb24464e4 -> af7dd2a30 (content unchanged apart from
+merge resolutions) plus this note commit.
+
+Conflict files + resolution: FINDINGS.md was the only content conflict — main's
+newer `## #643 in-call screen rotation unlock` section vs this #625 section;
+resolved keep both sides, ours appended. `UnifiedCallCoordinator.kt` auto-merged
+main's #60 recording-notification repost job (+14 lines) beside this slice's
+formatRouteError / message-send-gate hunks (both sides verified present);
+`EmbeddedTailscaleManager.kt`, `SettingsLinesSections.kt` and the new
+classifier/test files auto-applied clean — main touched none of them between
+the bases (`git diff --stat 32640958 origin/main --` empty for those paths;
+FINDINGS.md +108, UnifiedCallCoordinator.kt +14 only).
+
+Redundancy vs main's landed equivalent (2ca17fe6, already ancestor of the old
+base): `Socks5TlsDialer.classifyCertificateDateCause` is private to the app
+module's SOCKS5 dialer leg, `FailureCategory.labelRes` -> `cert_date_wrong`
+(SipAccount.kt) has zero production callers, plus
+`Socks5TlsDialerClassificationTest`. Between 32640958 and 00bb569c0 no further
+clock classification landed (log grep cert|clock|skew|date empty apart from an
+unrelated docs commit). This slice's sip-api `CertDateClockSkew` shared
+classifier serves engine modules that cannot see the app-module dialer and
+wires surfaces 2ca17fe6 did not touch (registration detail, connection-failure
+render sites, relay root-pool prep); `Socks5TlsDialer` left untouched per item 4
+above — no duplicated wiring site. Marker overlap exists (JVM cause walk plus
+not yet valid / not valid until / notbefore / expired / notafter), but this
+classifier is stricter: mixed markers -> null and Go discriminating phrases
+"is after"/"is before" checked before the marker scan, while main's bare
+"before "/"after " substring match is broader and order-dependent. Reported;
+nothing deleted, nothing duplicated.
+
+AAR for current main: es-ship staged its store version for this tree's
+tailscale-bridge (tree 0b087ea34386…, build script d4f3d1ba289f…) built from
+current main's bridge sources (this branch does not touch tailscale-bridge);
+staged `app/libs/tailscale-bridge.aar` sha256
+6edf6821e8ab4d16ff85773daf59db02d6fa5cd54f4b75589dc0817b8982c022, API
+re-verified by javap: native `Tsbridge.ensureSipRelay(String, long, String,
+String)` 4-arg Long matches main's call sites (BundledTailnetBridge 4-arg,
+caCertPath plumbed). Outdated 42f69610 / diag377v2 not used. Compile proof: all
+suites below BUILD SUCCESSFUL.
+
+Clean full rerun on a FRESH builder tree (VM132 pve2; new es-run rem
+issue625-rebase-aaab0958 synced today, no stale scratch class; branch grep for
+DebugRelaySkewTmp hits only this section's history line):
+- Targeted: `gradle --console=plain :sip-api:test --tests
+  org.evensteven.phone.sip.CertDateClockSkewTest` -> TOTAL sip-api tests=10
+  failures=0; `gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.network.RelayRootPoolDateSkewTest --tests
+  org.evensteven.phone.ui.StrictRouteErrorDisplayTest
+  -x :app:verifyDebug16kNativeInputs` -> TOTAL app tests=8 failures=0 (5+3).
+- Full: `gradle --console=plain :app:testDebugUnitTest` -> BUILD SUCCESSFUL,
+  TOTAL app tests=1819 failures=0 errors=0 skipped=0;
+  `gradle --console=plain :sip-api:test` -> BUILD SUCCESSFUL, TOTAL sip-api
+  tests=231 failures=0 errors=0 skipped=0 (incl. CertDateClockSkewTest 10).
+  The prior 1796-tests/1-failure stale-scratch rerun above is superseded.
+- Locale parity: `python3 -I scripts/check_locale_parity.py` failures=0,
+  warnings=37 preexisting (cert_date_wrong pre-existing from 2ca17fe6; no new
+  string in this slice, just parity confirmed).
