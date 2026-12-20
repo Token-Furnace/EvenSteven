@@ -2210,3 +2210,103 @@ from code trace:
   precedent; builder journal corruption stacks are known infra noise).
 - Owed: PBX-logging retest (L3 wire confirmation) + emulator legs with
   working PBX capture; pinned-libbaresip accept semantics.
+
+## #689 — RemoteControl monotonic TTL/lockout hardening, follow-up (helper44 lane, seat 141-ember-1797763544)
+
+Base: fresh clone, `origin/main` = `0c9cc245d836a3202d1928297db01d8b85d78c7d`
+(recorded before branching `fix/issue689-monotonic-ttl`). Issue read via
+unauthenticated GitHub REST API (`curl https://api.github.com/repos/Token-Furnace/EvenSteven/issues/689`,
+because `gh` is not installed on this host — see NEED below).
+
+### Key inventory finding: core fix already on main
+`git log` on the two files shows `a4c169dc fix(remotecontrol): monotonic
+guard/limiter TTL clocks (#689)` is already an ancestor of current main
+(issue still open; that commit says "Refs #489/#689", not Closes). It already
+implemented: injected monotonic `elapsedMs` (last constructor param, default
+`System.nanoTime()/1_000_000`, pure-JVM — feature-api is `java-library`, no
+Android imports; repo precedent for the seam shape is app-side
+`SystemClock::elapsedRealtime` passed as `() -> Long` e.g. UnifiedCallCoordinator
+PendingSipOutgoing/PendingHoldRequests, SmsCompleteMessageIntake elapsedTime);
+nonce (120s) + idempotency (300s) expiries on monotonic; rate-limiter lockout
+on monotonic with `retryAfterMs` as monotonic remaining duration; wall clock
+retained ONLY for the 30s signature-timestamp skew check; token refill left
+on `clockMs` (already clamps backward jumps). Callers inventory at head: NO
+production instantiation of either class anywhere (grep over app/feature-*/sms-*/
+core-* — only the two feature-api test suites construct them), so no `:app`
+run needed and NO production wiring was added (rc-integrate owns wiring;
+skew-hint UX remains deferred per issue).
+
+### Gap this follow-up closes (the optional defense the issue/sketch named)
+- `RemoteControlEnvelopeGuard.evictExpired` was head-only FIFO drain. Correct
+  only while insertion order == expiry order. Now full-drain: scans whole
+  bounded queues (iterator remove), evicting any entry with
+  `expiresAtMonoMs <= monoNow` (nonce: also removes from `nonceSet`;
+  idempotency: removes map entry only if referentially same entry). Overflow
+  eviction unchanged. Cost O(bounded entries) per evaluate; negligible vs
+  signature verification.
+- RateLimiter KDoc only: documents that wall-translated display instant is
+  `clockMs() + retryAfterMs` computed by caller at presentation time (API
+  shape unchanged, bare duration).
+
+### Tests added (existing suites/fake-clock harness extended, no new harness)
+- `skewCheckStaysWallBasedRegardlessOfMonotonicState`: stale wall timestamp
+  skew-rejected with monotonic ~frozen; forward wall jump (+1h, monotonic
+  frozen) skew-rejects a previously accepted envelope (skew before
+  idempotency/nonce); in-window wall timestamp accepted after +1day monotonic.
+- `expiredEntriesEvictedEvenWhenInsertionOrderInverted`: A inserted mono=1000
+  (exp 1100), B inserted mono=0 after regression (exp 100); at mono=500 B's
+  idempotency + nonce are evicted despite live head A, A still replay-protected.
+  Mutation-checked: with evictExpired temporarily reverted to head-only, this
+  test FAILS (`AssertionError at ...Test.kt:631`, 1 failed) — then restored.
+
+### Evidence (exact commands, this host)
+Tooling deviation, stated plainly: `es-ship`, `gh`, `furnace-h` and any
+vm132-verify script are ABSENT on this seat (checked `/opt/leads`, PATH,
+`~/.local/bin`); push also fails `fatal: could not read Username`. So the
+pure-JVM module was verified with the pre-existing `/opt/tools/gradle`
+(no packages installed, TMPDIR pinned to job tmp/). Coordinator should
+re-verify on an es-ship builder before merge.
+- Baseline targeted (pre-change): `:feature-api:test --tests "...EnvelopeGuardTest" --tests "...RateLimiterTest"` BUILD SUCCESSFUL, 35+25=60 tests 0 failures.
+- Post-change targeted: BUILD SUCCESSFUL in 47s, EnvelopeGuardTest tests=37, RateLimiterTest tests=25, failures=0 errors=0 skipped=0 (62 total).
+- Full module: `:feature-api:test` BUILD SUCCESSFUL, TOTAL tests=585 failures=0 errors=0 skipped=0 (31 suites; prior main was 583 + 2 new).
+- `:app` not run: no app caller touches these APIs (grep above); feature-api is pure JVM.
+
+### Unsure / NEED
+- NEED (coordinator): push branch `fix/issue689-monotonic-ttl` + open PR
+  `Refs #689` (not Closes) — no credentials/`gh`/door on this seat; patch
+  exported to seat root. NEED es-ship builder re-verify (targeted + full
+  :feature-api:test) since es-ship absent here.
+- Unsure: whether reviewers want O(n) full scan vs head-only performance
+  argument for 10k-entry queues (bounded; signature verify dominates).
+- Production wiring + skew hint stay rc-integrate's, deliberately untouched.
+  Issue remains open on main because a4c169dc used Refs; closing is
+  coordinator's call once this lands.
+
+Rebase re-verify (owner rebase onto FRESH origin/main 099d1acad, base was
+0c9cc245d, PR head 924e73360 -> rebased 38c8b5d34 + this note): conflict only
+FINDINGS.md (main's newer #714/#642 sections and this #689 section both append
+at end) - resolved keeping both, #689 last; code files auto-merged clean.
+Main's newer feature-api changes since 0c9cc245d inspected first
+(`git diff 0c9cc245d..099d1acad -- remotecontrol` empty; feature-api =
+smspersistence #609 ordering only, UnifiedCarrierMessageStore ±18/+85 test)
+and preserved untouched: `git diff origin/main..HEAD --name-only` touches only
+the PR's 4 files. Redundancy check: main has zero remotecontrol commits
+0c9cc245d..099d1acad and `evictExpired` at origin/main is still the head-only
+peekFirst drain - no equivalent full-drain eviction landed meanwhile, nothing
+duplicated; PR change kept as-is. Resolved diff is semantically identical to
+pre-rebase head 924e73360 (the prior AGREE-checked head): feature-api patch
+byte-identical (`git diff 0c9cc245d 924e73360 -- feature-api` ==
+`git diff 099d1acad HEAD -- feature-api`), FINDINGS +/- lines identical, only
+hunk context/base blob shifted by main's appended sections.
+Builder rerun on the rebased tree via es-ship (auto-picked VM19400, freest;
+VM132 disk 0 GB free): targeted `gradle --offline --console=plain
+:feature-api:test --tests org.evensteven.remotecontrol.RemoteControlEnvelopeGuardTest
+--tests org.evensteven.remotecontrol.RemoteControlRateLimiterTest` BUILD
+SUCCESSFUL exit 0, EnvelopeGuardTest tests=37 failures=0 errors=0 skipped=0,
+RateLimiterTest tests=25 failures=0 errors=0 skipped=0 (62 total, 0 failures);
+full `gradle --offline --console=plain :feature-api:cleanTest :feature-api:test`
+BUILD SUCCESSFUL exit 0, TOTAL feature-api tests=590 failures=0 errors=0
+skipped=0, 31 suites fresh XMLs (builder journal CorruptedCacheException stacks
+are known infra noise, exit 0 with totals). feature-api is pure JVM, app
+untouched -> no AAR needed, no :app run. The prior NEED (es-ship builder
+re-verify) is fulfilled by this rerun.

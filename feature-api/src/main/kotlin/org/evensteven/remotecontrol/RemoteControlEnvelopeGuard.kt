@@ -350,20 +350,30 @@ class RemoteControlEnvelopeGuard(
     }
 
     private fun evictExpired(monoNow: Long) {
-        while (true) {
-            val head = nonceOrder.peekFirst() ?: break
-            if (head.expiresAtMonoMs > monoNow) break
-            nonceOrder.removeFirst()
-            nonceSet.remove(nonceKey(head.keyId, head.nonce))
+        // Full drain, not head-only (#689 defense): under a correct monotonic
+        // clock insertion order implies expiry order, so head-only would be
+        // enough — but scanning the whole (bounded) queue keeps expiry correct
+        // even if insertion order is ever inverted (e.g. a regressed injected
+        // elapsed supplier), where head-only would strand an expired entry
+        // behind a live head indefinitely.
+        val nonceIt = nonceOrder.iterator()
+        while (nonceIt.hasNext()) {
+            val entry = nonceIt.next()
+            if (entry.expiresAtMonoMs <= monoNow) {
+                nonceIt.remove()
+                nonceSet.remove(nonceKey(entry.keyId, entry.nonce))
+            }
         }
-        while (true) {
-            val head = idempotencyOrder.peekFirst() ?: break
-            if (head.expiresAtMonoMs > monoNow) break
-            idempotencyOrder.removeFirst()
-            // Only remove if it's the same entry (not replaced, though replacement shouldn't happen).
-            val cur = idempotencyMap[head.key]
-            if (cur === head) {
-                idempotencyMap.remove(head.key)
+        val idemIt = idempotencyOrder.iterator()
+        while (idemIt.hasNext()) {
+            val entry = idemIt.next()
+            if (entry.expiresAtMonoMs <= monoNow) {
+                idemIt.remove()
+                // Only remove if it's the same entry (not replaced, though replacement shouldn't happen).
+                val cur = idempotencyMap[entry.key]
+                if (cur === entry) {
+                    idempotencyMap.remove(entry.key)
+                }
             }
         }
     }

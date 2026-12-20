@@ -595,6 +595,44 @@ class DepGuardTests(unittest.TestCase):
                          ':feature-push-google',
                          "declared outside a -PgooglePush guard")
 
+    def test_data_depending_on_push_android_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "data/build.gradle.kts",
+            'implementation(project(":feature-push-android"))'))
+        self.assert_fail(self.run_guard(tree),
+                         ":data", ":feature-push-android", "push isolation")
+
+    def test_feature_module_depending_on_push_android_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "feature-push-google/build.gradle.kts",
+            'testImplementation(project(":feature-push-android"))'))
+        self.assert_fail(self.run_guard(tree),
+                         ":feature-push-google", ":feature-push-android",
+                         "push isolation")
+
+    def test_root_subprojects_push_android_fails(self):
+        def mutate(tree):
+            p = Path(tree) / "build.gradle.kts"
+            p.write_text(p.read_text() + """
+subprojects {
+    dependencies {
+        implementation(project(":feature-push-android"))
+    }
+}
+""")
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "applies to every module", ":feature-push-android",
+                         "push isolation")
+
+    def test_app_depending_on_push_android_passes(self):
+        # :app legitimately wires the adapter; the isolation rule allows it.
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "app/build.gradle.kts",
+            'implementation(project(":feature-push-android"))'))
+        result = self.run_guard(tree)
+        self.assert_pass(result)
+        self.assertNotIn("push isolation", result.stdout)
+
     def test_google_coordinate_in_free_module_fails(self):
         tree = self.make_tree(lambda t: append_dependency(
             t, "feature-push-android/build.gradle.kts",
