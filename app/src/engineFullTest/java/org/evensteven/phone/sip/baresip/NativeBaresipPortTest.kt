@@ -145,8 +145,19 @@ class NativeBaresipPortTest {
     fun pinnedShimAndBuildNeverClaimNativeTurnRelay() {
         val shim = readRepoFile("engine-baresip/src/main/cpp/jni_baresip_shim.c")
         assertNotNull("jni_baresip_shim.c not found from the test working directory", shim)
-        assertFalse(shim!!.contains("1 << 14"))
-        assertFalse(shim.contains("CAP_TURN_RELAY"))
+        assertFalse(shim!!.contains("CAP_TURN_RELAY"))
+        // Bit-14 spellings scoped to the capabilities function itself (the
+        // hex form 0x4000 appears elsewhere in the shim inside the
+        // unrelated epoch-counter literal, so a whole-file pin on it
+        // would false-positive).
+        val capsStart = shim.indexOf("nativeCapabilities")
+        val capsEnd = shim.indexOf("nativeInit", capsStart)
+        assertTrue(capsStart >= 0 && capsEnd > capsStart)
+        val capsBody = shim.substring(capsStart, capsEnd)
+        assertFalse(capsBody.contains("<< 14"))
+        assertFalse(capsBody.contains("<<14"))
+        assertFalse(capsBody.contains("16384"))
+        assertFalse(capsBody.contains("0x4000"))
 
         val buildScript = readRepoFile("scripts/build-baresip.sh")
         assertNotNull("scripts/build-baresip.sh not found from the test working directory", buildScript)

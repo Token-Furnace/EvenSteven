@@ -110,7 +110,9 @@ interface BaresipNativePort {
      * The `mediaRelayPolicy` field (issue #53) is cleared to OFF on the
      * SOCKS5+TURN plugin loopback path (the plugin owns TURN media relaying
      * below the port); for standalone non-SOCKS RELAY_ONLY accounts, the
-     * engine refuses before the port while [Capabilities.turnRelay] is false.
+     * engine always refuses before the port (audit remainder 4:
+     * `nativeTurnRelayCapable=false`, mirrors LinphoneEngine) regardless of
+     * [Capabilities.turnRelay], which is reporting-only.
      */
     data class Account(
         val id: String,
@@ -141,8 +143,10 @@ interface BaresipNativePort {
         val signalingProxyPassword: String = "",
         val mediaRelayPolicy: MediaRelayPolicy = MediaRelayPolicy.OFF,
         // Selected TURN endpoint (issue #53), resolved by MediaRelayGuard
-        // (password-free spec) plus the stored password, carried only when
-        // validation saw Capabilities.turnRelay (mirrors the SOCKS fields).
+        // (password-free spec) plus the stored password. Never carried by
+        // BaresipSipEngine today: admission is called with
+        // nativeTurnRelayCapable=false (audit remainder 4), so these stay
+        // empty at this boundary until a guarded native-TURN build exists.
         val turnRelayHost: String = "",
         val turnRelayPort: Int? = null,
         val turnRelayUsername: String = "",

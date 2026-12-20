@@ -800,11 +800,14 @@ class BaresipSipEngineTest {
         assertTrue(status.detail.contains("mediaRelayPolicy"))
         assertFalse(
             status.detail.contains("TURN_PASS_SENTINEL") ||
-                status.detail.contains("turn.example"),
+                status.detail.contains("turn.example") ||
+                status.detail.contains("turn-user") ||
+                status.detail.contains("turn-realm"),
         )
         assertTrue(
             listener.logs.none {
-                it.contains("TURN_PASS_SENTINEL") || it.contains("turn.example")
+                it.contains("TURN_PASS_SENTINEL") || it.contains("turn.example") ||
+                    it.contains("turn-user") || it.contains("turn-realm")
             },
         )
     }
