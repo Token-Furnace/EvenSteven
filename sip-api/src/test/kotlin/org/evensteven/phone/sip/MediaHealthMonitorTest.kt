@@ -216,6 +216,48 @@ class MediaHealthMonitorTest {
         assertEquals(MediaHealthState.NOT_MONITORING, m.onSample(1_000L, sample(packets = 1)))
     }
 
+    @Test
+    fun nullSampleKeepsProgressAndUpdatesState() {
+        val m = monitor()
+        m.start(0L)
+        m.onSample(0L, sample(packets = 10))
+        // A null sample is reported honestly by onSample AND reflected by
+        // state(), but it neither erases the loss clock nor grants extra time.
+        assertEquals(MediaHealthState.UNSUPPORTED, m.onSample(5_000L, null))
+        assertEquals(MediaHealthState.UNSUPPORTED, m.state())
+        assertEquals(MediaHealthState.MEDIA_INTERRUPTED, m.onSample(13_000L, sample(packets = 10)))
+    }
+
+    @Test
+    fun aStillSendingPeerIsNotAFarEndDeath() {
+        val m = monitor()
+        m.start(0L)
+        m.onSample(0L, sample(packets = 10))
+        m.onSample(12_000L, sample(packets = 10))
+        // One packet after the interruption pushes the confirmation clock to
+        // that packet (documented trade-off: sparse-but-alive must never be
+        // killed, #557). A peer that sends NOTHING confirms at 18 s instead.
+        assertEquals(MediaHealthState.RECOVERY_IN_PROGRESS, m.onSample(13_000L, sample(packets = 11)))
+        assertEquals(
+            MediaHealthState.CONFIRMED_CONNECTION_LOSS,
+            m.onSample(31_000L, sample(packets = 11)),
+        )
+    }
+
+    @Test
+    fun rtcpFromTheFarSideCountsAsLiveness() {
+        val m = monitor()
+        m.start(0L)
+        // Known limitation, pinned: RTCP keeps a call alive even with zero RTP.
+        // If a middlebox answers RTCP for a dead far end, this policy cannot
+        // tell the source; PBX-side RTP timeout is the complementary defense.
+        var now = 0L
+        repeat(30) {
+            now += 1_000L
+            assertEquals(MediaHealthState.ESTABLISHED, m.onSample(now, sample(rtcp = true)))
+        }
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun confirmationWindowMustBeLongerThanInterruptionWindow() {
         MediaHealthMonitor(interruptAfterMs = 18_000L, confirmLossAfterMs = 12_000L)

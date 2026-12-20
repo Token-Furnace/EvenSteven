@@ -147,7 +147,13 @@ class MediaHealthMonitor(
     fun onSample(nowMs: Long, sample: MediaActivitySample?): MediaHealthState {
         if (!armed) return MediaHealthState.NOT_MONITORING
         if (paused) return MediaHealthState.INTENTIONALLY_INACTIVE
-        if (sample == null) return MediaHealthState.UNSUPPORTED
+        if (sample == null) {
+            // Keep the internal state truthful for state() readers; the loss
+            // clock is untouched, so a null gap neither erases progress nor
+            // grants extra time (attack seat D-2/D-3).
+            state = MediaHealthState.UNSUPPORTED
+            return MediaHealthState.UNSUPPORTED
+        }
         val previous = baseline
         baseline = sample
         val active = if (previous == null) {
