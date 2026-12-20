@@ -3830,11 +3830,15 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 	s.mu.Unlock()
 
 	failed, pending := false, false
+	dateReason := ""
 	for _, p := range pairs {
 		if s.ctx != nil && s.ctx.Err() != nil {
 			return
 		}
 		if err := s.rebindPair(p, cfg); err != nil {
+			if r := turnAllocFailureReason(err, ""); r != "" && dateReason == "" {
+				dateReason = r
+			}
 			if p.isEstablished() && !p.isClosed() {
 				// A live call waits out the grace window; the retry
 				// loop re-allocates until the network is usable.
@@ -3866,6 +3870,9 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 			// mark failed so OnRelayRebound is NOT emitted for a
 			// session whose SIP leg was never re-established. With a live
 			// call the leg keeps redialling and emitReboundWhenSipUp waits.
+			if r := turnAllocFailureReason(err, ""); r != "" && dateReason == "" {
+				dateReason = r
+			}
 			if !s.hasEstablishedPair() {
 				failed = true
 			}
@@ -3878,7 +3885,13 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 		return
 	}
 	if failed {
-		emitRelayMediaFailed(s.key, "turn-rebind-failed")
+		// Aggregate emit keeps the first date-classified cause when
+		// one was seen (#625 TURN leg); otherwise the generic code.
+		reason := dateReason
+		if reason == "" {
+			reason = "turn-rebind-failed"
+		}
+		emitRelayMediaFailed(s.key, reason)
 		return
 	}
 	if pending {
