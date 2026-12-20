@@ -251,6 +251,11 @@ class TelecomSimBoundary(unittest.TestCase):
         p.write_text(p.read_text().replace("fun selectPrimaryCallIndex(", "fun selectPrimaryCallIndexRemoved("))
         self.assert_problem("missing declaration")
 
+    def test_missing_no_identity_label_presentation_fails(self):
+        p = self.root / PRESENTATION
+        p.write_text(p.read_text().replace("fun noIdentityLabelPresentation(", "fun noIdentityLabelPresentationRemoved("))
+        self.assert_problem("missing declaration")
+
     def test_resurrected_screening_file_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/telecom/CallScreeningDecision.kt"
         p.write_text("package org.evensteven.phone.telecom\n")
