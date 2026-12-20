@@ -54,7 +54,7 @@ type rtpRelay struct {
 	loggedSpoofTx bool
 	loggedSpoofRx bool
 	// loggedRxRebind makes the one-shot NAT-source rebind log fire
-	// once per relay (issue #377 hop2).
+	// once per SDP binding; setRemoteTarget re-arms it (#377 hop2).
 	loggedRxRebind bool
 	// loggedUnverifiedLocal makes the one-shot unverified-source log
 	// in pumpLocalToTailnet fire once per relay (#491 UDP note).
@@ -258,7 +258,7 @@ func udpAddrEqual(a *net.UDPAddr, b *net.UDPAddr) bool {
 }
 
 // isTailnetAddr reports whether ip is in Tailscale's address ranges:
-// IPv4 CGNAT 100.64.0.0/10 or the IPv6 ULA prefix fd7a:115c::/48.
+// IPv4 CGNAT 100.64.0.0/10 or the IPv6 ULA prefix fd7a:115c:a1e0::/48.
 // Used by the RX pump's NAT-source learning (#377 hop2): return media
 // from a PBX behind a subnet router arrives sourced from the
 // router's tailnet IP, not the PBX LAN IP bound from SDP.
