@@ -4232,21 +4232,33 @@ func (s *sipRelayInstance) cleanupLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			// Drain expired pairs under the lock, close them after
-			// unlocking (#500 ccpump review): TURN Close does blocking
-			// Refresh(0) network I/O and must not stall relay-wide
-			// operations behind s.mu.
-			s.mu.Lock()
-			// Established pairs are reaped only with no live
-			// framed sessions (engine gone — see pruneRelays).
-			reapEstablished := len(s.sessions) == 0
-			expired := pruneRelays(&s.audioRelays, 10*time.Minute, reapEstablished)
-			expired = append(expired, pruneRelays(&s.videoRelays, 10*time.Minute, reapEstablished)...)
-			s.mu.Unlock()
-			for _, p := range expired {
-				p.close()
-			}
+			s.pruneIdlePairs()
 		}
+	}
+}
+
+// pruneIdlePairs is one cleanupLoop tick: drain expired pairs under
+// the lock, close them after unlocking (#500 ccpump review): TURN
+// Close does blocking Refresh(0) network I/O and must not stall
+// relay-wide operations behind s.mu.
+//
+// Established pairs are reaped only when this instance has no live
+// framed sessions (engine gone — see pruneRelays) and only on
+// turnMode instances (the only kind that creates TURN pairs or marks
+// pairs established; plain instances never register in s.sessions,
+// so the mode guard keeps the liveness signal meaningful).
+// Residual accepted tradeoff: an established pair whose BYE was lost
+// while the engine stays connected (another live session on this
+// instance) is not reaped until the last session ends — bounded by
+// session lifetime, documented here and in the commit history.
+func (s *sipRelayInstance) pruneIdlePairs() {
+	s.mu.Lock()
+	reapEstablished := s.turnMode && len(s.sessions) == 0
+	expired := pruneRelays(&s.audioRelays, 10*time.Minute, reapEstablished)
+	expired = append(expired, pruneRelays(&s.videoRelays, 10*time.Minute, reapEstablished)...)
+	s.mu.Unlock()
+	for _, p := range expired {
+		p.close()
 	}
 }
 

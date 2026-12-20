@@ -2108,6 +2108,55 @@ func TestReplaceTurnAllocsOnClosedPairReleasesNewAllocs(t *testing.T) {
 	}
 }
 
+// TestCleanupPruneReapsEstablishedOnlyWithoutLiveSessions pins the
+// cleanupLoop wiring (issue #53 watchdog): pruneIdlePairs reaps an
+// idle established pair only when the turnMode instance has no live
+// framed sessions; with a live session it is kept, and a non-turnMode
+// instance never reaps established pairs.
+func TestCleanupPruneReapsEstablishedOnlyWithoutLiveSessions(t *testing.T) {
+	mkEstablishedIdle := func(callID string) *mediaRelayPair {
+		p := stubRelayPair(t, callID)
+		t.Cleanup(func() { p.close() })
+		p.rtp.lastActive = time.Now().Add(-11 * time.Minute)
+		p.markEstablished()
+		return p
+	}
+
+	// No live sessions: abandoned established pair is reaped+closed.
+	inst := &sipRelayInstance{key: "watchdog-test", turnMode: true, socksMode: true}
+	abandoned := mkEstablishedIdle("abandoned")
+	inst.audioRelays = []*mediaRelayPair{abandoned}
+	inst.pruneIdlePairs()
+	if len(inst.audioRelays) != 0 {
+		t.Fatalf("audioRelays = %v, want empty (abandoned reaped)", inst.audioRelays)
+	}
+	if !abandoned.isClosed() {
+		t.Fatal("reaped pair was not closed")
+	}
+
+	// Live session present: held established pair is kept.
+	held := mkEstablishedIdle("held")
+	inst.audioRelays = []*mediaRelayPair{held}
+	inst.sessions = []*framedSession{{}}
+	inst.pruneIdlePairs()
+	if len(inst.audioRelays) != 1 || inst.audioRelays[0] != held {
+		t.Fatalf("audioRelays = %v, want [held] kept", inst.audioRelays)
+	}
+	if held.isClosed() {
+		t.Fatal("held pair was closed")
+	}
+
+	// Non-turnMode instance: established pairs are never reaped by
+	// this path (plain instances do not register in s.sessions).
+	plain := &sipRelayInstance{key: "plain-test"}
+	plainPair := mkEstablishedIdle("plain-established")
+	plain.audioRelays = []*mediaRelayPair{plainPair}
+	plain.pruneIdlePairs()
+	if len(plain.audioRelays) != 1 || plain.audioRelays[0] != plainPair {
+		t.Fatalf("audioRelays = %v, want [plain-established] kept", plain.audioRelays)
+	}
+}
+
 // TestHangupWhileSocksDead: the proxy is down, so the BYE cannot reach the remote; the
 // call's media must be released all the same.
 func TestHangupWhileSocksDead(t *testing.T) {
