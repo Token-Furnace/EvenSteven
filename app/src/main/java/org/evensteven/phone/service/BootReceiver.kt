@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import org.evensteven.phone.EvenStevenApp
-import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.push.PushConfigHelper
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -16,7 +16,7 @@ class BootReceiver : BroadcastReceiver() {
             val cfg = app.settingsRepository.current
             val hasEnabledSip = app.sipAccountRepository.getAccounts().any { it.enabled }
             val hasEmbeddedTs = cfg.embeddedTailscaleEnabled
-            val hasDirectPush = cfg.pushEnabled && cfg.pushMode == PushMode.DIRECT_NTFY
+            val hasDirectPush = PushConfigHelper.isDirectPushEnabled(cfg.pushEnabled, cfg.pushMode)
             if (cfg.autoStartSipOnBoot && (hasEnabledSip || hasEmbeddedTs || hasDirectPush)) {
                 app.callCoordinator.onSipLog("Boot auto-start triggered ($action)")
                 if (!SipForegroundService.start(context)) {

@@ -245,6 +245,34 @@ class PushAndroidBoundary(unittest.TestCase):
         )
         self.assert_problem("inside the !shellOnly guard")
 
+    def test_app_layer_import_in_module_fails(self):
+        self.append(
+            "feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt",
+            "\nimport org.evensteven.phone.data.SettingsRepository\n",
+        )
+        self.assert_problem("forbidden app-layer import")
+
+    def test_evensteven_app_import_in_module_fails(self):
+        self.append(
+            "feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt",
+            "\nimport org.evensteven.phone.EvenStevenApp\n",
+        )
+        self.assert_problem("forbidden app-layer import")
+
+    def test_contract_import_in_module_is_allowed(self):
+        self.append(
+            "feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt",
+            "\nimport org.evensteven.phone.push.PushSettingsProvider\n"
+            "import org.evensteven.phone.model.SipAccount\n",
+        )
+        self.assertEqual(guard.problems(self.root), [])
+
+    def test_resurrected_manager_in_app_fails(self):
+        (
+            self.root / "app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt"
+        ).write_text("package org.evensteven.phone.push\n")
+        self.assert_problem("moved file still in app")
+
     def test_resurrected_protocol_in_app_fails(self):
         (self.root / "app/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt").write_text(
             "package org.evensteven.phone.push\n"
