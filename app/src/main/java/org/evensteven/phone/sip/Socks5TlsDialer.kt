@@ -47,9 +47,10 @@ import org.evensteven.phone.model.SignalingProxyType
  * deliberately because `Socks5TlsDialerTest` and
  * `Socks5TlsDialerClassificationTest` are the JVM regression proof for the
  * TLS-binding semantics the plugin implements in production (verified
- * tunnel establishment; auth-denied, wrong-certificate and
- * tlsServerName-mismatch fail-closed with no registrar connection; no
- * direct fallback). Delete this class only together with migrating that
+ * tunnel establishment; auth-denied fail-closed with no registrar
+ * connection; wrong-certificate and tlsServerName-mismatch fail-closed
+ * with no application bytes ever sent; no direct fallback). Delete this
+ * class only together with migrating that
  * coverage. (Supersedes the earlier scope note that both engines refused
  * proxy-required accounts pending engine consumption of a pre-dialed
  * socket: engines now admit plugin-loopback accounts without ever seeing
