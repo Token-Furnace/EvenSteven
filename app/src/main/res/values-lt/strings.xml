@@ -456,6 +456,18 @@
     <string name="screening_blocked_title">Užblokuoti numeriai</string>
     <string name="screening_allowed_title">Leisti numeriai</string>
     <string name="screening_disclaimer">Filtruojami gaunami mobilieji skambučiai, kuriuos Android perduoda EvenSteven. Skambučiai vis tiek gali skambėti, jei nėra kontaktų prieigos, filtravimo vaidmens arba skambinančiojo duomenų. SIP ir išeinantys skambučiai nefiltruojami.</string>
+
+    <string name="sms_screening_section_title">SMS filtravimas</string>
+    <string name="sms_screening_enable_title">Filtruoti gaunamus tekstus</string>
+    <string name="sms_screening_enable_subtitle">Padeda nuspręsti, kurie gaunami tekstiniai pranešimai pristatomi.</string>
+    <string name="sms_screening_reject_unknown_title">Atmesti nežinomus siuntėjus</string>
+    <string name="sms_screening_reject_unknown_subtitle">Tyliai atmesti tekstus iš siuntėjų, kurie nėra įrašyti kontaktai.</string>
+    <string name="sms_screening_reject_withheld_title">Atmesti paslėptus siuntėjus</string>
+    <string name="sms_screening_reject_withheld_subtitle">Tyliai atmesti tekstus be rodomo siuntėjo numerio.</string>
+    <string name="sms_screening_shared_lists_hint">Blokuoti ir leisti numeriai yra bendrinami su skambučių filtravimu. Redaguokite juos skambučių filtravimo skyriuje.</string>
+    <string name="sms_saved_senders_only_title">Tik įrašyti siuntėjai</string>
+    <string name="sms_saved_senders_only_subtitle">Pranešti tik tada, kai siuntėjas yra įrašytas kontaktas.</string>
+    <string name="sms_screening_disclaimer">Filtruoja gaunamus tekstinius pranešimus, kuriuos pristato EvenSteven. Pranešimai vis tiek gali būti pristatyti, kai kontaktų prieiga, SMS vaidmuo ar siuntėjo duomenys nepasiekiami. Išeinantys tekstai nefiltruojami.</string>
     <string name="recording_title">Skambučių įrašymas</string>
     <string name="recording_subtitle">Pagal numatytuosius išjungta. Įjungus, kiekvienam įrašui vis tiek reikia jūsų patvirtinimo skambučio metu.</string>
     <string name="recordings_delete_for">Ištrinti %1$s</string>

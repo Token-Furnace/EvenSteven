@@ -185,6 +185,96 @@ internal fun ScreeningSettingsSection(
     }
 }
 
+/**
+ * Immutable inputs for the SMS-screening settings block (#448). Mirrors
+ * [ScreeningSectionState] minus the per-number lists: SMS blocked/allowed
+ * numbers are shared with call screening (read-time union), so there is no
+ * SMS number editor — the call section edits the shared lists.
+ */
+internal data class SmsScreeningSectionState(
+    val enabled: Boolean,
+    val rejectUnknown: Boolean,
+    val rejectWithheld: Boolean,
+    val savedSendersOnly: Boolean,
+)
+
+/**
+ * SMS-screening policy block (#448). All writes go through the sheet
+ * callbacks, which copy them onto the current persisted config
+ * (replace-all); this composable never builds a config itself. The
+ * rejectUnknown/rejectWithheld toggles show only while SMS screening is
+ * enabled; the disclaimer and the saved-senders-only alert switch always
+ * show (the alert preference is independent of screening). There is no
+ * SMS number editor: blocked/allowed numbers are shared with call
+ * screening — the hint says to edit them in the Call screening section.
+ */
+@Composable
+internal fun SmsScreeningSettingsSection(
+    state: SmsScreeningSectionState,
+    onSetSmsScreeningEnabled: (Boolean) -> Unit,
+    onSetSmsScreeningRejectUnknown: (Boolean) -> Unit,
+    onSetSmsScreeningRejectWithheld: (Boolean) -> Unit,
+    onSetSmsSavedSendersOnly: (Boolean) -> Unit,
+) {
+    Spacer(Modifier.height(16.dp))
+    HorizontalDivider()
+    Spacer(Modifier.height(14.dp))
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            Icons.Rounded.Security,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        SettingsSectionHeader(title = stringResource(R.string.sms_screening_section_title))
+    }
+    Spacer(Modifier.height(8.dp))
+
+    SettingsSwitchRow(
+        title = stringResource(R.string.sms_screening_enable_title),
+        subtitle = stringResource(R.string.sms_screening_enable_subtitle),
+        checked = state.enabled,
+        onCheckedChange = onSetSmsScreeningEnabled
+    )
+
+    Text(
+        text = stringResource(R.string.sms_screening_disclaimer),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    SettingsSwitchRow(
+        title = stringResource(R.string.sms_saved_senders_only_title),
+        subtitle = stringResource(R.string.sms_saved_senders_only_subtitle),
+        checked = state.savedSendersOnly,
+        onCheckedChange = onSetSmsSavedSendersOnly
+    )
+
+    if (state.enabled) {
+        Spacer(Modifier.height(6.dp))
+        SettingsSwitchRow(
+            title = stringResource(R.string.sms_screening_reject_unknown_title),
+            subtitle = stringResource(R.string.sms_screening_reject_unknown_subtitle),
+            checked = state.rejectUnknown,
+            onCheckedChange = onSetSmsScreeningRejectUnknown
+        )
+        SettingsSwitchRow(
+            title = stringResource(R.string.sms_screening_reject_withheld_title),
+            subtitle = stringResource(R.string.sms_screening_reject_withheld_subtitle),
+            checked = state.rejectWithheld,
+            onCheckedChange = onSetSmsScreeningRejectWithheld
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.sms_screening_shared_lists_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
 @Composable
 private fun ScreeningNumberList(title: String, entries: List<String>, onRemove: (String) -> Unit) {
     if (entries.isEmpty()) return

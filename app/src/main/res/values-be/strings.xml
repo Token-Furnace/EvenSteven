@@ -456,6 +456,18 @@
     <string name="screening_blocked_title">Заблакаваныя нумары</string>
     <string name="screening_allowed_title">Дазволеныя нумары</string>
     <string name="screening_disclaimer">Фільтруе ўваходныя мабільныя званкі, якія Android перадае EvenSteven. Званкі ўсё яшчэ могуць званіць, калі недаступны доступ да кантактаў, роля фільтрацыі або звесткі пра выклікаючага. Званкі SIP і зыходныя не фільтруюцца.</string>
+
+    <string name="sms_screening_section_title">Фільтрацыя SMS</string>
+    <string name="sms_screening_enable_title">Фільтраваць уваходныя SMS</string>
+    <string name="sms_screening_enable_subtitle">Дапамагае вырашыць, якія ўваходныя тэкставыя паведамленні дастаўляюцца.</string>
+    <string name="sms_screening_reject_unknown_title">Адхіляць невядомых адпраўнікоў</string>
+    <string name="sms_screening_reject_unknown_subtitle">Бязгучна адхіляць SMS ад адпраўнікоў без захаванага кантакту.</string>
+    <string name="sms_screening_reject_withheld_title">Адхіляць схаваных адпраўнікоў</string>
+    <string name="sms_screening_reject_withheld_subtitle">Бязгучна адхіляць SMS без паказанага нумара адпраўніка.</string>
+    <string name="sms_screening_shared_lists_hint">Заблакаваныя і дазволеныя нумары агульныя з фільтрацыяй званкоў. Рэдагуйце іх у раздзеле фільтрацыі званкоў.</string>
+    <string name="sms_saved_senders_only_title">Толькі захаваныя адпраўнікі</string>
+    <string name="sms_saved_senders_only_subtitle">Папярэджваць толькі калі адпраўнік — захаваны кантакт.</string>
+    <string name="sms_screening_disclaimer">Фільтруе ўваходныя тэкставыя паведамленні, якія EvenSteven дастаўляе. Паведамленні могуць дастаўляцца, калі доступ да кантактаў, роля SMS ці звесткі пра адпраўніка недаступныя. Зыходныя SMS не фільтруюцца.</string>
     <string name="recording_title">Запіс размоў</string>
     <string name="recording_subtitle">Выключана па змаўчанні. Калі ўключана, кожны запіс усё роўна патрабуе вашага пацверджання ў размове.</string>
     <string name="recordings_delete_for">Выдаліць %1$s</string>

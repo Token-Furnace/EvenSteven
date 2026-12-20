@@ -93,6 +93,23 @@ class ScreeningUiWiring(unittest.TestCase):
         self.assertIn("explicitDeny = deny", MAIN)
         self.assertIn("explicitAllow = allow", MAIN)
 
+    def test_sms_settings_writes_copy_from_current_config(self):
+        writes = re.findall(
+            r"setSmsScreeningConfig\(\s*app\.settingsRepository\.current\.smsScreeningConfig\.copy\(",
+            MAIN)
+        self.assertGreaterEqual(len(writes), 3)
+        self.assertIn("copy(enabled = enabled)", MAIN)
+        self.assertIn("rejectUnknown = rejectUnknown", MAIN)
+        self.assertIn("rejectWithheld = rejectWithheld", MAIN)
+        # Saved-senders-only goes through the existing single-pref writer.
+        self.assertIn("onSetSmsSavedSendersOnly", MAIN)
+        self.assertIn("setSmsSavedSendersOnly(savedSendersOnly)", MAIN)
+        # No fresh SMS config construction in UI code.
+        for name, text in UI_FILES.items():
+            with self.subTest(file=name):
+                self.assertIsNone(
+                    re.search(r"(?<![A-Za-z])SmsScreeningConfig\(", text), name)
+
     def test_no_fresh_screening_config_in_ui(self):
         # A fresh construction is "ScreeningConfig(" not preceded by the
         # "set" of setScreeningConfig( and not the lowercase property.
