@@ -58,7 +58,8 @@ val shippedAbis = listOf("arm64-v8a", "armeabi-v7a")
 // .git (es-ship builder copies, F-Droid). No .git and no property =
 // empty fields and no suffix — the build must never fail for this.
 // COMMIT time (not build time) keeps the build reproducible.
-val buildShaOverride = providers.gradleProperty("buildSha").orNull?.takeIf { it.isNotBlank() }
+val buildShaOverride = providers.gradleProperty("buildSha").orNull?.trim()
+    ?.takeIf { it.matches(Regex("[0-9a-f]{40}")) }
 val buildCommitTimeOverride =
     providers.gradleProperty("buildCommitTime").orNull?.takeIf { it.isNotBlank() }
 fun gitExecText(vararg args: String): String? = runCatching {
@@ -72,6 +73,11 @@ val buildGitSha: String? = buildShaOverride
 val buildGitCommitEpoch: Long? = buildCommitTimeOverride?.toLongOrNull()
     ?: gitExecText("git", "show", "-s", "--format=%ct", "HEAD")?.toLongOrNull()
 val buildGitDirty: Boolean = !gitExecText("git", "status", "--porcelain").isNullOrEmpty()
+// -PversionSuffix=off opts out of the commit suffix entirely
+// (tagged-release and F-Droid-recipe builds that must match their
+// declared version exactly); BuildConfig fields stay populated.
+val versionSuffixEnabled =
+    !providers.gradleProperty("versionSuffix").orNull.equals("off", ignoreCase = true)
 val buildCommitSuffix: String = if (buildGitSha != null) {
     val timePart = buildGitCommitEpoch?.let { epoch ->
         "." + DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmm'Z'")
@@ -100,7 +106,18 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 12
-        versionName = "1.1.9-dev$buildCommitSuffix"
+        // Literal on purpose: repo text tooling (fdroid_checks, release
+        // tag gates, release-evidence) parses this line. The commit
+        // suffix rides versionNameSuffix instead (below), so the
+        // installed APK versionName carries it without breaking the
+        // parsers. -PversionSuffix=off opts out (tagged-release and
+        // F-Droid-recipe builds that must match their declared
+        // version exactly); BuildConfig GIT_SHA/GIT_COMMIT_TIME are
+        // still populated either way.
+        versionName = "1.1.9-dev"
+        if (versionSuffixEnabled) {
+            versionNameSuffix = buildCommitSuffix
+        }
         // Runtime capability flags (issue #24 F2): BuildConfig mirrors of the
         // Gradle vals above, so -PfdroidWithoutAmr=true / -PsmsRoleProof=true
         // builds differ at runtime, not only at build time. Boolean fields.
@@ -219,6 +236,9 @@ android {
                 // next to the main app); SHIP builds install as the main
                 // package org.evensteven.phone (docs/SMS-NONPLAY-RELEASE.md).
                 applicationIdSuffix = if (smsProofShip) "" else ".smsroleproof"
+                // AGP concatenates defaultConfig.versionNameSuffix (the
+                // commit suffix above) THEN this flavor suffix, giving
+                // 1.1.9-dev+g<sha>.<time>-smsproof (badging-verified).
                 versionNameSuffix = "-smsproof"
             }
         }

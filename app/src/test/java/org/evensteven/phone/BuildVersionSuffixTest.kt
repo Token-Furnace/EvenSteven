@@ -21,6 +21,18 @@ class BuildVersionSuffixTest {
     }
 
     @Test
+    fun versionNameMatchesSuffixGrammar() {
+        // Optional commit suffix (output-level, fresh-1) and the
+        // smsRoleProof flavour suffix behind it.
+        val name = BuildConfig.VERSION_NAME
+        assertTrue(
+            name.matches(
+                Regex("1\\.1\\.9-dev(\\+g[0-9a-f]{7,40}(\\.\\d{8}T\\d{4}Z)?(-dirty)?)?(-smsproof)?")
+            )
+        )
+    }
+
+    @Test
     fun gitCommitTimeEmptyOrEpochSeconds() {
         val t = BuildConfig.GIT_COMMIT_TIME
         assertTrue(t.isEmpty() || t.matches(Regex("[0-9]+")))
