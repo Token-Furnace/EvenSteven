@@ -366,6 +366,32 @@ data class ReportedRouteDisplay(
 )
 
 /**
+ * Settle window for a stale actual-route observation (#56 slice 6). An actual
+ * sample older than this is expired: the display falls back to the
+ * engine-confirmed/requested values as if no observation existed.
+ *
+ * Grounding: the engine-side Bluetooth settlement is bounded by the sound-device
+ * refresh interval (1500 ms) plus exactly one delayed retry of at most the same
+ * interval (BluetoothRetryPolicy.REFRESH_INTERVAL_MS / retryDelayMs), i.e. up
+ * to ~3000 ms worst case, and SCO/communication-device settle takes a few
+ * seconds on top; 10 s leaves margin for device variance while bounding how
+ * long a stale override can mask the engine-requested route. The same app
+ * already uses 10 s as a user-facing settle bound (CallPlacementGuard.PENDING_EXPIRY_MS).
+ * Device-latency tuning is still owed; this is a const policy, not a setting.
+ */
+const val ACTUAL_ROUTE_SETTLE_WINDOW_MS: Long = 10_000L
+
+/**
+ * Whether an actual-route observation of age [ageMs] has outlived its settle
+ * window (#56 slice 6). Pure policy: null age (legacy unstamped observation)
+ * never expires, a negative age (clock skew; now precedes the stamp) is treated
+ * fresh, and expiry is strict `ageMs > windowMs` so the boundary age exactly
+ * equal to the window is NOT expired.
+ */
+fun actualOverrideExpired(ageMs: Long?, windowMs: Long = ACTUAL_ROUTE_SETTLE_WINDOW_MS): Boolean =
+    ageMs != null && ageMs > windowMs
+
+/**
  * Pure display selection over an engine route report (issue #56).
  *
  * A confirmed playback route wins over the [requested] one; without one the
@@ -381,6 +407,24 @@ data class ReportedRouteDisplay(
  * state (#56). When a side has actual data it replaces the engine-confirmed
  * value for that side only; a null actual side keeps the engine value. The
  * engine-confirmed parameters (and [UnifiedCallInfo] fields) stay in place.
+ *
+ * [actualAgeMs] is the age of the newest actual-routes emission that reached
+ * the coordinator callback (#56 slice 6); the provider dedupes same-value
+ * resamples before invoking it, so those do not renew the stamp — null when
+ * unstamped. Once it outlives [ACTUAL_ROUTE_SETTLE_WINDOW_MS] both
+ * actual sides are expired: treated as null EVERYWHERE in this function —
+ * selection, the pending predicate's actual check and the mismatch sides all
+ * run on the effective (unexpired) values, so the display falls back to the
+ * engine-confirmed/requested/legacy chain exactly as if no observation existed
+ * and expiry never blanks the display. Consequences pinned by tests: an expired
+ * actual side differing from [requested] does NOT mark [mismatch] (the effective
+ * side is the fallback), and an expired actual no longer satisfies the pending
+ * predicate's actual check (a request still in flight against stale
+ * engine-confirmed values stays pending). Both sides share the single age: one
+ * expired emission expires capture-only and playback-only observations alike.
+ * Expiry is lazy: it takes effect on the next recomposition/display recompute;
+ * a proactive timer expiry is a follow-up if device evidence shows it is
+ * needed.
  *
  * [pending] (#56 slice 2) is the playback-route request still in flight: a
  * route was requested ([requested] != null), the DISPLAYED [primary] differs
@@ -405,10 +449,18 @@ fun reportedRouteDisplay(
     confirmedCapture: AudioRoute?,
     legacyFallback: AudioRoute,
     actualPlayback: AudioRoute? = null,
-    actualCapture: AudioRoute? = null
+    actualCapture: AudioRoute? = null,
+    actualAgeMs: Long? = null
 ): ReportedRouteDisplay {
-    val playback = actualPlayback ?: confirmedPlayback
-    val capture = actualCapture ?: confirmedCapture
+    // #56 slice 6: stale actual observations expire after the settle window;
+    // expired sides are treated as null everywhere below (selection, pending,
+    // mismatch) so the display falls back to the engine chain as if no
+    // observation existed. Expiry never blanks the display.
+    val actualExpired = actualOverrideExpired(actualAgeMs)
+    val effectiveActualPlayback = if (actualExpired) null else actualPlayback
+    val effectiveActualCapture = if (actualExpired) null else actualCapture
+    val playback = effectiveActualPlayback ?: confirmedPlayback
+    val capture = effectiveActualCapture ?: confirmedCapture
     if (playback == null && capture == null) {
         // Nothing is confirmed or observed: the request itself is shown (or
         // the legacy fallback with no request), so the displayed playback
@@ -427,7 +479,7 @@ fun reportedRouteDisplay(
     // (see the function KDoc) because the tile displays playback only.
     val pending = requested != null &&
         primary != requested &&
-        actualPlayback != requested &&
+        effectiveActualPlayback != requested &&
         confirmedPlayback != requested
     return ReportedRouteDisplay(
         primary = primary,
@@ -1020,14 +1072,20 @@ object InCallLogic {
     fun needsAudioRouteDialog(routeCount: Int): Boolean =
         org.evensteven.phone.ui.incall.needsAudioRouteDialog(routeCount)
 
-    /** Delegates to the top-level [reportedRouteDisplay] (issue #56 slice B). */
+    /**
+     * Delegates to the top-level [reportedRouteDisplay] (issue #56 slice B);
+     * [actualAgeMs] threads the stamped actual-routes observation age (#56
+     * slice 6) with a null default so unstamped callers keep the
+     * never-expiring behaviour.
+     */
     fun reportedRouteDisplay(
         requested: AudioRoute?,
         confirmedPlayback: AudioRoute?,
         confirmedCapture: AudioRoute?,
         legacyFallback: AudioRoute,
         actualPlayback: AudioRoute? = null,
-        actualCapture: AudioRoute? = null
+        actualCapture: AudioRoute? = null,
+        actualAgeMs: Long? = null
     ): ReportedRouteDisplay =
         org.evensteven.phone.ui.incall.reportedRouteDisplay(
             requested = requested,
@@ -1035,7 +1093,8 @@ object InCallLogic {
             confirmedCapture = confirmedCapture,
             legacyFallback = legacyFallback,
             actualPlayback = actualPlayback,
-            actualCapture = actualCapture
+            actualCapture = actualCapture,
+            actualAgeMs = actualAgeMs
         )
 
     /** Alias for [needsAudioRouteDialog] (test-peer proposed name): count form. */

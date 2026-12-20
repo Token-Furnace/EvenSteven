@@ -621,4 +621,305 @@ class ReportedRouteDisplayTest {
             ).primary
         )
     }
+
+    // ------------------------------------------------- actual expiry (#56 slice 6)
+
+    @Test
+    fun `actualOverrideExpired pins null negative boundary and window`() {
+        val window = ACTUAL_ROUTE_SETTLE_WINDOW_MS
+        assertFalse("unstamped never expires", actualOverrideExpired(null))
+        assertFalse("negative skew treated fresh", actualOverrideExpired(-1L))
+        assertFalse("far negative treated fresh", actualOverrideExpired(Long.MIN_VALUE))
+        assertFalse("zero age fresh", actualOverrideExpired(0L))
+        assertFalse("below window fresh", actualOverrideExpired(window - 1L))
+        assertFalse("boundary age==window NOT expired", actualOverrideExpired(window))
+        assertTrue("one past the window expired", actualOverrideExpired(window + 1L))
+        assertTrue("huge age expired", actualOverrideExpired(Long.MAX_VALUE))
+        assertFalse("custom window boundary not expired", actualOverrideExpired(5000L, windowMs = 5000L))
+        assertTrue("custom window one past expired", actualOverrideExpired(5001L, windowMs = 5000L))
+        assertFalse("null age never expires even zero window", actualOverrideExpired(null, windowMs = 0L))
+    }
+
+    private data class ExpiryCase(
+        val name: String,
+        val requested: AudioRoute?,
+        val confirmedPlayback: AudioRoute?,
+        val confirmedCapture: AudioRoute?,
+        val legacyFallback: AudioRoute,
+        val actualPlayback: AudioRoute?,
+        val actualCapture: AudioRoute?,
+        val actualAgeMs: Long?,
+        val expectedPrimary: AudioRoute,
+        val expectedCapture: AudioRoute?,
+        val expectedMismatch: Boolean,
+        val expectedPending: Boolean
+    )
+
+    private val expiryMatrix = listOf(
+        // Fresh actual (below the window) still wins over the engine sides.
+        ExpiryCase(
+            name = "fresh actual wins below window",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.SPEAKER,
+            actualCapture = null,
+            actualAgeMs = ACTUAL_ROUTE_SETTLE_WINDOW_MS - 1L,
+            expectedPrimary = AudioRoute.SPEAKER,
+            expectedCapture = null,
+            expectedMismatch = true,
+            expectedPending = true
+        ),
+        // Both actual sides expired: ignored, engine/request chain in charge.
+        ExpiryCase(
+            name = "expired both actuals ignored falls back to confirmed",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.SPEAKER,
+            actualCapture = AudioRoute.WIRED_HEADSET,
+            actualAgeMs = ACTUAL_ROUTE_SETTLE_WINDOW_MS + 1L,
+            expectedPrimary = AudioRoute.EARPIECE,
+            expectedCapture = null,
+            expectedMismatch = true,
+            expectedPending = true
+        ),
+        ExpiryCase(
+            name = "expired playback-only actual ignored falls back to confirmed request",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.SPEAKER,
+            actualCapture = null,
+            actualAgeMs = ACTUAL_ROUTE_SETTLE_WINDOW_MS + 1L,
+            expectedPrimary = AudioRoute.BLUETOOTH,
+            expectedCapture = null,
+            expectedMismatch = false,
+            expectedPending = false
+        ),
+        // Boundary: age exactly the window is fresh, one past expires.
+        ExpiryCase(
+            name = "boundary age equals window not expired",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.SPEAKER,
+            actualCapture = AudioRoute.WIRED_HEADSET,
+            actualAgeMs = ACTUAL_ROUTE_SETTLE_WINDOW_MS,
+            expectedPrimary = AudioRoute.SPEAKER,
+            expectedCapture = AudioRoute.WIRED_HEADSET,
+            expectedMismatch = true,
+            expectedPending = true
+        ),
+        ExpiryCase(
+            name = "boundary age window plus one expired",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.SPEAKER,
+            actualCapture = AudioRoute.WIRED_HEADSET,
+            actualAgeMs = ACTUAL_ROUTE_SETTLE_WINDOW_MS + 1L,
+            expectedPrimary = AudioRoute.EARPIECE,
+            expectedCapture = null,
+            expectedMismatch = true,
+            expectedPending = true
+        ),
+        // Null age: legacy unstamped observation never expires (back-compat).
+        ExpiryCase(
+            name = "null age never expires stale actual",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.SPEAKER,
+            actualCapture = null,
+            actualAgeMs = null,
+            expectedPrimary = AudioRoute.SPEAKER,
+            expectedCapture = null,
+            expectedMismatch = true,
+            expectedPending = true
+        ),
+        // Negative age (clock skew): treated fresh, stale actual keeps winning.
+        ExpiryCase(
+            name = "negative age treated fresh",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.SPEAKER,
+            actualCapture = null,
+            actualAgeMs = -1L,
+            expectedPrimary = AudioRoute.SPEAKER,
+            expectedCapture = null,
+            expectedMismatch = true,
+            expectedPending = true
+        ),
+        // Capture-only observation: one shared age expires it like any side.
+        ExpiryCase(
+            name = "fresh capture-only actual surfaces capture",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.BLUETOOTH,
+            confirmedCapture = AudioRoute.EARPIECE,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = AudioRoute.WIRED_HEADSET,
+            actualAgeMs = ACTUAL_ROUTE_SETTLE_WINDOW_MS - 1L,
+            expectedPrimary = AudioRoute.BLUETOOTH,
+            expectedCapture = AudioRoute.WIRED_HEADSET,
+            expectedMismatch = true,
+            expectedPending = false
+        ),
+        ExpiryCase(
+            name = "expired capture-only actual falls back to confirmed capture",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.BLUETOOTH,
+            confirmedCapture = AudioRoute.EARPIECE,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = AudioRoute.WIRED_HEADSET,
+            actualAgeMs = ACTUAL_ROUTE_SETTLE_WINDOW_MS + 1L,
+            expectedPrimary = AudioRoute.BLUETOOTH,
+            expectedCapture = AudioRoute.EARPIECE,
+            expectedMismatch = true,
+            expectedPending = false
+        ),
+        // Slice-2 interplay: expired actual no longer satisfies the pending
+        // predicate's actual check; the in-flight request against stale
+        // engine-confirmed values stays pending.
+        ExpiryCase(
+            name = "expired actual with unconfirmed request stays pending",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.SPEAKER,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            actualAgeMs = ACTUAL_ROUTE_SETTLE_WINDOW_MS + 1L,
+            expectedPrimary = AudioRoute.SPEAKER,
+            expectedCapture = null,
+            expectedMismatch = true,
+            expectedPending = true
+        ),
+        // Mismatch after expiry is computed on the effective sides: an expired
+        // actual differing from the request does NOT mark mismatch.
+        ExpiryCase(
+            name = "expired actual differing from request does not mark mismatch",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.BLUETOOTH,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            actualAgeMs = ACTUAL_ROUTE_SETTLE_WINDOW_MS + 1L,
+            expectedPrimary = AudioRoute.BLUETOOTH,
+            expectedCapture = null,
+            expectedMismatch = false,
+            expectedPending = false
+        ),
+        ExpiryCase(
+            name = "expired capture differing from request does not mark mismatch",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.BLUETOOTH,
+            confirmedCapture = AudioRoute.BLUETOOTH,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = AudioRoute.EARPIECE,
+            actualAgeMs = ACTUAL_ROUTE_SETTLE_WINDOW_MS + 1L,
+            expectedPrimary = AudioRoute.BLUETOOTH,
+            expectedCapture = null,
+            expectedMismatch = false,
+            expectedPending = false
+        ),
+        // Fresh actual still marks mismatch as before slice 6.
+        ExpiryCase(
+            name = "fresh actual differing from request marks mismatch",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.BLUETOOTH,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            actualAgeMs = 0L,
+            expectedPrimary = AudioRoute.EARPIECE,
+            expectedCapture = null,
+            expectedMismatch = true,
+            expectedPending = false
+        )
+    )
+
+    @Test
+    fun expiryMatrix() {
+        for (case in expiryMatrix) {
+            val actual = reportedRouteDisplay(
+                requested = case.requested,
+                confirmedPlayback = case.confirmedPlayback,
+                confirmedCapture = case.confirmedCapture,
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture,
+                actualAgeMs = case.actualAgeMs
+            )
+            assertEquals(case.name, case.expectedPrimary, actual.primary)
+            assertEquals(case.name, case.expectedCapture, actual.capture)
+            assertEquals(case.name, case.expectedMismatch, actual.mismatch)
+            assertEquals(case.name, case.expectedPending, actual.pending)
+        }
+    }
+
+    @Test
+    fun `default actualAgeMs leaves every existing case byte-identical`() {
+        val withDefault = { case: Case ->
+            reportedRouteDisplay(
+                requested = case.requested,
+                confirmedPlayback = case.confirmedPlayback,
+                confirmedCapture = case.confirmedCapture,
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture
+            )
+        }
+        val withNullAge = { case: Case ->
+            reportedRouteDisplay(
+                requested = case.requested,
+                confirmedPlayback = case.confirmedPlayback,
+                confirmedCapture = case.confirmedCapture,
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture,
+                actualAgeMs = null
+            )
+        }
+        for (case in matrix) {
+            assertEquals(case.name, withDefault(case), withNullAge(case))
+        }
+        val pendingWithDefault = { case: PendingCase ->
+            reportedRouteDisplay(
+                requested = case.requested,
+                confirmedPlayback = case.confirmedPlayback,
+                confirmedCapture = case.confirmedCapture,
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture
+            ).pending
+        }
+        val pendingWithNullAge = { case: PendingCase ->
+            reportedRouteDisplay(
+                requested = case.requested,
+                confirmedPlayback = case.confirmedPlayback,
+                confirmedCapture = case.confirmedCapture,
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture,
+                actualAgeMs = null
+            ).pending
+        }
+        for (case in pendingMatrix) {
+            assertEquals(case.name, pendingWithDefault(case), pendingWithNullAge(case))
+        }
+    }
 }
