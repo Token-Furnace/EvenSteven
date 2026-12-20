@@ -1014,6 +1014,17 @@ object InCallLogic {
     fun showRemoteVideoOffPlaceholder(call: UnifiedCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.shouldShowRemoteVideoOffPlaceholder(call)
 
+    /** Delegates to the top-level [shouldShowSwitchCameraTile] (issue #529). */
+    fun shouldShowSwitchCameraTile(localVideoEnabled: Boolean, canSwitchCamera: Boolean): Boolean =
+        org.evensteven.phone.ui.incall.shouldShowSwitchCameraTile(
+            localVideoEnabled = localVideoEnabled,
+            canSwitchCamera = canSwitchCamera,
+        )
+
+    /** Delegates to the top-level [shouldShowSwitchCameraTile] call overload (issue #529). */
+    fun shouldShowSwitchCameraTile(call: UnifiedCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.shouldShowSwitchCameraTile(call)
+
     /** Alias for [showVideoStage] with nullable inputs (test-peer proposed name). */
     fun showsVideoStage(
         transport: CallTransportType?,
