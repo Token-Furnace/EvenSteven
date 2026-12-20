@@ -44,7 +44,11 @@ release assembly):
   query and the Tailscale package query both surviving the merge, and the
   Linphone Firebase service still removed. Components are filtered by that
   package prefix so the smsRoleProof flavor's legitimately exported SMS
-  receivers never trip the assertions.
+  receivers never trip the assertions. CI repeats the same assertions on the
+  smsRoleProofDebug merged manifest after the existing flavor build
+  (app/build/intermediates/merged_manifest/smsRoleProofDebug/
+  processSmsRoleProofDebugMainManifest/AndroidManifest.xml); no build was
+  added for it -- the flavor build already happens in CI (#19 slice 4).
 
 Usage: python3 scripts/check_push_android.py [ROOT] [--merged-manifest PATH]
 Exit: 0 = PASS, 1 = VIOLATION(s).

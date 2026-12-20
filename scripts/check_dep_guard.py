@@ -95,6 +95,15 @@ Exit codes mirror scripts/check_shell.py: 0 = PASS, 1 = VIOLATION(s),
 
 Usage:
   python3 scripts/check_dep_guard.py [ROOT] [--base :shell]...
+
+Push-module isolation (#19 slice 4) lives here because this guard owns
+cross-module reachability: only :app may declare project(":feature-push-android")
+-- :data or any other module wiring the Android push adapter FAILs in any
+configuration, root subprojects{}/allprojects{} included. :feature-push-android's
+own dependency set (exact [':feature-push'], so gaining :data/:app FAILs) stays
+owned by scripts/check_push_android.py, the guard that already checks that
+module's build file; this rule owns the dependents, not the module itself.
+
 """
 
 import argparse

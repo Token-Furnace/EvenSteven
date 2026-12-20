@@ -148,6 +148,16 @@ jobs:
         run: |
           gradle :app:assembleSmsRoleProofDebug :app:testSmsRoleProofDebugUnitTest -PsmsRoleProof=true --no-daemon --console=plain
 
+      - name: Check smsRoleProof merged manifest push components (#19 slice 4)
+        # The flavor build above already happens in CI; this asserts the same
+        # push-owned merged-manifest invariants on the smsRoleProofDebug merged
+        # manifest (path verified against an es-ship-produced build). The
+        # flavor's legitimately exported SMS receivers are filtered by the
+        # push package prefix inside the checker.
+        run: |
+          python3 scripts/check_push_android.py . \
+            --merged-manifest app/build/intermediates/merged_manifest/smsRoleProofDebug/processSmsRoleProofDebugMainManifest/AndroidManifest.xml
+
       # Non-Play SMS artifact candidate (owner decision 2026-12-18):
       # tags and manual dispatch only, never on PRs. The smsRoleProof
       # flavor exists only with -PsmsRoleProof=true and its release
