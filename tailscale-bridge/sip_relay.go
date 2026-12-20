@@ -54,7 +54,7 @@ type rtpRelay struct {
 	loggedSpoofTx bool
 	loggedSpoofRx bool
 	// loggedRxRebind makes the one-shot NAT-source rebind log fire
-	// once per relay (issue #377 hop2).
+	// once per SDP binding; setRemoteTarget re-arms it (#377 hop2).
 	loggedRxRebind bool
 	// loggedUnverifiedLocal makes the one-shot unverified-source log
 	// in pumpLocalToTailnet fire once per relay (#491 UDP note).
@@ -258,7 +258,7 @@ func udpAddrEqual(a *net.UDPAddr, b *net.UDPAddr) bool {
 }
 
 // isTailnetAddr reports whether ip is in Tailscale's address ranges:
-// IPv4 CGNAT 100.64.0.0/10 or the IPv6 ULA prefix fd7a:115c::/48.
+// IPv4 CGNAT 100.64.0.0/10 or the IPv6 ULA prefix fd7a:115c:a1e0::/48.
 // Used by the RX pump's NAT-source learning (#377 hop2): return media
 // from a PBX behind a subnet router arrives sourced from the
 // router's tailnet IP, not the PBX LAN IP bound from SDP.
@@ -269,7 +269,8 @@ func isTailnetAddr(ip net.IP) bool {
 	if v4 := ip.To4(); v4 != nil {
 		return v4[0] == 100 && v4[1]&0xc0 == 0x40
 	}
-	return len(ip) == net.IPv6len && ip[0] == 0xfd && ip[1] == 0x7a && ip[2] == 0x11 && ip[3] == 0x5c
+	return len(ip) == net.IPv6len && ip[0] == 0xfd && ip[1] == 0x7a && ip[2] == 0x11 && ip[3] == 0x5c &&
+		ip[4] == 0xa1 && ip[5] == 0xe0
 }
 
 // --- Relay auth token (issue #491) ---
@@ -491,6 +492,8 @@ func (r *rtpRelay) setRemoteTarget(ip string, port int) {
 	r.mu.Lock()
 	r.remoteTarget = &net.UDPAddr{IP: parsed, Port: port}
 	r.remoteBound = true
+	// New SDP binding re-arms the one-shot NAT rebind log (#377 hop2).
+	r.loggedRxRebind = false
 	r.lastActive = time.Now()
 	r.mu.Unlock()
 }
@@ -631,8 +634,14 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 			srcUDP := addrToUDPAddr(src)
 			boundUDP := addrToUDPAddr(r.remoteTarget)
 			if srcUDP != nil && boundUDP != nil && isTailnetAddr(srcUDP.IP) &&
-				boundUDP.IP.IsPrivate() && !isTailnetAddr(boundUDP.IP) {
-				r.remoteTarget = srcUDP
+				boundUDP.IP.IsPrivate() && !isTailnetAddr(boundUDP.IP) &&
+				(srcUDP.IP.To4() != nil) == (boundUDP.IP.To4() != nil) {
+				// Deep-copy: never alias the packet-read addr object.
+				r.remoteTarget = &net.UDPAddr{
+					IP:   append(net.IP(nil), srcUDP.IP...),
+					Port: srcUDP.Port,
+					Zone: srcUDP.Zone,
+				}
 				if !r.loggedRxRebind {
 					r.loggedRxRebind = true
 					rebindLine = fmt.Sprintf("SIP relay RX rebind kind=%s src=%s bound=%s", r.kind, src, boundUDP)
