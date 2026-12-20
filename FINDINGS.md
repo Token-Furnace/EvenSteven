@@ -1607,3 +1607,183 @@ is the point of the no-recreate contract.
 
 Emulator rotation proof owed emulator lane (state in PR body) - no emulators
 run in the leads VM per lane rules.
+
+# Issue #625 — TLS clock-skew classification ("your phone's date is wrong"), never weaken checks
+
+Branch: `fix/issue625-tls-clock-errors` (off `origin/main` 32640958). Refs #625
+(not Closes: emulator/device clock proof owed to the #598 matrix). No phone or
+emulator steps in this slice; host-JVM tests on the builder only.
+
+Already on main before this branch (commit 2ca17fe6, inspected at head):
+`Socks5TlsDialer` classifies `CertificateExpired`/`CertificateNotYetValid`/
+`CertificateDateInvalid` (verification unchanged, still fail-closed),
+`FailureCategory.labelRes` -> `cert_date_wrong` in EN + all 18 locales
+(English placeholder text everywhere; machine translation owed, review noted),
+plus `Socks5TlsDialerClassificationTest`. That commit left `labelRes` without a
+production caller and did not touch LinphoneEngine/baresip/relay surfaces.
+
+## Inventory at origin/main head (32640958)
+
+- Registration failure detail plumbing: `registrationFailureDetail(...)` in
+  `app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt:2532`
+  renders `SIP <code> <phrase>` (+ #365 Tailscale remedy hint, + #492 stickyCode);
+  table tests `RegistrationFailureDetailTest`. Existing pins assert io errors
+  surface as `SIP 503 io error` (phrase "io error", protocolCode 503).
+- `AccountStatus(id, state, detail)` detail flows raw into
+  `SettingsLinesSections.kt:273-276` (`state.labelRes • detail`) and into
+  `RouteError.SipAccountNotOnline.detail` -> `formatRouteError`
+  (`UnifiedCallCoordinator.kt:795-799`, message-send gate 1477) -> localized
+  `route_err_sip_offline` `%2$s`. Nothing localizes detail text today.
+- Call-end reasons: `SipEndReason.parse` (`sip-api`) engine-neutral;
+  `LinphoneEngine.endReasonText` uses `Call.errorInfo` protocolCode/phrase
+  (`callEndReasonText`), baresip forwards shim dialog-close text verbatim.
+- Relay events: Go bridge `RelayEventCallback.OnRelayMediaFailed(key, reason)`
+  -> `BundledTailnetBridge` -> `TailnetBridge.RelayEventListener` ->
+  `SocksTurnRelayController.onRelayMediaFailed` -> coordinator
+  `onSocksTurnRelayMediaFailed(relayKey, reason)` ->
+  `engine.terminateRelayCallsOnFailure(relayKey, reason)`. Today reasons are
+  fixed codes (`turn-allocate-failed`, `turn-rebind-failed`, `sip-leg-lost`, ...);
+  raw x509/TLS error text reaches Kotlin only through `emitLog` -> SIP-log lines
+  (`tailscale-bridge/sip_relay.go:1725,1811,1822` log `err.Error()`; the
+  io_error path never carries error text).
+- Strings: `cert_date_wrong` = "Your phone's date is wrong" already in EN + all
+  18 locales (values + values-{ar,be,de,es,et,fa,fi,iw,ja,lt,lv,ru,ug,uk,
+  zh-rCN,zh-rHK,zh-rSG,zh-rTW}); `route_err_*`/`reg_*` patterns inventoried;
+  locale count 18 + EN. No new string needed by this slice (machine-translation
+  review still owed for the placeholder-English locales, noted on the PR).
+- `RelayTlsRootPoolGuard` (feature-api): grep at head shows ZERO production
+  callers; only `feature-api/src/test/.../RelayTlsRootPoolGuardTest.kt`. History:
+  single commit b23adc1e (WikiSteve, 2026-12-18) "contract guard ... turns that
+  field regression into a unit-test failure" (#53). Its
+  `ExpiredRootIncluded`/`NotYetValidRootIncluded` verdicts compare root validity
+  vs `RootPolicy.nowMillis` (wall now).
+
+## What liblinphone 5.4.129 actually surfaces host-side (the mapping-site question)
+
+Read from linphone-sdk master (5.4.129 AAR javap + belle-sip/liblinphone source
+at github.com/BelledonneCommunications/linphone-sdk):
+
+- `ErrorInfo` Java API: `getProtocolCode/getPhrase/getReason/getSubErrorInfo/
+  getWarnings/getRetryAfter` (javap org.linphone.core.ErrorInfo). `Reason` enum
+  has NO certificate value (javap org.linphone.core.Reason: None..SasCheckRequired
+  only).
+- REGISTER over TLS with cert failure: belle-sip channel error ->
+  `transaction_handle_channel_error` -> refresher `process_io_error`
+  (`belle-sip/src/refresher.c`) calls the refresher listener with
+  `(503, "io error", willRetry)`; `SalRegisterOp::registerRefresherListener`
+  (`liblinphone/src/sal/register-op.cpp`) then
+  `sal_error_info_set(&op->mErrorInfo, SalReasonUnknown, "SIP", 503, "io error",
+  nullptr)` and `register_failure(op)`. Host-side: Failed + errorInfo
+  protocolCode=503 phrase="io error" reason Unknown; `sub_sei` null.
+- INVITE/call leg: `SalCallOp::processIoErrorCb` (transaction INIT)
+  `sal_error_info_set(..., SalReasonIOError, "SIP", 503, "I/O error", nullptr)`;
+  early-state transaction termination `503 "I/O error"`; timeout 408 "Request
+  timeout"/"no ACK received". No cert-specific text anywhere in ErrorInfo.
+- `belle_sip_io_error_event` carries only source/transport/host/port
+  (`belle-sip/include/belle-sip/listener.h` + `src/belle_sip_internal.h`): no
+  error message field, so the mbedTLS verify text never crosses into
+  `Account.errorInfo`/`Call.errorInfo`/subErrorInfo. The cert/date detail stays
+  in native logs only.
+- EvenSteven keeps verification fully on: `core.verifyServerCertificates(true)`,
+  `core.verifyServerCn(true)` (`LinphoneEngine.kt:222-223`) ->
+  `Sal::setTlsProperties` verifyExceptions `BELLE_TLS_VERIFY_NONE` (no
+  exceptions = fail closed on any reason). baresip shim `verify_server = true`
+  (`engine-baresip/src/main/cpp/jni_baresip_shim.c:615`).
+
+Conclusion: for LinphoneEngine SIP-TLS there is NO Kotlin-side mapping site that
+can see a certificate-date cause today — liblinphone surfaces cert failures as
+generic `503 io error`/`503 I/O error` indistinguishable from any IO error.
+Classifying on that text would false-positive every transport failure.
+Native-side owed, precisely: belle-sip/liblinphone would have to carry the TLS
+verify reason (e.g. subErrorInfo reason/phrase or a dedicated LinphoneReason) up
+to `Account.errorInfo`/`Call.errorInfo`; until then the clock hint cannot fire on
+LinphoneEngine registration/call-end surfaces without weakening or guessing.
+Emulator proof owed (#598 matrix cell "TLS certificates: clear user message").
+baresip: registration FAIL events carry native `bevent` text as detail
+(`jni_baresip_shim.c:343 emit_registration(..., text)`), so OpenSSL date-shaped
+verify text WOULD reach `AccountStatus.detail` and is classified by the shared
+text classifier below (belt-and-braces; native text shapes unverified on device,
+owed #598).
+
+## Implemented (this branch)
+
+1. `sip-api/.../CertDateClockSkew.kt` (new, pure): one shared classifier.
+   `classifyThrowable` walks causes for
+   `CertificateExpiredException`/`CertificateNotYetValidException` then message
+   markers; `classifyText` covers JVM security message shapes and the Go x509
+   equivalents (`x509: certificate has expired or is not yet valid: current
+   time X is before Y` -> NOT_YET_VALID, `... is after Y` -> EXPIRED, verified
+   against golang/go crypto/x509/verify.go CertificateInvalidError Detail
+   strings), OpenSSL shapes (`certificate has expired` / `certificate is not
+   yet valid`). Mixed causes without the discriminating phrase stay null (no
+   guess). `classifyValidity` window table. Verification never weakened:
+   classification only; every input still fails closed upstream.
+   Tests: `sip-api/.../CertDateClockSkewTest` 10/10 green
+   (`gradle :sip-api:test --tests ...CertDateClockSkewTest`, TOTAL tests=10
+   failures=0).
+2. Registration-detail surfaces render the localized hint. `SettingsLinesSections.kt`
+   (line-status `state.labelRes • detail`): date-shaped detail renders
+   `cert_date_wrong` localized + ` (underlying short error)` instead of the bare
+   text. `UnifiedCallCoordinator.formatRouteError` SipAccountNotOnline
+   detailSuffix and the message-send gate NotOnline suffix: same treatment with
+   `appContext.getString(R.string.cert_date_wrong)` inside `route_err_sip_offline`
+   `%2$s`. Non-date details byte-identical to before.
+3. Relay root-pool date classification wired into production (guard decision,
+   see below): `app/.../network/RelayRootPoolDateSkew.kt` reads the relay root
+   pool PEM (`SipTrustStore.ensure` output handed to the Go bridge) and maps
+   `RelayTlsRootPoolGuard` date verdicts to `CertDateCause`;
+   `EmbeddedTailscaleManager.ensureSipRelay` calls it before the leg dials and
+   logs category-only (`relayRootPoolDateSkewLogLine`, never hosts/PEM/key).
+   Verification untouched: the bridge still verifies every leg and still fails
+   closed; the classification only names the clock-skew cause.
+4. Shared classifier is engine-neutral (`sip-api`), so `engine-baresip` and
+   future relay-event mapping can use it without an app-module dependency;
+   `Socks5TlsDialer`'s landed companion classifier is left untouched (its tests
+   pin its exact markers).
+
+## Dead guard decision (RelayTlsRootPoolGuard) — executed: WIRE, not delete
+
+Evidence at head: zero production callers (grep above), single-author commit
+b23adc1e 2026-12-18 test-only contract guard for #53/#503. Its date verdicts
+(`ExpiredRootIncluded`/`NotYetValidRootIncluded` vs wall now) are exactly the
+clock-skew causes for relay TLS legs (date-skewed roots fail every chain
+fail-closed with bare `x509: certificate signed by unknown authority`-class
+errors), so deleting would throw away the only existing wall-now root-date
+classification; leaving it unwired keeps ambiguous dead code. Wired as in (3):
+production caller `relayRootPoolDateCause` at the relay root-pool prep, plus
+host-JVM tests. Owner (WikiSteve) notified via PR description; no FINDINGS
+mention of the guard existed before this section.
+
+## Tests (host JVM, builder VM19400 via es-ship run)
+
+- `gradle --console=plain :sip-api:test` -> BUILD SUCCESSFUL, sip-api tests=231
+  failures=0 (incl. new CertDateClockSkewTest 10).
+- `gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.network.RelayRootPoolDateSkewTest` -> app tests=5
+  failures=0 (hand-built DER fixtures mirror the guard's own TestPki; RSA modulus
+  >=512 bits required by CertificateFactory).
+- `gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.ui.StrictRouteErrorDisplayTest` -> 3/3 green (route-error
+  string/placeholder pins unchanged).
+- Full `:app:testDebugUnitTest` rerun on this branch: app tests=1796,
+  failures=1 errors=0 — the single failure is a stale builder-side
+  `DebugRelaySkewTmp` scratch class from my own debugging (file deleted from the
+  branch; builder worktree copy not re-synced by es-ship), not branch code.
+  Clean rerun owed before merge; targeted suites above are the evidence here.
+- `python3 -I scripts/check_locale_parity.py` failures=0 (warnings preexisting).
+
+## Proof owed / unsure
+
+- Emulator/device clock matrix (#598): SIP-TLS cert-date on LinphoneEngine
+  surfaces as generic `503 io error` today -> native-side owed (belle-sip/
+  liblinphone ErrorInfo chain); baresip native detail text shapes unverified;
+  SOCKS+TURN relay legs: Go must pass date errors through
+  `OnRelayMediaFailed(reason)`/ensure-return codes before Kotlin can classify
+  at `terminateRelayCallsOnFailure` (native-side owed, precisely: classify
+  `x509: certificate has expired or is not yet valid` + `is before/is after` in
+  the bridge and emit a dedicated reason code).
+- Locale machine-translation for `cert_date_wrong` (English placeholder in all
+  18 locales from 2ca17fe6) review owed; this slice adds no new string.
+- The `FailureCategory.labelRes` wiring from 2ca17fe6 still has no production
+  caller (dialer unconsumed by engines per its own scope note); not touched
+  here to avoid churn — flagged for the engine-consumption slice.
