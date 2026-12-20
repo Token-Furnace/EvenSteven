@@ -5,22 +5,56 @@ package tsbridge
 import (
 	"fmt"
 	"net"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
 )
 
-// productionPeerIsOwnProcess on Linux/Android implements the
-// /proc inode ownership check (peer_inode.go) against the real
-// kernel tables: /proc/net/tcp{,6} (falling back to
-// /proc/self/net/tcp{,6}) and /proc/self/fd. /proc/self/fd is
-// always readable by this process itself (hidepid hides other
-// pids, never self); /proc/net readability for an Android app
-// process still needs a device probe (see FINDINGS) — the
-// /proc/self/net fallback exists for exactly that case, and any
-// unreadable/missing result fails closed in relayPeerUIDRefused.
+// productionPeerOwnership on Linux/Android implements the
+// three-valued inode ownership check in lookup order:
+// (a) netlink inet_diag dump (peer_netlink.go), (b) /proc/net/tcp{,6},
+// (c) /proc/self/net/tcp{,6} (peer_inode.go), each compared
+// against /proc/self/fd. On Android the app UID cannot read
+// either /proc spelling (proven on emu5594) and /proc/self/fd
+// stays readable by self; netlink is the remaining hope, and if
+// it is denied too the result is unverifiable (the gate then
+// accepts on the token gate only — see peer_cred.go).
+func productionPeerOwnership(conn net.Conn) (peerOwnership, string) {
+	ownership, source, _ := productionPeerOwnershipDetailed(conn)
+	return ownership, source
+}
+
+func productionPeerOwnershipDetailed(conn net.Conn) (peerOwnership, string, string) {
+	local, remote, ok := tcpConnAddrs(conn)
+	if !ok {
+		return peerUnverifiable, "", "netlink: conn has no TCP addresses; proc: conn has no TCP addresses"
+	}
+	var attempts []string
+	// (a) Netlink inet_diag dump, client orientation.
+	if inode, found, err := lookupClientInodeNetlink(remote.IP, remote.Port, local.IP, local.Port); err == nil && found {
+		own, fdReadable := ownSocketInodesFromReadable(procSelfFDPath)
+		return peerOwnershipForInode(inode, own, fdReadable), "netlink inet_diag", fmt.Sprintf("netlink inet_diag: found inode %s", inode)
+	} else if err != nil {
+		attempts = append(attempts, fmt.Sprintf("netlink inet_diag: %v", err))
+	} else {
+		attempts = append(attempts, "netlink inet_diag: not-found")
+	}
+	// (b)+(c) /proc tables, in order.
+	ownership, source, procDetail := peerOwnershipFromProcDetailed(conn, procNetTCPPaths, procNetTCP6Paths, procSelfFDPath)
+	if ownership != peerUnverifiable {
+		return ownership, source, strings.Join(append(attempts, procDetail), "; ")
+	}
+	attempts = append(attempts, procDetail)
+	return peerUnverifiable, "", strings.Join(attempts, "; ")
+}
+
+// productionPeerIsOwnProcess is the boolean (verified-own only)
+// projection kept for existing callers/tests. The gate uses the
+// three-valued productionPeerOwnership instead.
 func productionPeerIsOwnProcess(conn net.Conn) bool {
-	return peerIsOwnProcessFromProc(conn, procNetTCPPaths, procNetTCP6Paths, procSelfFDPath)
+	ownership, _ := productionPeerOwnership(conn)
+	return ownership == peerOwn
 }
 
 // productionPeerCredUID returns the peer UID from SO_PEERCRED on the

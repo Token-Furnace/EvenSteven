@@ -17,16 +17,20 @@ import (
 	"time"
 )
 
-// Issue #491 v2 peer-gate tests.
+// Issue #491 v2 peer-gate tests (+ Android three-valued follow-up).
 //
 // SO_PEERCRED on TCP always returns the sentinel on Linux/Android
 // (see peer_cred.go), so the decision is exercised through the
-// two seams (peerCredUID, peerOwnProcessCheck) for handler/decision
-// logic, while the production inode check itself is pinned
+// seams (peerCredUID, peerOwnershipCheck) for handler/decision
+// logic, while the production inode checks themselves are pinned
 // against real loopback TCP sockets (same-process dialer and a
-// foreign child-process dialer) and against fake /proc tables
-// (peer_inode.go parser/orientation). v1's "sentinel falls back to
-// allow" cases are replaced by inode-decides cases.
+// foreign child-process dialer; /proc path and netlink inet_diag
+// path separately) and against fake /proc tables (peer_inode.go
+// parser/orientation). The Android follow-up changes the
+// unverifiable case: where no lookup path can establish the
+// client inode (app UID denied /proc on Android, netlink possibly
+// too), the gate ACCEPTS with a one-shot log instead of the #646
+// fail-closed refusal. Verified-foreign still refuses always.
 
 // TestMain installs a test-only shim for the inode seam: a
 // net.Pipe conn can only be created by in-process code, so for
@@ -46,10 +50,10 @@ func TestMain(m *testing.M) {
 	// trackRelayLive starts the ticker; manual flushRelayStats
 	// calls still exercise the production flush path.
 	relayStatsInterval = time.Hour
-	prod := peerOwnProcessCheck
-	peerOwnProcessCheck = func(conn net.Conn) bool {
+	prod := peerOwnershipCheck
+	peerOwnershipCheck = func(conn net.Conn) (peerOwnership, string) {
 		if _, _, ok := tcpConnAddrs(conn); !ok {
-			return true
+			return peerOwn, "test-shim"
 		}
 		return prod(conn)
 	}
@@ -63,11 +67,29 @@ func stubPeerCredUID(t *testing.T, uid int, err error) {
 	t.Cleanup(func() { peerCredUID = old })
 }
 
+func stubPeerOwnership(t *testing.T, ownership peerOwnership, source string) {
+	t.Helper()
+	oldOwnership := peerOwnershipCheck
+	oldOwn := peerOwnProcessCheck
+	peerOwnershipCheck = func(net.Conn) (peerOwnership, string) { return ownership, source }
+	peerOwnProcessCheck = func(net.Conn) bool { return ownership == peerOwn }
+	t.Cleanup(func() {
+		peerOwnershipCheck = oldOwnership
+		peerOwnProcessCheck = oldOwn
+	})
+}
+
+// stubPeerOwnProcess keeps the pre-existing boolean test helper:
+// true maps to verified-own, false to verified-foreign (never to
+// unverifiable — the unverifiable cases stub peerUnverifiable
+// explicitly via stubPeerOwnership).
 func stubPeerOwnProcess(t *testing.T, own bool) {
 	t.Helper()
-	old := peerOwnProcessCheck
-	peerOwnProcessCheck = func(net.Conn) bool { return own }
-	t.Cleanup(func() { peerOwnProcessCheck = old })
+	ownership := peerForeign
+	if own {
+		ownership = peerOwn
+	}
+	stubPeerOwnership(t, ownership, "test-stub")
 }
 
 func foreignTestUID() int {
@@ -92,35 +114,76 @@ func TestRelayPeerGateDecision(t *testing.T) {
 	defer func() { _ = relaySide.Close() }()
 	own := os.Getuid()
 	cases := []struct {
-		name    string
-		uid     int
-		err     error
-		ownProc bool
-		refused bool
+		name      string
+		uid       int
+		err       error
+		ownership peerOwnership
+		refused   bool
 	}{
 		// Primary (inode) check decides when the cred is the
-		// normal TCP sentinel; v1 allowed these, v2 refuses the
-		// not-own ones.
-		{"sentinel + own process accepted", 0, errPeerCredUnavailable, true, false},
-		{"sentinel + foreign process refused", 0, errPeerCredUnavailable, false, true},
-		{"wrapped sentinel + foreign process refused", 0, fmt.Errorf("peer creds: %w", errPeerCredUnavailable), false, true},
+		// normal TCP sentinel. Three-valued (#491 Android): own
+		// accepts, foreign refuses, unverifiable ACCEPTS (token
+		// gate only — the #646 fail-closed refusal of
+		// unverifiable is what broke Android, where the app UID
+		// cannot read any /proc inode table).
+		{"sentinel + verified-own accepted", 0, errPeerCredUnavailable, peerOwn, false},
+		{"sentinel + verified-foreign refused", 0, errPeerCredUnavailable, peerForeign, true},
+		{"sentinel + unverifiable accepted (token gate only)", 0, errPeerCredUnavailable, peerUnverifiable, false},
+		{"wrapped sentinel + verified-foreign refused", 0, fmt.Errorf("peer creds: %w", errPeerCredUnavailable), peerForeign, true},
+		{"wrapped sentinel + unverifiable accepted", 0, fmt.Errorf("peer creds: %w", errPeerCredUnavailable), peerUnverifiable, false},
 		// Real creds are an additional signal only: same-UID
-		// does not bypass the inode check, foreign UID refuses
-		// even when the inode check would pass.
-		{"same UID + own process accepted", own, nil, true, false},
-		{"same UID + foreign process refused", own, nil, false, true},
-		{"foreign UID + own process refused (defense in depth)", foreignTestUID(), nil, true, true},
-		{"foreign UID + foreign process refused", foreignTestUID(), nil, false, true},
-		{"cred error refused fail-closed even if own", 0, errors.New("getsockopt boom"), true, true},
+		// does not bypass a foreign inode, and a real foreign UID
+		// refuses even when the inode is own or unverifiable.
+		{"same UID + verified-own accepted", own, nil, peerOwn, false},
+		{"same UID + verified-foreign refused", own, nil, peerForeign, true},
+		{"same UID + unverifiable accepted", own, nil, peerUnverifiable, false},
+		{"foreign UID + verified-own refused (defense in depth)", foreignTestUID(), nil, peerOwn, true},
+		{"foreign UID + verified-foreign refused", foreignTestUID(), nil, peerForeign, true},
+		{"foreign UID + unverifiable refused", foreignTestUID(), nil, peerUnverifiable, true},
+		// A genuine cred lookup error (not the sentinel) still
+		// refuses fail-closed, whatever the inode signal.
+		{"cred error refused fail-closed even if own", 0, errors.New("getsockopt boom"), peerOwn, true},
+		{"cred error refused fail-closed even if unverifiable", 0, errors.New("getsockopt boom"), peerUnverifiable, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			stubPeerCredUID(t, tc.uid, tc.err)
-			stubPeerOwnProcess(t, tc.ownProc)
+			stubPeerOwnership(t, tc.ownership, "test-stub")
 			if got := relayPeerUIDRefused(relaySide); got != tc.refused {
-				t.Fatalf("relayPeerUIDRefused(uid=%d, err=%v, own=%v) = %v, want %v", tc.uid, tc.err, tc.ownProc, got, tc.refused)
+				t.Fatalf("relayPeerUIDRefused(uid=%d, err=%v, ownership=%v) = %v, want %v", tc.uid, tc.err, tc.ownership, got, tc.refused)
 			}
 		})
+	}
+}
+
+// TestRelayPeerGateUnverifiableAcceptsWithLogOnce pins the
+// Android posture: unverifiable (sentinel cred, no inode path
+// could verify) accepts, logging "peer check unverifiable ...
+// token gate only" exactly once, and a real foreign UID still
+// refuses in the same posture.
+func TestRelayPeerGateUnverifiableAcceptsWithLogOnce(t *testing.T) {
+	sc, _ := installTestCallbacks(t)
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	defer func() { _ = relaySide.Close() }()
+	peerUnverifiableOnce = sync.Once{}
+	stubPeerCredUID(t, 0, errPeerCredUnavailable)
+	stubPeerOwnership(t, peerUnverifiable, "")
+	for i := 0; i < 2; i++ {
+		if relayPeerUIDRefused(relaySide) {
+			t.Fatalf("call %d: unverifiable peer refused, want accepted (token gate only)", i)
+		}
+	}
+	if n := strings.Count(sc.allLogs(), "peer check unverifiable"); n != 1 {
+		t.Fatalf("unverifiable log fired %d times, want exactly 1; logs:\n%s", n, sc.allLogs())
+	}
+	if n := strings.Count(sc.allLogs(), "token gate only"); n != 1 {
+		t.Fatalf("token-gate-only log fired %d times, want exactly 1; logs:\n%s", n, sc.allLogs())
+	}
+	// Real foreign UID refuses even when unverifiable.
+	stubPeerCredUID(t, foreignTestUID(), nil)
+	if !relayPeerUIDRefused(relaySide) {
+		t.Fatal("foreign UID accepted despite unverifiable inode, want refused")
 	}
 }
 
@@ -388,6 +451,13 @@ func TestPeerGateAcceptLoopRefusesForeignCred(t *testing.T) {
 
 // --- Production inode check against real sockets ---
 
+// requireLinuxProcTCP (legacy name) skips unless SOME production
+// lookup path can verify socket ownership on this host: a
+// readable /proc table, or netlink inet_diag verifying a
+// same-process pair (the Android case, where /proc is denied to
+// the app UID). Without either, own/foreign assertions would be
+// vacuous — the gate would (correctly, by design) accept as
+// unverifiable.
 func requireLinuxProcTCP(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS != "linux" && runtime.GOOS != "android" {
@@ -398,7 +468,12 @@ func requireLinuxProcTCP(t *testing.T) {
 			return
 		}
 	}
-	t.Skip("no readable /proc/net/tcp table on this host; own/foreign inode tests would be vacuous")
+	server, _ := realTCPPair(t, "tcp4", "127.0.0.1:0")
+	if ownership, source, detail := productionPeerOwnershipDetailed(server); ownership == peerOwn {
+		t.Logf("no readable /proc/net/tcp on this host, but netlink verified a same-process pair via %s (%s); continuing", source, detail)
+		return
+	}
+	t.Skip("no readable /proc/net/tcp table and netlink inet_diag did not verify a same-process pair on this host; own/foreign inode tests would be vacuous (gate accepts as unverifiable there by design)")
 }
 
 // realTCPPair returns (acceptedServerSide, clientSide) for one
@@ -436,7 +511,11 @@ func TestPeerIsOwnProcessSameProcessRealTCP(t *testing.T) {
 	requireLinuxProcTCP(t)
 	server, _ := realTCPPair(t, "tcp4", "127.0.0.1:0")
 	if !productionPeerIsOwnProcess(server) {
-		t.Fatalf("productionPeerIsOwnProcess(same-process accepted conn) = false; local=%v remote=%v", server.LocalAddr(), server.RemoteAddr())
+		probe := PeerOwnershipProbe(server)
+		t.Fatalf("productionPeerIsOwnProcess(same-process accepted conn) = false; probe result=%s source=%q detail=%s; local=%v remote=%v", probe.Result, probe.Source, probe.Detail, server.LocalAddr(), server.RemoteAddr())
+	}
+	if ownership, source := peerOwnershipOf(server); ownership != peerOwn {
+		t.Fatalf("peerOwnershipOf(same-process) = %v via %q, want verified-own", ownership, source)
 	}
 	if !peerIsOwnProcess(server) {
 		t.Fatal("peerIsOwnProcess(same-process accepted conn) = false, want true")
@@ -450,7 +529,11 @@ func TestPeerIsOwnProcessSameProcessRealTCP6(t *testing.T) {
 	requireLinuxProcTCP(t)
 	server, _ := realTCPPair(t, "tcp6", "[::1]:0")
 	if !productionPeerIsOwnProcess(server) {
-		t.Fatalf("productionPeerIsOwnProcess(same-process v6 accepted conn) = false; local=%v remote=%v", server.LocalAddr(), server.RemoteAddr())
+		probe := PeerOwnershipProbe(server)
+		t.Fatalf("productionPeerIsOwnProcess(same-process v6 accepted conn) = false; probe result=%s source=%q detail=%s; local=%v remote=%v", probe.Result, probe.Source, probe.Detail, server.LocalAddr(), server.RemoteAddr())
+	}
+	if ownership, source := peerOwnershipOf(server); ownership != peerOwn {
+		t.Fatalf("peerOwnershipOf(same-process v6) = %v via %q, want verified-own", ownership, source)
 	}
 }
 
@@ -600,6 +683,41 @@ func acceptWithTimeout(t *testing.T, ln net.Listener) net.Conn {
 	}
 }
 
+// assertNetlinkForeignIfAvailable asserts the netlink path
+// classifies server (accepted from a foreign child dialer) as
+// verified-foreign, wherever inet_diag works on this host. Where
+// the dump errors or finds nothing (denied, no kernel support),
+// it logs and returns — the /proc assertions around it still pin
+// the refusal. Skip-not-fail is deliberate: task requires
+// "via netlink if available".
+func assertNetlinkForeignIfAvailable(t *testing.T, server net.Conn) {
+	t.Helper()
+	if runtime.GOOS != "linux" && runtime.GOOS != "android" {
+		t.Logf("netlink inet_diag unavailable on GOOS=%s; foreign asserted via /proc path", runtime.GOOS)
+		return
+	}
+	local, remote, ok := tcpConnAddrs(server)
+	if !ok {
+		t.Fatalf("assertNetlinkForeignIfAvailable: conn has no TCP addresses (%v)", server.RemoteAddr())
+	}
+	inode, found, err := lookupClientInodeNetlink(remote.IP, remote.Port, local.IP, local.Port)
+	if err != nil {
+		t.Logf("netlink inet_diag lookup unavailable here (%v); foreign asserted via /proc path", err)
+		return
+	}
+	if !found {
+		t.Logf("netlink inet_diag found no client socket here (found=false); foreign asserted via /proc path")
+		return
+	}
+	if ownSocketInodesFrom(procSelfFDPath)[inode] {
+		t.Fatalf("netlink found foreign child inode %s but it is in our fd set; want not-own", inode)
+	}
+	if ownership, source, detail := productionPeerOwnershipDetailed(server); ownership != peerForeign || source != "netlink inet_diag" {
+		t.Fatalf("production(netlink-first) foreign child = %v via %q (%s), want verified-foreign via netlink inet_diag", ownership, source, detail)
+	}
+	t.Logf("netlink inet_diag verified foreign child inode %s", inode)
+}
+
 func TestPeerIsOwnProcessForeignChildProcess(t *testing.T) {
 	requireLinuxProcTCP(t)
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -610,8 +728,25 @@ func TestPeerIsOwnProcessForeignChildProcess(t *testing.T) {
 	_ = spawnPeerDialHelper(t, ln.Addr().String())
 	server := acceptWithTimeout(t, ln)
 	defer func() { _ = server.Close() }()
+	// /proc path alone must classify this as verified-foreign
+	// wherever a /proc table is readable (host CI).
+	if _, err := os.ReadFile("/proc/net/tcp"); err == nil {
+		if ownership, source, detail := peerOwnershipFromProcDetailed(server, procNetTCPPaths, procNetTCP6Paths, procSelfFDPath); ownership != peerForeign {
+			t.Fatalf("proc path: peerOwnershipFromProcDetailed(foreign child) = %v via %q (%s), want verified-foreign", ownership, source, detail)
+		}
+	} else {
+		t.Logf("/proc path unavailable (%v); verified-foreign asserted via production (netlink-first) path below", err)
+	}
+	// Netlink path directly, wherever the dump works here.
+	// (peer_netlink_test.go additionally covers netlink own
+	// process; skip-not-fail when this host denies inet_diag.)
+	assertNetlinkForeignIfAvailable(t, server)
 	if productionPeerIsOwnProcess(server) {
 		t.Fatalf("productionPeerIsOwnProcess(foreign child dialer) = true, want false; local=%v remote=%v", server.LocalAddr(), server.RemoteAddr())
+	}
+	if ownership, source := peerOwnershipOf(server); ownership != peerForeign {
+		probe := PeerOwnershipProbe(server)
+		t.Fatalf("peerOwnershipOf(foreign child) = %v via %q (probe %s via %q, %s), want verified-foreign", ownership, source, probe.Result, probe.Source, probe.Detail)
 	}
 	if peerIsOwnProcess(server) {
 		t.Fatal("peerIsOwnProcess(foreign child dialer) = true, want false")
@@ -786,15 +921,47 @@ func TestPeerIsOwnProcessFromProcFakeTables(t *testing.T) {
 			}
 		})
 	}
-	// Unreadable tables fail closed.
-	missing := filepath.Join(dir, "does-not-exist")
-	if peerIsOwnProcessFromProc(server, []string{missing}, []string{missing}, dir) {
-		t.Fatal("unreadable table accepted, want fail-closed false")
+	// Three-valued core (#491 Android): server-only/empty tables
+	// and unreadable tables are unverifiable (gate accepts, token
+	// gate only) — NOT verified-foreign; a found inode outside a
+	// readable fd set is verified-foreign; a found inode with an
+	// unreadable fd dir is unverifiable (proves nothing).
+	cases3 := []struct {
+		name      string
+		table     string
+		want      peerOwnership
+		wantFound bool
+	}{
+		{"client inode owned -> own", procTCPHeader + clientLine + "\n", peerOwn, true},
+		{"client inode not owned -> foreign", procTCPHeader + foreignLine + "\n", peerForeign, true},
+		{"server entry only -> unverifiable", procTCPHeader + serverLine + "\n", peerUnverifiable, false},
+		{"empty table -> unverifiable", procTCPHeader, peerUnverifiable, false},
 	}
-	// Unreadable fd dir fails closed.
+	for _, tc := range cases3 {
+		t.Run(tc.name, func(t *testing.T) {
+			table := writeTable("tcp3", tc.table)
+			ownership, source, _ := peerOwnershipFromProcDetailed(server, []string{table}, []string{table}, dir)
+			if ownership != tc.want {
+				t.Fatalf("peerOwnershipFromProcDetailed = %v via %q, want %v", ownership, source, tc.want)
+			}
+			if tc.wantFound && source != table {
+				t.Fatalf("source = %q, want supplying table %q", source, table)
+			}
+		})
+	}
+	missing := filepath.Join(dir, "does-not-exist")
+	if ownership, _, _ := peerOwnershipFromProcDetailed(server, []string{missing}, []string{missing}, dir); ownership != peerUnverifiable {
+		t.Fatalf("unreadable tables ownership = %v, want unverifiable (gate accepts token-gate-only, never refuses on unverifiable)", ownership)
+	}
+	if peerIsOwnProcessFromProc(server, []string{missing}, []string{missing}, dir) {
+		t.Fatal("unreadable table bool projection = true, want false (not proven own)")
+	}
 	table := writeTable("tcp2", procTCPHeader+clientLine+"\n")
+	if ownership, _, _ := peerOwnershipFromProcDetailed(server, []string{table}, []string{table}, missing); ownership != peerUnverifiable {
+		t.Fatalf("unreadable fd dir ownership = %v, want unverifiable (cannot prove foreign from an unreadable fd set)", ownership)
+	}
 	if peerIsOwnProcessFromProc(server, []string{table}, []string{table}, missing) {
-		t.Fatal("unreadable fd dir accepted, want fail-closed false")
+		t.Fatal("unreadable fd dir bool projection = true, want false")
 	}
 }
 

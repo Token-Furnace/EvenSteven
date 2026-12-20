@@ -182,8 +182,11 @@ func bumpMax(m *atomic.Uint64, n int) {
 // loopback; anything else is rejected before handling. IP-only is
 // not same-process proof (any local UID can dial 127.0.0.1): TCP legs
 // are additionally gated by relayPeerUIDRefused (peer_cred.go /
-// peer_inode.go, #491 v2: /proc inode ownership is primary on
-// TCP, SO_PEERCRED — sentinel-only on TCP — is an extra signal),
+// peer_inode.go / peer_netlink.go, #491: three-valued socket-
+// inode ownership (netlink inet_diag, then /proc) is primary on
+// TCP — verified-foreign refuses, unverifiable accepts on the
+// token gate only — and SO_PEERCRED (sentinel-only on TCP) is
+// an extra signal: a real foreign UID always refuses),
 // and UDP legs by the SDP/token-bound source logic at their pumps.
 func peerIsLoopback(addr net.Addr) bool {
 	if addr == nil {
@@ -1663,9 +1666,10 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 				_ = clientConn.Close()
 				continue
 			}
-			// Peer gate (#491 v2): refuse any dialer that is not
-			// this process (/proc inode ownership, peer_inode.go;
-			// real foreign SO_PEERCRED UIDs also refuse) here,
+			// Peer gate (#491): refuse verified-foreign dialers
+			// (socket-inode ownership via netlink/proc, peer_inode.go;
+			// real foreign SO_PEERCRED UIDs also refuse; unverifiable
+			// accepts on the token gate only) here,
 			// before the handler reads a byte or dials upstream.
 			// See peer_cred.go.
 			if relayPeerUIDRefused(clientConn) {
@@ -1741,8 +1745,8 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
 
-	// Peer gate (#491 v2): refuse non-same-process dialers (/proc
-	// inode ownership; see peer_cred.go) before peeking a frame or
+	// Peer gate (#491): refuse verified-foreign dialers (socket-
+	// inode ownership via netlink/proc; see peer_cred.go) before peeking a frame or
 	// dialing upstream (accept loop checks too; direct handler
 	// calls get the same gate).
 	if relayPeerUIDRefused(clientConn) {
@@ -1916,8 +1920,8 @@ func (s *sipRelayInstance) handleSocksConnection(ctx context.Context, clientConn
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
 
-	// Peer gate (#491 v2): refuse non-same-process dialers (/proc
-	// inode ownership; see peer_cred.go) before reading any client
+	// Peer gate (#491): refuse verified-foreign dialers (socket-
+	// inode ownership via netlink/proc; see peer_cred.go) before reading any client
 	// byte (the TURN dial path reads the client while dialing) or
 	// dialing the SOCKS leg.
 	if relayPeerUIDRefused(clientConn) {
@@ -2265,8 +2269,8 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
 
-	// Peer gate (#491 v2): refuse non-same-process dialers (/proc
-	// inode ownership; see peer_cred.go) before peeking a frame or
+	// Peer gate (#491): refuse verified-foreign dialers (socket-
+	// inode ownership via netlink/proc; see peer_cred.go) before peeking a frame or
 	// dialing upstream (accept loop checks too; direct handler
 	// calls get the same gate).
 	if relayPeerUIDRefused(clientConn) {
