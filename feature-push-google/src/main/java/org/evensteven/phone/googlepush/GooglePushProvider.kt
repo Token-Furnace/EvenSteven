@@ -49,6 +49,10 @@ class GooglePushProvider(
     private val tokenReader: () -> String = {
         context?.let { GooglePushTokenStore(it).token() }.orEmpty()
     },
+    /** Token write seam for tests; production writes [GooglePushTokenStore]. */
+    private val tokenWriter: (String) -> Unit = { token ->
+        context?.let { GooglePushTokenStore(it).setToken(token) }
+    },
 ) : PushProvider, GooglePushHost {
 
     override val id: PushProviderId = PushProviderId.GOOGLE
@@ -69,6 +73,15 @@ class GooglePushProvider(
         }
 
     private var started = false
+
+    /**
+     * Opt-out/switch-away/teardown mark: set by [stop], cleared by [start].
+     * A stopped provider is inert on every entry point even when called
+     * directly or still reachable through [GooglePushHostRegistry], while a
+     * provider that was never started keeps the TEST-before-start contract
+     * (pinned by GooglePushProviderTest: "start() is never called").
+     */
+    private var stopped = false
 
     override fun state(): PushRuntimeState {
         // With the session wired the provider publishes the wake path's state,
@@ -93,6 +106,7 @@ class GooglePushProvider(
     }
 
     override fun start() {
+        stopped = false
         started = false
         val ctx = context
         if (ctx == null) {
@@ -129,12 +143,19 @@ class GooglePushProvider(
 
     override fun onNewToken(token: String) {
         if (token.isBlank()) return
+        if (stopped) {
+            // Opt-out / switch-away / teardown: persist the refresh silently
+            // (a later re-enable keeps the token) with no wake side effects
+            // and no readiness announcement; the transport never wakes here.
+            tokenWriter(token)
+            return
+        }
         val ctx = context
         if (ctx == null) {
             wakeCallbacks.log("Google push: token dropped (no context)")
             return
         }
-        GooglePushTokenStore(ctx).setToken(token)
+        tokenWriter(token)
         wakeCallbacks.log("Google push: token ready")
     }
 
@@ -142,6 +163,10 @@ class GooglePushProvider(
         // Wake-only: FCM data carries no UnifiedPush bytes, so the session's
         // decrypt/cancel rules do not apply; the wake lock/scheduling/state
         // update still go through the host when one is wired. Never log data.
+        // A stopped (opt-out/switch-away/teardown) or build-unavailable
+        // provider is inert even when called directly or still reachable
+        // through the registry: nothing wakes, nothing is logged.
+        if (!wakeAllowed()) return
         wakeViaHostOrCallbacks()
     }
 
@@ -164,17 +189,31 @@ class GooglePushProvider(
     }
 
     /**
-     * The settings TEST button: one synthetic wake, but only when this
-     * build/provider is actually available -- otherwise nothing is
-     * delivered and the caller shows the unavailable state.
+     * Every inbound wake entry point ([onMessage], [deliver], [testWake])
+     * funnels through this gate: a provider stopped by opt-out,
+     * switch-away or teardown, or a build without Firebase configuration,
+     * delivers nothing and wakes nothing even when called directly.
+     * A provider that was never started keeps the TEST-before-start
+     * contract; [stop] is what makes it inert, not the absence of [start].
+     */
+    private fun wakeAllowed(): Boolean =
+        !stopped && availability() == PushProviderAvailability.Available
+
+    /**
+     * The settings TEST button: one synthetic wake, but only while this
+     * provider is neither stopped nor build-unavailable -- otherwise nothing
+     * is delivered and the caller shows the unavailable state. A provider
+     * stopped by opt-out/switch-away is inert: the TEST button proves
+     * nothing for a transport the user turned off.
      */
     override fun testWake(): Boolean {
-        if (availability() != PushProviderAvailability.Available) return false
+        if (!wakeAllowed()) return false
         deliver(PushProviderEvent.Wake)
         return true
     }
 
     override fun deliver(event: PushProviderEvent) {
+        if (!wakeAllowed()) return
         when (event) {
             PushProviderEvent.Wake -> wakeViaHostOrCallbacks()
             // Wake-only by design (see onMessage): an FCM data payload is
@@ -185,6 +224,7 @@ class GooglePushProvider(
 
     override fun stop() {
         started = false
+        stopped = true
         GooglePushHostRegistry.unregister(this)
     }
 }
