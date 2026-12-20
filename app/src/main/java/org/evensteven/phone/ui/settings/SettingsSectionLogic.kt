@@ -3,6 +3,7 @@ package org.evensteven.phone.ui.settings
 import org.evensteven.phone.data.SimStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
+import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipMediaEncryption
@@ -297,6 +298,29 @@ fun signalingProxyPortText(port: Int?): String = port?.toString().orEmpty()
  * Text that overflows Int parses to null; the editor field filters digits only.
  */
 fun parseSignalingProxyPort(portText: String): Int? = portText.trim().toIntOrNull()
+
+/** True while the media-relay policy needs the TURN endpoint fields shown. */
+fun showsTurnRelayFields(policy: MediaRelayPolicy): Boolean =
+    policy == MediaRelayPolicy.RELAY_ONLY
+
+/** Port text shown in the editor for a stored nullable TURN relay port. */
+fun turnRelayPortText(port: Int?): String = port?.toString().orEmpty()
+
+/**
+ * Parses the TURN relay port text at save time: blank is null (the engine
+ * resolver then uses an embedded port or `MediaRelayGuard.DEFAULT_TURN_PORT`).
+ * Digits are kept verbatim, even out of range, so the engine refusal names
+ * `turnRelayPort` instead of the editor silently clamping the value. Text that
+ * overflows Int parses to null; the editor field filters digits only.
+ */
+fun parseTurnRelayPort(portText: String): Int? = portText.trim().toIntOrNull()
+
+/**
+ * Save mapping for the media-relay policy. Deliberately verbatim: the editor
+ * never downgrades a policy. `RELAY_ONLY` without a valid TURN endpoint is
+ * refused fail-closed by the engines, never silently turned into direct media.
+ */
+fun mediaRelayPolicyForSave(selected: MediaRelayPolicy): MediaRelayPolicy = selected
 
 // ---------------------------------------------------------------------------------------------
 // Push

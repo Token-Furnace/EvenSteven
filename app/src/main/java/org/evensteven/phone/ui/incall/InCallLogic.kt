@@ -482,6 +482,27 @@ fun formatDuration(totalSeconds: Long): String {
 fun isIncomingControlsVisible(phase: CallPhase?): Boolean =
     phase == CallPhase.INCOMING
 
+/**
+ * #678 landscape incoming: window heights at or above this (dp) keep the
+ * spacious incoming layout; anything shorter compacts it so the full-screen
+ * Answer/Decline controls stay on-screen. Landscape-only; portrait always
+ * keeps the spacious layout regardless of height.
+ */
+const val COMPACT_INCOMING_MAX_WINDOW_HEIGHT_DP = 520f
+
+/**
+ * #678 landscape incoming: the incoming presentation compacts when the window
+ * is landscape and short ([windowHeightDp] below the threshold) or the user's
+ * font scale crowds the short axis. Portrait (landscape = false) never compacts,
+ * so portrait behavior is unchanged at any height or font scale.
+ */
+fun compactIncomingPresentation(
+    landscape: Boolean,
+    windowHeightDp: Float,
+    fontScale: Float
+): Boolean =
+    landscape && (windowHeightDp < COMPACT_INCOMING_MAX_WINDOW_HEIGHT_DP || fontScale >= 1.2f)
+
 /** Secondary/held-call banner is shown exactly when a secondary call exists. */
 fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
     secondary != null
@@ -773,6 +794,14 @@ object InCallLogic {
 
     /** Alias for [isValidDtmf] (test-peer proposed name). */
     fun isValidDtmfChar(ch: Char): Boolean = isValidDtmf(ch)
+
+    /** Delegates to the top-level [#678 compactIncomingPresentation]. */
+    fun compactIncomingPresentation(
+        landscape: Boolean,
+        windowHeightDp: Float,
+        fontScale: Float
+    ): Boolean =
+        org.evensteven.phone.ui.incall.compactIncomingPresentation(landscape, windowHeightDp, fontScale)
 
     /** Delegates to the top-level [shouldLockProximity]. */
     fun shouldLockProximity(

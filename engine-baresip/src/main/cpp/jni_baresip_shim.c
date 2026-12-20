@@ -604,7 +604,20 @@ static void shim_teardown_logging(void)
  * verify_server OFF when no CA file/path is configured, and Android has no
  * OpenSSL default store, so point sip.cafile at that file and force
  * verification on. Without the file, verification stays on and TLS fails
- * closed rather than trusting anything. */
+ * closed rather than trusting anything.
+ *
+ * Server-name binding (issue #51 remainder 5): pinned libre verifies the
+ * certificate hostname against the dialed connection host: sip/transp.c
+ * conn_send() calls tls_set_verify_server(conn->sc, host), and
+ * src/tls/openssl/tls.c maps that to SSL_set1_host plus SNI for
+ * hostnames, or the IP parameter for IP literals. The Kotlin port
+ * preflight binds
+ * Account.tlsServerName to that same dialed route host for direct TLS
+ * accounts (SignalingRoute sets both to the route host) and refuses
+ * mismatches before any bridge call, so the name libre verifies is
+ * always the intended route host. The loopback plugin leg never reaches
+ * native TLS: it is plaintext TCP to 127.0.0.1 and the network plugin
+ * owns remote TLS verification. */
 static void shim_apply_trust(const char *data_dir)
 {
     struct config *cfg = conf_config();

@@ -37,8 +37,11 @@ data class PushDistributorInfo(
 /**
  * Runtime status of the push connection.
  *
- * lastWakeOk=false indicates the SIP foreground-service start was denied.
- * lastWakeError contains a short category (never endpoint or message content).
+ * lastWakeOk=false indicates the SIP foreground-service start did not reach
+ * the foreground: denied at dispatch, or a terminal in-service failure
+ * reported after the service's own retries were exhausted.
+ * lastWakeError contains a short category such as fgs_start_denied or
+ * fgs_start_failed (never endpoint or message content).
  */
 data class PushRuntimeState(
     val active: Boolean = false,
@@ -127,4 +130,12 @@ object PushConfigHelper {
         val encoded = URLEncoder.encode(clean, "UTF-8").replace("+", "%20")
         return "pn-provider=unifiedpush;pn-prid=$encoded"
     }
+
+    /**
+     * True when direct-ntfy push is enabled: the SIP foreground service must
+     * stay alive to keep the SSE stream. Single predicate shared by the service
+     * lifecycle adapter and `BootReceiver`.
+     */
+    fun isDirectPushEnabled(pushEnabled: Boolean, mode: PushMode): Boolean =
+        pushEnabled && mode == PushMode.DIRECT_NTFY
 }

@@ -21,6 +21,9 @@ interface PushSettingsProvider {
     /** The stable UnifiedPush token, created and persisted on first use. */
     fun getOrCreateToken(): String
 
+    /** The ntfy bearer token, if configured; stored with the SIP account secrets. */
+    fun getNtfyAuthToken(): String
+
     fun setPushDistributorPackage(packageName: String)
     fun setPushUnifiedEndpoint(endpoint: String)
     fun setPushNtfyTopic(topic: String)
@@ -38,15 +41,21 @@ fun interface WebPushKeyProvider {
 
 /**
  * Side effects a wake path may need, injected instead of reaching for
- * Android services. Adopted by the core-path callers (`SipForegroundService`,
- * `BootReceiver`) in a later slice; defined here so the contracts are final.
+ * Android services. `PushSession` calls these; the app adapter
+ * (`AppPushWakeCallbacks`) maps them onto the existing wake operations.
  */
 interface PushWakeCallbacks {
     fun onWakeSip()
 
     fun onEndpointChanged(endpoint: String)
 
-    fun startSipService()
+    /**
+     * Starts the SIP foreground service as early as possible inside the
+     * distributor's raise window: the scheduler round-trip may spend the
+     * ~5 s window, and startForegroundService is safe off its thread.
+     * True when the start was dispatched without an exception.
+     */
+    fun startSipService(): Boolean
 
     /** One short category line, never message content or endpoint material. */
     fun log(category: String)
@@ -117,9 +126,8 @@ object PushHostRegistry {
 /**
  * Start/stop/network lifecycle of the push transports.
  *
- * Defined now for the core-path callers that still drive
- * `PushNotificationManager` directly; they adopt this in a later slice
- * without changing behaviour.
+ * The core-path callers (`SipForegroundService`) drive push through this
+ * interface instead of reaching into `PushNotificationManager`.
  */
 interface PushLifecycle {
     fun startOrUpdate()
@@ -128,4 +136,69 @@ interface PushLifecycle {
 
     /** True while the direct ntfy transport is the active push transport. */
     fun isDirectPushActive(): Boolean
+
+    /**
+     * True while direct-ntfy push is enabled and configured, whatever the
+     * current connection state: the SIP foreground service must stay alive
+     * to keep the SSE transport. Historically the service inlined
+     * `pushEnabled && pushMode == DIRECT_NTFY`.
+     */
+    fun keepsServiceAlive(): Boolean
+}
+
+/**
+ * One push transport instance (the direct-ntfy SSE client in production).
+ *
+ * [PushSession] owns the instance: it starts, stops and reconnects it, and
+ * re-creates it only when the SSE signature changes.
+ */
+interface PushClient {
+    fun start()
+    fun stop()
+    fun reconnectNow()
+}
+
+/** Creates the transport for one SSE signature, wiring its callbacks to the session. */
+fun interface PushClientFactory {
+    fun create(
+        sseUrl: String,
+        authToken: String,
+        onStateChanged: (connected: Boolean, detail: String) -> Unit,
+        onWake: () -> Unit,
+        logSink: (String) -> Unit,
+    ): PushClient
+}
+
+/** Runs one block on the manager's thread (the Android main thread in production). */
+interface PushScheduler {
+    fun post(block: () -> Unit)
+
+    /** Runs one block after delayMs on the manager's thread; jitter is tolerated by re-checking at fire time. */
+    fun postDelayed(block: () -> Unit, delayMs: Long)
+}
+
+/** Short partial wake lock held while a wake is handed to SIP. */
+fun interface PushWakeLock {
+    fun acquireBriefWakeLock()
+}
+
+/** Wall clock for the last-wake timestamp. */
+fun interface PushClock {
+    fun nowMs(): Long
+}
+
+/** Monotonic clock for raise-window budgeting: distinct type so wall and elapsed cannot be swapped. */
+fun interface PushMonotonicClock {
+    fun nowMs(): Long
+}
+
+/**
+ * UnifiedPush distributor operations the session drives: discovery and the
+ * REGISTER/UNREGISTER broadcasts. `:feature-push-android` implements it over
+ * the Android connector; tests use a fake.
+ */
+interface PushUnifiedPushOps {
+    fun discoverDistributorPackage(): String
+    fun register(distributorPackage: String, token: String)
+    fun unregister(distributorPackage: String, token: String)
 }

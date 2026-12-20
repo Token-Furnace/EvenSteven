@@ -18,7 +18,7 @@ class PushBindStateTest {
     fun startsNeverBound() {
         assertEquals(0L, PushBindState.lastBindMs())
         assertEquals(0, PushBindState.bindCount())
-        assertNull(PushBindState.lastBindAgeMs())
+        assertNull(PushBindState.lastBindAgeMs(System.currentTimeMillis()))
     }
 
     @Test
@@ -54,7 +54,7 @@ class PushBindStateTest {
         PushBindState.clear()
         assertEquals(0L, PushBindState.lastBindMs())
         assertEquals(0, PushBindState.bindCount())
-        assertNull(PushBindState.lastBindAgeMs())
+        assertNull(PushBindState.lastBindAgeMs(System.currentTimeMillis()))
     }
 
     @Test
