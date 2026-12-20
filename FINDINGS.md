@@ -1848,3 +1848,118 @@ DebugRelaySkewTmp hits only this section's history line):
 - Locale parity: `python3 -I scripts/check_locale_parity.py` failures=0,
   warnings=37 preexisting (cert_date_wrong pre-existing from 2ca17fe6; no new
   string in this slice, just parity confirmed).
+
+## #678 landscape incoming call Answer/Decline off-screen (helper44, Refs #678)
+
+Board claim 02:22Z helper44 #678 confirmed. Issue: landscape incoming call -
+full-screen Answer/Decline controls off-screen/unreachable (R3b/R3c missed-call
+evidence, PR657 proof lane video-sub657 FINDINGS gate item PARTIAL-FAIL; audit
+seat vertical clipping budget InCallScreen.kt root content Column ~:338-345,
+answer/decline buttons :919-925/:944-951 colors :920/:946 at current
+main 30c59ba1).
+
+Inventory at origin/main 30c59ba13a9290408a325e3de552c788e6827b4b (fetched
+2026-12-20 ~02:25Z; PR657 rotation unlock merged, InCallActivity fullSensor +
+configChanges orientation|screenSize|screenLayout :132-140):
+- Root content Column (PixelInCallScreen) fillMaxSize + statusBarsPadding +
+  navigationBarsPadding + padding(horizontal=24.dp, vertical=16.dp),
+  horizontalAlignment Center, NOT scrollable (only stats dialog :1206 verticalScroll
+  repo-wide in file) -> fixed-height children overflow clip at the bottom when
+  their sum exceeds the short landscape window (sw411dp phone landscape window
+  height 411dp; content best case ~347dp after insets + 32dp padding).
+- Incoming presentation (phase INCOMING branch :869-955): SIP answer-with-video
+  Button fillMaxWidth height 58dp (:894), Decline/Answer Row spacedBy(16.dp)
+  weight(1f) height 64dp each (:923-925/:949-951) inside Column spacedBy(12.dp)
+  padding bottom 20dp; above it badge Row (:352+), Spacer 28dp (:606), caller
+  identity headlineLarge maxLines 2 (:621), remoteNumber titleMedium (:737),
+  timer, pulsing avatar Box 156dp pulse + 136dp Surface (:764-830) with weight
+  spacers around it, conference/participants/recording rows conditional.
+- Overflow arithmetic (worst incoming SIP video offer, cellular badges, 2-line
+  name, number, pulsing avatar): badges ~32 + spacer 28 + name 80 + number 28 +
+  spacers + timer 24 + avatar 156 + buttons 58+12+64+20+12 ~ 520dp fixed before
+  weights shrink to 0 -> excess over ~347dp content pushes the bottom controls
+  off-screen; matches audit "+115dp excess audio cellular / incoming minimum +5dp
+  before insets, with pulsing avatar +156dp ... off-screen".
+- Active-call deck avoids clipping by (a) auto-hide grid -> hidden state keeps
+  only Mute + hangup (~186dp deck), (b) live-video stage replaces the avatar block
+  with a single weight spacer (showVideoStage && remoteVideoLive branch :763-765),
+  (c) weight(1f) tiles reflow horizontally. Runtime proof R1c/R3d: active-call
+  landscape deck in-bounds tappable. Reuse: the incoming compact presentation
+  adopts (b) exactly - avatar block replaced by the same weight-only placeholder.
+- Adaptive helpers already in repo: BoxWithConstraints compact predicates
+  (MainActivity.kt:723/905/1039 maxWidth<308.dp || fontScale>=1.2f pattern with
+  threshold comments), LocalConfiguration precedent InCallScreen.kt:1215
+  fully-qualified, verticalScroll precedents dialogs/lists; no WindowSizeClass
+  anywhere (grep zero). No maxHeight precedent -> BoxWithConstraints maxHeight
+  wrapper is the existing pattern extended, not a parallel system.
+- Existing layout tests: InCallRegressionTest (pure InCallLogic pins, no Compose
+  UI infra), InCallRotationLockTest manifest/source pins, InCallStrictErrorSurfaceTest
+  source pins; module ships JUnit host tests only (no Robolectric/Compose UI
+  test deps) -> highest testable layer host-side is the extracted pure predicate
+  plus source-presence pins.
+
+Mechanism (files/lines, current main numbering may shift by the wrapper):
+- app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt: root content
+  Column (:357) wrapped in BoxWithConstraints(fillMaxSize) :341; compactIncoming =
+  phase INCOMING && landscape (LocalConfiguration orientation) &&
+  InCallLogic.compactIncomingPresentation(windowHeightDp=maxHeight.value,
+  fontScale) :345-354. Portrait (landscape=false) never compacts; active calls
+  (phase gate) untouched even in landscape - the deck branch keeps every fixed
+  height (pinned by test activeCallDeckHeightsUntouchedByCompactGate).
+- Compact sites gated `compactIncoming`: spacer 28->8dp (:606), caller identity
+  maxLines 2->1 (:621), remoteNumber row hidden (:737), detailBadge chip hidden,
+  pulsing avatar block replaced by the live-video-stage weight-only placeholder
+  (:763-767 comment #678), answer-with-video Button height 58->48dp (:894), Decline/
+  Answer height 64->52dp (:925/:951), incoming buttons Column gains
+  verticalScroll(rememberScrollState()) belt-and-braces only when compact
+  (:874-880) so windows too short even for compact stay reachable by scroll.
+- app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt: pure
+  compactIncomingPresentation(landscape, windowHeightDp, fontScale) =
+  landscape && (windowHeightDp < COMPACT_INCOMING_MAX_WINDOW_HEIGHT_DP=520f ||
+  fontScale >= 1.2f) + facade delegate; threshold 520dp separates landscape phones
+  (window height <= ~480dp compact) from tablets/portrait (>=600dp spacious);
+  fontScale arm mirrors the MainActivity compact predicate precedent but stays
+  landscape-gated so portrait large-font behavior is unchanged.
+- Landscape-reachability reasoning: compact budget worst case (SIP video offer,
+  badges, 2-line->1-line name, timer, buttons 48+12+52+20) ~244dp fixed vs ~347dp
+  landscape content -> ~100dp margin keeps Answer+Decline (+Answer-with-video)
+  on-screen at sw411dp landscape and small-height landscape down to ~260dp
+  content; below that the scroll fallback keeps them reachable. Hangup is not
+  rendered during INCOMING (deck is the else branch) so no hangup site needed
+  in-scope; active-call deck hangup :1108+ untouched per brief (runtime evidence:
+  active landscape deck in-bounds).
+- Portrait behavior unchanged: predicate false (landscape=false) at every
+  height/font scale (pinned portraitNeverCompactsAtAnyHeightOrFontScale); phase
+  gate false for active; every compact site is `|| compactIncoming` /
+  `!compactIncoming` additive on existing conditions.
+
+Tests host-side on builder VM19400 (es-ship run, stub-AAR precedent
+-x :app:verifyDebug16kNativeInputs; tailscale-bridge AAR staged sha-by-name
+43591ec3...-d4f3d1ba... = current main tree+script hash, aar.key verified,
+file sha256 8bc2ba679d12...):
+- Targeted: gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.ui.incall.InCallLandscapeIncomingTest
+  -x :app:verifyDebug16kNativeInputs -> BUILD SUCCESSFUL, app tests=9
+  failures=0 errors=0 skipped=0, exit 0 (9 pins: 4 pure-predicate matrix +
+  threshold const + 5 source-presence incl. deck-untouched).
+- Full regression: gradle --console=plain :app:testDebugUnitTest
+  -x :app:verifyDebug16kNativeInputs -> BUILD SUCCESSFUL 15s, app tests=1828
+  failures=0 errors=0 skipped=0, exit 0 (baseline 1819 + 9 new).
+- Environmental note: builder Gradle journal-1/file-access.bin CorruptedCacheException
+  stack printed at daemon flush on both runs, BUILD SUCCESSFUL exit 0 both times
+  with full totals - pre-existing builder cache state, not caused by this diff
+  (first run without --offline resolved the zxing offline-cache miss by network).
+
+Diff: InCallScreen.kt + InCallLogic.kt + new InCallLandscapeIncomingTest.kt,
+~120 changed lines total, well under the ~400 line freeze; active-call deck
+untouched.
+
+Unsure: (1) visual verdict (compact incoming landscape layout, avatar dropped,
+small-height edge scroll) is emulator/device proof - R3b/R3c rerun (incoming
+landscape answer controls reachable) + portrait regression rerun owed to the
+emulator lane per issue; (2) reverse landscape 270 same height compact predicate
+symmetric by height not direction - untested at runtime; (3) fontScale>=1.2f
+landscape compaction on tall windows changes incoming look for large-font users
+in landscape only, judged per MainActivity precedent; (4) secondary-banner /
+conference rows still add fixed height in compact - scroll fallback covers,
+visual proof owed.
