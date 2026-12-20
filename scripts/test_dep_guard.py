@@ -12,6 +12,7 @@ which legitimately declares libs.linphone.sdk today (app/build.gradle.kts:
 183). ":app" in the issue text is therefore read as "the base app module".
 """
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -632,6 +633,45 @@ subprojects {
         result = self.run_guard(tree)
         self.assert_pass(result)
         self.assertNotIn("push isolation", result.stdout)
+
+    def test_google_when_constant_true_with_literal_mention_fails(self):
+        # ccpump #727: branches replaced by constant true, the raw name
+        # surviving only inside the throw string literal must NOT bind.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new, n = re.subn(
+                    r"val googlePush = when \{.*?\n\}",
+                    'val googlePush = when { true -> true '
+                    'else -> throw org.gradle.api.GradleException('
+                    '"Invalid -PgooglePush value \'$googlePushRaw\': x") }',
+                    text, flags=re.S)
+                self.assertEqual(n, 1, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
+    def test_google_when_inverted_polarity_fails(self):
+        # Dispatcher 13:37Z: an inverted when (null -> true, true/false
+        # swapped) reads the property but with opposite polarity and
+        # must NOT bind as a present-guard.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new, n = re.subn(r"(googlePushRaw == null -> )false",
+                                 r"\g<1>true", text)
+                self.assertEqual(n, 1, rel)
+                new = new.replace(
+                    'equals("true", ignoreCase = true) -> true',
+                    'equals("true", ignoreCase = true) -> false')
+                new = new.replace(
+                    'equals("false", ignoreCase = true) -> false',
+                    'equals("false", ignoreCase = true) -> true')
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
 
     def test_google_coordinate_in_free_module_fails(self):
         tree = self.make_tree(lambda t: append_dependency(

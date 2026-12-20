@@ -475,8 +475,31 @@ def if_property_spans(text):
                     break
             i += 1
         body = text[m.end():i]
+        # Only branch CONDITIONS may create the binding, and only with
+        # value-semantics polarity (ccpump #727 defect): a bound name
+        # mentioned in a throw-message string or comment, constant
+        # branches, or an inverted when (null -> true) must NOT bind.
+        conds = []
+        for line in body.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("//") or "->" not in stripped:
+                continue
+            cond, result = stripped.split("->", 1)
+            conds.append((cond, result.strip()))
+
+        def _branch_result(cond_sub, want):
+            return any(
+                cond_sub in cond and result.split()[:1] == [want]
+                for cond, result in conds
+            )
+
+        if not (_branch_result("== null", "false")
+                and _branch_result('equals("true"', "true")
+                and _branch_result('equals("false"', "false")):
+            continue
         for bound_name, prop in list(bindings.items()):
-            if re.search(rf"\b{re.escape(bound_name)}\b", body):
+            if any(re.search(rf"\b{re.escape(bound_name)}\b", cond)
+                   for cond, _ in conds):
                 bindings[m.group(1)] = prop
     spans = []
     for m in re.finditer(r"\bif\s*\(", text):
