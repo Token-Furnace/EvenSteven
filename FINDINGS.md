@@ -2047,6 +2047,13 @@ stale base 562d448 superseded by this re-implementation).
 - Owed: emulator legs 5590<->5592 + phone proof (caller offers video,
   callee answers audio, caller taps Video, callee accepts, both directions);
   pinned-libbaresip `respondToVideoUpgrade` accept semantics.
+- #708 builder re-verify (helper44, es-ship VM19400): configuration matrix
+  absent/bare/true/false/invalid + fdroid combos + inherited gradle.properties
+  cases all correct (feature-push-google count 0/1 as expected, rejects rc=1).
+  Artifact builds BLOCKED at verify time: VM132 disk 0 GB free, VM19400 fell
+  below es-ship 8 GiB floor mid-work (plus corrupted template Gradle journal);
+  matched-manifest/dependency/hash artifact proof remains owed on a builder
+  with space — docs patch itself needs no artifact change.
 - Builder verification (coordinator, es-ship): targeted
   SipCallTransitions+CrossTransportCoordinatorOrdering BUILD SUCCESSFUL
   app tests=183 failures=0; full :app:testDebugUnitTest on VM19400 BUILD
