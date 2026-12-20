@@ -66,6 +66,8 @@ class VoipMsDirectPort(
     override fun media(ref: String): ByteArray? = null
 
     // wakeAt stays the interface default: this address cannot wake the phone.
+    // voip.ms has no reference field: a NoAnswer may have left, never retry it.
+    override val retriesNoAnswer: Boolean get() = false
 
     override fun send(message: ProviderOutgoing): ProviderSendOutcome = synchronized(outcomes) {
         outcomes[message.clientRef] ?: sendOnce(message).also { outcomes[message.clientRef] = it }

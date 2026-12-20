@@ -9,7 +9,7 @@ import org.junit.Test
 
 class ProviderMessageSyncTest {
 
-    private class FakePort : ProviderMessagePort {
+    private open class FakePort : ProviderMessagePort {
         val pages = ArrayDeque<ProviderFetch>()
         val cursors = mutableListOf<String>()
         val sent = mutableListOf<String>()
@@ -134,6 +134,21 @@ class ProviderMessageSyncTest {
         sync.run()
         assertEquals(listOf("r1", "r1"), port.sent)
         assertEquals(VoipMessageStatus.SENT, store.status("r1"))
+    }
+
+    @Test
+    fun `a port that cannot retry turns no answer into unknown once`() {
+        val noRetry = object : FakePort() {
+            override val retriesNoAnswer: Boolean get() = false
+        }
+        val store2 = FakeStore()
+        val sync2 = ProviderMessageSync(noRetry, store2)
+        store2.queue("r9")
+        noRetry.outcome = ProviderSendOutcome.NoAnswer
+        sync2.run()
+        assertEquals(VoipMessageStatus.UNKNOWN, store2.status("r9"))
+        sync2.run()
+        assertEquals(listOf("r9"), noRetry.sent) // never a second request with the same reference
     }
 
     @Test
