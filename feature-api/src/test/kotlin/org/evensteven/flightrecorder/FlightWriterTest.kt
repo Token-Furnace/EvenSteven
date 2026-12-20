@@ -1,0 +1,153 @@
+package org.evensteven.flightrecorder
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Writer tests (issue #744 slice 1, spec B.3): bounded queue drop counter +
+ * recorder/DROPPED next written record, fsync-on-rx honoured (fake counter),
+ * call order preserved single thread, flush triggers.
+ */
+class FlightWriterTest {
+
+    private class FakeClock(var nowMs: Long) : FlightClock {
+        override fun nowMs(): Long = nowMs
+    }
+
+    private class CountingFsync : FlightFsync {
+        var calls = 0
+        val files = mutableListOf<File>()
+        override fun fsync(file: File) {
+            calls++
+            files.add(file)
+        }
+    }
+
+    private class IncStore : SequenceStore {
+        var next = 0L
+        override fun next(): Long = ++next
+    }
+
+    private class CannedStore(private val values: LongArray) : SequenceStore {
+        private var i = 0
+        override fun next(): Long = values[i++]
+    }
+
+    private fun dir(name: String): File {
+        val d = File("/var/tmp/opencode/flightrecorder-test", name)
+        d.mkdirs()
+        for (f in d.listFiles() ?: emptyArray()) f.delete()
+        return d
+    }
+
+    private fun ev(id: String, src: FlightSource = FlightSource.SMS_RX, code: FlightCode = SmsRxCode.DELIVER_INTENT) =
+        FlightEvent(seq = 0L, wall = "2026-12-20T17:05:23.412Z", mono = 1L, boot = 7L, pid = 99,
+            src = src, code = code, id = id, f = mapOf("k" to id))
+
+    private fun readLines(d: File): List<String> =
+        (d.listFiles() ?: emptyArray()).filter { it.name.endsWith(".jsonl") }
+            .sortedBy { it.name }.flatMap { it.readLines() }
+
+    private fun waitFor(block: () -> Boolean) {
+        var waited = 0
+        while (!block() && waited < 4000) {
+            Thread.sleep(50)
+            waited += 50
+        }
+    }
+
+    @Test
+    fun queue_full_drops_counted_and_next_written_record_is_dropped() {
+        val d = dir("drop")
+        val fsync = CountingFsync()
+        val writer = FlightWriter(d, boot = 7L, pid = 99, sequenceStore = IncStore(),
+            fsync = fsync, queueCapacity = 4, flushIntervalMs = 10, flushEventCount = 1000)
+        val accepted = mutableListOf<Boolean>()
+        for (i in 1..10) accepted.add(writer.offer(ev("e$i")))
+        assertEquals(4, accepted.count { it })
+        assertEquals(6, writer.droppedCount())
+        writer.start()
+        writer.stop()
+        val lines = readLines(d)
+        assertEquals(5, lines.size)
+        val first = FlightCodec.parse(lines[0])
+        assertEquals(FlightSource.RECORDER, first.src)
+        assertEquals(RecorderCode.DROPPED, first.code)
+        assertEquals(6L, first.f["n"])
+        val seqs = lines.map { FlightCodec.parse(it).seq }
+        assertEquals(seqs.sorted(), seqs)
+        assertEquals(listOf("e1", "e2", "e3", "e4"), lines.drop(1).map { FlightCodec.parse(it).id })
+    }
+
+    @Test
+    fun fsync_on_rx_honoured_fake_counter_urgent_sources() {
+        val d = dir("fsync")
+        val fsync = CountingFsync()
+        val writer = FlightWriter(d, boot = 7L, pid = 99, sequenceStore = IncStore(),
+            fsync = fsync, queueCapacity = 64, flushIntervalMs = 10, flushEventCount = 10_000)
+        writer.start()
+        writer.offer(ev("rx", FlightSource.SMS_RX, SmsRxCode.STORED))
+        writer.offer(ev("proc", FlightSource.PROC, ProcCode.EXIT))
+        writer.offer(ev("beat", FlightSource.HEARTBEAT, HeartbeatCode.BEAT))
+        writer.stop()
+        // urgent: sms.rx and proc -> one fsync each at once; heartbeat is not urgent
+        assertEquals(2, fsync.calls)
+        assertTrue(fsync.files.all { it.name.startsWith("fr-") })
+    }
+
+    @Test
+    fun writer_preserves_call_order_single_thread() {
+        val d = dir("order")
+        val writer = FlightWriter(d, boot = 7L, pid = 99, sequenceStore = CannedStore(longArrayOf(100L, 200L, 300L)),
+            fsync = CountingFsync(), queueCapacity = 64, flushIntervalMs = 10, flushEventCount = 1)
+        writer.offer(ev("A"))
+        writer.offer(ev("B"))
+        writer.offer(ev("C"))
+        writer.start()
+        writer.stop()
+        val lines = readLines(d)
+        assertEquals(3, lines.size)
+        val ids = lines.map { FlightCodec.parse(it).id }
+        assertEquals(listOf("A", "B", "C"), ids)
+        val seqs = lines.map { FlightCodec.parse(it).seq }
+        assertEquals(listOf(100L, 200L, 300L), seqs)
+    }
+
+    @Test
+    fun flush_event_count_trigger_and_explicit_flush() {
+        val d = dir("flushcount")
+        val fsync = CountingFsync()
+        val writer = FlightWriter(d, boot = 7L, pid = 99, sequenceStore = IncStore(),
+            fsync = fsync, queueCapacity = 64, flushIntervalMs = 10, flushEventCount = 2)
+        writer.start()
+        writer.offer(ev("n1", FlightSource.HEARTBEAT, HeartbeatCode.BEAT))
+        writer.offer(ev("n2", FlightSource.HEARTBEAT, HeartbeatCode.BEAT))
+        // flushEventCount=2 -> flushed while running; no fsync for non-urgent
+        waitFor { readLines(d).size >= 2 }
+        val before = readLines(d)
+        assertEquals(2, before.size)
+        assertEquals(0, fsync.calls)
+        writer.offer(ev("n3", FlightSource.HEARTBEAT, HeartbeatCode.BEAT))
+        writer.flush()
+        waitFor { readLines(d).size >= 3 }
+        val after = readLines(d)
+        assertEquals(3, after.size)
+        writer.stop()
+    }
+
+    @Test
+    fun idle_flush_timer_honoured_injectable_trigger() {
+        val d = dir("idletimer")
+        val writer = FlightWriter(d, boot = 7L, pid = 99, sequenceStore = IncStore(),
+            fsync = CountingFsync(), queueCapacity = 64, flushIntervalMs = 50, flushEventCount = 10_000)
+        writer.start()
+        writer.offer(ev("idle", FlightSource.HEARTBEAT, HeartbeatCode.BEAT))
+        waitFor { readLines(d).isNotEmpty() }
+        assertTrue(readLines(d).isNotEmpty())
+        writer.stop()
+    }
+
+}
