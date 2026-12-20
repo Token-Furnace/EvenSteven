@@ -33,8 +33,12 @@ data class IncomingPart(
     val partIndex: Int,
     val totalParts: Int,
     val body: String,
-    /** Preserve this timestamp on replay. A new receipt time can identify a reused reference. */
+    /** Wall-clock receipt time, preserved on replay; used for storage/display and persisted. */
     val receivedAt: Long,
+    /** Monotonic receipt stamp (elapsedRealtime) when available; `0L` means none was recorded,
+     * in which case TTL decisions fall back to the injected {@code elapsedNow} (wall clock when
+     * no monotonic clock is injected either — documented fallback). */
+    val elapsedReceivedAt: Long = 0L,
 )
 
 data class MessageKey(
@@ -52,6 +56,10 @@ data class PendingMessage(
     val conflicted: Boolean = false,
     /** Earliest segment receipt, independent of processing order and the TTL clock. */
     val generation: Long = firstReceivedAt,
+    /** Monotonic first receipt for part-TTL decisions; equals firstReceivedAt (wall fallback) when no monotonic stamp was recorded. */
+    val firstElapsedAt: Long = firstReceivedAt,
+    /** Monotonic last receipt for part-TTL decisions; equals lastReceivedAt (wall fallback) when no monotonic stamp was recorded. */
+    val lastElapsedAt: Long = lastReceivedAt,
 ) {
     /** Part bodies are stored for assembly but never logged. */
     override fun toString(): String =
@@ -141,10 +149,25 @@ object InboundAssembly {
         log: (String) -> Unit = {},
     ): AssemblyResult = onPart(state, part, part.receivedAt, contactLookup, log)
 
+    /** Wall-clock `now` is used for storage/display stamps; `elapsedNow` (monotonic) is used for TTL decisions.
+     * When no monotonic clock is available, pass `elapsedNow = now` so the wall clock is the documented fallback.
+     * The 3-arg overload (callers that supply only `now`) derives `elapsedNow` from the part's own
+     * monotonic stamp when present (`part.elapsedReceivedAt > 0`), so a caller that cannot pass an
+     * injected `elapsedNow` still never mixes wall `now` with monotonic part stamps. */
     fun onPart(
         state: InboundState,
         part: IncomingPart,
         now: Long,
+        contactLookup: (String) -> String? = { null },
+        log: (String) -> Unit = {},
+    ): AssemblyResult = onPart(state, part, now,
+        part.elapsedReceivedAt.takeIf { it > 0L } ?: now, contactLookup, log)
+
+    fun onPart(
+        state: InboundState,
+        part: IncomingPart,
+        now: Long,
+        elapsedNow: Long,
         contactLookup: (String) -> String? = { null },
         log: (String) -> Unit = {},
     ): AssemblyResult {
@@ -160,8 +183,10 @@ object InboundAssembly {
         }
         // Expire stale pending parts and completed keys first: a part from a
         // year ago can never mix with a fresh one, and a reused reference is
-        // accepted again once its completed key has expired.
-        var current = purge(state, now)
+        // accepted again once its completed key has expired. TTL decisions use
+        // the injected monotonic `elapsedNow`; wall-clock jumps therefore
+        // cannot expire pending parts early or stretch their TTLs.
+        var current = purge(state, now, elapsedNow)
         val key = MessageKey(part.subscriptionId, part.sender, part.reference)
         if (key in current.completed) {
             return AssemblyResult(current, PartOutcome.DUPLICATE)
@@ -197,7 +222,13 @@ object InboundAssembly {
             firstReceivedAt = existing?.firstReceivedAt ?: now,
             lastReceivedAt = now,
             conflicted = existing?.conflicted ?: false,
-            generation = minOf(existing?.generation ?: part.receivedAt, part.receivedAt))
+            generation = minOf(existing?.generation ?: part.receivedAt, part.receivedAt),
+            // Monotonic stamps drive TTL decisions; the part's own monotonic receipt
+            // stamp is preferred, falling back to the injected elapsedNow (wall when no
+            // monotonic clock is available). Kept independent of the wall stamps above.
+            firstElapsedAt = existing?.firstElapsedAt ?: part.elapsedReceivedAt.takeIf { it > 0L } ?: elapsedNow,
+            lastElapsedAt = part.elapsedReceivedAt.takeIf { it > 0L } ?: elapsedNow,
+        )
         // Bound pending bytes/messages for this SIM before completing.
         current = boundPending(current.copy(
             pending = current.pending + (key to pending)), part.subscriptionId)
@@ -219,7 +250,7 @@ object InboundAssembly {
             current = boundCompleted(current.copy(
                 pending = current.pending - key,
                 saved = saved,
-                completed = current.completed + (key to now)),
+                completed = current.completed + (key to elapsedNow)),
                 part.subscriptionId)
             return AssemblyResult(current, PartOutcome.ACCEPTED, message,
                 if (kept) message else null)
@@ -231,15 +262,17 @@ object InboundAssembly {
     fun onRoleLost(state: InboundState): InboundState =
         state.copy(roleHeld = false, pending = emptyMap())
 
-    private fun purge(state: InboundState, now: Long): InboundState {
+    private fun purge(state: InboundState, now: Long, elapsedNow: Long): InboundState {
         // A pending message expires on an idle gap OR on its total age: a
-        // slow drip of fresh parts can never keep a day-0 part alive.
+        // slow drip of fresh parts can never keep a day-0 part alive. Elapsed
+        // stamps are compared against the monotonic clock so wall-clock jumps
+        // (forward or backward) cannot expire pending parts early or stretch TTLs.
         val pending = state.pending.filterValues {
-            now - it.lastReceivedAt <= state.config.partTtlMillis &&
-                now - it.firstReceivedAt <= state.config.partTtlMillis
+            elapsedNow - it.lastElapsedAt <= state.config.partTtlMillis &&
+                elapsedNow - it.firstElapsedAt <= state.config.partTtlMillis
         }
         val completed = state.completed.filterValues {
-            now - it <= state.config.completedTtlMillis
+            elapsedNow - it <= state.config.completedTtlMillis
         }
         return if (pending.size == state.pending.size &&
             completed.size == state.completed.size
@@ -280,6 +313,32 @@ object InboundAssembly {
 }
 
 /**
+ * Rebase wall-stamped pending parts (restored from a journal that predates elapsed
+ * stamps) into the elapsed domain, preserving real age at restore time:
+ * `stamp_elapsed = elapsedNow - (wallNow - wallStamp)`, clamped to `>= 0L`.
+ *
+ * Caveat: a wall-clock jump while the process was down skews the converted age.
+ * A forward wall jump makes parts expire sooner than their real age (safe,
+ * conservative). A backward wall jump stretches TTL until the next purge cycle;
+ * the stretch is bounded by the jump magnitude and is corrected on the next
+ * submission's purge. Because no schema change is made, this rebase is the only
+ * conversion available for journals written before elapsed stamps existed.
+ */
+fun rebasePendingToElapsed(
+    pending: Map<MessageKey, PendingMessage>,
+    wallNow: Long,
+    elapsedNow: Long,
+): Map<MessageKey, PendingMessage> {
+    val offset = elapsedNow - wallNow
+    return pending.mapValues { (_, pm) ->
+        pm.copy(
+            firstElapsedAt = (offset + pm.firstReceivedAt).coerceAtLeast(0L),
+            lastElapsedAt = (offset + pm.lastReceivedAt).coerceAtLeast(0L),
+        )
+    }
+}
+
+/**
  * Thread-safe assembler for a live adapter. Every submission is serialized,
  * so interleaved parts from concurrent callers assemble exactly once.
  */
@@ -287,13 +346,21 @@ class InboundAssembler(
     retentionCount: Int = 50,
     retentionBytes: Int = 64 * 1024,
     private val clock: () -> Long = { 0L },
+    /** Monotonic clock for TTL decisions. Defaults to no monotonic clock, in which case
+     * [clock] (wall) is used as the documented fallback. Inject SystemClock::elapsedRealtime
+     * at the adapter layer to make TTL immune to wall-clock jumps. */
+    private val elapsedClock: () -> Long = { 0L },
 ) {
     private var state = InboundAssembly.initial(retentionCount, retentionBytes)
 
     @Synchronized
     fun submit(part: IncomingPart,
                contactLookup: (String) -> String? = { null }): AssemblyResult {
-        val result = InboundAssembly.onPart(state, part, clock(), contactLookup)
+        val now = clock()
+        // A missing monotonic clock (sentinel 0L) falls back to the wall clock, preserving
+        // prior TTL behavior when no elapsed clock is injected.
+        val elapsedNow = elapsedClock().takeIf { it > 0L } ?: now
+        val result = InboundAssembly.onPart(state, part, now, elapsedNow, contactLookup)
         state = result.state
         return result
     }
@@ -428,13 +495,27 @@ class JournaledInboundAssembler(
     private val journal: PendingJournal,
     config: InboundConfig = InboundConfig(),
     private val clock: () -> Long = { 0L },
+    /** Monotonic clock for TTL decisions; falls back to [clock] when unset (see [InboundAssembler]). */
+    private val elapsedClock: () -> Long = { 0L },
 ) {
-    private var state = InboundAssembly.initial(config, pending = journal.pending())
+    private var state: InboundState
+    init {
+        val wallNow = clock()
+        val elapsedNow = elapsedClock().takeIf { it > 0L } ?: wallNow
+        // Journal entries written before elapsed stamps existed carry wall stamps in
+        // firstElapsedAt/lastElapsedAt (the data-class defaults). Rebase them into the
+        // elapsed domain so purge() never compares a monotonic elapsedNow against a
+        // wall stamp (which would make restored parts TTL-immortal).
+        state = InboundAssembly.initial(config,
+            pending = rebasePendingToElapsed(journal.pending(), wallNow, elapsedNow))
+    }
 
     @Synchronized
     fun submit(part: IncomingPart,
                contactLookup: (String) -> String? = { null }): AssemblyResult {
-        val result = InboundAssembly.onPart(state, part, clock(), contactLookup)
+        val now = clock()
+        val elapsedNow = elapsedClock().takeIf { it > 0L } ?: now
+        val result = InboundAssembly.onPart(state, part, now, elapsedNow, contactLookup)
         syncJournal(result.state)
         state = result.state
         return result
@@ -462,26 +543,58 @@ class JournaledInboundAssembler(
  * [SmsStore] contract. Completed markers are restored on startup and
  * pruned by age, so a restart neither saves a message twice nor blocks a
  * legitimately reused reference forever. Inbound rows are never deleted.
+ *
+ * Clock domains: TTL decisions inside [InboundAssembly.purge] use the monotonic
+ * elapsed domain (`elapsedNow`), while [CompletedMarker.completedAt] persisted
+ * through [SmsStore] is a wall stamp. On restore, wall markers are rebased into
+ * the elapsed domain (`stamp_elapsed = elapsedNow - (wallNow - wallStamp)`, clamped
+ * to `>= 0L`) so that [purge] never compares a monotonic clock against a wall stamp.
+ * The DB-side [SmsStore.pruneCompleted] intentionally stays in the wall domain because
+ * it operates on DB rows whose `completedAt` column is wall-stamped; this domain
+ * separation is deliberate.
+ *
+ * Residual (bounded, documented): a forward wall-clock jump can make the wall-based
+ * DB prune delete markers that are fresh in elapsed time, allowing a reused reference
+ * to be re-accepted early. The inbox unique key bounds this: a replayed message
+ * re-inserts as [InsertResult.DUPLICATE] — no double save, no double alert. A backward
+ * wall jump stretches completed-marker TTL until the next purge cycle; the stretch is
+ * bounded by the jump magnitude.
  */
 class PersistentInboundAssembler(
     private val store: SmsStore,
     private val config: InboundConfig = InboundConfig(),
     private val clock: () -> Long = { 0L },
     private val journal: PendingJournal? = null,
+    /** Monotonic clock for TTL decisions; falls back to [clock] when unset (see [InboundAssembler]). */
+    private val elapsedClock: () -> Long = { 0L },
 ) {
     private var state: InboundState = restore()
     private var cleanupPending = false
 
     private fun restore(): InboundState {
-        val since = clock() - config.completedTtlMillis
+        val wallNow = clock()
+        val elapsedNow = elapsedClock().takeIf { it > 0L } ?: wallNow
+        val since = wallNow - config.completedTtlMillis
+        // DB prune stays in the WALL domain: CompletedMarker.completedAt is a wall
+        // stamp persisted to SQLite, and pruneCompleted operates on DB rows only.
+        // In-memory completed keys are rebased into the elapsed domain below so that
+        // purge() (elapsed domain) and the DB prune (wall domain) never mix domains.
+        // Residual (documented honestly): a forward wall-clock jump can cause the
+        // wall-based DB prune to delete markers that are fresh in elapsed time, so a
+        // reused reference is re-accepted early. This is bounded by the inbox unique
+        // key: a replayed message re-inserts as DUPLICATE (no double save, no double
+        // alert) — see [saveAssembled] and [CompletedMarker].
         store.pruneCompleted(since)
+        val offset = elapsedNow - wallNow
         return InboundAssembly.initial(config,
             completed = store.completedMarkers(since).associate {
                 MessageKey(it.subscriptionId, it.sender, it.reference) to
-                    it.completedAt
+                    (offset + it.completedAt).coerceAtLeast(0L)
             },
             // Restart-safe: pending multipart parts come back from the journal.
-            pending = journal?.pending().orEmpty())
+            // Journal entries written before elapsed stamps existed carry wall stamps;
+            // rebase them into the elapsed domain (see [rebasePendingToElapsed]).
+            pending = rebasePendingToElapsed(journal?.pending().orEmpty(), wallNow, elapsedNow))
     }
 
     @Synchronized
@@ -489,7 +602,8 @@ class PersistentInboundAssembler(
                contactLookup: (String) -> String? = { null }): AssemblyResult {
         if (cleanupPending && !clearPendingJournal()) return AssemblyResult(state, PartOutcome.ABORTED)
         val now = clock()
-        val result = InboundAssembly.onPart(state, part, now, contactLookup)
+        val elapsedNow = elapsedClock().takeIf { it > 0L } ?: now
+        val result = InboundAssembly.onPart(state, part, now, elapsedNow, contactLookup)
         val message = result.assembled
         if (message != null) {
             val row = stored(message)
@@ -599,6 +713,7 @@ class PersistentInboundAssembler(
                 break // role loss: keep the rest pending
             } ?: continue // provider has no row: nothing to reconcile
             val now = clock()
+            val elapsedNow = elapsedClock().takeIf { it > 0L } ?: now
             // Idempotent under concurrent owners: the inbox key is unique,
             // the marker replaces and the journal clear is idempotent.
             store.saveAssembled(candidate.copy(providerId = providerId),
@@ -611,7 +726,7 @@ class PersistentInboundAssembler(
             journal?.clear(pending.key)
             state = state.copy(
                 pending = state.pending - pending.key,
-                completed = state.completed + (pending.key to now))
+                completed = state.completed + (pending.key to elapsedNow))
             reconciled += pending.key
         }
         return reconciled

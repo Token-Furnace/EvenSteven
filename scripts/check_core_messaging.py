@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Boundary check for :core-messaging (#18 slice).
 
-SIP conversation policy (transport adapter contract, record mapping and
-thread-key policy) lives in a plain JVM module: it must never see Android,
-the app's R class, a SIP engine or app-layer packages. The SQLite store
-(`VoipMessageRepository`) stays in `:app` and delegates threading policy
-here; its DB name/version are pinned so populated databases keep opening.
+SIP conversation policy (transport adapter contract, record mapping,
+thread-key policy, store contract and record factory) lives in a plain JVM
+module: it must never see Android, the app's R class, a SIP engine or
+app-layer packages. The SQLite store (`VoipMessageRepository`) stays in
+`:app` as the adapter behind the store contract and delegates policy here;
+its DB name/version are pinned so populated databases keep opening.
 
 Checks:
   1. source purity: no forbidden imports (android.*, androidx.*,
@@ -17,8 +18,13 @@ Checks:
      app/build.gradle.kts depends on it
   4. anti-resurrection: the moved gateway/mapper files are gone from app's
      messaging package and their declarations exist in :core-messaging
-  5. storage pin: VoipMessageRepository still pins DB name/version and
-     delegates threading to VoipMessageThreading
+  5. storage pin: VoipMessageRepository still pins DB name/version,
+     delegates threading to VoipMessageThreading and implements the
+     :core-messaging VoipMessageStore contract, keeping the voip_messages
+     schema (const TABLE_MESSAGES = "voip_messages" + CREATE TABLE +
+     CREATE INDEX idx_voip_msg_thread_ts). Pin checks match comment-stripped
+     Kotlin (strip_kotlin_comments) so // and /* */ comments cannot satisfy
+     them; the import scan and every other check stay on raw text as before.
 
 Usage: python3 scripts/check_core_messaging.py [ROOT]
 Exit: 0 = PASS, 1 = VIOLATION(s).
@@ -39,6 +45,8 @@ MOVED_DECLS = (
     "interface VoipMessageTransportAdapter",
     "object VoipMessageRecordMapper",
     "object VoipMessageThreading",
+    "interface VoipMessageStore",
+    "object VoipMessageFactory",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",
@@ -55,6 +63,64 @@ FORBIDDEN_IMPORT_PREFIXES = (
     "org.evensteven.phone.routing.",
 )
 IMPORT = re.compile(r"^\s*import\s+([\w.]+(?:\.\*)?)\s*(?:as\s+\w+)?\s*(?://.*)?$")
+
+
+def strip_kotlin_comments(text):
+    """Blank // line and /* */ block comments out of Kotlin text.
+
+    Pins-only helper: comments are removed (newlines kept, comment characters
+    blanked so neighbouring tokens never merge) while double-quoted strings
+    honour backslash escapes and triple-quoted \"\"\"...\"\"\" raw strings are
+    copied verbatim, so comment markers inside them never open a comment.
+    Block comments may nest; char literals ('x') are copied like strings.
+    """
+    out = []
+    i, n = 0, len(text)
+    while i < n:
+        if text.startswith('"""', i):
+            j = text.find('"""', i + 3)
+            end = n if j == -1 else j + 3
+            out.append(text[i:end])
+            i = end
+            continue
+        c = text[i]
+        if c == '"' or c == "'":
+            q = c
+            j = i + 1
+            while j < n:
+                if text[j] == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if text[j] == q:
+                    j += 1
+                    break
+                j += 1
+            out.append(text[i:j])
+            i = j
+            continue
+        if text.startswith("//", i):
+            while i < n and text[i] != "\n":
+                out.append(" ")
+                i += 1
+            continue
+        if text.startswith("/*", i):
+            depth = 1
+            j = i + 2
+            while j < n and depth:
+                if text.startswith("/*", j):
+                    depth += 1
+                    j += 2
+                elif text.startswith("*/", j):
+                    depth -= 1
+                    j += 2
+                else:
+                    j += 1
+            out.append("".join(ch if ch == "\n" else " " for ch in text[i:j]))
+            i = j
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def source_files(root):
@@ -112,7 +178,7 @@ def problems(root):
     for name in MOVED_FILES:
         if (root / APP_MESSAGING / name).is_file():
             out.append(f"{APP_MESSAGING}/{name}: moved file still in app")
-    joined = "\n".join(texts.values())
+    joined = "\n".join(strip_kotlin_comments(t) for t in texts.values())
     for decl in MOVED_DECLS:
         if decl not in joined:
             out.append(f"{SRC}: missing declaration {decl!r}")
@@ -122,10 +188,23 @@ def problems(root):
         out.append(f"missing {REPOSITORY}")
     else:
         repo = repo_path.read_text(encoding="utf-8", errors="replace")
-        if 'DB_NAME = "evensteven_voip_messages.db"' not in repo or "DB_VERSION = 1" not in repo:
+        repo_code = strip_kotlin_comments(repo)
+        if 'DB_NAME = "evensteven_voip_messages.db"' not in repo_code or "DB_VERSION = 1" not in repo_code:
             out.append(f"{REPOSITORY}: storage pin changed (DB name/version must stay stable for reopen compat)")
-        if "VoipMessageThreading." not in repo:
+        if "VoipMessageThreading." not in repo_code:
             out.append(f"{REPOSITORY}: threading policy no longer delegates to VoipMessageThreading (storage pin)")
+        if ": VoipMessageStore" not in repo_code:
+            out.append(f"{REPOSITORY}: adapter must implement VoipMessageStore (storage contract pin)")
+        schema_ok = (
+            'TABLE_MESSAGES = "voip_messages"' in repo_code
+            and "CREATE TABLE" in repo_code
+            and "CREATE INDEX idx_voip_msg_thread_ts" in repo_code
+        )
+        if not schema_ok:
+            out.append(
+                f"{REPOSITORY}: schema pin changed "
+                f"(CREATE TABLE voip_messages / index idx_voip_msg_thread_ts must stay)"
+            )
 
     return out
 

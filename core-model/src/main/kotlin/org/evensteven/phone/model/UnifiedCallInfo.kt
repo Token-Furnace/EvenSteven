@@ -12,6 +12,13 @@ data class UnifiedCallInfo(
     val isIncoming: Boolean,
     val phase: CallPhase = CallPhase.IDLE,
     val connectedAtMs: Long = 0L,
+    /**
+     * Monotonic elapsedRealtime stamp at connection, in ms (#606).
+     * When present (non-zero) alongside [connectedAtMs], durations are computed
+     * from it so wall-clock jumps cannot move the in-call timer or history
+     * duration. Defaults to 0 so legacy/stampless calls keep the wall path.
+     */
+    val connectedElapsedMs: Long = 0L,
     val isMuted: Boolean = false,
     val localHold: LocalHoldState = LocalHoldState.IDLE,
     val remoteHold: Boolean = false,
@@ -66,7 +73,14 @@ data class UnifiedCallInfo(
      * Defaults true so SIP and legacy constructions keep their behaviour;
      * the cellular manager sets it from the presentation decision.
      */
-    val callerNameAllowsName: Boolean = true
+    val callerNameAllowsName: Boolean = true,
+    /**
+     * Additive and defaulted, last for positional compatibility: the last
+     * engine-reported video problem (camera unavailable, remote display
+     * error, rejected upgrade), or null. Cleared when video actually works
+     * or a new video attempt starts; the in-call banner reads it.
+     */
+    val videoFailure: VideoFailure? = null
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our

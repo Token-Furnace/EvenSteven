@@ -14,8 +14,10 @@ import org.evensteven.smsinbound.AssembledMessage
 import org.evensteven.smsinbound.InboundAssembly
 import org.evensteven.smsinbound.InboundConfig
 import org.evensteven.smsinbound.PartOutcome
+import org.evensteven.phone.data.SettingsSnapshotMapper
 import org.evensteven.smsinbound.InboundAlertMode
 import org.evensteven.smsinbound.decideInboundAlert
+import org.evensteven.smsinbound.inboundAlertMode
 import org.evensteven.smsinbound.toSenderContactOutcome
 import org.evensteven.smsprovider.ContactLookup
 import org.evensteven.smsprovider.ContactResult
@@ -41,12 +43,27 @@ internal sealed interface IntakeOutcome {
     ) : IntakeOutcome
 }
 
+/**
+ * Alert mode from the persisted `sms_saved_senders_only` setting
+ * (default OFF = alert for all senders). Read fresh per delivery so
+ * toggling the setting takes effect without recreating the shared
+ * intake (whose multipart/replay state must survive across texts).
+ */
+internal fun smsAlertModeFor(context: Context): InboundAlertMode {
+    val savedOnly = runCatching {
+        context.getSharedPreferences("evensteven_settings", Context.MODE_PRIVATE)
+            .getBoolean(SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY, false)
+    }.getOrDefault(false)
+    return inboundAlertMode(savedOnly)
+}
+
 /** Disabled proof only. Completion is transient and has no storage or alert side effect. */
 internal class SmsCompleteMessageIntake(
     private val wallTime: () -> Long = System::currentTimeMillis,
     private val elapsedTime: () -> Long = SystemClock::elapsedRealtime,
     private val alertMode: InboundAlertMode = InboundAlertMode.ALL,
     private val log: (String) -> Unit = {},
+    private val alertModeProvider: () -> InboundAlertMode = { alertMode },
 ) {
     private val config = InboundConfig(retentionCount = 0, retentionBytes = 0)
     private var multipart = InboundAssembly.initial(config)
@@ -92,9 +109,17 @@ internal class SmsCompleteMessageIntake(
         var state = if (durable || standalone) InboundAssembly.initial(config) else multipart
         var complete: AssembledMessage? = null
         var acceptedPart = false
+        // Wall clock for storage/display stamps (AssembledMessage.completedAt,
+        // PendingMessage.lastReceivedAt); injected monotonic elapsedTime for TTL
+        // decisions. Parts from AndroidInboundSmsAdapter carry monotonic
+        // elapsedReceivedAt stamps, so passing elapsedNow here keeps purge() in a
+        // single (monotonic) clock domain and prevents immediate purge of pending
+        // parts (issue #608 regression: wall now vs monotonic part stamps).
+        val wallNow = wallTime()
+        val elapsedNow = elapsedTime()
         for (part in parts) {
             if (!roleHeld(role)) return clearPending()
-            val result = InboundAssembly.onPart(state, part, log = log)
+            val result = InboundAssembly.onPart(state, part, wallNow, elapsedNow, log = log)
             state = result.state
             when (result.outcome) {
                 PartOutcome.CONFLICT -> {
@@ -133,9 +158,10 @@ internal class SmsCompleteMessageIntake(
             multipart = state
         }
         val contactOutcome = contact.toSenderContactOutcome()
-        val alertAllowed = decideInboundAlert(alertMode, contactOutcome)
+        val mode = alertModeProvider()
+        val alertAllowed = decideInboundAlert(mode, contactOutcome)
         if (!alertAllowed) {
-            log.logSafely("inbound_alert_suppressed mode=$alertMode outcome=$contactOutcome")
+            log.logSafely("inbound_alert_suppressed mode=$mode outcome=$contactOutcome")
         }
         // Storage/unread state is unchanged by alert policy; suppression records no alert.
         return IntakeOutcome.Complete(message, contact, wireIdentity, alertAllowed)
@@ -220,6 +246,7 @@ class SmsDeliveryEligibilityReceiver internal constructor(
     }
 
     internal fun receive(context: Context, intent: Intent, durable: Boolean = false): IntakeOutcome {
+        liveContext = context.applicationContext
         val contacts = ContactLookup { sender ->
             if (!context.canReadContacts()) {
                 ContactResult.AccessRevoked
@@ -235,11 +262,18 @@ class SmsDeliveryEligibilityReceiver internal constructor(
         checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
-        // Preserve the proof demo's saved-only alerting explicitly: it
-        // was saved-only in effect while ALL meant "resolved saved", and
-        // ALL now alerts regardless of contact outcome (issue #39).
+        // Latest receiver context, set per receive() on the single
+        // delivery thread before accept() reads the alert-mode provider.
+        @Volatile
+        var liveContext: Context? = null
+
+        // Alert mode comes from the persisted setting per delivery
+        // (default OFF = alert all senders); the singleton itself must
+        // survive across broadcasts to retain multipart/replay state.
         val sharedIntake = SmsCompleteMessageIntake(
-            alertMode = InboundAlertMode.SAVED_SENDERS_ONLY,
+            alertModeProvider = {
+                liveContext?.let(::smsAlertModeFor) ?: InboundAlertMode.ALL
+            },
             log = smsRoleLogger,
         )
         val contactWorker = Executors.newSingleThreadExecutor()

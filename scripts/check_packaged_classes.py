@@ -8,11 +8,12 @@ anyway (transitive AAR/JAR, stale build output, opaque local .aar, ...).
 
 Engine package roots are derived from this tree, not invented:
   * linphone: ``org/linphone/``. App sources import ``org.linphone.core.*``
-    (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:7-19,
+    (app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt:7-19,
     .../sip/SipAudioDevicePolicy.kt:3); the catalog coordinate is
     ``org.linphone:linphone-sdk-android`` (gradle/libs.versions.toml).
   * baresip: ``org/evensteven/phone/sip/baresip/``. Package declarations in
-    app/src/main/java/org/evensteven/phone/sip/baresip/*.kt:1; native
+    engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/*.kt:1 and
+    app/src/engineFull/java/org/evensteven/phone/sip/baresip/*.kt:1; native
     payloads ``libbaresip*`` (BaresipNativePort.kt:19 binds libbaresip).
   * tailscale-bridge: ``org/evensteven/tsbridge/``. BundledTailnetBridge.kt:4-5
     imports ``org.evensteven.tsbridge.Tsbridge``/``StatusCallback``; the Go

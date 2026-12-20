@@ -239,4 +239,54 @@ class CrossTransportCoordinatorOrderingTest {
             "cross-transport timeout scheduler"
         )
     }
+
+    // --- #532 follow-up: video-upgrade rejection bookkeeping ---------------
+    @Test
+    fun sipVideoRejectionIsNotOverwrittenByTheOptimisticToggle() {
+        // The engine may invoke onSipVideoUpgradeRejected synchronously inside
+        // setVideoEnabled/respondToRemoteVideoUpgrade; the optimistic commit
+        // afterwards must then be skipped (token invalidated by the callback).
+        for ((start, end, engineCall) in listOf(
+            Triple("fun toggleSipVideo()", "fun respondToRemoteVideoUpgrade", "engine?.setVideoEnabled"),
+            Triple(
+                "fun respondToRemoteVideoUpgrade", "fun switchSipCamera",
+                "engine?.respondToRemoteVideoUpgrade"
+            )
+        )) {
+            val toggle = section(start, end)
+            assertBefore(toggle, "val seq = videoToggles.begin", engineCall, start)
+            assertBefore(toggle, engineCall, "_sipActiveCall.value = result.info", start)
+            val commit = toggle.indexOf("_sipActiveCall.value = result.info")
+            assertTrue(
+                "$start: optimistic commit must be gated by the sequence token",
+                toggle.lastIndexOf("if (videoToggles.isCurrent(info.callId, seq))", commit) in 0 until commit
+            )
+            // Resolve the attempt after the guarded write (a no-op when a
+            // synchronous rejection already consumed it).
+            assertBefore(
+                toggle, "_sipActiveCall.value = result.info",
+                "videoToggles.commit(info.callId, seq)", start
+            )
+        }
+        val reject = section(
+            "override fun onSipVideoUpgradeRejected", "override fun onRemoteHoldChanged"
+        )
+        // Ended calls are dropped before any bookkeeping; consumeRejection
+        // returns null for a duplicate or a superseded attempt and the early
+        // return keeps that rejection silent (no notice, no revert).
+        assertTrue(reject.contains("sipCallById(callKey) == null"))
+        assertTrue(reject.contains("videoToggles.consumeRejection(callKey) ?: return"))
+        // No unconditional sequence reinsertion or capture removal remains.
+        assertTrue(!reject.contains("videoToggleSeq["))
+        assertTrue(!reject.contains("preToggleLocalVideo"))
+        assertTrue(reject.contains("videoUpgradeFailed(current, callKey, previousLocal)"))
+        // Exactly one user-facing notice per consumed rejection.
+        assertTrue(Regex("_lastStrictError\\.value =").findAll(reject).count() == 1)
+    }
+
+    @Test
+    fun sipCallEndClearsThePendingVideoToggle() {
+        val clear = section("private fun clearSipActiveCall", "crossTransportHolds.onSipCallEnded")
+        assertTrue(clear.contains("videoToggles.clear(callKey)"))
+    }
 }

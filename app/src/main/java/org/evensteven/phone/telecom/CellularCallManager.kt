@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
@@ -45,7 +46,6 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
-import org.evensteven.phone.model.presentationAllowsIdentity
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.IncomingPresentation
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
@@ -57,22 +57,6 @@ import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.ui.incall.InCallActivity
 import java.util.UUID
 
-
-private data class ResolvedContact(
-    val name: String,
-    val photoUri: String?
-)
-
-/**
- * Enum-only audio-state signature for transition logging. Holds route classes,
- * the mute flag and supported route classes; never raw Telecom ints or call
- * identities.
- */
-private data class LoggedAudioState(
-    val route: AudioRoute,
-    val muted: Boolean,
-    val supported: Set<AudioRoute>
-)
 
 /**
  * Manages cellular (GSM / VoLTE / VoWiFi / CDMA) calls received from Android's InCallService.
@@ -162,6 +146,14 @@ class CellularCallManager(
 
     private val _snapshot = MutableStateFlow(CellularCallsSnapshot())
     val snapshot: StateFlow<CellularCallsSnapshot> = _snapshot.asStateFlow()
+
+    /**
+     * #606: monotonic connect stamp per Telecom call, taken once when the call
+     * connects. Every rebuild (Telecom state/details, audio, contacts, mute)
+     * reuses the stored stamp so the in-call timer never resets and stays
+     * wall-jump immune; the entry dies with the call (release / teardown).
+     */
+    private val connectedElapsedStamps = HashMap<Call, Long>()
 
     /**
      * 3-layer isolation guard: ensures self-managed SIP calls can NEVER be double-handled
@@ -262,6 +254,7 @@ class CellularCallManager(
         calls.remove(call)
         if (calls.isEmpty()) userMuteToggledInSession = false
         callIds.remove(call)
+        connectedElapsedStamps.remove(call)
         audioAssertedCalls.remove(call)
         // Issue #30: invalidate so any in-flight lookup for this call is stale.
         if (callKey != null) lookupGuard.invalidate(callKey)
@@ -293,6 +286,11 @@ class CellularCallManager(
             Log.w(TAG, "onAudioStateChanged dropped: stale-binding (dropped=$droppedBindingCallbacks)")
             return
         }
+        // #599 cellular parity: a Telecom-originated mute flip (headset/car
+        // button) is a user toggle for the session latch, same as the UI
+        // toggle in toggleMute(). Route-only callbacks don't flip, and
+        // echoes of our own setMuted match the value toggleMute already set.
+        if (audioState.isMuted != isMuted) userMuteToggledInSession = true
         isMuted = audioState.isMuted
         currentAudioRoute = mapRoute(audioState.route)
         availableAudioRoutes = supportedRoutes(audioState.supportedRouteMask)
@@ -352,6 +350,7 @@ class CellularCallManager(
         }
         calls.clear()
         callIds.clear()
+        connectedElapsedStamps.clear()
         CustomRingbackManager.stop()
         glyphManager.stop()
         cancelCellularNotification()
@@ -635,6 +634,7 @@ class CellularCallManager(
                     details.callDirection == Call.Details.DIRECTION_INCOMING),
             phase = phase,
             connectedAtMs = details.connectTimeMillis,
+            connectedElapsedMs = connectedElapsedStampFor(call),
             isMuted = isMuted,
             localHold = if (state == Call.STATE_HOLDING) LocalHoldState.HELD else LocalHoldState.IDLE,
             engineCanHold = canHold,
@@ -646,6 +646,25 @@ class CellularCallManager(
             detailBadge = badge,
             callerNameAllowsName = presentation.showName
         )
+    }
+
+    /**
+     * #606 stamp-once: the monotonic connect stamp for [call]. Before connect
+     * (ringing/dialing, connectTimeMillis == 0) there is no stamp, so a
+     * ringing-time value can never lock in. Once connected the first build
+     * mints the stamp and every rebuild carries it unchanged; a service rebind
+     * after process death re-derives it from the surviving wall stamp so the
+     * timer does not restart at ~0.
+     */
+    private fun connectedElapsedStampFor(call: Call): Long {
+        val connectAtMs = call.details.connectTimeMillis
+        if (connectAtMs <= 0L) return 0L
+        val existing = connectedElapsedStamps[call]
+        if (existing != null) return existing
+        val wallSinceConnect = (System.currentTimeMillis() - connectAtMs).coerceAtLeast(0L)
+        val stamp = SystemClock.elapsedRealtime() - wallSinceConnect
+        connectedElapsedStamps[call] = stamp
+        return stamp
     }
 
     private fun buildSecondaryInfo(call: Call): SecondaryCallInfo {
@@ -708,10 +727,7 @@ class CellularCallManager(
      * site can drift onto a stale or partial mapping.
      */
     private fun presentationDecision(details: Call.Details): CallerPresentationDecision =
-        presentationAllowsIdentity(
-            mapTelecomPresentation(details.handlePresentation),
-            mapTelecomPresentation(details.callerDisplayNamePresentation),
-        )
+        presentationDecision(details.handlePresentation, details.callerDisplayNamePresentation)
 
     /**
      * Localized no-identity label for this call's presentations (issue
@@ -1012,22 +1028,6 @@ class CellularCallManager(
         nm.cancel(CELLULAR_NOTIFICATION_ID)
     }
 
-    @Suppress("DEPRECATION")
-    private fun mapRoute(route: Int): AudioRoute = when (route) {
-        CallAudioState.ROUTE_SPEAKER -> AudioRoute.SPEAKER
-        CallAudioState.ROUTE_BLUETOOTH -> AudioRoute.BLUETOOTH
-        CallAudioState.ROUTE_WIRED_HEADSET -> AudioRoute.WIRED_HEADSET
-        else -> AudioRoute.EARPIECE
-    }
-
-    @Suppress("DEPRECATION")
-    private fun supportedRoutes(mask: Int): Set<AudioRoute> = buildSet {
-        if ((mask and CallAudioState.ROUTE_EARPIECE) != 0) add(AudioRoute.EARPIECE)
-        if ((mask and CallAudioState.ROUTE_SPEAKER) != 0) add(AudioRoute.SPEAKER)
-        if ((mask and CallAudioState.ROUTE_BLUETOOTH) != 0) add(AudioRoute.BLUETOOTH)
-        if ((mask and CallAudioState.ROUTE_WIRED_HEADSET) != 0) add(AudioRoute.WIRED_HEADSET)
-    }
-
     /**
      * Enum-only transition log, throttled to actual changes: route class, mute
      * flag and supported route classes. Never raw route/mask ints or call
@@ -1035,11 +1035,7 @@ class CellularCallManager(
      */
     @Suppress("DEPRECATION")
     private fun logAudioStateTransition(audioState: CallAudioState) {
-        val state = LoggedAudioState(
-            route = mapRoute(audioState.route),
-            muted = audioState.isMuted,
-            supported = supportedRoutes(audioState.supportedRouteMask)
-        )
+        val state = audioStateOf(audioState.route, audioState.isMuted, audioState.supportedRouteMask)
         if (state == lastLoggedAudioState) return
         lastLoggedAudioState = state
         Log.w(
@@ -1087,31 +1083,7 @@ class CellularCallManager(
         )
     }
 
-    @Suppress("DEPRECATION")
-    private fun routeClass(route: Int): CellularAudioAssertPolicy.RouteClass = when (route) {
-        CallAudioState.ROUTE_EARPIECE -> CellularAudioAssertPolicy.RouteClass.EARPIECE
-        CallAudioState.ROUTE_SPEAKER -> CellularAudioAssertPolicy.RouteClass.SPEAKER
-        CallAudioState.ROUTE_WIRED_HEADSET -> CellularAudioAssertPolicy.RouteClass.WIRED_HEADSET
-        CallAudioState.ROUTE_BLUETOOTH -> CellularAudioAssertPolicy.RouteClass.BLUETOOTH
-        // Raw framework values without a compile-SDK constant reference here:
-        // 5 = ROUTE_WIRED_OR_EARPIECE, 16 = ROUTE_STREAMING (#177 residual).
-        // Both are real routes and must never classify as UNKNOWN (the only
-        // reset-eligible class).
-        5 -> CellularAudioAssertPolicy.RouteClass.WIRED_OR_EARPIECE
-        16 -> CellularAudioAssertPolicy.RouteClass.STREAMING
-        else -> CellularAudioAssertPolicy.RouteClass.UNKNOWN
-    }
 
-    private fun mapPhase(state: Int): CallPhase = when (state) {
-        Call.STATE_RINGING -> CallPhase.INCOMING
-        Call.STATE_DIALING -> CallPhase.DIALING
-        Call.STATE_CONNECTING -> CallPhase.CONNECTING
-        Call.STATE_ACTIVE -> CallPhase.ACTIVE
-        Call.STATE_HOLDING -> CallPhase.ON_HOLD
-        Call.STATE_DISCONNECTING -> CallPhase.DISCONNECTING
-        Call.STATE_DISCONNECTED -> CallPhase.ENDED
-        else -> CallPhase.CONNECTING
-    }
 
     private fun Call.stateCompat(): Int {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

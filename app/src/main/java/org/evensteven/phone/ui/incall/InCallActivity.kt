@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.util.Log
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -34,6 +35,7 @@ import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.notificationTarget
+import org.evensteven.phone.ui.components.StrictRouteErrorDialog
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 
 /**
@@ -60,6 +62,10 @@ class InCallActivity : ComponentActivity() {
             val settings by app.settingsRepository.settings.collectAsState()
             val callState by app.callCoordinator.callState.collectAsState()
             val sipRecordingActive by app.callCoordinator.sipRecordingActive.collectAsState()
+            // #56: actual Android audio route sampled while a SIP call exists;
+            // null sides keep the engine-confirmed values.
+            val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
+            val strictError by app.callCoordinator.lastStrictError.collectAsState()
             val hostContext = androidx.compose.ui.platform.LocalContext.current
             val recordAudioGrantedNow =
                 ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) ==
@@ -98,6 +104,14 @@ class InCallActivity : ComponentActivity() {
                     ) {
                         pending.second.invoke()
                     }
+                } else if (!granted && pending != null) {
+                    // Media item (b): a denied camera permission used to drop
+                    // the video action silently.
+                    Toast.makeText(
+                        this@InCallActivity,
+                        R.string.in_call_camera_permission_denied,
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
 
@@ -312,6 +326,14 @@ class InCallActivity : ComponentActivity() {
                                 app.callCoordinator.selectAudioRoute(route)
                             }
                         },
+                        // #56: actual Android device state, when sampled,
+                        // overrides the engine-confirmed route per side. The
+                        // sampler only runs for SIP calls, so a cellular
+                        // primary never inherits a SIP audio observation.
+                        actualPlayback = actualAudioRoutes.playback
+                            .takeIf { primary.transportType == CallTransportType.SIP },
+                        actualCapture = actualAudioRoutes.capture
+                            .takeIf { primary.transportType == CallTransportType.SIP },
                         dtmfTyped = dtmfText,
                         onDtmfDigit = { ch ->
                             val current = currentPrimary
@@ -334,6 +356,19 @@ class InCallActivity : ComponentActivity() {
                         presentationAllowsName = primary.callerNameAllowsName
                     )
                 }
+
+            // #532 follow-up: the strict error must surface while the user is
+            // in-call, not only back in MainActivity. Same single coordinator
+            // state and dismiss/consume semantics as MainActivity's
+            // StrictRouteErrorDialog: one error instance shows one dialog, and
+            // dismissing (or the activity tearing down) consumes it once so no
+            // surface re-shows it after rotation or on return.
+            strictError?.let { errorMsg ->
+                StrictRouteErrorDialog(
+                    message = errorMsg,
+                    onDismiss = { app.callCoordinator.consumeStrictError() }
+                )
+            }
             }
 
             // Issue #60 consent flow: explicit per-call agreement, declinable.
@@ -380,9 +415,15 @@ class InCallActivity : ComponentActivity() {
     }
 
     private fun handleActionIntent(intent: Intent?) {
-        if (intent?.action == CallActionReceiver.ACTION_ANSWER) {
-            val (callId, transport) = intent.notificationTarget() ?: return
-            EvenStevenApp.instance.callCoordinator.answerCurrentOrById(callId, transport)
+        when (intent?.action) {
+            CallActionReceiver.ACTION_ANSWER -> {
+                val (callId, transport) = intent.notificationTarget() ?: return
+                EvenStevenApp.instance.callCoordinator.answerCurrentOrById(callId, transport)
+            }
+            CallActionReceiver.ACTION_ANSWER_WITH_VIDEO -> {
+                val (callId, transport) = intent.notificationTarget() ?: return
+                EvenStevenApp.instance.callCoordinator.answerCurrentOrById(callId, transport, withVideo = true)
+            }
         }
     }
 

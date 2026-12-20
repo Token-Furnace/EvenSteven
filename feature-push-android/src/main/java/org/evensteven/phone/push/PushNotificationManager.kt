@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +40,7 @@ class PushNotificationManager(
         scheduler = MainThreadScheduler(),
         wakeLock = PowerManagerWakeLock(appContext),
         clock = PushClock { System.currentTimeMillis() },
+        elapsed = PushClock { SystemClock.elapsedRealtime() },
         webPushKeys = webPushKeys,
         onStateChanged = { _state.value = it },
     )
@@ -80,6 +82,10 @@ private class MainThreadScheduler : PushScheduler {
 
     override fun post(block: () -> Unit) {
         handler.post(block)
+    }
+
+    override fun postDelayed(block: () -> Unit, delayMs: Long) {
+        handler.postDelayed(block, delayMs)
     }
 }
 

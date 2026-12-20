@@ -31,6 +31,7 @@ class PushSession(
     private val wakeLock: PushWakeLock,
     private val clock: PushClock,
     private val webPushKeys: WebPushKeyProvider,
+    private val elapsed: PushClock,
     private val decrypt: (ByteArray, WebPushCrypto.Keys) -> ByteArray? = WebPushCrypto::decrypt,
     private val onStateChanged: (PushRuntimeState) -> Unit = {},
 ) {
@@ -38,6 +39,8 @@ class PushSession(
     private var currentState = PushRuntimeState()
     private var directClient: PushClient? = null
     private var activeSseSignature: String = ""
+    // Invalidates pending wake-retry chains: a newer wake or stop() wins.
+    private var wakeRetryGeneration = 0
 
     /** Latest published runtime state. */
     val state: PushRuntimeState get() = currentState
@@ -182,6 +185,8 @@ class PushSession(
     }
 
     fun stop() {
+        // A stop invalidates pending wake-retry chains: never restart SIP for them.
+        wakeRetryGeneration++
         stopDirectClient()
         publish(currentState.copy(active = false, connected = false))
     }
@@ -250,10 +255,13 @@ class PushSession(
      * A UnifiedPush message. With encrypted Web Push on, it must decrypt with
      * this device's keys (anything else is dropped), and a JSON payload with
      * `"type":"cancel"` ends a wake-up instead of starting one; otherwise the
-     * message itself is the wake-up.
+     * message itself is the wake-up. The fixed [MESSAGE_WAKE] word wakes
+     * without decryption: it only makes the app ask its own server.
      */
     fun handleUnifiedPushMessage(bytes: ByteArray) {
-        if (!settings.pushWebPushEncrypted) {
+        // "Look for new messages": a fixed word without content. It only makes the app ask its own server, so it
+        // needs no encryption; whoever knows the push address could cause that check and nothing else.
+        if (!settings.pushWebPushEncrypted || bytes.contentEquals(MESSAGE_WAKE)) {
             handleIncomingPushWake()
             return
         }
@@ -274,12 +282,66 @@ class PushSession(
 
     fun handleIncomingPushWake() {
         wakeLock.acquireBriefWakeLock()
+        // Start as early as possible inside the distributor's raise window:
+        // startForegroundService is safe off the scheduler thread, and the
+        // scheduler round-trip below may spend the ~5 s window.
+        val startedAtMs = elapsed.nowMs()
+        val started = wakeCallbacks.startSipService()
+        val generation = ++wakeRetryGeneration
         scheduler.post {
-            publish(currentState.copy(lastWakeAtMs = clock.nowMs()))
+            val now = clock.nowMs()
+            publish(PushWakeRetry.wakeState(currentState, now, started))
             wakeCallbacks.log("Push wake received — waking SIP")
-            wakeCallbacks.startSipService()
+            if (!started) {
+                wakeCallbacks.log(
+                    "Push wake: SIP FGS start denied (distributor bind age ${PushBindState.lastBindAgeMs(now) ?: "never"} ms)"
+                )
+            }
             wakeCallbacks.onWakeSip()
+            if (!started) {
+                scheduleWakeRetry(attempt = 0, startedAtMs = startedAtMs, generation = generation)
+            }
         }
+    }
+
+    private fun scheduleWakeRetry(attempt: Int, startedAtMs: Long, generation: Int) {
+        // A newer wake or stop() invalidates this chain: never restart SIP for it.
+        if (generation != wakeRetryGeneration) return
+        val delayMs = PushWakeRetry.nextDelayMs(attempt, effectiveElapsedMs(startedAtMs))
+        if (delayMs == null) {
+            wakeCallbacks.log("Push wake: SIP FGS start retry exhausted (attempt $attempt)")
+            return
+        }
+        scheduler.postDelayed({
+            if (generation != wakeRetryGeneration) return@postDelayed
+            // Re-check at fire time: scheduler jitter must not start a retry
+            // after the raise window is spent.
+            if (PushWakeRetry.nextDelayMs(attempt, effectiveElapsedMs(startedAtMs)) == null) {
+                wakeCallbacks.log("Push wake: SIP FGS start retry window spent (attempt $attempt)")
+                return@postDelayed
+            }
+            val ok = wakeCallbacks.startSipService()
+            publish(PushWakeRetry.wakeState(currentState, clock.nowMs(), ok))
+            if (ok) {
+                wakeCallbacks.log("Push wake: SIP FGS start succeeded on retry $attempt")
+            } else {
+                wakeCallbacks.log("Push wake: SIP FGS start denied on retry $attempt")
+                scheduleWakeRetry(attempt + 1, startedAtMs, generation)
+            }
+        }, delayMs)
+    }
+
+    /**
+     * Elapsed time for the raise-window budget: the later of wake receipt and
+     * the distributor's last bind. A bind older than the window lends no
+     * foreground importance, so retries must not outlive it; with no bind the
+     * wake receipt anchors the budget (the distributor may send unbound and
+     * another exemption may still apply).
+     */
+    private fun effectiveElapsedMs(startedAtMs: Long): Long {
+        val sinceWake = elapsed.nowMs() - startedAtMs
+        val bindAgeMs = PushBindState.lastBindAgeMs(clock.nowMs()) ?: return sinceWake
+        return maxOf(sinceWake, bindAgeMs)
     }
 
     fun currentRfc8599Endpoint(): String? {
@@ -314,5 +376,10 @@ class PushSession(
         directClient?.stop()
         directClient = null
         activeSseSignature = ""
+    }
+
+    companion object {
+        /** The fixed word a paired message server pushes to wake the app (#42): no content, no encryption needed. */
+        val MESSAGE_WAKE = "evensteven-messages".toByteArray()
     }
 }

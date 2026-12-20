@@ -179,7 +179,7 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = item.preview,
+                        text = item.preview.ifBlank { stringResource(R.string.messages_mms_picture_message) },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (item.hasUnread) {
                             MaterialTheme.colorScheme.onSurface
@@ -225,6 +225,9 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                 }
             }
 
+            // Blocked folder rows are provider-owned close-only (no delete
+            // path in the blocked store); don't offer a trash affordance.
+            if (item.threadKey != org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
             IconButton(
                 onClick = onDelete,
                 modifier = Modifier.size(34.dp)
@@ -235,6 +238,7 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
+            }
             }
         }
     }

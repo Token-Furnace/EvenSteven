@@ -48,6 +48,8 @@
     <string name="save">保存</string>
     <string name="edit">編集</string>
     <string name="delete">削除</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">リセット</string>
     <string name="confirm">確認</string>
 
@@ -58,6 +60,9 @@
     <string name="no_lines_available">利用可能なSIMまたはSIPアカウントがありません</string>
     <string name="section_sim_cards">SIMカード</string>
     <string name="section_sip_accounts">SIPアカウント</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">%1$s で発信</string>
     <string name="emergency_override_hint">緊急番号 — モバイル回線で発信されます</string>
 
@@ -74,6 +79,11 @@
     <string name="route_err_sip_engine_unavailable">選択したSIPエンジンはこのビルドでは利用できません。SIP通話はキャンセルされ、別のエンジンやSIMにフォールバックしません。</string>
     <string name="sip_video_not_supported_line">この回線はビデオに対応していません</string>
     <string name="sip_video_not_available">ビデオは利用できません</string>
+    <string name="in_call_camera_failed">カメラを利用できません - 画像が送信されていません</string>
+    <string name="in_call_video_display_failed">映像表示の問題 - 相手が見えない場合があります</string>
+    <string name="in_call_remote_video_off">Video is off</string>
+    <string name="in_call_camera_permission_denied">カメラの許可が拒否されました - 映像は開始されていません</string>
+    <string name="sip_call_rejected">通話が拒否されました: %1$s</string>
     <string name="route_err_cellular_failed">Android Telecom経由のSIM発信に失敗しました。</string>
     <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
 
@@ -110,6 +120,8 @@
     <string name="reg_registering">登録中…</string>
     <string name="reg_registered">オンライン</string>
     <string name="reg_error">エラー</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="reg_disabled">無効</string>
 
     <string name="provider_local_name">ローカルPBX / LAN</string>
     <string name="provider_custom_name">カスタムSIP</string>
@@ -249,6 +261,16 @@
     <string name="messages_send">送信</string>
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
+    <string name="msg_err_too_large">この回線で送信するには長すぎるか大きすぎます</string>
+    <string name="msgserver_title">画像と長文メッセージ</string>
+    <string name="msgserver_off">オフ: この回線は短いメッセージのみ受信します</string>
+    <string name="msgserver_on">オン（%1$s 経由）</string>
+    <string name="msgserver_scan">コードをスキャン</string>
+    <string name="msgserver_paste">コードを貼り付け</string>
+    <string name="msgserver_hint">コードはメッセージサーバーに表示されます。voip.ms のログイン情報はサーバーに残ります。</string>
+    <string name="msgserver_confirm">%1$s の画像と長文メッセージを %2$s 経由で受信しますか？</string>
+    <string name="msgserver_bad">ペアリングコードではありません</string>
+    <string name="msgserver_failed">ペアリングできませんでした。新しいコードを表示してもう一度お試しください。</string>
     <string name="msg_status_sending">送信中</string>
     <string name="msg_status_sent">送信済み</string>
     <string name="msg_status_delivered">配達済み</string>
@@ -339,13 +361,38 @@
     <string name="call_stats_traffic">%1$s kbps • パケット数 %2$s • 損失率 %3$s</string>
     <string name="privacy_policy">プライバシーポリシー</string>
     <string name="privacy_unavailable">ブラウザがプライバシーポリシーを開けませんでした。</string>
+    <string name="sip_account_store_unreadable">保存済みの回線を読み取れなかったため、変更は保存されず、既存の回線は変更されていません。</string>
     <string name="history_outgoing">発信</string>
     <string name="history_missed">不在着信</string>
     <string name="history_declined">拒否</string>
     <string name="history_blocked">ブロック済み</string>
+    <string name="messages_blocked_folder_no_reply">ブロック済みフォルダでは返信できません</string>
     <string name="history_elsewhere">別の端末で応答</string>
     <string name="history_voicemail">留守番電話</string>
     <string name="history_unknown">不明</string>
+    <string name="push_wake_choice_title">着信でこの電話を起こす方法</string>
+    <string name="push_wake_choice_always_on">常に接続</string>
+    <string name="push_wake_choice_always_on_req">追加のアプリやサーバーは不要です。SIP接続は常時開いたままになるため、バッテリー消費が最も多くなります。</string>
+    <string name="push_wake_choice_unified_req">UnifiedPush ディストリビューターアプリ（ntfy、Sunup、NextPush など）が必要です。1つのディストリビューターがすべてのアプリにサービスを提供します。</string>
+    <string name="push_wake_choice_ntfy">自分の ntfy サーバー</string>
+    <string name="push_wake_choice_ntfy_req">自分の ntfy サーバーアドレスとトピックが必要です。電話はそのサーバーへの接続を1つ維持します。</string>
+    <string name="push_wake_choice_google">Google プッシュ</string>
+    <string name="push_wake_choice_google_req">電話上の Google Play サービスを使用します。Google プッシュを含むビルドのみが提供します。</string>
+    <string name="push_wake_state_active">使用中</string>
+    <string name="push_wake_state_ready">準備完了</string>
+    <string name="push_wake_state_needs_setup">設定が必要</string>
+    <string name="push_wake_state_unavailable">利用不可</string>
+    <string name="push_wake_state_always_on_lines">登録済み SIP 回線: %1$d</string>
+    <string name="push_wake_state_no_sip_lines">現在登録されている SIP 回線はありません</string>
+    <string name="push_wake_state_no_distributor">ディストリビューター未インストール</string>
+    <string name="push_wake_state_no_ntfy_config">サーバーまたはトピック未設定</string>
+    <string name="push_wake_fallback_no_distributor">UnifiedPush が選択されていますが、ディストリビューターがインストールされていません。着信で電話が起きない可能性があります: インストールするか別の方法を選んでください。</string>
+    <string name="push_wake_fallback_ntfy">自分の ntfy サーバーが選択されていますが、サーバーまたはトピックが設定されていません。着信で電話が起きない可能性があります: 設定するか別の方法を選んでください。</string>
+    <string name="push_wake_fallback_google">Google プッシュが選択されていますが、このビルドには含まれていません。着信で電話が起きない可能性があります: 別の方法を選んでください。</string>
+    <string name="push_wake_test_hint">テストはこのアプリをローカルで起こします。送信者やディストリビューターを証明するものではありません。</string>
+    <string name="push_wake_test_seen">アプリ内でウェイクを処理しました。送信者はまだ証明されていません。</string>
+    <string name="push_wake_test_not_seen">まだ未証明: ウェイクは記録されていません。</string>
+    <string name="push_wake_configure">設定</string>
     <string name="history_name_source_contact">連絡先</string>
     <string name="history_name_source_cached">キャッシュ名</string>
     <string name="caller_label_add_title">ラベルを追加</string>
@@ -393,6 +440,13 @@
     <string name="screening_disclaimer">AndroidがEvenStevenに届ける着信携帯通話を選別します。連絡先へのアクセス、選別ロール、発信者情報が利用できない場合、通話が着信することがあります。SIP通話と発信通話は選別されません。</string>
     <string name="recording_title">通話の録音</string>
     <string name="recording_subtitle">デフォルトではオフです。オンにしても、録音ごとに通話中の確認が必要です。</string>
+    <string name="recordings_delete_for">%1$s を削除</string>
+    <string name="recording_title_with_marker">%1$s • 録音中</string>
+    <string name="recordings_title">録音</string>
+    <string name="recordings_subtitle">このデバイス上のみ。不要な録音は削除してください。</string>
+    <string name="recordings_size">%1$d バイト</string>
+    <string name="recordings_delete_title">録音を削除しますか？</string>
+    <string name="recordings_delete_message">%1$s を削除しますか？元に戻せません。</string>
     <string name="recording_consent_title">この通話を録音しますか？</string>
     <string name="recording_consent_body">録音はこのデバイス上のみに残ります。会話の両側が録音に含まれます。いつでも停止できます。</string>
     <string name="recording_consent_confirm">録音を開始</string>
@@ -413,6 +467,7 @@
     <string name="messages_mms_add_picture">写真を追加</string>
     <string name="messages_mms_tap_to_retry">タップして再ダウンロード</string>
     <string name="messages_mms_picture_not_sent">写真を送信できませんでした</string>
+    <string name="messages_mms_picture_unavailable">写真を利用できません</string>
     <string name="messages_mms_picture_message">写真メッセージ</string>
     <string name="messages_mms_picture_not_downloaded">写真メッセージがダウンロードされていません</string>
     <string name="messages_mms_picture_description">写真 %1$dx%2$d</string>
@@ -422,6 +477,9 @@
     <string name="messages_mms_downloading">ダウンロード中…</string>
     <string name="messages_mms_group_participants">グループ · %1$d 人の参加者</string>
     <string name="messages_mms_unsupported_attachment">未対応の添付ファイル</string>
+    <string name="messages_mms_download">ダウンロード</string>
+    <string name="messages_mms_dismiss">閉じる</string>
+    <string name="messages_mms_access_unavailable">メッセージを利用できません</string>
     <string name="messages_mms_empty_carrier_messages">キャリアメッセージはありません</string>
     <string name="retry_button">再試行</string>
     <string name="account_caller_id_name">発信者ID名:</string>

@@ -4,13 +4,14 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1] / "app/src/main/java/org/evensteven/phone"
+ENGINE_ROOT = Path(__file__).resolve().parents[1] / "app/src/engineFull/java/org/evensteven/phone"
 
 
 class PrivateDiagnostics(unittest.TestCase):
     def test_sensitive_values_stay_out_of_sip_logs(self):
         files = {
-            "sip/LinphoneEngine.kt": "log",
-            "service/UnifiedCallCoordinator.kt": "onSipLog",
+            ENGINE_ROOT / "sip/LinphoneEngine.kt": "log",
+            ROOT / "service/UnifiedCallCoordinator.kt": "onSipLog",
         }
         sensitive = re.compile(
             r"\b(accountId|effectiveLabel|trackedId|peerUri|fromAddr|serverUri|domain|"

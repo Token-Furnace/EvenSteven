@@ -6,6 +6,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.VideoFailure
 import java.util.Locale
 
 /**
@@ -101,6 +102,102 @@ fun shouldShowLocalVideoPip(showVideoStage: Boolean, localVideoEnabled: Boolean)
 /** Null call never shows the PiP; otherwise stage predicate plus local video flag. */
 fun shouldShowLocalVideoPip(call: UnifiedCallInfo?): Boolean =
     call != null && shouldShowVideoStage(call) && call.localVideoEnabled
+
+/**
+ * Issue #631: the remote picture is live only while remote video is
+ * negotiated and the call is not on hold. A held call or a peer that turned
+ * video off sends no more frames, so the last received frame would otherwise
+ * stay frozen on screen (privacy). This extends the existing
+ * [UnifiedCallInfo.remoteVideoEnabled] and [UnifiedCallInfo.isOnHold]
+ * derivation instead of adding a parallel state machine; the engine already
+ * folds the negotiated direction (SendRecv/RecvOnly = remote on) into
+ * [UnifiedCallInfo.remoteVideoEnabled].
+ */
+fun remoteVideoActive(remoteVideoEnabled: Boolean, onHold: Boolean): Boolean =
+    remoteVideoEnabled && !onHold
+
+/** Null call has no live remote picture; otherwise delegates to the primitive form. */
+fun remoteVideoActive(call: UnifiedCallInfo?): Boolean =
+    call != null && remoteVideoActive(call.remoteVideoEnabled, call.isOnHold)
+
+/**
+ * Issue #631: the remote video surface may be composed (and bound to the
+ * engine) only while [remoteVideoActive] on a [shouldShowVideoStage] call.
+ * When false the surface must be hidden/covered in the same composition, so
+ * no stale frame survives.
+ */
+fun shouldShowRemoteVideoSurface(call: UnifiedCallInfo?): Boolean =
+    call != null && shouldShowVideoStage(call) && remoteVideoActive(call)
+
+/**
+ * Issue #631: avatar + "video is off" placeholder shown over the stage while
+ * the remote picture is not live (remote video off or call on hold) but the
+ * call still has a video stage (e.g. local video is on).
+ */
+fun shouldShowRemoteVideoOffPlaceholder(call: UnifiedCallInfo?): Boolean =
+    call != null && shouldShowVideoStage(call) && !remoteVideoActive(call)
+
+// ---------------------------------------------------------------------------
+// Video overlay: identity scrim + control auto-hide (media slice)
+// ---------------------------------------------------------------------------
+
+/**
+ * Alpha of the black scrim behind the caller identity while the full-screen
+ * video stage is shown. Worst case is white text over a pure white video
+ * frame: the scrim composites the background to (1 - alpha) * 255 = 97,
+ * whose relative luminance leaves ~6.2:1 against white (WCAG AA needs 4.5).
+ * The UI and the contrast test share this constant so the value cannot drift.
+ */
+const val VIDEO_HEADER_SCRIM_ALPHA: Float = 0.62f
+
+/** Idle time before the video-call control deck auto-hides. */
+const val CONTROLS_AUTO_HIDE_MS: Long = 3_000L
+
+/**
+ * The caller identity is drawn white on the dark scrim exactly while the
+ * video stage is shown; audio calls keep the theme's onSurface palette.
+ */
+fun headerOnVideoScrim(showVideoStage: Boolean): Boolean = showVideoStage
+
+/**
+ * Any active accessibility aid disables auto-hide: TalkBack touch
+ * exploration or any other enabled accessibility service (switch access,
+ * magnification with controls, ...). A control deck that vanishes for a
+ * screen-reader user is a trap, so both signals are honoured.
+ */
+fun accessibilityEnabledForAutoHide(
+    touchExplorationEnabled: Boolean,
+    accessibilityServiceEnabled: Boolean
+): Boolean = touchExplorationEnabled || accessibilityServiceEnabled
+
+/** Auto-hide applies only on the video stage and never with a11y active. */
+fun autoHideEligible(showVideoStage: Boolean, a11yEnabled: Boolean): Boolean =
+    showVideoStage && !a11yEnabled
+
+/**
+ * Modes that must keep the control deck composed (ccpump defect on #636):
+ * an open DTMF keypad (its tile is the only close control) and a held call
+ * (the Resume tile is the only way back). Hiding either traps the UI state
+ * even though a stage tap recovers it.
+ */
+fun autoHideSuppressedByMode(keypadVisible: Boolean, callOnHold: Boolean): Boolean =
+    keypadVisible || callOnHold
+
+/**
+ * Effective visibility of the auto-hideable part of the control deck
+ * (everything except the always-visible mute and hangup). Outside an
+ * auto-hide-eligible call the deck is always shown; on an eligible one it
+ * follows the interaction timer.
+ */
+fun controlsPanelVisible(
+    showVideoStage: Boolean,
+    a11yEnabled: Boolean,
+    controlsVisible: Boolean,
+    keypadVisible: Boolean = false,
+    callOnHold: Boolean = false
+): Boolean = !autoHideEligible(showVideoStage, a11yEnabled) ||
+    controlsVisible ||
+    autoHideSuppressedByMode(keypadVisible, callOnHold)
 
 // ---------------------------------------------------------------------------
 // Avatar
@@ -276,26 +373,35 @@ data class ReportedRouteDisplay(
  * differs from [requested] — a null request cannot match a confirmation. With
  * both confirmed values null nothing is confirmed, so the request/fallback is
  * shown without a mismatch.
+ *
+ * [actualPlayback]/[actualCapture] are the routes sampled from Android device
+ * state (#56). When a side has actual data it replaces the engine-confirmed
+ * value for that side only; a null actual side keeps the engine value. The
+ * engine-confirmed parameters (and [UnifiedCallInfo] fields) stay in place.
  */
 fun reportedRouteDisplay(
     requested: AudioRoute?,
     confirmedPlayback: AudioRoute?,
     confirmedCapture: AudioRoute?,
-    legacyFallback: AudioRoute
+    legacyFallback: AudioRoute,
+    actualPlayback: AudioRoute? = null,
+    actualCapture: AudioRoute? = null
 ): ReportedRouteDisplay {
-    if (confirmedPlayback == null && confirmedCapture == null) {
+    val playback = actualPlayback ?: confirmedPlayback
+    val capture = actualCapture ?: confirmedCapture
+    if (playback == null && capture == null) {
         return ReportedRouteDisplay(
             primary = requested ?: legacyFallback,
             capture = null,
             mismatch = false
         )
     }
-    val primary = confirmedPlayback ?: requested ?: legacyFallback
+    val primary = playback ?: requested ?: legacyFallback
     return ReportedRouteDisplay(
         primary = primary,
-        capture = confirmedCapture?.takeIf { it != primary },
-        mismatch = (confirmedPlayback != null && confirmedPlayback != requested) ||
-            (confirmedCapture != null && confirmedCapture != requested)
+        capture = capture?.takeIf { it != primary },
+        mismatch = (playback != null && playback != requested) ||
+            (capture != null && capture != requested)
     )
 }
 
@@ -327,6 +433,30 @@ fun elapsedSeconds(phase: CallPhase?, connectedAtMs: Long, nowMs: Long): Long =
     } else {
         0L
     }
+
+/**
+ * Monotonic-aware elapsed whole seconds (#606). When the monotonic stamp
+ * [connectedElapsedMs] is present the diff [elapsedNowMs - connectedElapsedMs]
+ * is wall-jump immune; otherwise the legacy wall diff [nowMs - connectedAtMs]
+ * runs exactly as before. A non-positive connect time yields 0, matching the
+ * other overloads. When the monotonic now precedes the stamp (uptime reset /
+ * reboot) the wall diff is used instead of freezing at 0.
+ */
+fun elapsedSeconds(
+    connectedAtMs: Long,
+    connectedElapsedMs: Long,
+    nowMs: Long,
+    elapsedNowMs: Long
+): Long {
+    if (connectedAtMs <= 0L) return 0L
+    if (connectedElapsedMs > 0L) {
+        if (elapsedNowMs < connectedElapsedMs) {
+            return ((nowMs - connectedAtMs) / 1000L).coerceAtLeast(0L)
+        }
+        return ((elapsedNowMs - connectedElapsedMs) / 1000L).coerceAtLeast(0L)
+    }
+    return ((nowMs - connectedAtMs) / 1000L).coerceAtLeast(0L)
+}
 
 /**
  * Original duration format: "%d:%02d:%02d" once hours are positive,
@@ -392,6 +522,28 @@ fun shouldShowIncomingVideoUpgradeBanner(call: UnifiedCallInfo?): Boolean =
             call.phase,
             call.incomingVideoOffer
         )
+
+/**
+ * Video-failure banner (media item b): a live SIP call carrying an
+ * engine-reported camera/display failure or a rejected video upgrade.
+ * ENDED/IDLE never show it; clearing on recovery is done upstream by
+ * SipCallTransitions so the predicate stays purely presentational.
+ */
+fun shouldShowVideoFailureBanner(
+    transportType: CallTransportType?,
+    phase: CallPhase?,
+    videoFailure: VideoFailure?
+): Boolean =
+    transportType == CallTransportType.SIP &&
+        videoFailure != null &&
+        phase != null &&
+        phase != CallPhase.IDLE &&
+        phase != CallPhase.ENDED
+
+/** Null call never shows the banner; otherwise delegates to the primitive predicate. */
+fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
+    call != null &&
+        shouldShowVideoFailureBanner(call.transportType, call.phase, call.videoFailure)
 
 /**
  * Issue #60 S1 recording-tile eligibility, staged default-off and unconsumed
@@ -654,6 +806,14 @@ object InCallLogic {
     fun showVideoStage(call: UnifiedCallInfo?): Boolean =
         call != null && shouldShowVideoStage(call)
 
+    /** Delegates to the top-level [remoteVideoActive] (issue #631). */
+    fun remoteVideoActive(call: UnifiedCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.remoteVideoActive(call)
+
+    /** Delegates to the top-level [shouldShowRemoteVideoOffPlaceholder] (issue #631). */
+    fun showRemoteVideoOffPlaceholder(call: UnifiedCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.shouldShowRemoteVideoOffPlaceholder(call)
+
     /** Alias for [showVideoStage] with nullable inputs (test-peer proposed name). */
     fun showsVideoStage(
         transport: CallTransportType?,
@@ -668,9 +828,50 @@ object InCallLogic {
             remoteVideoEnabled = remoteVideoEnabled
         )
 
+    /** Delegates to the top-level [headerOnVideoScrim] (media slice). */
+    fun headerOnVideoScrim(showVideoStage: Boolean): Boolean =
+        org.evensteven.phone.ui.incall.headerOnVideoScrim(showVideoStage)
+
+    /** Delegates to the top-level [accessibilityEnabledForAutoHide] (media slice). */
+    fun accessibilityEnabledForAutoHide(
+        touchExplorationEnabled: Boolean,
+        accessibilityServiceEnabled: Boolean
+    ): Boolean =
+        org.evensteven.phone.ui.incall.accessibilityEnabledForAutoHide(
+            touchExplorationEnabled = touchExplorationEnabled,
+            accessibilityServiceEnabled = accessibilityServiceEnabled
+        )
+
+    /** Delegates to the top-level [autoHideEligible] (media slice). */
+    fun autoHideEligible(showVideoStage: Boolean, a11yEnabled: Boolean): Boolean =
+        org.evensteven.phone.ui.incall.autoHideEligible(showVideoStage, a11yEnabled)
+
+    fun autoHideSuppressedByMode(keypadVisible: Boolean, callOnHold: Boolean): Boolean =
+        org.evensteven.phone.ui.incall.autoHideSuppressedByMode(keypadVisible, callOnHold)
+
+    /** Delegates to the top-level [controlsPanelVisible] (media slice). */
+    fun controlsPanelVisible(
+        showVideoStage: Boolean,
+        a11yEnabled: Boolean,
+        controlsVisible: Boolean,
+        keypadVisible: Boolean = false,
+        callOnHold: Boolean = false
+    ): Boolean =
+        org.evensteven.phone.ui.incall.controlsPanelVisible(
+            showVideoStage = showVideoStage,
+            a11yEnabled = a11yEnabled,
+            controlsVisible = controlsVisible,
+            keypadVisible = keypadVisible,
+            callOnHold = callOnHold
+        )
+
     /** Secondary/held-call banner is shown exactly when a secondary call exists. */
     fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.showsSecondaryBanner(secondary)
+
+    /** Delegates to the top-level [shouldShowVideoFailureBanner] (media item b). */
+    fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
+        org.evensteven.phone.ui.incall.shouldShowVideoFailureBanner(call)
 
     /** Delegates to the top-level [isPulsing]. */
     fun isPulsingPhase(phase: CallPhase): Boolean = isPulsing(phase)
@@ -703,13 +904,17 @@ object InCallLogic {
         requested: AudioRoute?,
         confirmedPlayback: AudioRoute?,
         confirmedCapture: AudioRoute?,
-        legacyFallback: AudioRoute
+        legacyFallback: AudioRoute,
+        actualPlayback: AudioRoute? = null,
+        actualCapture: AudioRoute? = null
     ): ReportedRouteDisplay =
         org.evensteven.phone.ui.incall.reportedRouteDisplay(
             requested = requested,
             confirmedPlayback = confirmedPlayback,
             confirmedCapture = confirmedCapture,
-            legacyFallback = legacyFallback
+            legacyFallback = legacyFallback,
+            actualPlayback = actualPlayback,
+            actualCapture = actualCapture
         )
 
     /** Alias for [needsAudioRouteDialog] (test-peer proposed name): count form. */
@@ -730,6 +935,24 @@ object InCallLogic {
         org.evensteven.phone.ui.incall.elapsedSeconds(
             connectedAtMs = connectedAtMs,
             nowMs = nowMs
+        )
+
+    /**
+     * Monotonic-aware facade form (#606): same clock order as the member above
+     * plus the monotonic stamp and its now. Delegates to the canonical
+     * top-level overload; stamp-less calls keep the legacy wall diff.
+     */
+    fun elapsedSeconds(
+        nowMs: Long,
+        connectedAtMs: Long,
+        connectedElapsedMs: Long,
+        elapsedNowMs: Long
+    ): Long =
+        org.evensteven.phone.ui.incall.elapsedSeconds(
+            connectedAtMs = connectedAtMs,
+            connectedElapsedMs = connectedElapsedMs,
+            nowMs = nowMs,
+            elapsedNowMs = elapsedNowMs
         )
 
     /**

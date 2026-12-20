@@ -10,6 +10,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Telephony
 import android.telephony.SmsManager
 import androidx.core.content.FileProvider
@@ -26,7 +27,15 @@ import org.evensteven.phone.sms.AndroidSmsSender
 internal object MmsLive {
     val MMS: Uri = Uri.parse("content://mms")
     private val fetching = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
+    // Monotonic (elapsedRealtime) stamps: wall clock jumps must not affect the
+    // retry interval or corroborate the 7-day window. In-memory only: the
+    // provider MMS store has no attempt/arrival column (see MmsRetryPolicy).
     private val lastAttempt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    private val firstSeenMono = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    // Monotonic time when this object was first initialized (close to process
+    // start). Used as a lower bound for rows that predate this process; rows
+    // created here get their exact creation stamp in store().
+    private val processStartMono = SystemClock.elapsedRealtime()
     fun log(s: String) { android.util.Log.i("EvenStevenMms", s) }
 
     private fun file(c: Context) = File(c.cacheDir, "mms").apply { mkdirs() }.let { File(it, UUID.randomUUID().toString() + ".pdu") }
@@ -77,7 +86,8 @@ internal object MmsLive {
         // auto-retry must not clear the silent mark of the attempt still running.
         if (!fetching.add(row)) { log("FETCH category=in_flight row=$row"); return false }
         if (silent) quiet.add(row) else quiet.remove(row)
-        lastAttempt[row] = System.currentTimeMillis()
+        // Monotonic stamp: immune to wall-clock jumps (issue #607).
+        lastAttempt[row] = SystemClock.elapsedRealtime()
         val f = file(c); f.createNewFile(); val m = AndroidSmsSender.smsManagerFor(c, sub)
         if (m == null) { fetching.remove(row); log("FETCH category=no_manager"); notifyDownloadFailed(c, row, sub); return false }
         return runCatching { m.downloadMultimediaMessage(c, loc, uri(c, f), null, pending(c, "FETCHED", f, row, sub, loc)); log("FETCH category=start"); true }
@@ -136,7 +146,25 @@ internal object MmsLive {
                 }
             }.orEmpty()
         }.getOrDefault(emptyList())
-        val selected = MmsRetryPolicy.selectAutoRetry(pending, active, System.currentTimeMillis(), lastAttempt.toMap())
+        // Give every pending row a monotonic first-seen stamp: rows created by
+        // this process keep their creation stamp; rows predating it get the
+        // process start as a lower bound. Without this, a pre-existing row
+        // would only have the refreshable lastAttempt stamp and could be
+        // retried forever instead of expiring after the 7-day window.
+        pending.forEach { p -> firstSeenMono.putIfAbsent(p.row, processStartMono) }
+        // Wall now ages the persisted `date` column; monotonic now and the
+        // in-process stamps (firstSeenMono backfilled for every row above,
+        // plus lastAttempt) drive the interval and the window corroboration.
+        // The policy's wall-only fallback is for direct callers/tests; see
+        // MmsRetryPolicy.KDoc.
+        val selected = MmsRetryPolicy.selectAutoRetry(
+            pending,
+            active,
+            System.currentTimeMillis(),
+            lastAttempt.toMap(), // monotonic elapsedRealtime stamps
+            SystemClock.elapsedRealtime(),
+            firstSeenMono.toMap(), // monotonic first-seen stamps for rows created here
+        )
         return selected.count { fetch(c, it.subscriptionId, it.location, it.row, silent = true) }
     }
 
@@ -175,6 +203,7 @@ internal object MmsLive {
             put("thread_id", Telephony.Threads.getOrCreateThreadId(c, peers)); put("msg_box", box); put("m_type", type); put("v", 18); put("date", System.currentTimeMillis() / 1000)
             put("sub_id", sub); put("tr_id", tid); put("ct_l", loc); put("ct_t", "application/vnd.wap.multipart.related"); put("read", if (from == null) 1 else 0); put("seen", 1)
         })!!)
+        if (type == 130 && id >= 0) firstSeenMono[id] = SystemClock.elapsedRealtime()
         fun addr(a: String, t: Int) = c.contentResolver.insert(Uri.parse("content://mms/$id/addr"), ContentValues().apply { put("address", a); put("type", t); put("charset", 106) })
         if (from != null) addr(from, 137); to.forEach { addr(it, 151) }
         parts.forEachIndexed { n, p ->

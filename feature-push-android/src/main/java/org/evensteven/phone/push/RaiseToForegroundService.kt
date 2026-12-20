@@ -15,5 +15,8 @@ import android.os.IBinder
 class RaiseToForegroundService : Service() {
     private val binder = Binder()
 
-    override fun onBind(intent: Intent?): IBinder = binder
+    override fun onBind(intent: Intent?): IBinder {
+        PushBindState.onBound()
+        return binder
+    }
 }

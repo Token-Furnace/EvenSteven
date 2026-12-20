@@ -48,6 +48,8 @@
     <string name="save">Saglabāt</string>
     <string name="edit">Rediģēt</string>
     <string name="delete">Dzēst</string>
+    <string name="delete_line_title">Delete line?</string>
+    <string name="delete_line_message">Delete %1$s? This cannot be undone.</string>
     <string name="reset">Atiestatīt</string>
     <string name="confirm">Apstiprināt</string>
 
@@ -58,6 +60,9 @@
     <string name="no_lines_available">Nav pieejamu SIM karšu vai SIP kontu</string>
     <string name="section_sim_cards">SIM kartes</string>
     <string name="section_sip_accounts">SIP konti</string>
+    <string name="section_sip_engine">SIP Engine</string>
+    <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Caur %1$s</string>
     <string name="emergency_override_hint">Ārkārtas numurs — tiks zvanīts caur mobilo tīklu</string>
 
@@ -74,6 +79,11 @@
     <string name="route_err_sip_engine_unavailable">Izvēlētais SIP dzinējs nav pieejams šajā versijā. SIP zvani tika atcelti un netiks novirzīti uz citu dzinēju vai SIM.</string>
     <string name="sip_video_not_supported_line">Šajā līnijā nav video</string>
     <string name="sip_video_not_available">Video nav pieejams</string>
+    <string name="in_call_camera_failed">Kamera nav pieejama - jūsu attēls netiek sūtīts</string>
+    <string name="in_call_video_display_failed">Video attēlošanas problēma - jūs, iespējams, neredzat otru personu</string>
+    <string name="in_call_remote_video_off">Video is off</string>
+    <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
+    <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
     <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
 
@@ -112,6 +122,8 @@
     <string name="reg_registering">Reģistrējas…</string>
     <string name="reg_registered">Tiešsaistē</string>
     <string name="reg_error">Kļūda</string>
+    <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="reg_disabled">Izslēgts</string>
 
     <string name="provider_local_name">Vietējā PBX / LAN</string>
     <string name="provider_custom_name">Cits SIP</string>
@@ -257,6 +269,16 @@
     <string name="messages_send">Sūtīt</string>
     <string name="msg_err_invalid_target">Ievadiet derīgu SIP URI vai numuru</string>
     <string name="msg_err_empty_body">Ziņa nevar būt tukša</string>
+    <string name="msg_err_too_large">Pārāk gara vai pārāk liela sūtīšanai šajā līnijā</string>
+    <string name="msgserver_title">Attēli un garas īsziņas</string>
+    <string name="msgserver_off">Izslēgts: šī līnija saņem tikai īsus tekstus</string>
+    <string name="msgserver_on">Ieslēgts, caur %1$s</string>
+    <string name="msgserver_scan">Skenēt kodu</string>
+    <string name="msgserver_paste">Ielīmēt kodu</string>
+    <string name="msgserver_hint">Kodu rāda jūsu ziņojumu serveris. voip.ms pieteikšanās dati paliek serverī.</string>
+    <string name="msgserver_confirm">Saņemt numura %1$s attēlus un garos tekstus caur %2$s?</string>
+    <string name="msgserver_bad">Tas nav savienošanas kods</string>
+    <string name="msgserver_failed">Savienošana neizdevās. Parādiet jaunu kodu un mēģiniet vēlreiz.</string>
     <string name="msg_status_sending">Sūta</string>
     <string name="msg_status_sent">Nosūtīts</string>
     <string name="msg_status_delivered">Piegādāts</string>
@@ -351,13 +373,38 @@
     <string name="call_stats_traffic">%1$s kbps • Paketes %2$s • Zudumi %3$s</string>
     <string name="privacy_policy">Privātuma politika</string>
     <string name="privacy_unavailable">Neviens pārlūks nevarēja atvērt privātuma politiku.</string>
+    <string name="sip_account_store_unreadable">Neizdevās nolasīt saglabātās rindas, tāpēc izmaiņas netika saglabātas un esošās rindas palika nemainītas.</string>
     <string name="history_outgoing">Izejošais zvans</string>
     <string name="history_missed">Neatbildēts zvans</string>
     <string name="history_declined">Noraidīts</string>
     <string name="history_blocked">Bloķēts</string>
+    <string name="messages_blocked_folder_no_reply">Atbildes bloķētajā mapē ir izslēgtas</string>
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
     <string name="history_unknown">Nezināms</string>
+    <string name="push_wake_choice_title">Kā zvani pamodina šo telefonu</string>
+    <string name="push_wake_choice_always_on">Vienmēr pieslēgts</string>
+    <string name="push_wake_choice_always_on_req">Bez papildu lietotnes vai servera. SIP savienojums paliek atvērts visu laiku, tāpēc akumulatora patēriņš ir lielākais.</string>
+    <string name="push_wake_choice_unified_req">Nepieciešama UnifiedPush izplatītāja lietotne (piem., ntfy, Sunup vai NextPush). Viens izplatītājs apkalpo visas jūsu lietotnes.</string>
+    <string name="push_wake_choice_ntfy">Mans pats ntfy serveris</string>
+    <string name="push_wake_choice_ntfy_req">Nepieciešama jūsu ntfy servera adrese un tēma. Telefons uztur vienu savienojumu ar šo serveri.</string>
+    <string name="push_wake_choice_google">Google push</string>
+    <string name="push_wake_choice_google_req">Izmanto Google Play pakalpojumus telefonā. Piedāvā tikai versijas ar Google push.</string>
+    <string name="push_wake_state_active">Lietošanā</string>
+    <string name="push_wake_state_ready">Gatavs</string>
+    <string name="push_wake_state_needs_setup">Nepieciešama iestatīšana</string>
+    <string name="push_wake_state_unavailable">Nav pieejams</string>
+    <string name="push_wake_state_always_on_lines">Reģistrētas SIP līnijas: %1$d</string>
+    <string name="push_wake_state_no_sip_lines">Pašlaik nav reģistrēta neviena SIP līnija</string>
+    <string name="push_wake_state_no_distributor">izplatītājs nav instalēts</string>
+    <string name="push_wake_state_no_ntfy_config">serveris vai tēma nav iestatīta</string>
+    <string name="push_wake_fallback_no_distributor">UnifiedPush ir izvēlēts, bet izplatītājs nav instalēts. Zvani var nepamodināt telefonu: instalējiet to vai izvēlieties citu veidu.</string>
+    <string name="push_wake_fallback_ntfy">Jūsu ntfy serveris ir izvēlēts, bet serveris vai tēma nav iestatīta. Zvani var nepamodināt telefonu: iestatiet tos vai izvēlieties citu veidu.</string>
+    <string name="push_wake_fallback_google">Google push ir izvēlēts, bet šī versija to nesatur. Zvani var nepamodināt telefonu: izvēlieties citu veidu.</string>
+    <string name="push_wake_test_hint">Tests pamodina šo lietotni lokāli. Tas nepierāda sūtītāju vai izplatītāju.</string>
+    <string name="push_wake_test_seen">Pamodināšana apstrādāta lietotnē. Sūtītājs joprojām nav pierādīts.</string>
+    <string name="push_wake_test_not_seen">Vēl nav pierādīts: pamodināšana nav reģistrēta.</string>
+    <string name="push_wake_configure">Iestatīt</string>
     <string name="history_name_source_contact">Kontakts</string>
     <string name="history_name_source_cached">Kešatmiņas vārds</string>
     <string name="caller_label_add_title">Pievienot etiķeti</string>
@@ -405,6 +452,13 @@
     <string name="screening_disclaimer">Filtrē ienākošos mobilos zvanus, ko Android piegādā EvenSteven. Zvani joprojām var zvanīt, ja nav piekļuves kontaktiem, filtrēšanas lomas vai zvanītāja informācijas. SIP un izejošie zvani netiek filtrēti.</string>
     <string name="recording_title">Zvanu ierakstīšana</string>
     <string name="recording_subtitle">Pēc noklusējuma izslēgts. Ja ieslēgts, katram ierakstam joprojām nepieciešams jūsu apstiprinājums zvanā.</string>
+    <string name="recordings_delete_for">Dzēst %1$s</string>
+    <string name="recording_title_with_marker">%1$s • Ieraksts</string>
+    <string name="recordings_title">Ieraksti</string>
+    <string name="recordings_subtitle">Tikai šajā ierīcē. Dzēsiet ierakstus, kas vairs nav vajadzīgi.</string>
+    <string name="recordings_size">%1$d baiti</string>
+    <string name="recordings_delete_title">Dzēst ierakstu?</string>
+    <string name="recordings_delete_message">Dzēst ierakstu %1$s? To nevar atsaukt.</string>
     <string name="recording_consent_title">Ierakstīt šo zvanu?</string>
     <string name="recording_consent_body">Ieraksts paliek tikai šajā ierīcē. Abas sarunas puses būs dzirdamas ierakstā. Jūs varat apturēt jebkurā laikā.</string>
     <string name="recording_consent_confirm">Sākt ierakstīšanu</string>
@@ -425,6 +479,7 @@
     <string name="messages_mms_add_picture">Pievienot attēlu</string>
     <string name="messages_mms_tap_to_retry">Pieskarieties, lai mēģinātu lejupielādēt vēlreiz</string>
     <string name="messages_mms_picture_not_sent">Attēlu nevarēja nosūtīt</string>
+    <string name="messages_mms_picture_unavailable">Attēls nav pieejams</string>
     <string name="messages_mms_picture_message">Attēlu ziņojums</string>
     <string name="messages_mms_picture_not_downloaded">Attēlu ziņojums nav lejupielādēts</string>
     <string name="messages_mms_picture_description">Attēls %1$dx%2$d</string>
@@ -434,6 +489,9 @@
     <string name="messages_mms_downloading">Lejupielādē…</string>
     <string name="messages_mms_group_participants">Grupa · %1$d dalībnieki</string>
     <string name="messages_mms_unsupported_attachment">Neatbalstīts pielikums</string>
+    <string name="messages_mms_download">Lejupielādēt</string>
+    <string name="messages_mms_dismiss">Aizvērt</string>
+    <string name="messages_mms_access_unavailable">Ziņojums nav pieejams</string>
     <string name="messages_mms_empty_carrier_messages">Nav operatora ziņojumu</string>
     <string name="retry_button">Mēģināt vēlreiz</string>
     <string name="account_caller_id_name">Zvanītāja ID vārds:</string>
