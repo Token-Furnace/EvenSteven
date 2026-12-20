@@ -410,15 +410,43 @@ class CallLogRealSqliteMigrationTest {
     }
 
     @Test
+    fun versionThreeDatabaseMigratesToVersionFourPreservingRowsAndAddingMergedSeq() {
+        // #609 merged ordering: v3 -> v4 adds the empty merged_call_seq
+        // table in place; every v3 row survives and the table persists.
+        upgrade(db(), from = 1, to = 3, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+        upgrade(db(), from = 3, to = 4, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+
+        assertEquals(4, userVersion(db()))
+        assertEquals(expectedSipLogs, sipLogs(db()))
+        assertEquals(expectedFavorites, favorites(db()))
+        assertEquals(0, count(db(), "merged_call_seq"))
+
+        // A seq row written post-v4 reads back with its AUTOINCREMENT seq.
+        db().createStatement().use { stmt ->
+            stmt.execute(
+                "INSERT INTO merged_call_seq (source, source_id) VALUES ('sip', 1), ('cellular', 7)"
+            )
+        }
+        assertEquals(
+            listOf(listOf("sip", "1", "1"), listOf("cellular", "7", "2")),
+            queryAll(
+                db(),
+                "SELECT source, source_id, seq FROM merged_call_seq ORDER BY seq",
+                3,
+            ),
+        )
+    }
+
+    @Test
     fun unknownNewerVersionIsRejectedBeforeAnyStatementRuns() {
         val conn = db()
         val seen = mutableListOf<String>()
 
-        // DB_VERSION is now 3 (#37 slice C added the 2 -> 3 step), so a
-        // version 3 database opened by this build has no step 3: fail before
+        // DB_VERSION is now 4 (#609 added the 3 -> 4 step), so a
+        // version 4 database opened by this build has no step 4: fail before
         // writing. (This previously asserted the missing 2 -> 3 step.)
         assertThrows(IllegalStateException::class.java) {
-            migrateCallLog(3, 4, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
+            migrateCallLog(4, 5, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
         }
         // A future database is never downgraded in place.
         assertThrows(IllegalArgumentException::class.java) {

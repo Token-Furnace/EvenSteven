@@ -7,6 +7,8 @@ import android.database.sqlite.SQLiteOpenHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.evensteven.phone.data.MergedSeqKey
+import org.evensteven.phone.data.MergedSeqOrdering
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageStatus
@@ -242,26 +244,20 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         val list = mutableListOf<VoipConversation>()
         var unreadTotal = 0
 
+        // #609: preview/last row = latest INSERTED row (MAX(rowid)), not
+        // wall-newest; list is rowid DESC, timestamp_ms display-only.
         val sql = """
             SELECT m.thread_key, m.account_id, m.remote_address, m.remote_display_name,
                    m.body, m.timestamp_ms, m.transport,
-                   (SELECT COUNT(*) FROM $TABLE_MESSAGES u WHERE u.thread_key = m.thread_key AND u.is_read = 0) AS unread_cnt
+                   (SELECT COUNT(*) FROM $TABLE_MESSAGES u WHERE u.thread_key = m.thread_key AND u.is_read = 0) AS unread_cnt,
+                   m.id
             FROM $TABLE_MESSAGES m
             INNER JOIN (
-                SELECT thread_key, MAX(timestamp_ms) AS max_ts
+                SELECT thread_key, MAX(rowid) AS max_rowid
                 FROM $TABLE_MESSAGES
                 GROUP BY thread_key
-            ) latest ON m.thread_key = latest.thread_key AND m.timestamp_ms = latest.max_ts
-            -- #609: among rows tied at the thread's max timestamp the preview
-            -- row is the latest inserted (highest rowid), never an arbitrary
-            -- grouped row; conversation ties across threads fall back to the
-            -- same insert-order key, newest inserted first.
-            AND m.rowid = (
-                SELECT MAX(x.rowid) FROM $TABLE_MESSAGES x
-                WHERE x.thread_key = m.thread_key AND x.timestamp_ms = latest.max_ts
-            )
-            GROUP BY m.thread_key
-            ORDER BY m.timestamp_ms DESC, m.rowid DESC
+            ) latest ON m.rowid = latest.max_rowid
+            ORDER BY m.rowid DESC
         """.trimIndent()
 
         db.rawQuery(sql, null).use { c ->
@@ -279,7 +275,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                         unreadCount = unread,
                         transport = runCatching {
                             VoipMessageTransport.valueOf(c.getString(6))
-                        }.getOrDefault(VoipMessageTransport.SIP_SIMPLE)
+                        }.getOrDefault(VoipMessageTransport.SIP_SIMPLE),
+                        lastMessageId = c.getString(8)
                     )
                 )
             }
@@ -287,6 +284,81 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         _conversations.value = list
         _totalUnreadCount.value = unreadTotal
         _messagesVersion.value = _messagesVersion.value + 1L
+    }
+
+    /**
+     * #609 merged-seq adapter (VoIP messages DB, parallel to the call-log
+     * DB's `merged_call_seq`): one AUTOINCREMENT seq per conversation
+     * last-message identity in `merged_conv_seq`, assigned in encounter
+     * order (VoIP, carrier, blocked folder) per [MergedSeqOrdering]; a
+     * changed last message is a new key and bubbles up. Off-main only.
+     */
+    fun assignMergedConversationSeqs(
+        encounterOrder: List<MergedSeqKey>,
+    ): Map<MergedSeqKey, Long> {
+        val db = dbHelper.writableDatabase
+        // Lazy-create guard: DB_VERSION is pinned (see companion), so
+        // pre-existing installs never run an upgrade that could add
+        // merged_conv_seq. CREATE TABLE IF NOT EXISTS at this write-path
+        // entry (before any seq read below) creates it on first use and
+        // is a no-op when it already exists, so repeating it is safe.
+        db.execSQL(CONVERSATION_SEQ_SCHEMA)
+        val existing = readMergedConversationSeqs()
+        val newKeys = MergedSeqOrdering.newKeysInAssignOrder(existing.keys, encounterOrder)
+        if (newKeys.isNotEmpty()) {
+            db.beginTransaction()
+            try {
+                for (key in newKeys) {
+                    val values = ContentValues().apply {
+                        put("source", key.source)
+                        put("source_id", key.sourceId)
+                    }
+                    db.insertWithOnConflict(
+                        TABLE_CONVERSATION_SEQ, null, values,
+                        SQLiteDatabase.CONFLICT_IGNORE,
+                    )
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+        var seqs = readMergedConversationSeqs()
+        if (MergedSeqOrdering.shouldPrune(seqs.size)) {
+            val visible = encounterOrder.toSet()
+            val stale = seqs.keys - visible
+            if (stale.isNotEmpty()) {
+                db.beginTransaction()
+                try {
+                    for (key in stale) {
+                        db.delete(
+                            TABLE_CONVERSATION_SEQ,
+                            "source = ? AND source_id = ?",
+                            arrayOf(key.source, key.sourceId),
+                        )
+                    }
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+                seqs = seqs.filterKeys { it in visible }
+            }
+        }
+        return seqs
+    }
+
+    private fun readMergedConversationSeqs(): Map<MergedSeqKey, Long> {
+        val seqs = LinkedHashMap<MergedSeqKey, Long>()
+        dbHelper.readableDatabase.rawQuery(
+            "SELECT source, source_id, seq FROM $TABLE_CONVERSATION_SEQ",
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                seqs[MergedSeqKey(cursor.getString(0), cursor.getString(1))] =
+                    cursor.getLong(2)
+            }
+        }
+        return seqs
     }
 
     private fun insertOrReplace(msg: VoipMessage) {
@@ -347,15 +419,51 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 """.trimIndent()
             )
             db.execSQL("CREATE INDEX idx_voip_msg_thread_ts ON $TABLE_MESSAGES(thread_key, timestamp_ms)")
+            // Fresh installs: create the additive seq table up front.
+            // Existing installs get it lazily on the write path instead
+            // of via a version bump (see assignMergedConversationSeqs).
+            db.execSQL(CONVERSATION_SEQ_SCHEMA)
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            // Version-stable safety net only: DB_VERSION stays pinned, so
+            // no upgrade step is tied to a version bump. The additive
+            // merged_conv_seq table is created lazily/idempotently on the
+            // write path (see assignMergedConversationSeqs); this harmless
+            // IF NOT EXISTS keeps any framework-driven upgrade callback
+            // from ever leaving the table missing.
+            db.execSQL(CONVERSATION_SEQ_SCHEMA)
+        }
+
+        override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            // Short-lived builds briefly shipped a higher DB_VERSION for
+            // this same additive table. Reopening such a file at the
+            // pinned version must not throw or drop anything: the only
+            // schema difference is merged_conv_seq, which the pinned
+            // code creates/uses identically (lazily, IF NOT EXISTS).
+            db.execSQL(CONVERSATION_SEQ_SCHEMA)
+        }
     }
 
     companion object {
         private const val DB_NAME = "evensteven_voip_messages.db"
         private const val DB_VERSION = 1
         private const val TABLE_MESSAGES = "voip_messages"
+        private const val TABLE_CONVERSATION_SEQ = "merged_conv_seq"
+
+        // #609 merged ordering (conversations): one persisted unified seq
+        // per (source, source_id) last-message identity. `seq`
+        // AUTOINCREMENT never reuses a value, so assignment order alone
+        // defines the merged order and pruning cannot resurrect an old
+        // seq for a different conversation.
+        private val CONVERSATION_SEQ_SCHEMA = """
+            CREATE TABLE IF NOT EXISTS $TABLE_CONVERSATION_SEQ (
+                source TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                UNIQUE(source, source_id)
+            )
+        """.trimIndent()
 
         // Threading policy lives in :core-messaging (#18); these wrappers keep
         // existing callers and the stored thread-key format unchanged.

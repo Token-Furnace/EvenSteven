@@ -95,6 +95,7 @@ class UnifiedCallLogRepository(
             """.trimIndent()
         )
         db.execSQL(CALLER_LABELS_SCHEMA)
+        db.execSQL(MERGED_CALL_SEQ_SCHEMA)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -135,14 +136,14 @@ class UnifiedCallLogRepository(
                 val merged = if (sipLogs == null) {
                     emptyList()
                 } else {
-                    // #609 cross-stream ties: SIP id and cellular _ID are
-                    // different id spaces with no comparable single sequence,
-                    // so equal timestamps keep the stable concat order
-                    // (SIP block before cellular block); each block is
-                    // already tiebroken DESC by its own insert order above.
-                    (sipLogs + readSystemCellularLogs(gen))
-                        .sortedByDescending { it.timestampMs }
-                        .take(300)
+                    // #609 merged ordering: SIP/cellular ids are incomparable
+                    // and wall reorders under clock jumps, so sort by the
+                    // persisted unified seq (failure: empty map, wall-only
+                    // for this publication).
+                    val encounter = sipLogs + readSystemCellularLogs(gen)
+                    val seqs = runCatching { assignMergedCallSeqs(encounter) }
+                        .getOrDefault(emptyMap())
+                    sortMergedCallRecords(encounter, seqs).take(300)
                 }
                 // Personal labels are local data, so they are applied to both the
                 // resolved and the raw publication paths: contacts permission gates
@@ -209,6 +210,13 @@ class UnifiedCallLogRepository(
     fun clearSipCallLogs() {
         ioScope.launch {
             writableDatabase.delete("sip_call_logs", null, null)
+            // #609 merged seq: a history wipe drops its seq rows too, so a
+            // repopulated history reseeds instead of inheriting stale seqs.
+            writableDatabase.delete(
+                "merged_call_seq",
+                "source = ?",
+                arrayOf(MergedSeqOrdering.SOURCE_SIP_CALL),
+            )
             refreshAll()
         }
     }
@@ -540,6 +548,77 @@ class UnifiedCallLogRepository(
         return list
     }
 
+    /**
+     * #609 merged-seq adapter (call-log DB): one AUTOINCREMENT seq per
+     * (source, source_id) in `merged_call_seq`; newly seen pairs insert in
+     * [MergedSeqOrdering.newKeysInAssignOrder] order, known pairs never
+     * update, authoritative seqs are read back, and past the prune bound
+     * non-visible rows are deleted. Refresh IO scope only, never main.
+     */
+    private fun assignMergedCallSeqs(encounter: List<UnifiedCallRecord>): Map<MergedSeqKey, Long> {
+        val encounterKeys = encounter.mapNotNull { it.mergedSeqKey() }
+        val db = writableDatabase
+        // Lazy-create guard for any database that reached this build
+        // without the v4 step (e.g. a restored file); the migration is
+        // the primary path, this is a no-op when the table exists.
+        db.execSQL(MERGED_CALL_SEQ_SCHEMA)
+        val existing = readMergedCallSeqs()
+        val newKeys = MergedSeqOrdering.newKeysInAssignOrder(existing.keys, encounterKeys)
+        if (newKeys.isNotEmpty()) {
+            db.beginTransaction()
+            try {
+                for (key in newKeys) {
+                    val values = ContentValues().apply {
+                        put("source", key.source)
+                        put("source_id", key.sourceId.toLong())
+                    }
+                    db.insertWithOnConflict(
+                        "merged_call_seq", null, values,
+                        SQLiteDatabase.CONFLICT_IGNORE,
+                    )
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+        var seqs = readMergedCallSeqs()
+        if (MergedSeqOrdering.shouldPrune(seqs.size)) {
+            val stale = seqs.keys - encounterKeys.toSet()
+            if (stale.isNotEmpty()) {
+                db.beginTransaction()
+                try {
+                    for (key in stale) {
+                        db.delete(
+                            "merged_call_seq",
+                            "source = ? AND source_id = ?",
+                            arrayOf(key.source, key.sourceId),
+                        )
+                    }
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+                seqs = seqs.filterKeys { it in encounterKeys.toSet() }
+            }
+        }
+        return seqs
+    }
+
+    private fun readMergedCallSeqs(): Map<MergedSeqKey, Long> {
+        val seqs = LinkedHashMap<MergedSeqKey, Long>()
+        readableDatabase.rawQuery(
+            "SELECT source, source_id, seq FROM merged_call_seq",
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                seqs[MergedSeqKey(cursor.getString(0), cursor.getLong(1).toString())] =
+                    cursor.getLong(2)
+            }
+        }
+        return seqs
+    }
+
     private fun readFavorites(): List<FavoriteContact> {
         val list = mutableListOf<FavoriteContact>()
         runCatching {
@@ -581,7 +660,7 @@ class UnifiedCallLogRepository(
 
     companion object {
         private const val DB_NAME = "evensteven.db"
-        private const val DB_VERSION = 3
+        private const val DB_VERSION = 4
 
         private val CALLER_LABELS_SCHEMA = """
             CREATE TABLE caller_labels (
@@ -598,14 +677,30 @@ class UnifiedCallLogRepository(
         private val SIP_NAME_SOURCE_ALTER =
             "ALTER TABLE sip_call_logs ADD COLUMN name_source TEXT NOT NULL DEFAULT 'UNKNOWN'"
 
+        // #609 merged ordering: one persisted unified seq per
+        // (source, source_id) call row. `seq` AUTOINCREMENT never reuses
+        // a value, so assignment order alone defines the merged order and
+        // pruning cannot resurrect an old seq for a different row.
+        private val MERGED_CALL_SEQ_SCHEMA = """
+            CREATE TABLE IF NOT EXISTS merged_call_seq (
+                source TEXT NOT NULL,
+                source_id INTEGER NOT NULL,
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                UNIQUE(source, source_id)
+            )
+        """.trimIndent()
+
         /**
          * Each key upgrades that version to the next: 1 -> 2 creates the
          * caller-label table (version 1 is the original schema, so that step
-         * is keyed at 1, never 2), and 2 -> 3 adds sip_call_logs.name_source.
+         * is keyed at 1, never 2), 2 -> 3 adds sip_call_logs.name_source, and
+         * 3 -> 4 creates the #609 merged_call_seq table (empty: existing
+         * rows are seeded by the first refresh publication after upgrade).
          */
         internal val CALL_LOG_MIGRATIONS: Map<Int, List<String>> = mapOf(
             1 to listOf(CALLER_LABELS_SCHEMA),
-            2 to listOf(SIP_NAME_SOURCE_ALTER)
+            2 to listOf(SIP_NAME_SOURCE_ALTER),
+            3 to listOf(MERGED_CALL_SEQ_SCHEMA)
         )
 
     }
