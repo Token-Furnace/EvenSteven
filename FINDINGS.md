@@ -2440,3 +2440,44 @@ Pure predicate matrix is host-side JUnit only; Compose layout execution
 (Robolectric/UI) not runnable in this module per the #678/#714 pin-layer
 precedent. Scroll position on rotation/resume not pinned (pre-existing unsure
 item from the merged PR).
+
+Rebase re-verify (owner rebase onto FRESH origin/main 018fc2f7b, base was
+099d1acad, PR head b7beec74 -> rebased 072dd782c + this note): conflict only
+FINDINGS.md (main's newer #689 RemoteControl section and this #714 nested-scroll
+section both append at end) - resolved keeping both, #714 nested section last;
+code files auto-merged clean (`git diff b7beec74 HEAD -- app/src/main/.../InCallLogic.kt app/src/test/.../InCallLandscapeOnHoldTest.kt` empty).
+Main's newer incall changes since 099d1acad inspected first
+(`git diff --name-only 099d1acad..018fc2f7b` empty for incall/InCall; 22 files
+total, none incall) so nothing beyond FINDINGS to preserve;
+`git diff origin/main..HEAD --name-only` touches only the PR's 3 files, +229/-1
+same as pre-rebase. Redundancy check: origin/main `heldLandscapeScroll` still
+`landscape && (onHold || phase == CallPhase.ON_HOLD)` (InCallLogic.kt:552-557) -
+no equivalent INCOMING exclusion landed meanwhile (incall diff empty since
+merge-base 099d1acad), nothing duplicated; PR change kept as-is. Resolved diff
+semantically identical to pre-rebase head b7beec74 (prior green head): code
+files byte-identical, FINDINGS +/- lines identical, only hunk context/base blob
+shifted by main's appended sections. Mutual-exclusion invariant re-pinned green
+by outerAndInnerScrollConditionsCanNeverBothBeTrue on the rebased tree: outer
+scroll :386 gated `heldLandscape` (excludes INCOMING) so outer-true implies
+phase != INCOMING -> incoming branch :897 not composed; inner scroll :905 inside
+`if (call.phase == CallPhase.INCOMING)` :897 gated `compactIncoming`
+(phase==INCOMING first) so inner-true implies phase == INCOMING -> outer
+predicate false; #678 inner scroll only in INCOMING untouched. Builder rerun on
+the rebased tree via es-ship (auto-picked VM19400 freest; VM132 disk 0 GB free;
+staged store AAR sha-named tree for current main, es-ship staging handled
+app/libs): targeted `es-ship run -- gradle --console=plain
+:app:testDebugUnitTest -x verifyDebug16kNativeInputs --tests
+org.evensteven.phone.ui.incall.InCallLandscapeOnHoldTest --tests
+org.evensteven.phone.ui.incall.InCallLandscapeIncomingTest` BUILD SUCCESSFUL
+exit 0 in 2m28s, TOTAL app tests=20 failures=0 errors=0 skipped=0
+(InCallLandscapeOnHoldTest XML 11 testcases incl. both new pins once each,
+InCallLandscapeIncomingTest XML 9); full `es-ship run -- gradle --console=plain
+--no-daemon :app:testDebugUnitTest -x verifyDebug16kNativeInputs` BUILD
+SUCCESSFUL exit 0 in 28s (29 s wall), TOTAL app tests=1946 failures=0 errors=0
+skipped=0 (old-head baseline 1940 + main's 6 newer tests; branch still adds
+exactly its 2 tests over the pre-change tree). -x verifyDebug16kNativeInputs
+stub precedent kept, reported; first offline attempt hit builder-cache-cold
+com.journeyapps:zxing-android-embedded:4.3.0 offline miss (verifyDebug16kNativeInputs,
+then checkDebugAarMetadata; TOTAL none ran, exit 1 both) - rerun without
+--offline resolved online, reported; builder journal CorruptedCacheException
+stacks are known infra noise, exit 0 with totals.
