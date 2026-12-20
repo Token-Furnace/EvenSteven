@@ -211,7 +211,9 @@ fun MessageThreadSheet(
                 }
             )
 
-            if (conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
+            if (conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
+                !isBlockedThread
+            ) {
                 val pick = androidx.activity.compose.rememberLauncherForActivityResult(
                     androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
                 ) { picked ->
