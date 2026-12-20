@@ -90,13 +90,14 @@ fun buildRecentSubtitle(
     durationSec: Long,
     sourceLabelWord: String?,
     numberAppend: String?,
-    personalLabelWord: String? = null
+    personalLabelWord: String? = null,
+    separator: String = " • ",
+    durationText: String? = if (durationSec > 0) "${durationSec}s" else null
 ): String {
     val numberSegment = if (sourceLabelWord.isNullOrBlank()) numberAppend else null
-    val durationText = if (durationSec > 0) "${durationSec}s" else null
     return listOf(lineLabel, personalLabelWord, sourceLabelWord, numberSegment, timeText, durationText)
         .filter { !it.isNullOrBlank() }
-        .joinToString(" • ")
+        .joinToString(separator)
 }
 
 /**

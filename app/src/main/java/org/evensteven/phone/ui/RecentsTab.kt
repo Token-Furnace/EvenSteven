@@ -270,14 +270,22 @@ private fun RecentRowItem(
     val sourceLabel = recentNameSourceLabel(rec.nameSource)
     val sourceWord = sourceLabel?.let { stringResource(it.labelRes) }
     val numberAppend = remember(rec) { recentNumberToAppend(rec) }
-    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend, personalLabel) {
+    val separator = stringResource(R.string.display_separator_bullet)
+    val durationText = if (rec.durationSec > 0) {
+        stringResource(R.string.duration_seconds_short, rec.durationSec)
+    } else {
+        null
+    }
+    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend, personalLabel, separator, durationText) {
         buildRecentSubtitle(
             lineLabel = rec.lineLabel,
             timeText = dateFormat.format(Date(rec.timestampMs)),
             durationSec = rec.durationSec,
             sourceLabelWord = sourceWord,
             numberAppend = numberAppend,
-            personalLabelWord = personalLabel
+            personalLabelWord = personalLabel,
+            separator = separator,
+            durationText = durationText
         )
     }
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }

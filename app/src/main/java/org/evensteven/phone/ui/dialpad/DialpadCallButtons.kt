@@ -62,7 +62,7 @@ internal fun DialpadDualCallButtons(
     }
     val simAccessibilityLabel = when (simButtonLabel) {
         is DialpadSimButtonLabel.Specific ->
-            "${stringResource(R.string.call_via_sim)}: ${isolateLtr(simButtonLabel.label)}"
+            stringResource(R.string.label_value_format, stringResource(R.string.call_via_sim), isolateLtr(simButtonLabel.label))
         DialpadSimButtonLabel.GenericCallViaSim -> simVisibleLabel
         DialpadSimButtonLabel.EmergencyCall -> simVisibleLabel
     }
@@ -104,7 +104,7 @@ internal fun DialpadDualCallButtons(
 
         SipCallActionButton(
             label = stringResource(R.string.audio),
-            accessibilityLabel = "$sipTransportLabel: ${stringResource(R.string.audio)}",
+            accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, stringResource(R.string.audio)),
             icon = Icons.Rounded.Call,
             enabled = state.canCallSip,
             onClick = onSipAudioClick,
@@ -115,7 +115,7 @@ internal fun DialpadDualCallButtons(
 
         SipCallActionButton(
             label = stringResource(R.string.video),
-            accessibilityLabel = "$sipTransportLabel: ${stringResource(R.string.video)}",
+            accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, stringResource(R.string.video)),
             icon = Icons.Rounded.Videocam,
             enabled = state.canCallSip,
             onClick = onSipVideoClick,
@@ -148,13 +148,13 @@ internal fun DialpadSipAudioVideoButtons(
         ) {
             SipCircleActionButton(
                 icon = Icons.Rounded.Call,
-                contentDescription = "$sipTransportLabel: $audioLabel",
+                contentDescription = stringResource(R.string.label_value_format, sipTransportLabel, audioLabel),
                 enabled = enabled,
                 onClick = onAudioClick
             )
             SipCircleActionButton(
                 icon = Icons.Rounded.Videocam,
-                contentDescription = "$sipTransportLabel: $videoLabel",
+                contentDescription = stringResource(R.string.label_value_format, sipTransportLabel, videoLabel),
                 enabled = enabled,
                 onClick = onVideoClick
             )
@@ -166,7 +166,7 @@ internal fun DialpadSipAudioVideoButtons(
         ) {
             SipCallActionButton(
                 label = audioLabel,
-                accessibilityLabel = "$sipTransportLabel: $audioLabel",
+                accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, audioLabel),
                 icon = Icons.Rounded.Call,
                 enabled = enabled,
                 onClick = onAudioClick,
@@ -176,7 +176,7 @@ internal fun DialpadSipAudioVideoButtons(
             )
             SipCallActionButton(
                 label = videoLabel,
-                accessibilityLabel = "$sipTransportLabel: $videoLabel",
+                accessibilityLabel = stringResource(R.string.label_value_format, sipTransportLabel, videoLabel),
                 icon = Icons.Rounded.Videocam,
                 enabled = enabled,
                 onClick = onVideoClick,

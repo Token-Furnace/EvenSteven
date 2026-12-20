@@ -42,20 +42,21 @@ enum class SimEmptyReason {
  * Exact subtitle built under each SIM card title:
  * system label (only when non-blank and different from the effective label),
  * then phone number (only when non-blank), then `SIM <slotIndex + 1>` (only when
- * `slotIndex >= 0`), joined with `" • "`.
+ * `slotIndex >= 0`), joined with the display separator.
  */
 fun simSubtitle(
     effectiveLabel: String,
     systemLabel: String,
     phoneNumber: String,
-    slotIndex: Int
+    slotIndex: Int,
+    separator: String = " • "
 ): String = buildList {
     if (systemLabel.isNotBlank() && systemLabel != effectiveLabel) {
         add(systemLabel)
     }
     if (phoneNumber.isNotBlank()) add(phoneNumber)
     if (slotIndex >= 0) add("SIM ${slotIndex + 1}")
-}.joinToString(" • ")
+}.joinToString(separator)
 
 /** Exact empty-state mapping: RESTRICTED / UNAVAILABLE / anything else. */
 fun simEmptyReason(status: SimStatus): SimEmptyReason = when (status) {

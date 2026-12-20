@@ -112,7 +112,13 @@ internal fun SimLineCard(sim: SimLineDescriptor, onRenameClick: (SimLineDescript
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val sub = simSubtitle(sim.effectiveLabel, sim.systemLabel, sim.phoneNumber, sim.slotIndex)
+                val sub = simSubtitle(
+                    effectiveLabel = sim.effectiveLabel,
+                    systemLabel = sim.systemLabel,
+                    phoneNumber = sim.phoneNumber,
+                    slotIndex = sim.slotIndex,
+                    separator = stringResource(R.string.display_separator_bullet)
+                )
                 Text(
                     text = sub,
                     style = MaterialTheme.typography.bodySmall,

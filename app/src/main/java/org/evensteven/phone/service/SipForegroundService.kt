@@ -458,7 +458,13 @@ class SipForegroundService : Service() {
                 val notif = Notification.Builder(context, CHANNEL_INCOMING_CALL)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
-                    .setContentText("SIP (${call.lineLabel}) • ${call.remoteNumber}")
+                    .setContentText(
+                        context.getString(
+                            R.string.incoming_call_sip_line_number,
+                            call.lineLabel,
+                            call.remoteNumber
+                        )
+                    )
                     .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
                     .setContentIntent(fullScreenIntent)
                     .setPublicVersion(publicVersion)
@@ -491,7 +497,7 @@ class SipForegroundService : Service() {
             val fallback = NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
-                .setContentText("SIP • ${call.lineLabel}")
+                .setContentText(context.getString(R.string.incoming_call_sip_line, call.lineLabel))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setContentIntent(fullScreenIntent)
@@ -601,7 +607,13 @@ class SipForegroundService : Service() {
             val fallback = NotificationCompat.Builder(context, CHANNEL_ONGOING_CALL)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
-                .setContentText("${context.getString(R.string.phase_active)} • ${call.lineLabel}")
+                .setContentText(
+                    context.getString(
+                        R.string.line_status_format,
+                        context.getString(R.string.phase_active),
+                        call.lineLabel
+                    )
+                )
                 .setContentIntent(openIntent)
                 .setUsesChronometer(true)
                 .addAction(0, context.getString(R.string.notif_hangup), hangupIntent)

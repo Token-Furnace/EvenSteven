@@ -396,7 +396,7 @@ internal fun PixelInCallScreen(
                         Spacer(Modifier.width(6.dp))
                         val prefix = if (call.transportType == CallTransportType.CELLULAR) "SIM" else "SIP"
                         Text(
-                            text = "$prefix • ${call.lineLabel}",
+                            text = stringResource(R.string.line_status_format, prefix, call.lineLabel),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (call.transportType == CallTransportType.CELLULAR) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
@@ -589,7 +589,11 @@ internal fun PixelInCallScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${stringResource(secondaryInfo.phase.labelRes)} • ${secondaryInfo.lineLabel}",
+                                text = stringResource(
+                                    R.string.line_status_format,
+                                    stringResource(secondaryInfo.phase.labelRes),
+                                    secondaryInfo.lineLabel
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
