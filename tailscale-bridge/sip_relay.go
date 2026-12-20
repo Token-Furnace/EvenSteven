@@ -57,13 +57,18 @@ type rtpRelay struct {
 	// in pumpLocalToTailnet fire once per relay (#491 UDP note).
 	loggedUnverifiedLocal bool
 	// Per-second window counters (telemetry MUST #5, #377 follow-up):
-	// bumped lock-free on the pump hot paths, drained once per second
-	// by the shared stats ticker. "big" counts packets over 1252 bytes
-	// (below the 1280 IPv6 minimum MTU, so packets counted here never
-	// need fragmentation from this relay).
+	// "big" counts packets over 1252 bytes (below the 1280 IPv6
+	// minimum MTU, so packets counted here never need fragmentation
+	// from this relay). statsMu serializes each pump's
+	// track-then-bump section against flushRelayStats' drain+idle
+	// delete, so a bump can never land on an untracked relay and be
+	// stranded (ccpump DEFECTS on #662). Lock order (never reversed):
+	// r.mu -> statsMu -> relayLiveMu.
 	txPkts, txBytes, txBig, txSpoof, txNil, txWerr atomic.Uint64
 	rxPkts, rxBytes, rxBig, rxSpoof, rxNil, rxWerr atomic.Uint64
 	txMax, rxMax                                   atomic.Uint64
+	statsMu                                        sync.Mutex
+	statsTracked                                   bool
 }
 
 // relayStatsInterval is the per-second window for pump counters.
@@ -80,10 +85,9 @@ var (
 
 // trackRelayLive registers r for the stats ticker (idempotent).
 func trackRelayLive(r *rtpRelay) {
-	relayLiveMu.Lock()
-	relayLive[r] = struct{}{}
-	relayLiveMu.Unlock()
-	relayTickerOnce.Do(func() { go relayStatsTicker() })
+	r.statsMu.Lock()
+	r.trackStatsLocked()
+	r.statsMu.Unlock()
 }
 
 // relayStatsTicker flushes one counter line per active relay per
@@ -103,13 +107,36 @@ func relayStatsTicker() {
 	}
 }
 
-// flushRelayStats drains one 1s window: emits a line when any counter
-// moved, and unregisters the relay after its first fully idle window
-// (closed or open-but-quiet) so idle relays cost nothing. The pumps
-// re-track on the next packet if an unregistered open relay wakes.
-// Counters still move on drop paths (spoof/nil/werr), so a
-// dropping-but-idle relay keeps reporting until drops stop.
+// trackStatsLocked registers r with the ticker when untracked.
+// Caller must hold r.statsMu.
+func (r *rtpRelay) trackStatsLocked() {
+	if r.statsTracked {
+		return
+	}
+	relayLiveMu.Lock()
+	relayLive[r] = struct{}{}
+	relayLiveMu.Unlock()
+	r.statsTracked = true
+	relayTickerOnce.Do(func() { go relayStatsTicker() })
+}
+
+// bumpStats runs fn (counter bumps only, no I/O) under statsMu after
+// ensuring the relay is tracked, so an idle flush can never
+// unregister between tracking and bumping.
+func (r *rtpRelay) bumpStats(fn func()) {
+	r.statsMu.Lock()
+	r.trackStatsLocked()
+	fn()
+	r.statsMu.Unlock()
+}
+
+// flushRelayStats drains one 1s window under statsMu: emits a line
+// when any counter moved; after a fully idle window it unregisters
+// the relay — statsMu guarantees no pump bump is in flight during
+// that decision, and every later bump re-tracks first. Gate covers
+// every drained counter incl bytes/big/max (ccpump DEFECT on #654).
 func (r *rtpRelay) flushRelayStats() {
+	r.statsMu.Lock()
 	txp := r.txPkts.Swap(0)
 	txb := r.txBytes.Swap(0)
 	txbig := r.txBig.Swap(0)
@@ -124,15 +151,16 @@ func (r *rtpRelay) flushRelayStats() {
 	rxwerr := r.rxWerr.Swap(0)
 	txmax := r.txMax.Swap(0)
 	rxmax := r.rxMax.Swap(0)
-	// Gate on every drained counter, incl bytes/big/max: the pump
-	// bumps pkts before bytes/big/max, so a flush interleaving
-	// between them must not treat the orphaned remainder as idle
-	// and silently drop it (ccpump DEFECTS on #654 v1).
-	if txp == 0 && txb == 0 && txbig == 0 && txspoof == 0 && txnil == 0 && txwerr == 0 && txmax == 0 &&
-		rxp == 0 && rxb == 0 && rxbig == 0 && rxspoof == 0 && rxnil == 0 && rxwerr == 0 && rxmax == 0 {
+	idle := txp == 0 && txb == 0 && txbig == 0 && txspoof == 0 && txnil == 0 && txwerr == 0 && txmax == 0 &&
+		rxp == 0 && rxb == 0 && rxbig == 0 && rxspoof == 0 && rxnil == 0 && rxwerr == 0 && rxmax == 0
+	if idle && r.statsTracked {
 		relayLiveMu.Lock()
 		delete(relayLive, r)
 		relayLiveMu.Unlock()
+		r.statsTracked = false
+	}
+	r.statsMu.Unlock()
+	if idle {
 		return
 	}
 	emitLog(fmt.Sprintf("SIP relay stats kind=%s tx=%d/%dB max=%d big=%d spoof=%d nil=%d werr=%d rx=%d/%dB max=%d big=%d spoof=%d nil=%d werr=%d",
@@ -478,7 +506,7 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 		// packet is learned. No behavior change.
 		if !peerIsLoopback(src) ||
 			(r.localBound && !udpAddrEqual(src, r.localTarget)) {
-			r.txSpoof.Add(1)
+			r.bumpStats(func() { r.txSpoof.Add(1) })
 			logLine := ""
 			if !r.loggedSpoofTx {
 				r.loggedSpoofTx = true
@@ -522,10 +550,9 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 			emitLog(logLine)
 		}
 		if dst != nil && tc != nil && n > 0 {
-			trackRelayLive(r)
 			if _, werr := tc.WriteTo(buf[:n], dst); werr != nil {
 				// Failed writes are errors only, never packets.
-				r.txWerr.Add(1)
+				r.bumpStats(func() { r.txWerr.Add(1) })
 				r.mu.Lock()
 				first := !r.loggedTxErr
 				r.loggedTxErr = true
@@ -534,15 +561,17 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 					emitLog(fmt.Sprintf("SIP relay TX write-error kind=%s dst=%s err=%v", r.kind, dst, werr))
 				}
 			} else {
-				r.txPkts.Add(1)
-				r.txBytes.Add(uint64(n))
-				if n > 1252 {
-					r.txBig.Add(1)
-				}
-				bumpMax(&r.txMax, n)
+				r.bumpStats(func() {
+					r.txPkts.Add(1)
+					r.txBytes.Add(uint64(n))
+					if n > 1252 {
+						r.txBig.Add(1)
+					}
+					bumpMax(&r.txMax, n)
+				})
 			}
 		} else if n > 0 {
-			r.txNil.Add(1)
+			r.bumpStats(func() { r.txNil.Add(1) })
 		}
 	}
 }
@@ -567,7 +596,7 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 		// processing sets no remote target, e.g. outbound calls).
 		if r.remoteBound && r.remoteTarget != nil &&
 			!udpAddrEqual(addrToUDPAddr(src), addrToUDPAddr(r.remoteTarget)) {
-			r.rxSpoof.Add(1)
+			r.bumpStats(func() { r.rxSpoof.Add(1) })
 			logLine := ""
 			if !r.loggedSpoofRx {
 				r.loggedSpoofRx = true
@@ -598,10 +627,9 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 			emitLog(logLine)
 		}
 		if dst != nil && n > 0 {
-			trackRelayLive(r)
 			if _, werr := r.localConn.WriteToUDP(buf[:n], dst); werr != nil {
 				// Failed writes are errors only, never packets.
-				r.rxWerr.Add(1)
+				r.bumpStats(func() { r.rxWerr.Add(1) })
 				r.mu.Lock()
 				first := !r.loggedRxErr
 				r.loggedRxErr = true
@@ -610,15 +638,17 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 					emitLog(fmt.Sprintf("SIP relay RX write-error kind=%s dst=%s err=%v", r.kind, dst, werr))
 				}
 			} else {
-				r.rxPkts.Add(1)
-				r.rxBytes.Add(uint64(n))
-				if n > 1252 {
-					r.rxBig.Add(1)
-				}
-				bumpMax(&r.rxMax, n)
+				r.bumpStats(func() {
+					r.rxPkts.Add(1)
+					r.rxBytes.Add(uint64(n))
+					if n > 1252 {
+						r.rxBig.Add(1)
+					}
+					bumpMax(&r.rxMax, n)
+				})
 			}
 		} else if n > 0 {
-			r.rxNil.Add(1)
+			r.bumpStats(func() { r.rxNil.Add(1) })
 		}
 	}
 }

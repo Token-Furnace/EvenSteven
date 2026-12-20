@@ -717,6 +717,125 @@ func TestRelayStatsWindow(t *testing.T) {
 	relay.flushRelayStats()
 }
 
+// blockingWriteConn parks WriteTo until released, so a flush can be
+// injected mid-write deterministically (ccpump DEFECTS on #662).
+type blockingWriteConn struct {
+	net.PacketConn
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (c *blockingWriteConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	close(c.entered)
+	<-c.release
+	return c.PacketConn.WriteTo(p, addr)
+}
+
+// TestPumpMidWriteFlushDoesNotStrand pins ccpump DEFECT 1 on #662:
+// statsMu makes track-then-bump atomic against the flush's idle
+// delete, so a packet whose WriteTo was in flight during an idle
+// flush is still counted and still tracked afterwards.
+func TestPumpMidWriteFlushDoesNotStrand(t *testing.T) {
+	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = localConn.Close() }()
+	realTail, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = realTail.Close() }()
+	tail := &blockingWriteConn{PacketConn: realTail, entered: make(chan struct{}), release: make(chan struct{})}
+
+	relay := &rtpRelay{
+		localConn:    localConn,
+		tailConn:     tail,
+		localPort:    localConn.LocalAddr().(*net.UDPAddr).Port,
+		lastActive:   time.Now(),
+		kind:         "audio-rtp",
+		remoteTarget: &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 20000},
+	}
+	trackRelayLive(relay)
+	go relay.pumpLocalToTailnet()
+	defer relay.close()
+
+	phoneSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = phoneSock.Close() }()
+	if _, err := phoneSock.WriteToUDP([]byte("up"), localConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-tail.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("pump never entered WriteTo")
+	}
+	// Idle flush while the write is parked (v2 unregistered here).
+	relay.flushRelayStats()
+	close(tail.release)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		relay.statsMu.Lock()
+		tracked := relay.statsTracked
+		relay.statsMu.Unlock()
+		if tracked && relay.txPkts.Load() == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("stranded after mid-write flush: tracked=%v txPkts=%d txBytes=%d",
+				tracked, relay.txPkts.Load(), relay.txBytes.Load())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	relayLiveMu.Lock()
+	_, inLive := relayLive[relay]
+	relayLiveMu.Unlock()
+	if !inLive {
+		t.Fatal("relay not in relayLive after mid-write flush + successful bump")
+	}
+}
+
+// TestDropOnlyBumpsRetrack pins ccpump DEFECT 2 on #662: drop-path
+// bumps (spoof/nil) go through bumpStats, so an idle-unregistered
+// relay re-tracks on drop-only activity instead of stranding
+// counters until a forwarded packet arrives.
+func TestDropOnlyBumpsRetrack(t *testing.T) {
+	relay := &rtpRelay{kind: "audio-rtp"}
+	trackRelayLive(relay)
+	relay.flushRelayStats() // idle window: unregisters
+	relay.statsMu.Lock()
+	if relay.statsTracked {
+		relay.statsMu.Unlock()
+		t.Fatal("relay still tracked after idle flush")
+	}
+	relay.statsMu.Unlock()
+
+	relay.bumpStats(func() { relay.txSpoof.Add(1) })
+	relay.bumpStats(func() { relay.rxNil.Add(1) })
+
+	relay.statsMu.Lock()
+	tracked := relay.statsTracked
+	relay.statsMu.Unlock()
+	if !tracked {
+		t.Fatal("drop-only bumps did not re-track relay")
+	}
+	if relay.txSpoof.Load() != 1 || relay.rxNil.Load() != 1 {
+		t.Fatalf("drop counters lost: txSpoof=%d rxNil=%d", relay.txSpoof.Load(), relay.rxNil.Load())
+	}
+	// And the next flush emits (does not unregister) that window.
+	relay.flushRelayStats()
+	relay.statsMu.Lock()
+	tracked = relay.statsTracked
+	relay.statsMu.Unlock()
+	if !tracked {
+		t.Fatal("relay unregistered despite emitting drop window")
+	}
+}
+
 type testAddr string
 
 func (a testAddr) Network() string { return "test" }
