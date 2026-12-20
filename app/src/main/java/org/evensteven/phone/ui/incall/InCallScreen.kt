@@ -151,9 +151,11 @@ internal fun PixelInCallScreen(
     actualCapture: AudioRoute? = null,
     /**
      * Monotonic stamp (SystemClock.elapsedRealtime) of the newest actual-routes
-     * emission (#56 slice 6); null before any emission keeps the unstamped
-     * never-expiring behaviour. The display age is derived from it at display
-     * time below; irrelevant while the actual sides are null.
+     * emission that reached the coordinator callback (#56 slice 6); null before
+     * any such emission keeps the unstamped never-expiring behaviour (the
+     * provider dedupes same-value resamples before invoking it, so those never
+     * renew the stamp). The display age is derived from it at display time
+     * below; irrelevant while the actual sides are null.
      */
     actualRoutesObservedAtElapsedMs: Long? = null,
     dtmfTyped: String,
@@ -179,7 +181,7 @@ internal fun PixelInCallScreen(
     // the handset microphone) in the route dialog below. Actual Android
     // device state wins over the engine-confirmed value per side; #56 slice 6
     // expires stale observations after the settle window, falling back to the
-    // engine-confirmed values. The age below is the emission age at display
+    // engine-confirmed values. The age below is the observation age at display
     // time: elapsedRealtime now minus the stamp.
     val actualAgeMs = actualRoutesObservedAtElapsedMs?.let { SystemClock.elapsedRealtime() - it }
     val routeDisplay = InCallLogic.reportedRouteDisplay(

@@ -408,8 +408,10 @@ fun actualOverrideExpired(ageMs: Long?, windowMs: Long = ACTUAL_ROUTE_SETTLE_WIN
  * value for that side only; a null actual side keeps the engine value. The
  * engine-confirmed parameters (and [UnifiedCallInfo] fields) stay in place.
  *
- * [actualAgeMs] is the age of the newest actual-routes emission (#56 slice 6),
- * null when unstamped. Once it outlives [ACTUAL_ROUTE_SETTLE_WINDOW_MS] both
+ * [actualAgeMs] is the age of the newest actual-routes emission that reached
+ * the coordinator callback (#56 slice 6); the provider dedupes same-value
+ * resamples before invoking it, so those do not renew the stamp — null when
+ * unstamped. Once it outlives [ACTUAL_ROUTE_SETTLE_WINDOW_MS] both
  * actual sides are expired: treated as null EVERYWHERE in this function —
  * selection, the pending predicate's actual check and the mismatch sides all
  * run on the effective (unexpired) values, so the display falls back to the
@@ -1013,8 +1015,9 @@ object InCallLogic {
 
     /**
      * Delegates to the top-level [reportedRouteDisplay] (issue #56 slice B);
-     * [actualAgeMs] threads the actual-routes emission age (#56 slice 6) with a
-     * null default so unstamped callers keep the never-expiring behaviour.
+     * [actualAgeMs] threads the stamped actual-routes observation age (#56
+     * slice 6) with a null default so unstamped callers keep the
+     * never-expiring behaviour.
      */
     fun reportedRouteDisplay(
         requested: AudioRoute?,

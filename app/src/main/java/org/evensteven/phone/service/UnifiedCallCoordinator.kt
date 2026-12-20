@@ -268,10 +268,16 @@ class UnifiedCallCoordinator(
     val actualAudioRoutes: StateFlow<ActualAudioRoutes> = _actualAudioRoutes.asStateFlow()
 
     // #56 slice 6: monotonic stamp (SystemClock.elapsedRealtime) of the newest
-    // actual-routes emission. Recorded on EVERY emission below regardless of
-    // value: a same-value re-emission renews the settle window even when the
-    // flow conflates it, so a fresh observation restarts the window. Cleared/
-    // empty emissions stamp too; the age is irrelevant while actual sides null.
+    // actual-routes emission, recorded on every emission that REACHES this
+    // coordinator's onRoutes callback before publishing to the flow. The
+    // provider dedupes same-value publishes before invoking onRoutes
+    // (ActualAudioRouteProvider publish guard), so a same-value resample does
+    // NOT renew the stamp: the settle window runs from the last value-changing
+    // or force emission. Benign: on expiry the display falls back to
+    // engine-confirmed/requested values, which in the settled same-value case
+    // match the actual route anyway; a real platform change re-emits via
+    // callback/resample and renews. Cleared/empty emissions reaching the
+    // callback stamp too; age irrelevant while the actual sides are null.
     private var actualRoutesObservedAtElapsedMs: Long? = null
 
     /** Read-only observation stamp for the in-call UI age computation (#56 slice 6). */
@@ -280,8 +286,10 @@ class UnifiedCallCoordinator(
     private val actualRouteProvider = ActualAudioRouteProvider(
         audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     ) { routes ->
-        // #56 slice 6: renew the stamp on every emission before publishing so
-        // any reader of the flow or the stamp sees one consistent observation.
+        // #56 slice 6: stamp every emission that reaches this onRoutes callback
+        // before publishing to the flow, so any reader of the flow or the stamp
+        // sees one consistent observation; the provider dedupes same-value
+        // resamples before invoking this callback, so they never renew it.
         actualRoutesObservedAtElapsedMs = SystemClock.elapsedRealtime()
         _actualAudioRoutes.value = routes
         // Existing log seam only (no new transport): category names, never

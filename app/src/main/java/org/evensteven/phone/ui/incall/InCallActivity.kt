@@ -334,8 +334,9 @@ class InCallActivity : ComponentActivity() {
                             .takeIf { primary.transportType == CallTransportType.SIP },
                         actualCapture = actualAudioRoutes.capture
                             .takeIf { primary.transportType == CallTransportType.SIP },
-                        // #56 slice 6: the emission stamp for the settle-window
-                        // age; irrelevant while the actual sides are null.
+                        // #56 slice 6: the coordinator observation stamp for
+                        // the settle-window age; irrelevant while the actual
+                        // sides are null.
                         actualRoutesObservedAtElapsedMs =
                             app.callCoordinator.actualRoutesObservedAtElapsedMsStamp,
                         dtmfTyped = dtmfText,
