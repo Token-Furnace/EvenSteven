@@ -1,0 +1,5362 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "evensteven-remote-api/489-slice-a+background-v2",
+ "title": "EvenSteven remote-control API (#489) — slice A + background testing extension (v2, runtime MODE, bg-tests E-spec reconciled 2026-12-19)",
+ "description": "Derived from docs/remote-api/ui-catalog.json and telemetry-needs.md. Consistent with the arch-core B2 envelope amendment v2 (2026-12-18): length-prefixed JSON framing (4-byte BE length, max 1 MiB frame / 16 KiB envelope), Ed25519 signing over RemoteControlEnvelope.canonicalSigningPayload() (the guard canonical bytes) (arch-core decision 2026-12-18, superseding the ESRC1 text draft): BE32 field-count (7) then per field BE32 byte-length + UTF-8 bytes for [requestId, timestampMs, nonce, keyId, action, targetNumber or empty, payloadCanonicalJson] — see test vectors in feature-api/src/test/resources/remotecontrol/kat-vectors.json (Kotlin RemoteControlKatTest + scripts/test_remote_kat.py must both pass). payloadCanonicalJson is exact JSON text parsed only after verification, timestampMs within +/-60s, per-key nonce replay store, (keyId,requestId) idempotency ledger (exact retry returns cached response; same id with different payload hash is refused, never executed). Emergency-number dial/call actions are refused before dispatch on every transport and engine (error code EMERGENCY_NUMBER_BLOCKED). No redaction over an authenticated session and full handset testing allowed (Steve owner decisions 2026-12-18 20:58Z): the only absolute rule is never dial emergency numbers; credentials/signing material never appear in packets, logs or evidence excerpts. BACKGROUND TESTING EXTENSION v2 (additive; wire v=1 unchanged; envelope byte-identical to base): replaces all build-variant/debug gating with a runtime script MODE. Mode OFF is the default and means the background door is closed: nothing listens, no stand-in is active, no detailed telemetry, no measurable cost. Mode ON exists only after a person at the phone pairs a key (#489); it shows a visible indicator, uses an owner-picked auto-off deadline, and switching OFF ends every background session at once. The JSON API, a script, an intent, a push, or a backup restore can never turn mode ON. The mode never changes call/line/text behaviour unless a script explicitly plugs in a stand-in; synthetic mic/camera/measured audio are stand-ins on EXISTING engine ports only (no second app, core, coordinator, engine or screen). Background actions: place/answer/end call, hold, mute, switch camera, send text, change a TEST-line setting, read state, and media injection, with per-action needs* metadata published by the server. Session states running/pausing/interrupted/resuming (plus terminal-only ended) per the bg-tests E spec machine, interruptedBy with the ten-value E enum and normative precedence mode-off > real-call > user-foreground > mic-taken > camera-taken > low-battery > thermal > metered-network > doze > other with per-cause pause/end mapping and resume policy auto|manual|none, progress events with dedup progressId/monotonic seq/at most one terminal event, and actionResult.status=interrupted as a non-failure outcome (ok=true, no errorBody; explicit act-while-interrupted refusal is errorBody INTERRUPTED per the E spec lead resolution). Test-line isolation is mandatory for line-affecting actions (testLineId required, never the user's lines, no default-to-current line); emergency numbers are refused pre-dispatch on every call-origination path. Runtime mode OFF / not enabled uses the existing NOT_ENABLED code with a generic message and retryable=false; no code reveals build type. There is no second API or tool.",
+ "definitions": {
+  "wireRequest": {
+   "type": "object",
+   "required": [
+    "v",
+    "keyId",
+    "requestId",
+    "nonce",
+    "timestampMs",
+    "action",
+    "payloadCanonicalJson",
+    "signatureBase64"
+   ],
+   "properties": {
+    "v": {
+     "const": 1
+    },
+    "keyId": {
+     "type": "string",
+     "description": "Enrolled-key identifier (label/fingerprint of the paired Ed25519 public key; raw/X.509 public keys are exchanged at pairing time, never per request). Unknown key and bad signature return the same generic refusal."
+    },
+    "requestId": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Idempotency key per (keyId,requestId)."
+    },
+    "nonce": {
+     "type": "string",
+     "description": "Per-request nonce, unseen within the replay window (>=120s LRU per key)."
+    },
+    "timestampMs": {
+     "type": "integer",
+     "description": "Epoch milliseconds; server rejects |timestampMs-now| > 60000."
+    },
+    "action": {
+     "$ref": "#/definitions/actionName"
+    },
+    "targetNumber": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Dial target when the action originates a call (signed as empty string when absent or null; emergency targets are refused pre-dispatch)."
+    },
+    "payloadCanonicalJson": {
+     "type": "string",
+     "description": "Exact payload JSON text (one of the payload definitions below), signed byte-for-byte; parsed only after signature verification."
+    },
+    "signatureBase64": {
+     "type": "string",
+     "description": "Standard-base64 Ed25519 signature over the canonical length-prefixed field bytes (see schema description and kat-vectors.json)."
+    }
+   },
+   "additionalProperties": false
+  },
+  "wireResponse": {
+   "type": "object",
+   "required": [
+    "v",
+    "requestId"
+   ],
+   "properties": {
+    "v": {
+     "const": 1
+    },
+    "requestId": {
+     "type": "string",
+     "format": "uuid"
+    },
+    "result": {
+     "description": "Present on success; shape depends on action (seen.get -> seenTree, action.* -> actionResult, session.status -> sessionStatus)."
+    },
+    "error": {
+     "$ref": "#/definitions/errorBody"
+    }
+   },
+   "anyOf": [
+    {
+     "required": [
+      "result"
+     ]
+    },
+    {
+     "required": [
+      "error"
+     ]
+    }
+   ],
+   "additionalProperties": false
+  },
+  "errorBody": {
+   "type": "object",
+   "required": [
+    "code",
+    "message"
+   ],
+   "properties": {
+    "code": {
+     "type": "string",
+     "enum": [
+      "AUTH_REFUSED",
+      "REPLAY_REFUSED",
+      "STALE_TIMESTAMP",
+      "IDEMPOTENCY_CONFLICT",
+      "REF_NOT_FOUND",
+      "NOT_VISIBLE",
+      "NOT_ENABLED",
+      "EMERGENCY_NUMBER_BLOCKED",
+      "INVALID_PAYLOAD",
+      "UNSUPPORTED_ACTION",
+      "SESSION_IDLE_CLOSED",
+      "INTERNAL",
+      "RESOURCE_UNAVAILABLE",
+      "RESUME_UNAVAILABLE",
+      "ALREADY_IN_STATE",
+      "CONTROLLER_CONFLICT",
+      "TEST_LINE_BLOCKED",
+      "INTERRUPTED"
+     ],
+     "description": "Error code. The 12 base codes are unchanged. Additive non-build-type codes: RESOURCE_UNAVAILABLE (a needs* resource is unavailable and the action cannot wait/interrupt), RESUME_UNAVAILABLE (session.resume not allowed for this interruptedBy/cause; start a new session; bg-tests E spec code, replaces draft NOT_RESUMABLE with identical semantics), ALREADY_IN_STATE (explicit conflicting state transition; idempotent no-ops instead return success with current state), CONTROLLER_CONFLICT (a second controller while one active; takeover requires the active controller's explicit session.stop), TEST_LINE_BLOCKED (target is not a designated test line; safety refusal, never default to current line), INTERRUPTED (retryable control state; bg-tests E spec: explicit refusal while interrupted, e.g. act-while-interrupted refused instead of returning current state; never ok=false inside actionResult). MODE OFF / runtime not enabled uses the existing NOT_ENABLED with a generic message and retryable=false; no code reveals build type. An interruption outcome itself is NOT an error: actionResult.status=interrupted / interruptedBy and the interruption report, ok stays true, no errorBody; the INTERRUPTED code is only the explicit-refusal response shape (E spec lead resolution). Old clients MUST handle unknown codes by category using message/retryable and SHOULD treat them as non-retryable unless retryable=true."
+    },
+    "message": {
+     "type": "string",
+     "description": "Category text only; never stack traces, secrets or key material."
+    },
+    "retryable": {
+     "type": "boolean",
+     "description": "INTERRUPTED responses MUST carry retryable=true (retryable control state, bg-tests E spec); MODE-OFF NOT_ENABLED carries retryable=false."
+    }
+   },
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "code": {
+        "const": "INTERRUPTED"
+       }
+      },
+      "required": [
+       "code"
+      ]
+     },
+     "then": {
+      "required": [
+       "retryable"
+      ],
+      "properties": {
+       "retryable": {
+        "const": true
+       }
+      }
+     }
+    }
+   ]
+  },
+  "actionName": {
+   "type": "string",
+   "enum": [
+    "seen.get",
+    "action.tap",
+    "action.long_press",
+    "action.text",
+    "action.key",
+    "action.swipe",
+    "session.status",
+    "session.stop",
+    "session.pause",
+    "session.resume",
+    "action.call_place",
+    "action.call_answer",
+    "action.call_end",
+    "action.call_hold",
+    "action.call_mute",
+    "action.camera_switch",
+    "action.text_send",
+    "action.setting_set",
+    "action.state_read",
+    "action.media_inject"
+   ],
+   "description": "Action name. Existing base values preserved. Additive background-testing values: session.pause/session.resume, action.call_place/answer/end/hold/mute, action.camera_switch, action.text_send, action.setting_set, action.state_read, action.media_inject. There is intentionally NO mode.on/mode.off action: runtime mode is changed only by a person at the phone (key pairing #489 / owner UI), never by the JSON API. Background actions require runtime mode ON; while OFF they are refused with the existing NOT_ENABLED code (no build-type leak). Old clients treat unknown action names as UNSUPPORTED_ACTION."
+  },
+  "seenGetPayload": {
+   "type": "object",
+   "properties": {
+    "scope": {
+     "type": "string",
+     "enum": [
+      "screen",
+      "full"
+     ],
+     "default": "screen",
+     "description": "screen = current screen/dialog stack; full = adds telemetry extension fields (registration/media/path) even when not visible."
+    },
+    "sinceRevision": {
+     "type": "string",
+     "description": "Optional; server may return notModified-style empty result when unchanged."
+    }
+   },
+   "additionalProperties": false
+  },
+  "actionPayload": {
+   "type": "object",
+   "required": [
+    "op"
+   ],
+   "properties": {
+    "op": {
+     "type": "string",
+     "enum": [
+      "tap",
+      "long_press",
+      "text_input",
+      "key",
+      "swipe",
+      "call_place",
+      "call_answer",
+      "call_end",
+      "call_hold",
+      "call_mute",
+      "camera_switch",
+      "text_send",
+      "setting_set",
+      "state_read",
+      "media_inject",
+      "pause",
+      "resume",
+      "stop",
+      "status"
+     ]
+    },
+    "ref": {
+     "type": "string",
+     "description": "Catalog id / testTag of the target node (required for tap/long_press/text_input/swipe)."
+    },
+    "value": {
+     "type": "string",
+     "description": "Text for text_input (IME-equivalent semantics path). Base typing kept verbatim (retyping would force wire v2); call-control boolean/null and setting any-JSON values are carried by the op-specific payload definitions (callControlPayload.value boolean|null, settingSetPayload.value any) - see deviation note."
+    },
+    "resumeToken": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Required for op=resume per sessionControlPayload.allOf; additive property so the closed dispatch payload can carry it."
+    },
+    "keyCode": {
+     "type": "string",
+     "description": "For key op: BACK, ENTER, DPAD_UP/DOWN/LEFT/RIGHT/CENTER, ESCAPE, TAB, or a DTMF digit."
+    },
+    "dtmf": {
+     "type": "string",
+     "pattern": "^[0-9*#A-D]$",
+     "description": "Single DTMF digit sent through the in-call keypad handler."
+    },
+    "fromRef": {
+     "type": "string"
+    },
+    "toRef": {
+     "type": "string"
+    },
+    "direction": {
+     "type": "string",
+     "enum": [
+      "up",
+      "down",
+      "left",
+      "right"
+     ]
+    },
+    "number": {
+     "type": "string",
+     "description": "For call_place: dial target (must equal wireRequest.targetNumber; emergency-checked)."
+    },
+    "testLineId": {
+     "type": "string",
+     "description": "Required test line/account id for background line-affecting actions. Never the user's lines; no default-to-current line."
+    },
+    "engine": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "baresip",
+      "linphone",
+      "auto",
+      null
+     ],
+     "default": "auto"
+    },
+    "video": {
+     "type": "boolean"
+    },
+    "callId": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "camera": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "front",
+      "back",
+      "toggle",
+      null
+     ]
+    },
+    "to": {
+     "type": "string",
+     "description": "For text_send: recipient number/contact ref."
+    },
+    "text": {
+     "type": "string",
+     "description": "For text_send: message body."
+    },
+    "setting": {
+     "type": "string",
+     "description": "For setting_set: allowlisted TEST-line setting key."
+    },
+    "media": {
+     "$ref": "#/definitions/mediaInjection"
+    },
+    "scope": {
+     "type": "string",
+     "enum": [
+      "call",
+      "account",
+      "media",
+      "session",
+      "full"
+     ]
+    },
+    "reason": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "anyOf": [
+    {
+     "properties": {
+      "op": {
+       "enum": [
+        "tap",
+        "long_press"
+       ]
+      },
+      "ref": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ref"
+     ]
+    },
+    {
+     "properties": {
+      "op": {
+       "const": "text_input"
+      },
+      "ref": {
+       "type": "string"
+      },
+      "value": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ref",
+      "value"
+     ]
+    },
+    {
+     "properties": {
+      "op": {
+       "const": "key"
+      }
+     },
+     "anyOf": [
+      {
+       "required": [
+        "keyCode"
+       ]
+      },
+      {
+       "required": [
+        "dtmf"
+       ]
+      }
+     ]
+    },
+    {
+     "properties": {
+      "op": {
+       "const": "swipe"
+      },
+      "fromRef": {
+       "type": "string"
+      },
+      "toRef": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "fromRef",
+      "toRef",
+      "direction"
+     ]
+    },
+    {
+     "allOf": [
+      {
+       "$ref": "#/definitions/callPlacePayload"
+      },
+      {
+       "properties": {
+        "op": {
+         "const": "call_place"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "allOf": [
+      {
+       "$ref": "#/definitions/callControlPayload"
+      },
+      {
+       "properties": {
+        "op": {
+         "enum": [
+          "call_answer",
+          "call_end",
+          "call_hold",
+          "call_mute"
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "allOf": [
+      {
+       "$ref": "#/definitions/cameraSwitchPayload"
+      },
+      {
+       "properties": {
+        "op": {
+         "const": "camera_switch"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "allOf": [
+      {
+       "$ref": "#/definitions/textSendPayload"
+      },
+      {
+       "properties": {
+        "op": {
+         "const": "text_send"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "allOf": [
+      {
+       "$ref": "#/definitions/settingSetPayload"
+      },
+      {
+       "properties": {
+        "op": {
+         "const": "setting_set"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "allOf": [
+      {
+       "$ref": "#/definitions/stateReadPayload"
+      },
+      {
+       "properties": {
+        "op": {
+         "const": "state_read"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "allOf": [
+      {
+       "$ref": "#/definitions/mediaInjectPayload"
+      },
+      {
+       "properties": {
+        "op": {
+         "const": "media_inject"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "allOf": [
+      {
+       "$ref": "#/definitions/sessionControlPayload"
+      },
+      {
+       "properties": {
+        "op": {
+         "enum": [
+          "pause",
+          "resume",
+          "stop",
+          "status"
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "description": "Dispatch payload. Existing base ops/semantics preserved. Additive ops support background testing: call_place/answer/end/hold/mute, camera_switch, text_send, setting_set (test line only), state_read, media_inject (runtime-mode-gated stand-ins on existing engine ports), and session pause/resume/stop/status. There is NO mode field and no client-selected mode: mode is server state in sessionStatus.mode (runtime modeState, OFF default, ON only after person key pairing). Background line-affecting actions require testLineId and MUST never default to the current/primary/user line; call control is scoped to calls on that test line. Emergency-number dial/call targets are refused with EMERGENCY_NUMBER_BLOCKED before dispatch (existing rule), including contact/account/number resolution. An interruption is reported as status=interrupted / phase=interrupted (ok=true, no errorBody), NEVER as failed. Mapping: action.tap->tap, action.long_press->long_press, action.text->text_input, action.key->key, action.swipe->swipe, session.status->status, session.stop->stop, session.pause->pause, session.resume->resume, action.call_place->call_place, action.call_answer/end/hold/mute->same op, action.camera_switch->camera_switch, action.text_send->text_send, action.setting_set->setting_set, action.state_read->state_read, action.media_inject->media_inject.",
+   "additionalProperties": false
+  },
+  "actionResult": {
+   "type": "object",
+   "required": [
+    "ok",
+    "revision"
+   ],
+   "properties": {
+    "ok": {
+     "const": true
+    },
+    "revision": {
+     "type": "string",
+     "description": "Screen revision after the action; poll seen.get with sinceRevision to await the change."
+    },
+    "ref": {
+     "type": "string"
+    },
+    "emergencyBlocked": {
+     "const": false
+    },
+    "status": {
+     "enum": [
+      "ok",
+      "started",
+      "interrupted"
+     ],
+     "default": "ok",
+     "description": "ok = completed. started = accepted long-running operation; poll sessionStatus.backgroundTest.progress. interrupted = terminal non-failure outcome (ok stays true, no errorBody). Never 'failed' here; genuine failures use wireResponse.error."
+    },
+    "interruptedBy": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/interruptedBy"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Required when status=interrupted; null/absent otherwise."
+    },
+    "operationId": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Logical operation id; required when status=started; present for long-running operations; progress dedup uses it."
+    },
+    "proven": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/provenEntry"
+     },
+     "description": "What was proven: check ids + short results + timestamps. No raw media, PII, numeric thresholds, or build-type details."
+    },
+    "needs": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "window",
+       "mic",
+       "camera",
+       "speaker",
+       "telephony"
+      ]
+     },
+     "description": "bg-tests E spec needs[] (window|mic|camera|speaker|telephony) echoed in actionResult so a client sees what the action required even when it was deferred. Never a request field."
+    },
+    "backgroundTest": {
+     "$ref": "#/definitions/backgroundTest",
+     "description": "bg-tests E spec backgroundTest object on actionResult (optional); act-while-interrupted returns ok=true plus this object; an explicit refusal instead is errorBody INTERRUPTED, never ok=false inside actionResult."
+    }
+   },
+   "additionalProperties": true,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "status": {
+        "const": "interrupted"
+       }
+      },
+      "required": [
+       "status"
+      ]
+     },
+     "then": {
+      "required": [
+       "interruptedBy"
+      ],
+      "properties": {
+       "interruptedBy": {
+        "$ref": "#/definitions/interruptedBy"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "status": {
+        "const": "started"
+       }
+      },
+      "required": [
+       "status"
+      ]
+     },
+     "then": {
+      "required": [
+       "operationId"
+      ]
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "interruptedBy": {
+        "$ref": "#/definitions/interruptedBy"
+       }
+      },
+      "required": [
+       "interruptedBy"
+      ]
+     },
+     "then": {
+      "required": [
+       "status"
+      ],
+      "properties": {
+       "status": {
+        "const": "interrupted"
+       }
+      }
+     }
+    }
+   ],
+   "description": "Action result. Base fields preserved (ok const true, revision, ref, emergencyBlocked false). Additive: status (ok|started|interrupted), interruptedBy, operationId, proven. An interruption is a successful-but-incomplete outcome: ok stays true, status=interrupted, interruptedBy is required, and there is no errorBody. Genuine failures use wireResponse.error. additionalProperties stays true for forward compatibility, but the fields listed here are the complete set the server will send."
+  },
+  "seenNode": {
+   "type": "object",
+   "required": [
+    "ref",
+    "role"
+   ],
+   "properties": {
+    "ref": {
+     "type": "string",
+     "description": "Catalog id == testTag when tagged; path ref only for interim untagged nodes. DTO mapping (arch-core, #496 SeenScreenJsonModel): DTO nodeId -> ref (nodeId already equals the testTag when tagged, else the path ref), DTO tree flattened pre-order into nodes[] with parentRef from tree position, DTO checked/selected/bounds carry over verbatim."
+    },
+    "parentRef": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "kind": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string",
+     "description": "Compose semantics role: Button, Tab, Switch, TextField, Image, Text, Dialog, ..."
+    },
+    "text": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "value": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Current field/toggle/dialled value as shown."
+    },
+    "stateDescription": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Toggle/choice state description as announced (DTO SeenNode.stateDescription)."
+    },
+    "contentDescription": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "stringResource": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "R.string.* name backing text/contentDescription, when known."
+    },
+    "resourceId": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Android resource id when available (uiautomator parity)."
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "checked": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "selected": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "focused": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "expanded": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "badge": {
+     "type": [
+      "string",
+      "integer",
+      "null"
+     ],
+     "description": "Unread/missed count badge as shown."
+    },
+    "errorText": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "bounds": {
+     "type": "object",
+     "properties": {
+      "left": {
+       "type": "number"
+      },
+      "top": {
+       "type": "number"
+      },
+      "right": {
+       "type": "number"
+      },
+      "bottom": {
+       "type": "number"
+      }
+     },
+     "additionalProperties": false
+    },
+    "availableActions": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "tap",
+       "long_press",
+       "swipe",
+       "text_input",
+       "dtmf",
+       "key"
+      ]
+     }
+    },
+    "states": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "children": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/seenNode"
+     }
+    }
+   },
+   "additionalProperties": true
+  },
+  "seenTree": {
+   "description": "Wire shape translated at the handler boundary from the canonical DTO (feature-api SeenScreenJsonModel.SeenScreenSnapshot): schemaVersion->v, activityName->screen, activeTab->tab, openDialogs->dialogStack, callState->call, accounts->accounts, root tree->nodes[] (pre-order, parentRef set). DTO is the internal source of truth; this schema is the wire contract matrix test 1 validates.",
+   "type": "object",
+   "required": [
+    "v",
+    "revision",
+    "screen",
+    "dialogStack",
+    "nodes",
+    "call",
+    "accounts"
+   ],
+   "properties": {
+    "v": {
+     "const": 1
+    },
+    "revision": {
+     "type": "string"
+    },
+    "screen": {
+     "type": "string",
+     "description": "Route/screen name, e.g. main, dialer, recents, favorites, messages, settings, incall, incoming."
+    },
+    "tab": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "dialogStack": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Open dialog/sheet ids, bottom-first."
+    },
+    "nodes": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/seenNode"
+     }
+    },
+    "call": {
+     "type": "object",
+     "properties": {
+      "state": {
+       "type": "string",
+       "enum": [
+        "idle",
+        "incoming",
+        "outgoing",
+        "ringing",
+        "active",
+        "held",
+        "ended",
+        "error"
+       ]
+      },
+      "direction": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "incoming",
+        "outgoing",
+        null
+       ]
+      },
+      "remoteNumber": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "remoteName": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "lineLabel": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "engine": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "baresip | linphone | cellular | null"
+      },
+      "isVideo": {
+       "type": "boolean"
+      },
+      "muted": {
+       "type": "boolean"
+      },
+      "speaker": {
+       "type": "boolean"
+      },
+      "held": {
+       "type": "boolean"
+      },
+      "dtmfBuffer": {
+       "type": "string"
+      },
+      "durationSec": {
+       "type": [
+        "integer",
+        "null"
+       ]
+      }
+     },
+     "additionalProperties": true
+    },
+    "accounts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "registration"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "label": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "engine": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "registration": {
+        "type": "string",
+        "enum": [
+         "registered",
+         "registering",
+         "unregistered",
+         "failed",
+         "disabled"
+        ]
+       },
+       "lastRegisterError": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "additionalProperties": true
+     }
+    },
+    "notifications": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "incoming_call",
+         "ongoing_call",
+         "missed_call",
+         "sms",
+         "foreground_service",
+         "push",
+         "other"
+        ]
+       },
+       "text": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "actions": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "additionalProperties": true
+     }
+    },
+    "telemetry": {
+     "$ref": "#/definitions/telemetryExtension"
+    },
+    "session": {
+     "$ref": "#/definitions/sessionStatus"
+    },
+    "capabilities": {
+     "$ref": "#/definitions/capabilities",
+     "description": "Runtime capability discovery inside the already-extensible seenTree. Absence = unsupported/false. No build-type flags."
+    },
+    "backgroundTest": {
+     "$ref": "#/definitions/backgroundTest",
+     "description": "bg-tests E spec backgroundTest object on seenTree (optional): state, outcome, sessionMode, runId, testId, resume, interruptedBy, progress{stepsDone,stepsTotal,lastCheckpoint,segment}, interruptions[], segments[], provenBeforeInterruption[], provenAfterResume[]; the API and the quiet indicator tell the same story (E 3.4)."
+    }
+   },
+   "additionalProperties": true
+  },
+  "telemetryExtension": {
+   "type": "object",
+   "description": "Fields tests/lanes read today that the UI does not show (#489 telemetry-needs gaps). Every field optional; absence means the build/engine does not expose it yet — never a fabricated value.",
+   "properties": {
+    "registrationDetail": {
+     "type": "object",
+     "additionalProperties": true,
+     "description": "Per-account SIP registration detail: expires, contact uri, last SIP response code/message, next retry."
+    },
+    "media": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "codec": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "codecDirection": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "srtp": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "off",
+        "on",
+        "crypto-negotiating",
+        "failed",
+        null
+       ]
+      },
+      "rtp": {
+       "type": "object",
+       "additionalProperties": true,
+       "properties": {
+        "packetsSent": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "packetsReceived": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "bytesSent": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "bytesReceived": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "packetsLost": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        },
+        "jitterMs": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "rttMs": {
+         "type": [
+          "number",
+          "null"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "pathProfile": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "inUse": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "socks": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "turn": {
+       "type": "object",
+       "additionalProperties": true
+      },
+      "relay": {
+       "type": "object",
+       "additionalProperties": true
+      }
+     }
+    },
+    "tailnet": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "state": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Embedded tsnet status: RUNNING/STARTING/NEEDS_LOGIN/STOPPED/ERROR (B2 amendment lifecycle)."
+      },
+      "nodeName": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "via": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "direct | DERP(region) | none"
+      },
+      "peer": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    "telecom": {
+     "type": "object",
+     "additionalProperties": true,
+     "description": "TelecomManager-visible state replacing dumpsys telecom reads: connection state, capabilities, participant identity class (no fabricated numbers)."
+    },
+    "roles": {
+     "type": "object",
+     "additionalProperties": true,
+     "description": "Default dialer / default SMS / call-screening role held booleans + request-in-flight."
+    },
+    "service": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "foregroundServiceType": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "fgsStartError": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "serviceRecord": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "audio": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "modeAndRoute": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "ringerMode": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "streamState": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "bluetoothHeadset": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "policy": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "mediaSessionBt": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "role": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "holders": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "smsHolder": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "dialerSmsScreeningHolders": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "network": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "agentInfo": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "a11y": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "focusedNode": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "enabledServices": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "talkbackActive": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "app": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "packagePermissions": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "pageSize16k": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "nativeLibsLoaded": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "crash": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "processStart": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "device": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "telephonyRegistry": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "powered": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "dozeState": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "storage": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "dbRows": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "prefsFiles": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "sip": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "legacyEnginePrefs": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "engineReady": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "protocolExchange": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "engineLogLine": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "call": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "teardownStats": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "intentHandled": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "dtmfRefusedOnHold": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "duplicateSuppressed": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "mediaEncryption": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "error": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "declineReason": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "rejectedDuplicate": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "audioState": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "audioRoute": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "ui": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "occluded": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "focusedWindow": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "keyguardOccluded": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "security": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "credentialsInLogs": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "tts": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "synthesis": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "notification": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "appRecords": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      },
+      "fullDump": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    },
+    "display": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "screenOffTimeout": {
+       "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+      }
+     }
+    }
+   },
+   "additionalProperties": true
+  },
+  "sessionStatus": {
+   "type": "object",
+   "required": [
+    "active"
+   ],
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "controllerLabel": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Transport-derived identity only (tailnet node name or 'ADB (loopback)'); never client-supplied."
+    },
+    "transport": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "loopback",
+      "tsnet",
+      null
+     ]
+    },
+    "idleTimeoutSec": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "state": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/sessionState"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Mirror of backgroundTest.state when a background test exists; null/absent otherwise. backgroundTest.state is authoritative."
+    },
+    "mode": {
+     "$ref": "#/definitions/modeState",
+     "description": "Runtime script MODE (server-published, never a request field). OFF is the default and means the door is closed; ON only after person key pairing (#489), visible indicator, owner-picked auto-off, and switching OFF ends all sessions at once. No build-variant/debug flag gates the door."
+    },
+    "capabilities": {
+     "$ref": "#/definitions/capabilities",
+     "description": "Runtime capability flags; absence = unsupported/false. Per-response, not cached beyond the session. No build-type flags."
+    },
+    "actionRequirements": {
+     "$ref": "#/definitions/actionRequirementsMatrix",
+     "description": "Server-published per-action needs*/background/line/physical-device metadata. Never client-controlled request fields."
+    },
+    "backgroundTest": {
+     "$ref": "#/definitions/backgroundTest",
+     "description": "The background test session/operation, when one exists. state is authoritative; top-level state/interruptedBy/interruption/resourcesHeld are mirrors."
+    },
+    "controllerSessionId": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Transport-derived active controller session id; never client-supplied. Single active controller per device."
+    },
+    "activeControllerLabel": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Transport-derived active controller label; never client-supplied."
+    },
+    "interruptedBy": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/interruptedBy"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Mirror of backgroundTest.interruptedBy when a background session exists; null/absent otherwise."
+    },
+    "interruption": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/interruptionReport"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Mirror of backgroundTest.interruption when a background session exists; null/absent otherwise."
+    },
+    "resourcesHeld": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "window",
+       "mic",
+       "camera",
+       "speaker",
+       "focus",
+       "telephony"
+      ]
+     },
+     "description": "Mirror of backgroundTest.resourcesHeld when a background session exists; empty/absent otherwise. Must be empty after interruption/end."
+    }
+   },
+   "additionalProperties": true,
+   "description": "Session status. Base fields preserved (active/controllerLabel/transport/idleTimeoutSec). active is the base controller/transport-session flag, NOT the background work state: active=true with backgroundTest.state=interrupted is valid (controller connected, work interrupted/pause-tier). backgroundTest.state is authoritative. Additive runtime fields: mode (runtime modeState, OFF default), capabilities, actionRequirements, backgroundTest, controllerSessionId, activeControllerLabel, and mirrors state/interruptedBy/interruption/resourcesHeld. There is NO debugBuild/build-type flag. An interruption is represented as state=interrupted (never an error/failed action result)."
+  },
+  "uiCatalog": {
+   "type": "object",
+   "required": [
+    "issue",
+    "slice",
+    "entryCount",
+    "entries"
+   ],
+   "properties": {
+    "issue": {
+     "const": "WikiSteve/EvenSteven#489"
+    },
+    "slice": {
+     "const": "A"
+    },
+    "base": {
+     "type": "string"
+    },
+    "areas": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "area",
+       "entries"
+      ],
+      "properties": {
+       "area": {
+        "type": "string"
+       },
+       "entries": {
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "entryCount": {
+     "type": "integer"
+    },
+    "entries": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "id",
+       "parent",
+       "kind",
+       "role",
+       "label",
+       "states",
+       "actions",
+       "codePath",
+       "codeRef",
+       "dataSource",
+       "dataRef",
+       "enginePaths",
+       "conditions",
+       "sourceRef"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "description": "Stable id == proposed Compose testTag."
+       },
+       "parent": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string"
+       },
+       "role": {
+        "type": "string"
+       },
+       "label": {
+        "type": "object",
+        "additionalProperties": true
+       },
+       "states": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "actions": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "codePath": {
+        "type": "string"
+       },
+       "codeRef": {
+        "type": "string",
+        "pattern": "\\.(kt|xml):\\d+"
+       },
+       "dataSource": {
+        "type": "string"
+       },
+       "dataRef": {
+        "type": "string",
+        "pattern": "\\.(kt|xml):\\d+"
+       },
+       "enginePaths": {
+        "type": "object",
+        "required": [
+         "parity"
+        ],
+        "properties": {
+         "baresip": {
+          "type": "string"
+         },
+         "linphone": {
+          "type": "string"
+         },
+         "parity": {
+          "type": "string",
+          "enum": [
+           "identical",
+           "baresip-only",
+           "linphone-only",
+           "cellular-only",
+           "engine-neutral",
+           "sip-only"
+          ]
+         }
+        },
+        "additionalProperties": true
+       },
+       "conditions": {
+        "type": "string"
+       },
+       "sourceRef": {
+        "type": "string",
+        "pattern": "\\.(kt|xml):\\d+"
+       }
+      },
+      "additionalProperties": true
+     }
+    }
+   },
+   "additionalProperties": true
+  },
+  "safeText": {
+   "type": "string",
+   "description": "Category text only; never stack traces, secrets, key material, PII, raw media samples, numeric safety thresholds, or build-type details."
+  },
+  "interruptedBy": {
+   "type": "string",
+   "enum": [
+    "mode-off",
+    "real-call",
+    "user-foreground",
+    "mic-taken",
+    "camera-taken",
+    "low-battery",
+    "thermal",
+    "metered-network",
+    "doze",
+    "other"
+   ],
+   "description": "Reason the background session/action was interrupted (bg-tests lane-lead E spec: ten-value enum in precedence order mode-off > real-call > user-foreground > mic-taken > camera-taken > low-battery > thermal > metered-network > doze > other). The user always wins: these conditions pause or end the background work within 1 second and free all held resources. When several causes are active only the highest-precedence cause is reported; lower causes are coalesced. Precedence, paused-vs-terminal mapping and resume policy per cause are in interruptionPolicy. Do not widen."
+  },
+  "provenCheck": {
+   "type": "string",
+   "enum": [
+    "tone_injected",
+    "audio_measured",
+    "camera_frame_count",
+    "call_state_active",
+    "call_held",
+    "call_muted",
+    "setting_applied",
+    "text_accepted",
+    "state_read",
+    "media_frame_received",
+    "resources_released",
+    "mode_indicator_visible",
+    "test_line_isolated"
+   ],
+   "description": "Closed vocabulary of check ids for actionResult.proven. No raw media, no PII, no numeric thresholds, no build-type details."
+  },
+  "provenEntry": {
+   "type": "object",
+   "required": [
+    "check",
+    "result",
+    "atMs"
+   ],
+   "properties": {
+    "check": {
+     "$ref": "#/definitions/provenCheck"
+    },
+    "result": {
+     "$ref": "#/definitions/safeText"
+    },
+    "atMs": {
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "modeState": {
+   "type": "object",
+   "required": [
+    "state",
+    "visibleIndicator",
+    "sessionsTerminatedOnOff"
+   ],
+   "properties": {
+    "state": {
+     "enum": [
+      "off",
+      "on"
+     ],
+     "description": "off = default, background door closed. on = personally paired and enabled. There is no third state and no way to set this from a JSON request."
+    },
+    "visibleIndicator": {
+     "type": "boolean",
+     "description": "true while ON (visible status-bar / ongoing-notification indicator); false when OFF."
+    },
+    "sessionsTerminatedOnOff": {
+     "const": true,
+     "description": "Switching OFF ends every background session at once: running/pausing/interrupted/resuming -> ended with terminationReason=mode-off, outcome interrupted, interruptedBy=mode-off, resume=none; in-flight operations are cancelled (not failed)."
+    },
+    "activatedBy": {
+     "const": "person-at-phone",
+     "description": "ON only after a person at the phone pairs a key (#489). Never a script, intent, push, backup restore, or the JSON API itself."
+    },
+    "pairedKeyId": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Key id paired at the phone for the current ON period; null when OFF."
+    },
+    "autoOffSeconds": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1,
+     "description": "Owner-picked auto-off duration in seconds when ON; null when OFF. Required when state=on."
+    },
+    "autoOffAtMs": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "description": "Owner-picked auto-off deadline (epoch ms) when ON; null when OFF. Required when state=on."
+    },
+    "indicatorKind": {
+     "enum": [
+      "status_bar",
+      "ongoing_notification",
+      "lock_screen"
+     ],
+     "description": "Visible indicator presentation while ON (required-present only while ON per the on-branch enum); must be absent when OFF (off-branch types it null so any present value fails)."
+    },
+    "wireWhenOff": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/modeOffWireBehavior"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Wire-visible behavior when OFF: door closed / not enabled, no listener or NOT_ENABLED refusal, no mutation, no stand-in, no detailed telemetry, no additional measurable cost. Required when state=off; null/absent when ON."
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "const": "on"
+       }
+      },
+      "required": [
+       "state"
+      ]
+     },
+     "then": {
+      "required": [
+       "visibleIndicator",
+       "autoOffSeconds",
+       "autoOffAtMs",
+       "activatedBy",
+       "pairedKeyId"
+      ],
+      "properties": {
+       "visibleIndicator": {
+        "const": true
+       },
+       "autoOffSeconds": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "pairedKeyId": {
+        "type": "string"
+       },
+       "autoOffAtMs": {
+        "type": "integer"
+       },
+       "wireWhenOff": {
+        "type": "null"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "const": "off"
+       }
+      },
+      "required": [
+       "state"
+      ]
+     },
+     "then": {
+      "required": [
+       "wireWhenOff"
+      ],
+      "properties": {
+       "visibleIndicator": {
+        "const": false
+       },
+       "autoOffSeconds": {
+        "type": "null"
+       },
+       "autoOffAtMs": {
+        "type": "null"
+       },
+       "pairedKeyId": {
+        "type": "null"
+       },
+       "indicatorKind": {
+        "type": "null"
+       },
+       "wireWhenOff": {
+        "$ref": "#/definitions/modeOffWireBehavior"
+       }
+      }
+     }
+    }
+   ],
+   "additionalProperties": false
+  },
+  "modeOffWireBehavior": {
+   "type": "object",
+   "required": [
+    "listener",
+    "requestToBackgroundDoor",
+    "ifPresentedToBaseListener",
+    "mutation",
+    "standInActive",
+    "detailedTelemetry",
+    "measurableCost"
+   ],
+   "properties": {
+    "listener": {
+     "const": "not_running",
+     "description": "Nothing listens on the background door in OFF."
+    },
+    "requestToBackgroundDoor": {
+     "const": "no_response_connection_refused_or_timeout",
+     "description": "A probe of the closed background door gets no listener/response (connection refused or timeout)."
+    },
+    "ifPresentedToBaseListener": {
+     "const": "NOT_ENABLED",
+     "description": "If a background-only action is nevertheless presented to the base signed listener, it is refused with the existing NOT_ENABLED code (generic message, retryable=false) and no mutation."
+    },
+    "mutation": {
+     "const": "none",
+     "description": "No call/line/text/session/media/setting state is mutated."
+    },
+    "standInActive": {
+     "const": false,
+     "description": "No stand-in (synthetic mic/camera/measured audio) can be active."
+    },
+    "detailedTelemetry": {
+     "const": false,
+     "description": "No detailed background telemetry is exposed; only the minimal refusal/not-enabled state."
+    },
+    "measurableCost": {
+     "const": "no_additional_cost_beyond_base_listener",
+     "description": "No measurable background cost beyond the base listener's normal foreground cost."
+    }
+   },
+   "additionalProperties": false
+  },
+  "capabilities": {
+   "type": "object",
+   "required": [
+    "refreshPolicy"
+   ],
+   "description": "Runtime capability flags published inside sessionStatus / seenTree.session / seenTree. Every flag is optional; ABSENCE MEANS UNSUPPORTED (false). No flag may reveal build type (debug/release): all flags are runtime capabilities of the current build+mode+engine. Capabilities are per-response, not cached beyond the session: after any refusal following an advertised capability, the client MUST re-read sessionStatus. Old clients ignore unknown flags and treat absence as false.",
+   "properties": {
+    "refreshPolicy": {
+     "const": "per_response_re_read_on_refusal",
+     "description": "Capabilities are per-response, not cached beyond the session; re-read sessionStatus on any refusal after an advertised capability."
+    },
+    "backgroundModeSupported": {
+     "type": "boolean",
+     "description": "Runtime support for the mode model / background actions in this build. Absence = unsupported/false. This is not a current-activation flag; read mode.state for OFF/ON."
+    },
+    "mediaInjectionSupported": {
+     "type": "boolean",
+     "description": "Runtime support for stand-in injection/measurement on existing engine ports (mic tone/file, measured audio, synthetic camera). Not a build-type flag; false when the runtime/engine cannot use the ports. Absence = unsupported/false."
+    },
+    "progressSupported": {
+     "type": "boolean",
+     "description": "Progress events / latest progress in backgroundTest.progressEventsLatest. Absence = unsupported/false."
+    },
+    "resumeSupported": {
+     "type": "boolean",
+     "description": "session.resume supported for resumable interruptions. Absence = unsupported/false."
+    },
+    "testLineIsolationSupported": {
+     "type": "boolean",
+     "description": "Server enforces testLineId isolation and emergency checks on line-affecting actions. Absence = unsupported/false."
+    },
+    "interruptionReportingSupported": {
+     "type": "boolean",
+     "description": "Interruption reports / actionResult.status=interrupted available. Absence = unsupported/false."
+    },
+    "actionRequirementsSupported": {
+     "type": "boolean",
+     "description": "Per-action needs* matrix published in actionRequirements. Absence = unsupported/false."
+    }
+   },
+   "additionalProperties": false
+  },
+  "interruptionMapping": {
+   "type": "object",
+   "required": [
+    "interruptedBy",
+    "sessionEffect",
+    "resumable",
+    "terminal",
+    "actionEffect",
+    "resumePolicy"
+   ],
+   "properties": {
+    "interruptedBy": {
+     "$ref": "#/definitions/interruptedBy"
+    },
+    "sessionEffect": {
+     "enum": [
+      "interrupted",
+      "ended"
+     ],
+     "description": "interrupted = pause-tier cause: session reaches interrupted (resumable per cause) after pause-complete; ended = end-tier cause: session ends at once (bg-tests E spec machine: running --interrupt--> pausing --pause-complete--> interrupted; escalate/end tiers end)."
+    },
+    "resumable": {
+     "type": "boolean"
+    },
+    "terminal": {
+     "type": "boolean"
+    },
+    "actionEffect": {
+     "const": "interrupted"
+    },
+    "resumePolicy": {
+     "enum": [
+      "auto",
+      "manual",
+      "none"
+     ],
+     "description": "bg-tests E spec resume policy per cause: auto | manual | none. mode-off is none (switch OFF ends all sessions, resume=none); user-foreground is manual (do NOT auto-resume merely because the app backgrounds again). Threshold tiers (warn vs critical, MODERATE vs SEVERE, offline-impossible escalate) are ratify-open with rc-actions; the published mapping row carries the pause-tier policy."
+    }
+   },
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "interruptedBy": {
+        "const": "mode-off"
+       }
+      },
+      "required": [
+       "interruptedBy"
+      ]
+     },
+     "then": {
+      "properties": {
+       "resumePolicy": {
+        "const": "none"
+       },
+       "resumable": {
+        "const": false
+       },
+       "sessionEffect": {
+        "const": "ended"
+       },
+       "terminal": {
+        "const": true
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "interruptedBy": {
+        "const": "user-foreground"
+       }
+      },
+      "required": [
+       "interruptedBy"
+      ]
+     },
+     "then": {
+      "properties": {
+       "resumePolicy": {
+        "const": "manual"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "interruptionPolicy": {
+   "type": "object",
+   "description": "Normative interruption policy (bg-tests E spec). Precedence is highest-first: mode-off > real-call > user-foreground > mic-taken > camera-taken > low-battery > thermal > metered-network > doze > other; when several causes are active only the highest-precedence cause is reported and lower causes are coalesced (no re-entry, no double resource free, deadline not reset). Session effect, resumability and resume policy are per cause (resumePolicy auto|manual|none). An interruption is NEVER a failure: actionResult.status='interrupted' with ok=true, no errorBody, interruptedBy reported; an unresolved interruption stays interrupted, never failed. <1s deadline: at detection+1000ms the state is >= interrupted, all needs[] freed, the control event emitted, seen/act reflect interrupted. Terminal causes leave the session interrupted/ended; a new session may start after the condition clears.",
+   "required": [
+    "precedence",
+    "mapping",
+    "coalescing",
+    "reentrancy",
+    "resumePolicyPerCause"
+   ],
+   "properties": {
+    "precedence": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/interruptedBy"
+     },
+     "const": [
+      "mode-off",
+      "real-call",
+      "user-foreground",
+      "mic-taken",
+      "camera-taken",
+      "low-battery",
+      "thermal",
+      "metered-network",
+      "doze",
+      "other"
+     ],
+     "description": "Highest precedence first, exactly the ten E-spec values in E order (mode-off > real-call > user-foreground > mic-taken > camera-taken > low-battery > thermal > metered-network > doze > other)."
+    },
+    "mapping": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/interruptionMapping"
+     },
+     "minItems": 10,
+     "maxItems": 10,
+     "description": "One entry per interruptedBy value, in precedence order (ten): mapping[i].interruptedBy MUST equal precedence[i] for every i, entries unique by interruptedBy, all ten causes covered exactly once. JSON Schema cannot enforce per-position equality; conformance MUST check it (rc-integrate)."
+    },
+    "coalescing": {
+     "const": true
+    },
+    "reentrancy": {
+     "const": "coalesced_no_reentry_resources_freed_once",
+     "description": "A new interrupt while pausing/interrupted is coalesced into the higher-precedence reason; state stays pausing (deadline not reset), interruptedBy keeps higher precedence, freed[] unions, stricter resume policy wins; handling is idempotent and resources are freed once."
+    },
+    "resumePolicyPerCause": {
+     "const": true,
+     "description": "Resume policy is per cause in interruptionMapping.resumePolicy (auto|manual|none): mode-off none (switch OFF ends all sessions, resume=none), user-foreground manual (do NOT auto-resume merely because the app backgrounds again)."
+    }
+   },
+   "additionalProperties": false
+  },
+  "actionRequirements": {
+   "type": "object",
+   "description": "Base five-boolean per-action capability/resource requirement object. needsX=true means the action cannot complete correctly without that resource/capability; the server MUST refuse or interrupt (never silently degrade) when a needed resource is unavailable. needsX=false means the action MUST NOT acquire/touch that resource. These are server-published metadata, never request fields. This object is the needs* core; actionRequirementEntry adds background/line/physical-device metadata.",
+   "properties": {
+    "needsWindow": {
+     "type": "boolean",
+     "default": false,
+     "description": "Requires visible window/activity/foreground UI."
+    },
+    "needsMic": {
+     "type": "boolean",
+     "default": false,
+     "description": "Requires microphone capture (or the media-injection/measurement pipeline for action.media_inject per kind)."
+    },
+    "needsCamera": {
+     "type": "boolean",
+     "default": false,
+     "description": "Requires camera capture (or the synthetic-camera injection pipeline for action.media_inject per kind)."
+    },
+    "needsSpeaker": {
+     "type": "boolean",
+     "default": false,
+     "description": "Requires audible speaker/output route (or the audio-measurement pipeline for action.media_inject speaker_measure; not audible playback to the user)."
+    },
+    "needsFocus": {
+     "type": "boolean",
+     "default": false,
+     "description": "Requires input/focus ownership (keyboard/IME or foreground app focus)."
+    }
+   },
+   "required": [
+    "needsWindow",
+    "needsMic",
+    "needsCamera",
+    "needsSpeaker",
+    "needsFocus"
+   ],
+   "additionalProperties": false
+  },
+  "actionRequirementEntry": {
+   "type": "object",
+   "required": [
+    "needsWindow",
+    "needsMic",
+    "needsCamera",
+    "needsSpeaker",
+    "needsFocus",
+    "backgroundCapable",
+    "lineAffecting",
+    "physicalDeviceUse"
+   ],
+   "properties": {
+    "needsWindow": {
+     "type": "boolean",
+     "description": "Requires visible window/activity/foreground UI."
+    },
+    "needsMic": {
+     "type": "boolean",
+     "description": "Requires microphone capture or the media pipeline for the selected media kind."
+    },
+    "needsCamera": {
+     "type": "boolean",
+     "description": "Requires camera capture or the synthetic-camera pipeline for the selected media kind."
+    },
+    "needsSpeaker": {
+     "type": "boolean",
+     "description": "Requires speaker/output or the audio-measurement pipeline for the selected media kind; not audible playback to the user for measurement."
+    },
+    "needsFocus": {
+     "type": "boolean",
+     "description": "Requires input/focus ownership (keyboard/IME or foreground app focus)."
+    },
+    "backgroundCapable": {
+     "type": "boolean",
+     "description": "true = the action can run with runtime mode ON without a visible window or focus (using existing engine ports/stand-ins where declared). false = foreground-only."
+    },
+    "lineAffecting": {
+     "type": "boolean",
+     "description": "true = acts on a line/account; requires testLineId and MUST never default to the current/primary/user line."
+    },
+    "physicalDeviceUse": {
+     "enum": [
+      "none",
+      "existing-engine-port",
+      "physical-device"
+     ],
+     "description": "none = no physical mic/camera/speaker use. existing-engine-port = stand-in uses an existing engine media port (injection/measurement) without opening physical devices in a user-visible way. physical-device = uses the real device (e.g. camera_switch on a test call); interruption/mic-taken-camera-taken policy still applies."
+    }
+   },
+   "additionalProperties": false
+  },
+  "actionRequirementsMatrix": {
+   "type": "object",
+   "description": "Canonical server-published requirement matrix for every actionName. Keys are actionName values; each entry is an actionRequirementEntry with the canonical needs*/background/line/physical-device values enforced by const. This is metadata, never a client-controlled request object. For action.media_inject the baseline is all-false and the selected media kind's override in mediaInjectionCapabilityOverrides raises the relevant pipeline need; the effective requirement is the OR. Background capability means runtime mode ON, not a debug build.",
+   "properties": {
+    "seen.get": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": false
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.tap": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": true
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": true
+        },
+        "backgroundCapable": {
+         "const": false
+        },
+        "lineAffecting": {
+         "const": false
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.long_press": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": true
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": true
+        },
+        "backgroundCapable": {
+         "const": false
+        },
+        "lineAffecting": {
+         "const": false
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.text": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": true
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": true
+        },
+        "backgroundCapable": {
+         "const": false
+        },
+        "lineAffecting": {
+         "const": false
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.key": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": true
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": true
+        },
+        "backgroundCapable": {
+         "const": false
+        },
+        "lineAffecting": {
+         "const": false
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.swipe": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": true
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": true
+        },
+        "backgroundCapable": {
+         "const": false
+        },
+        "lineAffecting": {
+         "const": false
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "session.status": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": false
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "session.stop": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": false
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "session.pause": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": false
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "session.resume": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": false
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.call_place": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.call_answer": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.call_end": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.call_hold": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.call_mute": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.camera_switch": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": true
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "physical-device"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.text_send": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.setting_set": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.state_read": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "none"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "action.media_inject": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/actionRequirementEntry"
+      },
+      {
+       "properties": {
+        "needsWindow": {
+         "const": false
+        },
+        "needsMic": {
+         "const": false
+        },
+        "needsCamera": {
+         "const": false
+        },
+        "needsSpeaker": {
+         "const": false
+        },
+        "needsFocus": {
+         "const": false
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "existing-engine-port"
+        }
+       },
+       "required": [
+        "needsWindow",
+        "needsMic",
+        "needsCamera",
+        "needsSpeaker",
+        "needsFocus",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    }
+   },
+   "required": [
+    "seen.get",
+    "action.tap",
+    "action.long_press",
+    "action.text",
+    "action.key",
+    "action.swipe",
+    "session.status",
+    "session.stop",
+    "session.pause",
+    "session.resume",
+    "action.call_place",
+    "action.call_answer",
+    "action.call_end",
+    "action.call_hold",
+    "action.call_mute",
+    "action.camera_switch",
+    "action.text_send",
+    "action.setting_set",
+    "action.state_read",
+    "action.media_inject"
+   ],
+   "additionalProperties": false
+  },
+  "mediaInjectionRequirement": {
+   "type": "object",
+   "required": [
+    "needsWindow",
+    "needsMic",
+    "needsCamera",
+    "needsSpeaker",
+    "needsFocus",
+    "backgroundCapable",
+    "lineAffecting",
+    "physicalDeviceUse"
+   ],
+   "properties": {
+    "needsWindow": {
+     "type": "boolean",
+     "description": "Requires visible window/activity/foreground UI."
+    },
+    "needsMic": {
+     "type": "boolean",
+     "description": "Requires the microphone injection/measurement pipeline."
+    },
+    "needsCamera": {
+     "type": "boolean",
+     "description": "Requires the synthetic-camera injection pipeline."
+    },
+    "needsSpeaker": {
+     "type": "boolean",
+     "description": "Requires the audio measurement pipeline (not audible playback to the user)."
+    },
+    "needsFocus": {
+     "type": "boolean",
+     "description": "Requires input/focus ownership."
+    },
+    "backgroundCapable": {
+     "type": "boolean",
+     "description": "true = can run with runtime mode ON without a window/focus."
+    },
+    "lineAffecting": {
+     "type": "boolean",
+     "description": "true = requires testLineId and never defaults to the current/user line."
+    },
+    "physicalDeviceUse": {
+     "enum": [
+      "none",
+      "existing-engine-port",
+      "physical-device"
+     ],
+     "description": "Media stand-ins use existing-engine-port only."
+    }
+   },
+   "additionalProperties": false
+  },
+  "mediaInjectionCapabilityOverrides": {
+   "type": "object",
+   "description": "Per-kind effective requirements for action.media_inject. These override the media_inject baseline entry: the server uses the OR of the baseline and the selected kind's override. needsMic/needsCamera/needsSpeaker here denote media-pipeline capabilities (injection/measurement), NOT physical device capture/playback; physicalDeviceUse is existing-engine-port for every kind. All kinds are runtime-mode-gated (mode ON), not debug-build-gated.",
+   "properties": {
+    "mic_tone": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/mediaInjectionRequirement"
+      },
+      {
+       "properties": {
+        "needsMic": {
+         "const": true
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "existing-engine-port"
+        }
+       },
+       "required": [
+        "needsMic",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "mic_file": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/mediaInjectionRequirement"
+      },
+      {
+       "properties": {
+        "needsMic": {
+         "const": true
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "existing-engine-port"
+        }
+       },
+       "required": [
+        "needsMic",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "speaker_measure": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/mediaInjectionRequirement"
+      },
+      {
+       "properties": {
+        "needsSpeaker": {
+         "const": true
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "existing-engine-port"
+        }
+       },
+       "required": [
+        "needsSpeaker",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    },
+    "camera_synthetic": {
+     "allOf": [
+      {
+       "$ref": "#/definitions/mediaInjectionRequirement"
+      },
+      {
+       "properties": {
+        "needsCamera": {
+         "const": true
+        },
+        "backgroundCapable": {
+         "const": true
+        },
+        "lineAffecting": {
+         "const": true
+        },
+        "physicalDeviceUse": {
+         "const": "existing-engine-port"
+        }
+       },
+       "required": [
+        "needsCamera",
+        "backgroundCapable",
+        "lineAffecting",
+        "physicalDeviceUse"
+       ]
+      }
+     ]
+    }
+   },
+   "required": [
+    "mic_tone",
+    "mic_file",
+    "speaker_measure",
+    "camera_synthetic"
+   ],
+   "additionalProperties": false
+  },
+  "sessionState": {
+   "type": "string",
+   "enum": [
+    "running",
+    "pausing",
+    "interrupted",
+    "resuming",
+    "ended"
+   ],
+   "description": "bg-tests E spec state machine: running --interrupt--> pausing --pause-complete--> interrupted --resume-ok--> resuming --resume-complete--> running; interrupted --resume-impossible--> ended(interrupted); any non-ended --cancel--> ended(cancelled); only a genuine bug -> ended(failed-real-bug). 'ended' is terminal-only for explicit session.stop, normal completion, mode switch-off, resume-impossible, cancel or genuine bug; it is not an interruption outcome failure. interrupted is terminal for non-resumable causes (see interruptionPolicy) and resumable per cause resumePolicy after the condition clears. A second trigger while pausing keeps state pausing, deadline not reset, higher-precedence interruptedBy kept, freed[] unioned."
+  },
+  "stateTransition": {
+   "type": "object",
+   "required": [
+    "from",
+    "to",
+    "trigger"
+   ],
+   "properties": {
+    "from": {
+     "$ref": "#/definitions/sessionState"
+    },
+    "to": {
+     "$ref": "#/definitions/sessionState"
+    },
+    "trigger": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": false
+  },
+  "sessionLifecycle": {
+   "type": "object",
+   "description": "Normative session state machine (bg-tests E spec). States: running, pausing, interrupted, resuming, ended (ended terminal-only). Initial: running. Edges: running --interrupt--> pausing --pause-complete--> interrupted --resume-ok--> resuming --resume-complete--> running; interrupted --resume-impossible--> ended(interrupted); any non-ended --cancel--> ended(cancelled); only a genuine bug -> ended(failed-real-bug). Any interruption is NEVER a failure; it is reported as interrupted (pause-tier, resumable per cause resumePolicy) or ended (end-tier) with interruptedBy and freed resources, never failed. Resume is per cause auto|manual|none (mode-off none, user-foreground manual); unresolved interruption stays interrupted. Switching mode OFF ends every session at once (running/pausing/interrupted/resuming -> ended, terminationReason=mode-off, outcome interrupted, interruptedBy=mode-off, resume=none; in-flight operations cancelled, not failed). No transition out of ended.",
+   "required": [
+    "states",
+    "initial",
+    "terminal",
+    "resumableCauses",
+    "nonResumableCauses",
+    "transitions",
+    "resumePolicyPerCause"
+   ],
+   "properties": {
+    "states": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/sessionState"
+     },
+     "minItems": 5,
+     "maxItems": 5
+    },
+    "initial": {
+     "const": "running"
+    },
+    "terminal": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "const": [
+      "ended"
+     ],
+     "description": "ended is the only state with no outgoing transitions. interrupted is terminal only for non-resumable causes per interruptionPolicy."
+    },
+    "resumableCauses": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/interruptedBy"
+     },
+     "const": [
+      "real-call",
+      "user-foreground",
+      "mic-taken",
+      "camera-taken",
+      "low-battery",
+      "thermal",
+      "metered-network",
+      "doze",
+      "other"
+     ],
+     "description": "Pause-tier causes: resumable per cause resumePolicy after the condition clears (bg-tests E trigger table pause rows). Escalate tiers (real-call ACTIVE/second leg, low-battery low/critical, thermal SEVERE, metered offline-impossible) end the session regardless."
+    },
+    "nonResumableCauses": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/interruptedBy"
+     },
+     "const": [
+      "mode-off"
+     ],
+     "description": "mode-off: switch OFF ends all sessions at once, resume=none (E S7). Genuine bugs end as failed-real-bug outcome, not an interruptedBy cause."
+    },
+    "transitions": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/stateTransition"
+     },
+     "minItems": 12
+    },
+    "resumePolicyPerCause": {
+     "const": true
+    }
+   },
+   "additionalProperties": false
+  },
+  "interruptionReport": {
+   "type": "object",
+   "required": [
+    "state",
+    "interruptedBy",
+    "resourcesReleased",
+    "timestampMs",
+    "resumable"
+   ],
+   "properties": {
+    "state": {
+     "const": "interrupted"
+    },
+    "interruptedBy": {
+     "$ref": "#/definitions/interruptedBy"
+    },
+    "resourcesReleased": {
+     "const": true,
+     "description": "The final report is emitted only after all resources are freed (within 1s)."
+    },
+    "timestampMs": {
+     "type": "integer"
+    },
+    "timestampMono": {
+     "type": "integer",
+     "description": "elapsedRealtime ms at detection; latency proof (bg-tests E lead resolution)."
+    },
+    "resumable": {
+     "type": "boolean",
+     "description": "Derived from interruptionPolicy.mapping: true only for pause-tier causes real-call/user-foreground/mic-taken/camera-taken/low-battery/thermal/metered-network/doze/other per their resumePolicy; false for mode-off."
+    },
+    "detail": {
+     "$ref": "#/definitions/safeText"
+    },
+    "action": {
+     "$ref": "#/definitions/actionName",
+     "description": "Action that was interrupted, if any."
+    },
+    "requestId": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "uuid"
+    },
+    "operationId": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "format": "uuid"
+    }
+   },
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "resumable": {
+        "const": true
+       }
+      },
+      "required": [
+       "resumable"
+      ]
+     },
+     "then": {
+      "properties": {
+       "interruptedBy": {
+        "enum": [
+         "real-call",
+         "user-foreground",
+         "mic-taken",
+         "camera-taken",
+         "low-battery",
+         "thermal",
+         "metered-network",
+         "doze",
+         "other"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "resumable": {
+        "const": false
+       }
+      },
+      "required": [
+       "resumable"
+      ]
+     },
+     "then": {
+      "properties": {
+       "interruptedBy": {
+        "enum": [
+         "mode-off",
+         "real-call",
+         "user-foreground",
+         "mic-taken",
+         "camera-taken",
+         "low-battery",
+         "thermal",
+         "metered-network",
+         "doze",
+         "other"
+        ],
+        "description": "mode-off is always non-resumable (resume=none); escalate end-tiers of pause-tier causes may also report non-resumable."
+       }
+      }
+     }
+    }
+   ]
+  },
+  "interruptionEntry": {
+   "type": "object",
+   "description": "bg-tests E spec interruptions[{at,by,freed[],resumed_at}] entry; at = epoch ms, atMono = elapsedRealtime ms (lead resolution: deadline math on mono).",
+   "required": [
+    "at",
+    "atMono",
+    "by",
+    "freed",
+    "resumed_at"
+   ],
+   "properties": {
+    "at": {
+     "type": "integer",
+     "description": "epoch ms when the interruption was detected."
+    },
+    "atMono": {
+     "type": "integer",
+     "description": "elapsedRealtime ms when detected; latency proof."
+    },
+    "by": {
+     "$ref": "#/definitions/interruptedBy"
+    },
+    "freed": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "window",
+       "mic",
+       "camera",
+       "speaker",
+       "focus",
+       "telephony"
+      ]
+     }
+    },
+    "resumed_at": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "description": "epoch ms when resumed; null if not resumed."
+    },
+    "resumedAtMono": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "interruption": {
+     "$ref": "#/definitions/interruptionReport"
+    }
+   },
+   "additionalProperties": false
+  },
+  "segmentEntry": {
+   "type": "object",
+   "description": "bg-tests E spec segments[] entry; resume creates a new segment; startedAt/endedAt epoch ms plus startedAtMono/endedAtMono elapsedRealtime ms.",
+   "required": [
+    "segmentId",
+    "startedAt",
+    "endedAt",
+    "startedAtMono",
+    "endedAtMono",
+    "outcome",
+    "stepsFrom",
+    "stepsTo",
+    "checkpoint",
+    "interruptedBy",
+    "evidenceSeqFrom",
+    "evidenceSeqTo"
+   ],
+   "properties": {
+    "segmentId": {
+     "type": "string"
+    },
+    "startedAt": {
+     "type": "integer"
+    },
+    "endedAt": {
+     "type": "integer"
+    },
+    "startedAtMono": {
+     "type": "integer"
+    },
+    "endedAtMono": {
+     "type": "integer"
+    },
+    "outcome": {
+     "enum": [
+      "completed",
+      "interrupted",
+      "cancelled",
+      "failed-real-bug"
+     ]
+    },
+    "stepsFrom": {
+     "type": "integer"
+    },
+    "stepsTo": {
+     "type": "integer"
+    },
+    "checkpoint": {
+     "type": "string"
+    },
+    "interruptedBy": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/interruptedBy"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "evidenceSeqFrom": {
+     "type": "integer"
+    },
+    "evidenceSeqTo": {
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "progressEvent": {
+   "type": "object",
+   "description": "Progress event for long-running/background actions, polled (not pushed) through sessionStatus.backgroundTest.progressEventsLatest / progressEvents ring. Dedup identity is progressId; seq is monotonic per operationId; at most one terminal event per operationId, after which no further events exist. Clients ignore seq <= lastSeen. 'interrupted' is a terminal non-failure phase; 'failed' is a real failure. Progress reads are side-effect-free and do not enter the (keyId,requestId) idempotency ledger. Category text only; no PII/raw media/thresholds/build-type.",
+   "required": [
+    "progressId",
+    "seq",
+    "operationId",
+    "phase",
+    "terminal",
+    "updatedAtMs"
+   ],
+   "properties": {
+    "progressId": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Dedup identity. Clients dedupe by progressId; the same event must not be applied twice."
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "Monotonic per operationId, starts at 1, increments by 1; never regresses."
+    },
+    "operationId": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Logical operation this event belongs to; equals actionResult.operationId for the originating request."
+    },
+    "requestId": {
+     "type": "string",
+     "format": "uuid",
+     "description": "Originating wireRequest id for correlation/idempotency; not the dedup key."
+    },
+    "action": {
+     "$ref": "#/definitions/actionName"
+    },
+    "state": {
+     "$ref": "#/definitions/sessionState"
+    },
+    "phase": {
+     "enum": [
+      "started",
+      "running",
+      "completed",
+      "interrupted",
+      "failed",
+      "cancelled"
+     ]
+    },
+    "terminal": {
+     "type": "boolean",
+     "description": "true only for the single terminal event of the operation; at most one terminal per operationId."
+    },
+    "updatedAtMs": {
+     "type": "integer"
+    },
+    "percent": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0,
+     "maximum": 100
+    },
+    "step": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "totalSteps": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "message": {
+     "$ref": "#/definitions/safeText"
+    },
+    "interruptedBy": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/interruptedBy"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "error": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/errorBody"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Only when phase=failed (real failure). Never for interrupted/completed/cancelled."
+    },
+    "interruption": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/interruptionReport"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Present when phase=interrupted, after resourcesReleased."
+    }
+   },
+   "additionalProperties": true,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "phase": {
+        "enum": [
+         "completed",
+         "interrupted",
+         "failed",
+         "cancelled"
+        ]
+       }
+      },
+      "required": [
+       "phase"
+      ]
+     },
+     "then": {
+      "properties": {
+       "terminal": {
+        "const": true
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "terminal": {
+        "const": true
+       }
+      },
+      "required": [
+       "terminal"
+      ]
+     },
+     "then": {
+      "properties": {
+       "phase": {
+        "enum": [
+         "completed",
+         "interrupted",
+         "failed",
+         "cancelled"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "phase": {
+        "const": "interrupted"
+       }
+      },
+      "required": [
+       "phase"
+      ]
+     },
+     "then": {
+      "required": [
+       "interruptedBy",
+       "interruption"
+      ],
+      "properties": {
+       "interruptedBy": {
+        "$ref": "#/definitions/interruptedBy"
+       },
+       "interruption": {
+        "$ref": "#/definitions/interruptionReport"
+       },
+       "error": {
+        "type": "null"
+       },
+       "terminal": {
+        "const": true
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "phase": {
+        "const": "completed"
+       }
+      },
+      "required": [
+       "phase"
+      ]
+     },
+     "then": {
+      "properties": {
+       "error": {
+        "type": "null"
+       },
+       "interruptedBy": {
+        "type": "null"
+       },
+       "interruption": {
+        "type": "null"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "phase": {
+        "const": "cancelled"
+       }
+      },
+      "required": [
+       "phase"
+      ]
+     },
+     "then": {
+      "properties": {
+       "error": {
+        "type": "null"
+       },
+       "interruptedBy": {
+        "type": "null"
+       },
+       "interruption": {
+        "type": "null"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "phase": {
+        "const": "failed"
+       }
+      },
+      "required": [
+       "phase"
+      ]
+     },
+     "then": {
+      "required": [
+       "error"
+      ],
+      "properties": {
+       "error": {
+        "$ref": "#/definitions/errorBody"
+       },
+       "interruptedBy": {
+        "type": "null"
+       },
+       "interruption": {
+        "type": "null"
+       },
+       "terminal": {
+        "const": true
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "phase": {
+        "enum": [
+         "started",
+         "running"
+        ]
+       }
+      },
+      "required": [
+       "phase"
+      ]
+     },
+     "then": {
+      "properties": {
+       "terminal": {
+        "const": false
+       },
+       "error": {
+        "type": "null"
+       },
+       "interruptedBy": {
+        "type": "null"
+       },
+       "interruption": {
+        "type": "null"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "idempotencyPolicy": {
+   "type": "object",
+   "description": "Idempotency and replay rules for background operations. The (keyId,requestId) ledger applies to the originating action request only; progress events are not in the ledger and progress reads are side-effect-free.",
+   "required": [
+    "exactRetry",
+    "sameIdDifferentPayload",
+    "interruptedBeforeDispatch",
+    "retryRequiresNewRequestId",
+    "progressNotInLedger",
+    "progressReadsSideEffectFree"
+   ],
+   "properties": {
+    "exactRetry": {
+     "const": "cached_original_response"
+    },
+    "sameIdDifferentPayload": {
+     "const": "refused_idempotency_conflict_never_executed"
+    },
+    "interruptedBeforeDispatch": {
+     "const": "cached_interrupted_result"
+    },
+    "retryRequiresNewRequestId": {
+     "const": true
+    },
+    "progressNotInLedger": {
+     "const": true
+    },
+    "progressReadsSideEffectFree": {
+     "const": true
+    }
+   },
+   "additionalProperties": false
+  },
+  "emergencyPolicy": {
+   "type": "object",
+   "description": "Emergency-number rule for background call origination. The base rule applies unchanged: refuse before dispatch on every transport/engine, including contact/account/number resolution to a dial target. Never dial emergency numbers, even on a test line or in mode ON.",
+   "required": [
+    "appliesTo",
+    "evaluatedBeforeDispatch",
+    "neverDial",
+    "code",
+    "noTestCall"
+   ],
+   "properties": {
+    "appliesTo": {
+     "const": "background call origination, including contact/account/number resolution to a dial target"
+    },
+    "evaluatedBeforeDispatch": {
+     "const": true
+    },
+    "neverDial": {
+     "const": true
+    },
+    "code": {
+     "const": "EMERGENCY_NUMBER_BLOCKED"
+    },
+    "noTestCall": {
+     "const": true,
+     "description": "An emergency target places no call and mutates no call state, even in mode ON or on a test line."
+    }
+   },
+   "additionalProperties": false
+  },
+  "backgroundConstraints": {
+   "type": "object",
+   "description": "Machine-readable owner constraints for the runtime MODE model. These are invariants, not runtime fields.",
+   "required": [
+    "oneApp",
+    "oneCore",
+    "oneBuild",
+    "noSecondListener",
+    "noBuildConfigDebug",
+    "standInsOnExistingEnginePortsOnly",
+    "modeNeverChangesCallLineTextUnlessStandIn",
+    "testLineIsolationRequired",
+    "resumePolicyPerCause"
+   ],
+   "properties": {
+    "oneApp": {
+     "const": true,
+     "description": "ONE EvenSteven app; no second app."
+    },
+    "oneCore": {
+     "const": true,
+     "description": "ONE core; no second core."
+    },
+    "oneBuild": {
+     "const": true,
+     "description": "ONE build; debug is a runtime MODE switch, not a build variant."
+    },
+    "noSecondListener": {
+     "const": true,
+     "description": "Mode OFF = no background listener/door; no second app/coordinator/engine/screen."
+    },
+    "noBuildConfigDebug": {
+     "const": true,
+     "description": "No build-type debug flag gates the JSON door, telemetry or on-phone stand-ins; runtime mode only."
+    },
+    "standInsOnExistingEnginePortsOnly": {
+     "const": true,
+     "description": "Synthetic mic/camera/measured audio are stand-ins on EXISTING engine ports only."
+    },
+    "modeNeverChangesCallLineTextUnlessStandIn": {
+     "const": true,
+     "description": "The mode never changes call/line/text behaviour unless a script explicitly plugs in a stand-in."
+    },
+    "testLineIsolationRequired": {
+     "const": true,
+     "description": "Every line-affecting/background call/media/setting/text/state-read action requires testLineId; never the user's lines; no default-to-current line."
+    },
+    "resumePolicyPerCause": {
+     "const": true,
+     "description": "Resume policy per cause auto|manual|none (bg-tests E spec); mode-off none, user-foreground manual; unresolved interruption stays interrupted, never failed."
+    }
+   },
+   "additionalProperties": false
+  },
+  "controllerPolicy": {
+   "type": "object",
+   "description": "Single-active-controller policy. controllerLabel/activeControllerLabel/controllerSessionId are transport-derived and never client-supplied. There is no silent takeover: a second controller receives CONTROLLER_CONFLICT (retryable=false) and the active controller must explicitly session.stop before another controller can take over.",
+   "required": [
+    "singleActiveController",
+    "takeover",
+    "secondControllerCode",
+    "identitySource",
+    "sessionStopRequired"
+   ],
+   "properties": {
+    "singleActiveController": {
+     "const": true
+    },
+    "takeover": {
+     "const": "none_by_default_explicit_session_stop_from_active_controller"
+    },
+    "secondControllerCode": {
+     "const": "CONTROLLER_CONFLICT"
+    },
+    "identitySource": {
+     "const": "transport_derived_never_client_supplied"
+    },
+    "sessionStopRequired": {
+     "const": true,
+     "description": "The active controller must explicitly session.stop before another controller can take over."
+    }
+   },
+   "additionalProperties": false
+  },
+  "mediaInjection": {
+   "type": "object",
+   "required": [
+    "kind",
+    "port"
+   ],
+   "properties": {
+    "kind": {
+     "enum": [
+      "mic_tone",
+      "mic_file",
+      "speaker_measure",
+      "camera_synthetic"
+     ]
+    },
+    "port": {
+     "enum": [
+      "mic-injection",
+      "camera-injection",
+      "audio-measurement"
+     ],
+     "description": "Existing engine media port used by the stand-in. Never a second app/core/coordinator/engine/screen."
+    },
+    "source": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "description": "Source for injection.",
+     "properties": {
+      "toneHz": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 1,
+       "description": "For mic_tone."
+      },
+      "durationMs": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 0
+      },
+      "fileRef": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "For mic_file: server-side/stored test-media reference/token, not an arbitrary user path."
+      },
+      "pattern": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "For camera_synthetic: e.g. color-bars, frames."
+      }
+     },
+     "additionalProperties": false
+    },
+    "engine": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "baresip",
+      "linphone",
+      "auto",
+      null
+     ],
+     "default": "auto",
+     "description": "Target engine; auto selects active/appropriate engine."
+    },
+    "measure": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "description": "Measurement options for speaker_measure.",
+     "properties": {
+      "durationMs": {
+       "type": [
+        "integer",
+        "null"
+       ],
+       "minimum": 0
+      },
+      "metrics": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "enum": [
+         "rms",
+         "peak",
+         "frequencyHz",
+         "snrDb",
+         "packets"
+        ]
+       }
+      }
+     },
+     "additionalProperties": false
+    }
+   },
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "mic_tone"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "required": [
+       "source"
+      ],
+      "properties": {
+       "source": {
+        "type": "object",
+        "required": [
+         "toneHz"
+        ],
+        "properties": {
+         "toneHz": {
+          "type": "integer",
+          "minimum": 1
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "mic_file"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "required": [
+       "source"
+      ],
+      "properties": {
+       "source": {
+        "type": "object",
+        "required": [
+         "fileRef"
+        ],
+        "properties": {
+         "fileRef": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "speaker_measure"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "required": [
+       "measure"
+      ],
+      "properties": {
+       "measure": {
+        "type": "object"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "camera_synthetic"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "required": [
+       "source"
+      ],
+      "properties": {
+       "source": {
+        "type": "object",
+        "required": [
+         "pattern"
+        ],
+        "properties": {
+         "pattern": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "enum": [
+         "mic_tone",
+         "mic_file"
+        ]
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "port": {
+        "const": "mic-injection"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "camera_synthetic"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "port": {
+        "const": "camera-injection"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "speaker_measure"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "port": {
+        "const": "audio-measurement"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "enum": [
+         "mic_tone",
+         "mic_file",
+         "camera_synthetic"
+        ]
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "required": [
+       "source"
+      ],
+      "properties": {
+       "source": {
+        "type": "object"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "speaker_measure"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "required": [
+       "measure"
+      ],
+      "properties": {
+       "measure": {
+        "type": "object"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "mic_tone"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "source": {
+        "required": [
+         "toneHz"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "mic_file"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "source": {
+        "required": [
+         "fileRef"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "camera_synthetic"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "source": {
+        "required": [
+         "pattern"
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  "callPlacePayload": {
+   "type": "object",
+   "required": [
+    "op",
+    "number",
+    "testLineId"
+   ],
+   "properties": {
+    "op": {
+     "const": "call_place"
+    },
+    "number": {
+     "type": "string",
+     "description": "Dial target. MUST equal wireRequest.targetNumber (signed) and is emergency-checked before dispatch (EMERGENCY_NUMBER_BLOCKED). Never the user's daily line."
+    },
+    "testLineId": {
+     "type": "string",
+     "description": "Designated test line/account id. REQUIRED. Server MUST verify it is a test line and refuse otherwise with TEST_LINE_BLOCKED. Never defaults to current/primary/user line."
+    },
+    "engine": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "baresip",
+      "linphone",
+      "auto",
+      null
+     ],
+     "default": "auto"
+    },
+    "video": {
+     "type": "boolean",
+     "default": false
+    }
+   },
+   "additionalProperties": false
+  },
+  "callControlPayload": {
+   "type": "object",
+   "required": [
+    "op",
+    "testLineId"
+   ],
+   "properties": {
+    "op": {
+     "enum": [
+      "call_answer",
+      "call_end",
+      "call_hold",
+      "call_mute"
+     ]
+    },
+    "testLineId": {
+     "type": "string",
+     "description": "Designated test line/account id. REQUIRED. All call control is scoped to calls on this test line; never the user's active/default line."
+    },
+    "callId": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Optional call id. If omitted, the server selects among calls on testLineId only; if the test line has multiple calls and no callId, the request is INVALID_PAYLOAD. It MUST NOT select the user's active/default call."
+    },
+    "value": {
+     "type": [
+      "boolean",
+      "null"
+     ],
+     "description": "For hold/mute: desired state; null toggles."
+    }
+   },
+   "additionalProperties": false
+  },
+  "cameraSwitchPayload": {
+   "type": "object",
+   "required": [
+    "op",
+    "testLineId"
+   ],
+   "properties": {
+    "op": {
+     "const": "camera_switch"
+    },
+    "testLineId": {
+     "type": "string",
+     "description": "Designated test line/account id. REQUIRED. Camera switching is scoped to a call on this test line; never the user's line/call."
+    },
+    "callId": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "camera": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "front",
+      "back",
+      "toggle",
+      null
+     ],
+     "default": "toggle"
+    }
+   },
+   "additionalProperties": false
+  },
+  "textSendPayload": {
+   "type": "object",
+   "required": [
+    "op",
+    "to",
+    "text",
+    "testLineId"
+   ],
+   "properties": {
+    "op": {
+     "const": "text_send"
+    },
+    "to": {
+     "type": "string",
+     "description": "Recipient number or contact ref (resolved before dispatch). This is a text, not a call origination; emergency dial rules still apply to any call path."
+    },
+    "text": {
+     "type": "string"
+    },
+    "testLineId": {
+     "type": "string",
+     "description": "Sender/test line/account id. REQUIRED. Never the user's daily line."
+    }
+   },
+   "additionalProperties": false
+  },
+  "settingSetPayload": {
+   "type": "object",
+   "required": [
+    "op",
+    "setting",
+    "value",
+    "testLineId"
+   ],
+   "properties": {
+    "op": {
+     "const": "setting_set"
+    },
+    "testLineId": {
+     "type": "string",
+     "description": "Target test line/account id. REQUIRED. Server allowlists setting keys; unknown refused. Never the user's daily lines."
+    },
+    "setting": {
+     "type": "string",
+     "description": "Setting key for the TEST line only (e.g. enable, registration, codec-pref)."
+    },
+    "value": {
+     "description": "JSON value for the setting."
+    }
+   },
+   "additionalProperties": false
+  },
+  "stateReadPayload": {
+   "type": "object",
+   "required": [
+    "op",
+    "testLineId"
+   ],
+   "properties": {
+    "op": {
+     "const": "state_read"
+    },
+    "testLineId": {
+     "type": "string",
+     "description": "Test line/account id to read. REQUIRED for account/call/media scopes; the read is scoped to the test line and never returns the user's daily lines. seen.get remains unscoped."
+    },
+    "scope": {
+     "type": "string",
+     "enum": [
+      "call",
+      "account",
+      "media",
+      "session",
+      "full"
+     ],
+     "default": "full"
+    },
+    "callId": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "additionalProperties": false
+  },
+  "mediaInjectPayload": {
+   "type": "object",
+   "required": [
+    "op",
+    "testLineId",
+    "media"
+   ],
+   "properties": {
+    "op": {
+     "const": "media_inject"
+    },
+    "testLineId": {
+     "type": "string",
+     "description": "Test line/account id for the injection context. REQUIRED. Stand-ins use existing engine ports only; never a second app/core/coordinator/engine/screen."
+    },
+    "callId": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "media": {
+     "$ref": "#/definitions/mediaInjection"
+    }
+   },
+   "additionalProperties": false
+  },
+  "sessionControlPayload": {
+   "type": "object",
+   "required": [
+    "op"
+   ],
+   "properties": {
+    "op": {
+     "enum": [
+      "pause",
+      "resume",
+      "stop",
+      "status"
+     ]
+    },
+    "reason": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "resumeToken": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Required for op=resume; must match backgroundTest.resumeToken, else RESUME_UNAVAILABLE/INVALID_PAYLOAD."
+    }
+   },
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "op": {
+        "const": "resume"
+       }
+      },
+      "required": [
+       "op"
+      ]
+     },
+     "then": {
+      "required": [
+       "resumeToken"
+      ],
+      "properties": {
+       "resumeToken": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "backgroundTest": {
+   "type": "object",
+   "required": [
+    "state",
+    "operationId",
+    "resourcesReleased",
+    "resumable",
+    "updatedAtMs"
+   ],
+   "properties": {
+    "state": {
+     "$ref": "#/definitions/sessionState"
+    },
+    "operationId": {
+     "type": "string",
+     "format": "uuid"
+    },
+    "resumeToken": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Opaque token for explicit session.resume; required when state=interrupted and resumable=true; null when ended or non-resumable."
+    },
+    "interruptedBy": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/interruptedBy"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "interruption": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/interruptionReport"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "resourcesHeld": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "window",
+       "mic",
+       "camera",
+       "speaker",
+       "focus",
+       "telephony"
+      ]
+     },
+     "description": "Must be empty when resourcesReleased=true. telephony = test line/call held (bg-tests E needs resource)."
+    },
+    "resourcesReleased": {
+     "type": "boolean",
+     "description": "true when no resources are held (interrupted/ended, or running with nothing held)."
+    },
+    "resumable": {
+     "type": "boolean",
+     "description": "Derived: state!=ended and interruption.resumable; false for terminal causes/ended."
+    },
+    "progress": {
+     "type": "object",
+     "description": "bg-tests E spec progress{stepsDone,stepsTotal,lastCheckpoint,segment} (E wins the field shape over the draft's latest-event shape).",
+     "properties": {
+      "stepsDone": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "stepsTotal": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "lastCheckpoint": {
+       "type": "string"
+      },
+      "segment": {
+       "type": "string"
+      }
+     },
+     "additionalProperties": false
+    },
+    "progressEventsLatest": {
+     "anyOf": [
+      {
+       "$ref": "#/definitions/progressEvent"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Latest progress event for operationId (polled via sessionStatus). Side-effect-free read; does not enter the idempotency ledger."
+    },
+    "progressEvents": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/progressEvent"
+     },
+     "maxItems": 256,
+     "description": "bg-tests E spec event ring (capacity 256, cumulative total, segment boundaries); at most one terminal event per operationId after which no further events exist."
+    },
+    "startedAtMs": {
+     "type": "integer"
+    },
+    "updatedAtMs": {
+     "type": "integer"
+    },
+    "terminationReason": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "mode-off",
+      "session-stop",
+      "completed",
+      "unrecoverable",
+      "interruption",
+      null
+     ]
+    },
+    "outcome": {
+     "enum": [
+      "completed",
+      "interrupted",
+      "cancelled",
+      "failed-real-bug"
+     ],
+     "description": "bg-tests E spec final outcomes: completed | interrupted | cancelled | failed-real-bug. An interruption is NEVER failed; failed-real-bug is only a genuine bug."
+    },
+    "sessionMode": {
+     "enum": [
+      "background",
+      "foreground"
+     ],
+     "description": "bg-tests E spec sessionMode (background|foreground), server-published."
+    },
+    "runId": {
+     "type": "string",
+     "description": "bg-tests E spec run id."
+    },
+    "testId": {
+     "type": "string",
+     "description": "bg-tests E spec test id."
+    },
+    "resume": {
+     "enum": [
+      "auto",
+      "manual",
+      "none"
+     ],
+     "description": "bg-tests E spec resume policy of this session/cause: auto | manual | none."
+    },
+    "interruptions": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/interruptionEntry"
+     },
+     "description": "bg-tests E spec interruptions[{at,by,freed[],resumed_at}]; chronological."
+    },
+    "segments": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/segmentEntry"
+     },
+     "description": "bg-tests E spec segments[]; resume creates a new segment; final report aggregates."
+    },
+    "provenBeforeInterruption": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/provenEntry"
+     }
+    },
+    "provenAfterResume": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/provenEntry"
+     }
+    },
+    "startedAtMono": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "description": "elapsedRealtime ms at session start (bg-tests E lead resolution: deadline math on mono)."
+    },
+    "updatedAtMono": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "description": "elapsedRealtime ms at last update."
+    }
+   },
+   "additionalProperties": true,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "const": "interrupted"
+       }
+      },
+      "required": [
+       "state"
+      ]
+     },
+     "then": {
+      "required": [
+       "interruptedBy",
+       "interruption",
+       "resumable"
+      ],
+      "properties": {
+       "interruptedBy": {
+        "$ref": "#/definitions/interruptedBy"
+       },
+       "interruption": {
+        "$ref": "#/definitions/interruptionReport"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "enum": [
+         "interrupted"
+        ]
+       }
+      },
+      "required": [
+       "state"
+      ]
+     },
+     "then": {
+      "properties": {
+       "resourcesReleased": {
+        "const": true
+       },
+       "resourcesHeld": {
+        "maxItems": 0
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "resourcesReleased": {
+        "const": true
+       }
+      },
+      "required": [
+       "resourcesReleased"
+      ]
+     },
+     "then": {
+      "properties": {
+       "resourcesHeld": {
+        "maxItems": 0
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "resourcesReleased": {
+        "const": false
+       }
+      },
+      "required": [
+       "resourcesReleased"
+      ]
+     },
+     "then": {
+      "properties": {
+       "resourcesHeld": {
+        "minItems": 1
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "const": "ended"
+       },
+       "terminationReason": {
+        "const": "mode-off"
+       }
+      },
+      "required": [
+       "state",
+       "terminationReason"
+      ]
+     },
+     "then": {
+      "required": [
+       "interruptedBy",
+       "outcome",
+       "resume"
+      ],
+      "properties": {
+       "interruptedBy": {
+        "const": "mode-off"
+       },
+       "outcome": {
+        "const": "interrupted"
+       },
+       "resume": {
+        "const": "none"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "const": "ended"
+       }
+      },
+      "required": [
+       "state"
+      ]
+     },
+     "then": {
+      "required": [
+       "terminationReason"
+      ],
+      "properties": {
+       "terminationReason": {
+        "enum": [
+         "mode-off",
+         "session-stop",
+         "completed",
+         "unrecoverable",
+         "interruption"
+        ]
+       },
+       "interruptedBy": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/interruptedBy"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "mode-off ends carry interruptedBy=mode-off with outcome interrupted (bg-tests E S7); other ends null."
+       },
+       "interruption": {
+        "anyOf": [
+         {
+          "$ref": "#/definitions/interruptionReport"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "resumeToken": {
+        "type": "null"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "resumable": {
+        "const": true
+       }
+      },
+      "required": [
+       "resumable"
+      ]
+     },
+     "then": {
+      "required": [
+       "resumeToken",
+       "resume"
+      ],
+      "properties": {
+       "resumeToken": {
+        "type": "string"
+       },
+       "resume": {
+        "enum": [
+         "auto",
+         "manual",
+         "none"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "const": "ended"
+       },
+       "terminationReason": {
+        "const": "mode-off"
+       }
+      },
+      "required": [
+       "state",
+       "terminationReason"
+      ]
+     },
+     "then": {
+      "required": [
+       "interruptedBy",
+       "outcome",
+       "resume"
+      ],
+      "properties": {
+       "interruptedBy": {
+        "const": "mode-off"
+       },
+       "outcome": {
+        "const": "interrupted"
+       },
+       "resume": {
+        "const": "none"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "resumable": {
+        "const": true
+       }
+      },
+      "required": [
+       "resumable"
+      ]
+     },
+     "then": {
+      "required": [
+       "resume"
+      ],
+      "properties": {
+       "resume": {
+        "enum": [
+         "auto",
+         "manual",
+         "none"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "enum": [
+         "interrupted",
+         "ended"
+        ]
+       }
+      },
+      "required": [
+       "state"
+      ]
+     },
+     "then": {
+      "required": [
+       "outcome"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "$comment": "Version bump policy (schema revision v2, wire v=1): This document extends $id evensteven-remote-api/489-slice-a without removing, renaming, or retyping any BASE definition, property, or enum value. wireRequest/wireResponse are byte-identical to api-schema.base.json (no envelope fields; v1's non-envelope wireResponse.progress addition is removed). Additive changes: new optional properties with defaults, new actionName enum values, new error codes, new definitions, and extending additionalProperties-true objects. These MUST NOT change the meaning of existing fields. Old clients that do not know a new actionName or error code MUST treat it as UNSUPPORTED_ACTION/unknown-error-category and surface the message; they MUST ignore unknown properties. A NEW wire v (v=2) or a NEW envelope shape is REQUIRED only when removing/renaming/retyping an existing base field or enum value, changing signature canonicalization or required wireRequest/wireResponse members, changing default semantics of an existing field, making a previously-optional existing field required, or changing the meaning of an existing error code; that would force full KAT regeneration and is a protocol break, not this document. $id naming: keep the 'evensteven-remote-api/489-slice-a' family prefix; this additive runtime-MODE revision uses '+background-v2'; a breaking protocol revision would become 'evensteven-remote-api/<issue>-v2' with wire v const 2.",
+ "properties": {
+  "backgroundExtension": {
+   "type": "object",
+   "description": "Machine-readable background-testing extension metadata (schema revision v2).",
+   "properties": {
+    "version": {
+     "const": 2
+    },
+    "additiveTo": {
+     "const": "evensteven-remote-api/489-slice-a"
+    },
+    "modeField": {
+     "const": "sessionStatus.mode (runtime modeState; never a request field)"
+    },
+    "sessionStateField": {
+     "const": "sessionStatus.backgroundTest.state"
+    },
+    "interruptedByEnum": {
+     "$ref": "#/definitions/interruptedBy"
+    },
+    "interruptionPolicy": {
+     "$ref": "#/definitions/interruptionPolicy"
+    },
+    "actionRequirementsMatrix": {
+     "$ref": "#/definitions/actionRequirementsMatrix"
+    },
+    "mediaInjectionCapabilityOverrides": {
+     "$ref": "#/definitions/mediaInjectionCapabilityOverrides"
+    },
+    "sessionLifecycle": {
+     "$ref": "#/definitions/sessionLifecycle"
+    },
+    "capabilities": {
+     "$ref": "#/definitions/capabilities"
+    },
+    "modeState": {
+     "$ref": "#/definitions/modeState"
+    },
+    "backgroundConstraints": {
+     "$ref": "#/definitions/backgroundConstraints"
+    },
+    "idempotencyPolicy": {
+     "$ref": "#/definitions/idempotencyPolicy"
+    },
+    "emergencyPolicy": {
+     "$ref": "#/definitions/emergencyPolicy"
+    },
+    "modeOffWireBehavior": {
+     "$ref": "#/definitions/modeOffWireBehavior"
+    },
+    "controllerPolicy": {
+     "$ref": "#/definitions/controllerPolicy"
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ "additionalProperties": true
+}
