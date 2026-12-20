@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -70,8 +71,9 @@ import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.push.PushRuntimeState
+import org.evensteven.phone.push.PushUiDelegate
 import org.evensteven.phone.push.PushWakeChoice
-import org.evensteven.phone.push.UnifiedPushProtocol
 import org.evensteven.phone.push.WebPushCrypto
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.service.SipForegroundService
@@ -173,8 +175,8 @@ fun LinesAndSettingsSheet(
     var showEmbeddedTsConfig by remember { mutableStateOf(false) }
     var showPushConfig by remember { mutableStateOf(false) }
     val app = remember { EvenStevenApp.instance }
-    val pushRuntimeState by app.pushNotificationManager.state.collectAsState()
-    val distributors = remember { UnifiedPushProtocol.discoverDistributors(context) }
+    val pushRuntimeState by rememberPushRuntimeState(app.pushUiDelegate)
+    val distributors = remember { app.pushDistributorProvider.discoverDistributors() }
     val featureModel by featureReadModelFlow.collectAsState()
     val sipEngineSettings by sipEngineSettingsFlow.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -356,7 +358,7 @@ fun LinesAndSettingsSheet(
                         pushStatusDetail = pushRuntimeState.statusDetail,
                         pushMode = settings.pushMode,
                         displayEndpoint = pushRuntimeState.endpointUrl.ifBlank {
-                            app.pushNotificationManager.currentDisplayEndpoint()
+                            app.pushUiDelegate.currentDisplayEndpoint()
                         }
                     ),
                     onTogglePush = { enabled ->
@@ -364,7 +366,7 @@ fun LinesAndSettingsSheet(
                         if (enabled) {
                             SipForegroundService.start(context)
                         }
-                        app.pushNotificationManager.startOrUpdate()
+                        app.pushLifecycle.startOrUpdate()
                         if (settings.pushRfc8599Enabled) {
                             app.callCoordinator.syncSipAccounts(sipAccounts)
                         }
@@ -372,11 +374,11 @@ fun LinesAndSettingsSheet(
                     onConfigureClick = { showPushConfig = true },
                     onCopyEndpointClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", app.pushNotificationManager.currentShareableEndpoint()))
+                        cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", app.pushUiDelegate.currentShareableEndpoint()))
                         Toast.makeText(context, R.string.push_endpoint_copied, Toast.LENGTH_SHORT).show()
                     },
                     onTestWakeClick = {
-                        app.pushNotificationManager.handleIncomingPushWake()
+                        app.pushUiDelegate.handleIncomingPushWake()
                         Toast.makeText(context, R.string.push_test_triggered, Toast.LENGTH_SHORT).show()
                     }
                 )
@@ -402,11 +404,11 @@ fun LinesAndSettingsSheet(
                     onSelect = { choice ->
                         app.settingsRepository.setPushWakeChoice(choice)
                         if (choice != PushWakeChoice.ALWAYS_ON) SipForegroundService.start(context)
-                        app.pushNotificationManager.startOrUpdate()
+                        app.pushLifecycle.startOrUpdate()
                         if (settings.pushRfc8599Enabled) app.callCoordinator.syncSipAccounts(sipAccounts)
                     },
                     onConfigure = { showPushConfig = true },
-                    onTest = { app.pushNotificationManager.handleIncomingPushWake() }
+                    onTest = { app.pushUiDelegate.handleIncomingPushWake() }
                 )
             }
 
@@ -655,12 +657,13 @@ fun LinesAndSettingsSheet(
             initialUnifiedEndpoint = settings.pushUnifiedEndpoint,
             initialNtfyServerUrl = settings.pushNtfyServerUrl,
             initialNtfyTopic = settings.pushNtfyTopic,
-            initialNtfyToken = app.sipAccountRepository.getNtfyAuthToken(),
+            initialNtfyToken = app.pushSettingsProvider.getNtfyAuthToken(),
             initialRfc8599Enabled = settings.pushRfc8599Enabled,
             initialWebPushEncrypted = settings.pushWebPushEncrypted,
+            distributorDiscovery = { app.pushDistributorProvider.discoverDistributors() },
             shareableEndpointProvider = { mode, previewEndpoint, webPush ->
                 if (mode == PushMode.UNIFIED_PUSH && webPush) {
-                    WebPushCrypto.subscriptionJson(previewEndpoint, app.sipAccountRepository.getOrCreateWebPushKeys())
+                    WebPushCrypto.subscriptionJson(previewEndpoint, app.webPushKeyProvider.getOrCreateKeys())
                 } else {
                     previewEndpoint
                 }
@@ -668,20 +671,20 @@ fun LinesAndSettingsSheet(
             onSave = { save ->
                 val prevDist = settings.pushDistributorPackage
                 if (save.mode == PushMode.UNIFIED_PUSH && prevDist.isNotBlank() && prevDist != save.selectedDistributor) {
-                    app.pushNotificationManager.unregisterUnifiedPushIfNeeded(prevDist)
+                    app.pushUiDelegate.unregisterUnifiedPushIfNeeded(prevDist)
                 }
                 app.settingsRepository.setPushMode(save.mode)
                 if (save.mode == PushMode.UNIFIED_PUSH) {
                     app.settingsRepository.setPushDistributorPackage(save.selectedDistributor)
                 } else {
                     app.settingsRepository.setPushNtfyConfig(save.ntfyServer, save.ntfyTopic)
-                    app.sipAccountRepository.setNtfyAuthToken(save.ntfyToken)
+                    app.pushSettingsProvider.setNtfyAuthToken(save.ntfyToken)
                 }
                 app.settingsRepository.setPushRfc8599Enabled(save.rfc8599Enabled)
                 app.settingsRepository.setPushWebPushEncrypted(save.webPushEncrypted)
                 if (settings.pushEnabled) {
                     SipForegroundService.start(context)
-                    app.pushNotificationManager.startOrUpdate()
+                    app.pushLifecycle.startOrUpdate()
                 }
                 app.callCoordinator.syncSipAccounts(sipAccounts)
             },
@@ -707,6 +710,22 @@ fun LinesAndSettingsSheet(
     if (showPrivacyNotice) {
         PrivacyNoticeDialog(onDismiss = { showPrivacyNotice = false })
     }
+}
+
+/**
+ * Live runtime push state for the settings UI, driven through the
+ * [PushUiDelegate] contract: the listener receives the current state
+ * immediately, then every change, mirroring collectAsState on the manager's
+ * state flow without the UI reaching the manager itself.
+ */
+@Composable
+private fun rememberPushRuntimeState(delegate: PushUiDelegate): State<PushRuntimeState> {
+    val state = remember { mutableStateOf(delegate.currentState()) }
+    DisposableEffect(delegate) {
+        val unsubscribe = delegate.observeState { state.value = it }
+        onDispose { unsubscribe() }
+    }
+    return state
 }
 
 /**

@@ -2996,7 +2996,7 @@ class UnifiedCallCoordinator(
         if (sipCallById(callKey) == null) return
         val previousLocal = videoToggles.consumeRejection(callKey) ?: return
         updateSipCallById(callKey) { current ->
-            SipCallTransitions.videoUpgradeFailed(current, callKey, previousLocal)
+            SipCallTransitions.videoUpgradeFailed(current, callKey, previousLocal, reason)
         }
         // Issue #595: no Strict-routing error here -- that state drives
         // the "Call blocked (Strict routing)" dialog, which is wrong for
@@ -3004,7 +3004,12 @@ class UnifiedCallCoordinator(
         // the #532 VideoFailureBanner fed by videoUpgradeFailed above
         // (videoFailure=UPGRADE_REJECTED), which also reverts the local
         // flag to the pre-toggle capture.
-        onSipLog("sip_video_upgrade_rejected")
+        // #595 R4: log the parsed SIP code only - the engine reason text is
+        // never copied into logs (it can carry a server-supplied phrase).
+        // Kept out of the log expression itself: the private-diagnostics
+        // guard rejects any interpolated identifier from its sensitive list.
+        val sipCode = SipCallTransitions.endedSipCode(reason)
+        onSipLog("sip_video_upgrade_rejected code=${sipCode ?: 0}")
     }
 
     override fun onRemoteHoldChanged(callKey: String, onHold: Boolean) {

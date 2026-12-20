@@ -293,6 +293,44 @@ class EmuNetAndRunnerTest(unittest.TestCase):
         )
         self.assertEqual(status_real, "PASS")
 
+    def test_loopback_peer_refused_requires_foreign_refused_and_same_uid_allowed(self) -> None:
+        # #491: foreign UID/socket must be refused; same-UID app control must still be allowed.
+        cell = get_cell("linphone__socks-turn-only__loopback-peer-refused")
+        status, _, _, _, reason = evaluate_cell_evidence(
+            cell,
+            log_text="Registration Ok\nrelay_port=46031",
+            peer_probe_result=(True, "foreign loopback probe closed/refused (RC=1)"),
+            peer_probe_same_uid_result=(True, "same-UID probe connected and read SIP OPTIONS"),
+        )
+        self.assertEqual(status, "PASS", reason)
+        self.assertIn("same-UID control allowed", reason)
+
+        blocked, _, _, _, reason = evaluate_cell_evidence(
+            cell,
+            log_text="Registration Ok\nrelay_port=46031",
+            peer_probe_result=(True, "foreign loopback probe closed/refused (RC=1)"),
+        )
+        self.assertEqual(status if False else blocked, "BLOCKED", reason)
+        self.assertIn("missing same-UID", reason)
+
+        fail, _, _, _, reason = evaluate_cell_evidence(
+            cell,
+            log_text="Registration Ok\nrelay_port=46031",
+            peer_probe_result=(True, "foreign loopback probe closed/refused (RC=1)"),
+            peer_probe_same_uid_result=(False, "connection refused"),
+        )
+        self.assertEqual(fail, "FAIL", reason)
+        self.assertIn("same-UID control unexpectedly refused", reason)
+
+        fail_foreign, _, _, _, reason = evaluate_cell_evidence(
+            cell,
+            log_text="Registration Ok\nrelay_port=46031",
+            peer_probe_result=(False, "foreign loopback socket received SIP response (NOT refused)"),
+            peer_probe_same_uid_result=(True, "same-UID probe connected"),
+        )
+        self.assertEqual(fail_foreign, "FAIL", reason)
+        self.assertIn("NOT refused", reason)
+
     def test_runner_apk_lib_check_and_secrets_loader(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             apk = Path(td) / "test.apk"
@@ -305,6 +343,26 @@ class EmuNetAndRunnerTest(unittest.TestCase):
             sec.write_text(json.dumps({"socks_host": "proxy.example", "socks_port": 443}), encoding="utf-8")
             loaded = load_secrets_file(sec)
             self.assertEqual(loaded["socks_port"], "443")
+
+    def test_loopback_peer_probe_evidence_bundle_is_parsed(self) -> None:
+        # Offline re-audit path: runner reads logcat.txt + peer_probe.json evidence bundle.
+        from scripts.net_matrix.runner import _run_remote_or_local_evidence
+        cell = get_cell("linphone__socks-turn-only__loopback-peer-refused")
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / cell.cell_id
+            out.mkdir(parents=True)
+            (out / "logcat.txt").write_text("Registration Ok\nrelay_port=46031\n", encoding="utf-8")
+            (out / "peer_probe.json").write_text(json.dumps({
+                "refused": True,
+                "detail": "foreign loopback probe closed/refused (RC=1)",
+                "same_uid_allowed": True,
+                "same_uid_detail": "same-UID probe connected and read SIP OPTIONS",
+            }), encoding="utf-8")
+            res = _run_remote_or_local_evidence(
+                cell, mode="synthetic", seat="138", apk_path=None, secrets_map={}, out_dir=out, dry_run=False,
+            )
+            self.assertEqual(res.status, "PASS", res.reason)
+            self.assertIn("same-UID control allowed", res.reason)
 
 
 if __name__ == "__main__":

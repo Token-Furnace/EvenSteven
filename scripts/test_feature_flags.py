@@ -124,5 +124,232 @@ class FeatureFlags(unittest.TestCase):
         self.assertTrue(any("Android" in p for p in found), found)
 
 
+SETTINGS = ROOT / "settings.gradle.kts"
+
+# Issue #708: the googlePush switch must use VALUE semantics in both
+# settings (module inclusion) and app (dependency + BuildConfig), never
+# presence: bare/empty and =true are ON (documented bare opt-in kept),
+# absent and =false are OFF, anything else is rejected at configuration,
+# and fdroidWithoutAmr=true + Google-ON is rejected in settings before
+# any project configures.
+GOOGLE_VALUE_FRAGMENTS = (
+    'equals("true", ignoreCase = true)',
+    'equals("false", ignoreCase = true)',
+    "isEmpty() -> true",
+    "Invalid -PgooglePush value",
+)
+
+
+def google_problems(settings: str, app: str):
+    """Return #708 googlePush switch problems for the given texts."""
+    out = []
+    for name, text in (("settings", settings), ("app", app)):
+        if 'gradleProperty("googlePush").isPresent' in text:
+            out.append(f"{name}: presence-based googlePush (.isPresent) trap (#708)")
+        for frag in GOOGLE_VALUE_FRAGMENTS:
+            if frag not in text:
+                out.append(f"{name}: missing googlePush value fragment {frag!r}")
+        if "else -> throw" not in text:
+            out.append(f"{name}: missing rejecting else branch (#708)")
+        # Exact canonical shape inside the googlePush when block only:
+        # four canonical condition/result pairs + throwing else. Any
+        # extra branch (always-true, permissive catch-all, truthy
+        # non-literal result) is a problem - ccpump r2/r1 on #727.
+        start = text.find("val googlePush = when {")
+        if start >= 0:
+            i = text.find("{", start)
+            depth, j = 0, i
+            while j < len(text):
+                if text[j] == "{":
+                    depth += 1
+                elif text[j] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            kinds = []
+            for line in text[i:j].splitlines():
+                s = line.strip()
+                if not s or s.startswith("//") or "->" not in s:
+                    continue
+                cond, result = s.split("->", 1)
+                result = result.strip()
+                c = cond.strip()
+                if c == "else":
+                    kind, ok = "else", result.startswith("throw")
+                elif re.fullmatch(r"googlePushRaw\s*==\s*null", c):
+                    kind, ok = "null", result == "false"
+                elif re.fullmatch(r"googlePushRaw\.isEmpty\(\)", c):
+                    kind, ok = "empty", result == "true"
+                elif re.fullmatch(
+                        r'googlePushRaw\.equals\("true",\s*ignoreCase\s*=\s*true\)', c):
+                    kind, ok = "true", result == "true"
+                elif re.fullmatch(
+                        r'googlePushRaw\.equals\("false",\s*ignoreCase\s*=\s*true\)', c):
+                    kind, ok = "false", result == "false"
+                else:
+                    kind, ok = None, False
+                if not ok:
+                    out.append(f"{name}: non-canonical when branch: {s!r}")
+                else:
+                    kinds.append(kind)
+            if sorted(kinds) != ["else", "empty", "false", "null", "true"]:
+                out.append(
+                    f"{name}: when shape is not exactly the canonical "
+                    f"five branches: {sorted(kinds)}")
+    if "if (googlePush)" not in settings or 'include(":feature-push-google")' not in settings:
+        out.append("settings: :feature-push-google not gated on parsed googlePush")
+    if "incompatible with -PfdroidWithoutAmr=true" not in settings:
+        out.append("settings: missing F-Droid/Google incompatibility guard (#708)")
+    if not re.search(
+            r'if\s*\(\s*googlePush\s*&&\s*providers\.gradleProperty\("fdroidWithoutAmr"\)\.orNull\s*==\s*"true"\s*\)',
+            settings):
+        out.append("settings: F-Droid combo guard condition not pinned (#708)")
+    m = re.search(
+        rf'(?m)^[^\n]*buildConfigField\("boolean",\s*"GOOGLE_PUSH",\s*(.+)\)\s*$',
+        app,
+    )
+    if m is None:
+        out.append("missing BuildConfig field GOOGLE_PUSH")
+    elif m.group(1).strip() != "googlePush.toString()":
+        out.append(f"BuildConfig GOOGLE_PUSH not sourced from googlePush: {m.group(1)!r}")
+    if "if (googlePush)" not in app or 'project(":feature-push-google")' not in app:
+        out.append("app: :feature-push-google dependency not gated on parsed googlePush")
+    return out
+
+
+class GooglePushSwitch(unittest.TestCase):
+    def setUp(self):
+        self.settings = SETTINGS.read_text()
+        self.gradle = APP_GRADLE.read_text()
+
+    def test_real_tree_value_semantics_ok(self):
+        self.assertEqual(google_problems(self.settings, self.gradle), [])
+
+    def test_presence_trap_in_app_fails(self):
+        mutated = self.gradle.replace(
+            'providers.gradleProperty("googlePush").orNull',
+            'providers.gradleProperty("googlePush").isPresent',
+        )
+        self.assertNotEqual(mutated, self.gradle)
+        found = google_problems(self.settings, mutated)
+        self.assertTrue(any("presence" in p for p in found), found)
+
+    def test_presence_trap_in_settings_fails(self):
+        mutated = self.settings.replace("if (googlePush) {", "if (providers.gradleProperty(\"googlePush\").isPresent) {")
+        self.assertNotEqual(mutated, self.settings)
+        found = google_problems(mutated, self.gradle)
+        self.assertTrue(any("presence" in p for p in found), found)
+
+    def test_missing_invalid_rejection_fails(self):
+        mutated = self.settings.replace(
+            "Invalid -PgooglePush value", "Invalid googlePush value"
+        )
+        self.assertNotEqual(mutated, self.settings)
+        found = google_problems(mutated, self.gradle)
+        self.assertTrue(any("Invalid -PgooglePush" in p for p in found), found)
+
+    def test_missing_fdroid_guard_fails(self):
+        mutated = self.settings.replace(
+            "incompatible with -PfdroidWithoutAmr=true", "incompatible inputs"
+        )
+        self.assertNotEqual(mutated, self.settings)
+        found = google_problems(mutated, self.gradle)
+        self.assertTrue(any("F-Droid" in p for p in found), found)
+
+    def test_bare_empty_off_fails(self):
+        # ccpump r2: flipping bare/empty to OFF must fail the pin (the
+        # documented bare opt-in stays ON).
+        mutated_s = self.settings.replace(
+            "isEmpty() -> true", "isEmpty() -> false")
+        mutated_a = self.gradle.replace(
+            "isEmpty() -> true", "isEmpty() -> false")
+        self.assertNotEqual(mutated_s, self.settings)
+        self.assertNotEqual(mutated_a, self.gradle)
+        found = google_problems(mutated_s, mutated_a)
+        self.assertTrue(found, "bare-empty flipped OFF must fail the pin")
+
+    def test_prepended_always_true_branch_fails(self):
+        def mut(t):
+            return t.replace(
+                "googlePushRaw == null -> false",
+                "true -> true\n    googlePushRaw == null -> false", 1)
+        ms, ma = mut(self.settings), mut(self.gradle)
+        self.assertNotEqual(ms, self.settings)
+        self.assertNotEqual(ma, self.gradle)
+        self.assertTrue(google_problems(ms, ma),
+                        "prepended always-true branch must fail the pin")
+
+    def test_else_accepting_fails(self):
+        def mut(t):
+            return t.replace(
+                "else -> throw org.gradle.api.GradleException(",
+                "else -> true // throw org.gradle.api.GradleException(", 1)
+        ms, ma = mut(self.settings), mut(self.gradle)
+        self.assertNotEqual(ms, self.settings)
+        self.assertNotEqual(ma, self.gradle)
+        self.assertTrue(google_problems(ms, ma),
+                        "accepting else must fail the pin")
+
+    def test_truthy_nonliteral_extra_branch_fails(self):
+        def mut(t):
+            return t.replace(
+                "    else -> throw",
+                "    googlePushRaw.isNotBlank() -> !false\n"
+                "    else -> throw", 1)
+        ms, ma = mut(self.settings), mut(self.gradle)
+        self.assertNotEqual(ms, self.settings)
+        self.assertNotEqual(ma, self.gradle)
+        self.assertTrue(google_problems(ms, ma),
+                        "truthy non-literal extra branch must fail")
+
+    def test_negated_empty_branch_fails(self):
+        def mut(t):
+            return t.replace("googlePushRaw.isEmpty() -> true",
+                             "!googlePushRaw.isEmpty() -> true", 1)
+        ms, ma = mut(self.settings), mut(self.gradle)
+        self.assertNotEqual(ms, self.settings)
+        self.assertNotEqual(ma, self.gradle)
+        self.assertTrue(google_problems(ms, ma),
+                        "negated isEmpty branch must fail the pin")
+
+    def test_inverted_fdroid_guard_fails(self):
+        mutated = self.settings.replace(
+            'providers.gradleProperty("fdroidWithoutAmr").orNull == "true"',
+            'providers.gradleProperty("fdroidWithoutAmr").orNull != "true"', 1)
+        self.assertNotEqual(mutated, self.settings)
+        found = google_problems(mutated, self.gradle)
+        self.assertTrue(
+            any("F-Droid combo guard condition" in p for p in found), found)
+
+    def test_compound_result_branch_fails(self):
+        def mut(t):
+            return t.replace("googlePushRaw == null -> false",
+                             "googlePushRaw == null -> false || true", 1)
+        ms, ma = mut(self.settings), mut(self.gradle)
+        self.assertNotEqual(ms, self.settings)
+        self.assertNotEqual(ma, self.gradle)
+        self.assertTrue(google_problems(ms, ma),
+                        "compound result branch must fail the pin")
+
+    def test_weakened_fdroid_guard_fails(self):
+        mutated = self.settings.replace(
+            "if (googlePush &&", "if (false &&", 1)
+        self.assertNotEqual(mutated, self.settings)
+        found = google_problems(mutated, self.gradle)
+        self.assertTrue(
+            any("F-Droid combo guard condition" in p for p in found), found)
+
+    def test_hardcoded_google_push_field_fails(self):
+        mutated = re.sub(
+            r'(buildConfigField\("boolean",\s*"GOOGLE_PUSH",\s*)googlePush\.toString\(\)',
+            r"\1false",
+            self.gradle,
+        )
+        self.assertNotEqual(mutated, self.gradle)
+        found = google_problems(self.settings, mutated)
+        self.assertTrue(any("GOOGLE_PUSH" in p for p in found), found)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

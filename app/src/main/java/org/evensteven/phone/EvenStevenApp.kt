@@ -34,13 +34,17 @@ import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
 import org.evensteven.phone.push.AppPushWakeCallbacks
+import org.evensteven.phone.push.AndroidPushDistributorProvider
+import org.evensteven.phone.push.ManagerPushUiDelegate
 import org.evensteven.phone.push.PushConfigHelper
+import org.evensteven.phone.push.PushDistributorProvider
 import org.evensteven.phone.push.PushHostRegistry
 import org.evensteven.phone.push.PushLifecycle
 import org.evensteven.phone.push.PushManagerLifecycle
 import org.evensteven.phone.push.PushNotificationHost
 import org.evensteven.phone.push.PushNotificationManager
 import org.evensteven.phone.push.PushSettingsProvider
+import org.evensteven.phone.push.PushUiDelegate
 import org.evensteven.phone.push.PushWakeCallbacks
 import org.evensteven.phone.push.SettingsPushSettingsProvider
 import org.evensteven.phone.push.SipAccountWebPushKeyProvider
@@ -90,6 +94,10 @@ class EvenStevenApp : Application() {
     lateinit var pushWakeCallbacks: PushWakeCallbacks
         private set
     lateinit var pushLifecycle: PushLifecycle
+        private set
+    lateinit var pushDistributorProvider: PushDistributorProvider
+        private set
+    lateinit var pushUiDelegate: PushUiDelegate
         private set
     lateinit var callCoordinator: UnifiedCallCoordinator
         private set
@@ -453,6 +461,8 @@ class EvenStevenApp : Application() {
             wakeCallbacks = pushWakeCallbacks,
         )
         pushLifecycle = PushManagerLifecycle(pushNotificationManager, pushSettingsProvider)
+        pushDistributorProvider = AndroidPushDistributorProvider(this)
+        pushUiDelegate = ManagerPushUiDelegate(pushNotificationManager)
         // Process-lifetime host for the UnifiedPush receiver. Registered once
         // in onCreate and never unregistered: it lives as long as the process.
         PushHostRegistry.register(PushNotificationHost(pushNotificationManager))

@@ -614,7 +614,7 @@ internal fun PixelInCallScreen(
             // Media item (b): camera/display failure or rejected video upgrade.
             if (InCallLogic.shouldShowVideoFailureBanner(call)) {
                 Spacer(Modifier.height(10.dp))
-                VideoFailureBanner(call.videoFailure)
+                VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
             }
 
             // Secondary / Held Call Banner (Swap / Merge)
@@ -1424,12 +1424,21 @@ internal fun PixelInCallScreen(
 }
 
 @Composable
-private fun VideoFailureBanner(failure: VideoFailure?) {
+private fun VideoFailureBanner(failure: VideoFailure?, detail: String? = null) {
     val textRes = when (failure) {
         VideoFailure.CAMERA_NOT_WORKING -> R.string.in_call_camera_failed
         VideoFailure.VIDEO_DISPLAY_ERROR -> R.string.in_call_video_display_failed
         VideoFailure.UPGRADE_REJECTED -> R.string.sip_video_not_available
         null -> return
+    }
+    val baseText = stringResource(textRes)
+    // #595 R4: only a parsed SIP code from a rejected upgrade is appended;
+    // the detail is bounded upstream and never raw engine/server text.
+    val detailText = InCallLogic.videoFailureBannerDetail(failure, detail)
+    val text = if (detailText == null) {
+        baseText
+    } else {
+        stringResource(R.string.label_value_format, baseText, detailText)
     }
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1450,7 +1459,7 @@ private fun VideoFailureBanner(failure: VideoFailure?) {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = stringResource(textRes),
+                text = text,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f)

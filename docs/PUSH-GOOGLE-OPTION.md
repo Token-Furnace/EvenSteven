@@ -9,6 +9,24 @@ interface is slice 7 (arch-core). Evidence: independent research audit
 (official Firebase/F-Droid docs fetched 2026-12-19) + a compile-proven
 variant implementation on a release-lane branch.
 
+## Shipped implementation (note, #708 / #727)
+
+The Google push option that actually ships on main is the **`-PgooglePush`
+module design** (`:feature-push-google`, push slice 7, arch-core), landed
+by #727 (Refs #708), not the `-PfcmPush` flavor design documented below.
+Switch semantics are value-based (#708): absent or `=false` = OFF, bare
+`-PgooglePush` (empty value) or `=true` = ON (documented bare opt-in
+preserved), any other value rejected at configuration, and
+`fdroidWithoutAmr=true` + Google ON rejected before building (incl.
+inherited `gradle.properties`). The default build contains no
+`com.google.firebase` / `com.google.android.gms` artifact
+(`scripts/check_dep_guard.py` proves it). Full matrix:
+`docs/remote-api/google-push-research.md`.
+
+The `-PfcmPush` flavor design documented in the remainder of this page
+(slice 6) was **proposed, never merged to main, and is superseded** by the
+`-PgooglePush` module design. Do not build both.
+
 ## Verified facts
 
 - **No Play Store publishing required.** Firebase docs: "you are not
@@ -48,45 +66,45 @@ variant implementation on a release-lane branch.
   option; it is not built into EvenSteven today and would need its
   own compile proof + seam decision (slice 7).
 
-## Adopted packaging design (compile-proven)
+## Adopted packaging design (compile-proven, #727 / Refs #708)
 
-One new Gradle property, default OFF:
+One Gradle property, default OFF: `-PgooglePush` (value semantics).
 
-- `-PfcmPush=true` creates flavor `fcm` (dimension `pushScope`, source
-  set `app/src/fcm`) exactly like `smsRoleProof`; both dimensions may
-  combine (`smsRoleProofFcm…` variants).
-- `fcmImplementation` adds `firebase-messaging` (Firebase BOM from the
-  version catalog). Default builds gain **no** Firebase dependency and
-  no manifest entry; the existing Linphone Firebase/GMS excludes stay.
-- `EvenStevenFirebaseMessagingService` (flavor manifest only) forwards
-  `onNewToken` → token storage and `onMessageReceived` → the **existing**
-  push wake path (`PushNotificationManager.handleIncomingPushWake`) —
-  no second wake implementation.
-- `EvenStevenFcmInitProvider` initializes `FirebaseApp` from
-  BuildConfig strings (untracked Gradle properties); empty values =
-  nothing initialized. **No google-services plugin, no
-  `google-services.json` needed at build time.**
-- BuildConfig mirrors: `FCM_PUSH` + `FIREBASE_APPLICATION_ID/API_KEY/
-  PROJECT_ID/SENDER_ID` (empty by default).
-- Proof (VM132, 2026-12-19): `:app:assembleFcmRelease -PfcmPush=true`
-  **BUILD SUCCESSFUL** (R8, lintVital, packaging; merged manifest
-  verified: messaging service + init provider + c2dm permission);
-  default `:app:assembleRelease` control also successful (later
-  infrastructure daemon-kill during R8 rerun is a builder limit, not
-  code). Python gates green (`test_play_policy`,
-  `test_check_sms_release_gate`, `test_feature_flags` incl. new
-  `FCM_PUSH` pin). **Compile-proven only**: no on-device FCM token
-  registration or message delivery has been proven — impossible
-  without Steve's project (below); runtime proof is owed after
-  project creation.
+- absent or `-PgooglePush=false` = OFF: the free/default/Play/F-Droid
+  build has no `:feature-push-google`, no `com.google.firebase` /
+  `com.google.android.gms` artifact, and no FCM manifest entry
+  (`scripts/check_dep_guard.py` proves it).
+- bare `-PgooglePush` (empty value) or `-PgooglePush=true` = ON:
+  `:feature-push-google` is included (settings.gradle.kts) and depended on
+  by `:app` (app/build.gradle.kts), both gated on the same parsed
+  `googlePush` val; `BuildConfig.GOOGLE_PUSH=true`. Firebase options are
+  plain untracked Gradle properties
+  (`-PgooglePushAppId/ApiKey/ProjectId/SenderId`, optional
+  `-PgooglePushStorageBucket`); no google-services plugin, no
+  `google-services.json`. Without them the provider reports
+  `UNAVAILABLE_CONFIGURED`, never a fake success.
+- any other value (e.g. `=banana`, `=1`) is rejected at configuration in
+  both settings.gradle.kts and app/build.gradle.kts (identical parsing,
+  pinned by `scripts/test_feature_flags.py`).
+- `fdroidWithoutAmr=true` + Google ON (incl. inherited via
+  `gradle.properties`) is rejected at configuration before building
+  (F-Droid forbids bundled Firebase/GMS).
 
-Integration note: arch-core's `:feature-push-google` module design
-(slice 7B, `-PgooglePush`) targets the same property-gated outcome
-behind their provider interface. **One implementation ships** — the
-flavor design above is compile-proven today; if the module design is
-adopted instead, it must clear the same VM132 assemble proof and the
-property must gate its dependency identically (default build
-Google-free, dep-guard proven). Do not merge both.
+The module declares its own manifest service
+(`org.evensteven.phone.googlepush.EvenStevenFirebaseMessagingService`,
+`com.google.firebase.MESSAGING_EVENT`) and `:feature-push-android` owns the
+receiver/wake funnel; no second wake implementation.
+
+**Compile-proven only**: configuration and dep-guard proven on main. No
+on-device FCM token registration or message delivery has been proven —
+that needs Steve's Firebase project (see below) and is owed to device
+tests. `docs/remote-api/google-push-research.md` carries the full build/
+verification matrix and the F-Droid combo rejection.
+
+**Not adopted**: the `-PfcmPush` flavor design (flavor `fcm`,
+dimension `pushScope`, `fcmImplementation`) described in the original
+slice-6 text below was never merged to main and is superseded by this
+module design.
 
 ## Channel rules
 
@@ -94,22 +112,23 @@ Google-free, dep-guard proven). Do not merge both.
 |---|---|
 | Play build | Absent (no property, no dependency, no manifest entry) — unchanged |
 | F-Droid recipe build | Absent (recipe sets no push property — recipe properties are enumerated in FEATURE-MATRIX.md; bundling Firebase would be rejected from the main repo) |
-| Non-Play ship builds (GitHub/lab) | Available only with `-PfcmPush=true`; published asset needs the Firebase values below plus the SMS-ship signing rules in SMS-NONPLAY-RELEASE.md |
-| Emulator (Google APIs image) | Compiles/runs; token registration impossible without project values (firebase-messaging flavor). The embedded-distributor variant is not built; if adopted it would register via GMS C2DM with no project at all |
+| Non-Play ship builds (GitHub/lab) | Available only with `-PgooglePush` (bare/true); published asset needs the Firebase values below plus the SMS-ship signing rules in SMS-NONPLAY-RELEASE.md |
+| Emulator (Google APIs image) | Compiles/runs; token registration impossible without project values (google variant). The embedded-distributor variant is not built; if adopted it would register via GMS C2DM with no project at all |
 
 ## Ship-artifact naming and coexistence
 
-FCM-bearing non-Play ship builds follow the existing artifact scheme
-flavor-prefixed by AGP (e.g. `app-fcm-arm64-v8a-release.apk` splits,
-`app-fcm-release.apk` where published), install as
+The Google variant adds no flavor dimension, so its non-Play ship
+artifacts follow the standard scheme (`app-arm64-v8a-release.apk` splits,
+`app-release.apk` unsigned where published), install as
 `org.evensteven.phone` under the same signer rules as
 SMS-NONPLAY-RELEASE.md, and combine with the SMS flavor dimensions
-(`smsRoleProofFcm...`); when combined with `-PsmsProofShip=true` the
-reserved SMS offsets `B*10+5/+6/+7` (RELEASING.md section 1) apply.
-**No versionCode offset is reserved for FCM today**: FCM and non-FCM
-ship assets at the same version would carry identical codes with
-different bits, so do not publish both variants of one version —
-bump the version, or reserve FCM offsets first.
+(`smsRoleProof...`). There is no `fcm` flavor and no `smsRoleProofFcm`
+variant. When combined with `-PsmsProofShip=true` the reserved SMS
+offsets `B*10+5/+6/+7` (RELEASING.md section 1) apply.
+**No versionCode offset is reserved for Google push today**: Google and
+non-Google ship assets at the same version would carry identical codes
+with different bits, so do not publish both variants of one version —
+bump the version, or reserve offsets first.
 
 ## Exactly what Steve must create
 
@@ -118,14 +137,13 @@ bump the version, or reserve FCM offsets first.
 2. An Android app in that project, package `org.evensteven.phone`
    (plus `org.evensteven.phone.smsroleproof` only if FCM must run in
    debug SMS-proof builds, which carry that suffix).
-3. The four project values (`mobilesdk_app_id`, `api_key.current_key`,
-   `project_id`, `project_number`/sender ID) supplied at build time
-   via untracked Gradle properties (`firebaseApplicationId`,
-   `firebaseApiKey`, `firebaseProjectId`, `firebaseSenderId`) in
-   e.g. `~/.gradle/gradle.properties` on the builder — never
-   committed. No `google-services.json` file is needed at build
-   time (manual init); copy the values from the Firebase app
-   settings if one is downloaded.
+3. The five project values supplied at build time via untracked Gradle
+   properties (`-PgooglePushAppId`, `-PgooglePushApiKey`,
+   `-PgooglePushProjectId`, `-PgooglePushSenderId`, optional
+   `-PgooglePushStorageBucket`) in e.g. `~/.gradle/gradle.properties`
+   on the builder — never committed. No `google-services.json` file is
+   needed at build time (manual init); copy the values from the Firebase
+   app settings if one is downloaded.
 4. Enable the Firebase Cloud Messaging API (HTTP v1) in the Google
    Cloud project, and a sender holding service-account credentials
    for it (grant the FCM send role, `roles/firebasemessaging.admin`;
@@ -138,16 +156,18 @@ bump the version, or reserve FCM offsets first.
    (lab-debug test signer, and the owner release-keystore signer
    for ship builds per SMS-NONPLAY-RELEASE.md signing rules).
 
-Note: steps (1)–(5) are needed only for the firebase-messaging
-flavor design above. The embedded-distributor variant (verified
-facts) needs **none of them** — no Firebase project, values or
+Note: steps (1)–(5) are needed only for the shipped Google (`-PgooglePush`)
+variant above. The embedded-distributor variant (verified facts, slice 6A
+audit) needs **none of them** — no Firebase project, values or
 service account; Steve-side work there is instead the sender: a
 WebPush-capable app server holding a VAPID key pair (or an
 optional own-hosted VAPID gateway such as common-proxies
-webpushfcm). Which implementation ships is the slice-7 seam
-decision; do not build both.
+webpushfcm). The embedded-distributor variant is **not built into
+EvenSteven today**; it would need its own compile proof + seam decision.
+Do not build both.
 
-Until (1)–(3) exist, everything above project creation is verifiable:
-variant compiles, defaults stay Google-free, and the settings choice
-(slice 8) can list Google as "needs setup" with its test button
-reporting that state plainly.
+Until (1)–(5) exist, everything above project creation is verifiable:
+configuration and dep-guard proven on main, defaults stay Google-free,
+and the settings choice (slice 8) can list Google as "needs setup" with
+its test button reporting that state plainly. On-device FCM token
+registration / wake / delivery remain owed to device tests.
