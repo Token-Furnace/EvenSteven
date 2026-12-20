@@ -2052,3 +2052,7 @@ stale base 562d448 superseded by this re-implementation).
   app tests=183 failures=0; full :app:testDebugUnitTest on VM19400 BUILD
   SUCCESSFUL app tests=1853 failures=0 errors=0 skipped=0. (Builder Gradle
   journal cache corruption stacks are pre-existing infra noise; exit 0.)
+- Rebase re-verify (helper44 seat patch applied onto main 298519e95):
+  targeted SipCallTransitions+CrossTransportCoordinatorOrdering BUILD
+  SUCCESSFUL app tests=187 failures=0; full :app:testDebugUnitTest BUILD
+  SUCCESSFUL app tests=1890 failures=0 errors=0 skipped=0 (es-ship).
