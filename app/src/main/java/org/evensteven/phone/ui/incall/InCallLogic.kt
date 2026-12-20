@@ -548,13 +548,28 @@ fun compactIncomingPresentation(
  * the #678 scroll fallback. No height threshold is needed: a window that fits
  * has a zero scroll range and looks exactly as before. Portrait
  * (landscape = false) and non-held calls keep the previous layout.
+ *
+ * #714 nested-scroll crash (merged PR #719 review, defect pr719-dafdf3a2ce-r1):
+ * [CallPhase.INCOMING] is excluded on purpose. Remote hold can be reported
+ * while the phase is still INCOMING (SipCallTransitions stores early remote
+ * hold until connected() confirms the call), and [UnifiedCallInfo.isOnHold]
+ * folds remoteHold in at any phase, so `onHold` alone must not arm the outer
+ * scroll for an incoming call: the incoming controls Column owns its own #678
+ * same-axis scroll (`compactIncoming` fallback), and two nested same-axis
+ * verticalScrolls measure the inner one with an infinite max height, which
+ * throws IllegalStateException (checkScrollableContainerConstraints). The
+ * incoming presentation therefore keeps the #678 inner scroll and compact
+ * layout untouched, and this outer held-deck scroll applies to
+ * ACTIVE/ON_HOLD/etc. only. The phase partition also makes the two scrolls
+ * mutually exclusive by construction: outer needs phase != INCOMING, inner
+ * needs phase == INCOMING.
  */
 fun heldLandscapeScroll(
     landscape: Boolean,
     phase: CallPhase?,
     onHold: Boolean
 ): Boolean =
-    landscape && (onHold || phase == CallPhase.ON_HOLD)
+    landscape && phase != CallPhase.INCOMING && (onHold || phase == CallPhase.ON_HOLD)
 
 /** Secondary/held-call banner is shown exactly when a secondary call exists. */
 fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
