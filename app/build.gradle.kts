@@ -162,6 +162,9 @@ android {
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
         buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
         buildConfigField("boolean", "GOOGLE_PUSH", googlePush.toString())
+        // Mirrors -PversionSuffix=off so tests can skip suffix-carry
+        // assertions on opt-out (exact-match release/F-Droid) builds.
+        buildConfigField("boolean", "VERSION_SUFFIX_ENABLED", versionSuffixEnabled.toString())
         // Build commit identity (fresh-1): full SHA + commit epoch
         // seconds ("" when unknown — no-.git/no-override builds).
         buildConfigField("String", "GIT_SHA", "\"${buildGitSha ?: ""}\"")
