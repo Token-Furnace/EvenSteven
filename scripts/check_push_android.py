@@ -591,6 +591,22 @@ def _check_core_path_imports(root):
                                     f"org.evensteven.phone.push.{type_name} "
                                     "without import (#19 slice 4)"
                                 )
+                # File-level pass: a fully-qualified reference split across
+                # lines (`org.evensteven.phone.push.` newline type name)
+                # evades the per-line scan above (check finding on #19
+                # adoption); whitespace including newlines may sit between
+                # the module prefix and the type name.
+                for type_name in IMPLEMENTATION_PUSH_TYPES:
+                    for match in re.finditer(
+                            r"org\.evensteven\.phone\.push\.\s+" +
+                            type_name + r"\b", text):
+                        line_no = text.count("\n", 0, match.start()) + 1
+                        out.append(
+                            f"{rel}:{line_no}: core path references "
+                            f"implementation push type "
+                            f"org.evensteven.phone.push.{type_name} "
+                            "without import (#19 slice 4, split-line)"
+                        )
                     match = IMPLEMENTATION_IMPORT.match(line)
                     if not match:
                         continue

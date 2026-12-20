@@ -382,6 +382,18 @@ class PushAndroidBoundary(unittest.TestCase):
         )
         self.assert_problem("core path references implementation push type")
 
+    def test_core_path_split_fq_reference_fails(self):
+        # Check finding on #19 adoption: the fully-qualified reference split
+        # across lines evades the per-line scan.
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "SneakySplitFq.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "val m = org.evensteven.phone.push.\n"
+            "    PushNotificationManager::class.java\n"
+        )
+        self.assert_problem("core path references implementation push type")
+
     def test_core_path_wildcard_push_import_fails(self):
         core = (self.root / "app/src/main/java/org/evensteven/phone/data")
         core.mkdir(parents=True, exist_ok=True)
