@@ -149,6 +149,13 @@ internal fun PixelInCallScreen(
     actualPlayback: AudioRoute? = null,
     /** Actual Android capture route while sampled, else null. */
     actualCapture: AudioRoute? = null,
+    /**
+     * Monotonic stamp (SystemClock.elapsedRealtime) of the newest actual-routes
+     * emission (#56 slice 6); null before any emission keeps the unstamped
+     * never-expiring behaviour. The display age is derived from it at display
+     * time below; irrelevant while the actual sides are null.
+     */
+    actualRoutesObservedAtElapsedMs: Long? = null,
     dtmfTyped: String,
     onDtmfDigit: (Char) -> Unit,
     /**
@@ -170,14 +177,19 @@ internal fun PixelInCallScreen(
     // one (requested ?: legacy fallback otherwise), and surface a confirmed
     // capture route that differs from playback (e.g. headset output with
     // the handset microphone) in the route dialog below. Actual Android
-    // device state wins over the engine-confirmed value per side.
+    // device state wins over the engine-confirmed value per side; #56 slice 6
+    // expires stale observations after the settle window, falling back to the
+    // engine-confirmed values. The age below is the emission age at display
+    // time: elapsedRealtime now minus the stamp.
+    val actualAgeMs = actualRoutesObservedAtElapsedMs?.let { SystemClock.elapsedRealtime() - it }
     val routeDisplay = InCallLogic.reportedRouteDisplay(
         requested = call.requestedAudioRoute,
         confirmedPlayback = call.confirmedAudioRoute,
         confirmedCapture = call.confirmedCaptureAudioRoute,
         legacyFallback = call.audioRoute,
         actualPlayback = actualPlayback,
-        actualCapture = actualCapture
+        actualCapture = actualCapture,
+        actualAgeMs = actualAgeMs
     )
     // Issue #29/#30: the keypad (and its compact layout) is effective only
     // while this call can send DTMF (ACTIVE). A keypad requested during
