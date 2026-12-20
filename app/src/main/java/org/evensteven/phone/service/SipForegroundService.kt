@@ -174,6 +174,17 @@ class SipForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // #489 rebind (device-lane trace 2026-12-20): session.stop / banner
+        // tap closes the listener via stopAll -> onStopRequested while the
+        // provisioning marker stays. Without this, nothing re-binds until
+        // the service is recreated, so the next API leg finds a dead
+        // listener. startServer is idempotent while running; the marker
+        // (removed only by the settings kill switch) is the intent signal.
+        if (RemoteControlKeyLoader.isEnabled(applicationContext.filesDir)) {
+            runCatching {
+                org.evensteven.phone.remote.RemoteControlIntegration.startServer(this)
+            }
+        }
         return START_STICKY
     }
 
