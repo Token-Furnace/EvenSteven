@@ -4,6 +4,7 @@ import org.evensteven.phone.data.SimStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
@@ -35,8 +36,10 @@ import org.junit.Test
  * audioCodecPreference(s)ForSave, applySipPreset, filterPortInput, parsePort,
  * portTextAfterTransportSwitch, mediaEncryptionMandatoryAfterSelection,
  * effectiveMediaEncryptionMandatory, effectiveSipDisplayName,
- * isValidSipAccountForm, pushPreviewEndpoint, pushSubtitleText,
- * embeddedTailscaleStatusText.
+ * isValidSipAccountForm, signalingProxyTypeForSave, signalingProxyPortText,
+ * parseSignalingProxyPort, showsTurnRelayFields, turnRelayPortText,
+ * parseTurnRelayPort, mediaRelayPolicyForSave, pushPreviewEndpoint,
+ * pushSubtitleText, embeddedTailscaleStatusText.
  *
  * Section 2 pins pre-existing JVM-safe helpers the sheet relies on
  * (PushConfigHelper, AudioCodecInfo parse/serialize, SimLineDescriptor /
@@ -432,6 +435,39 @@ class SettingsSheetRegressionTest {
         assertEquals(0, parseSignalingProxyPort("0"))
         assertEquals(99999, parseSignalingProxyPort("99999"))
         assertNull(parseSignalingProxyPort("9999999999"))
+    }
+
+    @Test
+    fun turnRelayPortTextAndParse_roundTrip() {
+        assertEquals("", turnRelayPortText(null))
+        assertEquals("3478", turnRelayPortText(3478))
+        assertEquals("5349", turnRelayPortText(5349))
+        assertNull(parseTurnRelayPort(""))
+        assertNull(parseTurnRelayPort("   "))
+        assertEquals(3478, parseTurnRelayPort("3478"))
+        assertEquals(5349, parseTurnRelayPort(" 5349 "))
+        // Out-of-range digits are kept verbatim so the engine refusal names
+        // turnRelayPort instead of the editor clamping the value.
+        assertEquals(0, parseTurnRelayPort("0"))
+        assertEquals(99999, parseTurnRelayPort("99999"))
+        assertNull(parseTurnRelayPort("9999999999"))
+        // Text -> port -> text round-trips for the editor's digits-only field.
+        assertEquals("3478", turnRelayPortText(parseTurnRelayPort(filterPortInput("34a78"))))
+        assertEquals("", turnRelayPortText(parseTurnRelayPort("")))
+    }
+
+    @Test
+    fun showsTurnRelayFields_onlyForRelayOnly() {
+        assertTrue(showsTurnRelayFields(MediaRelayPolicy.RELAY_ONLY))
+        assertFalse(showsTurnRelayFields(MediaRelayPolicy.OFF))
+        assertFalse(showsTurnRelayFields(MediaRelayPolicy.RELAY_PREFERRED))
+    }
+
+    @Test
+    fun mediaRelayPolicyForSave_isVerbatimNeverDowngraded() {
+        MediaRelayPolicy.entries.forEach { policy ->
+            assertEquals(policy, mediaRelayPolicyForSave(policy))
+        }
     }
 
     @Test
