@@ -1252,10 +1252,17 @@ class LinphoneEngine(
                 call.currentParams?.isVideoEnabled != true
             var upgradeSent = !enabled
             if (pendingRemoteVideoUpgrade) {
-                call.acceptUpdate(params)
-                pendingVideoUpgradeKeys += key
-                upgradeSent = true
-                log("Accepted pending remote video upgrade")
+                val acceptRc = call.acceptUpdate(params)
+                if (acceptRc == 0) {
+                    pendingVideoUpgradeKeys += key
+                    upgradeSent = true
+                    log("Accepted pending remote video upgrade")
+                } else {
+                    log("Video upgrade send failed rc=$acceptRc")
+                    if (enabled && key in connectedKeys) {
+                        listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                    }
+                }
             } else {
                 val updateRc = call.update(params)
                 if (enabled && key in connectedKeys) {
@@ -1291,9 +1298,18 @@ class LinphoneEngine(
             params.isVideoEnabled = accept
             params.videoDirection = if (accept) MediaDirection.SendRecv else MediaDirection.Inactive
             call.isCameraEnabled = accept
-            call.acceptUpdate(params)
+            val acceptRc = call.acceptUpdate(params)
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
-            log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
+            if (acceptRc == 0) {
+                log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
+            } else {
+                log("Video upgrade ${if (accept) "accept" else "decline"} failed rc=$acceptRc")
+                if (accept) {
+                    listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                }
+            }
+            // Keep derived-state emission (currentParams) even on failure so the
+            // UI reflects actual media state; never emit the success-shaped log.
             emitVideoState(key, call, incomingVideoOffer = false)
         }.onFailure { err ->
             log("Video upgrade response error: ${err.javaClass.simpleName}")
