@@ -2,6 +2,7 @@ package tsbridge
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -1153,6 +1154,118 @@ func itoa(v int) string {
 		v /= 10
 	}
 	return digits
+}
+
+// TestSocks5AddressEncodings pins socks5Address wire formats (issue
+// #53 reconciliation): IPv4 ATYP=0x01, IPv6 ATYP=0x04, domain
+// ATYP=0x03 with length prefix, and fail-closed invalid inputs.
+func TestSocks5AddressEncodings(t *testing.T) {
+	cases := []struct {
+		host string
+		port int
+		want []byte
+	}{
+		{"127.0.0.1", 5061, []byte{0x01, 127, 0, 0, 1, 0x13, 0xC5}},
+		{"::1", 5061, append(append([]byte{0x04}, net.ParseIP("::1").To16()...), 0x13, 0xC5)},
+		{"sip.example.com", 5061, append(append([]byte{0x03, 15}, []byte("sip.example.com")...), 0x13, 0xC5)},
+	}
+	for _, tc := range cases {
+		got, err := socks5Address(tc.host, tc.port)
+		if err != nil {
+			t.Fatalf("socks5Address(%q, %d): %v", tc.host, tc.port, err)
+		}
+		if !bytes.Equal(got, tc.want) {
+			t.Fatalf("socks5Address(%q, %d) = %v, want %v", tc.host, tc.port, got, tc.want)
+		}
+	}
+	for _, bad := range []struct {
+		host string
+		port int
+	}{
+		{"sip.example.com", 0},
+		{"sip.example.com", 65536},
+		{"", 5061},
+		{strings.Repeat("a", 256), 5061},
+	} {
+		if _, err := socks5Address(bad.host, bad.port); err == nil {
+			t.Fatalf("socks5Address(%q, %d) succeeded, want error", bad.host, bad.port)
+		}
+	}
+}
+
+// TestSocks5ConnectDomainAtyp03 drives socks5Connect against a fake
+// proxy on net.Pipe (issue #53 reconciliation): the CONNECT request
+// must carry ATYP=0x03 domain addressing, and an ATYP=0x03
+// bound-address reply must parse.
+func TestSocks5ConnectDomainAtyp03(t *testing.T) {
+	client, proxy := net.Pipe()
+	defer func() { _ = client.Close() }()
+	defer func() { _ = proxy.Close() }()
+	_ = client.SetDeadline(time.Now().Add(5 * time.Second))
+	_ = proxy.SetDeadline(time.Now().Add(5 * time.Second))
+
+	errCh := make(chan error, 1)
+	go func() {
+		greet := make([]byte, 3)
+		if _, err := io.ReadFull(proxy, greet); err != nil {
+			errCh <- err
+			return
+		}
+		if !bytes.Equal(greet, []byte{0x05, 0x01, 0x00}) {
+			errCh <- fmt.Errorf("greeting = %v", greet)
+			return
+		}
+		if _, err := proxy.Write([]byte{0x05, 0x00}); err != nil {
+			errCh <- err
+			return
+		}
+		head := make([]byte, 4)
+		if _, err := io.ReadFull(proxy, head); err != nil {
+			errCh <- err
+			return
+		}
+		if !bytes.Equal(head, []byte{0x05, 0x01, 0x00, 0x03}) {
+			errCh <- fmt.Errorf("connect head = %v, want ATYP domain", head)
+			return
+		}
+		lb := make([]byte, 1)
+		if _, err := io.ReadFull(proxy, lb); err != nil {
+			errCh <- err
+			return
+		}
+		domain := make([]byte, int(lb[0]))
+		if _, err := io.ReadFull(proxy, domain); err != nil {
+			errCh <- err
+			return
+		}
+		if string(domain) != "sip.example.com" {
+			errCh <- fmt.Errorf("connect domain = %q", domain)
+			return
+		}
+		pb := make([]byte, 2)
+		if _, err := io.ReadFull(proxy, pb); err != nil {
+			errCh <- err
+			return
+		}
+		if !bytes.Equal(pb, []byte{0x13, 0xC5}) {
+			errCh <- fmt.Errorf("connect port bytes = %v", pb)
+			return
+		}
+		reply := append([]byte{0x05, 0x00, 0x00, 0x03, 11}, []byte("bound.local")...)
+		reply = append(reply, 0x0A, 0x0B)
+		if _, err := proxy.Write(reply); err != nil {
+			errCh <- err
+			return
+		}
+		errCh <- nil
+	}()
+
+	if err := socks5Connect(context.Background(), client, "sip.example.com", 5061, "", ""); err != nil {
+		t.Fatalf("socks5Connect domain: %v", err)
+	}
+	if err := <-errCh; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestServeFramedOverSocksForwardsSipFrames(t *testing.T) {
