@@ -42,7 +42,7 @@ class VoipMessageOrdering609Test {
         val section = source
             .substringAfter("private fun queryMessages")
             .substringBefore("override fun deleteMessage")
-        Regex("\"([^\"]+)\"\\s*,\\s*limit\.toString\\(\\)")
+        Regex("""\"([^\"]+)\"\s*,\s*limit\.toString\(\)""".trimMargin())
             .find(section)?.groupValues?.get(1)?.trim()
             ?: error("queryMessages must pass an ORDER BY string literal to db.query")
     }
@@ -57,7 +57,7 @@ class VoipMessageOrdering609Test {
         val raw = Regex("val sql = \"\"\"([\\s\\S]*?)\"\"\"\\s*\\.trimIndent\\(\\)")
             .find(source)?.groupValues?.get(1)
             ?: error("refreshConversations sql block missing")
-        raw.replace("$TABLE_MESSAGES", "voip_messages")
+        raw.replace("\${TABLE_MESSAGES}", "voip_messages")
     }
 
     private var connection: Connection? = null
