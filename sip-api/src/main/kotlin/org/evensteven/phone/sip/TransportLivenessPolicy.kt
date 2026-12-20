@@ -4,7 +4,7 @@ import org.evensteven.phone.model.RegistrationState
 
 /**
  * Issue #755: pure transport-liveness policy shared by both SIP engines
- * (LinphoneEngine and BaresipSipEngine) above the port.
+ * (the Linphone engine and the baresip engine) above the port.
  *
  * Defect: a silently dead SIP TLS transport (e.g. the built-in Tailscale
  * route idling out) left the account UI showing "Online • OK" until the next
@@ -22,7 +22,7 @@ import org.evensteven.phone.model.RegistrationState
  *   ALIVE/DEAD/UNKNOWN verdict;
  * - [reregisterDelayMs] makes the first re-register after failure immediate
  *   and composes later attempts with the historical recovery ladder
- *   ([REREGISTER_BACKOFF_MS], the values LinphoneEngine's recovery backoff
+ *   ([REREGISTER_BACKOFF_MS], the values the full engine's recovery backoff
  *   has always used — now the single source for both engines);
  * - [honestRegistrationState] maps registered-but-dead to ERROR so the
  *   account UI can never show "Online • OK" for a transport known dead.
