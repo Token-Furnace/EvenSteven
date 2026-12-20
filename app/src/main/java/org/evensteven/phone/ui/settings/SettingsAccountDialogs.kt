@@ -53,11 +53,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AudioCodecInfo
+import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.ProviderPreset
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.model.TurnRelayTransport
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.model.nameRes
 import org.evensteven.phone.model.SignalingProxyType
@@ -107,6 +109,9 @@ internal fun SipAccountEditorDialog(
     var signalingProxyAuthRequired by remember(existing) {
         mutableStateOf(existing?.signalingProxyAuthRequired ?: false)
     }
+    // Kept outside the SOCKS5 if-block like the other proxy fields, so
+    // toggling the proxy off and on in a later edit restores it verbatim.
+    var signalingProxyTls by remember(existing) { mutableStateOf(existing?.signalingProxyTls ?: false) }
     var showSignalingProxyPassword by remember { mutableStateOf(false) }
     var useEmbeddedTailscale by remember(existing, embeddedTailscaleEnabled) {
         mutableStateOf(
@@ -117,9 +122,29 @@ internal fun SipAccountEditorDialog(
         mutableStateOf<SipMediaEncryption?>(if (review) null else existing?.mediaEncryption ?: SipMediaEncryption.NONE)
     }
     var mediaEncryptionMandatory by remember(existing) { mutableStateOf(existing?.mediaEncryptionMandatory ?: false) }
+    // Required media relay (issue #53): unlike transport/mediaEncryption above,
+    // the selector is never null in review mode. Keeping the stored policy lets
+    // an untouched review account save exactly what it had instead of silently
+    // downgrading RELAY_ONLY to OFF.
+    var mediaRelayPolicy by remember(existing) {
+        mutableStateOf(existing?.mediaRelayPolicy ?: MediaRelayPolicy.OFF)
+    }
+    // TURN endpoint fields are kept while the policy is not RELAY_ONLY, so
+    // switching away and back restores them verbatim (same pattern as the
+    // SOCKS5 fields above).
+    var turnRelayHost by remember(existing) { mutableStateOf(existing?.turnRelayHost ?: "") }
+    var turnRelayPort by remember(existing) { mutableStateOf(turnRelayPortText(existing?.turnRelayPort)) }
+    var turnRelayUsername by remember(existing) { mutableStateOf(existing?.turnRelayUsername ?: "") }
+    var turnRelayPassword by remember(existing) { mutableStateOf(existing?.turnRelayPassword ?: "") }
+    var turnRelayRealm by remember(existing) { mutableStateOf(existing?.turnRelayRealm ?: "") }
+    var turnRelayTransport by remember(existing) {
+        mutableStateOf(existing?.turnRelayTransport ?: TurnRelayTransport.TLS)
+    }
+    var showTurnRelayPassword by remember { mutableStateOf(false) }
     var showPassword by remember(existing) { mutableStateOf(false) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var encryptionMenuExpanded by remember { mutableStateOf(false) }
+    var mediaRelayMenuExpanded by remember { mutableStateOf(false) }
 
     val selectedProviderLabel = if (preset.nameRes != null) {
         stringResource(preset.nameRes!!)
@@ -353,6 +378,136 @@ internal fun SipAccountEditorDialog(
                     )
                 }
 
+                // Issue #53: media relay policy + TURN endpoint. Naming a policy
+                // enables nothing by itself; the engines admit or refuse the
+                // account fail-closed, so Save is never gated on these fields.
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = stringResource(mediaRelayPolicy.labelRes),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(stringResource(R.string.media_relay_policy_label)) },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = if (mediaRelayMenuExpanded) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
+                                contentDescription = null
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable { mediaRelayMenuExpanded = true }
+                    )
+                    DropdownMenu(
+                        expanded = mediaRelayMenuExpanded,
+                        onDismissRequest = { mediaRelayMenuExpanded = false }
+                    ) {
+                        MediaRelayPolicy.entries.forEach { policy ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(policy.labelRes),
+                                        fontWeight = if (mediaRelayPolicy == policy) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (mediaRelayPolicy == policy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                onClick = {
+                                    mediaRelayPolicy = policy
+                                    mediaRelayMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                if (showsTurnRelayFields(mediaRelayPolicy)) {
+                    Text(
+                        stringResource(R.string.turn_relay_section_title),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    OutlinedTextField(
+                        value = turnRelayHost,
+                        onValueChange = { turnRelayHost = it },
+                        label = { Text(stringResource(R.string.turn_relay_host_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = turnRelayPort,
+                            onValueChange = { turnRelayPort = filterPortInput(it) },
+                            label = { Text(stringResource(R.string.port_hint)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = turnRelayUsername,
+                            onValueChange = { turnRelayUsername = it },
+                            label = { Text(stringResource(R.string.turn_relay_username_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(2f)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = turnRelayPassword,
+                        onValueChange = { turnRelayPassword = it },
+                        label = { Text(stringResource(R.string.turn_relay_password_hint)) },
+                        singleLine = true,
+                        visualTransformation = if (showTurnRelayPassword) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { showTurnRelayPassword = !showTurnRelayPassword }) {
+                                Icon(
+                                    imageVector = if (showTurnRelayPassword) {
+                                        Icons.Rounded.VisibilityOff
+                                    } else {
+                                        Icons.Rounded.Visibility
+                                    },
+                                    contentDescription = stringResource(
+                                        if (showTurnRelayPassword) {
+                                            R.string.turn_relay_password_hide
+                                        } else {
+                                            R.string.turn_relay_password_show
+                                        }
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = turnRelayRealm,
+                        onValueChange = { turnRelayRealm = it },
+                        label = { Text(stringResource(R.string.turn_relay_realm_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        stringResource(R.string.turn_relay_transport_label),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TurnRelayTransport.entries.forEach { t ->
+                            FilterChip(
+                                selected = turnRelayTransport == t,
+                                onClick = { turnRelayTransport = t },
+                                label = { Text(stringResource(t.labelRes)) }
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.turn_relay_only_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 OutlinedTextField(
                     value = authUsername,
                     onValueChange = { authUsername = it },
@@ -434,6 +589,12 @@ internal fun SipAccountEditorDialog(
                         checked = signalingProxyAuthRequired,
                         onCheckedChange = { signalingProxyAuthRequired = it }
                     )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.sip_signaling_proxy_tls_title),
+                        subtitle = stringResource(R.string.sip_signaling_proxy_tls_subtitle),
+                        checked = signalingProxyTls,
+                        onCheckedChange = { signalingProxyTls = it }
+                    )
                 }
                 SettingsSwitchRow(
                     title = stringResource(R.string.sip_use_embedded_ts_title),
@@ -489,12 +650,22 @@ internal fun SipAccountEditorDialog(
                         // trimming would silently change the credential.
                         signalingProxyPassword = signalingProxyPassword,
                         signalingProxyAuthRequired = signalingProxyAuthRequired,
+                        signalingProxyTls = signalingProxyTls,
                         transport = selectedTransport,
                         preset = preset,
                         useEmbeddedTailscale = useEmbeddedTailscale,
                         mediaEncryption = selectedMedia,
                         requiresPolicyReview = false,
-                        mediaEncryptionMandatory = effectiveMediaEncryptionMandatory(mediaEncryptionMandatory, selectedMedia)
+                        mediaEncryptionMandatory = effectiveMediaEncryptionMandatory(mediaEncryptionMandatory, selectedMedia),
+                        mediaRelayPolicy = mediaRelayPolicyForSave(mediaRelayPolicy),
+                        turnRelayHost = turnRelayHost.trim(),
+                        turnRelayPort = parseTurnRelayPort(turnRelayPort),
+                        turnRelayUsername = turnRelayUsername.trim(),
+                        // Verbatim like the SIP/SOCKS5 passwords: the whole
+                        // accounts blob is Keystore-encrypted at rest.
+                        turnRelayPassword = turnRelayPassword,
+                        turnRelayRealm = turnRelayRealm.trim(),
+                        turnRelayTransport = turnRelayTransport
                     )
                     onSave(acc)
                 }
