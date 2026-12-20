@@ -77,6 +77,15 @@ internal fun deliverOnAndroid(
                         generation = message.firstPartAt,
                     ),
                 )
+                // Blocked rows live only in our private DB: no provider URI
+                // changes, so the history ContentObserver would never fire.
+                // Nudge it as soon as the row is committed, before anything
+                // later in this branch (audit) can throw and skip the refresh.
+                runCatching {
+                    context.contentResolver.notifyChange(
+                        android.provider.Telephony.Sms.CONTENT_URI, null,
+                    )
+                }
                 store.auditSmsDecision(
                     org.evensteven.smspersistence.SmsAuditEntry(
                         messageId = complete.wireIdentity ?: "blocked",
@@ -87,14 +96,6 @@ internal fun deliverOnAndroid(
                     ),
                 )
                 log.logSafely("SMS_SCREENED category=blocked reason=${reason.name}")
-                // Blocked rows live only in our private DB: no provider URI
-                // changes, so the history ContentObserver would never fire.
-                // Nudge it so an open Messages screen shows the folder update.
-                runCatching {
-                    context.contentResolver.notifyChange(
-                        android.provider.Telephony.Sms.CONTENT_URI, null,
-                    )
-                }
                 return
             }
             else -> Unit // Allow / NoResponse: fail open, existing path
