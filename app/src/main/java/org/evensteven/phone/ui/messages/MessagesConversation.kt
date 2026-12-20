@@ -88,6 +88,7 @@ fun ThreadConversation(
     isOnline: Boolean,
     onCall: () -> Unit,
     onDeleteThread: () -> Unit,
+    canDeleteThread: Boolean = true,
     onLongPressMessage: (MessageItemUi) -> Unit,
     onRetryMessage: (MessageItemUi) -> Unit,
     onTapMessage: (MessageItemUi) -> Unit = {},
@@ -132,12 +133,14 @@ fun ThreadConversation(
         IconButton(onClick = onCall, enabled = canCall) {
             Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.call))
         }
-        IconButton(onClick = onDeleteThread) {
-            Icon(
-                Icons.Rounded.Delete,
-                contentDescription = stringResource(R.string.delete),
-                tint = MaterialTheme.colorScheme.error
-            )
+        if (canDeleteThread) {
+            IconButton(onClick = onDeleteThread) {
+                Icon(
+                    Icons.Rounded.Delete,
+                    contentDescription = stringResource(R.string.delete),
+                    tint = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }
 
