@@ -2056,3 +2056,129 @@ stale base 562d448 superseded by this re-implementation).
   targeted SipCallTransitions+CrossTransportCoordinatorOrdering BUILD
   SUCCESSFUL app tests=187 failures=0; full :app:testDebugUnitTest BUILD
   SUCCESSFUL app tests=1890 failures=0 errors=0 skipped=0 (es-ship).
+
+## #714 landscape on-hold deck never reappears (helper44 lane, Refs #714)
+
+Issue (read via GitHub API, body used as-is - the S2 evidence folder
+`leads/video/work/matrix/residuals-270-resume/calls/S2/` is not reachable from
+this seat): in landscape, after Hold, three stage-tap reveals over 24s all
+dumped **zero** Keypad/Mute/Speaker/Hold/Resume/End nodes; pre-hold landscape
+reveals DID show the deck (Mute/Keypad); the portrait on-hold dump shows
+Resume; hold itself works (CSeq32 `Subject: Call on hold` sendonly + banner).
+Related #643 (rotation unlock, merged), #678 (landscape incoming, merged PR681).
+
+Inventory at origin/main 4d91bcb5098db9e22fac05e3edf02fab0e1ab165 (fresh
+clone, 2026-12-20):
+- InCallScreen.kt PixelInCallScreen: controlsShown =
+  InCallLogic.controlsPanelVisible(showVideoStage, a11y, controlsVisible,
+  keypadVisible, call.isOnHold) :242-245; auto-hide LaunchedEffect
+  (3s `CONTROLS_AUTO_HIDE_MS`) :246-256; stage-tap reveal
+  `noteControlsInteraction()` on the video-stage overlay :333-336;
+  root content Column fillMaxSize + insets + padding, NOT scrollable :377-388;
+  avatar/video-off block :800-872; bottom deck :896-1145.
+- InCallLogic.kt: `autoHideSuppressedByMode(keypadVisible, callOnHold) =
+  keypadVisible || callOnHold` :183-184 (hold already suppresses auto-hide);
+  `controlsPanelVisible` :192-200; `compactIncomingPresentation` #678
+  :532-537. `UnifiedCallInfo.isOnHold` is derived (localHold HELD /
+  PENDING_RESUME / UNCERTAIN+ON_HOLD / remoteHold), core-model
+  UnifiedCallInfo.kt:100-106.
+- #643 changed only the manifest (fullSensor + configChanges), no layout.
+  #678 wrapped the root Column in BoxWithConstraints and added a compact
+  INCOMING presentation with a scroll fallback for the answer buttons; its
+  phase gate is `call.phase == CallPhase.INCOMING` (InCallScreen.kt:350), so
+  it never applies to ON_HOLD. It does not touch the deck branch.
+
+Root cause (layout budget, not the auto-hide predicate): Mute and the End
+button are composed unconditionally inside the deck Surface
+(InCallScreen.kt:1013-1025 mute, :1122-1142 hangup) - no visibility predicate
+can remove them. They were absent from the dump, so the deck subtree had no
+usable size. The root Column is not scrollable and the deck is its LAST child:
+a Column measures non-weighted children in order with the remaining height,
+so once the children above the deck exceed the window the deck is measured
+with maxHeight ~0 and collapses (tiles keep width but height 0 -> no usable
+accessibility nodes).
+The held state is exactly what pushes it over in a short landscape window:
+(a) hold suppresses auto-hide (InCallLogic.kt:183-184), so the FULL deck grid
+(keypad/route/hold/video rows) stays composed instead of the ~186dp hidden
+deck; (b) `remoteVideoActive` is false on hold (InCallLogic.kt:116-121), so
+the avatar + "video is off" placeholder block is restored (+~170dp) where a
+live-video active call had only a weight spacer. Pre-hold landscape reveal:
+header ~160dp + hidden deck ~186dp ≈ 346dp vs ~347dp content - the deck's
+first row is still reachable, matching the evidence "Mute/Keypad visible".
+On hold: header ~160 + avatar block ~170 + full deck ~286 ≈ 616dp vs ~347dp -
+the deck gets ~0 and every node disappears. Portrait (~800dp) fits, matching
+"Resume present" there. The reveal tap does set controlsVisible=true and
+hold already pins controlsShown=true; the deck simply has nowhere to go.
+
+Mechanism (minimal, extends the existing #678 fallback - no parallel deck):
+- InCallLogic.kt:546-557 new pure `heldLandscapeScroll(landscape, phase,
+  onHold) = landscape && (onHold || phase == ON_HOLD)` + facade delegate
+  :859-865. No height threshold: a window that fits has a zero scroll range
+  and looks unchanged; ON_HOLD covers a pending hold whose isOnHold is still
+  false, remoteHold covers a held call whose phase is still ACTIVE.
+- InCallScreen.kt:356-375 computes `heldLandscape` and `contentScroll`, and a
+  LaunchedEffect keyed on (heldLandscape, controlsInteraction, maxValue)
+  animates to the deck on entering hold and on every stage-tap reveal (the
+  reveal counter is reused, so taps now actually reveal the held deck).
+- InCallScreen.kt:383-386 attaches `Modifier.verticalScroll(contentScroll)`
+  to the root content Column only when heldLandscape - the same fallback
+  #678 uses for the incoming buttons - so the deck is COMPOSED at full height
+  (all nodes, including Resume and End), not merely "visible".
+- InCallScreen.kt:796/798/800/872/893 gate every vertical
+  `Spacer(Modifier.weight(1f))` with `!heldLandscape`: a weighted child under
+  an unbounded scroll height is undefined. The horizontal weight spacer in
+  the deck video row (:1137) is untouched.
+- Auto-hide timing and suppression unchanged (3s constant, same predicate
+  inputs). Portrait and non-held calls render with exactly the old modifier
+  chain (`if (heldLandscape) ... else Modifier`, spacers ungated).
+
+Tests host-side on this seat (es-ship/VM132/VM19400 are NOT present in this
+seat; local Gradle 8.11.1 + SDK 36 toolchain used, one build at a time via the
+seat lock - the mandated builder path is a NEED, see job FINDINGS):
+- The staged tailscale-bridge.aar from the es-ship store is unavailable here,
+  so :app was compiled against a local classes-only stub AAR
+  (org.evensteven.tsbridge.{Tsbridge,StatusCallback,RelayEventCallback} API
+  surface only, gitignored app/libs/tailscale-bridge.aar, native bridge never
+  invoked by unit tests). The real AAR sha-verify by compiling remains owed on
+  a builder.
+- Targeted: `gradle --console=plain --no-daemon :app:testDebugUnitTest
+  --tests org.evensteven.phone.ui.incall.InCallLandscapeOnHoldTest
+  -x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL in 3m31s, 9 tests,
+  0 failures, 0 errors, 0 skipped (XML totals).
+- Full: `gradle --console=plain --no-daemon :app:testDebugUnitTest
+  -x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL in 30s (incremental)
+  119 test classes, 1897 tests, 0 failures, 0 errors, 0 skipped (baseline on
+  this main plus this branch's 9).
+
+Diff: InCallLogic.kt +28, InCallScreen.kt +30/-6, new
+InCallLandscapeOnHoldTest.kt (9 pins: 4 predicate/facade + 5 source wiring).
+
+Unsure: (1) the final visual verdict (held landscape deck on-screen after the
+auto-scroll, portrait regression) is emulator proof and stays owed to the
+emulator lane - S2 rerun per the issue; no emulator/device runs here.
+(2) The exact reason uiautomator omits zero-height nodes is inferred from the
+dump's "absent, not off-screen" wording, not reproduced here; the fix removes
+the squeeze regardless by composing the deck at intrinsic height.
+(3) Scroll position on resuming/rotating back is not pinned; it resets with
+the modifier leaving the tree.
+
+Rebase re-verify (owner rebase onto FRESH origin/main 0c9cc245d, base was
+5cfdce09e, PR head 78e05e120 -> rebased 228ac1377 + this note): conflict
+only FINDINGS.md (main's #595 section and this #714 section both append at
+end) - resolved keeping both, #714 last; code files auto-merged clean.
+Redundancy check: main has zero incall commits 5cfdce09e..0c9cc245d and
+`git grep heldLandscape origin/main` empty - no equivalent held-deck scroll
+fix landed, nothing duplicated; PR diff vs new base unchanged (+336/-6, 4
+files). Builder rerun on the rebased tree via es-ship (VM19400, staged store
+AAR de8e00f559715de66d114e5e57c0e44ab50800ca-d4f3d1ba289f7d44f4c448c874ce16e4502775d94f4a02a35a2cdd2dca29b3b9.aar,
+sha-named tree == origin/main tailscale-bridge de8e00f5..., compile-verified):
+targeted `gradle --console=plain --no-daemon :app:testDebugUnitTest --tests
+org.evensteven.phone.ui.incall.InCallLandscapeOnHoldTest
+-x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL exit 0 in 1m17s, app
+tests=9 failures=0 errors=0 skipped=0; full `gradle --console=plain
+--no-daemon :app:testDebugUnitTest -x :app:verifyDebug16kNativeInputs` ->
+BUILD SUCCESSFUL exit 0 in 19s (incremental after targeted), app tests=1899
+failures=0 errors=0 skipped=0, 119 classes, fresh XMLs. -x
+:app:verifyDebug16kNativeInputs stub precedent kept, reported; builder
+journal CorruptedCacheException stacks are known infra noise, exit 0 with
+totals.

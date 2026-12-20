@@ -353,13 +353,37 @@ internal fun PixelInCallScreen(
                     windowHeightDp = maxHeight.value,
                     fontScale = LocalDensity.current.fontScale
                 )
+            // #714 landscape on-hold: hold forces the full deck composed and
+            // restores the avatar block (remote video inactive), so a short
+            // landscape window overflows and the deck - last child - is
+            // measured to zero height: Resume/End/Mute vanish from dumps.
+            // Scroll the column instead (the #678 fallback) so every deck node
+            // is composed and reachable. Zero scroll range when it fits, so
+            // tall windows look unchanged; portrait and non-held calls do not
+            // enter this mode at all.
+            val heldLandscape = InCallLogic.heldLandscapeScroll(
+                landscape = landscapeWindow,
+                phase = call.phase,
+                onHold = call.isOnHold
+            )
+            val contentScroll = rememberScrollState()
+            // Reveal: the stage tap (and entering hold) brings the deck into
+            // view. maxValue is a layout state, so the effect restarts once the
+            // scrollable content has been measured.
+            LaunchedEffect(heldLandscape, controlsInteraction, contentScroll.maxValue) {
+                if (heldLandscape) contentScroll.animateScrollTo(contentScroll.maxValue)
+            }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                // #714: held landscape scrolls; every vertical weight spacer
+                // below is gated by `!heldLandscape` so no weighted child is
+                // measured under an unbounded scroll height.
+                .then(if (heldLandscape) Modifier.verticalScroll(contentScroll) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Top Line & Quality Badge (SIM vs SIP clearly distinguished)
@@ -769,11 +793,11 @@ internal fun PixelInCallScreen(
                     // #678 landscape incoming: drop the pulsing avatar (the same
                     // weight-only placeholder the live-video stage uses) so the
                     // full-screen Answer/Decline controls below stay on-screen.
-                    Spacer(Modifier.weight(1f))
+                    if (!heldLandscape) Spacer(Modifier.weight(1f))
                 } else if (showVideoStage && remoteVideoLive) {
-                    Spacer(Modifier.weight(1f))
+                    if (!heldLandscape) Spacer(Modifier.weight(1f))
                 } else {
-                    Spacer(Modifier.weight(1f))
+                    if (!heldLandscape) Spacer(Modifier.weight(1f))
 
                     // Centered Pixel Avatar with subtle pulsing ring while connecting/ringing
                     val isPulsing = InCallLogic.isPulsingPhase(call.phase)
@@ -845,7 +869,7 @@ internal fun PixelInCallScreen(
                         )
                     }
 
-                    Spacer(Modifier.weight(1f))
+                    if (!heldLandscape) Spacer(Modifier.weight(1f))
                 }
             } else {
                 Spacer(Modifier.height(12.dp))
@@ -866,7 +890,7 @@ internal fun PixelInCallScreen(
                         onDtmfDigit(ch)
                     }
                 )
-                Spacer(Modifier.weight(1f))
+                if (!heldLandscape) Spacer(Modifier.weight(1f))
             }
 
             // ================= BOTTOM CONTROLS (PIXEL MATERIAL YOU) =================

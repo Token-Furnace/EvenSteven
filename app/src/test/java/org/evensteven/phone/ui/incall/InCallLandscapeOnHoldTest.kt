@@ -1,0 +1,173 @@
+package org.evensteven.phone.ui.incall
+
+import java.io.File
+import org.evensteven.phone.model.CallPhase
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * #714 landscape on-hold: a held call keeps the full control deck composed
+ * (hold suppresses auto-hide) and restores the avatar/video-off block (remote
+ * video is inactive while held), so a short landscape window overflowed the
+ * root content column and squeezed the deck - its last child - to zero height.
+ * Resume/End/Mute were then absent from the accessibility dump even though the
+ * reveal state was "visible". The fix reuses the #678 scroll fallback for the
+ * held landscape content column.
+ *
+ * Two pin layers, honestly labeled (same split as InCallLandscapeIncomingTest):
+ *  - pure-logic pins on [heldLandscapeScroll], the only layer this module can
+ *    execute host-side (no Robolectric/Compose UI test infra);
+ *  - source-presence pins on InCallScreen.kt proving the scroll is gated and
+ *    attached to the root content column, that no vertical weight spacer is
+ *    left inside the scrollable column, that the reveal tap scrolls the deck
+ *    into view, that the auto-hide timing/suppression is untouched, and that
+ *    the deck stays inside the scrolled column (composition, not visibility).
+ *    These pin wiring, not layout execution - the visual landscape on-hold
+ *    proof stays owed to the emulator lane (S2 rerun per the issue).
+ */
+class InCallLandscapeOnHoldTest {
+
+    private val screen: String = listOf(
+        File("src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt"),
+        File("app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt")
+    ).first { it.exists() }.readText()
+
+    private val logic: String = listOf(
+        File("src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt"),
+        File("app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt")
+    ).first { it.exists() }.readText()
+
+    private fun assertBefore(container: String, first: String, second: String, label: String) {
+        val firstAt = container.indexOf(first)
+        val secondAt = container.indexOf(second)
+        assertTrue("$label: missing '$first'", firstAt >= 0)
+        assertTrue("$label: missing '$second'", secondAt >= 0)
+        assertTrue("$label: '$first' must precede '$second'", firstAt < secondAt)
+    }
+
+    // ---------------------------------------------------------- pure predicate
+
+    @Test
+    fun portraitNeverScrollsWhateverTheHoldState() {
+        for (phase in CallPhase.entries) {
+            for (onHold in listOf(false, true)) {
+                assertFalse(
+                    "portrait phase=$phase onHold=$onHold must keep the old layout",
+                    InCallLogic.heldLandscapeScroll(landscape = false, phase = phase, onHold = onHold)
+                )
+            }
+        }
+    }
+
+    @Test
+    fun landscapeHeldCallScrolls() {
+        assertTrue(InCallLogic.heldLandscapeScroll(true, CallPhase.ON_HOLD, false))
+        assertTrue(InCallLogic.heldLandscapeScroll(true, CallPhase.ON_HOLD, true))
+        // Remote hold can be reported while the phase is still ACTIVE; the deck
+        // is forced composed and the avatar block is restored in that state too.
+        assertTrue(InCallLogic.heldLandscapeScroll(true, CallPhase.ACTIVE, true))
+    }
+
+    @Test
+    fun landscapeNonHeldCallKeepsOldLayout() {
+        for (phase in CallPhase.entries) {
+            if (phase == CallPhase.ON_HOLD) continue
+            assertFalse(
+                "landscape phase=$phase without hold must keep the old layout",
+                InCallLogic.heldLandscapeScroll(true, phase, false)
+            )
+        }
+        // The pre-hold landscape state from the issue evidence (ACTIVE, not held).
+        assertFalse(InCallLogic.heldLandscapeScroll(true, CallPhase.ACTIVE, false))
+    }
+
+    @Test
+    fun facadeDelegatesToTheSamePredicate() {
+        for (phase in CallPhase.entries) {
+            for (onHold in listOf(false, true)) {
+                assertEquals(
+                    heldLandscapeScroll(landscape = true, phase = phase, onHold = onHold),
+                    InCallLogic.heldLandscapeScroll(landscape = true, phase = phase, onHold = onHold)
+                )
+            }
+        }
+    }
+
+    // --------------------------------------------------- source-presence pins
+
+    @Test
+    fun scrollIsGatedOnThePredicateAtTheRootContentColumn() {
+        assertTrue(
+            "held-landscape predicate call missing",
+            screen.contains("val heldLandscape = InCallLogic.heldLandscapeScroll(")
+        )
+        assertTrue(
+            "root content column must scroll only in held landscape",
+            screen.contains("if (heldLandscape) Modifier.verticalScroll(contentScroll) else Modifier")
+        )
+        assertBefore(
+            screen,
+            "val heldLandscape = InCallLogic.heldLandscapeScroll(",
+            "Modifier.verticalScroll(contentScroll)",
+            "predicate must be resolved before the column modifier uses it"
+        )
+    }
+
+    @Test
+    fun everyVerticalWeightSpacerInTheHeaderIsGatedOutOfTheScroll() {
+        // A weighted child under an unbounded scroll height is undefined; all
+        // vertical weight spacers of the header/keypad area must be gated.
+        val header = screen.substringBefore("// ================= BOTTOM CONTROLS")
+        val all = Regex("""Spacer\(Modifier\.weight\(1f\)\)""").findAll(header).count()
+        val gated = Regex("""if \(!heldLandscape\) Spacer\(Modifier\.weight\(1f\)\)""").findAll(header).count()
+        assertTrue("expected vertical weight spacers in the header area", all > 0)
+        assertEquals("every header weight spacer must be gated by !heldLandscape", all, gated)
+        // The horizontal weight spacer inside the deck's video Row must stay
+        // ungated: a blanket replaceAll would break that row.
+        assertTrue(
+            "deck video-row horizontal spacer must remain",
+            screen.substringAfter("// ================= BOTTOM CONTROLS")
+                .contains("Spacer(Modifier.weight(1f))")
+        )
+    }
+
+    @Test
+    fun deckStaysInsideTheScrolledColumn() {
+        // Composition, not visibility: the scroll wraps the whole column, so
+        // the deck (including the Resume tile) is composed at full height.
+        assertBefore(
+            screen,
+            "Modifier.verticalScroll(contentScroll)",
+            "// ================= BOTTOM CONTROLS (PIXEL MATERIAL YOU)",
+            "scroll must be on the column that also contains the deck"
+        )
+        assertBefore(
+            screen,
+            "// ================= BOTTOM CONTROLS (PIXEL MATERIAL YOU)",
+            "testTag = \"incall_hold\"",
+            "hold/resume tile must sit inside the bottom controls"
+        )
+        assertTrue(screen.contains("testTag = \"incall_mute\""))
+    }
+
+    @Test
+    fun revealTapScrollsTheDeckIntoView() {
+        assertTrue(
+            "reveal must react to the stage-tap interaction counter",
+            screen.contains("LaunchedEffect(heldLandscape, controlsInteraction, contentScroll.maxValue)")
+        )
+        assertTrue(
+            "reveal must scroll to the bottom (deck) when held in landscape",
+            screen.contains("if (heldLandscape) contentScroll.animateScrollTo(contentScroll.maxValue)")
+        )
+    }
+
+    @Test
+    fun autoHideTimingAndSuppressionUnchanged() {
+        assertTrue(logic.contains("const val CONTROLS_AUTO_HIDE_MS: Long = 3_000L"))
+        assertTrue(screen.contains("delay(CONTROLS_AUTO_HIDE_MS)"))
+        assertTrue(screen.contains("InCallLogic.autoHideSuppressedByMode(keypadVisible, call.isOnHold)"))
+    }
+}
