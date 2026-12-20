@@ -348,6 +348,19 @@ interface SipEngine {
     fun currentRoute(key: String?): AudioRoute?
 
     /**
+     * Issue #52/#53: whether this engine build can itself restrict media to a
+     * TURN relay (standalone `RELAY_ONLY` without the SOCKS5+TURN network
+     * plugin below the engine). Default FALSE (engine-interchangeability
+     * principle, same contract as [canHold]): an engine must claim native
+     * relay support explicitly and honestly, never inherit a capability it
+     * has not proven. This answers only for engine-level relay: the plugin
+     * relay path is enforced below every engine by [SocksTurnRelayPolicy],
+     * is admitted regardless of this answer, and is not disabled by false.
+     * Consumers must never gate the plugin path on this query.
+     */
+    fun canNativeRelay(): Boolean = false
+
+    /**
      * Issue #52/#53: trigger an in-dialog SIP re-INVITE on active calls whose
      * account is bound to the rebound SOCKS5+TURN network-plugin relay
      * identified by [relayKey] (or all active SOCKS5+TURN calls when [relayKey]
