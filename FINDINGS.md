@@ -2557,3 +2557,53 @@ positive controls already on main unchanged.
   plus all other NOT-RUN/BLOCKED cells in `scripts/net_matrix/RESULTS.md`.
   Debug fixture headless provisioning for `useEmbeddedTailscale` /
   `mediaRelayPolicy` / `turnRelay*` remains missing in net_matrix.
+
+## #755 — Dead SIP TLS transport must not show "Online • OK" (helper44)
+
+Base `origin/main` 2940db1f6 (seat implemented off dd5ccb619; 4-commit
+series re-applied cleanly by coordinator, no conflicts). Test-first:
+`db0059c28` seam tests -> `bd22607e1` policy -> `7a988b4ed` Linphone ->
+`f7befa6b3` Baresip. Diff 6 files +899/-2 (production ≈363 incl. KDoc,
+tests ≈538; test-first acceptance accounts for the split).
+
+- Pure seam `TransportLivenessPolicy` (sip-api, #625/#689 shape), consumed
+  identically by both engines: `KEEPALIVE_INTERVAL_MS=30_000` (quarter of
+  the 120s expiry, below NAT idle timeouts), `DEAD_AFTER_MS=60_000` (2
+  missed windows, still < expiry), explicit `TransportFailure` inputs
+  (SOCKET_ERROR/KEEPALIVE_FAILURE/REGISTER_TIMEOUT) force DEAD at any
+  recency, never-registered = UNKNOWN (never claims alive), first
+  re-register immediate then the historical 3/6/12/20/30s ladder (single
+  source now — LinphoneEngine's private array deleted),
+  `honestRegistrationState(REGISTERED, DEAD) -> ERROR` +
+  detail "connection lost".
+- Linphone: SDK-native keepalive stays (CRLF period 15s, pre-existing) but
+  surfaces no failure on the embedded-relay loopback leg, so a policy tick
+  probes `refreshRegister()` every 30s per established account (last
+  successful registration = Ok callback, elapsedRealtime anchor); DEAD
+  while core says Ok publishes honest ERROR once per episode via the same
+  `onRegistrationChanged` path the UI reads. Pure verdict fn
+  `linphoneKeepaliveTickAction` + `LinphoneKeepaliveTickTest` (6).
+  `scheduleTransientRecovery` first attempt now immediate (was 3s) —
+  acceptance-2 promptness; MAX_AUTO_RECOVERY_ATTEMPTS=5 unchanged.
+- Baresip: no native keepalive hook in port seam (`Feature`/`Capabilities`
+  checked) -> port-level: same policy via `port.register(refresh=true)`
+  through the #50 delayedScheduler/eventPoster seam, lazy-armed at first
+  established registration (never-registered engines schedule zero work).
+  Stated limitation: native `keepAliveIntervalSec` (25s default) is
+  carried to the shim but unobservable from this repo.
+- UI: "Online • OK" = REGISTERED + detail "OK" (SettingsLinesSections);
+  engines now publish ERROR/"connection lost" for known-dead transports —
+  no UI/strings change needed, engine-neutral by construction.
+- RED-on-base (seat, recorded): test commit alone ->
+  `:sip-api:test` EXIT=1 compileTestKotlin FAILED, 52x Unresolved
+  reference 'TransportLivenessPolicy'.
+- Verification (es-ship builder, coordinator tree): targeted
+  :sip-api:test 266/0 + :engine-baresip:test 9/0 +
+  LinphoneKeepaliveTickTest 6/0 (first compile of the Linphone wiring);
+  full :app:testDebugUnitTest BUILD SUCCESSFUL app tests=1983 failures=0
+  errors=0 skipped=0. (-x verifyDebug16kNativeInputs stub precedent.)
+- Owed, NOT claimed: BASICS B5 emulator cells (idle 2/5/15/45min
+  screen-off backgrounded -> ring <=3s, PBX contact port stable), then
+  S20/S25 cells after the 20:20Z freeze lifts. Watch-items for B5: 30s
+  REGISTER probe fleet load unmeasured; post-Doze "Error • connection
+  lost" flash on wake is intended-but-visible.

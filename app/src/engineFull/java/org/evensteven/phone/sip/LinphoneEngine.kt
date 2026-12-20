@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import org.linphone.core.Account
 import org.linphone.core.AudioDevice
@@ -95,6 +96,16 @@ class LinphoneEngine(
     private val registrationFields = HashMap<String, List<Any>>()
     private val recoveryRunnables = HashMap<String, Runnable>()
     private val consecutive503Failures = HashMap<String, Int>()
+    // Issue #755: transport-liveness bookkeeping. lastTraffic is a monotonic
+    // (elapsedRealtime) timestamp of the last successful registration — the
+    // only end-to-end liveness proof observable here, because socket writes
+    // on the embedded-relay loopback leg succeed even when the remote route
+    // is dead. deadReported suppresses duplicate honest-state publishes for
+    // one dead episode (any registration callback clears it). keepaliveRunnable
+    // is the scheduled tick (main handler, like the recovery runnables).
+    private val keepaliveLastTrafficMs = HashMap<String, Long>()
+    private val keepaliveDeadReported = HashSet<String>()
+    private var keepaliveRunnable: Runnable? = null
     private val socksTurnBindings = HashMap<String, SocksTurnBinding>()
 
     private val invite = OutgoingInvite<Call>()
@@ -261,6 +272,10 @@ class LinphoneEngine(
 
         core.addListener(coreListener)
         core.start()
+        // Issue #755: scheduled keepalive/liveness ticks (SDK-native CRLF
+        // keepalive above stays enabled; the tick adds the end-to-end proof
+        // and the honest dead-transport verdict between registration cycles).
+        scheduleKeepaliveTick()
         // Enable AMR-WB / AMR-NB when the msamr plugin is loaded so VoLTE/PBX gateways can
         // negotiate AMR out of the box (saved user preferences in applyAudioCodecPreferences still override).
         runCatching {
@@ -758,6 +773,9 @@ class LinphoneEngine(
         try {
             runCatching {
                 recoveryRunnables.keys.toList().forEach { cancelRecovery(it) }
+                // Issue #755: drop the scheduled keepalive tick with the engine.
+                keepaliveRunnable?.let { mainHandler.removeCallbacks(it) }
+                keepaliveRunnable = null
             }
             runCatching { cancelBluetoothRetry() }
             runCatching { encryptionSettleRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
@@ -988,7 +1006,10 @@ class LinphoneEngine(
         consecutive503Failures[id] = attempt
         if (attempt > MAX_AUTO_RECOVERY_ATTEMPTS) return
 
-        val delayMs = RECOVERY_BACKOFF_MS[(attempt - 1).coerceAtMost(RECOVERY_BACKOFF_MS.lastIndex)]
+        // Issue #755: first recovery attempt is immediate; later attempts
+        // compose with the shared backoff ladder (single source:
+        // TransportLivenessPolicy, historical 3/6/12/20/30s values).
+        val delayMs = TransportLivenessPolicy.reregisterDelayMs(attempt)
         log("auto-recovering from SIP $code in ${delayMs / 1000}s (attempt $attempt/$MAX_AUTO_RECOVERY_ATTEMPTS)")
 
         val task = Runnable {
@@ -1007,8 +1028,65 @@ class LinphoneEngine(
         mainHandler.postDelayed(task, delayMs)
     }
 
+    /**
+     * Issue #755: scheduled keepalive/liveness tick. Every
+     * [TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS] each established
+     * account gets (a) an end-to-end REGISTER probe when due — the REGISTER
+     * on the existing transport doubles as keepalive and as the only
+     * end-to-end liveness proof observable here (the SDK-native CRLF
+     * keepalive enabled in init keeps the connection warm underneath but
+     * surfaces no failure to the app on the embedded-relay loopback leg);
+     * and (b) the honest dead-transport state when the policy says DEAD
+     * while liblinphone still believes the account registered — the UI can
+     * then never show "Online • OK" for a transport known dead. Runs on the
+     * main handler, like the recovery runnables.
+     */
+    private fun scheduleKeepaliveTick() {
+        if (closedFlag) return
+        val task = Runnable {
+            keepaliveRunnable = null
+            if (closedFlag) return@Runnable
+            runCatching { keepaliveTick() }
+            scheduleKeepaliveTick()
+        }
+        keepaliveRunnable = task
+        mainHandler.postDelayed(task, TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS)
+    }
+
+    private fun keepaliveTick() {
+        // Prune bookkeeping for accounts removed since the last tick.
+        keepaliveLastTrafficMs.keys.retainAll(accounts.keys)
+        keepaliveDeadReported.retainAll(accounts.keys)
+        val now = SystemClock.elapsedRealtime()
+        for ((id, acc) in accounts.entries.toList()) {
+            val action = linphoneKeepaliveTickAction(
+                lastSuccessfulTrafficMs = keepaliveLastTrafficMs[id] ?: 0L,
+                nowMs = now,
+                coreStateIsOk = acc.state == LinRegState.Ok,
+                deadAlreadyReported = id in keepaliveDeadReported,
+            )
+            if (action.reportDead) {
+                keepaliveDeadReported.add(id)
+                val honest = TransportLivenessPolicy.honestRegistrationState(
+                    RegistrationState.REGISTERED,
+                    TransportLivenessPolicy.Liveness.DEAD,
+                )
+                listener.onRegistrationChanged(
+                    AccountStatus(id, honest, TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL)
+                )
+                log("keepalive: transport known dead; honest state published")
+            }
+            if (action.probe) {
+                runCatching { acc.refreshRegister() }
+            }
+        }
+    }
+
     private fun handleRegistration(account: Account, state: LinRegState, message: String) {
         val id = accountIdOf(account) ?: return
+        // Issue #755: any registration callback is fresh evidence — it ends
+        // the dead-episode honest-state suppression.
+        keepaliveDeadReported.remove(id)
         val errInfo = account.errorInfo
         val code = errInfo?.protocolCode ?: 0
         val phrase = errInfo?.phrase.orEmpty()
@@ -1032,6 +1110,9 @@ class LinphoneEngine(
             state == LinRegState.Ok -> {
                 cancelRecovery(id)
                 consecutive503Failures.remove(id)
+                // Issue #755: a successful registration is the last proven
+                // traffic on this transport (keepalive schedule anchor).
+                keepaliveLastTrafficMs[id] = SystemClock.elapsedRealtime()
                 mapped = RegistrationState.REGISTERED
                 detail = "OK"
             }
@@ -2420,7 +2501,9 @@ class LinphoneEngine(
         private const val TAG = "EvenStevenSip"
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
         private const val MAX_AUTO_RECOVERY_ATTEMPTS = 5
-        private val RECOVERY_BACKOFF_MS = longArrayOf(3_000L, 6_000L, 12_000L, 20_000L, 30_000L)
+        // Issue #755: the recovery ladder moved to TransportLivenessPolicy
+        // .REREGISTER_BACKOFF_MS (same 3/6/12/20/30s values) — one source
+        // for both engines, never a second parallel table.
     }
 }
 
@@ -2551,6 +2634,48 @@ internal fun refreshingRegistrationState(
     code >= 400 || lastErrorCode >= 400 || failedSinceOk -> RegistrationState.ERROR
     previouslyRegistered -> RegistrationState.REGISTERED
     else -> RegistrationState.REGISTERING
+}
+
+/**
+ * Issue #755: what one keepalive tick must do for one account. Pure,
+ * table-testable. [probe] = issue refreshRegister() on the existing
+ * transport (REGISTER doubles as keepalive and as the end-to-end liveness
+ * proof). [reportDead] = publish the honest dead-transport state; the
+ * engine additionally gates on its already-reported flag and the core's
+ * current registration state.
+ */
+internal data class LinphoneKeepaliveTickAction(
+    val probe: Boolean,
+    val reportDead: Boolean,
+)
+
+/**
+ * Issue #755: per-account keepalive-tick verdict for [LinphoneEngine], on
+ * top of the shared [TransportLivenessPolicy]. Only established accounts (a
+ * successful registration observed, [lastSuccessfulTrafficMs] > 0) are
+ * probed: the initial registration and its Failed-driven recovery stay owned
+ * by the existing paths and are never doubled here. [coreStateIsOk] is the
+ * account's current liblinphone registration state (Ok = the core still
+ * believes it is registered). [deadAlreadyReported] suppresses duplicate
+ * honest-state publishes within one dead episode (any registration callback
+ * clears it in the engine).
+ */
+internal fun linphoneKeepaliveTickAction(
+    lastSuccessfulTrafficMs: Long,
+    nowMs: Long,
+    coreStateIsOk: Boolean,
+    deadAlreadyReported: Boolean,
+): LinphoneKeepaliveTickAction {
+    if (lastSuccessfulTrafficMs <= 0L) {
+        return LinphoneKeepaliveTickAction(probe = false, reportDead = false)
+    }
+    val liveness = TransportLivenessPolicy.liveness(lastSuccessfulTrafficMs, nowMs)
+    return LinphoneKeepaliveTickAction(
+        probe = TransportLivenessPolicy.keepaliveDue(lastSuccessfulTrafficMs, nowMs),
+        reportDead = liveness == TransportLivenessPolicy.Liveness.DEAD &&
+            coreStateIsOk &&
+            !deadAlreadyReported,
+    )
 }
 
 /** Fail-closed token gate decision (#509 HOLD). Pure, table-testable. */
