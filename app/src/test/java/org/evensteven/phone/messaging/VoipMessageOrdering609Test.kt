@@ -57,7 +57,7 @@ class VoipMessageOrdering609Test {
         val raw = Regex("val sql = \"\"\"([\\s\\S]*?)\"\"\"\\s*\\.trimIndent\\(\\)")
             .find(source)?.groupValues?.get(1)
             ?: error("refreshConversations sql block missing")
-        raw.replace("\${TABLE_MESSAGES}", "voip_messages")
+        raw.replace("${'$'}TABLE_MESSAGES", "voip_messages")
     }
 
     private var connection: Connection? = null
