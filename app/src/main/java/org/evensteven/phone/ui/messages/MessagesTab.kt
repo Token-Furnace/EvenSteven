@@ -147,6 +147,11 @@ fun MessageThreadSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 12.dp)
         ) {
+            if (conversation.threadKey.startsWith("mms:")) {
+                // Registry MMS threads render their cards through the host:
+                // no conversation rows, composer or picture buttons.
+                MmsCardHost(threadKey = conversation.threadKey)
+            } else {
             ThreadConversation(
                 title = conversation.remoteDisplayName,
                 headerSubtitle = threadHeaderSubtitle(
@@ -301,6 +306,7 @@ fun MessageThreadSheet(
                     }
                 }
             )
+            }
         }
     }
 
