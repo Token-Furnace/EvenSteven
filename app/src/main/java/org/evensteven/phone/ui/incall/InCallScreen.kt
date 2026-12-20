@@ -1040,7 +1040,7 @@ internal fun PixelInCallScreen(
                                     stateDescription = stringResource(
                                         if (keypadVisible) R.string.access_state_on else R.string.access_state_off
                                     ),
-                                    testTag = "incall_keypad_tile",
+                                    testTag = "incall_keypad",
                                     onClick = {
                                         noteControlsInteraction()
                                         onToggleKeypad()
@@ -1056,7 +1056,7 @@ internal fun PixelInCallScreen(
                                 stateDescription = stringResource(
                                     if (call.isMuted) R.string.access_state_on else R.string.access_state_off
                                 ),
-                                testTag = "incall_mute_tile",
+                                testTag = "incall_mute",
                                 onClick = {
                                     noteControlsInteraction()
                                     onToggleMute()
@@ -1076,7 +1076,7 @@ internal fun PixelInCallScreen(
                                     } else {
                                         null
                                     },
-                                    testTag = "incall_audio_route_tile",
+                                    testTag = "incall_audio_route",
                                     onClick = {
                                         noteControlsInteraction()
                                         if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size)) {
@@ -1095,7 +1095,7 @@ internal fun PixelInCallScreen(
                                         icon = Icons.AutoMirrored.Rounded.CallMerge,
                                         label = stringResource(R.string.merge),
                                         active = false,
-                                        testTag = "incall_merge_tile",
+                                        testTag = "incall_merge",
                                         onClick = {
                                             noteControlsInteraction()
                                             onMerge()
@@ -1107,7 +1107,7 @@ internal fun PixelInCallScreen(
                                     label = stringResource(if (call.isOnHold) R.string.resume else R.string.hold),
                                     active = call.isOnHold,
                                     enabled = call.canToggleHold,
-                                    testTag = "incall_hold_tile",
+                                    testTag = "incall_hold",
                                     onClick = {
                                         noteControlsInteraction()
                                         onToggleHold()
@@ -1131,7 +1131,7 @@ internal fun PixelInCallScreen(
                                     stateDescription = stringResource(
                                         if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
                                     ),
-                                    testTag = "incall_video_tile",
+                                    testTag = "incall_video",
                                     onClick = {
                                         noteControlsInteraction()
                                         onToggleVideo()
@@ -1142,7 +1142,7 @@ internal fun PixelInCallScreen(
                                         icon = Icons.Rounded.Cameraswitch,
                                         label = stringResource(R.string.switch_camera),
                                         active = false,
-                                        testTag = "incall_switch_camera_tile",
+                                        testTag = "incall_switch_camera",
                                         onClick = {
                                             noteControlsInteraction()
                                             onSwitchCamera()

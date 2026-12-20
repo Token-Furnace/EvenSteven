@@ -353,15 +353,15 @@ Entries: 626
 
 | id (testTag) | kind/role | label | actions | engine parity |
 |---|---|---|---|---|
-| `incall_audio_route_tile` | tile/audio_output_cycle | routeDisplay.primary.labelRes (R.string.audio_earpiece | audio_speaker | audio_bluetooth | audio_headset) | tap | cellular-only |
+| `incall_audio_route` | tile/audio_output_cycle | routeDisplay.primary.labelRes (R.string.audio_earpiece | audio_speaker | audio_bluetooth | audio_headset) | tap | cellular-only |
 | `incall_control_state_description` | state_description/toggle_state_announcement | R.string.access_state_on |  | identical |
 | `incall_hangup_button` | button/end_call |  | tap | identical |
-| `incall_hold_tile` | toggle_tile/toggle_hold_resume | R.string.hold | tap | identical |
-| `incall_keypad_tile` | toggle_tile/toggle_dtmf_keypad | R.string.keypad | tap | identical |
-| `incall_merge_tile` | tile/merge_calls | R.string.merge | tap | cellular-only |
-| `incall_mute_tile` | toggle_tile/toggle_mute | R.string.mute | tap | identical |
-| `incall_switch_camera_tile` | tile/switch_camera | R.string.switch_camera | tap | sip-only |
-| `incall_video_tile` | toggle_tile/toggle_video | R.string.video | tap | sip-only |
+| `incall_hold` | toggle_tile/toggle_hold_resume | R.string.hold | tap | identical |
+| `incall_keypad` | toggle_tile/toggle_dtmf_keypad | R.string.keypad | tap | identical |
+| `incall_merge` | tile/merge_calls | R.string.merge | tap | cellular-only |
+| `incall_mute` | toggle_tile/toggle_mute | R.string.mute | tap | identical |
+| `incall_switch_camera` | tile/switch_camera | R.string.switch_camera | tap | sip-only |
+| `incall_video` | toggle_tile/toggle_video | R.string.video | tap | sip-only |
 
 ## incall_dtmf_keypad
 

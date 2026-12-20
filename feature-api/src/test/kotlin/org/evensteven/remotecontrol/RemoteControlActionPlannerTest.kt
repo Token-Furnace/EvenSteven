@@ -70,7 +70,7 @@ class RemoteControlActionPlannerTest {
             RemoteControlActionRequest(RemoteControlActionKind.SEEN, scope = "full"),
             RemoteControlActionRequest(
                 RemoteControlActionKind.TAP,
-                targetId = "incall_mute_tile",
+                targetId = "incall_mute",
             ),
             RemoteControlActionRequest(
                 RemoteControlActionKind.LONG_PRESS,
@@ -116,9 +116,9 @@ class RemoteControlActionPlannerTest {
             ),
         )
         assertEquals(
-            """{"op":"tap","ref":"incall_mute_tile"}""",
+            """{"op":"tap","ref":"incall_mute"}""",
             RemoteControlActionPayload.toCanonicalJson(
-                RemoteControlActionRequest(RemoteControlActionKind.TAP, targetId = "incall_mute_tile"),
+                RemoteControlActionRequest(RemoteControlActionKind.TAP, targetId = "incall_mute"),
             ),
         )
         assertEquals(
@@ -233,7 +233,7 @@ class RemoteControlActionPlannerTest {
     @Test
     fun plannerSeenTapTextKeyDtmfHappyPaths() {
         val snap = snapshotWith(
-            node("incall_mute_tile", "incall_mute_tile", clickable = true),
+            node("incall_mute", "incall_mute", clickable = true),
             node("field", "dialpad_number_textfield", editable = true, value = ""),
             node("incall_dtmf_key_5", "incall_dtmf_key_5", clickable = true),
             node("incall_dtmf_key_star", "incall_dtmf_key_star", clickable = true),
@@ -247,10 +247,10 @@ class RemoteControlActionPlannerTest {
             ),
         )
         assertEquals(
-            RemoteControlActionPlan.Tap("incall_mute_tile"),
+            RemoteControlActionPlan.Tap("incall_mute"),
             RemoteControlActionPlanner.plan(
                 snap,
-                RemoteControlActionRequest(RemoteControlActionKind.TAP, targetId = "incall_mute_tile"),
+                RemoteControlActionRequest(RemoteControlActionKind.TAP, targetId = "incall_mute"),
             ),
         )
         assertEquals(

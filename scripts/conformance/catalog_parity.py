@@ -110,13 +110,13 @@ _SETTINGS = frozenset(
 
 _INCALL = frozenset(
     {
-        "incall_keypad_tile",
-        "incall_mute_tile",
-        "incall_audio_route_tile",
-        "incall_merge_tile",
-        "incall_hold_tile",
-        "incall_video_tile",
-        "incall_switch_camera_tile",
+        "incall_keypad",
+        "incall_mute",
+        "incall_audio_route",
+        "incall_merge",
+        "incall_hold",
+        "incall_video",
+        "incall_switch_camera",
         "incall_hangup_button",
         "incall_answer_button",
         "incall_decline_button",
