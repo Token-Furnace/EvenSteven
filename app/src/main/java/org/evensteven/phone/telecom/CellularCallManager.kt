@@ -726,9 +726,9 @@ class CellularCallManager(
      * composed name, so it inherits the same label.
      */
     private fun noIdentityLabel(details: Call.Details): String {
-        val res = mapTelecomPresentation(details.handlePresentation).labelRes
-            ?: mapTelecomPresentation(details.callerDisplayNamePresentation).labelRes
-        return res?.let { context.getString(it) }
+        val winning =
+            noIdentityLabelPresentation(details.handlePresentation, details.callerDisplayNamePresentation)
+        return winning?.labelRes?.let { context.getString(it) }
             ?: context.getString(R.string.history_unknown)
     }
 

@@ -65,6 +65,7 @@ MOVED_DECLS = (
     "fun audioStateOf(",
     "fun routeCode(",
     "fun selectPrimaryCallIndex(",
+    "fun noIdentityLabelPresentation(",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",
