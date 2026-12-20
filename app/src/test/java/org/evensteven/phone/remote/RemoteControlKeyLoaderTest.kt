@@ -68,6 +68,44 @@ class RemoteControlKeyLoaderTest {
         }
     }
 
+    private fun keysJson(keyId: String, rawKey: ByteArray): String {
+        val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(rawKey)
+        return "{\"keys\":[{\"keyId\":\"$keyId\",\"publicKeyBase64Url\":\"$encoded\"}]}"
+    }
+
+    @Test
+    fun contentHashCacheDetectsSameSizeSameMtimeRewrite() {
+        val filesDir = Files.createTempDirectory("es-remote-keys-rewrite").toFile()
+        try {
+            assertTrue(RemoteControlKeyLoader.loadEnrolledKeysX509(filesDir).isEmpty())
+            val dir = File(filesDir, RemoteControlKeyLoader.DIR_NAME)
+            assertTrue(dir.mkdirs())
+            val keysFile = File(dir, RemoteControlKeyLoader.KEYS_FILE_NAME)
+            val keyA = ByteArray(32) { 0x11 }
+            val keyB = ByteArray(32) { 0x22 }
+            val jsonA = keysJson("key-1", keyA)
+            val jsonB = keysJson("key-1", keyB)
+            assertEquals(jsonA.length, jsonB.length)
+
+            keysFile.writeText(jsonA)
+            assertTrue(keysFile.setLastModified(1_600_000_000_000L))
+            val pinnedMtimeMs = keysFile.lastModified()
+            val first = RemoteControlKeyLoader.loadEnrolledKeysX509(filesDir)
+            assertArrayEquals(derPrefix + keyA, first["key-1"])
+
+            // Timestamp-preserving rewrite: same byte length and same mtime.
+            keysFile.writeText(jsonB)
+            assertTrue(keysFile.setLastModified(pinnedMtimeMs))
+            assertEquals(jsonA.length.toLong(), keysFile.length())
+            assertEquals(pinnedMtimeMs, keysFile.lastModified())
+
+            val second = RemoteControlKeyLoader.loadEnrolledKeysX509(filesDir)
+            assertArrayEquals(derPrefix + keyB, second["key-1"])
+        } finally {
+            filesDir.deleteRecursively()
+        }
+    }
+
     @Test
     fun loaderConstantsMatchPairingLayout() {
         assertEquals("remote-control", RemoteControlKeyLoader.DIR_NAME)

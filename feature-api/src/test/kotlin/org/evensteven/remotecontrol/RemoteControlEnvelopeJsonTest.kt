@@ -215,4 +215,63 @@ class RemoteControlEnvelopeJsonTest {
     fun decode_unterminatedStringIsRejected() {
         assertNull(RemoteControlEnvelopeJson.decode("{\"v\":1,\"requestId\":\"unterm"))
     }
+
+    private fun envelopeBeforeTargetNumber(): String =
+        "{\"v\":1,\"requestId\":\"req-42\",\"timestampMs\":1733000000000,\"nonce\":\"n\"," +
+            "\"keyId\":\"k\",\"action\":\"dial\",\"targetNumber\":"
+
+    private fun envelopeAfterTargetNumber(): String =
+        ",\"payloadCanonicalJson\":\"{}\",\"signatureBase64\":\"sig\"}"
+
+    private fun envelopeWithNumbers(
+        v: String = "1",
+        timestampMs: String = "1733000000000",
+    ): String =
+        "{\"v\":$v,\"requestId\":\"req-42\",\"timestampMs\":$timestampMs,\"nonce\":\"n\"," +
+            "\"keyId\":\"k\",\"action\":\"dial\",\"payloadCanonicalJson\":\"{}\"," +
+            "\"signatureBase64\":\"sig\"}"
+
+    @Test
+    fun decode_targetNumberMissingValueBeforeCommaIsRejected() {
+        assertNull(
+            RemoteControlEnvelopeJson.decode(
+                envelopeBeforeTargetNumber() + envelopeAfterTargetNumber()
+            )
+        )
+    }
+
+    @Test
+    fun decode_targetNumberMissingValueBeforeBraceIsRejected() {
+        val json =
+            "{\"v\":1,\"requestId\":\"req-42\",\"timestampMs\":1733000000000,\"nonce\":\"n\"," +
+                "\"keyId\":\"k\",\"action\":\"dial\",\"payloadCanonicalJson\":\"{}\"," +
+                "\"signatureBase64\":\"sig\",\"targetNumber\":}"
+        assertNull(RemoteControlEnvelopeJson.decode(json))
+    }
+
+    @Test
+    fun decode_targetNumberInvalidTokenIsRejected() {
+        for (bad in listOf("nul", "true", "01")) {
+            assertNull(
+                "targetNumber=$bad",
+                RemoteControlEnvelopeJson.decode(
+                    envelopeBeforeTargetNumber() + bad + envelopeAfterTargetNumber()
+                )
+            )
+        }
+    }
+
+    @Test
+    fun decode_leadingZeroIntegerIsRejected() {
+        assertNull(RemoteControlEnvelopeJson.decode(envelopeWithNumbers(timestampMs = "0733000000000")))
+        assertNull(RemoteControlEnvelopeJson.decode(envelopeWithNumbers(timestampMs = "-0733000000000")))
+        assertNull(RemoteControlEnvelopeJson.decode(envelopeWithNumbers(v = "01")))
+    }
+
+    @Test
+    fun decode_loneZeroAndNegativeZeroIntegersAreAccepted() {
+        assertEquals(0L, RemoteControlEnvelopeJson.decode(envelopeWithNumbers(timestampMs = "0"))?.timestampMs)
+        // -0 is valid RFC 8259 integer grammar (leading minus, lone zero digit).
+        assertEquals(0L, RemoteControlEnvelopeJson.decode(envelopeWithNumbers(timestampMs = "-0"))?.timestampMs)
+    }
 }
