@@ -114,6 +114,9 @@ class GooglePushProvider(
         val ctx = context
         if (ctx == null) {
             wakeCallbacks.log("Google push: no context, cannot start")
+            // A failed start must not leave a stale registration behind: the
+            // slot would keep routing FCM to a provider that is not started.
+            GooglePushHostRegistry.unregister(this)
             return
         }
         if (!config.availability.isAvailable) {
@@ -127,6 +130,7 @@ class GooglePushProvider(
             ?: FirebaseApp.initializeApp(ctx, config.toFirebaseOptions())
         if (app == null) {
             wakeCallbacks.log("Google push: FirebaseApp could not start")
+            GooglePushHostRegistry.unregister(this)
             return
         }
         GooglePushHostRegistry.register(this)
