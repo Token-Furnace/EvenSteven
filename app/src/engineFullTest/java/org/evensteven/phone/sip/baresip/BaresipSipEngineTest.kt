@@ -1661,6 +1661,23 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun setVideoEnabledAcceptsPendingRemoteVideoUpgradeInsteadOfFreshUpdate() {
+        // Issue #595: a remote video offer already in flight must be
+        // accepted via respondToVideoUpgrade, not raced with a fresh
+        // setVideoEnabled re-INVITE.
+        val key = startCall()
+        port.emitVideoState(
+            key, port.epochOf(key),
+            localVideoEnabled = false, remoteVideoEnabled = true,
+            incomingVideoOffer = true, canSwitchCamera = false,
+        )
+        engine.setVideoEnabled(key, true)
+        assertEquals(listOf(key to true), port.videoUpgrades)
+        assertTrue(port.videoEnabled.isEmpty())
+        assertTrue(listener.videoUpgradeRejections.isEmpty())
+    }
+
+    @Test
     fun refusedVideoDisableIsNotReportedAsUpgradeRejection() {
         val key = startCall()
         port.videoEnabledResult = BaresipNativePort.Result.Error(488, "refused")

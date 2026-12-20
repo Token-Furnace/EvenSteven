@@ -201,6 +201,10 @@ class BaresipSipEngine(
         var teardownGeneration = 0L
         // A mandatory call only connects once its pinned mode was negotiated.
         var encryptionConfirmed = false
+        // Issue #595: a remote video offer is in flight (last VideoState
+        // event had incomingVideoOffer=true); enabling video must accept
+        // that pending re-INVITE, not send a competing fresh one.
+        var pendingRemoteVideoUpgrade = false
         var pendingConnected = false
         var pendingConnectedCodec = ""
 
@@ -1079,7 +1083,19 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: video enable unsupported by this baresip build")
             return
         }
-        val result = port.setVideoEnabled(nativeId, enabled)
+        // Issue #595: with a remote video offer already pending, accept
+        // that re-INVITE instead of sending a competing fresh one. Same
+        // Result surfacing below either way. Owed native semantics: the
+        // production port's respondToVideoUpgrade must accept an
+        // in-flight remote video re-INVITE; until a pinned libbaresip
+        // build is staged it returns Unsupported -- never fake success.
+        val acceptPendingRemoteUpgrade = enabled &&
+            calls[key]?.pendingRemoteVideoUpgrade == true
+        val result = if (acceptPendingRemoteUpgrade) {
+            port.respondToVideoUpgrade(nativeId, true)
+        } else {
+            port.setVideoEnabled(nativeId, enabled)
+        }
         reportPortResult(result, "setVideoEnabled")
         // Issue #50: video renegotiation re-proves protection.
         if (result is BaresipNativePort.Result.Ok) calls[key]?.encryptionConfirmed = false
@@ -1666,6 +1682,9 @@ class BaresipSipEngine(
                 // SIP log stream other tests/consumers observe verbatim.
                 val entry = translatedLiveEntry(event.callId, event.epoch)
                 if (entry != null) {
+                    // Issue #595: track the in-flight remote offer per call
+                    // so setVideoEnabled can accept it (see below).
+                    entry.pendingRemoteVideoUpgrade = event.incomingVideoOffer
                     listener.onCallVideoStateChanged(
                         entry.key, event.localVideoEnabled, event.remoteVideoEnabled,
                         event.incomingVideoOffer, event.canSwitchCamera,
