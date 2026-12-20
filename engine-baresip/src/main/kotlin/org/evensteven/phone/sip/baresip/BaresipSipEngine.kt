@@ -116,6 +116,12 @@ class BaresipSipEngine(
     // server verification forced on. Default (no dataDir) keeps verification on
     // and fails TLS closed. Must not be the last parameter (see above).
     private val nativeConfig: () -> BaresipNativePort.Config = { BaresipNativePort.Config() },
+    // RFC 8599 Contact params provider (mirrors LinphoneEngine): returns
+    // `pn-provider=...;pn-prid=...` (RFC 8599 Contact params) or null when
+    // push is unavailable. Carried to the JNI shim per account. Must not be
+    // the last parameter - existing trailing-lambda callsites bind
+    // delayedScheduler below.
+    private val pushContactParamsProvider: () -> String? = { null },
     // Issue #50: delayed-task seam for the pending-connected encryption
     // timeout. Default is a shared daemon scheduler; JVM tests inject a
     // capturing fake. Stale firings are harmless (identity/epoch guards).
@@ -1832,6 +1838,7 @@ class BaresipSipEngine(
         turnRelayPassword = if (viaSocksTurnPlugin || nativeTurn == null) "" else turnRelayPassword,
         turnRelayRealm = if (viaSocksTurnPlugin) "" else nativeTurn?.realm ?: "",
         displayName = sanitizeCallerIdName(callerIdName),
+        contactParams = pushContactParamsProvider().orEmpty(),
         )
     }
 
