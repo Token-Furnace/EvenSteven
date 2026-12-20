@@ -10,6 +10,8 @@ import org.evensteven.phone.model.RecordState
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
+import org.evensteven.phone.sip.AudioOnlyProviderPolicy
+import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.SipEndReason
 
 /** Pure SIP call-state transitions extracted from the coordinator's VoIP listener. */
@@ -689,24 +691,35 @@ object SipCallTransitions {
      * Issue #532: providers that reject video outright (voip.ms serves
      * audio-only; video INVITEs get 488). Domain-only check on the stored
      * account domain (scheme/port/brackets stripped). Pure and total.
+     *
+     * Issue #49: the implementation lives once in
+     * [AudioOnlyProviderPolicy] (sip-api) so engines can evaluate the same
+     * policy at INVITE time; this entry point stays for app/UI callers.
      */
-    fun isAudioOnlyProviderDomain(domain: String?): Boolean {
-        if (domain.isNullOrBlank()) return false
-        var host = domain.trim().lowercase()
-        for (scheme in listOf("sips://", "sip://", "https://", "http://")) {
-            if (host.startsWith(scheme)) {
-                host = host.removePrefix(scheme)
-                break
-            }
-        }
-        host = host.substringBefore('/').substringBefore('?')
-        host = if (host.startsWith("[")) {
-            host.substringAfter('[').substringBefore(']')
-        } else {
-            host.substringBefore(':')
-        }
-        return host == "voip.ms" || host.endsWith(".voip.ms")
-    }
+    fun isAudioOnlyProviderDomain(domain: String?): Boolean =
+        AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)
+
+    /**
+     * Issue #49: pin the audio-only-provider verdict at INVITE from the
+     * engine snapshot. A snapshot carrying no verdict fails CLOSED
+     * (audio-only, video denied) rather than falling back to the live
+     * repository, which may have been edited while ringing. Null means
+     * legacy: no snapshot was supplied, so the caller keeps the historical
+     * repository read.
+     */
+    fun incomingPinnedAudioOnlyProvider(snapshot: IncomingAccountSnapshot?): Boolean? =
+        snapshot?.let { it.audioOnlyProvider ?: true }
+
+    /**
+     * Issue #49: the answer-time audio-only verdict. A pinned verdict wins
+     * and [legacyDomain] is never evaluated, so an account edited/deleted
+     * during ringing cannot flip the answer policy. Only the legacy
+     * no-snapshot path reads the repository domain.
+     */
+    fun answerIsAudioOnlyProvider(
+        info: UnifiedCallInfo,
+        legacyDomain: () -> String?
+    ): Boolean = info.pinnedAudioOnlyProvider ?: isAudioOnlyProviderDomain(legacyDomain())
 
     fun shouldResetIncomingUiShown(shownForCallId: String?, endingCallKey: String?): Boolean =
         shownForCallId != null && shownForCallId == endingCallKey

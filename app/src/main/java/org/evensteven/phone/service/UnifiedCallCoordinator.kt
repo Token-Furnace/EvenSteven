@@ -1955,10 +1955,13 @@ class UnifiedCallCoordinator(
             return
         }
         val answerAccountId = (info.lineId as? CallLineId.Sip)?.accountId
+        // #49: the INVITE-pinned verdict wins and the repository is never
+        // read for it; only the legacy no-snapshot path reads the (possibly
+        // edited) live account domain, exactly as before.
         val canVideo = withVideo &&
-            !SipCallTransitions.isAudioOnlyProviderDomain(
+            !SipCallTransitions.answerIsAudioOnlyProvider(info) {
                 answerAccountId?.let { sipAccountRepository.getAccount(it)?.domain }
-            ) &&
+            } &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
         if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
@@ -2583,7 +2586,10 @@ class UnifiedCallCoordinator(
             isVideoCall = hasVideoOffer,
             incomingVideoOffer = hasVideoOffer,
             canSwitchCamera = engine?.canSwitchCamera() ?: false,
-            engineCanHold = engine?.canHold() ?: false // #57: capability pre-gate
+            engineCanHold = engine?.canHold() ?: false, // #57: capability pre-gate
+            // #49: pin the audio-only verdict from the same INVITE snapshot
+            // as the identity/policy; null only on the legacy no-snapshot path.
+            pinnedAudioOnlyProvider = SipCallTransitions.incomingPinnedAudioOnlyProvider(accountSnapshot)
         )
         _sipActiveCall.value = callInfo
         if (!SipForegroundService.start(appContext)) {

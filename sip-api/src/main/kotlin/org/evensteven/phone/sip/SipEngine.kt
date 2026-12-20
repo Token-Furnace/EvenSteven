@@ -10,6 +10,37 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.VoipMessageStatus
 
 /**
+ * Issue #532/#49: providers that reject video outright (voip.ms serves
+ * audio-only; video INVITEs get 488). Domain-only check on the stored
+ * account domain (scheme/port/brackets stripped). Pure and total.
+ *
+ * This is the SINGLE classifier implementation: the app's
+ * `SipCallTransitions.isAudioOnlyProviderDomain` delegates here, and
+ * engine-baresip evaluates it at INVITE time without depending on the app
+ * module. Engines pin the verdict into [IncomingAccountSnapshot] so a later
+ * account edit cannot flip an already-ringing call's answer policy (#49).
+ */
+object AudioOnlyProviderPolicy {
+    fun isAudioOnlyProviderDomain(domain: String?): Boolean {
+        if (domain.isNullOrBlank()) return false
+        var host = domain.trim().lowercase()
+        for (scheme in listOf("sips://", "sip://", "https://", "http://")) {
+            if (host.startsWith(scheme)) {
+                host = host.removePrefix(scheme)
+                break
+            }
+        }
+        host = host.substringBefore('/').substringBefore('?')
+        host = if (host.startsWith("[")) {
+            host.substringAfter('[').substringBefore(']')
+        } else {
+            host.substringBefore(':')
+        }
+        return host == "voip.ms" || host.endsWith(".voip.ms")
+    }
+}
+
+/**
  * Issue #49: account identity/policy snapshot captured by the engine at
  * INVITE time, from the same account-meta read used for the enforcement
  * pins. The coordinator builds the call's displayed/pinned identity from
@@ -24,6 +55,14 @@ data class IncomingAccountSnapshot(
     val transportLabel: String,
     val mediaEncryption: SipMediaEncryption,
     val enabledAtPin: Boolean,
+    /**
+     * Issue #49: the audio-only-provider verdict evaluated from the same
+     * INVITE-time account-meta read as the other pins
+     * ([AudioOnlyProviderPolicy]). Null means the engine supplied no
+     * verdict; the coordinator treats that as fail-closed (audio-only,
+     * video denied) instead of re-reading the possibly edited account.
+     */
+    val audioOnlyProvider: Boolean? = null,
 )
 
 /**

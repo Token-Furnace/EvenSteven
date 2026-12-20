@@ -47,12 +47,13 @@ class BaresipSipEngineTest {
         mandatory: Boolean = true,
         enabled: Boolean = true,
         username: String = "alice",
+        domain: String = "example.com",
     ) = SipAccount(
         id = id,
         displayName = "Alice",
         username = username,
         password = "secret",
-        domain = "example.com",
+        domain = domain,
         port = 5061,
         transport = transport,
         mediaEncryption = media,
@@ -1394,6 +1395,7 @@ class BaresipSipEngineTest {
         assertEquals("Alice", snapshot?.lineLabel)
         assertEquals(SipMediaEncryption.SRTP, snapshot?.mediaEncryption)
         assertEquals(true, snapshot?.enabledAtPin)
+        assertEquals(false, snapshot?.audioOnlyProvider)
         assertTrue(engine.hasCall("call-9"))
 
         engine.answer("call-9")
@@ -1412,6 +1414,16 @@ class BaresipSipEngineTest {
         port.emitCallEnded("call-9", epoch, "normal")
         assertFalse(engine.hasCall("call-9"))
         assertEquals(listOf("call-9:normal"), listener.ended)
+    }
+
+    @Test
+    fun incomingSnapshotPinsAudioOnlyProviderFromCapturedAccount() {
+        // #49: the verdict comes from the account captured at INVITE, so an
+        // edit after the pin cannot change what the snapshot carries.
+        engine.syncAccounts(listOf(account(domain = "toronto3.voip.ms")))
+        val epoch = port.epochOf("call-ao")
+        port.emitIncomingCall("call-ao", epoch, "acc-1", "+1555", "Bob")
+        assertEquals(true, listener.incomingSnapshots.single()?.audioOnlyProvider)
     }
 
     @Test

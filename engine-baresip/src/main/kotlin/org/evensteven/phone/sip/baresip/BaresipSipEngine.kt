@@ -13,6 +13,7 @@ import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.routing.SipTarget
+import org.evensteven.phone.sip.AudioOnlyProviderPolicy
 import org.evensteven.phone.sip.EncryptionGuard
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.MediaRelayGuard
@@ -1500,6 +1501,8 @@ class BaresipSipEngine(
             transportLabel = account.transport.label,
             mediaEncryption = account.mediaEncryption,
             enabledAtPin = account.enabled,
+            // #49: verdict from this captured account, not a later repository read.
+            audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(account.domain),
         )
         listener.onIncomingCall(
             logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,
