@@ -74,7 +74,7 @@
       "role": "call_detail",
       "label": {
         "text": "call.detailBadge",
-        "stringResource": null,
+        "stringResource": "R.string.in_call_connection_lost",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
