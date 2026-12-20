@@ -49,9 +49,15 @@ object GooglePushHostRegistry {
     fun switchProvider(old: GooglePushProvider?, new: GooglePushProvider): Boolean {
         if (old === new) {
             // Re-selecting the live provider: no start/stop dance (a naive
-            // start-then-stop of the same instance would unregister it), but
-            // an unavailable provider is still not switchable-to.
-            return new.availability() == PushProviderAvailability.Available
+            // start-then-stop of the same instance would unregister it).
+            // Liveness must be real, not assumed from availability alone
+            // (ccpump defect on #670): a stopped instance self-switch must
+            // fail honestly (start() cannot revive it host-less), and a
+            // never-slotted instance must actually start+register.
+            if (new.availability() != PushProviderAvailability.Available) return false
+            if (current() === new && new.isLive()) return true
+            new.start()
+            return current() === new && new.isLive()
         }
         if (new.availability() != PushProviderAvailability.Available) {
             return false
@@ -61,11 +67,13 @@ object GooglePushHostRegistry {
             new.start()
         } catch (t: Throwable) {
             new.stop()
-            // Restore whoever held the slot before the failed start: the old
-            // route when it was [old], or the failed [new] itself re-slotted
-            // inert when it already owned the slot (rare re-init failure) -
-            // never leave the single slot null behind a switch attempt.
-            if (slotBefore != null) register(slotBefore)
+            // Roll the failed [new] back (it stopped itself above) and restore
+            // whoever held the slot before so the old route keeps waking -
+            // except when that was [new] itself: re-slotting the failed,
+            // now-inert provider would leave the route dead behind a slot
+            // holder that cannot wake, so the slot is left empty instead
+            // (flint re-review edge on #670; fix had been lost in a merge).
+            if (slotBefore != null && slotBefore !== new) register(slotBefore)
             return false
         }
         // [new.start] registers in production; make the slot hold [new] even

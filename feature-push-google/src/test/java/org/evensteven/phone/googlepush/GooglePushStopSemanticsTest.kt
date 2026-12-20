@@ -227,6 +227,33 @@ class GooglePushStopSemanticsTest {
     }
 
     @Test
+    fun selfSwitchStoppedProviderFailsHonestly() {
+        // ccpump defect on #670: availability alone used to report success
+        // for a stopped instance that cannot wake and holds no slot.
+        val host = FakeHost()
+        val p = provider(FakeCallbacks(), host)
+        GooglePushHostRegistry.register(p)
+        try {
+            p.stop()
+            assertFalse(GooglePushHostRegistry.switchProvider(p, p))
+            assertTrue(GooglePushHostRegistry.current() == null)
+            p.deliver(PushProviderEvent.Wake)
+            assertEquals(0, host.wakes)
+        } finally {
+            GooglePushHostRegistry.clear()
+        }
+    }
+
+    @Test
+    fun selfSwitchNeverRegisteredProviderFailsWithoutContext() {
+        val host = FakeHost()
+        val p = provider(FakeCallbacks(), host)
+        assertFalse(GooglePushHostRegistry.switchProvider(p, p))
+        assertTrue(GooglePushHostRegistry.current() == null)
+        assertEquals(0, host.wakes)
+    }
+
+    @Test
     fun switchWithNullOldStopsTheSlotHolderGhost() {
         val ghostHost = FakeHost()
         val ghost = provider(FakeCallbacks(), ghostHost)

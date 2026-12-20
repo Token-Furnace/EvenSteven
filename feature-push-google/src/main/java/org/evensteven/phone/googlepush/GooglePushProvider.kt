@@ -107,6 +107,14 @@ class GooglePushProvider(
         )
     }
 
+    /**
+     * True when this instance can currently wake (not stopped and
+     * available), mirroring the wake gate; the registry additionally
+     * requires slotting. Used by the self-switch liveness check.
+     */
+    internal fun isLive(): Boolean = !stopped &&
+        availability() == PushProviderAvailability.Available
+
     @Synchronized
     override fun start() {
         stopped = false
