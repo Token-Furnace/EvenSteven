@@ -391,6 +391,75 @@ class NativeBaresipPortTest {
         assertEquals(0, bridge.addCount)
     }
 
+    // Issue #51 remainder 5: tlsServerName is consumed at preflight. For
+    // direct TLS it must name the dialed route host (libre verifies the
+    // connection host); mismatches/blanks never reach the bridge.
+    @Test
+    fun tlsServerNameMismatchOrBlankRefusedBeforeNetwork() {
+        val bridge = FakeBridge()
+        val port = loadedPort(bridge)
+        val mismatch = port.addAccount(account().copy(tlsServerName = "other.example.com"))
+        assertEquals(
+            NativeBaresipPort.ERROR_UNSUPPORTED_SETTING,
+            (mismatch as BaresipNativePort.Result.Error).code,
+        )
+        val blankName = port.addAccount(account().copy(tlsServerName = "  "))
+        assertEquals(
+            NativeBaresipPort.ERROR_UNSUPPORTED_SETTING,
+            (blankName as BaresipNativePort.Result.Error).code,
+        )
+        assertTrue(
+            port.addAccount(account().copy(routeHostBare = " "))
+                is BaresipNativePort.Result.Error,
+        )
+        assertEquals(0, bridge.addCount)
+
+        // Bracket/case variants of the same host are the same name.
+        val bracketed = account(routeHostBare = "[2001:db8::1]")
+            .copy(tlsServerName = "2001:DB8::1")
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(bracketed))
+        assertEquals(1, bridge.addCount)
+
+        // Reverse variant: bracketed name vs bare IPv6 route host.
+        val reverseBracketed = account(routeHostBare = "2001:db8::2")
+            .copy(id = "acc-3", tlsServerName = "[2001:db8::2]")
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(reverseBracketed))
+        assertEquals(2, bridge.addCount)
+
+        // The same gate applies on updateAccount, before any bridge call.
+        val badUpdate = port.updateAccount(
+            account().copy(tlsServerName = "other.example.com"),
+        )
+        assertEquals(
+            NativeBaresipPort.ERROR_UNSUPPORTED_SETTING,
+            (badUpdate as BaresipNativePort.Result.Error).code,
+        )
+        assertEquals(0, bridge.updateCount)
+    }
+
+    @Test
+    fun loopbackAndPlainLegsDoNotGateOnTlsServerName() {
+        val bridge = FakeBridge()
+        val port = loadedPort(bridge)
+        // Loopback plugin leg: plaintext TCP to 127.0.0.1; tlsServerName
+        // keeps the remote route host for the plugin, which owns TLS.
+        val loopback = account(transport = SipTransport.TCP).copy(
+            routeHostBare = "127.0.0.1",
+            routePort = 5099,
+            port = 5099,
+            tlsServerName = "registrar.example.com",
+        )
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(loopback))
+        // Plain UDP carries no TLS name at all.
+        val plain = account(
+            transport = SipTransport.UDP,
+            mediaEncryption = SipMediaEncryption.NONE,
+            mandatory = false,
+        ).copy(id = "acc-2", tlsServerName = "anything.example.com")
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(plain))
+        assertEquals(2, bridge.addCount)
+    }
+
     @Test
     fun mandatoryEncryptionSettingsRejectedBeforeNetwork() {
         val bridge = FakeBridge()

@@ -531,6 +531,31 @@ class NativeBaresipPort internal constructor(
         if (account.transport == SipTransport.TLS && !caps.tls) {
             return unsupported("baresip build has no TLS; refusing plaintext fallback")
         }
+        if (account.transport == SipTransport.TLS) {
+            // Issue #51 remainder 5: consume tlsServerName at this seam.
+            // Pinned libre (v4.14.0) verifies the certificate hostname
+            // against the dialed connection host (sip/transp.c conn_send
+            // calls tls_set_verify_server(host); src/tls/openssl/tls.c then
+            // sets SSL_set1_host plus SNI for hostnames, or the IP
+            // parameter for IP literals), and the shim forces
+            // verify_server on with the SipTrustStore roots. The engine
+            // builds tlsServerName from the same route host the connection
+            // is dialed to (SignalingRoute sets both to the route host), so
+            // for direct TLS they must match after bracket/case
+            // normalization; a hand-built mismatch is refused here, before
+            // any bridge call, instead of silently verifying a different
+            // name than the port contract promised. The loopback plugin
+            // leg never enters this branch: it is plaintext TCP to
+            // 127.0.0.1 (isLoopbackPluginAccount requires TCP), and the
+            // network plugin owns remote TLS verification there.
+            val serverName = account.tlsServerName.trim().removeSurrounding("[", "]")
+            val routeHost = account.routeHostBare.trim().removeSurrounding("[", "]")
+            if (serverName.isEmpty() || routeHost.isEmpty() ||
+                !serverName.equals(routeHost, ignoreCase = true)
+            ) {
+                return unsupported("TLS server name does not match the dialed route host")
+            }
+        }
         if (account.requiresRelay || account.useEmbeddedTailscale) {
             return unsupported("embedded relay is unavailable in this baresip build")
         }
