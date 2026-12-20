@@ -1826,7 +1826,7 @@ class LinphoneEngine(
         if (route == AudioRoute.BLUETOOTH && selection.output == null) {
             val now = android.os.SystemClock.elapsedRealtime()
             val previousRefresh = lastBluetoothDeviceRefresh
-            if (previousRefresh == null || now - previousRefresh >= 1500L) {
+            if (BluetoothRetryPolicy.shouldRefresh(now, previousRefresh)) {
                 lastBluetoothDeviceRefresh = now
                 core.reloadSoundDevices()
                 selection = selectAudioDevices(route, currentOutput?.id)
@@ -1838,11 +1838,14 @@ class LinphoneEngine(
         }
         val output = selection.output
         if (output == null) {
-            if (mayRetry && route == AudioRoute.BLUETOOTH && key != null && call != null
-                && key !in endedKeys && core.currentCall?.let(::keyOf) == key
-            ) {
-                val elapsed = android.os.SystemClock.elapsedRealtime() -
-                    (lastBluetoothDeviceRefresh ?: 0L)
+            val keyActive = key != null && call != null && key !in endedKeys &&
+                core.currentCall?.let(::keyOf) == key
+            // shouldScheduleRetry already implies key != null via keyActive; the conjunct
+            // re-narrows `key` inside the block exactly as the pre-extraction condition did.
+            if (BluetoothRetryPolicy.shouldScheduleRetry(route, mayRetry, keyActive) && key != null) {
+                val scheduleNow = android.os.SystemClock.elapsedRealtime()
+                val delayMs =
+                    BluetoothRetryPolicy.retryDelayMs(scheduleNow, lastBluetoothDeviceRefresh)
                 val task = Runnable {
                     pendingBluetoothRetry = null
                     if (!closedFlag && key !in endedKeys && calls[key] === call && core.currentCall?.let(::keyOf) == key) {
@@ -1850,7 +1853,7 @@ class LinphoneEngine(
                     }
                 }
                 pendingBluetoothRetry = key to task
-                mainHandler.postDelayed(task, (1500L - elapsed).coerceAtLeast(0L))
+                mainHandler.postDelayed(task, delayMs)
             }
             // No playback device for the requested route: fall back to the core default
             // output instead of leaving the previous (possibly stale) route selected.
