@@ -25,6 +25,7 @@ import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
+import org.evensteven.phone.diagnostics.EvenStevenEventStreamGate
 import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
@@ -298,10 +299,16 @@ class EvenStevenApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        // Debug-only EvenStevenEvent stream (issue #489): the single
-        // BuildConfig.DEBUG gate for every press/text emission. Release is inert.
-        EvenStevenEvents.setEnabled(BuildConfig.DEBUG)
         settingsRepository = SettingsRepository(this)
+        // Debug-only EvenStevenEvent stream (issue #489): effective gate is
+        // DEBUG && persisted master switch, consulted per emission. Release inert.
+        EvenStevenEvents.gateProvider = {
+            EvenStevenEventStreamGate.enabled(
+                debugBuild = BuildConfig.DEBUG,
+                prefEnabled = settingsRepository.current.debugEventStreamEnabled,
+            )
+        }
+        EvenStevenEvents.setEnabled(EvenStevenEvents.isGateEnabled())
         screeningCoordinator = ScreeningCoordinator(
             snapshots = ScreeningRoleSnapshotSource(this),
             configProvider = { settingsRepository.current.screeningConfig },

@@ -30,15 +30,22 @@ object EvenStevenEvents {
 
     private val ring = EvenStevenEventRingBuffer(capacity = RING_CAPACITY)
 
+    /** Test seam: when set, replaces the logcat write (ring still records). */
+    internal var sinkOverride: EvenStevenEventSink? = null
+
     private val logcatSink = EvenStevenEventSink { event ->
         ring.record(event)
         // Gated by the dispatcher's enabled flag (BuildConfig.DEBUG).
-        Log.i(TAG, EvenStevenEventJson.toJson(event))
+        val override = sinkOverride
+        if (override != null) override.emit(event) else Log.i(TAG, EvenStevenEventJson.toJson(event))
     }
+
+    /** Test seam: overrides the monotonic clock (JVM tests stub SystemClock). */
+    internal var monoClockForTest: (() -> Long)? = null
 
     internal val dispatcher = EvenStevenEventDispatcher(
         sink = logcatSink,
-        clock = { SystemClock.elapsedRealtime() },
+        clock = { monoClockForTest?.invoke() ?: SystemClock.elapsedRealtime() },
         wallClock = { System.currentTimeMillis() },
         enabled = false,
     )
@@ -53,6 +60,15 @@ object EvenStevenEvents {
         dispatcher.enabled = enabled
     }
 
+    /**
+     * Per-emission gate consulted by press/text paths (and available to
+     * coordinator collectors): the effective switch is DEBUG && pref,
+     * installed at app init. Default is DEBUG alone (tests may override).
+     */
+    var gateProvider: () -> Boolean = { BuildConfig.DEBUG }
+
+    fun isGateEnabled(): Boolean = gateProvider()
+
     /** Canonical JSON of the retained ring, for a future debug export surface. */
     fun recentEventsJson(): String = ring.toCanonicalJson()
 
@@ -62,13 +78,13 @@ object EvenStevenEvents {
         after: String? = null,
         key: String? = null,
         screen: String = "incall",
-    ): EvenStevenEvent? = dispatcher.press(tag, screen, before, after, key)
+    ): EvenStevenEvent? = if (gateProvider()) dispatcher.press(tag, screen, before, after, key) else null
 
     fun text(
         kind: String,
         text: String,
         screen: String = "app",
-    ): EvenStevenEvent? = dispatcher.text(kind, text, screen)
+    ): EvenStevenEvent? = if (gateProvider()) dispatcher.text(kind, text, screen) else null
 
     fun clear() {
         ring.clear()

@@ -495,7 +495,12 @@ class UnifiedCallCoordinator(
                     val previous = debugLastEngineKind
                     debugLastEngineKind = kind
                     val info = _sipActiveCall.value
-                    if (previous != kind && kind != null && info != null) {
+                    if (previous != kind && kind != null && info != null &&
+                        EvenStevenEventStreamGate.enabled(
+                            debugBuild = BuildConfig.DEBUG,
+                            prefEnabled = settingsRepository.current.debugEventStreamEnabled,
+                        )
+                    ) {
                         EvenStevenEvents.dispatcher.callState(
                             phase = info.phase.name,
                             changed = "engine",
@@ -3165,6 +3170,13 @@ class UnifiedCallCoordinator(
 
     /** Turns one model diff into sanitized event lines; never values, only field names and enums. */
     private fun emitDebugCallSignals(leg: String, previous: UnifiedCallInfo?, current: UnifiedCallInfo?) {
+        if (!EvenStevenEventStreamGate.enabled(
+                debugBuild = BuildConfig.DEBUG,
+                prefEnabled = settingsRepository.current.debugEventStreamEnabled,
+            )
+        ) {
+            return
+        }
         val signals = EvenStevenCallDiff.diff(leg, previous, current, micAvailable = debugMicAvailable())
         for (signal in signals) {
             when (signal) {

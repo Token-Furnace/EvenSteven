@@ -19,7 +19,6 @@ import org.evensteven.remotecontrol.EvenStevenEventDispatcher
 import org.evensteven.remotecontrol.EvenStevenFrameSignal
 import org.evensteven.remotecontrol.EvenStevenFrameStream
 import org.evensteven.remotecontrol.EvenStevenFrameWatchdog
-import kotlin.math.roundToInt
 
 /**
  * #489 T3: live-call figures stream + debug call-mode switch.
@@ -111,8 +110,11 @@ internal object EvenStevenCallStatsMapper {
         framesShown = snapshot?.framesShown ?: context.framesShown,
         videoFpsSent = snapshot?.videoFpsSent ?: context.videoFpsSent,
         videoFpsShown = snapshot?.videoFpsShown ?: context.videoFpsShown,
-        bitrateKbps = snapshot?.let { maxOf(it.downloadKbps, it.uploadKbps) },
-        packetLoss = snapshot?.lossRateRxPercent?.roundToInt(),
+        // Aggregate bitrate/cumulative loss come from the snapshot fields
+        // the engines populate; the max-of-directions fallback only applies
+        // when no aggregate was reported. Never conflate loss RATE with loss COUNT.
+        bitrateKbps = snapshot?.bitrateKbps ?: snapshot?.let { maxOf(it.downloadKbps, it.uploadKbps) },
+        packetLoss = snapshot?.packetLoss,
         keyframeRequests = null,
         jitterMs = snapshot?.jitterMs,
         delayMs = snapshot?.roundTripMs,

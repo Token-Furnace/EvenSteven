@@ -169,7 +169,9 @@ class EvenStevenCallEventStreamTest {
         // Blank codec is unknown, never an empty string.
         assertNull(stats.videoCodec)
         assertEquals(24.5f, stats.bitrateKbps)
-        assertEquals(2, stats.packetLoss) // 1.6 % rounded
+        // Cumulative loss COUNT is null until an engine reports it; the loss
+        // RATE percent must never be rounded into this slot.
+        assertNull(stats.packetLoss)
         assertEquals(8f, stats.jitterMs)
         assertEquals(42f, stats.delayMs)
         // No pinned engine/SDK exposes these: unavailable stays null.
@@ -337,4 +339,14 @@ class EvenStevenCallEventStreamTest {
     private companion object {
         const val WALL_BASE = 1_700_000_000_000L
     }
+    @Test
+    fun mapper_prefers_snapshot_aggregate_bitrate_and_loss_count() {
+        val stats = EvenStevenCallStatsMapper.map(
+            snapshot().copy(bitrateKbps = 99f, packetLoss = 7),
+            EvenStevenStatsContext(),
+        )
+        assertEquals(99f, stats.bitrateKbps)
+        assertEquals(7, stats.packetLoss)
+    }
+
 }
