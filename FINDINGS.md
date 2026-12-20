@@ -1849,6 +1849,34 @@ DebugRelaySkewTmp hits only this section's history line):
   warnings=37 preexisting (cert_date_wrong pre-existing from 2ca17fe6; no new
   string in this slice, just parity confirmed).
 
+## #749 — DTMF method verdict + no fake-entered digits (helper44)
+
+Base `origin/main` dd5ccb619. Per-engine method (code trace at head):
+- Linphone: RFC 2833 `telephone-event` RTP via `call.sendDtmf` (rc==0 gate in
+  `sendDtmfOnce`); `telephone-event`/`cn`/`red`/`t140` utility payloads are
+  preserved untouched by codec-preference application, so DTMF offers are
+  not stripped by user codec prefs. No SIP INFO path exists.
+- Baresip: `port.sendDtmf` behind the same `sendDtmfOnce` policy; production
+  native port capability `dtmf` defaults false, so it refuses explicit
+  Unsupported (never silent Ok) until a pinned libbaresip build stages it.
+- Gates in order: UI `canSendDtmf` (ACTIVE only) -> buffer append ->
+  coordinator `sendSipDtmf` (`dtmfTargetCall` ACTIVE-only + `DtmfPolicy`
+  normalize 0-9 * # A-D) -> engine `sendDtmfOnce` (held refusal digit-free).
+- Silent-drop found + fixed: the keypad appended the digit to the visible
+  buffer BEFORE the void coordinator send, so refused/failed digits looked
+  entered while nothing transmitted (matches the S25 UI-PASS/PBX-silence
+  evidence shape). Coordinator `sendDtmf` now returns Boolean (SIP engine
+  result; cellular gate-acceptance) and the buffer appends only on true.
+  Refusals remain digit-free logged at each gate (unchanged lines).
+- Verification (es-ship builder, this tree): targeted OnHold+Transitions
+  BUILD SUCCESSFUL app tests=199 failures=0; full :app:testDebugUnitTest
+  BUILD SUCCESSFUL app tests=1977 failures=0 errors=0 skipped=0
+  (-x verifyDebug16kNativeInputs stub precedent; builder journal corruption
+  stacks are known infra noise, exit 0 with totals).
+- Owed: S25 real-leg PBX decode evidence per digit (device lane via
+  claude-s25, calls-only rules) + emulator legs; pinned-libbaresip DTMF
+  accept semantics. #58 hold-refusal pins unchanged/green in full suite.
+
 ## #678 landscape incoming call Answer/Decline off-screen (helper44, Refs #678)
 
 Board claim 02:22Z helper44 #678 confirmed. Issue: landscape incoming call -

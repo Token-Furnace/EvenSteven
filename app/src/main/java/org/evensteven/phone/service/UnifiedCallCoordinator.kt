@@ -1278,14 +1278,25 @@ class UnifiedCallCoordinator(
         }
     }
 
-    fun sendDtmf(digit: Char) {
+    /**
+     * Issue #749: false means the digit was NOT transmitted (refused at any
+     * gate or accepted-by-nothing). The in-call UI appends to its visible
+     * buffer only on true, so a refused/failed send can never look entered.
+     * Cellular is fire-and-forget tone playback: true means the ACTIVE-call
+     * and callId gates passed and the press was handed to the tone player
+     * (there is no transmission confirmation on that path, unlike SIP).
+     */
+    fun sendDtmf(digit: Char): Boolean {
         val primary = callState.value.primaryCall
         if (primary == null) {
             onSipLog("DTMF refused: no primary call")
-            return
+            return false
         }
-        when (primary.transportType) {
-            CallTransportType.CELLULAR -> cellularCallManager.sendDtmf(primary.callId, digit)
+        return when (primary.transportType) {
+            CallTransportType.CELLULAR -> {
+                cellularCallManager.sendDtmf(primary.callId, digit)
+                true
+            }
             CallTransportType.SIP -> sendSipDtmf(primary.callId, digit)
         }
     }

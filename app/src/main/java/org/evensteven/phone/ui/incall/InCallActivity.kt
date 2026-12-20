@@ -364,10 +364,16 @@ class InCallActivity : ComponentActivity() {
                                     current.callId, current.transportType
                                 )
                             ) {
-                                val buffer = DtmfBuffer(current.callId, dtmfText).append(ch)
-                                if (buffer.text != dtmfText) {
-                                    dtmfText = buffer.text
-                                    app.callCoordinator.sendDtmf(ch)
+                                // Issue #749: append only after the send is
+                                // accepted — a refused/failed digit must never
+                                // appear entered (the coordinator result is the
+                                // transmission gate; refusal cases are logged
+                                // there / in the engine, digit-free).
+                                if (app.callCoordinator.sendDtmf(ch)) {
+                                    val buffer = DtmfBuffer(current.callId, dtmfText).append(ch)
+                                    if (buffer.text != dtmfText) {
+                                        dtmfText = buffer.text
+                                    }
                                 }
                             }
                         },
