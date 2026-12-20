@@ -321,8 +321,8 @@ jobs:
           cp "$RUNNER_TEMP/bundle-splits.txt" "$RUNNER_TEMP/bundle-inputs.sha256" dist/
           git rev-parse HEAD > dist/commit.txt
 
-      - name: Build and verify engine-free release splits (16 KiB, issue #5/#25)
-        # Runs AFTER "Preserve the standard release" below in file order
+      - name: "Build and verify engine-free release splits (16 KiB, issue #5/#25)"
+        # Runs AFTER "Preserve the standard release" above in file order
         # (placed there deliberately): -PengineFree writes the same
         # release output paths, so it must never precede the steps that
         # grade/preserve/distribute the standard artifacts.
