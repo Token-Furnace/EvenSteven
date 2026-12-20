@@ -82,11 +82,29 @@ fun gitExecText(vararg args: String): String? = runCatching {
         isIgnoreExitValue = true
     }.standardOutput.asText.get().trim().ifBlank { null }
 }.getOrNull()
+// Git identity is trusted only when the discovered top-level IS this
+// build's root: a .git-less copy nested inside an unrelated repo
+// (es-ship sandbox, unpacked archive in a managed workspace) must
+// not inherit the enclosing repo's SHA/time/dirty state.
+val gitIdentityAvailable: Boolean = runCatching {
+    val topLevel = gitExecText("git", "rev-parse", "--show-toplevel")
+    topLevel != null &&
+        java.io.File(topLevel).canonicalFile == rootProject.projectDir.canonicalFile
+}.getOrDefault(false)
 val buildGitSha: String? = buildShaOverride
-    ?: gitExecText("git", "rev-parse", "HEAD")?.takeIf { it.matches(Regex("[0-9a-f]{40}")) }
+    ?: if (gitIdentityAvailable) {
+        gitExecText("git", "rev-parse", "HEAD")?.takeIf { it.matches(Regex("[0-9a-f]{40}")) }
+    } else {
+        null
+    }
 val buildGitCommitEpoch: Long? = buildCommitTimeOverride?.toLongOrNull()
-    ?: gitExecText("git", "show", "-s", "--format=%ct", "HEAD")?.toLongOrNull()
-val buildGitDirty: Boolean = !gitExecText("git", "status", "--porcelain").isNullOrEmpty()
+    ?: if (gitIdentityAvailable) {
+        gitExecText("git", "show", "-s", "--format=%ct", "HEAD")?.toLongOrNull()
+    } else {
+        null
+    }
+val buildGitDirty: Boolean = gitIdentityAvailable &&
+    !gitExecText("git", "status", "--porcelain").isNullOrEmpty()
 // -PversionSuffix=off opts out of the commit suffix entirely
 // (tagged-release and F-Droid-recipe builds that must match their
 // declared version exactly); BuildConfig fields stay populated.
@@ -94,9 +112,12 @@ val versionSuffixEnabled =
     !providers.gradleProperty("versionSuffix").orNull.equals("off", ignoreCase = true)
 val buildCommitSuffix: String = if (buildGitSha != null) {
     val timePart = buildGitCommitEpoch?.let { epoch ->
-        "." + DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmm'Z'")
-            .withZone(ZoneOffset.UTC)
-            .format(Instant.ofEpochSecond(epoch))
+        // Absurd overrides degrade to no time part, never a crash.
+        runCatching {
+            "." + DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmm'Z'")
+                .withZone(ZoneOffset.UTC)
+                .format(Instant.ofEpochSecond(epoch))
+        }.getOrNull()
     } ?: ""
     val dirtyPart = if (buildGitDirty) "-dirty" else ""
     "+g${buildGitSha.take(9)}$timePart$dirtyPart"
