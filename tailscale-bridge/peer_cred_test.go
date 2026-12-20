@@ -40,6 +40,12 @@ import (
 // the test binary; productionPeerIsOwnProcess remains fail-closed
 // for non-TCP conns.
 func TestMain(m *testing.M) {
+	// Keep the process-global relay stats ticker out of tests: it
+	// would drain/assert-race the very windows the stats tests
+	// drive manually (ccpump flake on #666). Set before the first
+	// trackRelayLive starts the ticker; manual flushRelayStats
+	// calls still exercise the production flush path.
+	relayStatsInterval = time.Hour
 	prod := peerOwnProcessCheck
 	peerOwnProcessCheck = func(conn net.Conn) bool {
 		if _, _, ok := tcpConnAddrs(conn); !ok {
