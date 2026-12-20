@@ -1096,6 +1096,11 @@ class BaresipSipEngine(
         } else {
             port.setVideoEnabled(nativeId, enabled)
         }
+        // Issue #595 residual R2: the pending offer was consumed by the
+        // respond attempt (whatever its Result), so a later enable must send
+        // a fresh re-INVITE instead of re-responding to it. A genuinely new
+        // remote offer re-arms the flag via VideoState(incomingVideoOffer=true).
+        if (acceptPendingRemoteUpgrade) calls[key]?.pendingRemoteVideoUpgrade = false
         reportPortResult(result, "setVideoEnabled")
         // Issue #50: video renegotiation re-proves protection.
         if (result is BaresipNativePort.Result.Ok) calls[key]?.encryptionConfirmed = false
@@ -1121,6 +1126,11 @@ class BaresipSipEngine(
             return
         }
         val result = port.respondToVideoUpgrade(nativeId, accept)
+        // Issue #595 residual R2: accept and decline both consume the
+        // pending offer, so clear it after the attempt regardless of the
+        // Result (a refusal is already surfaced below; a new offer re-arms
+        // via VideoState(incomingVideoOffer=true)).
+        calls[key]?.pendingRemoteVideoUpgrade = false
         reportPortResult(result, "respondToRemoteVideoUpgrade")
         // Issue #50: video renegotiation re-proves protection.
         if (result is BaresipNativePort.Result.Ok) calls[key]?.encryptionConfirmed = false
