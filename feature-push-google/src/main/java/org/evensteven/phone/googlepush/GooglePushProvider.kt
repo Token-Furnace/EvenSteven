@@ -6,6 +6,7 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import org.evensteven.phone.push.PushProvider
 import org.evensteven.phone.push.PushProviderAvailability
+import org.evensteven.phone.push.PushProviderHost
 import org.evensteven.phone.push.PushProviderEvent
 import org.evensteven.phone.push.PushProviderId
 import org.evensteven.phone.push.PushProviderKind
@@ -38,6 +39,12 @@ class GooglePushProvider(
     private val context: Context,
     private val wakeCallbacks: PushWakeCallbacks,
     private val config: GooglePushConfig = googlePushConfigFromBuildConfig(),
+    /**
+     * The session wake path, when the app wires it: wakes then take the
+     * identical lock/schedule/state route as UnifiedPush. Null keeps the
+     * standalone callback path (tests, host-less embedding).
+     */
+    private val host: PushProviderHost? = null,
 ) : PushProvider, GooglePushHost {
 
     override val id: PushProviderId = PushProviderId.GOOGLE
@@ -112,9 +119,16 @@ class GooglePushProvider(
     }
 
     override fun onMessage(data: Map<String, String>) {
-        // Same wake path as a UnifiedPush message; never log payload content.
-        wakeCallbacks.startSipService()
-        wakeCallbacks.onWakeSip()
+        // Wake-only: FCM data carries no UnifiedPush bytes, so the session's
+        // decrypt/cancel rules do not apply; the wake lock/scheduling/state
+        // update still go through the host when one is wired. Never log data.
+        val h = host
+        if (h != null) {
+            h.deliverWake()
+        } else {
+            wakeCallbacks.startSipService()
+            wakeCallbacks.onWakeSip()
+        }
         wakeCallbacks.log("Google push wake received")
     }
 

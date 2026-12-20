@@ -465,17 +465,32 @@ class DepGuardTests(unittest.TestCase):
         self.assertIn("google", result.stdout)
 
     def test_google_outside_base_closure_is_a_note(self):
-        # C's original assertion: a shipping Google declaration in :app
-        # (outside the base closure, the full engine app that is
-        # deliberately not the default base) stays informational NOTE,
-        # exactly like its engine deps.
-        tree = self.make_tree(lambda t: append_dependency(
-            t, "app/build.gradle.kts",
-            'implementation("com.google.firebase:firebase-messaging:1")'))
-        result = self.run_guard(tree)
+        # A GUARDED Google declaration in :app (outside the base closure,
+        # the full engine app that is deliberately not the default base)
+        # stays informational NOTE, exactly like its engine deps. The
+        # guard is what keeps it out of the default build.
+        def mutate(tree):
+            p = Path(tree) / "app/build.gradle.kts"
+            p.write_text(p.read_text() + (
+                '\nif (providers.gradleProperty("googlePush").isPresent) {\n'
+                "    dependencies {\n"
+                '        implementation("com.google.firebase:firebase-messaging:1")\n'
+                "    }\n"
+                "}\n"))
+        result = self.run_guard(self.make_tree(mutate))
         self.assert_pass(result)
         self.assertIn("outside base closure", result.stdout)
         self.assertIn("google", result.stdout)
+
+    def test_google_unguarded_in_app_fails(self):
+        # Iceman check on #670: an UNGUARDED Google coordinate in :app
+        # would ship in the default build; the old :app carve-out let it
+        # pass as NOTE-only. It must FAIL like any other module.
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "app/build.gradle.kts",
+            'implementation("com.google.firebase:firebase-messaging:1")'))
+        self.assert_fail(self.run_guard(tree),
+                         "app/build.gradle.kts", "com.google.firebase")
 
     def test_google_project_module_in_base_fails(self):
         tree = self.make_tree(lambda t: append_dependency(

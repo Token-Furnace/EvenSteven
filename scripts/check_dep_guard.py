@@ -883,10 +883,11 @@ def check_tree(root, bases):
             if not required:
                 if (mod, d.line) in google_violated:
                     continue  # already reported by the base-closure walk
-                if mod == ":app" and mod not in closure and ":app" not in bases:
-                    continue  # full app outside the base closure stays
-                    # informational (NOTE), like its engine deps: it is
-                    # deliberately not the default base module
+                # No :app carve-out (iceman check on #670): an UNGUARDED
+                # Google declaration in :app would land in the default
+                # build, so it is a violation here. Guarded :app Google
+                # decls fall through to the confined NOTE below, matching
+                # the outside-base-closure informational treatment.
                 result["violations"].append(
                     f"VIOLATION {mod} {d.config}: Google artifact in a "
                     f"module not gated by a Gradle property that opts it in "
