@@ -164,9 +164,15 @@ object SipCallTransitions {
         return info.copy(isMuted = !info.isMuted)
     }
 
-    /** Sets mute to an explicit value (Telecom-originated sync, #599). */
+    /**
+     * Sets mute to an explicit value (#599). No-op when already equal: an echo
+     * of our own setMuted (Telecom reflecting the reverse-sync push back)
+     * must not re-apply, re-publish or re-drive the engine — the toggle-loop
+     * guard for the apply path.
+     */
     fun setMute(current: UnifiedCallInfo?, muted: Boolean): UnifiedCallInfo? {
         val info = current ?: return null
+        if (info.isMuted == muted) return null
         return info.copy(isMuted = muted)
     }
 
