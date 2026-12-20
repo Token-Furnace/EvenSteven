@@ -1813,7 +1813,7 @@
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:40, :13"
     },
     {
-      "id": "incall_switch_camera",
+      "id": "incall_switch_camera_tile",
       "parent": "incall_control_deck",
       "kind": "tile",
       "role": "switch_camera",

@@ -1151,12 +1151,12 @@ internal fun PixelInCallScreen(
                                         onToggleVideo()
                                     }
                                 )
-                                if (call.localVideoEnabled && call.canSwitchCamera) {
+                                if (InCallLogic.shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)) {
                                     PixelControlTile(
                                         icon = Icons.Rounded.Cameraswitch,
                                         label = stringResource(R.string.switch_camera),
                                         active = false,
-                                        testTag = "incall_switch_camera",
+                                        testTag = "incall_switch_camera_tile",
                                         onClick = {
                                             noteControlsInteraction()
                                             onSwitchCamera()
