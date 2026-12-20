@@ -473,8 +473,12 @@ class DepGuardTests(unittest.TestCase):
             'testImplementation("com.google.firebase:firebase-messaging:1")'))
         result = self.run_guard(tree)
         self.assert_pass(result)
-        self.assertIn("non-shipping(test)", result.stdout)
-        self.assertIn("google", result.stdout)
+        # Assert the Google NOTE itself, not just declaration listing text
+        # (ccpump defect on #670: these substrings passed with no Google logic).
+        self.assertIn("Google artifact not in a shipping configuration",
+                      result.stdout)
+        self.assertIn("Google coordinate 'com.google.firebase:firebase-messaging:1'",
+                      result.stdout)
 
     def test_google_outside_base_closure_is_a_note(self):
         # A GUARDED Google declaration in :app (outside the base closure,
@@ -492,7 +496,11 @@ class DepGuardTests(unittest.TestCase):
         result = self.run_guard(self.make_tree(mutate))
         self.assert_pass(result)
         self.assertIn("outside base closure", result.stdout)
-        self.assertIn("google", result.stdout)
+        # Google-specific confinement note, not just the coordinate text in
+        # the declaration listing (ccpump defect on #670).
+        self.assertIn("confined by a declaration guard", result.stdout)
+        self.assertIn("Google coordinate 'com.google.firebase:firebase-messaging:1'",
+                      result.stdout)
 
     def test_google_unguarded_in_app_fails(self):
         # Iceman check on #670: an UNGUARDED Google coordinate in :app
