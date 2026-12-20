@@ -292,8 +292,13 @@ object InboundAssembly {
             state.config.maxPendingBytesPerSubscription ||
             mine().size > state.config.maxPendingMessagesPerSubscription
         while (over()) {
+            // Eviction orders by monotonic activity (clock-immune): the oldest
+            // lastElapsedAt goes first, so a wall-clock jump between two pending
+            // messages can never reorder which one is evicted. Wall lastReceivedAt
+            // is display-only and never orders eviction; reference breaks ties
+            // deterministically.
             val oldest = mine().minWithOrNull(
-                compareBy({ it.lastReceivedAt }, { it.key.reference })) ?: break
+                compareBy({ it.lastElapsedAt }, { it.key.reference })) ?: break
             pending = pending - oldest.key
         }
         return if (pending === state.pending) state else state.copy(pending = pending)
