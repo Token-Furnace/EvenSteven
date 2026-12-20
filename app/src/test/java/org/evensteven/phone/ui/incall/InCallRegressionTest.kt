@@ -1730,6 +1730,22 @@ class InCallRegressionTest {
         assertFalse(shouldShowVideoFailureBanner(unifiedCall()))
     }
 
+    @Test
+    fun videoFailureBannerDetailOnlyForRejectedUpgrade() {
+        // #595 R4: only a rejected upgrade can show the SIP code detail.
+        assertEquals(
+            "SIP 488",
+            videoFailureBannerDetail(VideoFailure.UPGRADE_REJECTED, "SIP 488")
+        )
+        // Blank or absent detail keeps the generic banner text.
+        assertNull(videoFailureBannerDetail(VideoFailure.UPGRADE_REJECTED, " "))
+        assertNull(videoFailureBannerDetail(VideoFailure.UPGRADE_REJECTED, null))
+        // Camera/display failures never inherit a SIP reason.
+        assertNull(videoFailureBannerDetail(VideoFailure.CAMERA_NOT_WORKING, "SIP 488"))
+        assertNull(videoFailureBannerDetail(VideoFailure.VIDEO_DISPLAY_ERROR, "SIP 488"))
+        assertNull(videoFailureBannerDetail(null, "SIP 488"))
+    }
+
     // ---------------------------------------------------------------- label / state references
 
     @Test

@@ -687,6 +687,15 @@ fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
         shouldShowVideoFailureBanner(call.transportType, call.phase, call.videoFailure)
 
 /**
+ * Issue #595 R4: optional SIP detail for the video-failure banner. Only a
+ * rejected upgrade can carry one, and only when the engine reason parsed to a
+ * SIP final response (the coordinator stores just the bounded code); camera
+ * and display failures stay generic.
+ */
+fun videoFailureBannerDetail(failure: VideoFailure?, detail: String?): String? =
+    detail?.takeIf { failure == VideoFailure.UPGRADE_REJECTED && it.isNotBlank() }
+
+/**
  * Issue #60 S1 recording-tile eligibility, staged default-off and unconsumed
  * by any UI in this change: SIP, ACTIVE, non-conference, per-call consent
  * given, engine supports recording, and RECORD_AUDIO granted. Mirrors the
@@ -1045,6 +1054,10 @@ object InCallLogic {
     /** Delegates to the top-level [shouldShowVideoFailureBanner] (media item b). */
     fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.shouldShowVideoFailureBanner(call)
+
+    /** Delegates to the top-level [videoFailureBannerDetail] (#595 R4). */
+    fun videoFailureBannerDetail(failure: VideoFailure?, detail: String?): String? =
+        org.evensteven.phone.ui.incall.videoFailureBannerDetail(failure, detail)
 
     /** Delegates to the top-level [isPulsing]. */
     fun isPulsingPhase(phase: CallPhase): Boolean = isPulsing(phase)

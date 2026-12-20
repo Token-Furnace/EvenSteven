@@ -504,7 +504,8 @@ object SipCallTransitions {
             // A rejection is followed by a StreamsRunning with video still
             // off, so clearing unconditionally would erase the banner in the
             // same turn it was raised.
-            videoFailure = if (nowVideo) null else current.videoFailure
+            videoFailure = if (nowVideo) null else current.videoFailure,
+            videoFailureDetail = if (nowVideo) null else current.videoFailureDetail
         )
         return VideoStateResult(
             info = updated,
@@ -535,7 +536,8 @@ object SipCallTransitions {
             isVideoCall = nextEnabled || info.remoteVideoEnabled,
             incomingVideoOffer = false,
             // Media item (b): a new attempt supersedes the previous failure.
-            videoFailure = null
+            videoFailure = null,
+            videoFailureDetail = null
         )
         return ToggleVideoResult(
             info = updated,
@@ -567,7 +569,8 @@ object SipCallTransitions {
             isVideoCall = canAccept,
             // Media item (b): responding is a new attempt; the old failure
             // no longer describes it.
-            videoFailure = null
+            videoFailure = null,
+            videoFailureDetail = null
         )
         return VideoUpgradeResult(
             info = updated,
@@ -620,6 +623,20 @@ object SipCallTransitions {
     fun endedSipCode(reason: String): Int? = SipEndReason.parse(reason).code
 
     /**
+     * Issue #595 R4: bounded, engine-neutral detail for a refused video
+     * upgrade. Only a parsed SIP final response is surfaced, as the "SIP "
+     * prefix plus the numeric code (e.g. "SIP 488"); free-text engine
+     * messages, the response phrase and any embedded Server value are never
+     * shown, so no raw SIP text or hostname can reach the in-call banner.
+     * Null keeps the existing generic notice.
+     */
+    fun videoUpgradeFailureDetail(reason: String?): String? {
+        val parsed = SipEndReason.parse(reason.orEmpty())
+        if (!parsed.isFinalResponse) return null
+        return parsed.code?.let { "SIP $it" }
+    }
+
+    /**
      * Issue #532: a final SIP response (3xx-6xx) ended a never-connected
      * outgoing call, so the rejection reason should be shown to the user.
      * Busy-class responses keep their existing presentation (Telecom busy
@@ -652,7 +669,8 @@ object SipCallTransitions {
     fun videoUpgradeFailed(
         current: UnifiedCallInfo?,
         callId: String?,
-        previousLocalVideoEnabled: Boolean? = null
+        previousLocalVideoEnabled: Boolean? = null,
+        reason: String? = null
     ): UnifiedCallInfo? {
         if (current == null || current.callId != callId) return null
         // Revert to the local flag captured before the optimistic toggle. The
@@ -668,7 +686,11 @@ object SipCallTransitions {
             incomingVideoOffer = false,
             // Media item (b): the refused upgrade is surfaced as a banner
             // instead of a silent revert.
-            videoFailure = VideoFailure.UPGRADE_REJECTED
+            videoFailure = VideoFailure.UPGRADE_REJECTED,
+            // #595 R4: carry the SIP code the engine reported (if any) into
+            // the notice; always overwritten so a previous reason cannot
+            // outlive the rejection it described.
+            videoFailureDetail = videoUpgradeFailureDetail(reason)
         )
     }
 
@@ -684,7 +706,9 @@ object SipCallTransitions {
         failure: VideoFailure
     ): UnifiedCallInfo? {
         if (current == null || current.callId != callId) return null
-        return current.copy(videoFailure = failure)
+        // A camera/display failure carries no SIP reason: drop any detail
+        // left by an earlier upgrade rejection instead of mislabelling it.
+        return current.copy(videoFailure = failure, videoFailureDetail = null)
     }
 
     /**

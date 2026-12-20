@@ -53,7 +53,8 @@ class SipCallTransitionsTest {
         incomingVideoOffer: Boolean = false,
         transportType: CallTransportType = CallTransportType.SIP,
         isConference: Boolean = false,
-        videoFailure: VideoFailure? = null
+        videoFailure: VideoFailure? = null,
+        videoFailureDetail: String? = null
     ): UnifiedCallInfo = UnifiedCallInfo(
         callId = id,
         transportType = transportType,
@@ -75,7 +76,8 @@ class SipCallTransitionsTest {
         remoteVideoEnabled = remoteVideoEnabled,
         incomingVideoOffer = incomingVideoOffer,
         isConference = isConference,
-        videoFailure = videoFailure
+        videoFailure = videoFailure,
+        videoFailureDetail = videoFailureDetail
     )
 
     // =========================================================================
@@ -2721,6 +2723,87 @@ class SipCallTransitionsTest {
             SipCallTransitions.respondToVideoUpgrade(
                 failed, accept = true, hasCameraPermission = true
             )?.info?.videoFailure
+        )
+    }
+
+    // ---------------------------------------- #595 R4: SIP reason in the notice
+
+    @Test
+    fun videoUpgradeFailed_threadsSipCodeToBannerDetail() {
+        val videoOn = sipCall(isVideoCall = true, localVideoEnabled = true)
+        val rejected = SipCallTransitions.videoUpgradeFailed(
+            videoOn,
+            callId,
+            previousLocalVideoEnabled = false,
+            reason = "SIP 488 Not Acceptable Here"
+        )
+        assertEquals(VideoFailure.UPGRADE_REJECTED, rejected?.videoFailure)
+        assertEquals("SIP 488", rejected?.videoFailureDetail)
+        // Same engine-neutral shape for the bare-code form baresip uses.
+        assertEquals(
+            "SIP 488",
+            SipCallTransitions.videoUpgradeFailed(
+                videoOn, callId, reason = "488 Not acceptable here"
+            )?.videoFailureDetail
+        )
+    }
+
+    @Test
+    fun videoUpgradeFailed_neverPutsRawEngineTextInBannerDetail() {
+        val videoOn = sipCall(isVideoCall = true, localVideoEnabled = true)
+        fun detail(reason: String?) = SipCallTransitions.videoUpgradeFailed(
+            videoOn, callId, previousLocalVideoEnabled = false, reason = reason
+        )?.videoFailureDetail
+        // Local/host-side rc text and engine-native errors carry no SIP code.
+        assertNull(detail("video upgrade could not be sent"))
+        assertNull(detail("video update failed (native error 488)"))
+        assertNull(detail("video upgrade rejected"))
+        // A number embedded in ordinary text is not a response code.
+        assertNull(detail("error 488 happened"))
+        assertNull(detail(""))
+        assertNull(detail(null))
+        // Provisional responses are not a rejection verdict.
+        assertNull(detail("SIP 180 Ringing"))
+        // A hostile phrase after a valid code is still stripped to the code:
+        // no contact, number, server or markup can reach the banner.
+        assertEquals(
+            "SIP 488",
+            detail("SIP 488 Not Acceptable Here admin@example.com +15551234567 (Server: secret.example)")
+        )
+        assertEquals("SIP 488", detail("488 <b>long hostile\nphrase</b>"))
+    }
+
+    @Test
+    fun videoFailureDetail_clearsWithTheBanner() {
+        val rejected = sipCall(
+            videoFailure = VideoFailure.UPGRADE_REJECTED,
+            videoFailureDetail = "SIP 488"
+        )
+        // Same-turn StreamsRunning with video still off keeps the notice.
+        val stillOff = SipCallTransitions.videoState(
+            rejected, callId, local = false, remote = false, incomingOffer = false, canSwitch = false
+        )
+        assertEquals("SIP 488", stillOff.info?.videoFailureDetail)
+        // Working video clears failure and detail together.
+        val working = SipCallTransitions.videoState(
+            rejected, callId, local = true, remote = false, incomingOffer = false, canSwitch = true
+        )
+        assertNull(working.info?.videoFailure)
+        assertNull(working.info?.videoFailureDetail)
+        // A new attempt supersedes the previous failure.
+        assertNull(
+            SipCallTransitions.toggleVideo(rejected, hasCameraPermission = true)?.info?.videoFailureDetail
+        )
+        assertNull(
+            SipCallTransitions.respondToVideoUpgrade(
+                rejected, accept = true, hasCameraPermission = true
+            )?.info?.videoFailureDetail
+        )
+        // A camera/display failure has no SIP reason and must not inherit one.
+        assertNull(
+            SipCallTransitions.videoFailure(
+                rejected, callId, VideoFailure.CAMERA_NOT_WORKING
+            )?.videoFailureDetail
         )
     }
 
