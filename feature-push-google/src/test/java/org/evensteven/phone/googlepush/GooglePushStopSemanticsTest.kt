@@ -37,11 +37,14 @@ class GooglePushStopSemanticsTest {
     private class FakeCallbacks : PushWakeCallbacks {
         var sipStarts = 0
         var sipWakes = 0
+        var endpointChanges = 0
         val logs = mutableListOf<String>()
         override fun onWakeSip() {
             sipWakes++
         }
-        override fun onEndpointChanged(endpoint: String) = Unit
+        override fun onEndpointChanged(endpoint: String) {
+            endpointChanges++
+        }
         override fun startSipService(): Boolean {
             sipStarts++
             return true
@@ -104,6 +107,7 @@ class GooglePushStopSemanticsTest {
         assertEquals(0, host.wakes)
         assertEquals(0, callbacks.sipStarts)
         assertEquals(0, callbacks.sipWakes)
+        assertEquals(0, callbacks.endpointChanges)
         assertTrue(callbacks.logs.none { it.contains("wake") })
         assertTrue(callbacks.logs.none { it.contains("token ready") })
     }
@@ -118,6 +122,7 @@ class GooglePushStopSemanticsTest {
         assertEquals(listOf("new-token"), written)
         assertEquals(0, callbacks.sipStarts)
         assertEquals(0, callbacks.sipWakes)
+        assertEquals(0, callbacks.endpointChanges)
         assertTrue(callbacks.logs.none { it.contains("ready") })
         assertTrue(callbacks.logs.none { it.contains("wake") })
 
@@ -182,6 +187,62 @@ class GooglePushStopSemanticsTest {
             assertEquals(0, newHost.messages)
             assertEquals(0, newCallbacks.sipStarts)
             assertEquals(0, newCallbacks.sipWakes)
+        } finally {
+            GooglePushHostRegistry.clear()
+        }
+    }
+
+    @Test
+    fun directStopOfSlottedProviderClearsSlot() {
+        val host = FakeHost()
+        val p = provider(FakeCallbacks(), host)
+        GooglePushHostRegistry.register(p)
+        p.stop()
+        assertTrue(GooglePushHostRegistry.current() == null)
+        GooglePushHostRegistry.clear()
+    }
+
+    @Test
+    fun selfSwitchAvailableProviderIsANoopThatKeepsWaking() {
+        val host = FakeHost()
+        val callbacks = FakeCallbacks()
+        val p = provider(callbacks, host)
+        GooglePushHostRegistry.register(p)
+        try {
+            assertTrue(GooglePushHostRegistry.switchProvider(p, p))
+            assertTrue(GooglePushHostRegistry.current() === p)
+            p.deliver(PushProviderEvent.Wake)
+            assertEquals(1, host.wakes)
+        } finally {
+            GooglePushHostRegistry.clear()
+        }
+    }
+
+    @Test
+    fun selfSwitchUnavailableProviderFailsWithoutTouchingSlot() {
+        val host = FakeHost()
+        val broken = provider(FakeCallbacks(), host, config = GooglePushConfig())
+        assertFalse(GooglePushHostRegistry.switchProvider(broken, broken))
+        assertTrue(GooglePushHostRegistry.current() == null)
+    }
+
+    @Test
+    fun switchWithNullOldStopsTheSlotHolderGhost() {
+        val ghostHost = FakeHost()
+        val ghost = provider(FakeCallbacks(), ghostHost)
+        val newHost = FakeHost()
+        val newCallbacks = FakeCallbacks()
+        val new = provider(newCallbacks, newHost)
+        GooglePushHostRegistry.register(ghost)
+        try {
+            assertTrue(GooglePushHostRegistry.switchProvider(null, new))
+            assertTrue(GooglePushHostRegistry.current() === new)
+            ghost.deliver(PushProviderEvent.Wake)
+            ghost.onMessage(mapOf("k" to "v"))
+            assertFalse(ghost.testWake())
+            assertEquals(0, ghostHost.wakes)
+            new.deliver(PushProviderEvent.Wake)
+            assertEquals(1, newHost.wakes)
         } finally {
             GooglePushHostRegistry.clear()
         }

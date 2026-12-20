@@ -45,8 +45,14 @@ object GooglePushHostRegistry {
      *   every entry point even if something still calls it directly.
      * Returns true when [new] is live and [old] (when given) is stopped.
      */
+    @Synchronized
     fun switchProvider(old: GooglePushProvider?, new: GooglePushProvider): Boolean {
-        if (old === new) return true
+        if (old === new) {
+            // Re-selecting the live provider: no start/stop dance (a naive
+            // start-then-stop of the same instance would unregister it), but
+            // an unavailable provider is still not switchable-to.
+            return new.availability() == PushProviderAvailability.Available
+        }
         if (new.availability() != PushProviderAvailability.Available) {
             return false
         }
@@ -55,7 +61,11 @@ object GooglePushHostRegistry {
             new.start()
         } catch (t: Throwable) {
             new.stop()
-            if (slotBefore != null && slotBefore !== new) register(slotBefore)
+            // Restore whoever held the slot before the failed start: the old
+            // route when it was [old], or the failed [new] itself re-slotted
+            // inert when it already owned the slot (rare re-init failure) -
+            // never leave the single slot null behind a switch attempt.
+            if (slotBefore != null) register(slotBefore)
             return false
         }
         // [new.start] registers in production; make the slot hold [new] even
@@ -63,6 +73,12 @@ object GooglePushHostRegistry {
         // always ends with exactly one registered provider: [new].
         if (host !== new) register(new)
         old?.stop()
+        // The previous slot holder is the previous route even when the caller
+        // passed a stale or null [old]: stop it too (idempotent) so no armed
+        // ghost keeps waking behind the switch.
+        if (slotBefore != null && slotBefore !== new && slotBefore !== old) {
+            (slotBefore as? GooglePushProvider)?.stop()
+        }
         return true
     }
 }

@@ -80,8 +80,10 @@ class GooglePushProvider(
      * directly or still reachable through [GooglePushHostRegistry], while a
      * provider that was never started keeps the TEST-before-start contract
      * (pinned by GooglePushProviderTest: "start() is never called").
+     * Volatile so a delivery thread never observes a stale false after
+     * [stop] published the opt-out.
      */
-    private var stopped = false
+    @Volatile private var stopped = false
 
     override fun state(): PushRuntimeState {
         // With the session wired the provider publishes the wake path's state,
@@ -105,6 +107,7 @@ class GooglePushProvider(
         )
     }
 
+    @Synchronized
     override fun start() {
         stopped = false
         started = false
@@ -134,13 +137,14 @@ class GooglePushProvider(
         // the same one B targeted whenever that app is the default app.
         FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
             if (!task.isSuccessful) {
-                wakeCallbacks.log("Google push: token request failed")
+                if (!stopped) wakeCallbacks.log("Google push: token request failed")
                 return@addOnCompleteListener
             }
             onNewToken(task.result)
         }
     }
 
+    @Synchronized
     override fun onNewToken(token: String) {
         if (token.isBlank()) return
         if (stopped) {
@@ -155,10 +159,18 @@ class GooglePushProvider(
             wakeCallbacks.log("Google push: token dropped (no context)")
             return
         }
+        if (availability() != PushProviderAvailability.Available) {
+            // Build without Firebase configuration: persist silently, no
+            // readiness announcement - an unavailable provider announces
+            // nothing on any entry point.
+            tokenWriter(token)
+            return
+        }
         tokenWriter(token)
         wakeCallbacks.log("Google push: token ready")
     }
 
+    @Synchronized
     override fun onMessage(data: Map<String, String>) {
         // Wake-only: FCM data carries no UnifiedPush bytes, so the session's
         // decrypt/cancel rules do not apply; the wake lock/scheduling/state
@@ -206,12 +218,14 @@ class GooglePushProvider(
      * stopped by opt-out/switch-away is inert: the TEST button proves
      * nothing for a transport the user turned off.
      */
+    @Synchronized
     override fun testWake(): Boolean {
         if (!wakeAllowed()) return false
         deliver(PushProviderEvent.Wake)
         return true
     }
 
+    @Synchronized
     override fun deliver(event: PushProviderEvent) {
         if (!wakeAllowed()) return
         when (event) {
@@ -222,6 +236,7 @@ class GooglePushProvider(
         }
     }
 
+    @Synchronized
     override fun stop() {
         started = false
         stopped = true
