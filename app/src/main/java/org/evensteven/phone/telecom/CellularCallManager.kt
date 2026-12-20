@@ -530,17 +530,9 @@ class CellularCallManager(
     private fun topLevelCalls(): List<Call> = calls.filter { it.parent == null }
 
     private fun selectPrimaryCall(topLevel: List<Call>): Call? {
-        if (topLevel.isEmpty()) return null
-        if (topLevel.size == 1) return topLevel.first()
         // Priority: incoming ringing -> dialing/connecting -> active -> holding -> first
-        return topLevel.firstOrNull { it.stateCompat() == Call.STATE_RINGING }
-            ?: topLevel.firstOrNull {
-                val s = it.stateCompat()
-                s == Call.STATE_DIALING || s == Call.STATE_CONNECTING
-            }
-            ?: topLevel.firstOrNull { it.stateCompat() == Call.STATE_ACTIVE }
-            ?: topLevel.firstOrNull { it.stateCompat() == Call.STATE_HOLDING }
-            ?: topLevel.first()
+        val index = selectPrimaryCallIndex(topLevel.map { it.stateCompat() })
+        return if (index < 0) null else topLevel[index]
     }
 
     private fun primaryCallObject(): Call? = selectPrimaryCall(topLevelCalls())

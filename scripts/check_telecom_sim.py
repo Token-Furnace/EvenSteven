@@ -64,6 +64,7 @@ MOVED_DECLS = (
     "fun presentationDecision(",
     "fun audioStateOf(",
     "fun routeCode(",
+    "fun selectPrimaryCallIndex(",
 )
 FORBIDDEN_IMPORT_PREFIXES = (
     "android.",
