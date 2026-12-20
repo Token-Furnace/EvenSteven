@@ -451,12 +451,7 @@ class CellularCallManager(
 
     @Suppress("DEPRECATION")
     fun selectAudioRoute(route: AudioRoute) {
-        val telecomRoute = when (route) {
-            AudioRoute.EARPIECE -> CallAudioState.ROUTE_EARPIECE
-            AudioRoute.SPEAKER -> CallAudioState.ROUTE_SPEAKER
-            AudioRoute.BLUETOOTH -> CallAudioState.ROUTE_BLUETOOTH
-            AudioRoute.WIRED_HEADSET -> CallAudioState.ROUTE_WIRED_HEADSET
-        }
+        val telecomRoute = routeCode(route)
         val result = runCatching { inCallService?.setAudioRoute(telecomRoute) }
         if (result.isFailure) {
             Log.w(TAG, "selectAudioRoute refused: ${result.exceptionOrNull()?.message}")
