@@ -854,6 +854,7 @@ def check_tree(root, bases):
     # must sit inside a guard of one of those properties: either guard alone
     # keeps the artifact out of a build that does not set the property.
     google_owners = {}
+    google_unguarded = set()  # (mod, line) already VIOLATION-reported unguarded
     for mod in all_modules:
         rel, decls = result["records"].get(mod, (None, []))
         for d in decls:
@@ -893,6 +894,7 @@ def check_tree(root, bases):
                     f"module not gated by a Gradle property that opts it in "
                     f"(the default build would contain it): {d.text} "
                     f"[{where}; {label}] -- {reasons}")
+                google_unguarded.add((mod, d.line))
                 continue
             if opt_in:
                 # Only module-gated owners are tracked: every project
@@ -986,6 +988,8 @@ def check_tree(root, bases):
             continue
         rel, decls = result["records"].get(mod, (None, []))
         for d in decls:
+            if (mod, d.line) in google_unguarded:
+                continue  # unguarded Google decl already VIOLATION-reported
             if d.engine_reasons or d.google_reasons:
                 ships, label = classify_config(d.config)
                 result["notes"].append(
