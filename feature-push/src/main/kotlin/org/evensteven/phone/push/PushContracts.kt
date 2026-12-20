@@ -187,6 +187,11 @@ fun interface PushClock {
     fun nowMs(): Long
 }
 
+/** Monotonic clock for raise-window budgeting: distinct type so wall and elapsed cannot be swapped. */
+fun interface PushMonotonicClock {
+    fun nowMs(): Long
+}
+
 /**
  * UnifiedPush distributor operations the session drives: discovery and the
  * REGISTER/UNREGISTER broadcasts. `:feature-push-android` implements it over

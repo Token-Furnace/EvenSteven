@@ -166,7 +166,7 @@ class PushSessionTest {
         }
     }
 
-    private class FixedClock(private var now: Long = 1_000L) : PushClock {
+    private class FixedClock(private var now: Long = 1_000L) : PushClock, PushMonotonicClock {
         override fun nowMs(): Long = now
 
         fun set(t: Long) {

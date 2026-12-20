@@ -40,7 +40,7 @@ class PushNotificationManager(
         scheduler = MainThreadScheduler(),
         wakeLock = PowerManagerWakeLock(appContext),
         clock = PushClock { System.currentTimeMillis() },
-        elapsed = PushClock { SystemClock.elapsedRealtime() },
+        elapsed = PushMonotonicClock { SystemClock.elapsedRealtime() },
         webPushKeys = webPushKeys,
         onStateChanged = { _state.value = it },
     )

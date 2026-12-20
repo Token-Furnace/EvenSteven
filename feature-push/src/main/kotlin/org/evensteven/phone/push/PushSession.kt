@@ -31,7 +31,7 @@ class PushSession(
     private val wakeLock: PushWakeLock,
     private val clock: PushClock,
     private val webPushKeys: WebPushKeyProvider,
-    private val elapsed: PushClock,
+    private val elapsed: PushMonotonicClock,
     private val decrypt: (ByteArray, WebPushCrypto.Keys) -> ByteArray? = WebPushCrypto::decrypt,
     private val onStateChanged: (PushRuntimeState) -> Unit = {},
 ) {
