@@ -239,8 +239,7 @@
      "description": "Catalog id / testTag of the target node (required for tap/long_press/text_input/swipe)."
     },
     "value": {
-     "type": "string",
-     "description": "Text for text_input (IME-equivalent semantics path). Base typing kept verbatim (retyping would force wire v2); call-control boolean/null and setting any-JSON values are carried by the op-specific payload definitions (callControlPayload.value boolean|null, settingSetPayload.value any) - see deviation note."
+     "description": "Value carried per-op (see anyOf branches): string for text_input/call_place; boolean|null for call-control ops; any JSON for setting_set. Top level intentionally untyped so branch typing governs (WI-2 fix: shipped examples must validate against this closed actionPayload; base schema file keeps string typing for wire-v1 receivers). Text for text_input (IME-equivalent semantics path). Base typing kept verbatim (retyping would force wire v2); call-control boolean/null and setting any-JSON values are carried by the op-specific payload definitions (callControlPayload.value boolean|null, settingSetPayload.value any) - see deviation note."
     },
     "resumeToken": {
      "type": [
@@ -325,7 +324,16 @@
     },
     "setting": {
      "type": "string",
-     "description": "For setting_set: allowlisted TEST-line setting key."
+     "not": {
+      "enum": [
+       "scriptModeEnabled",
+       "debugMode",
+       "buildType",
+       "mode",
+       "enabled"
+      ]
+     },
+     "description": "For setting_set: allowlisted TEST-line setting key. Mode/debug/build-type keys (scriptModeEnabled, debugMode, buildType, mode, enabled) are refused structurally; remaining keys are allowlisted by the server (unknown refused)."
     },
     "media": {
      "$ref": "#/definitions/mediaInjection"
@@ -596,6 +604,13 @@
      },
      "description": "What was proven: check ids + short results + timestamps. No raw media, PII, numeric thresholds, or build-type details."
     },
+    "notProved": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/notProvedEntry"
+     },
+     "description": "Claims that could not be proved for this action/session, each with a closed reason (needs_real_camera|environment_unavailable|mode_off|platform_limit). Additive marking path; never raw media/PII/build-type details."
+    },
     "needs": {
      "type": "array",
      "items": {
@@ -635,6 +650,11 @@
       "properties": {
        "interruptedBy": {
         "$ref": "#/definitions/interruptedBy"
+       },
+       "outcome": {
+        "not": {
+         "const": "failed-real-bug"
+        }
        }
       }
      }
@@ -1756,6 +1776,30 @@
    },
    "additionalProperties": false
   },
+  "notProvedEntry": {
+   "type": "object",
+   "required": [
+    "claim",
+    "reason"
+   ],
+   "properties": {
+    "claim": {
+     "type": "string",
+     "description": "Check id or claim that could not be proved (e.g. a provenCheck id such as camera_frame_count, or camera_switch); category text only, no raw media/PII/numeric thresholds/build-type details."
+    },
+    "reason": {
+     "type": "string",
+     "enum": [
+      "needs_real_camera",
+      "environment_unavailable",
+      "mode_off",
+      "platform_limit"
+     ],
+     "description": "Why the claim was not proved. platform_limit covers the Android while-in-use camera FGS background-start restriction for camera_switch/camera_synthetic."
+    }
+   },
+   "additionalProperties": false
+  },
   "modeState": {
    "type": "object",
    "required": [
@@ -2220,6 +2264,10 @@
       "physical-device"
      ],
      "description": "none = no physical mic/camera/speaker use. existing-engine-port = stand-in uses an existing engine media port (injection/measurement) without opening physical devices in a user-visible way. physical-device = uses the real device (e.g. camera_switch on a test call); interruption/mic-taken-camera-taken policy still applies."
+    },
+    "foregroundFgsPrecondition": {
+     "type": "boolean",
+     "description": "Optional additive precondition marker: true = action may hit the Android while-in-use camera foreground-service background-start restriction and must be droppable in background with a notProved entry (reason platform_limit)."
     }
    },
    "additionalProperties": false
@@ -2933,6 +2981,9 @@
         },
         "physicalDeviceUse": {
          "const": "physical-device"
+        },
+        "foregroundFgsPrecondition": {
+         "const": true
         }
        },
        "required": [
@@ -3201,6 +3252,10 @@
       "physical-device"
      ],
      "description": "Media stand-ins use existing-engine-port only."
+    },
+    "foregroundFgsPrecondition": {
+     "type": "boolean",
+     "description": "Optional additive precondition marker: true = may hit the Android while-in-use camera foreground-service background-start restriction and must be droppable with a notProved entry (reason platform_limit)."
     }
    },
    "additionalProperties": false
@@ -3314,6 +3369,9 @@
         },
         "physicalDeviceUse": {
          "const": "existing-engine-port"
+        },
+        "foregroundFgsPrecondition": {
+         "const": true
         }
        },
        "required": [
@@ -3679,7 +3737,47 @@
      "type": "integer"
     }
    },
-   "additionalProperties": false
+   "additionalProperties": false,
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "outcome": {
+        "const": "failed-real-bug"
+       }
+      },
+      "required": [
+       "outcome"
+      ]
+     },
+     "then": {
+      "properties": {
+       "interruptedBy": {
+        "const": null
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "outcome": {
+        "const": "interrupted"
+       }
+      },
+      "required": [
+       "outcome"
+      ]
+     },
+     "then": {
+      "properties": {
+       "interruptedBy": {
+        "$ref": "#/definitions/interruptedBy"
+       }
+      }
+     }
+    }
+   ]
   },
   "progressEvent": {
    "type": "object",
@@ -3943,7 +4041,23 @@
       ],
       "properties": {
        "error": {
-        "$ref": "#/definitions/errorBody"
+        "allOf": [
+         {
+          "$ref": "#/definitions/errorBody"
+         },
+         {
+          "properties": {
+           "code": {
+            "not": {
+             "enum": [
+              "INTERRUPTED",
+              "RESUME_UNAVAILABLE"
+             ]
+            }
+           }
+          }
+         }
+        ]
        },
        "interruptedBy": {
         "type": "null"
@@ -4687,7 +4801,16 @@
     },
     "setting": {
      "type": "string",
-     "description": "Setting key for the TEST line only (e.g. enable, registration, codec-pref)."
+     "not": {
+      "enum": [
+       "scriptModeEnabled",
+       "debugMode",
+       "buildType",
+       "mode",
+       "enabled"
+      ]
+     },
+     "description": "Setting key for the TEST line only (e.g. enable, registration, codec-pref). Mode/debug/build-type keys (scriptModeEnabled, debugMode, buildType, mode, enabled) are refused structurally; remaining keys are allowlisted by the server (unknown refused)."
     },
     "value": {
      "description": "JSON value for the setting."
@@ -4995,6 +5118,13 @@
       "$ref": "#/definitions/provenEntry"
      }
     },
+    "notProved": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/notProvedEntry"
+     },
+     "description": "Session-level claims that could not be proved (e.g. camera_frame_count with reason platform_limit when camera_switch cannot start the foreground camera FGS from background)."
+    },
     "startedAtMono": {
      "type": [
       "integer",
@@ -5035,6 +5165,9 @@
        },
        "interruption": {
         "$ref": "#/definitions/interruptionReport"
+       },
+       "outcome": {
+        "const": "interrupted"
        }
       }
      }
@@ -5295,6 +5428,74 @@
       "required": [
        "outcome"
       ]
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "terminationReason": {
+        "const": "interruption"
+       }
+      },
+      "required": [
+       "terminationReason"
+      ]
+     },
+     "then": {
+      "required": [
+       "outcome"
+      ],
+      "properties": {
+       "outcome": {
+        "const": "interrupted"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "allOf": [
+       {
+        "properties": {
+         "outcome": {
+          "const": "interrupted"
+         }
+        },
+        "required": [
+         "outcome"
+        ]
+       },
+       {
+        "not": {
+         "properties": {
+          "state": {
+           "const": "ended"
+          },
+          "terminationReason": {
+           "const": "mode-off"
+          }
+         },
+         "required": [
+          "state",
+          "terminationReason"
+         ]
+        }
+       }
+      ]
+     },
+     "then": {
+      "required": [
+       "interruptedBy",
+       "interruption"
+      ],
+      "properties": {
+       "interruptedBy": {
+        "$ref": "#/definitions/interruptedBy"
+       },
+       "interruption": {
+        "$ref": "#/definitions/interruptionReport"
+       }
+      }
      }
     }
    ]
