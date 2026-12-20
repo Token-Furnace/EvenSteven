@@ -71,5 +71,7 @@ data class AppSettings(
     val smsScreeningKeywordRules: Set<String> = emptySet(),
     // One-time dismissal of the settings-only full-screen-intent explainer.
     val fsiExplainerDismissed: Boolean = false,
+    // NPU-transcript spike toggle: per-direction call-audio tap switch, default off.
+    val transcriptTapEnabled: Boolean = false,
 ) {
 }

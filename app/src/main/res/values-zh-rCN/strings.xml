@@ -553,4 +553,8 @@
     <string name="remote_control_settings_title">远程控制 (#489)</string>
     <string name="remote_control_settings_subtitle">开启后，已配对的控制器可以读取并操作此应用。会话在空闲 5 分钟后超时。关闭将结束任何活动会话。</string>
     <string name="remote_control_paired_keys">已配对的控制器密钥: %1$d</string>
+    <string name="transcript_tap_title">Transcript tap</string>
+    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_active">Transcript tap on</string>
+    <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
 </resources>

@@ -571,4 +571,8 @@
     <string name="remote_control_settings_title">Дистанційне керування (#489)</string>
     <string name="remote_control_settings_subtitle">Коли увімкнено, сполучений контролер може читати та керувати цим застосунком. Сеанси завершуються після 5 хвилин бездіяльності. Вимкнення завершує будь-який активний сеанс.</string>
     <string name="remote_control_paired_keys">Сполучені ключі контролера: %1$d</string>
+    <string name="transcript_tap_title">Transcript tap</string>
+    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_active">Transcript tap on</string>
+    <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
 </resources>

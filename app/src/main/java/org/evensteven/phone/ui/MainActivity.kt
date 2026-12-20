@@ -1503,6 +1503,7 @@ private fun EvenStevenMainScreen(
             onSetAutoStartSip = { app.settingsRepository.setAutoStartSipOnBoot(it) },
             onSetGlyphEnabled = { app.settingsRepository.setNothingGlyphEnabled(it) },
             onSetRecordingConsentEnabled = { app.settingsRepository.setRecordingConsentEnabled(it) }, // #60
+            onSetTranscriptTapEnabled = { app.settingsRepository.setTranscriptTapEnabled(it) }, // spike toggle
             featureReadModelFlow = app.featureReadModel,
             onFeatureAction = { feature, action ->
                 // Issue #13: manager ops return via its serial executor; the

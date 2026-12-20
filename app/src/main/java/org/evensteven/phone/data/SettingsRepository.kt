@@ -297,6 +297,13 @@ class SettingsRepository(context: Context) {
 
     fun isRecordingConsentEnabled(): Boolean = _settings.value.recordingConsentEnabled
 
+    fun setTranscriptTapEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_TRANSCRIPT_TAP, enabled).apply()
+        _settings.value = _settings.value.copy(transcriptTapEnabled = enabled)
+    }
+
+    fun isTranscriptTapEnabled(): Boolean = _settings.value.transcriptTapEnabled
+
     fun setSmsSavedSendersOnly(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SMS_SAVED_SENDERS_ONLY, SettingsValueEncoder.encodeSmsSavedSendersOnly(enabled)).apply()
         _settings.value = _settings.value.copy(smsSavedSendersOnly = enabled)
@@ -400,6 +407,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_PUSH_RFC8599 = SettingsSnapshotMapper.KEY_PUSH_RFC8599
         private const val KEY_PUSH_WEBPUSH = SettingsSnapshotMapper.KEY_PUSH_WEBPUSH
         private const val KEY_RECORDING_CONSENT = SettingsSnapshotMapper.KEY_RECORDING_CONSENT
+        private const val KEY_TRANSCRIPT_TAP = SettingsSnapshotMapper.KEY_TRANSCRIPT_TAP
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
         private const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE

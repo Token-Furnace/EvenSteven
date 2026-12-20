@@ -190,7 +190,9 @@ internal data class AppearanceSectionState(
     val customRingbackName: String?,
     val autoStartSipOnBoot: Boolean,
     val nothingGlyphEnabled: Boolean,
-    val recordingConsentEnabled: Boolean = false // #60 persisted opt-in (producer)
+    val recordingConsentEnabled: Boolean = false, // #60 persisted opt-in (producer)
+    // NPU-transcript spike toggle: default-off developer switch; see TranscriptTap.
+    val transcriptTapEnabled: Boolean = false
 )
 
 @Composable
@@ -206,6 +208,7 @@ internal fun AppearanceSettingsSection(
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
     onSetRecordingConsentEnabled: (Boolean) -> Unit,
+    onSetTranscriptTapEnabled: (Boolean) -> Unit = {},
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
     onShowFaq: () -> Unit,
@@ -362,6 +365,15 @@ internal fun AppearanceSettingsSection(
         checked = state.recordingConsentEnabled,
         onCheckedChange = onSetRecordingConsentEnabled,
         testTag = "settings_recording_switch"
+    )
+
+    // NPU-transcript spike: developer toggle for the call-audio tap. Default
+    // off; while off the tap performs no I/O at all (see TranscriptTap).
+    SettingsSwitchRow(
+        title = stringResource(R.string.transcript_tap_title),
+        subtitle = stringResource(R.string.transcript_tap_subtitle),
+        checked = state.transcriptTapEnabled,
+        onCheckedChange = onSetTranscriptTapEnabled
     )
 
     RecordingsSettingsSection(recordings = recordings, onDeleteRecording = onDeleteRecording)

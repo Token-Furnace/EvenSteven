@@ -579,6 +579,7 @@ class SipForegroundService : Service() {
             // notification (read from the coordinator StateFlow, same accessor
             // pattern used elsewhere in this service, e.g. buildStatusNotification).
             val recordingActive = EvenStevenApp.instance.callCoordinator.sipRecordingActive.value
+            val tapActive = EvenStevenApp.instance.callCoordinator.transcriptTapActive.value
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && service != null) {
                 val caller = Person.Builder()
                     .setName(call.remoteName.ifBlank { call.remoteNumber })
@@ -590,13 +591,16 @@ class SipForegroundService : Service() {
                     // content (setSubText is not rendered there), so the
                     // recording marker goes on the title instead.
                     .setContentTitle(
-                        if (recordingActive) {
-                            context.getString(
+                        when {
+                            tapActive -> context.getString(
+                                R.string.transcript_tap_title_with_marker,
+                                call.remoteName.ifBlank { call.remoteNumber }
+                            )
+                            recordingActive -> context.getString(
                                 R.string.recording_title_with_marker,
                                 call.remoteName.ifBlank { call.remoteNumber }
                             )
-                        } else {
-                            call.remoteName.ifBlank { call.remoteNumber }
+                            else -> call.remoteName.ifBlank { call.remoteNumber }
                         }
                     )
                     .setContentIntent(openIntent)
@@ -660,9 +664,12 @@ class SipForegroundService : Service() {
                 // version because the ongoing notification has no public
                 // fallback version (unlike the incoming-call builder).
                 .apply {
-                    if (recordingActive) {
-                        setSubText(context.getString(R.string.recording_active))
+                    val marker = when {
+                        tapActive -> context.getString(R.string.transcript_tap_active)
+                        recordingActive -> context.getString(R.string.recording_active)
+                        else -> null
                     }
+                    if (marker != null) setSubText(marker)
                 }
                 .build()
             runCatching { nm.notify(CALL_NOTIFICATION_ID, fallback) }

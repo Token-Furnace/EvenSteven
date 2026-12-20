@@ -188,6 +188,13 @@ class UnifiedCallCoordinator(
         }
     )
 
+    // NPU-transcript spike sink above the port; inert unless the dev toggle
+    // is on (no file I/O while disabled).
+    private val transcriptTap = TranscriptTap(
+        storageDir = File(appContext.filesDir, "transcript_tap"),
+        enabled = { settingsRepository.isTranscriptTapEnabled() }
+    )
+
     private var engine: SipEngine? = null
     private var engineInitError: String? = null
     // Log token for the current engine instance (e.g. "linphone"); set on
@@ -1040,7 +1047,11 @@ class UnifiedCallCoordinator(
     // State follows the engine-confirmed start/stop results, never the tap.
     private val _sipRecordingActive = MutableStateFlow(false)
     val sipRecordingActive: StateFlow<Boolean> = _sipRecordingActive.asStateFlow()
-
+    // NPU-transcript spike indicator: true while the per-direction PCM tap is
+    // tapped onto at least one live SIP call with the dev toggle on.
+    private val _transcriptTapActive = MutableStateFlow(false)
+    val transcriptTapActive: StateFlow<Boolean> = _transcriptTapActive.asStateFlow()
+    private val tappedCallKeys = HashSet<String>()
     // #60 slice C follow-up: re-post the ongoing notification whenever the
     // recording state transitions, so its marker never goes stale mid-call.
     // Declared here (after _sipRecordingActive above), NOT inside the init
@@ -2971,6 +2982,13 @@ class UnifiedCallCoordinator(
             glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
             sipConnections[callKey]?.setActive()
         }
+        // NPU-transcript spike: start the per-direction PCM tap when the dev
+        // toggle is on; while off tapStarted itself stays inert (no I/O).
+        if (settingsRepository.isTranscriptTapEnabled()) {
+            transcriptTap.tapStarted(callKey)
+            tappedCallKeys.add(callKey)
+            _transcriptTapActive.value = true
+        }
         if (isSecondary) {
             _sipSecondaryLeg.value = updated
             // Keep primary notification/state authoritative; secondary is surfaced via composer only.
@@ -2985,6 +3003,11 @@ class UnifiedCallCoordinator(
 
     override fun onCallEnded(callKey: String, reason: String) {
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
+        // NPU-transcript spike: stop the per-direction PCM tap on call end so
+        // its WAV headers close; tapStopped is inert when nothing was tapped.
+        transcriptTap.tapStopped(callKey)
+        tappedCallKeys.remove(callKey)
+        if (tappedCallKeys.isEmpty()) _transcriptTapActive.value = false
         // #754: a pending local end may carry its own user-visible reason
         // ("connection lost") when the engine's ended text is generic.
         val pendingEnd = sipEnds.ended(callKey)
