@@ -2129,7 +2129,11 @@ func socks5Connect(ctx context.Context, conn net.Conn, host string, port int, us
 		if lb[0] == 0 {
 			return errors.New("socks malformed connect reply")
 		}
-		addrLen = 1 + int(lb[0])
+		// Length byte already consumed above; remaining is the
+		// domain bytes only (issue #53 reconciliation: the extra
+		// +1 read one byte past an ATYP=0x03 bound address and
+		// hung the handshake until timeout).
+		addrLen = int(lb[0])
 	default:
 		return errors.New("socks malformed connect reply")
 	}
@@ -4244,11 +4248,18 @@ func (s *sipRelayInstance) cleanupLoop(ctx context.Context) {
 }
 
 // pruneRelays removes idle pairs from the list and returns them for
-// closing by the caller (outside any lock).
+// closing by the caller (outside any lock). Established pairs are
+// never pruned: they are released on dialog end
+// (releaseCallMediaIfDialogEnded), and a held/silent established
+// call must keep its media allocations (issue #53 reconciliation).
 func pruneRelays(list *[]*mediaRelayPair, maxIdle time.Duration) []*mediaRelayPair {
 	var expired []*mediaRelayPair
 	kept := (*list)[:0]
 	for _, p := range *list {
+		if p.isEstablished() {
+			kept = append(kept, p)
+			continue
+		}
 		if p.isIdle(maxIdle) {
 			expired = append(expired, p)
 		} else {

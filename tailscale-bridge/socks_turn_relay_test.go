@@ -2012,6 +2012,81 @@ func TestPruneRelaysReturnsExpired(t *testing.T) {
 	}
 }
 
+// TestPruneRelaysKeepsEstablishedIdlePair pins the #53
+// reconciliation: an established (200 OK) pair survives idle pruning
+// even when its media has been silent past maxIdle (held call);
+// unestablished idle pairs still expire. Dialog-end release paths
+// remove established pairs; prune is only the leak backstop for
+// unestablished pairs.
+func TestPruneRelaysKeepsEstablishedIdlePair(t *testing.T) {
+	established := &mediaRelayPair{callID: "answered", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
+	established.markEstablished()
+	stale := &mediaRelayPair{callID: "leaked", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
+	fresh := &mediaRelayPair{callID: "new", rtp: &rtpRelay{lastActive: time.Now()}}
+	list := []*mediaRelayPair{established, stale, fresh}
+	expired := pruneRelays(&list, 10*time.Minute)
+	if len(expired) != 1 || expired[0] != stale {
+		t.Fatalf("expired = %v, want [leaked]", expired)
+	}
+	if len(list) != 2 || list[0] != established || list[1] != fresh {
+		t.Fatalf("kept = %v, want [answered new]", list)
+	}
+}
+
+// TestReplaceTurnAllocsOnClosedPairReleasesNewAllocs pins the stale
+// rebind case (issue #53 reconciliation): a rebind that finishes
+// allocating fresh TURN allocations for a pair closed in the
+// meantime must release both new allocations exactly once and report
+// ErrClosed — never leak them or resurrect the pair.
+func TestReplaceTurnAllocsOnClosedPairReleasesNewAllocs(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass-secret", "lab.realm")
+	cfg := turnConfig{
+		host:      srv.host,
+		port:      srv.port,
+		user:      "turn-user",
+		pass:      "turn-pass-secret",
+		realm:     "lab.realm",
+		transport: "TLS",
+		rootCAs:   pool,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+
+	pair := stubRelayPair(t, "stale-rebind")
+	pair.close()
+	if !pair.isClosed() {
+		t.Fatal("stub pair not closed")
+	}
+
+	before := readStats(t)
+	newRtp, err := newTurnAllocation(ctx, cfg, nil)
+	if err != nil {
+		t.Fatalf("newTurnAllocation rtp: %v", err)
+	}
+	defer func() { _ = newRtp.Close() }()
+	newRtcp, err := newTurnAllocation(ctx, cfg, nil)
+	if err != nil {
+		t.Fatalf("newTurnAllocation rtcp: %v", err)
+	}
+	defer func() { _ = newRtcp.Close() }()
+
+	err = pair.replaceTurnAllocs(newRtp, newRtcp)
+	if err != net.ErrClosed {
+		t.Fatalf("replaceTurnAllocs on closed pair = %v, want ErrClosed", err)
+	}
+	after := readStats(t)
+	if after.AllocationsActive != before.AllocationsActive {
+		t.Fatalf("allocationsActive leaked: before=%d after=%d", before.AllocationsActive, after.AllocationsActive)
+	}
+	if after.WithdrawalsTotal != before.WithdrawalsTotal+2 {
+		t.Fatalf("withdrawals = %d, want %d (both new allocs released)", after.WithdrawalsTotal, before.WithdrawalsTotal+2)
+	}
+	if !pair.isClosed() {
+		t.Fatal("closed pair was resurrected")
+	}
+}
+
 // TestHangupWhileSocksDead: the proxy is down, so the BYE cannot reach the remote; the
 // call's media must be released all the same.
 func TestHangupWhileSocksDead(t *testing.T) {
