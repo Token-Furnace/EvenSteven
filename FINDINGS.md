@@ -2542,8 +2542,9 @@ positive controls already on main unchanged.
 Base `origin/main` 2940db1f6 (seat implemented off dd5ccb619; 4-commit
 series re-applied cleanly by coordinator, no conflicts). Test-first:
 `db0059c28` seam tests -> `bd22607e1` policy -> `7a988b4ed` Linphone ->
-`f7befa6b3` Baresip. Diff 6 files +899/-2 (production ≈363 incl. KDoc,
-tests ≈538; test-first acceptance accounts for the split).
+`f7befa6b3` Baresip (+ checker E1/E2 fix cc02a09c6). Diff 7 files
++1088/-7 (production ≈409 incl. KDoc, tests ≈590; test-first acceptance
+accounts for the split).
 
 - Pure seam `TransportLivenessPolicy` (sip-api, #625/#689 shape), consumed
   identically by both engines: `KEEPALIVE_INTERVAL_MS=30_000` (quarter of
