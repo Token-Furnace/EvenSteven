@@ -1240,18 +1240,42 @@ class LinphoneEngine(
                 else -> MediaDirection.Inactive
             }
             call.isCameraEnabled = enabled
-            val updateRc = call.update(params)
-            if (!enabled) pendingVideoUpgradeKeys.remove(key) // #532: user cancelled the pending upgrade; no verdict owed
-            if (enabled && key in connectedKeys) {
-                if (updateRc == 0) {
-                    pendingVideoUpgradeKeys += key
-                } else {
-                    log("Video upgrade send failed rc=$updateRc")
-                    listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+            // Issue #595: a remote video re-INVITE is already in flight
+            // (UpdatedByRemote, deferred in the state handler) with video
+            // in the remote params but not yet in the current params.
+            // A fresh update() collides with it and returns rc=-1, so
+            // accept the pending update instead; StreamsRunning then
+            // delivers the verdict via pendingVideoUpgradeKeys.
+            val pendingRemoteVideoUpgrade = enabled &&
+                call.state == Call.State.UpdatedByRemote &&
+                remoteHasVideo &&
+                call.currentParams?.isVideoEnabled != true
+            var upgradeSent = !enabled
+            if (pendingRemoteVideoUpgrade) {
+                call.acceptUpdate(params)
+                pendingVideoUpgradeKeys += key
+                upgradeSent = true
+                log("Accepted pending remote video upgrade")
+            } else {
+                val updateRc = call.update(params)
+                if (enabled && key in connectedKeys) {
+                    if (updateRc == 0) {
+                        pendingVideoUpgradeKeys += key
+                        upgradeSent = true
+                    } else {
+                        log("Video upgrade send failed rc=$updateRc")
+                        listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                    }
+                } else if (updateRc == 0) {
+                    upgradeSent = true
                 }
             }
+            if (!enabled) pendingVideoUpgradeKeys.remove(key) // #532: user cancelled the pending upgrade; no verdict owed
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
-            log("Video ${if (enabled) "enabled" else "disabled"} (re-INVITE)")
+            // #595: never claim video is on after a failed send (rc=-1).
+            if (upgradeSent) {
+                log("Video ${if (enabled) "enabled" else "disabled"} (re-INVITE)")
+            }
             emitVideoState(key, call, incomingVideoOffer = false)
         }.onFailure { err ->
             log("Video toggle error: ${err.javaClass.simpleName}")

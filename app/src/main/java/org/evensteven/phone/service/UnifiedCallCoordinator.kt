@@ -2876,9 +2876,12 @@ class UnifiedCallCoordinator(
         updateSipCallById(callKey) { current ->
             SipCallTransitions.videoUpgradeFailed(current, callKey, previousLocal)
         }
-        _lastStrictError.value = withSipReason(
-            appContext.getString(R.string.sip_video_not_available), SipEndReason.parse(reason)
-        )
+        // Issue #595: no Strict-routing error here -- that state drives
+        // the "Call blocked (Strict routing)" dialog, which is wrong for
+        // a mid-call video upgrade on a live audio call. The notice is
+        // the #532 VideoFailureBanner fed by videoUpgradeFailed above
+        // (videoFailure=UPGRADE_REJECTED), which also reverts the local
+        // flag to the pre-toggle capture.
         onSipLog("sip_video_upgrade_rejected")
     }
 

@@ -2019,3 +2019,40 @@ crash run superseded below):
   $E/.gradle-home), BUILD SUCCESSFUL exit 0 with full totals; not caused by
   this diff. No --offline: first-run network resolved the zxing offline-cache
   miss as in the implementer run.
+
+## #595 — accept pending remote video upgrade instead of racing it (helper44)
+
+Base: `origin/main` 769405374 (patch authored by seat 137-ember on the same
+base; hypothesis confirmed by static trace, FINDINGS of seat 139-super on
+stale base 562d448 superseded by this re-implementation).
+
+- Linphone `setVideoEnabled`: when enabling while the call is in
+  `UpdatedByRemote` with video in remoteParams but not currentParams, call
+  `acceptUpdate(params)` and arm `pendingVideoUpgradeKeys` (StreamsRunning
+  verdict resolves it) instead of a fresh `call.update()` that collides with
+  the deferred re-INVITE (rc=-1). "Video enabled/disabled (re-INVITE)" now
+  logs only when the upgrade was actually sent (rc==0 / accept path).
+- Baresip: `CallEntry.pendingRemoteVideoUpgrade` tracked from
+  `Event.VideoState.incomingVideoOffer`; enabling video while pending routes
+  to `port.respondToVideoUpgrade(nativeId, true)` with identical Result
+  surfacing. Production native port still returns Unsupported until a pinned
+  baresip build stages accept semantics — documented, never faked.
+- Coordinator `onSipVideoUpgradeRejected`: no longer assigns
+  `_lastStrictError` (wrong Strict-routing dialog); the #532
+  `VideoFailureBanner` via `videoUpgradeFailed` (revert to pre-toggle
+  capture) is the sole notice and clears with the call.
+- Tests: `SipCallTransitionsTest.videoUpgradeFailed_localVideoOff_staysOffNoFalseVideoOn`,
+  `CrossTransportCoordinatorOrderingTest` strict-count 1->0,
+  `BaresipSipEngineTest.setVideoEnabledAcceptsPendingRemoteVideoUpgradeInsteadOfFreshUpdate`.
+- Owed: emulator legs 5590<->5592 + phone proof (caller offers video,
+  callee answers audio, caller taps Video, callee accepts, both directions);
+  pinned-libbaresip `respondToVideoUpgrade` accept semantics.
+- Builder verification (coordinator, es-ship): targeted
+  SipCallTransitions+CrossTransportCoordinatorOrdering BUILD SUCCESSFUL
+  app tests=183 failures=0; full :app:testDebugUnitTest on VM19400 BUILD
+  SUCCESSFUL app tests=1853 failures=0 errors=0 skipped=0. (Builder Gradle
+  journal cache corruption stacks are pre-existing infra noise; exit 0.)
+- Rebase re-verify (helper44 seat patch applied onto main 298519e95):
+  targeted SipCallTransitions+CrossTransportCoordinatorOrdering BUILD
+  SUCCESSFUL app tests=187 failures=0; full :app:testDebugUnitTest BUILD
+  SUCCESSFUL app tests=1890 failures=0 errors=0 skipped=0 (es-ship).

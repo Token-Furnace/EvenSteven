@@ -2541,6 +2541,33 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun videoUpgradeFailed_localVideoOff_staysOffNoFalseVideoOn() {
+        // Issue #595 coordinator path: the optimistic toggle claimed
+        // local video, the engine rejected the upgrade, and the
+        // pre-toggle capture (local OFF) is restored -- never a false
+        // Video ON / black self-view. No remote video, so the call is
+        // no longer a video call, and the banner flag is set instead
+        // of any Strict-routing notice.
+        val optimistic = sipCall(
+            isVideoCall = true, localVideoEnabled = true, incomingVideoOffer = true
+        )
+        val reverted = SipCallTransitions.videoUpgradeFailed(
+            optimistic, callId, previousLocalVideoEnabled = false
+        )
+        assertNotNull(reverted)
+        assertEquals(false, reverted!!.localVideoEnabled)
+        assertEquals(false, reverted.isVideoCall)
+        assertEquals(false, reverted.incomingVideoOffer)
+        assertEquals(VideoFailure.UPGRADE_REJECTED, reverted.videoFailure)
+        assertEquals(optimistic.phase, reverted.phase)
+        assertNull(
+            SipCallTransitions.videoUpgradeFailed(
+                optimistic, "other-call", previousLocalVideoEnabled = false
+            )
+        )
+    }
+
+    @Test
     fun videoState_clearsFailureOnlyWhenVideoIsActuallyEnabled() {
         val failed = sipCall(
             isVideoCall = true,
