@@ -54,6 +54,8 @@ class PushNotificationManager(
 
     fun stop() = session.stop()
 
+    fun onSipForegroundStartFailed() = session.onSipForegroundStartFailed()
+
     fun onNetworkAvailable() = session.onNetworkAvailable()
 
     fun onUnifiedPushNewEndpoint(token: String, endpoint: String) =

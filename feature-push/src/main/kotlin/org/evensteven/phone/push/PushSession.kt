@@ -1,5 +1,6 @@
 package org.evensteven.phone.push
 
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 
 /**
@@ -40,7 +41,9 @@ class PushSession(
     private var directClient: PushClient? = null
     private var activeSseSignature: String = ""
     // Invalidates pending wake-retry chains: a newer wake or stop() wins.
-    private var wakeRetryGeneration = 0
+    // Atomic: handleIncomingPushWake runs on the direct-ntfy SSE worker
+    // thread while stop()/scheduling run on main (ccpump defect 2 on #667).
+    private val wakeRetryGeneration = AtomicInteger(0)
 
     /** Latest published runtime state. */
     val state: PushRuntimeState get() = currentState
@@ -186,9 +189,24 @@ class PushSession(
 
     fun stop() {
         // A stop invalidates pending wake-retry chains: never restart SIP for them.
-        wakeRetryGeneration++
+        wakeRetryGeneration.incrementAndGet()
         stopDirectClient()
         publish(currentState.copy(active = false, connected = false))
+    }
+
+    /**
+     * Terminal in-service startForeground failure reported by
+     * SipForegroundService after its own retries are exhausted.
+     *
+     * The dispatch itself had succeeded, so no push retry chain exists; only
+     * the recorded outcome still claimed success. This does not schedule a
+     * retry - the service owns that ladder.
+     */
+    fun onSipForegroundStartFailed() {
+        // Terminal failure supersedes any in-flight push retry chain.
+        wakeRetryGeneration.incrementAndGet()
+        publish(PushWakeRetry.terminalFailureState(currentState))
+        wakeCallbacks.log("Push wake: SIP foreground service failed to start")
     }
 
     fun onNetworkAvailable() {
@@ -287,15 +305,15 @@ class PushSession(
         // scheduler round-trip below may spend the ~5 s window.
         val startedAtMs = elapsed.nowMs()
         val started = wakeCallbacks.startSipService()
-        val generation = ++wakeRetryGeneration
+        val generation = wakeRetryGeneration.incrementAndGet()
         scheduler.post {
             val now = clock.nowMs()
             publish(PushWakeRetry.wakeState(currentState, now, started))
             wakeCallbacks.log("Push wake received — waking SIP")
             if (!started) {
-                wakeCallbacks.log(
-                    "Push wake: SIP FGS start denied (distributor bind age ${PushBindState.lastBindAgeMs(now) ?: "never"} ms)"
-                )
+                val bindAgeMs = PushBindState.lastBindAgeMs(elapsed.nowMs())
+                val bindAge = if (bindAgeMs == null) "never bound" else "bind age $bindAgeMs ms"
+                wakeCallbacks.log("Push wake: SIP FGS start denied (distributor $bindAge)")
             }
             wakeCallbacks.onWakeSip()
             if (!started) {
@@ -306,17 +324,19 @@ class PushSession(
 
     private fun scheduleWakeRetry(attempt: Int, startedAtMs: Long, generation: Int) {
         // A newer wake or stop() invalidates this chain: never restart SIP for it.
-        if (generation != wakeRetryGeneration) return
+        if (generation != wakeRetryGeneration.get()) return
         val delayMs = PushWakeRetry.nextDelayMs(attempt, effectiveElapsedMs(startedAtMs))
         if (delayMs == null) {
             wakeCallbacks.log("Push wake: SIP FGS start retry exhausted (attempt $attempt)")
             return
         }
         scheduler.postDelayed({
-            if (generation != wakeRetryGeneration) return@postDelayed
+            if (generation != wakeRetryGeneration.get()) return@postDelayed
             // Re-check at fire time: scheduler jitter must not start a retry
-            // after the raise window is spent.
-            if (PushWakeRetry.nextDelayMs(attempt, effectiveElapsedMs(startedAtMs)) == null) {
+            // after the raise window is spent. Only the window boundary
+            // matters here; requiring room for another full delay would skip
+            // this attempt even though it is still inside the window.
+            if (!PushWakeRetry.retryStartAllowed(effectiveElapsedMs(startedAtMs))) {
                 wakeCallbacks.log("Push wake: SIP FGS start retry window spent (attempt $attempt)")
                 return@postDelayed
             }
@@ -333,15 +353,16 @@ class PushSession(
 
     /**
      * Elapsed time for the raise-window budget: the later of wake receipt and
-     * the distributor's last bind. A bind older than the window lends no
-     * foreground importance, so retries must not outlive it; with no bind the
-     * wake receipt anchors the budget (the distributor may send unbound and
-     * another exemption may still apply).
+     * the distributor's last still-live bind. A bind older than the window
+     * lends no foreground importance, so it is ignored like no bind; with no
+     * bind the wake receipt anchors the budget (the distributor may send
+     * unbound and another exemption may still apply).
      */
     private fun effectiveElapsedMs(startedAtMs: Long): Long {
         val sinceWake = elapsed.nowMs() - startedAtMs
-        val bindAgeMs = PushBindState.lastBindAgeMs(clock.nowMs()) ?: return sinceWake
-        return maxOf(sinceWake, bindAgeMs)
+        return PushWakeRetry.wakeWindowAnchorMs(
+            sinceWake, PushBindState.lastBindAgeMs(elapsed.nowMs())
+        )
     }
 
     fun currentRfc8599Endpoint(): String? {
