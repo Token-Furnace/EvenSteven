@@ -55,6 +55,7 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.service.SipEngineSettingsState
+import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.model.labelRes
 import org.evensteven.phone.network.TailscaleMonitor
@@ -272,7 +273,18 @@ internal fun SipAccountCard(
                     append(stringResource(state.labelRes))
                     if (!status?.detail.isNullOrBlank()) {
                         append(" • ")
-                        append(status!!.detail)
+                        // Issue #625: a date-shaped failure detail renders the
+                        // localized clock-skew hint with the underlying short
+                        // error instead of the bare TLS error.
+                        val detail = status!!.detail
+                        if (CertDateClockSkew.isClockSkewText(detail)) {
+                            append(stringResource(R.string.cert_date_wrong))
+                            append(" (")
+                            append(detail)
+                            append(")")
+                        } else {
+                            append(detail)
+                        }
                     }
                 }
                 Text(
