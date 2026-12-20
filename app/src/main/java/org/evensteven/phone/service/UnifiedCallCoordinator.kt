@@ -83,6 +83,7 @@ import org.evensteven.phone.routing.RouteDecision
 import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
+import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.DtmfPolicy
 import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
@@ -794,7 +795,16 @@ class UnifiedCallCoordinator(
             appContext.getString(R.string.route_err_sip_disabled, error.accountLabel)
         is RouteError.SipAccountNotOnline -> {
             val stateLabel = appContext.getString(error.state.labelRes)
-            val detailSuffix = if (error.detail.isNotBlank()) " — ${error.detail}" else ""
+            // Issue #625: a date-shaped registration failure detail renders the
+            // localized clock-skew hint with the underlying short error instead
+            // of the bare TLS error; verification stays fully on.
+            val detailSuffix = if (error.detail.isNotBlank()) {
+                if (CertDateClockSkew.isClockSkewText(error.detail)) {
+                    " — ${appContext.getString(R.string.cert_date_wrong)} (${error.detail})"
+                } else {
+                    " — ${error.detail}"
+                }
+            } else ""
             appContext.getString(R.string.route_err_sip_offline, error.accountLabel, "$stateLabel$detailSuffix")
         }
         is RouteError.InvalidSipTarget ->
@@ -1478,7 +1488,13 @@ class UnifiedCallCoordinator(
             )
             is SipCallGuards.MessageAccountGate.NotOnline -> {
                 val stateLabel = appContext.getString(gate.state.labelRes)
-                val detailSuffix = if (gate.detail.isNotBlank()) " — ${gate.detail}" else ""
+                val detailSuffix = if (gate.detail.isNotBlank()) {
+                    if (CertDateClockSkew.isClockSkewText(gate.detail)) {
+                        " — ${appContext.getString(R.string.cert_date_wrong)} (${gate.detail})"
+                    } else {
+                        " — ${gate.detail}"
+                    }
+                } else ""
                 return VoipMessageSendResult.Failed(
                     appContext.getString(R.string.route_err_sip_offline, account!!.effectiveLabel, "$stateLabel$detailSuffix")
                 )
@@ -1618,7 +1634,17 @@ class UnifiedCallCoordinator(
      * falls back to direct media and never logs [relayKey] or raw [reason].
      */
     fun onSocksTurnRelayMediaFailed(relayKey: String, reason: String) {
-        onSipLog("SOCKS+TURN media relay lost — terminating affected calls (fail-closed)")
+        // Reason codes are fixed bridge constants (never raw error
+        // text); the certificate-date codes are allowlisted so a
+        // skewed device clock is diagnosable from the SIP log (#625).
+        val reasonSuffix = if (
+            reason == "tls-cert-date-expired" || reason == "tls-cert-date-not-yet-valid"
+        ) {
+            " reason=$reason"
+        } else {
+            ""
+        }
+        onSipLog("SOCKS+TURN media relay lost — terminating affected calls (fail-closed)$reasonSuffix")
         engine?.terminateRelayCallsOnFailure(relayKey, reason)
     }
 
@@ -1939,10 +1965,13 @@ class UnifiedCallCoordinator(
             return
         }
         val answerAccountId = (info.lineId as? CallLineId.Sip)?.accountId
+        // #49: the INVITE-pinned verdict wins and the repository is never
+        // read for it; only the legacy no-snapshot path reads the (possibly
+        // edited) live account domain, exactly as before.
         val canVideo = withVideo &&
-            !SipCallTransitions.isAudioOnlyProviderDomain(
+            !SipCallTransitions.answerIsAudioOnlyProvider(info) {
                 answerAccountId?.let { sipAccountRepository.getAccount(it)?.domain }
-            ) &&
+            } &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
         if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
@@ -2073,16 +2102,27 @@ class UnifiedCallCoordinator(
 
     private fun toggleSipMute() {
         val info = _sipActiveCall.value ?: return
-        applySipMute(!info.isMuted)
+        val next = !info.isMuted
+        applySipMute(next)
+        // #599 reverse sync: push the UI-originated mute into Telecom so the
+        // system/headset UI state agrees with engine + in-call UI. Telecom's
+        // echo of the honored request lands back on onSipTelecomMuteUpdated,
+        // which no-ops while the state is already equal (no toggle loop).
+        sipConnections[info.callId]?.setMuted(next)
     }
 
     /**
      * Applies an explicit SIP mute state (#599). Publishes before the
      * engine call (same ordering as the route F1 precedent) so a
      * synchronous engine callback never reads stale mute state.
+     * Idempotent: the setMute transition no-ops when already equal, so an
+     * echo of our own setMuted cannot re-apply or re-drive the engine.
      * There is no Connection.setMuted API to push back into Telecom
-     * (javap android-35/36: only onMuteStateChanged callback), so
-     * Telecom-originated and UI-originated applies both end here.
+     * (javap android-35/36: only onMuteStateChanged callback); the
+     * reverse sync push therefore lives in toggleSipMute via
+     * VoipConnection.setMuted (bound InCallService mute request, the
+     * cellular toggle's push). Telecom-originated applies are not pushed:
+     * Telecom is already the source of that state.
      */
     private fun applySipMute(muted: Boolean) {
         val info = _sipActiveCall.value ?: return
@@ -2567,7 +2607,10 @@ class UnifiedCallCoordinator(
             isVideoCall = hasVideoOffer,
             incomingVideoOffer = hasVideoOffer,
             canSwitchCamera = engine?.canSwitchCamera() ?: false,
-            engineCanHold = engine?.canHold() ?: false // #57: capability pre-gate
+            engineCanHold = engine?.canHold() ?: false, // #57: capability pre-gate
+            // #49: pin the audio-only verdict from the same INVITE snapshot
+            // as the identity/policy; null only on the legacy no-snapshot path.
+            pinnedAudioOnlyProvider = SipCallTransitions.incomingPinnedAudioOnlyProvider(accountSnapshot)
         )
         _sipActiveCall.value = callInfo
         if (!SipForegroundService.start(appContext)) {
@@ -2833,9 +2876,12 @@ class UnifiedCallCoordinator(
         updateSipCallById(callKey) { current ->
             SipCallTransitions.videoUpgradeFailed(current, callKey, previousLocal)
         }
-        _lastStrictError.value = withSipReason(
-            appContext.getString(R.string.sip_video_not_available), SipEndReason.parse(reason)
-        )
+        // Issue #595: no Strict-routing error here -- that state drives
+        // the "Call blocked (Strict routing)" dialog, which is wrong for
+        // a mid-call video upgrade on a live audio call. The notice is
+        // the #532 VideoFailureBanner fed by videoUpgradeFailed above
+        // (videoFailure=UPGRADE_REJECTED), which also reverts the local
+        // flag to the pre-toggle capture.
         onSipLog("sip_video_upgrade_rejected")
     }
 

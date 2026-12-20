@@ -451,12 +451,7 @@ class CellularCallManager(
 
     @Suppress("DEPRECATION")
     fun selectAudioRoute(route: AudioRoute) {
-        val telecomRoute = when (route) {
-            AudioRoute.EARPIECE -> CallAudioState.ROUTE_EARPIECE
-            AudioRoute.SPEAKER -> CallAudioState.ROUTE_SPEAKER
-            AudioRoute.BLUETOOTH -> CallAudioState.ROUTE_BLUETOOTH
-            AudioRoute.WIRED_HEADSET -> CallAudioState.ROUTE_WIRED_HEADSET
-        }
+        val telecomRoute = routeCode(route)
         val result = runCatching { inCallService?.setAudioRoute(telecomRoute) }
         if (result.isFailure) {
             Log.w(TAG, "selectAudioRoute refused: ${result.exceptionOrNull()?.message}")
@@ -535,17 +530,9 @@ class CellularCallManager(
     private fun topLevelCalls(): List<Call> = calls.filter { it.parent == null }
 
     private fun selectPrimaryCall(topLevel: List<Call>): Call? {
-        if (topLevel.isEmpty()) return null
-        if (topLevel.size == 1) return topLevel.first()
         // Priority: incoming ringing -> dialing/connecting -> active -> holding -> first
-        return topLevel.firstOrNull { it.stateCompat() == Call.STATE_RINGING }
-            ?: topLevel.firstOrNull {
-                val s = it.stateCompat()
-                s == Call.STATE_DIALING || s == Call.STATE_CONNECTING
-            }
-            ?: topLevel.firstOrNull { it.stateCompat() == Call.STATE_ACTIVE }
-            ?: topLevel.firstOrNull { it.stateCompat() == Call.STATE_HOLDING }
-            ?: topLevel.first()
+        val index = selectPrimaryCallIndex(topLevel.map { it.stateCompat() })
+        return if (index < 0) null else topLevel[index]
     }
 
     private fun primaryCallObject(): Call? = selectPrimaryCall(topLevelCalls())
@@ -739,9 +726,9 @@ class CellularCallManager(
      * composed name, so it inherits the same label.
      */
     private fun noIdentityLabel(details: Call.Details): String {
-        val res = mapTelecomPresentation(details.handlePresentation).labelRes
-            ?: mapTelecomPresentation(details.callerDisplayNamePresentation).labelRes
-        return res?.let { context.getString(it) }
+        val winning =
+            noIdentityLabelPresentation(details.handlePresentation, details.callerDisplayNamePresentation)
+        return winning?.labelRes?.let { context.getString(it) }
             ?: context.getString(R.string.history_unknown)
     }
 
@@ -1035,11 +1022,7 @@ class CellularCallManager(
      */
     @Suppress("DEPRECATION")
     private fun logAudioStateTransition(audioState: CallAudioState) {
-        val state = LoggedAudioState(
-            route = mapRoute(audioState.route),
-            muted = audioState.isMuted,
-            supported = supportedRoutes(audioState.supportedRouteMask)
-        )
+        val state = audioStateOf(audioState.route, audioState.isMuted, audioState.supportedRouteMask)
         if (state == lastLoggedAudioState) return
         lastLoggedAudioState = state
         Log.w(

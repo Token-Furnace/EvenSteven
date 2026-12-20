@@ -789,6 +789,88 @@ func TestSocksTurnAllocationFailureSynthesizes503FailClosed(t *testing.T) {
 	}
 }
 
+// TestSocksTurnExpiredTurnCertFailsWithDateReason is the TURN-leg
+// twin of the 403 allocation-failure test (issue #625): a TURN
+// server presenting an expired certificate fails allocation at
+// setup, synthesizes 503 fail-closed, and emits the dedicated
+// tls-cert-date-expired relay failure reason (not the generic
+// turn-allocate-failed).
+func TestSocksTurnExpiredTurnCertFailsWithDateReason(t *testing.T) {
+	_, rc := installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+	go func() {
+		conn, err := acceptSip()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = readSipTcpFrame(bufio.NewReader(conn))
+	}()
+
+	expiredTurnCert, expiredTurnPool := testCAAndLeafWindow(
+		t, time.Now().Add(-2*time.Hour), time.Now().Add(-time.Hour),
+	)
+	turnSrv := startFakeTurnServer(t, expiredTurnCert, "turn-user", "turn-pass", "lab.realm")
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:            "socksturn-certdate",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "127.0.0.1",
+		remotePort:     5061,
+		localPort:      5060,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: "127.0.0.1",
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "turn-pass",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   expiredTurnPool,
+		},
+	}
+
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+	inv := buildTestInvite("c-certdate", 1, 41000, 41001, false)
+	go func() { _, _ = clientSide.Write([]byte(inv)) }()
+
+	_ = clientSide.SetReadDeadline(time.Now().Add(4 * time.Second))
+	resp, err := readSipTcpFrame(bufio.NewReader(clientSide))
+	if err != nil {
+		t.Fatalf("expected synthesized 503 response, got err: %v", err)
+	}
+	if !strings.HasPrefix(string(resp), "SIP/2.0 503 Service Unavailable") {
+		t.Fatalf("expected 503, got:\n%s", string(resp))
+	}
+	select {
+	case reason := <-rc.failedCh:
+		// Capture callback formats key+":"+reason; production emits
+		// the bare reason code to Kotlin.
+		if !strings.HasSuffix(reason, "tls-cert-date-expired") {
+			t.Fatalf("relay failure reason = %q, want suffix tls-cert-date-expired", reason)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected OnRelayMediaFailed callback on TURN cert-date failure")
+	}
+}
+
 func TestSocksTurnMidCallRefreshLossEmitsFailureAndClosesPair(t *testing.T) {
 	_, rc := installTestCallbacks(t)
 	cert, pool := testCAAndLeaf(t)
@@ -2003,12 +2085,157 @@ func TestPruneRelaysReturnsExpired(t *testing.T) {
 	stale := &mediaRelayPair{callID: "old", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
 	fresh := &mediaRelayPair{callID: "new", rtp: &rtpRelay{lastActive: time.Now()}}
 	list := []*mediaRelayPair{stale, fresh}
-	expired := pruneRelays(&list, 10*time.Minute)
+	expired := pruneRelays(&list, 10*time.Minute, false)
 	if len(expired) != 1 || expired[0] != stale {
 		t.Fatalf("expired = %v, want [stale]", expired)
 	}
 	if len(list) != 1 || list[0] != fresh {
 		t.Fatalf("kept = %v, want [fresh]", list)
+	}
+}
+
+// TestPruneRelaysKeepsEstablishedIdlePair pins the #53
+// reconciliation: an established (200 OK) pair survives idle pruning
+// even when its media has been silent past maxIdle (held call);
+// unestablished idle pairs still expire. Dialog-end release paths
+// remove established pairs; prune is only the leak backstop for
+// unestablished pairs.
+func TestPruneRelaysKeepsEstablishedIdlePair(t *testing.T) {
+	established := &mediaRelayPair{callID: "answered", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
+	established.markEstablished()
+	stale := &mediaRelayPair{callID: "leaked", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
+	fresh := &mediaRelayPair{callID: "new", rtp: &rtpRelay{lastActive: time.Now()}}
+	list := []*mediaRelayPair{established, stale, fresh}
+	expired := pruneRelays(&list, 10*time.Minute, false)
+	if len(expired) != 1 || expired[0] != stale {
+		t.Fatalf("expired = %v, want [leaked]", expired)
+	}
+	if len(list) != 2 || list[0] != established || list[1] != fresh {
+		t.Fatalf("kept = %v, want [answered new]", list)
+	}
+}
+
+// TestPruneRelaysReapsEstablishedWhenNoLiveSessions pins the #53
+// watchdog follow-up: with reapEstablished set (cleanupLoop passes
+// it only when the instance has no live framed sessions), an idle
+// established pair whose dialog was abandoned (engine gone, no
+// BYE/CANCEL ever observed) is reaped; a fresh established pair is
+// still kept by the idle check.
+func TestPruneRelaysReapsEstablishedWhenNoLiveSessions(t *testing.T) {
+	abandoned := &mediaRelayPair{callID: "answered", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
+	abandoned.markEstablished()
+	live := &mediaRelayPair{callID: "flowing", rtp: &rtpRelay{lastActive: time.Now()}}
+	live.markEstablished()
+	list := []*mediaRelayPair{abandoned, live}
+	expired := pruneRelays(&list, 10*time.Minute, true)
+	if len(expired) != 1 || expired[0] != abandoned {
+		t.Fatalf("expired = %v, want [answered]", expired)
+	}
+	if len(list) != 1 || list[0] != live {
+		t.Fatalf("kept = %v, want [flowing]", list)
+	}
+}
+
+// TestReplaceTurnAllocsOnClosedPairReleasesNewAllocs pins the stale
+// rebind case (issue #53 reconciliation): a rebind that finishes
+// allocating fresh TURN allocations for a pair closed in the
+// meantime must release both new allocations exactly once and report
+// ErrClosed — never leak them or resurrect the pair.
+func TestReplaceTurnAllocsOnClosedPairReleasesNewAllocs(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass-secret", "lab.realm")
+	cfg := turnConfig{
+		host:      srv.host,
+		port:      srv.port,
+		user:      "turn-user",
+		pass:      "turn-pass-secret",
+		realm:     "lab.realm",
+		transport: "TLS",
+		rootCAs:   pool,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+
+	pair := stubRelayPair(t, "stale-rebind")
+	pair.close()
+	if !pair.isClosed() {
+		t.Fatal("stub pair not closed")
+	}
+
+	before := readStats(t)
+	newRtp, err := newTurnAllocation(ctx, cfg, nil)
+	if err != nil {
+		t.Fatalf("newTurnAllocation rtp: %v", err)
+	}
+	defer func() { _ = newRtp.Close() }()
+	newRtcp, err := newTurnAllocation(ctx, cfg, nil)
+	if err != nil {
+		t.Fatalf("newTurnAllocation rtcp: %v", err)
+	}
+	defer func() { _ = newRtcp.Close() }()
+
+	err = pair.replaceTurnAllocs(newRtp, newRtcp)
+	if err != net.ErrClosed {
+		t.Fatalf("replaceTurnAllocs on closed pair = %v, want ErrClosed", err)
+	}
+	after := readStats(t)
+	if after.AllocationsActive != before.AllocationsActive {
+		t.Fatalf("allocationsActive leaked: before=%d after=%d", before.AllocationsActive, after.AllocationsActive)
+	}
+	if after.WithdrawalsTotal != before.WithdrawalsTotal+2 {
+		t.Fatalf("withdrawals = %d, want %d (both new allocs released)", after.WithdrawalsTotal, before.WithdrawalsTotal+2)
+	}
+	if !pair.isClosed() {
+		t.Fatal("closed pair was resurrected")
+	}
+}
+
+// TestCleanupPruneReapsEstablishedOnlyWithoutLiveSessions pins the
+// cleanupLoop wiring (issue #53 watchdog): pruneIdlePairs reaps an
+// idle established pair only when the turnMode instance has no live
+// framed sessions; with a live session it is kept, and a non-turnMode
+// instance never reaps established pairs.
+func TestCleanupPruneReapsEstablishedOnlyWithoutLiveSessions(t *testing.T) {
+	mkEstablishedIdle := func(callID string) *mediaRelayPair {
+		p := stubRelayPair(t, callID)
+		t.Cleanup(func() { p.close() })
+		p.rtp.lastActive = time.Now().Add(-11 * time.Minute)
+		p.markEstablished()
+		return p
+	}
+
+	// No live sessions: abandoned established pair is reaped+closed.
+	inst := &sipRelayInstance{key: "watchdog-test", turnMode: true, socksMode: true}
+	abandoned := mkEstablishedIdle("abandoned")
+	inst.audioRelays = []*mediaRelayPair{abandoned}
+	inst.pruneIdlePairs()
+	if len(inst.audioRelays) != 0 {
+		t.Fatalf("audioRelays = %v, want empty (abandoned reaped)", inst.audioRelays)
+	}
+	if !abandoned.isClosed() {
+		t.Fatal("reaped pair was not closed")
+	}
+
+	// Live session present: held established pair is kept.
+	held := mkEstablishedIdle("held")
+	inst.audioRelays = []*mediaRelayPair{held}
+	inst.sessions = []*framedSession{{}}
+	inst.pruneIdlePairs()
+	if len(inst.audioRelays) != 1 || inst.audioRelays[0] != held {
+		t.Fatalf("audioRelays = %v, want [held] kept", inst.audioRelays)
+	}
+	if held.isClosed() {
+		t.Fatal("held pair was closed")
+	}
+
+	// Non-turnMode instance: established pairs are never reaped by
+	// this path (plain instances do not register in s.sessions).
+	plain := &sipRelayInstance{key: "plain-test"}
+	plainPair := mkEstablishedIdle("plain-established")
+	plain.audioRelays = []*mediaRelayPair{plainPair}
+	plain.pruneIdlePairs()
+	if len(plain.audioRelays) != 1 || plain.audioRelays[0] != plainPair {
+		t.Fatalf("audioRelays = %v, want [plain-established] kept", plain.audioRelays)
 	}
 }
 
@@ -2177,5 +2404,534 @@ func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	}
 	if other.isClosed() {
 		t.Fatal("media of another call released")
+	}
+}
+
+// TestSocksDeregistrationExpiresZeroOverLoopbackPath pins audit remainder
+// #52c2: deregistration (REGISTER expires=0) must traverse the loopback
+// SOCKS slice-A path (handleSocksConnection -> serveFramedConnection) like
+// registration does - byte-identical passthrough to the registrar through
+// the proxy, exactly one proxied connection per leg (no direct signaling),
+// and the registrar's 200 OK must return to the engine on the same leg.
+func TestSocksDeregistrationExpiresZeroOverLoopbackPath(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+
+	var acceptCount atomic.Int32
+	registrarFrames := make(chan string, 8)
+	go func() {
+		for {
+			conn, err := acceptSip()
+			if err != nil {
+				return
+			}
+			acceptCount.Add(1)
+			go func(c net.Conn) {
+				defer func() { _ = c.Close() }()
+				br := bufio.NewReader(c)
+				for {
+					f, err := readSipTcpFrame(br)
+					if err != nil {
+						return
+					}
+					registrarFrames <- string(f)
+					resp := echo200OK(string(f))
+					if resp == "" {
+						return
+					}
+					_, _ = c.Write([]byte(resp))
+				}
+			}(conn)
+		}
+	}()
+
+	socks, socksAddr := startFakeSocksServer(t, sipAddr, "accept")
+	_, sipPortStr, _ := net.SplitHostPort(sipAddr)
+	sipPort := atoiStrict(t, sipPortStr)
+
+	inst := &sipRelayInstance{
+		transport:     "SOCKS5TLS",
+		remoteHost:    "127.0.0.1",
+		remotePort:    sipPort,
+		localPort:     5060,
+		tlsRootCAs:    pool,
+		socksMode:     true,
+		socksProxy:    socksAddr,
+		socksUser:     "socks-user",
+		socksPassword: "socks-pass",
+		key:           "dereg-loopback-test",
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	defer func() { _ = relaySide.Close() }()
+	handleDone := make(chan struct{})
+	go func() {
+		defer close(handleDone)
+		inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+	}()
+
+	register := "REGISTER sip:127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK-reg1;rport\r\n" +
+		"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+		"To: <sip:101@127.0.0.1>\r\n" +
+		"Call-ID: dereg-1\r\n" +
+		"CSeq: 1 REGISTER\r\n" +
+		"Contact: <sip:101@127.0.0.1:5060;transport=tcp>\r\n" +
+		"Expires: 600\r\n" +
+		"Content-Length: 0\r\n\r\n"
+	deregister := "REGISTER sip:127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK-reg2;rport\r\n" +
+		"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+		"To: <sip:101@127.0.0.1>\r\n" +
+		"Call-ID: dereg-1\r\n" +
+		"CSeq: 2 REGISTER\r\n" +
+		"Contact: <sip:101@127.0.0.1:5060;transport=tcp>;expires=0\r\n" +
+		"Expires: 0\r\n" +
+		"Content-Length: 0\r\n\r\n"
+
+	go func() { _, _ = clientSide.Write([]byte(register)) }()
+
+	select {
+	case got := <-registrarFrames:
+		if !strings.Contains(got, "REGISTER") || strings.Contains(got, "expires=0") {
+			t.Fatalf("registration frame not carried as sent:\n%s", got)
+		}
+		if got != register {
+			t.Fatalf("registration not byte-identical passthrough:\ngot:  %q\nwant: %q", got, register)
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatal("timeout: registration REGISTER never reached registrar via SOCKS")
+	}
+
+	// Deregistration (expires=0) on the same leg.
+	go func() { _, _ = clientSide.Write([]byte(deregister)) }()
+	select {
+	case got := <-registrarFrames:
+		if !strings.Contains(got, "REGISTER") {
+			t.Fatalf("deregistration frame malformed:\n%s", got)
+		}
+		if !strings.Contains(got, "Expires: 0") || !strings.Contains(got, "expires=0") {
+			t.Fatalf("deregistration lost expires=0:\n%s", got)
+		}
+		if got != deregister {
+			t.Fatalf("deregistration not byte-identical passthrough:\ngot:  %q\nwant: %q", got, deregister)
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatal("timeout: expires=0 REGISTER never reached registrar via SOCKS")
+	}
+
+	// Both 200 OKs must return to the engine over the loopback leg.
+	br := bufio.NewReader(clientSide)
+	for cseq := 1; cseq <= 2; cseq++ {
+		_ = clientSide.SetReadDeadline(time.Now().Add(5 * time.Second))
+		resp, err := readSipTcpFrame(br)
+		if err != nil {
+			t.Fatalf("engine never received REGISTER 200 (CSeq %d): %v", cseq, err)
+		}
+		if !strings.Contains(string(resp), "200 OK") || !strings.Contains(string(resp), fmt.Sprintf("CSeq: %d REGISTER", cseq)) {
+			t.Fatalf("engine response %d malformed:\n%s", cseq, string(resp))
+		}
+	}
+
+	_ = clientSide.Close()
+	select {
+	case <-handleDone:
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler did not exit after client close")
+	}
+
+	// Account-removal shape: deregistration alone on a fresh loopback
+	// connection must traverse the same proxied path.
+	deregOnly := "REGISTER sip:127.0.0.1 SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK-reg3;rport\r\n" +
+		"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+		"To: <sip:101@127.0.0.1>\r\n" +
+		"Call-ID: dereg-2\r\n" +
+		"CSeq: 1 REGISTER\r\n" +
+		"Contact: <sip:101@127.0.0.1:5060;transport=tcp>;expires=0\r\n" +
+		"Expires: 0\r\n" +
+		"Content-Length: 0\r\n\r\n"
+	client2, relay2 := net.Pipe()
+	defer func() { _ = client2.Close() }()
+	defer func() { _ = relay2.Close() }()
+	handleDone2 := make(chan struct{})
+	go func() {
+		defer close(handleDone2)
+		inst.handleSocksConnection(ctx, relay2, "127.0.0.1:5060")
+	}()
+	go func() { _, _ = client2.Write([]byte(deregOnly)) }()
+	select {
+	case got := <-registrarFrames:
+		if got != deregOnly {
+			t.Fatalf("fresh-connection deregistration not byte-identical passthrough:\ngot:  %q\nwant: %q", got, deregOnly)
+		}
+		if !strings.Contains(got, "Expires: 0") {
+			t.Fatalf("fresh-connection deregistration lost expires=0:\n%s", got)
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatal("timeout: fresh-connection expires=0 REGISTER never reached registrar via SOCKS")
+	}
+	_ = client2.SetReadDeadline(time.Now().Add(5 * time.Second))
+	resp2, err := readSipTcpFrame(bufio.NewReader(client2))
+	if err != nil || !strings.Contains(string(resp2), "200 OK") {
+		t.Fatalf("fresh-connection deregistration 200 never returned: %v %s", err, string(resp2))
+	}
+	_ = client2.Close()
+	select {
+	case <-handleDone2:
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler 2 did not exit after client close")
+	}
+
+	if n := acceptCount.Load(); n != 2 {
+		t.Fatalf("registrar accepted %d connections, want exactly 2 (both via the proxy, no direct signaling)", n)
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case target := <-socks.gotTarget:
+			if target != "127.0.0.1:"+sipPortStr {
+				t.Fatalf("SOCKS CONNECT target = %s, want 127.0.0.1:%s", target, sipPortStr)
+			}
+		default:
+			t.Fatalf("SOCKS CONNECT %d never recorded", i+1)
+		}
+	}
+	select {
+	case extra := <-socks.gotTarget:
+		t.Fatalf("duplicate SOCKS CONNECT recorded: %s", extra)
+	default:
+	}
+}
+
+// echo200OK rebuilds a 200 OK for a REGISTER/INVITE request frame by echoing
+// its Via/From/To/Call-ID/CSeq, so the relayed response round-trips.
+func echo200OK(frame string) string {
+	var via, from, to, callID, cseq string
+	for _, line := range strings.Split(frame, "\r\n") {
+		switch {
+		case strings.HasPrefix(line, "Via:"):
+			via = line
+		case strings.HasPrefix(line, "From:"):
+			from = line
+		case strings.HasPrefix(line, "To:"):
+			to = line
+		case strings.HasPrefix(line, "Call-ID:"):
+			callID = line
+		case strings.HasPrefix(line, "CSeq:"):
+			cseq = line
+		}
+	}
+	if via == "" || cseq == "" {
+		return ""
+	}
+	return "SIP/2.0 200 OK\r\n" + via + "\r\n" + from + "\r\n" + to + "\r\n" + callID + "\r\n" + cseq + "\r\nContent-Length: 0\r\n\r\n"
+}
+
+func callIDOf(frame string) string {
+	for _, line := range strings.Split(frame, "\r\n") {
+		if strings.HasPrefix(line, "Call-ID:") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "Call-ID:"))
+		}
+	}
+	return ""
+}
+
+// killSocks is a controllable SOCKS5 proxy for the duplicate-call test: it
+// authenticates socks-user/socks-pass, CONNECTs to a fixed upstream and
+// relays; kill() closes the listener and every relayed leg so the proxy
+// "disconnects" mid-call deterministically.
+type killSocks struct {
+	ln        net.Listener
+	upstream  string
+	mu        sync.Mutex
+	conns     map[net.Conn]bool
+	gotTarget chan string
+}
+
+func startKillSocks(t *testing.T, upstream string) (*killSocks, string) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := &killSocks{ln: ln, upstream: upstream, conns: map[net.Conn]bool{}, gotTarget: make(chan string, 16)}
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			k.track(conn)
+			go k.serve(conn)
+		}
+	}()
+	t.Cleanup(func() { k.kill() })
+	return k, ln.Addr().String()
+}
+
+func (k *killSocks) track(c net.Conn) {
+	k.mu.Lock()
+	k.conns[c] = true
+	k.mu.Unlock()
+}
+
+func (k *killSocks) untrack(c net.Conn) {
+	k.mu.Lock()
+	delete(k.conns, c)
+	k.mu.Unlock()
+}
+
+func (k *killSocks) kill() {
+	k.mu.Lock()
+	cs := make([]net.Conn, 0, len(k.conns))
+	for c := range k.conns {
+		cs = append(cs, c)
+	}
+	k.mu.Unlock()
+	_ = k.ln.Close()
+	for _, c := range cs {
+		_ = c.Close()
+	}
+}
+
+func (k *killSocks) serve(conn net.Conn) {
+	defer func() { _ = conn.Close() }()
+	defer k.untrack(conn)
+	hdr := make([]byte, 2)
+	if _, err := io.ReadFull(conn, hdr); err != nil {
+		return
+	}
+	methods := make([]byte, int(hdr[1]))
+	if _, err := io.ReadFull(conn, methods); err != nil {
+		return
+	}
+	_, _ = conn.Write([]byte{0x05, 0x02})
+	authHead := make([]byte, 2)
+	if _, err := io.ReadFull(conn, authHead); err != nil {
+		return
+	}
+	ulen := int(authHead[1])
+	uname := make([]byte, ulen)
+	if _, err := io.ReadFull(conn, uname); err != nil {
+		return
+	}
+	plenB := make([]byte, 1)
+	if _, err := io.ReadFull(conn, plenB); err != nil {
+		return
+	}
+	pass := make([]byte, int(plenB[0]))
+	if _, err := io.ReadFull(conn, pass); err != nil {
+		return
+	}
+	if string(uname) != "socks-user" || string(pass) != "socks-pass" {
+		_, _ = conn.Write([]byte{0x01, 0x01})
+		return
+	}
+	_, _ = conn.Write([]byte{0x01, 0x00})
+	req := make([]byte, 4)
+	if _, err := io.ReadFull(conn, req); err != nil {
+		return
+	}
+	var target string
+	switch req[3] {
+	case 0x01:
+		b := make([]byte, 4)
+		if _, err := io.ReadFull(conn, b); err != nil {
+			return
+		}
+		target = net.IP(b).String()
+	case 0x03:
+		lb := make([]byte, 1)
+		if _, err := io.ReadFull(conn, lb); err != nil {
+			return
+		}
+		b := make([]byte, int(lb[0]))
+		if _, err := io.ReadFull(conn, b); err != nil {
+			return
+		}
+		target = string(b)
+	default:
+		return
+	}
+	pb := make([]byte, 2)
+	if _, err := io.ReadFull(conn, pb); err != nil {
+		return
+	}
+	port := int(pb[0])<<8 | int(pb[1])
+	k.gotTarget <- target + ":" + itoa(port)
+	up, err := net.DialTimeout("tcp", k.upstream, 3*time.Second)
+	if err != nil {
+		_, _ = conn.Write([]byte{0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
+		return
+	}
+	k.track(up)
+	defer func() { k.untrack(up); _ = up.Close() }()
+	_, _ = conn.Write([]byte{0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
+	done := make(chan struct{}, 2)
+	go func() { _, _ = io.Copy(up, conn); done <- struct{}{} }()
+	go func() { _, _ = io.Copy(conn, up); done <- struct{}{} }()
+	<-done
+}
+
+// TestProxyFailureSingleTerminalOutcomeNoDuplicateCall pins audit remainder
+// #52c3: after a mid-dialog proxy disconnect the bridge must deliver exactly
+// one terminal outcome to the engine leg and must not duplicate the call -
+// the registrar never sees a second INVITE (retransmission while the proxy
+// is down is fail-closed, not re-dialled), no second dialog/200 exists and
+// no direct leg appears.
+func TestProxyFailureSingleTerminalOutcomeNoDuplicateCall(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+
+	var mu sync.Mutex
+	invites := map[string]int{}
+	oks := map[string]int{}
+	var acceptCount atomic.Int32
+	registrarFrames := make(chan string, 16)
+	go func() {
+		for {
+			conn, err := acceptSip()
+			if err != nil {
+				return
+			}
+			acceptCount.Add(1)
+			go func(c net.Conn) {
+				defer func() { _ = c.Close() }()
+				br := bufio.NewReader(c)
+				for {
+					f, err := readSipTcpFrame(br)
+					if err != nil {
+						return
+					}
+					s := string(f)
+					registrarFrames <- s
+					mu.Lock()
+					if strings.Contains(s, "INVITE") {
+						cid := callIDOf(s)
+						invites[cid]++
+					}
+					mu.Unlock()
+					resp := echo200OK(s)
+					if resp == "" {
+						return
+					}
+					mu.Lock()
+					if strings.Contains(resp, "200 OK") {
+						cid := callIDOf(s)
+						oks[cid]++
+					}
+					mu.Unlock()
+					_, _ = c.Write([]byte(resp))
+				}
+			}(conn)
+		}
+	}()
+
+	k, socksAddr := startKillSocks(t, sipAddr)
+	_, sipPortStr, _ := net.SplitHostPort(sipAddr)
+	sipPort := atoiStrict(t, sipPortStr)
+
+	newInst := func(key string) *sipRelayInstance {
+		return &sipRelayInstance{
+			transport:     "SOCKS5TLS",
+			remoteHost:    "127.0.0.1",
+			remotePort:    sipPort,
+			localPort:     5060,
+			tlsRootCAs:    pool,
+			socksMode:     true,
+			socksProxy:    socksAddr,
+			socksUser:     "socks-user",
+			socksPassword: "socks-pass",
+			key:           key,
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	// Phase 1: dialog setup over the live proxy.
+	instA := newInst("dup-call-a")
+	clientA, relayA := net.Pipe()
+	defer func() { _ = clientA.Close() }()
+	handleDoneA := make(chan struct{})
+	go func() {
+		defer close(handleDoneA)
+		instA.handleSocksConnection(ctx, relayA, "127.0.0.1:5060")
+	}()
+	inv := buildTestInvite("dup-1", 1, 41000, 41001, false)
+	go func() { _, _ = clientA.Write([]byte(inv)) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		mu.Lock()
+		n := invites["dup-1"]
+		mu.Unlock()
+		if n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("registrar never saw the INVITE (count=%d)", n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	_ = clientA.SetReadDeadline(time.Now().Add(5 * time.Second))
+	brA := bufio.NewReader(clientA)
+	respA, err := readSipTcpFrame(brA)
+	if err != nil || !strings.Contains(string(respA), "200 OK") {
+		t.Fatalf("engine never received dialog 200 OK: %v %s", err, string(respA))
+	}
+
+	// Phase 2: disconnect the proxy mid-dialog.
+	k.kill()
+	// Exactly one terminal outcome: no further frames, then EOF once.
+	_ = clientA.SetReadDeadline(time.Now().Add(5 * time.Second))
+	extra, rerr := readSipTcpFrame(brA)
+	if rerr == nil {
+		t.Fatalf("engine received a second frame after proxy disconnect (duplicate terminal?):\n%s", string(extra))
+	}
+	select {
+	case <-handleDoneA:
+	case <-time.After(5 * time.Second):
+		t.Fatal("session A never terminated after proxy disconnect")
+	}
+
+	// Phase 3: engine retransmission while the proxy stays down must not
+	// duplicate the call at the registrar.
+	instB := newInst("dup-call-b")
+	clientB, relayB := net.Pipe()
+	defer func() { _ = clientB.Close() }()
+	handleDoneB := make(chan struct{})
+	go func() {
+		defer close(handleDoneB)
+		instB.handleSocksConnection(ctx, relayB, "127.0.0.1:5060")
+	}()
+	go func() { _, _ = clientB.Write([]byte(inv)) }()
+	_ = clientB.SetReadDeadline(time.Now().Add(8 * time.Second))
+	brB := bufio.NewReader(clientB)
+	if _, rerr := readSipTcpFrame(brB); rerr == nil {
+		t.Fatal("retry leg delivered a frame although the proxy is down")
+	}
+	select {
+	case <-handleDoneB:
+	case <-time.After(8 * time.Second):
+		t.Fatal("retry session B never terminated")
+	}
+	time.Sleep(300 * time.Millisecond)
+	mu.Lock()
+	invCount := invites["dup-1"]
+	okCount := oks["dup-1"]
+	mu.Unlock()
+	if invCount != 1 {
+		t.Fatalf("registrar saw %d INVITEs for dup-1, want exactly 1 (no duplicate call)", invCount)
+	}
+	if okCount != 1 {
+		t.Fatalf("registrar sent %d 200 OKs for dup-1, want exactly 1 (no duplicate dialog)", okCount)
+	}
+	if n := acceptCount.Load(); n != 1 {
+		t.Fatalf("registrar accepted %d connections, want exactly 1 (no direct signaling or duplicate leg)", n)
 	}
 }

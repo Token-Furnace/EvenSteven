@@ -12,6 +12,11 @@ import org.evensteven.phone.messaging.SubscriptionRef
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
+import org.evensteven.phone.model.VoipMessageTransport
+import org.evensteven.phone.sms.eligibility.ProofMmsRuntime
+import org.evensteven.smsprovider.InboundMmsRecord
+import org.evensteven.smsprovider.InboundMmsTransferState
+import org.evensteven.smsprovider.MmsThreadSummary
 import org.evensteven.smsprovider.OutgoingSmsDispatcher
 import org.evensteven.smsprovider.SmsEligibility
 import org.evensteven.smsprovider.SmsEligibilityProvider
@@ -42,15 +47,25 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     @Volatile
     private var blockedCache: List<VoipMessage>? = null
 
-    override fun conversations(context: Context): List<VoipConversation> =
-        loadHistory(context).first
+    override fun conversations(context: Context): List<VoipConversation> {
+        val carrier = loadHistory(context).first
+        // MMS registry threads surface as stub conversations only while the
+        // SMS role is held — the same fail-closed gate loadHistory applies
+        // (gate closed: no stubs at all, exactly like carrier rows).
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return carrier
+        return carrier + mmsStubConversations(ProofMmsRuntime.registry.threads())
+    }
 
-    override fun messages(context: Context, threadKey: String): List<VoipMessage> =
+    override fun messages(context: Context, threadKey: String): List<VoipMessage> {
+        // MMS thread content travels through the card host, never as
+        // VoipMessage rows: carrier rows serve carrier threads only.
+        if (threadKey.startsWith("mms:")) return emptyList()
         if (threadKey == CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
-            blockedMessages(context)
+            return blockedMessages(context)
         } else {
-            loadHistory(context).second[threadKey].orEmpty()
+            return loadHistory(context).second[threadKey].orEmpty()
         }
+    }
 
     override fun blockedMessages(context: Context): List<VoipMessage> {
         // Role gate before cache: a cache hit must never leak rows
@@ -313,6 +328,88 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         }
     }
 
+    // ------------------------------------------------------------------
+    // #42 residual Messages wiring: proof MMS registry behind the same
+    // fail-closed role gate as carrier history.
+    // ------------------------------------------------------------------
+
+    override fun mmsAccessHeld(context: Context): Boolean =
+        AndroidSmsRoleGate(context).isSmsRoleHeld()
+
+    override fun mmsThreadRecords(context: Context, threadKey: String): List<InboundMmsRecord> {
+        // Gate first, registry second: a closed gate must never leak rows
+        // across a role transition (same rule as blockedMessages).
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return emptyList()
+        return ProofMmsRuntime.registry.thread(threadKey)?.messages.orEmpty()
+    }
+
+    override fun mmsDownload(
+        context: Context,
+        subscriptionId: Int,
+        transactionId: String,
+    ): Boolean {
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return false
+        val record = ProofMmsRuntime.controller.download(subscriptionId, transactionId)
+        ProofMmsRuntime.bumpVersion()
+        // Chosen return: true only when the record now holds READY bytes
+        // (unknown record -> null -> false; failed fetch -> FAILED -> false).
+        return record?.transferState == InboundMmsTransferState.READY
+    }
+
+    override fun mmsCancel(
+        context: Context,
+        subscriptionId: Int,
+        transactionId: String,
+    ): Boolean {
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return false
+        val record = ProofMmsRuntime.controller.cancel(subscriptionId, transactionId)
+        ProofMmsRuntime.bumpVersion()
+        // Chosen return: true when the record existed (unknown record ->
+        // null -> false); a settled record returns unchanged, true.
+        return record != null
+    }
+
+    override fun mmsReleaseTemp(
+        context: Context,
+        subscriptionId: Int,
+        transactionId: String,
+    ): Boolean {
+        // Deliberately NOT gate-checked: the RoleLost release must work after
+        // the role was lost, so a closed gate must not turn it into a no-op.
+        val released = ProofMmsRuntime.controller.releaseTemp(subscriptionId, transactionId)
+        if (released) ProofMmsRuntime.bumpVersion()
+        return released
+    }
+
+    override fun mmsVersion(): Int = ProofMmsRuntime.versionValue
+
+    /**
+     * Stub [VoipConversation] per registry thread, so MainActivity can open
+     * the thread (it requires an existing conversation for the thread key).
+     *
+     * Proof-slice choices, documented because the MMS model carries no
+     * timestamp or preview: [lastMessagePreview] empty, [lastTimestampMs] 0
+     * (threads sink below timestamped carrier/SIP threads in the
+     * newest-first list) and [unreadCount] 0. Display fields come from the
+     * thread's first record: [remoteAddress] its sender id, and
+     * [remoteDisplayName] its participants joined ", " (a group thread
+     * shows every participant, a direct thread the single peer).
+     */
+    internal fun mmsStubConversations(summaries: List<MmsThreadSummary>): List<VoipConversation> =
+        summaries.mapNotNull { summary ->
+            val first = summary.messages.firstOrNull()?.message ?: return@mapNotNull null
+            VoipConversation(
+                threadKey = summary.key.value,
+                accountId = "carrier:${summary.key.subscriptionId}",
+                remoteAddress = first.senderId,
+                remoteDisplayName = first.participants.joinToString(", "),
+                lastMessagePreview = "",
+                lastTimestampMs = 0,
+                unreadCount = 0,
+                transport = VoipMessageTransport.CARRIER_SMS,
+            )
+        }
+
     private fun slotIndexOf(context: Context, subscriptionId: Int): Int =
         runCatching {
             android.telephony.SubscriptionManager.from(context)
@@ -346,7 +443,10 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 projection,
                 null,
                 null,
-                "${Telephony.Sms.DATE} DESC",
+                // #609: _ID is the provider's insert order (persisted at insert);
+                // DESC tiebreak keeps newest inserted first among equal DATE rows
+                // and pins the MAX_ROWS cap boundary.
+                "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC",
             )?.use { cursor ->
                 val out = mutableListOf<CarrierSmsHistoryMapper.CarrierSmsRow>()
                 while (cursor.moveToNext() && out.size < MAX_ROWS) {

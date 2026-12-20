@@ -20,6 +20,15 @@ interface ProviderMessagePort {
 
     /** Asks the source to wake this phone at [endpoint] when something arrives; empty stops it. False: try again later, or not supported. */
     fun wakeAt(endpoint: String): Boolean = false
+
+    /**
+     * False: a NoAnswer must never be retried. Providers without a reference
+     * field cannot tell a repeat apart, so the caller marks the message as
+     * unknown ("may have been sent") instead of sending again with the same
+     * reference. True (default): staying SENDING and repeating with the same
+     * reference is safe, the source dedupes by [ProviderOutgoing.clientRef].
+     */
+    val retriesNoAnswer: Boolean get() = true
 }
 
 data class ProviderMediaRef(val ref: String, val contentType: String)

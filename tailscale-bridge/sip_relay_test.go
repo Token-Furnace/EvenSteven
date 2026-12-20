@@ -2,6 +2,7 @@ package tsbridge
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -11,10 +12,14 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
 	"net"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,6 +30,19 @@ import (
 // testCAAndLeaf generates a CA and a leaf certificate with IP SAN 127.0.0.1
 // signed by it, returning the leaf keypair config and the CA PEM pool.
 func testCAAndLeaf(t *testing.T) (tls.Certificate, *x509.CertPool) {
+	t.Helper()
+	return testCAAndLeafWindow(t, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+}
+
+// testCAAndLeafWindow is testCAAndLeaf with an explicit leaf validity
+// window (issue #625 Go-leg tests: expired / not-yet-valid leaves).
+func testCAAndLeafWindow(t *testing.T, notBefore, notAfter time.Time) (tls.Certificate, *x509.CertPool) {
+	t.Helper()
+	cert, pool, _ := testCAAndLeafWindowPEM(t, notBefore, notAfter)
+	return cert, pool
+}
+
+func testCAAndLeafWindowPEM(t *testing.T, notBefore, notAfter time.Time) (tls.Certificate, *x509.CertPool, []byte) {
 	t.Helper()
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -54,8 +72,8 @@ func testCAAndLeaf(t *testing.T) (tls.Certificate, *x509.CertPool) {
 	leafTpl := &x509.Certificate{
 		SerialNumber: big.NewInt(2),
 		Subject:      pkix.Name{CommonName: "127.0.0.1"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(time.Hour),
+		NotBefore:    notBefore,
+		NotAfter:     notAfter,
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
@@ -79,7 +97,7 @@ func testCAAndLeaf(t *testing.T) (tls.Certificate, *x509.CertPool) {
 	if !pool.AppendCertsFromPEM(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})) {
 		t.Fatal("CA PEM not appended")
 	}
-	return cert, pool
+	return cert, pool, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
 }
 
 func startTestTlsServer(t *testing.T, cert tls.Certificate) (addr string, accept func() (net.Conn, error), closeFn func()) {
@@ -89,6 +107,174 @@ func startTestTlsServer(t *testing.T, cert tls.Certificate) (addr string, accept
 		t.Fatal(err)
 	}
 	return ln.Addr().String(), ln.Accept, func() { _ = ln.Close() }
+}
+
+// TestRelayTLSDateFailureCode pins the Ensure* setup return codes
+// (issue #625 Go leg): typed x509 date errors and Go's combined
+// verdict text map to -2 (expired) / -3 (not yet valid); anything
+// else stays -1. Classification only — no verification is weakened.
+func TestRelayTLSDateFailureCode(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"nil", nil, -1},
+		{"typed expired", x509.CertificateInvalidError{Detail: "current time 2026-06-01 is after 2026-01-01"}, -2},
+		{"typed expired wrapped", fmt.Errorf("dial: %w", x509.CertificateInvalidError{Detail: "x509: certificate has expired or is not yet valid: current time 2026-06-01 is after 2026-01-01"}), -2},
+		{"typed not yet valid", x509.CertificateInvalidError{Detail: "current time 2026-01-01 is before 2027-01-01"}, -3},
+		{"text expired combined", errors.New("x509: certificate has expired or is not yet valid: current time 2026-06-01 00:00:00 +0000 UTC is after 2026-01-01 00:00:00 +0000 UTC"), -2},
+		{"text not yet valid combined", errors.New("x509: certificate has expired or is not yet valid: current time 2026-01-01 00:00:00 +0000 UTC is before 2027-01-01 00:00:00 +0000 UTC"), -3},
+		{"text expired marker only", errors.New("tls: failed to verify certificate: x509: certificate has expired"), -2},
+		{"text not yet valid marker only", errors.New("tls: failed to verify certificate: x509: certificate is not yet valid"), -3},
+		{"conn refused", errors.New("dial tcp 127.0.0.1:5061: connect: connection refused"), -1},
+		{"typed other invalid", x509.CertificateInvalidError{Detail: "x509: cannot verify signature"}, -1},
+	}
+	for _, tc := range cases {
+		if got := relayTLSDateFailureCode(tc.err); got != tc.want {
+			t.Fatalf("%s: relayTLSDateFailureCode = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestTurnAllocFailureReason pins the TURN-leg reason mapping
+// (issue #625): date-classified allocation failures name the date
+// cause; everything else keeps the caller's generic reason.
+func TestTurnAllocFailureReason(t *testing.T) {
+	expired := x509.CertificateInvalidError{Detail: "current time 2026-06-01 is after 2026-01-01"}
+	notYet := x509.CertificateInvalidError{Detail: "current time 2026-01-01 is before 2027-01-01"}
+	if got := turnAllocFailureReason(expired, "turn-allocate-failed"); got != "tls-cert-date-expired" {
+		t.Fatalf("expired reason = %q, want tls-cert-date-expired", got)
+	}
+	if got := turnAllocFailureReason(fmt.Errorf("dial: %w", notYet), "turn-rebind-failed"); got != "tls-cert-date-not-yet-valid" {
+		t.Fatalf("not-yet-valid reason = %q, want tls-cert-date-not-yet-valid", got)
+	}
+	if got := turnAllocFailureReason(errors.New("connection refused"), "turn-allocate-failed"); got != "turn-allocate-failed" {
+		t.Fatalf("generic reason = %q, want turn-allocate-failed passthrough", got)
+	}
+	if got := turnAllocFailureReason(nil, "turn-rebind-failed"); got != "turn-rebind-failed" {
+		t.Fatalf("nil reason = %q, want turn-rebind-failed passthrough", got)
+	}
+}
+
+// TestDialSocksRemoteCertDateCode drives a real setup dial against
+// TLS registrars with expired / not-yet-valid leaves (issue #625 Go
+// leg): the handshake failure must classify to -2 / -3 so Ensure*
+// can return the dedicated clock-skew codes.
+func TestDialSocksRemoteCertDateCode(t *testing.T) {
+	cases := []struct {
+		name      string
+		notBefore time.Time
+		notAfter  time.Time
+		want      int
+	}{
+		{"expired", time.Now().Add(-2 * time.Hour), time.Now().Add(-time.Hour), -2},
+		{"not yet valid", time.Now().Add(time.Hour), time.Now().Add(2 * time.Hour), -3},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cert, pool := testCAAndLeafWindow(t, tc.notBefore, tc.notAfter)
+			tlsAddr, accept, closeFn := startTestTlsServer(t, cert)
+			defer closeFn()
+			go func() {
+				for {
+					conn, err := accept()
+					if err != nil {
+						return
+					}
+					go func(c net.Conn) {
+						defer func() { _ = c.Close() }()
+						_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+						buf := make([]byte, 64)
+						_, _ = c.Read(buf)
+					}(conn)
+				}
+			}()
+			_, socksAddr := startFakeSocksServer(t, tlsAddr, "accept")
+			inst := &sipRelayInstance{
+				transport:      "SOCKS5TLS",
+				remoteHost:     "127.0.0.1",
+				remotePort:     5061,
+				localPort:      5060,
+				tlsRootCAs:     pool,
+				socksMode:      true,
+				socksProxy:     socksAddr,
+				socksUser:      "socks-user",
+				socksPassword:  "socks-pass",
+				key:            "socks-certdate-test",
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			// startSocksTunnel only opens the loopback listener; the
+			// remote TLS dial (and its date failure) happens here.
+			conn, err := inst.dialSocksRemoteOnce(ctx)
+			if err == nil {
+				_ = conn.Close()
+				t.Fatal("dialSocksRemoteOnce succeeded against date-invalid cert, want handshake failure")
+			}
+			if got := relayTLSDateFailureCode(err); got != tc.want {
+				t.Fatalf("relayTLSDateFailureCode(%v) = %d, want %d", err, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestEnsureSocksRelayCertDateCodes drives EnsureSocksRelay against
+// expired / not-yet-valid / valid TLS registrars (issue #625 Go
+// leg): the eager probe in startSocksTunnel must surface date
+// failures as -2/-3 at creation time, while a healthy registrar
+// returns a loopback port.
+func TestEnsureSocksRelayCertDateCodes(t *testing.T) {
+	cases := []struct {
+		name      string
+		notBefore time.Time
+		notAfter  time.Time
+		label     string
+		want      func(int) bool
+	}{
+		{"expired", time.Now().Add(-2 * time.Hour), time.Now().Add(-time.Hour), "-2", func(c int) bool { return c == -2 }},
+		{"not yet valid", time.Now().Add(time.Hour), time.Now().Add(2 * time.Hour), "-3", func(c int) bool { return c == -3 }},
+		{"valid", time.Now().Add(-time.Hour), time.Now().Add(time.Hour), ">0", func(c int) bool { return c > 0 }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cert, _, caPEM := testCAAndLeafWindowPEM(t, tc.notBefore, tc.notAfter)
+			tlsAddr, accept, closeFn := startTestTlsServer(t, cert)
+			defer closeFn()
+			go func() {
+				for {
+					conn, err := accept()
+					if err != nil {
+						return
+					}
+					go func(c net.Conn) {
+						defer func() { _ = c.Close() }()
+						_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+						buf := make([]byte, 64)
+						_, _ = c.Read(buf)
+					}(conn)
+				}
+			}()
+			_, socksAddr := startFakeSocksServer(t, tlsAddr, "accept")
+			proxyHost, proxyPortStr, err := net.SplitHostPort(socksAddr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			proxyPort, err := strconv.Atoi(proxyPortStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			caPath := filepath.Join(t.TempDir(), "ca.pem")
+			if err := os.WriteFile(caPath, caPEM, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got := EnsureSocksRelay(proxyHost, proxyPort, "socks-user", "socks-pass", false, "127.0.0.1", 5061, caPath)
+			if !tc.want(got) {
+				t.Fatalf("EnsureSocksRelay = %d, want %s", got, tc.label)
+			}
+			StopAllRelays()
+		})
+	}
 }
 
 func TestDialRemoteTLSVerifiesServerNameAndCA(t *testing.T) {
@@ -717,6 +903,131 @@ func TestRelayStatsWindow(t *testing.T) {
 	relay.flushRelayStats()
 }
 
+// blockingWriteConn parks WriteTo until released, so a flush can be
+// injected mid-write deterministically (ccpump DEFECTS on #662).
+type blockingWriteConn struct {
+	net.PacketConn
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (c *blockingWriteConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	close(c.entered)
+	<-c.release
+	return c.PacketConn.WriteTo(p, addr)
+}
+
+// TestPumpMidWriteFlushDoesNotStrand pins ccpump DEFECT 1 on #662:
+// statsMu makes track-then-bump atomic against the flush's idle
+// delete, so a packet whose WriteTo was in flight during an idle
+// flush is still counted and still tracked afterwards.
+func TestPumpMidWriteFlushDoesNotStrand(t *testing.T) {
+	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = localConn.Close() }()
+	realTail, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = realTail.Close() }()
+	tail := &blockingWriteConn{PacketConn: realTail, entered: make(chan struct{}), release: make(chan struct{})}
+
+	relay := &rtpRelay{
+		localConn:    localConn,
+		tailConn:     tail,
+		localPort:    localConn.LocalAddr().(*net.UDPAddr).Port,
+		lastActive:   time.Now(),
+		kind:         "audio-rtp",
+		remoteTarget: &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 20000},
+	}
+	trackRelayLive(relay)
+	go relay.pumpLocalToTailnet()
+	defer relay.close()
+
+	phoneSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = phoneSock.Close() }()
+	if _, err := phoneSock.WriteToUDP([]byte("up"), localConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-tail.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("pump never entered WriteTo")
+	}
+	// Idle flush while the write is parked (v2 unregistered here).
+	relay.flushRelayStats()
+	relay.statsMu.Lock()
+	preTracked := relay.statsTracked
+	relay.statsMu.Unlock()
+	if preTracked {
+		t.Fatal("precondition broken: relay still tracked after idle flush mid-write")
+	}
+	close(tail.release)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		relay.statsMu.Lock()
+		tracked := relay.statsTracked
+		relay.statsMu.Unlock()
+		if tracked && relay.txPkts.Load() == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("stranded after mid-write flush: tracked=%v txPkts=%d txBytes=%d",
+				tracked, relay.txPkts.Load(), relay.txBytes.Load())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	relayLiveMu.Lock()
+	_, inLive := relayLive[relay]
+	relayLiveMu.Unlock()
+	if !inLive {
+		t.Fatal("relay not in relayLive after mid-write flush + successful bump")
+	}
+}
+
+// TestDropOnlyBumpsRetrack pins ccpump DEFECT 2 on #662: drop-path
+// bumps (spoof/nil) go through bumpStats, so an idle-unregistered
+// relay re-tracks on drop-only activity instead of stranding
+// counters until a forwarded packet arrives.
+func TestDropOnlyBumpsRetrack(t *testing.T) {
+	relay := &rtpRelay{kind: "audio-rtp"}
+	trackRelayLive(relay)
+	relay.flushRelayStats() // idle window: unregisters
+	relay.statsMu.Lock()
+	if relay.statsTracked {
+		relay.statsMu.Unlock()
+		t.Fatal("relay still tracked after idle flush")
+	}
+	relay.statsMu.Unlock()
+
+	relay.bumpStats(func() { relay.txSpoof.Add(1) })
+	relay.bumpStats(func() { relay.rxNil.Add(1) })
+
+	relay.statsMu.Lock()
+	tracked := relay.statsTracked
+	relay.statsMu.Unlock()
+	if !tracked {
+		t.Fatal("drop-only bumps did not re-track relay")
+	}
+	if relay.txSpoof.Load() != 1 || relay.rxNil.Load() != 1 {
+		t.Fatalf("drop counters lost: txSpoof=%d rxNil=%d", relay.txSpoof.Load(), relay.rxNil.Load())
+	}
+	// And the next flush emits (does not unregister) that window.
+	relay.flushRelayStats()
+	relay.statsMu.Lock()
+	tracked = relay.statsTracked
+	relay.statsMu.Unlock()
+	if !tracked {
+		t.Fatal("relay unregistered despite emitting drop window")
+	}
+}
+
 type testAddr string
 
 func (a testAddr) Network() string { return "test" }
@@ -1030,32 +1341,153 @@ func itoa(v int) string {
 	return digits
 }
 
+// TestSocks5AddressEncodings pins socks5Address wire formats (issue
+// #53 reconciliation): IPv4 ATYP=0x01, IPv6 ATYP=0x04, domain
+// ATYP=0x03 with length prefix, and fail-closed invalid inputs.
+func TestSocks5AddressEncodings(t *testing.T) {
+	cases := []struct {
+		host string
+		port int
+		want []byte
+	}{
+		{"127.0.0.1", 5061, []byte{0x01, 127, 0, 0, 1, 0x13, 0xC5}},
+		{"::1", 5061, append(append([]byte{0x04}, net.ParseIP("::1").To16()...), 0x13, 0xC5)},
+		{"sip.example.com", 5061, append(append([]byte{0x03, 15}, []byte("sip.example.com")...), 0x13, 0xC5)},
+	}
+	for _, tc := range cases {
+		got, err := socks5Address(tc.host, tc.port)
+		if err != nil {
+			t.Fatalf("socks5Address(%q, %d): %v", tc.host, tc.port, err)
+		}
+		if !bytes.Equal(got, tc.want) {
+			t.Fatalf("socks5Address(%q, %d) = %v, want %v", tc.host, tc.port, got, tc.want)
+		}
+	}
+	for _, bad := range []struct {
+		host string
+		port int
+	}{
+		{"sip.example.com", 0},
+		{"sip.example.com", 65536},
+		{"", 5061},
+		{strings.Repeat("a", 256), 5061},
+	} {
+		if _, err := socks5Address(bad.host, bad.port); err == nil {
+			t.Fatalf("socks5Address(%q, %d) succeeded, want error", bad.host, bad.port)
+		}
+	}
+}
+
+// TestSocks5ConnectDomainAtyp03 drives socks5Connect against a fake
+// proxy on net.Pipe (issue #53 reconciliation): the CONNECT request
+// must carry ATYP=0x03 domain addressing, and an ATYP=0x03
+// bound-address reply must parse.
+func TestSocks5ConnectDomainAtyp03(t *testing.T) {
+	client, proxy := net.Pipe()
+	defer func() { _ = client.Close() }()
+	defer func() { _ = proxy.Close() }()
+	_ = client.SetDeadline(time.Now().Add(5 * time.Second))
+	_ = proxy.SetDeadline(time.Now().Add(5 * time.Second))
+
+	errCh := make(chan error, 1)
+	go func() {
+		greet := make([]byte, 3)
+		if _, err := io.ReadFull(proxy, greet); err != nil {
+			errCh <- err
+			return
+		}
+		if !bytes.Equal(greet, []byte{0x05, 0x01, 0x00}) {
+			errCh <- fmt.Errorf("greeting = %v", greet)
+			return
+		}
+		if _, err := proxy.Write([]byte{0x05, 0x00}); err != nil {
+			errCh <- err
+			return
+		}
+		head := make([]byte, 4)
+		if _, err := io.ReadFull(proxy, head); err != nil {
+			errCh <- err
+			return
+		}
+		if !bytes.Equal(head, []byte{0x05, 0x01, 0x00, 0x03}) {
+			errCh <- fmt.Errorf("connect head = %v, want ATYP domain", head)
+			return
+		}
+		lb := make([]byte, 1)
+		if _, err := io.ReadFull(proxy, lb); err != nil {
+			errCh <- err
+			return
+		}
+		domain := make([]byte, int(lb[0]))
+		if _, err := io.ReadFull(proxy, domain); err != nil {
+			errCh <- err
+			return
+		}
+		if string(domain) != "sip.example.com" {
+			errCh <- fmt.Errorf("connect domain = %q", domain)
+			return
+		}
+		pb := make([]byte, 2)
+		if _, err := io.ReadFull(proxy, pb); err != nil {
+			errCh <- err
+			return
+		}
+		if !bytes.Equal(pb, []byte{0x13, 0xC5}) {
+			errCh <- fmt.Errorf("connect port bytes = %v", pb)
+			return
+		}
+		reply := append([]byte{0x05, 0x00, 0x00, 0x03, 11}, []byte("bound.local")...)
+		reply = append(reply, 0x0A, 0x0B)
+		if _, err := proxy.Write(reply); err != nil {
+			errCh <- err
+			return
+		}
+		errCh <- nil
+	}()
+
+	if err := socks5Connect(context.Background(), client, "sip.example.com", 5061, "", ""); err != nil {
+		t.Fatalf("socks5Connect domain: %v", err)
+	}
+	if err := <-errCh; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestServeFramedOverSocksForwardsSipFrames(t *testing.T) {
 	cert, pool := testCAAndLeaf(t)
 	tlsAddr, accept, closeFn := startTestTlsServer(t, cert)
 	defer closeFn()
 
-	// Fake TLS SIP registrar: read one frame, reply 200.
+	// Fake TLS SIP registrar: read one frame, reply 200. Accept loop
+	// (not single-accept): startSocksTunnel's eager probe dial
+	// consumes one connection before the real framed leg (#625).
 	received := make(chan string, 1)
 	go func() {
-		conn, err := accept()
-		if err != nil {
-			return
+		for {
+			conn, err := accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer func() { _ = conn.Close() }()
+				frame, err := readSipTcpFrame(bufio.NewReader(conn))
+				if err != nil {
+					return
+				}
+				select {
+				case received <- string(frame):
+				default:
+				}
+				resp := "SIP/2.0 200 OK\r\n" +
+					"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1\r\n" +
+					"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+					"To: <sip:101@127.0.0.1>\r\n" +
+					"Call-ID: t1\r\n" +
+					"CSeq: 1 REGISTER\r\n" +
+					"Content-Length: 0\r\n\r\n"
+				_, _ = conn.Write([]byte(resp))
+			}(conn)
 		}
-		defer func() { _ = conn.Close() }()
-		frame, err := readSipTcpFrame(bufio.NewReader(conn))
-		if err != nil {
-			return
-		}
-		received <- string(frame)
-		resp := "SIP/2.0 200 OK\r\n" +
-			"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1\r\n" +
-			"From: <sip:101@127.0.0.1>;tag=1\r\n" +
-			"To: <sip:101@127.0.0.1>\r\n" +
-			"Call-ID: t1\r\n" +
-			"CSeq: 1 REGISTER\r\n" +
-			"Content-Length: 0\r\n\r\n"
-		_, _ = conn.Write([]byte(resp))
 	}()
 
 	socks, socksAddr := startFakeSocksServer(t, tlsAddr, "accept")

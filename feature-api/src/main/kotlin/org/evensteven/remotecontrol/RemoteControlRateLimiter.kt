@@ -15,6 +15,21 @@ import kotlin.math.pow
  * - Per-source ([sourceId], e.g. peerId/keyId) auth-failure exponential lockout backoff.
  * - Thread-safe via [synchronized]. No platform imports, no third-party deps, no sleeps.
  * - [toString] redacts all key/source identifiers (zero PII).
+ *
+ * Clock domains (#689): two injected clocks, never mixed.
+ * - [clockMs] drives ONLY the token-bucket refill, unchanged from before (its refill
+ *   already clamps backward jumps; a forward jump can still refill early — token
+ *   logic is deliberately untouched by this change).
+ * - [elapsedMs] is the MONOTONIC clock (default: `System.nanoTime()` in millis; this
+ *   module is Android-free, so no `android.os.SystemClock`). It alone drives the
+ *   auth lockout deadline (`lockedUntilMonoMs`) and every `LockedOut.retryAfterMs`
+ *   computation, so a forward wall jump cannot end a lockout early and a backward
+ *   wall jump cannot extend it beyond the real lockout duration. The
+ *   [Decision.LockedOut] API shape (a bare retry-after duration) is preserved, so
+ *   no display-safe wall translation is needed.
+ * Residual: callers that still pass a wall clock as [clockMs] keep the legacy
+ * refill behaviour above; surfacing a skew hint to senders is deferred to wiring
+ * (rc-integrate owns it), not this library limiter.
  */
 class RemoteControlRateLimiter(
     private val clockMs: () -> Long,
@@ -27,6 +42,12 @@ class RemoteControlRateLimiter(
     private val baseLockoutMs: Long = 1_000L,
     private val maxLockoutMs: Long = 5 * 60_000L,
     private val maxAuthSources: Int = 256,
+    /**
+     * Monotonic clock for auth-lockout deadlines only (see class KDoc). Appended last
+     * with a default so existing positional/named callers keep compiling unchanged.
+     * [clockMs] remains required and continues to drive token refill only.
+     */
+    private val elapsedMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     init {
         require(burstCapacity > 0.0) { "burstCapacity must be > 0" }
@@ -75,7 +96,9 @@ class RemoteControlRateLimiter(
 
     private data class AuthState(
         var consecutiveFailures: Int = 0,
-        var lockedUntilMs: Long = 0L,
+        // Monotonic domain; Long.MIN_VALUE sentinel = never locked (nanoTime-millis
+        // may legitimately be negative, so 0 is not a safe "unset" value here).
+        var lockedUntilMonoMs: Long = Long.MIN_VALUE,
     )
 
     // Access-order LinkedHashMap for deterministic LRU eviction.
@@ -137,12 +160,12 @@ class RemoteControlRateLimiter(
      */
     @Synchronized
     fun recordAuthFailure(sourceId: String): Decision {
-        val now = safeNow()
+        val monoNow = safeMonoNow()
         val state = authSources.getOrPut(sourceId) { AuthState() }
         // If already locked out and lock hasn't expired, keep it locked (do not escalate).
-        if (state.consecutiveFailures >= maxConsecutiveFailures && state.lockedUntilMs > now) {
+        if (state.consecutiveFailures >= maxConsecutiveFailures && state.lockedUntilMonoMs > monoNow) {
             // touch done by get
-            return Decision.LockedOut(retryAfterMs = state.lockedUntilMs - now)
+            return Decision.LockedOut(retryAfterMs = max(0L, state.lockedUntilMonoMs - monoNow))
         }
         // If lock expired, keep the failure counter so backoff escalates on the next failure.
         // Only recordAuthSuccess() resets the counter.
@@ -150,8 +173,8 @@ class RemoteControlRateLimiter(
         if (state.consecutiveFailures >= maxConsecutiveFailures) {
             val exponent = state.consecutiveFailures - maxConsecutiveFailures
             val lockoutMs = computeLockoutMs(exponent)
-            state.lockedUntilMs = safeAdd(now, lockoutMs)
-            return Decision.LockedOut(retryAfterMs = max(0L, state.lockedUntilMs - now))
+            state.lockedUntilMonoMs = safeAdd(monoNow, lockoutMs)
+            return Decision.LockedOut(retryAfterMs = max(0L, state.lockedUntilMonoMs - monoNow))
         }
         return Decision.Allowed
     }
@@ -163,7 +186,7 @@ class RemoteControlRateLimiter(
     fun recordAuthSuccess(sourceId: String) {
         val state = authSources.getOrPut(sourceId) { AuthState() }
         state.consecutiveFailures = 0
-        state.lockedUntilMs = 0L
+        state.lockedUntilMonoMs = Long.MIN_VALUE
     }
 
     /**
@@ -171,11 +194,11 @@ class RemoteControlRateLimiter(
      */
     @Synchronized
     fun checkAuthLockout(sourceId: String): Decision {
-        val now = safeNow()
+        val monoNow = safeMonoNow()
         val state = authSources[sourceId] ?: return Decision.Allowed
         // access-order touched by get
-        if (state.consecutiveFailures >= maxConsecutiveFailures && state.lockedUntilMs > now) {
-            return Decision.LockedOut(retryAfterMs = state.lockedUntilMs - now)
+        if (state.consecutiveFailures >= maxConsecutiveFailures && state.lockedUntilMonoMs > monoNow) {
+            return Decision.LockedOut(retryAfterMs = max(0L, state.lockedUntilMonoMs - monoNow))
         }
         return Decision.Allowed
     }
@@ -238,7 +261,11 @@ class RemoteControlRateLimiter(
         return min(maxLockoutMs, max(baseLockoutMs, asLong))
     }
 
+    /** Wall/clockMs domain: token-bucket refill ONLY (unchanged). */
     private fun safeNow(): Long = clockMs()
+
+    /** Monotonic domain: auth-lockout deadlines and retryAfter ONLY. */
+    private fun safeMonoNow(): Long = elapsedMs()
 
     private fun safeAdd(a: Long, b: Long): Long {
         val r = a + b

@@ -28,6 +28,8 @@ import org.evensteven.phone.data.UnifiedCallLogRepository
 import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
+import org.evensteven.phone.messaging.VoipMsDirectConfig
+import org.evensteven.phone.messaging.VoipMsDirectPort
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -364,14 +366,22 @@ class EvenStevenApp : Application() {
         providerMessages = ProviderMessageService(
             repository = voipMessageRepository,
             media = ProviderMediaStore(File(filesDir, "provider_media")),
-            accounts = { sipAccountRepository.getMessageRelays().keys },
+            accounts = { sipAccountRepository.getVoipMsTokens().keys + sipAccountRepository.getMessageRelays().keys },
             portOf = { id ->
-                sipAccountRepository.getMessageRelays()[id]
-                    ?.takeIf { it.isUsable && sipAccountRepository.getAccount(id)?.enabled == true }
+                val account = sipAccountRepository.getAccount(id)
+                sipAccountRepository.getVoipMsTokens()[id]?.takeIf { account?.enabled == true }?.let { token ->
+                    VoipMsDirectPort(VoipMsDirectConfig(token, from = account!!.cleanUser))
+                } ?: sipAccountRepository.getMessageRelays()[id]
+                    ?.takeIf { it.isUsable && account?.enabled == true }
                     ?.let(::RelayMessagePort)
             },
             // Only UnifiedPush has an address that others can call; direct ntfy has the same shape.
             wakeEndpoint = { if (settingsRepository.current.pushEnabled) pushNotificationManager.currentDisplayEndpoint() else "" },
+            relayOf = { id ->
+                sipAccountRepository.getMessageRelays()[id]
+                    ?.takeIf { it.isUsable && sipAccountRepository.getAccount(id)?.enabled == true }
+                    ?.let(::RelayMessagePort)
+            },
             domainOf = { id -> sipAccountRepository.getAccount(id)?.domain.orEmpty() },
             onIncoming = { message -> Handler(Looper.getMainLooper()).post { callCoordinator.announceIncomingMessage(message) } },
             log = { line -> Log.i(TAG, line) },
@@ -413,7 +423,7 @@ class EvenStevenApp : Application() {
                 }
             }
         )
-        pushSettingsProvider = SettingsPushSettingsProvider(settingsRepository)
+        pushSettingsProvider = SettingsPushSettingsProvider(settingsRepository, sipAccountRepository)
         webPushKeyProvider = SipAccountWebPushKeyProvider(sipAccountRepository)
         pushWakeCallbacks = AppPushWakeCallbacks(
             wakeSip = {
@@ -438,13 +448,9 @@ class EvenStevenApp : Application() {
         )
         pushNotificationManager = PushNotificationManager(
             context = this,
-            settingsRepository = settingsRepository,
-            sipAccountRepository = sipAccountRepository,
-            logSink = { line -> pushWakeCallbacks.log(line) },
-            onEndpointChanged = {
-                pushWakeCallbacks.onEndpointChanged(settingsRepository.current.pushUnifiedEndpoint)
-            },
-            onWakeSip = { pushWakeCallbacks.onWakeSip() }
+            settings = pushSettingsProvider,
+            webPushKeys = webPushKeyProvider,
+            wakeCallbacks = pushWakeCallbacks,
         )
         pushLifecycle = PushManagerLifecycle(pushNotificationManager, pushSettingsProvider)
         // Process-lifetime host for the UnifiedPush receiver. Registered once

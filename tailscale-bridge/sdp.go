@@ -577,12 +577,16 @@ func rewriteContactEntry(val, replacement string, forceTcp, preserveWhitespace b
 		return val, ""
 	}
 	hostStart := schemeEnd + 1
-	if at := strings.LastIndex(uri[:firstSemicolon(uri, hostStart)], "@"); at >= 0 {
-		hostStart = at + 1
-	}
 	hostEnd := firstSemicolon(uri, hostStart)
 	if q := strings.IndexByte(uri[hostStart:hostEnd], '?'); q >= 0 {
 		hostEnd = hostStart + q
+	}
+	if at := strings.LastIndex(uri[hostStart:hostEnd], "@"); at >= 0 {
+		hostStart += at + 1
+		hostEnd = firstSemicolon(uri, hostStart)
+		if q := strings.IndexByte(uri[hostStart:hostEnd], '?'); q >= 0 {
+			hostEnd = hostStart + q
+		}
 	}
 	if hostEnd <= hostStart {
 		return val, ""

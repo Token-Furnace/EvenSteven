@@ -201,6 +201,11 @@ class LinphoneSocksTurnContractTest {
 
         assertTrue(coordinator.contains("eng.reinviteActiveRelayCalls(relayKey)"))
         assertTrue(coordinator.contains("engine?.terminateRelayCallsOnFailure(relayKey, reason)"))
+        // Issue #625 TURN leg: fixed date reason codes are allowlisted
+        // into the coordinator log line (raw reasons never logged).
+        assertTrue(coordinator.contains("tls-cert-date-expired"))
+        assertTrue(coordinator.contains("tls-cert-date-not-yet-valid"))
+        assertTrue(coordinator.contains("reason=\$reason"))
 
         // EmbeddedTailscaleManager rebinds SOCKS+TURN before the embeddedTailscaleEnabled early return.
         val onAvailIdx = manager.indexOf("override fun onAvailable(network: Network)")

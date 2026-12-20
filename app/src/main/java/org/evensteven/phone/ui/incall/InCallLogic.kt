@@ -353,13 +353,16 @@ fun needsAudioRouteDialog(availableRouteCount: Int): Boolean =
 /**
  * What the in-call UI may show for the audio route (issue #56 slice B).
  * [primary] is the playback route to display, [capture] the microphone route
- * only when it differs from [primary], and [mismatch] when a confirmed value
- * contradicts the request.
+ * only when it differs from [primary], [mismatch] when a confirmed value
+ * contradicts the request, and [pending] when a requested playback route has
+ * not been confirmed or observed yet (the tile then says so via its
+ * stateDescription, #56 slice 2).
  */
 data class ReportedRouteDisplay(
     val primary: AudioRoute,
     val capture: AudioRoute?,
-    val mismatch: Boolean
+    val mismatch: Boolean,
+    val pending: Boolean = false
 )
 
 /**
@@ -378,6 +381,23 @@ data class ReportedRouteDisplay(
  * state (#56). When a side has actual data it replaces the engine-confirmed
  * value for that side only; a null actual side keeps the engine value. The
  * engine-confirmed parameters (and [UnifiedCallInfo] fields) stay in place.
+ *
+ * [pending] (#56 slice 2) is the playback-route request still in flight: a
+ * route was requested ([requested] != null), the DISPLAYED [primary] differs
+ * from the requested playback route, and neither the actual playback nor the
+ * engine-confirmed playback equals the request. Derived from the override
+ * chain above: actual wins over confirmed, confirmed wins over the request
+ * for display, so a request counts as applied only when one of those sides
+ * reports it. Consequences pinned by tests: no request (null) is never
+ * pending; actual == requested is not pending even when the stale
+ * confirmation contradicts it; confirmed == requested is not pending even
+ * when a stale actual observation overrides the display; a request shown
+ * against stale confirmed/actual sides (the route change has not settled) is
+ * pending. Capture-side differences alone never set [pending]: the tile is
+ * playback-only (capture surfaces separately in the route dialog), so a
+ * microphone contradiction marks [mismatch] but not a pending playback
+ * request. [mismatch] keeps its own semantics and is not a subset or
+ * superset of [pending].
  */
 fun reportedRouteDisplay(
     requested: AudioRoute?,
@@ -390,18 +410,31 @@ fun reportedRouteDisplay(
     val playback = actualPlayback ?: confirmedPlayback
     val capture = actualCapture ?: confirmedCapture
     if (playback == null && capture == null) {
+        // Nothing is confirmed or observed: the request itself is shown (or
+        // the legacy fallback with no request), so the displayed playback
+        // route equals the request whenever one exists - never pending.
         return ReportedRouteDisplay(
             primary = requested ?: legacyFallback,
             capture = null,
-            mismatch = false
+            mismatch = false,
+            pending = false
         )
     }
     val primary = playback ?: requested ?: legacyFallback
+    // Playback-only pending request (#56 slice 2): requested, shown
+    // differently, and neither actual nor confirmed playback reports the
+    // requested route as applied. Capture sides are deliberately excluded
+    // (see the function KDoc) because the tile displays playback only.
+    val pending = requested != null &&
+        primary != requested &&
+        actualPlayback != requested &&
+        confirmedPlayback != requested
     return ReportedRouteDisplay(
         primary = primary,
         capture = capture?.takeIf { it != primary },
         mismatch = (playback != null && playback != requested) ||
-            (capture != null && capture != requested)
+            (capture != null && capture != requested),
+        pending = pending
     )
 }
 
@@ -481,6 +514,27 @@ fun formatDuration(totalSeconds: Long): String {
 /** Incoming phase swaps the control deck for the answer/decline controls. */
 fun isIncomingControlsVisible(phase: CallPhase?): Boolean =
     phase == CallPhase.INCOMING
+
+/**
+ * #678 landscape incoming: window heights at or above this (dp) keep the
+ * spacious incoming layout; anything shorter compacts it so the full-screen
+ * Answer/Decline controls stay on-screen. Landscape-only; portrait always
+ * keeps the spacious layout regardless of height.
+ */
+const val COMPACT_INCOMING_MAX_WINDOW_HEIGHT_DP = 520f
+
+/**
+ * #678 landscape incoming: the incoming presentation compacts when the window
+ * is landscape and short ([windowHeightDp] below the threshold) or the user's
+ * font scale crowds the short axis. Portrait (landscape = false) never compacts,
+ * so portrait behavior is unchanged at any height or font scale.
+ */
+fun compactIncomingPresentation(
+    landscape: Boolean,
+    windowHeightDp: Float,
+    fontScale: Float
+): Boolean =
+    landscape && (windowHeightDp < COMPACT_INCOMING_MAX_WINDOW_HEIGHT_DP || fontScale >= 1.2f)
 
 /** Secondary/held-call banner is shown exactly when a secondary call exists. */
 fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
@@ -773,6 +827,14 @@ object InCallLogic {
 
     /** Alias for [isValidDtmf] (test-peer proposed name). */
     fun isValidDtmfChar(ch: Char): Boolean = isValidDtmf(ch)
+
+    /** Delegates to the top-level [#678 compactIncomingPresentation]. */
+    fun compactIncomingPresentation(
+        landscape: Boolean,
+        windowHeightDp: Float,
+        fontScale: Float
+    ): Boolean =
+        org.evensteven.phone.ui.incall.compactIncomingPresentation(landscape, windowHeightDp, fontScale)
 
     /** Delegates to the top-level [shouldLockProximity]. */
     fun shouldLockProximity(

@@ -21,11 +21,16 @@ Source checks (always, against ROOT):
   3. dependencies: exactly one project dependency, :feature-push.
   4. wiring: settings.gradle.kts includes :feature-push-android inside the
      !shellOnly guard; app/build.gradle.kts depends on it.
-  5. ownership: UnifiedPushProtocol.kt, UnifiedPushReceiver.kt and
-     RaiseToForegroundService.kt exist in the module and are gone from the
-     app push package; the app manifest keeps its permissions, Tailscale
-     package query and Firebase removal but declares no push component or
-     UnifiedPush REGISTER query.
+  5. ownership: UnifiedPushProtocol.kt, UnifiedPushReceiver.kt,
+     RaiseToForegroundService.kt and PushNotificationManager.kt exist in the
+     module and are gone from the app push package; the app manifest keeps
+     its permissions, Tailscale package query and Firebase removal but
+     declares no push component or UnifiedPush REGISTER query.
+  6. import boundary: no Kotlin source in the module imports an app-layer
+     implementation package (org.evensteven.phone.{app,data,service,ui,
+     network,telecom,sip}) or EvenStevenApp itself. :feature-push contracts
+     (org.evensteven.phone.push.*) and :core-model types
+     (org.evensteven.phone.model.*) stay allowed.
 
 Merged-manifest check (--merged-manifest PATH, run by Android CI after the
 release assembly):
@@ -62,6 +67,11 @@ NAMESPACE = "org.evensteven.phone.push"
 RECEIVER = NAMESPACE + ".UnifiedPushReceiver"
 SERVICE = NAMESPACE + ".RaiseToForegroundService"
 FIREBASE_SERVICE = "org.linphone.core.tools.firebase.FirebaseMessaging"
+# The Google module's own FCM receive service (#670 checker fix): it
+# legitimately merges into the app manifest in the -PgooglePush variant from
+# its owner module, so the merged check must not flag it; every other
+# FirebaseMessaging service must still fail.
+OWNER_FCM_SERVICE = "org.evensteven.phone.googlepush.EvenStevenFirebaseMessagingService"
 REGISTER_ACTION = "org.unifiedpush.android.distributor.REGISTER"
 TAILSCALE_PACKAGE = "com.tailscale.ipn"
 RECEIVER_ACTIONS = {
@@ -71,9 +81,28 @@ RECEIVER_ACTIONS = {
     "org.unifiedpush.android.connector.REGISTRATION_FAILED",
 }
 SERVICE_ACTIONS = {"org.unifiedpush.android.connector.RAISE_TO_FOREGROUND"}
-MOVED = ("UnifiedPushProtocol.kt", "UnifiedPushReceiver.kt", "RaiseToForegroundService.kt")
+MOVED = (
+    "UnifiedPushProtocol.kt",
+    "UnifiedPushReceiver.kt",
+    "RaiseToForegroundService.kt",
+    "PushNotificationManager.kt",
+)
 COMPONENT_TAGS = ("activity", "service", "receiver", "provider")
 PROJECT_DEP = re.compile(r'project\(\s*"([^"]+)"\s*\)')
+# App-layer implementation packages (and the Application singleton) the
+# adapter module must never reach into. :feature-push contracts live in
+# org.evensteven.phone.push and :core-model types in org.evensteven.phone.model.
+FORBIDDEN_IMPORT_PREFIXES = (
+    "org.evensteven.phone.app.",
+    "org.evensteven.phone.data.",
+    "org.evensteven.phone.service.",
+    "org.evensteven.phone.ui.",
+    "org.evensteven.phone.network.",
+    "org.evensteven.phone.telecom.",
+    "org.evensteven.phone.sip.",
+)
+FORBIDDEN_IMPORTS = {"org.evensteven.phone.EvenStevenApp"}
+IMPORT = re.compile(r"^\s*import\s+([\w.]+(?:\.\*)?)\s*(?:as\s+\w+)?\s*(?://.*)?$")
 
 
 def _parse(path, out, label):
@@ -303,6 +332,30 @@ def _check_wiring(root):
     return out
 
 
+def _check_imports(root):
+    out = []
+    sources = sorted((root / MODULE / "src/main").rglob("*.kt"))
+    for path in sources:
+        rel = path.relative_to(root).as_posix()
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for n, line in enumerate(text.splitlines(), 1):
+            match = IMPORT.match(line)
+            if not match:
+                continue
+            name = match.group(1)
+            forbidden = name in FORBIDDEN_IMPORTS or any(
+                name == prefix.rstrip(".") or name.startswith(prefix)
+                for prefix in FORBIDDEN_IMPORT_PREFIXES
+            )
+            if forbidden:
+                out.append(
+                    f"{rel}:{n}: forbidden app-layer import {name!r} "
+                    "(:feature-push-android may use :feature-push contracts "
+                    "and :core-model types only)"
+                )
+    return out
+
+
 def _check_ownership(root):
     out = []
     for name in MOVED:
@@ -334,6 +387,18 @@ def _check_ownership(root):
                 if node.get(ANDROID + "name") == FIREBASE_SERVICE]
     if len(firebase) != 1 or firebase[0].get("{http://schemas.android.com/tools}node") != "remove":
         out.append(f"{APP_MANIFEST}: Firebase service removal entry must stay in app")
+    # Google slice exact-set equivalent: no FCM messaging service may be
+    # declared outside the module that owns it (the Linphone removal entry
+    # itself excepted), in either build variant.
+    TOOLS_NODE = "{http://schemas.android.com/tools}node"
+    fcm = [node for node in _components(app, "service")
+           if "FirebaseMessaging" in (node.get(ANDROID + "name") or "")
+           and node.get(TOOLS_NODE) != "remove"]
+    if fcm:
+        out.append(
+            f"{APP_MANIFEST}: FCM messaging service still declared in app: "
+            f"{[n.get(ANDROID + 'name') for n in fcm]}"
+        )
     return out
 
 
@@ -373,6 +438,14 @@ def merged_problems(merged_manifest):
                 if n.get(ANDROID + "name") == FIREBASE_SERVICE]
     if firebase:
         out.append(f"merged manifest: {FIREBASE_SERVICE} must stay removed")
+    fcm_merged = [n for n in _components(app, "service")
+                  if "FirebaseMessaging" in (n.get(ANDROID + "name") or "")
+                  and n.get(ANDROID + "name") != OWNER_FCM_SERVICE]
+    if fcm_merged:
+        out.append(
+            "merged manifest: FCM messaging service must not merge: "
+            f"{[n.get(ANDROID + 'name') for n in fcm_merged]}"
+        )
 
     intents = [a for a in tree.iter("action") if a.get(ANDROID + "name") == REGISTER_ACTION]
     if len(intents) != 1:
@@ -392,6 +465,7 @@ def problems(root):
         _check_source_manifest(root)
         + _check_build(root)
         + _check_wiring(root)
+        + _check_imports(root)
         + _check_ownership(root)
     )
 

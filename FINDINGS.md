@@ -1607,3 +1607,452 @@ is the point of the no-recreate contract.
 
 Emulator rotation proof owed emulator lane (state in PR body) - no emulators
 run in the leads VM per lane rules.
+
+# Issue #625 — TLS clock-skew classification ("your phone's date is wrong"), never weaken checks
+
+Branch: `fix/issue625-tls-clock-errors` (off `origin/main` 32640958). Refs #625
+(not Closes: emulator/device clock proof owed to the #598 matrix). No phone or
+emulator steps in this slice; host-JVM tests on the builder only.
+
+Already on main before this branch (commit 2ca17fe6, inspected at head):
+`Socks5TlsDialer` classifies `CertificateExpired`/`CertificateNotYetValid`/
+`CertificateDateInvalid` (verification unchanged, still fail-closed),
+`FailureCategory.labelRes` -> `cert_date_wrong` in EN + all 18 locales
+(English placeholder text everywhere; machine translation owed, review noted),
+plus `Socks5TlsDialerClassificationTest`. That commit left `labelRes` without a
+production caller and did not touch LinphoneEngine/baresip/relay surfaces.
+
+## Inventory at origin/main head (32640958)
+
+- Registration failure detail plumbing: `registrationFailureDetail(...)` in
+  `app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt:2532`
+  renders `SIP <code> <phrase>` (+ #365 Tailscale remedy hint, + #492 stickyCode);
+  table tests `RegistrationFailureDetailTest`. Existing pins assert io errors
+  surface as `SIP 503 io error` (phrase "io error", protocolCode 503).
+- `AccountStatus(id, state, detail)` detail flows raw into
+  `SettingsLinesSections.kt:273-276` (`state.labelRes • detail`) and into
+  `RouteError.SipAccountNotOnline.detail` -> `formatRouteError`
+  (`UnifiedCallCoordinator.kt:795-799`, message-send gate 1477) -> localized
+  `route_err_sip_offline` `%2$s`. Nothing localizes detail text today.
+- Call-end reasons: `SipEndReason.parse` (`sip-api`) engine-neutral;
+  `LinphoneEngine.endReasonText` uses `Call.errorInfo` protocolCode/phrase
+  (`callEndReasonText`), baresip forwards shim dialog-close text verbatim.
+- Relay events: Go bridge `RelayEventCallback.OnRelayMediaFailed(key, reason)`
+  -> `BundledTailnetBridge` -> `TailnetBridge.RelayEventListener` ->
+  `SocksTurnRelayController.onRelayMediaFailed` -> coordinator
+  `onSocksTurnRelayMediaFailed(relayKey, reason)` ->
+  `engine.terminateRelayCallsOnFailure(relayKey, reason)`. Today reasons are
+  fixed codes (`turn-allocate-failed`, `turn-rebind-failed`, `sip-leg-lost`, ...);
+  raw x509/TLS error text reaches Kotlin only through `emitLog` -> SIP-log lines
+  (`tailscale-bridge/sip_relay.go:1725,1811,1822` log `err.Error()`; the
+  io_error path never carries error text).
+- Strings: `cert_date_wrong` = "Your phone's date is wrong" already in EN + all
+  18 locales (values + values-{ar,be,de,es,et,fa,fi,iw,ja,lt,lv,ru,ug,uk,
+  zh-rCN,zh-rHK,zh-rSG,zh-rTW}); `route_err_*`/`reg_*` patterns inventoried;
+  locale count 18 + EN. No new string needed by this slice (machine-translation
+  review still owed for the placeholder-English locales, noted on the PR).
+- `RelayTlsRootPoolGuard` (feature-api): grep at head shows ZERO production
+  callers; only `feature-api/src/test/.../RelayTlsRootPoolGuardTest.kt`. History:
+  single commit b23adc1e (WikiSteve, 2026-12-18) "contract guard ... turns that
+  field regression into a unit-test failure" (#53). Its
+  `ExpiredRootIncluded`/`NotYetValidRootIncluded` verdicts compare root validity
+  vs `RootPolicy.nowMillis` (wall now).
+
+## What liblinphone 5.4.129 actually surfaces host-side (the mapping-site question)
+
+Read from linphone-sdk master (5.4.129 AAR javap + belle-sip/liblinphone source
+at github.com/BelledonneCommunications/linphone-sdk):
+
+- `ErrorInfo` Java API: `getProtocolCode/getPhrase/getReason/getSubErrorInfo/
+  getWarnings/getRetryAfter` (javap org.linphone.core.ErrorInfo). `Reason` enum
+  has NO certificate value (javap org.linphone.core.Reason: None..SasCheckRequired
+  only).
+- REGISTER over TLS with cert failure: belle-sip channel error ->
+  `transaction_handle_channel_error` -> refresher `process_io_error`
+  (`belle-sip/src/refresher.c`) calls the refresher listener with
+  `(503, "io error", willRetry)`; `SalRegisterOp::registerRefresherListener`
+  (`liblinphone/src/sal/register-op.cpp`) then
+  `sal_error_info_set(&op->mErrorInfo, SalReasonUnknown, "SIP", 503, "io error",
+  nullptr)` and `register_failure(op)`. Host-side: Failed + errorInfo
+  protocolCode=503 phrase="io error" reason Unknown; `sub_sei` null.
+- INVITE/call leg: `SalCallOp::processIoErrorCb` (transaction INIT)
+  `sal_error_info_set(..., SalReasonIOError, "SIP", 503, "I/O error", nullptr)`;
+  early-state transaction termination `503 "I/O error"`; timeout 408 "Request
+  timeout"/"no ACK received". No cert-specific text anywhere in ErrorInfo.
+- `belle_sip_io_error_event` carries only source/transport/host/port
+  (`belle-sip/include/belle-sip/listener.h` + `src/belle_sip_internal.h`): no
+  error message field, so the mbedTLS verify text never crosses into
+  `Account.errorInfo`/`Call.errorInfo`/subErrorInfo. The cert/date detail stays
+  in native logs only.
+- EvenSteven keeps verification fully on: `core.verifyServerCertificates(true)`,
+  `core.verifyServerCn(true)` (`LinphoneEngine.kt:222-223`) ->
+  `Sal::setTlsProperties` verifyExceptions `BELLE_TLS_VERIFY_NONE` (no
+  exceptions = fail closed on any reason). baresip shim `verify_server = true`
+  (`engine-baresip/src/main/cpp/jni_baresip_shim.c:615`).
+
+Conclusion: for LinphoneEngine SIP-TLS there is NO Kotlin-side mapping site that
+can see a certificate-date cause today — liblinphone surfaces cert failures as
+generic `503 io error`/`503 I/O error` indistinguishable from any IO error.
+Classifying on that text would false-positive every transport failure.
+Native-side owed, precisely: belle-sip/liblinphone would have to carry the TLS
+verify reason (e.g. subErrorInfo reason/phrase or a dedicated LinphoneReason) up
+to `Account.errorInfo`/`Call.errorInfo`; until then the clock hint cannot fire on
+LinphoneEngine registration/call-end surfaces without weakening or guessing.
+Emulator proof owed (#598 matrix cell "TLS certificates: clear user message").
+baresip: registration FAIL events carry native `bevent` text as detail
+(`jni_baresip_shim.c:343 emit_registration(..., text)`), so OpenSSL date-shaped
+verify text WOULD reach `AccountStatus.detail` and is classified by the shared
+text classifier below (belt-and-braces; native text shapes unverified on device,
+owed #598).
+
+## Implemented (this branch)
+
+1. `sip-api/.../CertDateClockSkew.kt` (new, pure): one shared classifier.
+   `classifyThrowable` walks causes for
+   `CertificateExpiredException`/`CertificateNotYetValidException` then message
+   markers; `classifyText` covers JVM security message shapes and the Go x509
+   equivalents (`x509: certificate has expired or is not yet valid: current
+   time X is before Y` -> NOT_YET_VALID, `... is after Y` -> EXPIRED, verified
+   against golang/go crypto/x509/verify.go CertificateInvalidError Detail
+   strings), OpenSSL shapes (`certificate has expired` / `certificate is not
+   yet valid`). Mixed causes without the discriminating phrase stay null (no
+   guess). `classifyValidity` window table. Verification never weakened:
+   classification only; every input still fails closed upstream.
+   Tests: `sip-api/.../CertDateClockSkewTest` 10/10 green
+   (`gradle :sip-api:test --tests ...CertDateClockSkewTest`, TOTAL tests=10
+   failures=0).
+2. Registration-detail surfaces render the localized hint. `SettingsLinesSections.kt`
+   (line-status `state.labelRes • detail`): date-shaped detail renders
+   `cert_date_wrong` localized + ` (underlying short error)` instead of the bare
+   text. `UnifiedCallCoordinator.formatRouteError` SipAccountNotOnline
+   detailSuffix and the message-send gate NotOnline suffix: same treatment with
+   `appContext.getString(R.string.cert_date_wrong)` inside `route_err_sip_offline`
+   `%2$s`. Non-date details byte-identical to before.
+3. Relay root-pool date classification wired into production (guard decision,
+   see below): `app/.../network/RelayRootPoolDateSkew.kt` reads the relay root
+   pool PEM (`SipTrustStore.ensure` output handed to the Go bridge) and maps
+   `RelayTlsRootPoolGuard` date verdicts to `CertDateCause`;
+   `EmbeddedTailscaleManager.ensureSipRelay` calls it before the leg dials and
+   logs category-only (`relayRootPoolDateSkewLogLine`, never hosts/PEM/key).
+   Verification untouched: the bridge still verifies every leg and still fails
+   closed; the classification only names the clock-skew cause.
+4. Shared classifier is engine-neutral (`sip-api`), so `engine-baresip` and
+   future relay-event mapping can use it without an app-module dependency;
+   `Socks5TlsDialer`'s landed companion classifier is left untouched (its tests
+   pin its exact markers).
+
+## Dead guard decision (RelayTlsRootPoolGuard) — executed: WIRE, not delete
+
+Evidence at head: zero production callers (grep above), single-author commit
+b23adc1e 2026-12-18 test-only contract guard for #53/#503. Its date verdicts
+(`ExpiredRootIncluded`/`NotYetValidRootIncluded` vs wall now) are exactly the
+clock-skew causes for relay TLS legs (date-skewed roots fail every chain
+fail-closed with bare `x509: certificate signed by unknown authority`-class
+errors), so deleting would throw away the only existing wall-now root-date
+classification; leaving it unwired keeps ambiguous dead code. Wired as in (3):
+production caller `relayRootPoolDateCause` at the relay root-pool prep, plus
+host-JVM tests. Owner (WikiSteve) notified via PR description; no FINDINGS
+mention of the guard existed before this section.
+
+## Tests (host JVM, builder VM19400 via es-ship run)
+
+- `gradle --console=plain :sip-api:test` -> BUILD SUCCESSFUL, sip-api tests=231
+  failures=0 (incl. new CertDateClockSkewTest 10).
+- `gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.network.RelayRootPoolDateSkewTest` -> app tests=5
+  failures=0 (hand-built DER fixtures mirror the guard's own TestPki; RSA modulus
+  >=512 bits required by CertificateFactory).
+- `gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.ui.StrictRouteErrorDisplayTest` -> 3/3 green (route-error
+  string/placeholder pins unchanged).
+- Full `:app:testDebugUnitTest` rerun on this branch: app tests=1796,
+  failures=1 errors=0 — the single failure is a stale builder-side
+  `DebugRelaySkewTmp` scratch class from my own debugging (file deleted from the
+  branch; builder worktree copy not re-synced by es-ship), not branch code.
+  Clean rerun owed before merge; targeted suites above are the evidence here.
+- `python3 -I scripts/check_locale_parity.py` failures=0 (warnings preexisting).
+
+## Proof owed / unsure
+
+- Emulator/device clock matrix (#598): SIP-TLS cert-date on LinphoneEngine
+  surfaces as generic `503 io error` today -> native-side owed (belle-sip/
+  liblinphone ErrorInfo chain); baresip native detail text shapes unverified;
+  SOCKS+TURN relay legs: Go must pass date errors through
+  `OnRelayMediaFailed(reason)`/ensure-return codes before Kotlin can classify
+  at `terminateRelayCallsOnFailure` (native-side owed, precisely: classify
+  `x509: certificate has expired or is not yet valid` + `is before/is after` in
+  the bridge and emit a dedicated reason code).
+- Locale machine-translation for `cert_date_wrong` (English placeholder in all
+  18 locales from 2ca17fe6) review owed; this slice adds no new string.
+- The `FailureCategory.labelRes` wiring from 2ca17fe6 still has no production
+  caller (dialer unconsumed by engines per its own scope note); not touched
+  here to avoid churn — flagged for the engine-consumption slice.
+
+## Rebase onto current main (2026-12-20 re-verify, helper44)
+
+Rebased from old base `origin/main 32640958` onto fresh `origin/main 00bb569c0`
+(merge of #666); PR commit fb24464e4 -> af7dd2a30 (content unchanged apart from
+merge resolutions) plus this note commit.
+
+Conflict files + resolution: FINDINGS.md was the only content conflict — main's
+newer `## #643 in-call screen rotation unlock` section vs this #625 section;
+resolved keep both sides, ours appended. `UnifiedCallCoordinator.kt` auto-merged
+main's #60 recording-notification repost job (+14 lines) beside this slice's
+formatRouteError / message-send-gate hunks (both sides verified present);
+`EmbeddedTailscaleManager.kt`, `SettingsLinesSections.kt` and the new
+classifier/test files auto-applied clean — main touched none of them between
+the bases (`git diff --stat 32640958 origin/main --` empty for those paths;
+FINDINGS.md +108, UnifiedCallCoordinator.kt +14 only).
+
+Redundancy vs main's landed equivalent (2ca17fe6, already ancestor of the old
+base): `Socks5TlsDialer.classifyCertificateDateCause` is private to the app
+module's SOCKS5 dialer leg, `FailureCategory.labelRes` -> `cert_date_wrong`
+(SipAccount.kt) has zero production callers, plus
+`Socks5TlsDialerClassificationTest`. Between 32640958 and 00bb569c0 no further
+clock classification landed (log grep cert|clock|skew|date empty apart from an
+unrelated docs commit). This slice's sip-api `CertDateClockSkew` shared
+classifier serves engine modules that cannot see the app-module dialer and
+wires surfaces 2ca17fe6 did not touch (registration detail, connection-failure
+render sites, relay root-pool prep); `Socks5TlsDialer` left untouched per item 4
+above — no duplicated wiring site. Marker overlap exists (JVM cause walk plus
+not yet valid / not valid until / notbefore / expired / notafter), but this
+classifier is stricter: mixed markers -> null and Go discriminating phrases
+"is after"/"is before" checked before the marker scan, while main's bare
+"before "/"after " substring match is broader and order-dependent. Reported;
+nothing deleted, nothing duplicated.
+
+AAR for current main: es-ship staged its store version for this tree's
+tailscale-bridge (tree 0b087ea34386…, build script d4f3d1ba289f…) built from
+current main's bridge sources (this branch does not touch tailscale-bridge);
+staged `app/libs/tailscale-bridge.aar` sha256
+6edf6821e8ab4d16ff85773daf59db02d6fa5cd54f4b75589dc0817b8982c022, API
+re-verified by javap: native `Tsbridge.ensureSipRelay(String, long, String,
+String)` 4-arg Long matches main's call sites (BundledTailnetBridge 4-arg,
+caCertPath plumbed). Outdated 42f69610 / diag377v2 not used. Compile proof: all
+suites below BUILD SUCCESSFUL.
+
+Clean full rerun on a FRESH builder tree (VM132 pve2; new es-run rem
+issue625-rebase-aaab0958 synced today, no stale scratch class; branch grep for
+DebugRelaySkewTmp hits only this section's history line):
+- Targeted: `gradle --console=plain :sip-api:test --tests
+  org.evensteven.phone.sip.CertDateClockSkewTest` -> TOTAL sip-api tests=10
+  failures=0; `gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.network.RelayRootPoolDateSkewTest --tests
+  org.evensteven.phone.ui.StrictRouteErrorDisplayTest
+  -x :app:verifyDebug16kNativeInputs` -> TOTAL app tests=8 failures=0 (5+3).
+- Full: `gradle --console=plain :app:testDebugUnitTest` -> BUILD SUCCESSFUL,
+  TOTAL app tests=1819 failures=0 errors=0 skipped=0;
+  `gradle --console=plain :sip-api:test` -> BUILD SUCCESSFUL, TOTAL sip-api
+  tests=231 failures=0 errors=0 skipped=0 (incl. CertDateClockSkewTest 10).
+  The prior 1796-tests/1-failure stale-scratch rerun above is superseded.
+- Locale parity: `python3 -I scripts/check_locale_parity.py` failures=0,
+  warnings=37 preexisting (cert_date_wrong pre-existing from 2ca17fe6; no new
+  string in this slice, just parity confirmed).
+
+## #678 landscape incoming call Answer/Decline off-screen (helper44, Refs #678)
+
+Board claim 02:22Z helper44 #678 confirmed. Issue: landscape incoming call -
+full-screen Answer/Decline controls off-screen/unreachable (R3b/R3c missed-call
+evidence, PR657 proof lane video-sub657 FINDINGS gate item PARTIAL-FAIL; audit
+seat vertical clipping budget InCallScreen.kt root content Column ~:338-345,
+answer/decline buttons :919-925/:944-951 colors :920/:946 at current
+main 30c59ba1).
+
+Inventory at origin/main 30c59ba13a9290408a325e3de552c788e6827b4b (fetched
+2026-12-20 ~02:25Z; PR657 rotation unlock merged, InCallActivity fullSensor +
+configChanges orientation|screenSize|screenLayout :132-140):
+- Root content Column (PixelInCallScreen) fillMaxSize + statusBarsPadding +
+  navigationBarsPadding + padding(horizontal=24.dp, vertical=16.dp),
+  horizontalAlignment Center, NOT scrollable (only stats dialog :1206 verticalScroll
+  repo-wide in file) -> fixed-height children overflow clip at the bottom when
+  their sum exceeds the short landscape window (sw411dp phone landscape window
+  height 411dp; content best case ~347dp after insets + 32dp padding).
+- Incoming presentation (phase INCOMING branch :869-955): SIP answer-with-video
+  Button fillMaxWidth height 58dp (:894), Decline/Answer Row spacedBy(16.dp)
+  weight(1f) height 64dp each (:923-925/:949-951) inside Column spacedBy(12.dp)
+  padding bottom 20dp; above it badge Row (:352+), Spacer 28dp (:606), caller
+  identity headlineLarge maxLines 2 (:621), remoteNumber titleMedium (:737),
+  timer, pulsing avatar Box 156dp pulse + 136dp Surface (:764-830) with weight
+  spacers around it, conference/participants/recording rows conditional.
+- Overflow arithmetic (worst incoming SIP video offer, cellular badges, 2-line
+  name, number, pulsing avatar): badges ~32 + spacer 28 + name 80 + number 28 +
+  spacers + timer 24 + avatar 156 + buttons 58+12+64+20+12 ~ 520dp fixed before
+  weights shrink to 0 -> excess over ~347dp content pushes the bottom controls
+  off-screen; matches audit "+115dp excess audio cellular / incoming minimum +5dp
+  before insets, with pulsing avatar +156dp ... off-screen".
+- Active-call deck avoids clipping by (a) auto-hide grid -> hidden state keeps
+  only Mute + hangup (~186dp deck), (b) live-video stage replaces the avatar block
+  with a single weight spacer (showVideoStage && remoteVideoLive branch :763-765),
+  (c) weight(1f) tiles reflow horizontally. Runtime proof R1c/R3d: active-call
+  landscape deck in-bounds tappable. Reuse: the incoming compact presentation
+  adopts (b) exactly - avatar block replaced by the same weight-only placeholder.
+- Adaptive helpers already in repo: BoxWithConstraints compact predicates
+  (MainActivity.kt:723/905/1039 maxWidth<308.dp || fontScale>=1.2f pattern with
+  threshold comments), LocalConfiguration precedent InCallScreen.kt:1215
+  fully-qualified, verticalScroll precedents dialogs/lists; no WindowSizeClass
+  anywhere (grep zero). No maxHeight precedent -> BoxWithConstraints maxHeight
+  wrapper is the existing pattern extended, not a parallel system.
+- Existing layout tests: InCallRegressionTest (pure InCallLogic pins, no Compose
+  UI infra), InCallRotationLockTest manifest/source pins, InCallStrictErrorSurfaceTest
+  source pins; module ships JUnit host tests only (no Robolectric/Compose UI
+  test deps) -> highest testable layer host-side is the extracted pure predicate
+  plus source-presence pins.
+
+Mechanism (files/lines, current main numbering may shift by the wrapper):
+- app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt: root content
+  Column (:357) wrapped in BoxWithConstraints(fillMaxSize) :341; compactIncoming =
+  phase INCOMING && landscape (LocalConfiguration orientation) &&
+  InCallLogic.compactIncomingPresentation(windowHeightDp=maxHeight.value,
+  fontScale) :345-354. Portrait (landscape=false) never compacts; active calls
+  (phase gate) untouched even in landscape - the deck branch keeps every fixed
+  height (pinned by test activeCallDeckHeightsUntouchedByCompactGate).
+- Compact sites gated `compactIncoming`: spacer 28->8dp (:606), caller identity
+  maxLines 2->1 (:621), remoteNumber row hidden (:737), detailBadge chip hidden,
+  pulsing avatar block replaced by the live-video-stage weight-only placeholder
+  (:763-767 comment #678), answer-with-video Button height 58->48dp (:894), Decline/
+  Answer height 64->52dp (:925/:951), incoming buttons Column gains
+  verticalScroll(rememberScrollState()) belt-and-braces only when compact
+  (:874-880) so windows too short even for compact stay reachable by scroll.
+- app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt: pure
+  compactIncomingPresentation(landscape, windowHeightDp, fontScale) =
+  landscape && (windowHeightDp < COMPACT_INCOMING_MAX_WINDOW_HEIGHT_DP=520f ||
+  fontScale >= 1.2f) + facade delegate; threshold 520dp separates landscape phones
+  (window height <= ~480dp compact) from tablets/portrait (>=600dp spacious);
+  fontScale arm mirrors the MainActivity compact predicate precedent but stays
+  landscape-gated so portrait large-font behavior is unchanged.
+- Landscape-reachability reasoning: compact budget worst case (SIP video offer,
+  badges, 2-line->1-line name, timer, buttons 48+12+52+20) ~244dp fixed vs ~347dp
+  landscape content -> ~100dp margin keeps Answer+Decline (+Answer-with-video)
+  on-screen at sw411dp landscape and small-height landscape down to ~260dp
+  content; below that the scroll fallback keeps them reachable. Hangup is not
+  rendered during INCOMING (deck is the else branch) so no hangup site needed
+  in-scope; active-call deck hangup :1108+ untouched per brief (runtime evidence:
+  active landscape deck in-bounds).
+- Portrait behavior unchanged: predicate false (landscape=false) at every
+  height/font scale (pinned portraitNeverCompactsAtAnyHeightOrFontScale); phase
+  gate false for active; every compact site is `|| compactIncoming` /
+  `!compactIncoming` additive on existing conditions.
+
+Tests host-side on builder VM19400 (es-ship run, stub-AAR precedent
+-x :app:verifyDebug16kNativeInputs; tailscale-bridge AAR staged sha-by-name
+43591ec3...-d4f3d1ba... = current main tree+script hash, aar.key verified,
+file sha256 8bc2ba679d12...):
+- Targeted: gradle --console=plain :app:testDebugUnitTest --tests
+  org.evensteven.phone.ui.incall.InCallLandscapeIncomingTest
+  -x :app:verifyDebug16kNativeInputs -> BUILD SUCCESSFUL, app tests=9
+  failures=0 errors=0 skipped=0, exit 0 (9 pins: 4 pure-predicate matrix +
+  threshold const + 5 source-presence incl. deck-untouched).
+- Full regression: gradle --console=plain :app:testDebugUnitTest
+  -x :app:verifyDebug16kNativeInputs -> BUILD SUCCESSFUL 15s, app tests=1828
+  failures=0 errors=0 skipped=0, exit 0 (baseline 1819 + 9 new).
+- Environmental note: builder Gradle journal-1/file-access.bin CorruptedCacheException
+  stack printed at daemon flush on both runs, BUILD SUCCESSFUL exit 0 both times
+  with full totals - pre-existing builder cache state, not caused by this diff
+  (first run without --offline resolved the zxing offline-cache miss by network).
+
+Diff: InCallScreen.kt + InCallLogic.kt + new InCallLandscapeIncomingTest.kt,
+~120 changed lines total, well under the ~400 line freeze; active-call deck
+untouched.
+
+Unsure: (1) visual verdict (compact incoming landscape layout, avatar dropped,
+small-height edge scroll) is emulator/device proof - R3b/R3c rerun (incoming
+landscape answer controls reachable) + portrait regression rerun owed to the
+emulator lane per issue; (2) reverse landscape 270 same height compact predicate
+symmetric by height not direction - untested at runtime; (3) fontScale>=1.2f
+landscape compaction on tall windows changes incoming look for large-font users
+in landscape only, judged per MainActivity precedent; (4) secondary-banner /
+conference rows still add fixed height in compact - scroll fallback covers,
+visual proof owed.
+
+## Rebase onto current main (2026-12-20 re-verify, helper44)
+
+Rebased from old base `origin/main 30c59ba13` onto fresh `origin/main 562d448e7`
+(merge of #672; 35 files +1240/-3 between the bases); PR commit 8f8fad447 ->
+af241a19b (content unchanged apart from merge resolutions) plus this note commit.
+
+Conflict files + resolution: FINDINGS.md was the only content conflict (UU) -
+main's newer `# Issue #625 ...` section vs this #678 section, both appended at
+the old EOF; resolved keep both sides, this #678 section last (main's #625
+section first, markers dropped, no other edits). The PR's other three paths
+auto-applied clean: main touched none of InCallScreen.kt / InCallLogic.kt /
+InCallLandscapeIncomingTest.kt between the bases (`git log --oneline
+30c59ba13..origin/main -- <those paths>` empty; blobs identical old base vs
+origin/main 657fda9b / e9c8b18; rebased files byte-identical to the branch
+blobs f494ce48 / 60b3f01a / ea3e18f0), so main's newer InCallScreen/InCallLogic
+changes since 30c59ba13: none exist to preserve.
+
+Redundancy vs main: no equivalent landed between the bases or at fresh main -
+`git grep compactIncoming origin/main` zero hits; incall blobs unchanged since
+the old base, so the off-screen landscape incoming issue persists on main;
+PR657 rotation unlock was already ancestor of the old base. Nothing duplicated.
+
+AAR for current main: es-ship staged its store version for this tree's
+tailscale-bridge (tree 43591ec32c0a..., build script d4f3d1ba289f... - same
+staged name as the implementer run; this branch does not touch tailscale-bridge
+and the rebased HEAD tree equals current main's), staged
+`app/libs/tailscale-bridge.aar` sha256
+8bc2ba679d1295d5924e4385cf610e03bd682cee3c7a7ba29cd65f959cc81afd verified on
+builder 19400's store; compile proof: suites below BUILD SUCCESSFUL.
+
+Clean rerun on a FRESH tree (VM132 pve2 root disk 100% full, 164K avail -
+`es-ship run --on 132 ...` failed No space left on device; clean rerun moved to
+VM19400 pve-steveslaptop, the implementer's builder, same es-ship tool
+`--on 19400`; per-run Gradle-home scratch cleared once after a JVM SIGSEGV
+crash run superseded below):
+- Targeted: `es-ship run --on 19400 -- gradle --console=plain --rerun-tasks
+  :app:testDebugUnitTest --tests org.evensteven.phone.ui.incall.InCallLandscapeIncomingTest
+  -x :app:verifyDebug16kNativeInputs` -> exit 0 after 230 s, BUILD SUCCESSFUL,
+  TOTAL app tests=9 failures=0 errors=0 skipped=0 (9 pins).
+- Full: `es-ship run --on 19400 -- gradle --console=plain --rerun-tasks
+  :app:testDebugUnitTest -x :app:verifyDebug16kNativeInputs` -> exit 0 after
+  271 s, BUILD SUCCESSFUL in 2m 2s, TOTAL app tests=1836 failures=0 errors=0
+  skipped=0. --rerun-tasks forced fresh execution because the builder reused
+  up-to-date state from the first rerun (TOTAL none ran now); stub precedent
+  `-x :app:verifyDebug16kNativeInputs` kept per brief, reported.
+- Superseded: first 19400 run failed `:app:processDebugMainManifest` Cannot
+  snapshot resultsFile, and a `--rerun-tasks` full rerun crashed JVM SIGSEGV at
+  :data:compileKotlin (hs_err_pid306547) on the corrupted per-run Gradle-home
+  journal; after `rm -rf` of that run dir's `.gradle-home` scratch both reruns
+  above are clean with full totals. Builder journal `file-access.bin`
+  CorruptedCacheException stacks printed at daemon flush on every run (572
+  lines on the full run) - pre-existing builder cache state (template
+  $E/.gradle-home), BUILD SUCCESSFUL exit 0 with full totals; not caused by
+  this diff. No --offline: first-run network resolved the zxing offline-cache
+  miss as in the implementer run.
+
+## #595 — accept pending remote video upgrade instead of racing it (helper44)
+
+Base: `origin/main` 769405374 (patch authored by seat 137-ember on the same
+base; hypothesis confirmed by static trace, FINDINGS of seat 139-super on
+stale base 562d448 superseded by this re-implementation).
+
+- Linphone `setVideoEnabled`: when enabling while the call is in
+  `UpdatedByRemote` with video in remoteParams but not currentParams, call
+  `acceptUpdate(params)` and arm `pendingVideoUpgradeKeys` (StreamsRunning
+  verdict resolves it) instead of a fresh `call.update()` that collides with
+  the deferred re-INVITE (rc=-1). "Video enabled/disabled (re-INVITE)" now
+  logs only when the upgrade was actually sent (rc==0 / accept path).
+- Baresip: `CallEntry.pendingRemoteVideoUpgrade` tracked from
+  `Event.VideoState.incomingVideoOffer`; enabling video while pending routes
+  to `port.respondToVideoUpgrade(nativeId, true)` with identical Result
+  surfacing. Production native port still returns Unsupported until a pinned
+  baresip build stages accept semantics — documented, never faked.
+- Coordinator `onSipVideoUpgradeRejected`: no longer assigns
+  `_lastStrictError` (wrong Strict-routing dialog); the #532
+  `VideoFailureBanner` via `videoUpgradeFailed` (revert to pre-toggle
+  capture) is the sole notice and clears with the call.
+- Tests: `SipCallTransitionsTest.videoUpgradeFailed_localVideoOff_staysOffNoFalseVideoOn`,
+  `CrossTransportCoordinatorOrderingTest` strict-count 1->0,
+  `BaresipSipEngineTest.setVideoEnabledAcceptsPendingRemoteVideoUpgradeInsteadOfFreshUpdate`.
+- Owed: emulator legs 5590<->5592 + phone proof (caller offers video,
+  callee answers audio, caller taps Video, callee accepts, both directions);
+  pinned-libbaresip `respondToVideoUpgrade` accept semantics.
+- Builder verification (coordinator, es-ship): targeted
+  SipCallTransitions+CrossTransportCoordinatorOrdering BUILD SUCCESSFUL
+  app tests=183 failures=0; full :app:testDebugUnitTest on VM19400 BUILD
+  SUCCESSFUL app tests=1853 failures=0 errors=0 skipped=0. (Builder Gradle
+  journal cache corruption stacks are pre-existing infra noise; exit 0.)
+- Rebase re-verify (helper44 seat patch applied onto main 298519e95):
+  targeted SipCallTransitions+CrossTransportCoordinatorOrdering BUILD
+  SUCCESSFUL app tests=187 failures=0; full :app:testDebugUnitTest BUILD
+  SUCCESSFUL app tests=1890 failures=0 errors=0 skipped=0 (es-ship).

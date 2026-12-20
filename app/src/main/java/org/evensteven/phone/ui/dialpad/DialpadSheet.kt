@@ -167,7 +167,7 @@ fun DialpadSheet(
     val selectorContentDescription = if (selectorKind == DialpadSelectorKind.NO_VALID_LINE) {
         selectLineLabel
     } else {
-        "$selectLineLabel: ${isolateLtr(currentLineLabel)}"
+        stringResource(R.string.label_value_format, selectLineLabel, isolateLtr(currentLineLabel))
     }
     val resolvedPreviewToShow = dialpadResolvedPreviewToShow(
         number = number,
@@ -282,7 +282,11 @@ fun DialpadSheet(
                 Spacer(Modifier.height(8.dp))
                 DialpadSipNeedsLineBanner(
                     actionContentDescription =
-                        "$selectLineLabel: ${isolateLtr(stringResource(R.string.sip_uri_needs_sip_line))}",
+                        stringResource(
+                            R.string.label_value_format,
+                            selectLineLabel,
+                            isolateLtr(stringResource(R.string.sip_uri_needs_sip_line))
+                        ),
                     onClick = {
                         lineMenuSipOnly = true
                         showLineMenu = true

@@ -57,13 +57,18 @@ type rtpRelay struct {
 	// in pumpLocalToTailnet fire once per relay (#491 UDP note).
 	loggedUnverifiedLocal bool
 	// Per-second window counters (telemetry MUST #5, #377 follow-up):
-	// bumped lock-free on the pump hot paths, drained once per second
-	// by the shared stats ticker. "big" counts packets over 1252 bytes
-	// (below the 1280 IPv6 minimum MTU, so packets counted here never
-	// need fragmentation from this relay).
+	// "big" counts packets over 1252 bytes (below the 1280 IPv6
+	// minimum MTU, so packets counted here never need fragmentation
+	// from this relay). statsMu serializes each pump's
+	// track-then-bump section against flushRelayStats' drain+idle
+	// delete, so a bump can never land on an untracked relay and be
+	// stranded (ccpump DEFECTS on #662). Lock order (never reversed):
+	// r.mu -> statsMu -> relayLiveMu.
 	txPkts, txBytes, txBig, txSpoof, txNil, txWerr atomic.Uint64
 	rxPkts, rxBytes, rxBig, rxSpoof, rxNil, rxWerr atomic.Uint64
 	txMax, rxMax                                   atomic.Uint64
+	statsMu                                        sync.Mutex
+	statsTracked                                   bool
 }
 
 // relayStatsInterval is the per-second window for pump counters.
@@ -80,10 +85,9 @@ var (
 
 // trackRelayLive registers r for the stats ticker (idempotent).
 func trackRelayLive(r *rtpRelay) {
-	relayLiveMu.Lock()
-	relayLive[r] = struct{}{}
-	relayLiveMu.Unlock()
-	relayTickerOnce.Do(func() { go relayStatsTicker() })
+	r.statsMu.Lock()
+	r.trackStatsLocked()
+	r.statsMu.Unlock()
 }
 
 // relayStatsTicker flushes one counter line per active relay per
@@ -103,13 +107,36 @@ func relayStatsTicker() {
 	}
 }
 
-// flushRelayStats drains one 1s window: emits a line when any counter
-// moved, and unregisters the relay after its first fully idle window
-// (closed or open-but-quiet) so idle relays cost nothing. The pumps
-// re-track on the next packet if an unregistered open relay wakes.
-// Counters still move on drop paths (spoof/nil/werr), so a
-// dropping-but-idle relay keeps reporting until drops stop.
+// trackStatsLocked registers r with the ticker when untracked.
+// Caller must hold r.statsMu.
+func (r *rtpRelay) trackStatsLocked() {
+	if r.statsTracked {
+		return
+	}
+	relayLiveMu.Lock()
+	relayLive[r] = struct{}{}
+	relayLiveMu.Unlock()
+	r.statsTracked = true
+	relayTickerOnce.Do(func() { go relayStatsTicker() })
+}
+
+// bumpStats runs fn (counter bumps only, no I/O) under statsMu after
+// ensuring the relay is tracked, so an idle flush can never
+// unregister between tracking and bumping.
+func (r *rtpRelay) bumpStats(fn func()) {
+	r.statsMu.Lock()
+	r.trackStatsLocked()
+	fn()
+	r.statsMu.Unlock()
+}
+
+// flushRelayStats drains one 1s window under statsMu: emits a line
+// when any counter moved; after a fully idle window it unregisters
+// the relay — statsMu guarantees no pump bump is in flight during
+// that decision, and every later bump re-tracks first. Gate covers
+// every drained counter incl bytes/big/max (ccpump DEFECT on #654).
 func (r *rtpRelay) flushRelayStats() {
+	r.statsMu.Lock()
 	txp := r.txPkts.Swap(0)
 	txb := r.txBytes.Swap(0)
 	txbig := r.txBig.Swap(0)
@@ -124,15 +151,16 @@ func (r *rtpRelay) flushRelayStats() {
 	rxwerr := r.rxWerr.Swap(0)
 	txmax := r.txMax.Swap(0)
 	rxmax := r.rxMax.Swap(0)
-	// Gate on every drained counter, incl bytes/big/max: the pump
-	// bumps pkts before bytes/big/max, so a flush interleaving
-	// between them must not treat the orphaned remainder as idle
-	// and silently drop it (ccpump DEFECTS on #654 v1).
-	if txp == 0 && txb == 0 && txbig == 0 && txspoof == 0 && txnil == 0 && txwerr == 0 && txmax == 0 &&
-		rxp == 0 && rxb == 0 && rxbig == 0 && rxspoof == 0 && rxnil == 0 && rxwerr == 0 && rxmax == 0 {
+	idle := txp == 0 && txb == 0 && txbig == 0 && txspoof == 0 && txnil == 0 && txwerr == 0 && txmax == 0 &&
+		rxp == 0 && rxb == 0 && rxbig == 0 && rxspoof == 0 && rxnil == 0 && rxwerr == 0 && rxmax == 0
+	if idle && r.statsTracked {
 		relayLiveMu.Lock()
 		delete(relayLive, r)
 		relayLiveMu.Unlock()
+		r.statsTracked = false
+	}
+	r.statsMu.Unlock()
+	if idle {
 		return
 	}
 	emitLog(fmt.Sprintf("SIP relay stats kind=%s tx=%d/%dB max=%d big=%d spoof=%d nil=%d werr=%d rx=%d/%dB max=%d big=%d spoof=%d nil=%d werr=%d",
@@ -154,8 +182,11 @@ func bumpMax(m *atomic.Uint64, n int) {
 // loopback; anything else is rejected before handling. IP-only is
 // not same-process proof (any local UID can dial 127.0.0.1): TCP legs
 // are additionally gated by relayPeerUIDRefused (peer_cred.go /
-// peer_inode.go, #491 v2: /proc inode ownership is primary on
-// TCP, SO_PEERCRED — sentinel-only on TCP — is an extra signal),
+// peer_inode.go / peer_netlink.go, #491: three-valued socket-
+// inode ownership (netlink inet_diag, then /proc) is primary on
+// TCP — verified-foreign refuses, unverifiable accepts on the
+// token gate only — and SO_PEERCRED (sentinel-only on TCP) is
+// an extra signal: a real foreign UID always refuses),
 // and UDP legs by the SDP/token-bound source logic at their pumps.
 func peerIsLoopback(addr net.Addr) bool {
 	if addr == nil {
@@ -478,7 +509,7 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 		// packet is learned. No behavior change.
 		if !peerIsLoopback(src) ||
 			(r.localBound && !udpAddrEqual(src, r.localTarget)) {
-			r.txSpoof.Add(1)
+			r.bumpStats(func() { r.txSpoof.Add(1) })
 			logLine := ""
 			if !r.loggedSpoofTx {
 				r.loggedSpoofTx = true
@@ -522,10 +553,9 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 			emitLog(logLine)
 		}
 		if dst != nil && tc != nil && n > 0 {
-			trackRelayLive(r)
 			if _, werr := tc.WriteTo(buf[:n], dst); werr != nil {
 				// Failed writes are errors only, never packets.
-				r.txWerr.Add(1)
+				r.bumpStats(func() { r.txWerr.Add(1) })
 				r.mu.Lock()
 				first := !r.loggedTxErr
 				r.loggedTxErr = true
@@ -534,15 +564,17 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 					emitLog(fmt.Sprintf("SIP relay TX write-error kind=%s dst=%s err=%v", r.kind, dst, werr))
 				}
 			} else {
-				r.txPkts.Add(1)
-				r.txBytes.Add(uint64(n))
-				if n > 1252 {
-					r.txBig.Add(1)
-				}
-				bumpMax(&r.txMax, n)
+				r.bumpStats(func() {
+					r.txPkts.Add(1)
+					r.txBytes.Add(uint64(n))
+					if n > 1252 {
+						r.txBig.Add(1)
+					}
+					bumpMax(&r.txMax, n)
+				})
 			}
 		} else if n > 0 {
-			r.txNil.Add(1)
+			r.bumpStats(func() { r.txNil.Add(1) })
 		}
 	}
 }
@@ -567,7 +599,7 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 		// processing sets no remote target, e.g. outbound calls).
 		if r.remoteBound && r.remoteTarget != nil &&
 			!udpAddrEqual(addrToUDPAddr(src), addrToUDPAddr(r.remoteTarget)) {
-			r.rxSpoof.Add(1)
+			r.bumpStats(func() { r.rxSpoof.Add(1) })
 			logLine := ""
 			if !r.loggedSpoofRx {
 				r.loggedSpoofRx = true
@@ -598,10 +630,9 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 			emitLog(logLine)
 		}
 		if dst != nil && n > 0 {
-			trackRelayLive(r)
 			if _, werr := r.localConn.WriteToUDP(buf[:n], dst); werr != nil {
 				// Failed writes are errors only, never packets.
-				r.rxWerr.Add(1)
+				r.bumpStats(func() { r.rxWerr.Add(1) })
 				r.mu.Lock()
 				first := !r.loggedRxErr
 				r.loggedRxErr = true
@@ -610,15 +641,17 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 					emitLog(fmt.Sprintf("SIP relay RX write-error kind=%s dst=%s err=%v", r.kind, dst, werr))
 				}
 			} else {
-				r.rxPkts.Add(1)
-				r.rxBytes.Add(uint64(n))
-				if n > 1252 {
-					r.rxBig.Add(1)
-				}
-				bumpMax(&r.rxMax, n)
+				r.bumpStats(func() {
+					r.rxPkts.Add(1)
+					r.rxBytes.Add(uint64(n))
+					if n > 1252 {
+						r.rxBig.Add(1)
+					}
+					bumpMax(&r.rxMax, n)
+				})
 			}
 		} else if n > 0 {
-			r.rxNil.Add(1)
+			r.bumpStats(func() { r.rxNil.Add(1) })
 		}
 	}
 }
@@ -934,7 +967,7 @@ type sipRelayInstance struct {
 	dialogRoutes          map[string]*dialogRouteEntry
 	dialogRouteSeq        uint64
 	serviceRoutes         []string
-	inboundTlsViaBranches map[string]uint64
+	inboundTlsViaBranches map[string]*tlsViaBranch
 	inboundTlsViaSeq      uint64
 	cachedRemoteIP        net.IP
 	cachedResolveAt       time.Time
@@ -1633,9 +1666,10 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 				_ = clientConn.Close()
 				continue
 			}
-			// Peer gate (#491 v2): refuse any dialer that is not
-			// this process (/proc inode ownership, peer_inode.go;
-			// real foreign SO_PEERCRED UIDs also refuse) here,
+			// Peer gate (#491): refuse verified-foreign dialers
+			// (socket-inode ownership via netlink/proc, peer_inode.go;
+			// real foreign SO_PEERCRED UIDs also refuse; unverifiable
+			// accepts on the token gate only) here,
 			// before the handler reads a byte or dials upstream.
 			// See peer_cred.go.
 			if relayPeerUIDRefused(clientConn) {
@@ -1711,8 +1745,8 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
 
-	// Peer gate (#491 v2): refuse non-same-process dialers (/proc
-	// inode ownership; see peer_cred.go) before peeking a frame or
+	// Peer gate (#491): refuse verified-foreign dialers (socket-
+	// inode ownership via netlink/proc; see peer_cred.go) before peeking a frame or
 	// dialing upstream (accept loop checks too; direct handler
 	// calls get the same gate).
 	if relayPeerUIDRefused(clientConn) {
@@ -1763,6 +1797,12 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 // startSocksTunnel accepts the plaintext loopback leg and dials the
 // remote through the configured SOCKS5 proxy (optionally over verified
 // TLS when socksProxyTls is true), then verified SIP-over-TLS.
+// relayProbeTimeout bounds the eager setup probe in startSocksTunnel
+// (issue #625): healthy handshakes complete in milliseconds on LAN/
+// tailnet paths; the bound only caps how long Ensure* waits on a
+// hanging remote before falling back to lazy per-connection dials.
+const relayProbeTimeout = 3 * time.Second
+
 func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -1771,6 +1811,28 @@ func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
 	s.tcpListen = ln
 	s.localPort = ln.Addr().(*net.TCPAddr).Port
 	localProxyAddr := fmt.Sprintf("127.0.0.1:%d", s.localPort)
+
+	// Issue #625 Go leg: one eager probe dial so a certificate-date
+	// failure on the remote (or proxy) TLS leg surfaces NOW as the
+	// Ensure* date code instead of being swallowed per-connection
+	// (handleSocksConnection drops dial errors) and rendering as a
+	// bare unavailable later. Non-date probe failures (remote
+	// unreachable, slow) do NOT fail creation — the lazy
+	// per-connection dial with retries keeps today's behavior. A
+	// successful probe connection is closed immediately; it carries
+	// no frames.
+	probeCtx, probeCancel := context.WithTimeout(ctx, relayProbeTimeout)
+	probeConn, probeErr := s.dialSocksRemoteOnce(probeCtx)
+	probeCancel()
+	if probeErr != nil {
+		if relayTLSDateFailureCode(probeErr) != -1 {
+			_ = ln.Close()
+			return probeErr
+		}
+		emitLog("SIP relay probe dial failed (continuing lazy): " + s.key + ": " + probeErr.Error())
+	} else {
+		_ = probeConn.Close()
+	}
 
 	go func() {
 		for {
@@ -1858,8 +1920,8 @@ func (s *sipRelayInstance) handleSocksConnection(ctx context.Context, clientConn
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
 
-	// Peer gate (#491 v2): refuse non-same-process dialers (/proc
-	// inode ownership; see peer_cred.go) before reading any client
+	// Peer gate (#491): refuse verified-foreign dialers (socket-
+	// inode ownership via netlink/proc; see peer_cred.go) before reading any client
 	// byte (the TURN dial path reads the client while dialing) or
 	// dialing the SOCKS leg.
 	if relayPeerUIDRefused(clientConn) {
@@ -2099,7 +2161,11 @@ func socks5Connect(ctx context.Context, conn net.Conn, host string, port int, us
 		if lb[0] == 0 {
 			return errors.New("socks malformed connect reply")
 		}
-		addrLen = 1 + int(lb[0])
+		// Length byte already consumed above; remaining is the
+		// domain bytes only (issue #53 reconciliation: the extra
+		// +1 read one byte past an ATYP=0x03 bound address and
+		// hung the handshake until timeout).
+		addrLen = int(lb[0])
 	default:
 		return errors.New("socks malformed connect reply")
 	}
@@ -2203,8 +2269,8 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 	defer func() { _ = recover() }()
 	defer clientConn.Close()
 
-	// Peer gate (#491 v2): refuse non-same-process dialers (/proc
-	// inode ownership; see peer_cred.go) before peeking a frame or
+	// Peer gate (#491): refuse verified-foreign dialers (socket-
+	// inode ownership via netlink/proc; see peer_cred.go) before peeking a frame or
 	// dialing upstream (accept loop checks too; direct handler
 	// calls get the same gate).
 	if relayPeerUIDRefused(clientConn) {
@@ -2779,7 +2845,7 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, false)
 			if err != nil {
 				emitLog("SOCKS+TURN audio allocate FAILED for " + s.key + ": " + err.Error())
-				return failSetup("turn-allocate-failed")
+				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
@@ -2814,7 +2880,7 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, true)
 			if err != nil {
 				emitLog("SOCKS+TURN video allocate FAILED for " + s.key + ": " + err.Error())
-				return failSetup("turn-allocate-failed")
+				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
@@ -2940,7 +3006,7 @@ func (s *sipRelayInstance) processInboundSocksTurnSipRouted(ctx context.Context,
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, false)
 			if err != nil {
 				emitLog("SOCKS+TURN inbound audio allocate FAILED for " + s.key + ": " + err.Error())
-				return failSetup("turn-allocate-failed")
+				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
@@ -2962,7 +3028,7 @@ func (s *sipRelayInstance) processInboundSocksTurnSipRouted(ctx context.Context,
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, true)
 			if err != nil {
 				emitLog("SOCKS+TURN inbound video allocate FAILED for " + s.key + ": " + err.Error())
-				return failSetup("turn-allocate-failed")
+				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
@@ -3017,7 +3083,7 @@ func (s *sipRelayInstance) processOutboundSocksSignalingSip(raw []byte) []byte {
 	}
 	meta := parseSipMeta(headers)
 	newHeaders := headers
-	if meta.isResponse && meta.topViaBranch != "" && s.consumeInboundTlsViaBranch(meta.topViaBranch, meta.statusCode >= 200) {
+	if meta.isResponse && meta.topViaBranch != "" && s.consumeInboundTlsViaBranch(meta.topViaBranch, meta.cseqMethod, meta.statusCode >= 200) {
 		newHeaders = rewriteOutboundResponseViaTcpToTls(newHeaders)
 	}
 	newHeaders = s.restoreOutboundSocksRoutes(newHeaders, meta)
@@ -3053,7 +3119,7 @@ func (s *sipRelayInstance) processInboundSocksSignalingSip(raw []byte) (toClient
 		return blockToClient, blockToRemote
 	}
 	if viaFlipped && meta.topViaBranch != "" {
-		s.rememberInboundTlsViaBranch(meta.topViaBranch)
+		s.rememberInboundTlsViaBranch(meta.topViaBranch, meta.method)
 	}
 	if hiddenHeaders == headers {
 		return raw, nil
@@ -3065,46 +3131,69 @@ func (s *sipRelayInstance) processInboundSocksSignalingSip(raw []byte) (toClient
 	return out, nil
 }
 
-func (s *sipRelayInstance) rememberInboundTlsViaBranch(branch string) {
-	if branch == "" {
+// tlsViaBranch tracks the inbound TLS-leg Via branches whose requests still
+// expect a response (#53 follow-up). CANCEL reuses the cancelled INVITE's
+// top Via branch (RFC 3261 9.1) and ACK reuses the INVITE branch, so one
+// branch can hold several pending methods; the entry dies when its last
+// pending method is consumed by a final response.
+type tlsViaBranch struct {
+	seq     uint64
+	methods map[string]bool
+}
+
+func (s *sipRelayInstance) rememberInboundTlsViaBranch(branch, method string) {
+	if branch == "" || method == "" || method == "ACK" {
+		// ACK reuses the INVITE branch but carries no response of its own
+		// (RFC 3261 13.2.2.4/17.1.1.3); remembering it would only leak a
+		// pending method that no response ever consumes.
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.inboundTlsViaBranches == nil {
-		s.inboundTlsViaBranches = make(map[string]uint64)
+		s.inboundTlsViaBranches = make(map[string]*tlsViaBranch)
 	}
-	if _, exists := s.inboundTlsViaBranches[branch]; !exists && len(s.inboundTlsViaBranches) >= maxTrackedRouteDialogs {
-		var oldestKey string
-		var oldestSeq uint64
-		for k, seq := range s.inboundTlsViaBranches {
-			if oldestKey == "" || seq < oldestSeq {
-				oldestKey = k
-				oldestSeq = seq
+	entry := s.inboundTlsViaBranches[branch]
+	if entry == nil {
+		if len(s.inboundTlsViaBranches) >= maxTrackedRouteDialogs {
+			var oldestKey string
+			var oldestSeq uint64
+			for k, e := range s.inboundTlsViaBranches {
+				if oldestKey == "" || e.seq < oldestSeq {
+					oldestKey = k
+					oldestSeq = e.seq
+				}
+			}
+			if oldestKey != "" {
+				delete(s.inboundTlsViaBranches, oldestKey)
 			}
 		}
-		if oldestKey != "" {
-			delete(s.inboundTlsViaBranches, oldestKey)
-		}
+		entry = &tlsViaBranch{methods: map[string]bool{}}
+		s.inboundTlsViaBranches[branch] = entry
 	}
 	s.inboundTlsViaSeq++
-	s.inboundTlsViaBranches[branch] = s.inboundTlsViaSeq
+	entry.seq = s.inboundTlsViaSeq
+	entry.methods[method] = true
 }
 
-func (s *sipRelayInstance) consumeInboundTlsViaBranch(branch string, final bool) bool {
-	if branch == "" {
+func (s *sipRelayInstance) consumeInboundTlsViaBranch(branch, method string, final bool) bool {
+	if branch == "" || method == "" {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.inboundTlsViaBranches == nil {
+	entry := s.inboundTlsViaBranches[branch]
+	if entry == nil {
 		return false
 	}
-	_, ok := s.inboundTlsViaBranches[branch]
-	if ok && final {
-		delete(s.inboundTlsViaBranches, branch)
+	pending := entry.methods[method]
+	if final {
+		delete(entry.methods, method)
+		if len(entry.methods) == 0 {
+			delete(s.inboundTlsViaBranches, branch)
+		}
 	}
-	return ok
+	return pending
 }
 
 func isTargetRefreshMethod(method string) bool {
@@ -3208,6 +3297,7 @@ var hiddenInboundRouteHeaders = map[string]bool{
 	"record-route":  true,
 	"service-route": true,
 	"path":          true,
+	"route":         true,
 }
 
 func (s *sipRelayInstance) hideInboundSocksRoutes(rawHeaders, headers string, meta sipMeta, rewriteRegisterContact bool) (newHeaders string, blockToClient []byte, blockToRemote []byte, blockReason string) {
@@ -3740,15 +3830,19 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 	s.mu.Unlock()
 
 	failed, pending := false, false
+	dateReason := ""
 	for _, p := range pairs {
 		if s.ctx != nil && s.ctx.Err() != nil {
 			return
 		}
 		if err := s.rebindPair(p, cfg); err != nil {
+			if r := turnAllocFailureReason(err, ""); r != "" && dateReason == "" {
+				dateReason = r
+			}
 			if p.isEstablished() && !p.isClosed() {
 				// A live call waits out the grace window; the retry
 				// loop re-allocates until the network is usable.
-				s.onTurnAllocationFailed(p, "turn-rebind-failed")
+				s.onTurnAllocationFailed(p, turnAllocFailureReason(err, "turn-rebind-failed"))
 				pending = true
 				continue
 			}
@@ -3776,6 +3870,9 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 			// mark failed so OnRelayRebound is NOT emitted for a
 			// session whose SIP leg was never re-established. With a live
 			// call the leg keeps redialling and emitReboundWhenSipUp waits.
+			if r := turnAllocFailureReason(err, ""); r != "" && dateReason == "" {
+				dateReason = r
+			}
 			if !s.hasEstablishedPair() {
 				failed = true
 			}
@@ -3788,7 +3885,13 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 		return
 	}
 	if failed {
-		emitRelayMediaFailed(s.key, "turn-rebind-failed")
+		// Aggregate emit keeps the first date-classified cause when
+		// one was seen (#625 TURN leg); otherwise the generic code.
+		reason := dateReason
+		if reason == "" {
+			reason = "turn-rebind-failed"
+		}
+		emitRelayMediaFailed(s.key, reason)
 		return
 	}
 	if pending {
@@ -4174,27 +4277,55 @@ func (s *sipRelayInstance) cleanupLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			// Drain expired pairs under the lock, close them after
-			// unlocking (#500 ccpump review): TURN Close does blocking
-			// Refresh(0) network I/O and must not stall relay-wide
-			// operations behind s.mu.
-			s.mu.Lock()
-			expired := pruneRelays(&s.audioRelays, 10*time.Minute)
-			expired = append(expired, pruneRelays(&s.videoRelays, 10*time.Minute)...)
-			s.mu.Unlock()
-			for _, p := range expired {
-				p.close()
-			}
+			s.pruneIdlePairs()
 		}
 	}
 }
 
+// pruneIdlePairs is one cleanupLoop tick: drain expired pairs under
+// the lock, close them after unlocking (#500 ccpump review): TURN
+// Close does blocking Refresh(0) network I/O and must not stall
+// relay-wide operations behind s.mu.
+//
+// Established pairs are reaped only when this instance has no live
+// framed sessions (engine gone — see pruneRelays) and only on
+// turnMode instances (the only kind that creates TURN pairs or marks
+// pairs established; plain instances never register in s.sessions,
+// so the mode guard keeps the liveness signal meaningful).
+// Residual accepted tradeoff: an established pair whose BYE was lost
+// while the engine stays connected (another live session on this
+// instance) is not reaped until the last session ends — bounded by
+// session lifetime, documented here and in the commit history.
+func (s *sipRelayInstance) pruneIdlePairs() {
+	s.mu.Lock()
+	reapEstablished := s.turnMode && len(s.sessions) == 0
+	expired := pruneRelays(&s.audioRelays, 10*time.Minute, reapEstablished)
+	expired = append(expired, pruneRelays(&s.videoRelays, 10*time.Minute, reapEstablished)...)
+	s.mu.Unlock()
+	for _, p := range expired {
+		p.close()
+	}
+}
+
 // pruneRelays removes idle pairs from the list and returns them for
-// closing by the caller (outside any lock).
-func pruneRelays(list *[]*mediaRelayPair, maxIdle time.Duration) []*mediaRelayPair {
+// closing by the caller (outside any lock). Established pairs are
+// normally never pruned: they are released on dialog end
+// (releaseCallMediaIfDialogEnded), and a held/silent established
+// call must keep its media allocations (issue #53 reconciliation).
+// When reapEstablished is set (cleanupLoop passes it only when the
+// instance has no live framed sessions — the engine is gone, so no
+// dialog can be signaled or held), established idle pairs are
+// reaped too: their dialogs were abandoned without BYE/CANCEL ever
+// being observed, and the TURN allocations would otherwise refresh
+// forever (issue #53 watchdog follow-up).
+func pruneRelays(list *[]*mediaRelayPair, maxIdle time.Duration, reapEstablished bool) []*mediaRelayPair {
 	var expired []*mediaRelayPair
 	kept := (*list)[:0]
 	for _, p := range *list {
+		if p.isEstablished() && !reapEstablished {
+			kept = append(kept, p)
+			continue
+		}
 		if p.isIdle(maxIdle) {
 			expired = append(expired, p)
 		} else {

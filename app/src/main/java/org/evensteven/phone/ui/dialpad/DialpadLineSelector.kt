@@ -188,7 +188,7 @@ internal fun DialpadLineMenu(
                             val sub = listOfNotNull(
                                 sim.systemLabel.takeIf { it != sim.effectiveLabel && it.isNotBlank() },
                                 sim.phoneNumber.takeIf { it.isNotBlank() }?.let { isolateLtr(it) }
-                            ).joinToString(" • ")
+                            ).joinToString(stringResource(R.string.display_separator_bullet))
                             if (sub.isNotBlank()) {
                                 Text(
                                     sub,
@@ -241,7 +241,11 @@ internal fun DialpadLineMenu(
                         Column {
                             Text(sip.effectiveLabel, fontWeight = FontWeight.Medium)
                             Text(
-                                "${isolateLtr("${sip.username}@${sip.domain}")} • ${stringResource(sip.registrationState.labelRes)}",
+                                stringResource(
+                                    R.string.line_status_format,
+                                    isolateLtr("${sip.username}@${sip.domain}"),
+                                    stringResource(sip.registrationState.labelRes)
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

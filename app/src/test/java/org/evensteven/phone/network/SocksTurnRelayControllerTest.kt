@@ -1,6 +1,7 @@
 package org.evensteven.phone.network
 
 import org.evensteven.feature.TailnetBridge
+import org.evensteven.phone.sip.SocksTurnRelayPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -145,6 +146,51 @@ class SocksTurnRelayControllerTest {
         assertEquals(0, monitorCalls)
         assertFalse(controller.hasActiveRelays)
         assertEquals("{}", controller.turnRelayStats())
+    }
+
+    @Test
+    fun tlsCertDateCodesPassThroughWhileGenericFailuresStayNull() {
+        // Issue #625: bridge -2/-3 setup codes reach the caller verbatim
+        // (admission maps them to the date refusal); -1 stays null.
+        val bridge = FakeTailnetBridge()
+        val controller = SocksTurnRelayController(
+            bridgeDelivered = true,
+            bridgeProvider = { bridge },
+            caCertPathProvider = { "" },
+            ensureNetworkMonitor = { },
+            mainPoster = { it.run() },
+        )
+
+        bridge.nextSocksPort = SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED.toLong()
+        assertEquals(
+            SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED,
+            controller.ensureSocksSipRelay(
+                "socks.example", 443, "u", "p", true, "sip.example", 5061,
+            ),
+        )
+        bridge.nextSocksPort = -1L
+        assertNull(
+            controller.ensureSocksSipRelay(
+                "socks.example", 443, "u", "p", true, "sip.example", 5061,
+            )
+        )
+
+        bridge.nextSocksTurnPort = SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID.toLong()
+        assertEquals(
+            SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID,
+            controller.ensureSocksTurnSipRelay(
+                "socks.example", 443, "u", "p", true, "sip.example", 5061,
+                "turn.example", 443, "tu", "tp", "turn.example", "TLS",
+            ),
+        )
+        bridge.nextSocksTurnPort = -1L
+        assertNull(
+            controller.ensureSocksTurnSipRelay(
+                "socks.example", 443, "u", "p", true, "sip.example", 5061,
+                "turn.example", 443, "tu", "tp", "turn.example", "TLS",
+            )
+        )
+        assertFalse(controller.hasActiveRelays)
     }
 
     @Test

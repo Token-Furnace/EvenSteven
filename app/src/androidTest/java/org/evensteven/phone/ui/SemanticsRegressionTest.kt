@@ -15,7 +15,12 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.ui.incall.PixelControlTile
+import org.evensteven.phone.ui.incall.PixelInCallScreen
 import org.evensteven.phone.ui.settings.SettingsSwitchRow
 import org.junit.Rule
 import org.junit.Test
@@ -115,5 +120,72 @@ class SemanticsRegressionTest {
             .assertIsOn()
         composeRule.onNodeWithContentDescription("Bluetooth")
             .assertIsOff()
+    }
+
+    @Test
+    fun audioRouteTileCarriesPendingStateDescriptionWhileRequestedRouteUnconfirmed() {
+        // #56 slice 2: requested Bluetooth, stale earpiece confirmation and no
+        // actual observation -> the tile shows the stale route and must tell
+        // TalkBack the requested route is still pending.
+        composeRouteTileScreen(requested = AudioRoute.BLUETOOTH, confirmed = AudioRoute.EARPIECE)
+
+        composeRule.onNodeWithContentDescription("Phone")
+            .assert(hasStateDescription("Waiting for route"))
+            .assertHasClickAction()
+    }
+
+    @Test
+    fun audioRouteTileWithoutPendingKeepsItsOldSemanticsShape() {
+        // No request in flight: the tile must stay exactly as before (no
+        // StateDescription property at all).
+        composeRouteTileScreen(requested = null, confirmed = AudioRoute.EARPIECE)
+
+        composeRule.onNodeWithContentDescription("Phone")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+    }
+
+    private fun composeRouteTileScreen(requested: AudioRoute?, confirmed: AudioRoute?) {
+        composeRule.setContent {
+            MaterialTheme {
+                PixelInCallScreen(
+                    call = UnifiedCallInfo(
+                        callId = "call-1",
+                        transportType = CallTransportType.CELLULAR,
+                        lineId = null,
+                        lineLabel = "",
+                        remoteNumber = "+15550100",
+                        remoteName = "Alice",
+                        isIncoming = false,
+                        phase = CallPhase.ACTIVE,
+                        audioRoute = AudioRoute.EARPIECE,
+                        availableRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
+                        requestedAudioRoute = requested,
+                        confirmedAudioRoute = confirmed
+                    ),
+                    secondary = null,
+                    isOled = false,
+                    showKeypad = false,
+                    onToggleKeypad = {},
+                    onAnswer = {},
+                    onAnswerVideo = {},
+                    onDecline = {},
+                    onHangup = {},
+                    onToggleMute = {},
+                    onToggleHold = {},
+                    onToggleVideo = {},
+                    onRespondVideoUpgrade = { _ -> },
+                    onSwitchCamera = {},
+                    onBindVideoWindows = { _, _ -> },
+                    onVerifyZrtp = { _ -> },
+                    onLoadSipCallStats = { null },
+                    onSwap = {},
+                    onMerge = {},
+                    onSelectAudioRoute = { _ -> },
+                    dtmfTyped = "",
+                    onDtmfDigit = { _ -> },
+                    presentationAllowsName = true
+                )
+            }
+        }
     }
 }

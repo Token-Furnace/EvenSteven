@@ -36,7 +36,10 @@ import org.evensteven.phone.model.TurnRelayTransport
  * can yet restrict media to the selected relay per-account: RELAY_ONLY
  * accounts are refused at account-add time by both engines (fail-closed,
  * never direct) — Linphone unconditionally (core-global forced relay),
- * baresip unless the build claims `Capabilities.turnRelay`. Any Linphone
+ * baresip unconditionally too (audit remainder 4: admission passes
+ * `nativeTurnRelayCapable=false` until a `RelayTerminationPolicy`-
+ * equivalent guard exists on that engine; the SOCKS+TURN plugin path
+ * below both engines is the only relayed path today). Any Linphone
  * enablement must first resolve the mixed-policy question (refuse mixed
  * sets, or accept global-when-any) with the maintainer.
  *

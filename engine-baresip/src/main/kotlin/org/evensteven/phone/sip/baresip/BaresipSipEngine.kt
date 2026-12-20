@@ -13,6 +13,7 @@ import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.routing.SipTarget
+import org.evensteven.phone.sip.AudioOnlyProviderPolicy
 import org.evensteven.phone.sip.EncryptionGuard
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.MediaRelayGuard
@@ -82,14 +83,19 @@ import org.evensteven.phone.sip.sendDtmfOnce
  *   requires the embedded relay this port does not implement, is rejected
  *   (never registered direct);
  * - an account that requires a network signaling proxy (issue #52) is
- *   rejected unless the build claims `Capabilities.socks5` (today none
- *   does); only then are the proxy spec and password carried to the port
- *   (never registered direct);
- * - an account whose media must use a relay (issue #53, RELAY_ONLY) is
- *   rejected while the build cannot restrict media to relay
- *   (`Capabilities.turnRelay` false, today always) (never registered
- *   direct); RELAY_PREFERRED is advisory only until a TURN surface
- *   exists and behaves exactly as OFF;
+ *   admitted only via the SOCKS plugin loopback providers (never gated
+ *   on `Capabilities.socks5`, which is reporting-only and not consumed
+ *   here); on that path the proxy spec and password are cleared at the
+ *   port boundary — the plugin owns SOCKS auth (never registered direct
+ *   when the plugin is unavailable);
+ * - an account whose media must use a relay (issue #53, RELAY_ONLY)
+ *   without the SOCKS+TURN plugin is always rejected (never registered
+ *   direct): admission is called with `nativeTurnRelayCapable = false`
+ *   (mirrors LinphoneEngine) because the pinned build has no
+ *   stun/turn/ice modules and Baresip has no `RelayTerminationPolicy`-
+ *   equivalent call-time guard yet — `Capabilities.turnRelay` is
+ *   reporting-only and deliberately not consumed; RELAY_PREFERRED is
+ *   advisory only until a TURN surface exists and behaves exactly as OFF;
  * - mandatory encryption additionally requires TLS signalling and a non-NONE
  *   media encryption;
  * - an audio route that is not available is not applied;
@@ -116,6 +122,12 @@ class BaresipSipEngine(
     // server verification forced on. Default (no dataDir) keeps verification on
     // and fails TLS closed. Must not be the last parameter (see above).
     private val nativeConfig: () -> BaresipNativePort.Config = { BaresipNativePort.Config() },
+    // RFC 8599 Contact params provider (mirrors LinphoneEngine): returns
+    // `pn-provider=...;pn-prid=...` (RFC 8599 Contact params) or null when
+    // push is unavailable. Carried to the JNI shim per account. Must not be
+    // the last parameter - existing trailing-lambda callsites bind
+    // delayedScheduler below.
+    private val pushContactParamsProvider: () -> String? = { null },
     // Issue #50: delayed-task seam for the pending-connected encryption
     // timeout. Default is a shared daemon scheduler; JVM tests inject a
     // capturing fake. Stale firings are harmless (identity/epoch guards).
@@ -134,6 +146,10 @@ class BaresipSipEngine(
         // Present only for accounts admitted via the SOCKS5+TURN plugin.
         val socksTurnRoute: SignalingRoute.Spec? = null,
         val socksTurnSpec: MediaRelayGuard.TurnRelaySpec? = null,
+        // RFC 8599 Contact params bound at add/update time; a change forces
+        // re-register even when the stored account is otherwise unchanged
+        // (#668 follow-up: ccpump defect).
+        val contactParams: String,
     ) {
         val isSocksTurnPlugin: Boolean get() = socksTurnRoute != null && socksTurnSpec != null
     }
@@ -185,6 +201,10 @@ class BaresipSipEngine(
         var teardownGeneration = 0L
         // A mandatory call only connects once its pinned mode was negotiated.
         var encryptionConfirmed = false
+        // Issue #595: a remote video offer is in flight (last VideoState
+        // event had incomingVideoOffer=true); enabling video must accept
+        // that pending re-INVITE, not send a competing fresh one.
+        var pendingRemoteVideoUpgrade = false
         var pendingConnected = false
         var pendingConnectedCodec = ""
 
@@ -442,7 +462,16 @@ class BaresipSipEngine(
                 SocksTurnRelayPolicy.admit(
                     account = account,
                     route = spec,
-                    nativeTurnRelayCapable = caps.turnRelay,
+                    // Audit remainder 4 (#51/#53): native TURN stays
+                    // unreachable in BOTH engines (mirrors LinphoneEngine's
+                    // false). The pinned shim never sets CAP_TURN_RELAY and
+                    // its module list has no stun/turn/ice, and Baresip has
+                    // no RelayTerminationPolicy-equivalent call-time guard
+                    // yet (port callStats ICE state is unobservable today),
+                    // so a build claiming turnRelay must not admit
+                    // standalone RELAY_ONLY direct. The SOCKS+TURN plugin
+                    // path above is unaffected (not gated on this flag).
+                    nativeTurnRelayCapable = false,
                     socksRelayProvider = socksRelayProvider,
                     socksTurnRelayProvider = socksTurnRelayProvider,
                 )
@@ -461,10 +490,15 @@ class BaresipSipEngine(
             } else {
                 account
             }
+            // RFC 8599 Contact params: captured ONCE per account per syncAccounts,
+            // before the skip check so a provider change forces re-register even
+            // for unchanged accounts (and so toNative never re-calls the provider).
+            val currentContactParams = pushContactParamsProvider().orEmpty()
             if (existing != null &&
                 routeResult is SignalingRoute.Spec &&
                 existing.account == effectiveAccount &&
                 existing.socksLoopbackPort == socksLoopbackPort &&
+                existing.contactParams == currentContactParams &&
                 admission !is SocksTurnRelayPolicy.Admission.Refused
             ) {
                 continue
@@ -493,7 +527,7 @@ class BaresipSipEngine(
             // validateAccount above refused every non-Spec route and Refused admission.
             val routeSpec = (routeResult as SignalingRoute.Spec)
             val resolvedAdmission = admission ?: SocksTurnRelayPolicy.Admission.Standard
-            val native = effectiveAccount.toNative(routeSpec, resolvedAdmission)
+            val native = effectiveAccount.toNative(routeSpec, resolvedAdmission, currentContactParams)
             val result = if (existing == null) port.addAccount(native) else port.updateAccount(native)
             if (result is BaresipNativePort.Result.Ok) {
                 val socksTurnPlugin = resolvedAdmission as? SocksTurnRelayPolicy.Admission.SocksTurnPlugin
@@ -502,6 +536,7 @@ class BaresipSipEngine(
                     socksLoopbackPort = socksLoopbackPort,
                     socksTurnRoute = socksTurnPlugin?.route,
                     socksTurnSpec = socksTurnPlugin?.turn,
+                    contactParams = currentContactParams,
                 )
                 val droppedOrClampedFields =
                     SignalingRoute.droppedOrClampedFields(effectiveAccount, SipEngineKind.BARESIP)
@@ -525,8 +560,10 @@ class BaresipSipEngine(
      *   [socksTurnRelayProvider] (not gated on `Capabilities.turnRelay`);
      *   invalid TURN fields or missing plugin refuse fail-closed, never direct.
      * - SOCKS5 without RELAY_ONLY admits via [socksRelayProvider] (TLS only).
-     * - RELAY_ONLY without SOCKS5 continues refusing fail-closed unless
-     *   `Capabilities.turnRelay` is claimed.
+     * - RELAY_ONLY without SOCKS5 always refuses fail-closed: admission
+     *   is called with `nativeTurnRelayCapable = false` (audit remainder 4;
+     *   mirrors LinphoneEngine) until a Baresip `RelayTerminationPolicy`-
+     *   equivalent guard exists. `Capabilities.turnRelay` is not consumed.
      * - Field names and enum tokens only in logs/details; never host/secret values.
      */
     private fun validateAccount(
@@ -574,6 +611,11 @@ class BaresipSipEngine(
                             "baresip build cannot restrict media to relay; refusing direct fallback: mediaRelayPolicy"
                         SocksTurnRelayPolicy.RefusalKind.MEDIA_ENCRYPTION_REQUIRED ->
                             "media encryption required for relayed calls in this engine: mediaEncryption"
+                        SocksTurnRelayPolicy.RefusalKind.TLS_CERT_DATE ->
+                            "signaling proxy unavailable in this engine: " +
+                                (routeResult.proxy?.type?.name ?: SignalingProxyType.SOCKS5.name) +
+                                " signalingProxyType" +
+                                org.evensteven.phone.sip.CertDateClockSkew.detailSuffix(admission.certDateCause)
                     }
                 }
             }
@@ -1041,7 +1083,19 @@ class BaresipSipEngine(
             listener.onSipLog("evensteven: video enable unsupported by this baresip build")
             return
         }
-        val result = port.setVideoEnabled(nativeId, enabled)
+        // Issue #595: with a remote video offer already pending, accept
+        // that re-INVITE instead of sending a competing fresh one. Same
+        // Result surfacing below either way. Owed native semantics: the
+        // production port's respondToVideoUpgrade must accept an
+        // in-flight remote video re-INVITE; until a pinned libbaresip
+        // build is staged it returns Unsupported -- never fake success.
+        val acceptPendingRemoteUpgrade = enabled &&
+            calls[key]?.pendingRemoteVideoUpgrade == true
+        val result = if (acceptPendingRemoteUpgrade) {
+            port.respondToVideoUpgrade(nativeId, true)
+        } else {
+            port.setVideoEnabled(nativeId, enabled)
+        }
         reportPortResult(result, "setVideoEnabled")
         // Issue #50: video renegotiation re-proves protection.
         if (result is BaresipNativePort.Result.Ok) calls[key]?.encryptionConfirmed = false
@@ -1468,6 +1522,8 @@ class BaresipSipEngine(
             transportLabel = account.transport.label,
             mediaEncryption = account.mediaEncryption,
             enabledAtPin = account.enabled,
+            // #49: verdict from this captured account, not a later repository read.
+            audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(account.domain),
         )
         listener.onIncomingCall(
             logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,
@@ -1626,6 +1682,9 @@ class BaresipSipEngine(
                 // SIP log stream other tests/consumers observe verbatim.
                 val entry = translatedLiveEntry(event.callId, event.epoch)
                 if (entry != null) {
+                    // Issue #595: track the in-flight remote offer per call
+                    // so setVideoEnabled can accept it (see below).
+                    entry.pendingRemoteVideoUpgrade = event.incomingVideoOffer
                     listener.onCallVideoStateChanged(
                         entry.key, event.localVideoEnabled, event.remoteVideoEnabled,
                         event.incomingVideoOffer, event.canSwitchCamera,
@@ -1777,6 +1836,7 @@ class BaresipSipEngine(
     private fun SipAccount.toNative(
         spec: SignalingRoute.Spec,
         admission: SocksTurnRelayPolicy.Admission = SocksTurnRelayPolicy.Admission.Standard,
+        contactParams: String,
     ): BaresipNativePort.Account {
         // Issue #52/#53: when the SOCKS(+TURN) network plugin supplied a
         // loopback leg, the native account routes plaintext TCP solely to
@@ -1824,7 +1884,9 @@ class BaresipSipEngine(
         // On the SOCKS+TURN plugin path, mediaRelayPolicy and TURN specs/passwords
         // are cleared at the port boundary (STUN/ICE/native TURN disabled: baresip
         // talks solely to 127.0.0.1:<loopbackPort>, plugin enforces TURN).
-        // Non-SOCKS RELAY_ONLY reaches here only when Capabilities.turnRelay==true.
+        // Non-SOCKS RELAY_ONLY never reaches here: admission is called with
+        // nativeTurnRelayCapable=false (audit remainder 4), so the nativeTurn
+        // fields below stay empty until a guarded native-TURN build exists.
         mediaRelayPolicy = if (viaSocksTurnPlugin) MediaRelayPolicy.OFF else mediaRelayPolicy,
         turnRelayHost = if (viaSocksTurnPlugin) "" else nativeTurn?.hostBare ?: "",
         turnRelayPort = if (viaSocksTurnPlugin) null else nativeTurn?.port,
@@ -1832,6 +1894,7 @@ class BaresipSipEngine(
         turnRelayPassword = if (viaSocksTurnPlugin || nativeTurn == null) "" else turnRelayPassword,
         turnRelayRealm = if (viaSocksTurnPlugin) "" else nativeTurn?.realm ?: "",
         displayName = sanitizeCallerIdName(callerIdName),
+        contactParams = contactParams,
         )
     }
 

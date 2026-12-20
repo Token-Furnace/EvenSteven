@@ -55,6 +55,7 @@ class SipAccountRepository(context: Context) {
 
     private var records = loadAccounts()
     private var messageRelays: Map<String, MessageRelayConfig>? = null
+    private var voipmsTokens: Map<String, String>? = null
 
     /** Raw texts of rows quarantined at load (issue #591); kept across saves. */
     val quarantinedRowTexts: List<String>
@@ -77,6 +78,7 @@ class SipAccountRepository(context: Context) {
     fun deleteAccount(accountId: String): Boolean {
         if (!persistAccounts(records.delete(accountId))) return false
         if (accountId in getMessageRelays()) setMessageRelay(accountId, null)
+        if (accountId in getVoipMsTokens()) setVoipMsToken(accountId, null)
         return true
     }
 
@@ -130,6 +132,28 @@ class SipAccountRepository(context: Context) {
         updated.forEach { (id, r) -> json.put(id, JSONObject().put("url", r.url).put("token", r.token).put("cert", r.certSha256)) }
         prefs.edit().putString(KEY_MESSAGE_RELAYS_ENC, encrypt(json.toString())).apply()
         messageRelays = updated
+    }
+
+    /**
+     * voip.ms 3CX direct sending tokens by account id, encrypted like the
+     * relay tokens above. One token opens exactly one line's sending address.
+     */
+    @Synchronized
+    fun getVoipMsTokens(): Map<String, String> = voipmsTokens ?: run {
+        val json = prefs.getString(KEY_VOIPMS_3CX_TOKENS_ENC, null)?.let(::decrypt)
+        val all = runCatching { JSONObject(json ?: "{}") }.getOrDefault(JSONObject())
+        all.keys().asSequence().associateWith { id -> all.getString(id) }
+            .also { voipmsTokens = it }
+    }
+
+    /** Null removes the token of [accountId]. */
+    @Synchronized
+    fun setVoipMsToken(accountId: String, token: String?) {
+        val updated = if (token == null) getVoipMsTokens() - accountId else getVoipMsTokens() + (accountId to token)
+        val json = JSONObject()
+        updated.forEach { (id, t) -> json.put(id, t) }
+        prefs.edit().putString(KEY_VOIPMS_3CX_TOKENS_ENC, encrypt(json.toString())).apply()
+        voipmsTokens = updated
     }
 
     /** This device's encrypted Web Push (RFC 8291) keys, made on first use; kept encrypted like the tokens. */
@@ -313,6 +337,7 @@ class SipAccountRepository(context: Context) {
         private const val KEY_NTFY_AUTH_TOKEN_ENC = "ntfy_auth_token_enc"
         private const val KEY_WEBPUSH_KEYS_ENC = "webpush_keys_enc"
         private const val KEY_MESSAGE_RELAYS_ENC = "message_relays_enc"
+        private const val KEY_VOIPMS_3CX_TOKENS_ENC = "voipms_3cx_tokens_enc"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "evensteven_sip_key_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"

@@ -130,6 +130,10 @@ fun LinesAndSettingsSheet(
     onSetScreeningRejectUnknown: (Boolean) -> Unit,
     onSetScreeningRejectWithheld: (Boolean) -> Unit,
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
+    onSetSmsScreeningEnabled: (Boolean) -> Unit,
+    onSetSmsScreeningRejectUnknown: (Boolean) -> Unit,
+    onSetSmsScreeningRejectWithheld: (Boolean) -> Unit,
+    onSetSmsSavedSendersOnly: (Boolean) -> Unit,
     onRenameSim: (CallLineId.Sim, String) -> Unit,
     onSaveSipAccount: (SipAccount) -> Unit,
     onDeleteSipAccount: (String) -> Unit,
@@ -476,6 +480,21 @@ fun LinesAndSettingsSheet(
                     onSetScreeningRejectUnknown = onSetScreeningRejectUnknown,
                     onSetScreeningRejectWithheld = onSetScreeningRejectWithheld,
                     onSetScreeningRules = onSetScreeningRules
+                )
+            }
+
+            item(key = "sms_screening", contentType = "settings_block") {
+                SmsScreeningSettingsSection(
+                    state = SmsScreeningSectionState(
+                        enabled = settings.smsScreeningEnabled,
+                        rejectUnknown = settings.smsScreeningRejectUnknown,
+                        rejectWithheld = settings.smsScreeningRejectWithheld,
+                        savedSendersOnly = settings.smsSavedSendersOnly
+                    ),
+                    onSetSmsScreeningEnabled = onSetSmsScreeningEnabled,
+                    onSetSmsScreeningRejectUnknown = onSetSmsScreeningRejectUnknown,
+                    onSetSmsScreeningRejectWithheld = onSetSmsScreeningRejectWithheld,
+                    onSetSmsSavedSendersOnly = onSetSmsSavedSendersOnly
                 )
             }
 

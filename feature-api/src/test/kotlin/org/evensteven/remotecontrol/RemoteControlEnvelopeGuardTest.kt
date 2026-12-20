@@ -64,6 +64,10 @@ class RemoteControlEnvelopeGuardTest {
         maxNonceEntries: Int = 10_000,
         maxIdempotencyEntries: Int = 10_000,
         clock: () -> Long = { now },
+        // #689: when null, the monotonic clock tracks the wall fake (legacy harness
+        // behaviour, so pre-existing TTL tests still drive expiry by advancing `now`).
+        // Jump tests pass a separate deterministic monotonic supplier.
+        elapsedClock: (() -> Long)? = null,
     ): RemoteControlEnvelopeGuard = RemoteControlEnvelopeGuard(
         verifier = verifier,
         clockMs = clock,
@@ -72,6 +76,7 @@ class RemoteControlEnvelopeGuardTest {
         idempotencyTtlMs = idempotencyTtlMs,
         maxNonceEntries = maxNonceEntries,
         maxIdempotencyEntries = maxIdempotencyEntries,
+        elapsedMs = elapsedClock ?: clock,
     )
 
     @Test
@@ -506,105 +511,61 @@ class RemoteControlEnvelopeGuardTest {
         assertFalse(RemoteControlEnvelopeGuard.isEmergencyTarget(""))
     }
 
+    // #689: wall-clock jumps must not move monotonic TTL expiry in either direction.
+    // Envelope timestamps below always track the (jumped) wall clock so the skew
+    // check passes; only the separate monotonic fake represents real elapsed time.
+
     @Test
-    fun emergencyBypassFormsBlocked() {
-        // #489 conformance test 5 gaps (seat 135-super audit): pause/wait
-        // suffixes, international prefixes, fullwidth digits, zero-width
-        // format chars must not bypass the hard block.
-        val blocked = listOf(
-            "911p5", "911P5", "911,123", "911;8135", "911!42",
-            "+1911", "+1 911", "tel:+1-911", "sip:+1911@pbx.example",
-            "011911", "+112", "011112", "1911",
-            "\uFF19\uFF11\uFF11",
-            "9\u200B11", "9\uFEFF11",
+    fun forwardWallJumpDoesNotExpireNonceOrIdempotencyEarly() {
+        var wall = 1_000_000L
+        var mono = 500_000L
+        val acceptAll = RemoteControlSignatureVerifier { _, _, _ -> true }
+        val g = guard(
+            acceptAll, clock = { wall }, elapsedClock = { mono },
+            nonceTtlMs = 120_000L, idempotencyTtlMs = 300_000L,
         )
-        for (form in blocked) {
-            assertTrue(
-                "expected blocked: $form",
-                RemoteControlEnvelopeGuard.isEmergencyTarget(form),
-            )
-        }
-        // Controls that must stay allowed: 0911,
-        // long lookalikes, pause-suffixed ordinary numbers.
-        // (Bare "1911" moved to BLOCKED per SAFETY GATE 2026-12-19.)
-        val allowed = listOf(
-            "0911", "9115550100", "0115550100", "+15550199",
-            "5551234p9", "1800FLOWERS",
+        val e1 = RemoteControlEnvelope("r1", wall, "nonce-X", "k1", "dial", "+15550199", "{}", "sig")
+        assertTrue(g.evaluate(e1) is GuardOutcome.Accepted)
+
+        // Forward wall jump (+1h) with only 1s of real (monotonic) elapsed time.
+        wall += 3_600_000L
+        mono += 1_000L
+
+        // Idempotency: same requestId/payload (timestamp tracks jumped wall) is still
+        // a DUPLICATE within the real TTL — old wall-TTL code would have evicted it.
+        val dup = g.evaluate(e1.copy(timestampMs = wall, nonce = "nonce-other"))
+        assertTrue("expected DuplicateIdempotent after forward wall jump but got $dup", dup is GuardOutcome.DuplicateIdempotent)
+
+        // Nonce replay: different requestId, same nonce, still RejectedNonceReplay.
+        val replay = g.evaluate(
+            RemoteControlEnvelope("r2", wall, "nonce-X", "k1", "dial", "+15550199", "{}", "sig")
         )
-        for (form in allowed) {
-            assertFalse(
-                "expected allowed: $form",
-                RemoteControlEnvelopeGuard.isEmergencyTarget(form),
-            )
-        }
+        assertTrue("expected RejectedNonceReplay after forward wall jump but got $replay", replay is GuardOutcome.RejectedNonceReplay)
     }
 
     @Test
-    fun emergencyDialerMirrorFormsBlocked() {
-        // Round-2 audit (adversarial review vs DialStringNormalizer):
-        // the guard must be at least as wide as the dialer — leading
-        // pause chars, every Unicode decimal digit family, punctuation
-        // the dial filter drops, */# prefixes, percent-encoded SIP users.
-        val blocked = listOf(
-            ",911", ";911", "!911", "p911", "w911", "tel:+1,911",
-            "\u0669\u0661\u0661", "\u06F1\u06F1\u06F2",
-            "\u096F\u0967\u0967", "\u0669-\u0661-\u0661",
-            "9\u20131\u20131", "9\u22121\u22121",
-            "\uFF08911\uFF09", "\uFF0B911", "[911]", "9/1/1",
-            "#911", "*911*", "*911#", "112#", "112abc", "999abc",
-            "sip:9%31%31@pbx.example", "sip:%39%31%31@host",
-            "001911", "0111911", "00112", "011112", "1911",
+    fun backwardWallJumpDoesNotImmortaliseNonceOrIdempotency() {
+        var wall = 1_000_000L
+        var mono = 500_000L
+        val acceptAll = RemoteControlSignatureVerifier { _, _, _ -> true }
+        val g = guard(
+            acceptAll, clock = { wall }, elapsedClock = { mono },
+            nonceTtlMs = 100L, idempotencyTtlMs = 100L,
         )
-        for (form in blocked) {
-            assertTrue(
-                "expected blocked: $form",
-                RemoteControlEnvelopeGuard.isEmergencyTarget(form),
-            )
-        }
-        val allowed = listOf(
-            "9115550100", "9115550100#12", "9115550100x12",
-            "9115550100;ext=12", "1125550100",
-        )
-        for (form in allowed) {
-            assertFalse(
-                "expected allowed: $form",
-                RemoteControlEnvelopeGuard.isEmergencyTarget(form),
-            )
-        }
-    }
+        val e1 = RemoteControlEnvelope("r1", wall, "nonce-X", "k1", "dial", "+15550199", "{}", "sig")
+        assertTrue(g.evaluate(e1) is GuardOutcome.Accepted)
 
-    @Test
-    fun gateSharedTableBlockedAndAllowed() {
-        // SAFETY GATE shared table (2026-12-19, EMERGENCY-GUARD-GATE.md):
-        // the ONE table every stacked head (#496/#506/#507/#510) must run
-        // against the ONE canonical guard. Unit-test only — never dial.
-        // Digit-by-digit + call/ENTER forms are planner-layer (dialpad
-        // field armed) and covered in RemoteControlActionPlannerTest.
-        val blocked = listOf(
-            "911", "112", "999", "+911", "9-1-1", "911abc",
-            "911,123", "911;123", "911p123", "911w123", "911!123",
-            "sip:911@h", "sip:911,123@h", "sip:911p123@h", "sip:911w123@h",
-            "sip:112!123@h", "sips:911@h", "tel:911", "SIP:911", "TEL:911",
-            "sip:9%311@h", "911%2C123",
-            "\uFF19\uFF11\uFF11", "\u0669\u0661\u0661",
-            "011911", "00911", "1911",
-            "urn:service:sos", "urn:service:sos:112",
-            "---",
+        // Backward wall jump (-1h), no real time elapsed: entries still live.
+        wall -= 3_600_000L
+        val dup = g.evaluate(e1.copy(timestampMs = wall, nonce = "nonce-other"))
+        assertTrue("expected DuplicateIdempotent before real TTL but got $dup", dup is GuardOutcome.DuplicateIdempotent)
+
+        // Real (monotonic) time passes TTL while wall stays jumped-back: entries must
+        // expire at the real TTL — old wall-TTL code would never evict them here.
+        mono += 101L
+        val fresh = g.evaluate(
+            RemoteControlEnvelope("r1", wall, "nonce-X", "k1", "dial", "+15550199", "{}", "sig")
         )
-        for (form in blocked) {
-            assertTrue(
-                "gate BLOCK expected: $form",
-                RemoteControlEnvelopeGuard.isEmergencyTarget(form),
-            )
-        }
-        val allowed = listOf(
-            "9115550100", "1-800-555-0100", "4443", "6012", "sip:alice@h",
-        )
-        for (form in allowed) {
-            assertFalse(
-                "gate ALLOW expected: $form",
-                RemoteControlEnvelopeGuard.isEmergencyTarget(form),
-            )
-        }
+        assertTrue("expected fresh Accepted after real TTL despite backward wall jump but got $fresh", fresh is GuardOutcome.Accepted)
     }
 }

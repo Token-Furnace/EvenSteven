@@ -245,6 +245,34 @@ class PushAndroidBoundary(unittest.TestCase):
         )
         self.assert_problem("inside the !shellOnly guard")
 
+    def test_app_layer_import_in_module_fails(self):
+        self.append(
+            "feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt",
+            "\nimport org.evensteven.phone.data.SettingsRepository\n",
+        )
+        self.assert_problem("forbidden app-layer import")
+
+    def test_evensteven_app_import_in_module_fails(self):
+        self.append(
+            "feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt",
+            "\nimport org.evensteven.phone.EvenStevenApp\n",
+        )
+        self.assert_problem("forbidden app-layer import")
+
+    def test_contract_import_in_module_is_allowed(self):
+        self.append(
+            "feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt",
+            "\nimport org.evensteven.phone.push.PushSettingsProvider\n"
+            "import org.evensteven.phone.model.SipAccount\n",
+        )
+        self.assertEqual(guard.problems(self.root), [])
+
+    def test_resurrected_manager_in_app_fails(self):
+        (
+            self.root / "app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt"
+        ).write_text("package org.evensteven.phone.push\n")
+        self.assert_problem("moved file still in app")
+
     def test_resurrected_protocol_in_app_fails(self):
         (self.root / "app/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt").write_text(
             "package org.evensteven.phone.push\n"
@@ -333,6 +361,45 @@ class PushAndroidBoundary(unittest.TestCase):
         )
         found = guard.merged_problems(path)
         self.assertTrue(any("Tailscale package query" in line for line in found), found)
+
+    def test_app_manifest_fcm_service_fails(self):
+        # Google-slice exact-set equivalent: no FCM messaging service may be
+        # declared in the app (the Linphone removal entry excepted).
+        self.edit(
+            APP_MANIFEST,
+            "</application>",
+            '    <service android:name="org.evensteven.phone.googlepush.EvenStevenFirebaseMessagingService" />\n'
+            "    </application>",
+        )
+        self.assert_problem("FCM messaging service still declared in app")
+
+    def test_merged_manifest_fcm_service_fails(self):
+        # Any FOREIGN FCM messaging service must not merge; the Google module's
+        # own owner service is exempt (it merges legitimately in the
+        # -PgooglePush variant).
+        path = self.write_merged(
+            MERGED_TEMPLATE.replace(
+                "</application>",
+                '<service android:name="com.example.ForeignFirebaseMessagingService" />\n'
+                "</application>",
+            )
+        )
+        found = guard.merged_problems(path)
+        self.assertTrue(any("must not merge" in line for line in found), found)
+
+    def test_merged_manifest_owner_fcm_service_allowed(self):
+        # #670 checker fix: the owner module's EvenStevenFirebaseMessagingService
+        # merges legitimately in the -PgooglePush variant and must not trip the
+        # merged-manifest FCM confinement.
+        path = self.write_merged(
+            MERGED_TEMPLATE.replace(
+                "</application>",
+                '<service android:name="org.evensteven.phone.googlepush.EvenStevenFirebaseMessagingService" />\n'
+                "</application>",
+            )
+        )
+        found = guard.merged_problems(path)
+        self.assertFalse(any("must not merge" in line for line in found), found)
 
 
 if __name__ == "__main__":
