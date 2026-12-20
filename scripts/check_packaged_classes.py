@@ -87,7 +87,7 @@ ENGINE_FAMILIES = {
     },
     "tailscale-bridge": {
         "roots": ("org/evensteven/tsbridge/",),
-        "native": (),
+        "native": ("libgojni",),
         "allow": (),
         "reason": "embedded Tailscale bridge is packaged in the cellular base",
     },

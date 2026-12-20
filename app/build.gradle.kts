@@ -782,6 +782,8 @@ androidComponents.onVariants { variant ->
 <            command += listOf("--abi", shipped64.joinToString(","))
             if (withEmbeddedTailscale) {
                 command += listOf("--require-lib", "libgojni.so")
+            } else {
+                command += listOf("--forbid-lib", "libgojni.so")
             }
             // libsqlcipher.so is BASE in every variant (check_base_modules.py) — require it like libgojni.
             command += listOf("--require-lib", "libsqlcipher.so")
