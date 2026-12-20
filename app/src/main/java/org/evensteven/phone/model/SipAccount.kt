@@ -46,7 +46,11 @@ val RegistrationState.labelRes: Int
     }
 
 
-/** App-side localized message for a [org.evensteven.phone.sip.Socks5TlsDialer.FailureCategory]. */
+/**
+ * App-side localized message for a [org.evensteven.phone.sip.Socks5TlsDialer.FailureCategory].
+ * Retained with the retired dialer (audit remainder 6): no production code
+ * produces a FailureCategory today; see the Socks5TlsDialer KDoc.
+ */
 val org.evensteven.phone.sip.Socks5TlsDialer.FailureCategory.labelRes: Int
     @androidx.annotation.StringRes get() = when (this) {
         org.evensteven.phone.sip.Socks5TlsDialer.FailureCategory.CertificateExpired,

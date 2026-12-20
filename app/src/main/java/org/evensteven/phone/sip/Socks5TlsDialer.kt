@@ -13,8 +13,9 @@ import javax.net.ssl.SSLSocket
 import org.evensteven.phone.model.SignalingProxyType
 
 /**
- * Blocking SOCKS5 (+ optional TLS) dialer for required signaling proxy
- * accounts (issue #52).
+ * Retired reference implementation of a blocking SOCKS5 (+ optional TLS)
+ * dialer for required signaling proxy accounts (issue #52). See the status
+ * note below before considering any use.
  *
  * This is the socket layer the pure [Socks5Handshake] state machine and
  * [SignalingProxySpec] descriptor lacked: it opens a plain socket to the
@@ -37,13 +38,22 @@ import org.evensteven.phone.model.SignalingProxyType
  * swallow the first tunnel bytes. Handshakes are a few hundred bytes once
  * per tunnel; correctness wins over the negligible saving.
  *
- * Scope limit, stated plainly: the native engines cannot yet consume a
- * pre-dialed socket (Linphone dials internally with no SOCKS option;
- * baresip has no native port wired at all). Both engines therefore still
- * refuse proxy-required accounts today — see the `socks5` capability gate
- * in `BaresipSipEngine` and the refusal in `LinphoneEngine.syncAccounts`.
- * This dialer proves and provides the approved-path connection primitive;
- * engine consumption is the remaining wiring step, not a silent bypass.
+ * Status (audit remainder 6, issue #52): RETIRED as a production component;
+ * do not wire into either engine. The SOCKS5+TURN network plugin below
+ * both engines (Go bridge in `tailscale-bridge`) now owns SOCKS dialing and
+ * remote TLS verification in production, and the engines consume only its
+ * loopback leg (see `SocksTurnRelayPolicy`). No production code calls this
+ * dialer or its companion certificate classifier. The class is retained
+ * deliberately because `Socks5TlsDialerTest` and
+ * `Socks5TlsDialerClassificationTest` are the JVM regression proof for the
+ * TLS-binding semantics the plugin implements in production (verified
+ * tunnel establishment; auth-denied, wrong-certificate and
+ * tlsServerName-mismatch fail-closed with no registrar connection; no
+ * direct fallback). Delete this class only together with migrating that
+ * coverage. (Supersedes the earlier scope note that both engines refused
+ * proxy-required accounts pending engine consumption of a pre-dialed
+ * socket: engines now admit plugin-loopback accounts without ever seeing
+ * a dialed socket.)
  */
 class Socks5TlsDialer(
     private val sslContext: SSLContext = SSLContext.getInstance("TLS").apply { init(null, null, null) },
