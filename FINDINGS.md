@@ -1963,3 +1963,59 @@ landscape compaction on tall windows changes incoming look for large-font users
 in landscape only, judged per MainActivity precedent; (4) secondary-banner /
 conference rows still add fixed height in compact - scroll fallback covers,
 visual proof owed.
+
+## Rebase onto current main (2026-12-20 re-verify, helper44)
+
+Rebased from old base `origin/main 30c59ba13` onto fresh `origin/main 562d448e7`
+(merge of #672; 35 files +1240/-3 between the bases); PR commit 8f8fad447 ->
+af241a19b (content unchanged apart from merge resolutions) plus this note commit.
+
+Conflict files + resolution: FINDINGS.md was the only content conflict (UU) -
+main's newer `# Issue #625 ...` section vs this #678 section, both appended at
+the old EOF; resolved keep both sides, this #678 section last (main's #625
+section first, markers dropped, no other edits). The PR's other three paths
+auto-applied clean: main touched none of InCallScreen.kt / InCallLogic.kt /
+InCallLandscapeIncomingTest.kt between the bases (`git log --oneline
+30c59ba13..origin/main -- <those paths>` empty; blobs identical old base vs
+origin/main 657fda9b / e9c8b18; rebased files byte-identical to the branch
+blobs f494ce48 / 60b3f01a / ea3e18f0), so main's newer InCallScreen/InCallLogic
+changes since 30c59ba13: none exist to preserve.
+
+Redundancy vs main: no equivalent landed between the bases or at fresh main -
+`git grep compactIncoming origin/main` zero hits; incall blobs unchanged since
+the old base, so the off-screen landscape incoming issue persists on main;
+PR657 rotation unlock was already ancestor of the old base. Nothing duplicated.
+
+AAR for current main: es-ship staged its store version for this tree's
+tailscale-bridge (tree 43591ec32c0a..., build script d4f3d1ba289f... - same
+staged name as the implementer run; this branch does not touch tailscale-bridge
+and the rebased HEAD tree equals current main's), staged
+`app/libs/tailscale-bridge.aar` sha256
+8bc2ba679d1295d5924e4385cf610e03bd682cee3c7a7ba29cd65f959cc81afd verified on
+builder 19400's store; compile proof: suites below BUILD SUCCESSFUL.
+
+Clean rerun on a FRESH tree (VM132 pve2 root disk 100% full, 164K avail -
+`es-ship run --on 132 ...` failed No space left on device; clean rerun moved to
+VM19400 pve-steveslaptop, the implementer's builder, same es-ship tool
+`--on 19400`; per-run Gradle-home scratch cleared once after a JVM SIGSEGV
+crash run superseded below):
+- Targeted: `es-ship run --on 19400 -- gradle --console=plain --rerun-tasks
+  :app:testDebugUnitTest --tests org.evensteven.phone.ui.incall.InCallLandscapeIncomingTest
+  -x :app:verifyDebug16kNativeInputs` -> exit 0 after 230 s, BUILD SUCCESSFUL,
+  TOTAL app tests=9 failures=0 errors=0 skipped=0 (9 pins).
+- Full: `es-ship run --on 19400 -- gradle --console=plain --rerun-tasks
+  :app:testDebugUnitTest -x :app:verifyDebug16kNativeInputs` -> exit 0 after
+  271 s, BUILD SUCCESSFUL in 2m 2s, TOTAL app tests=1836 failures=0 errors=0
+  skipped=0. --rerun-tasks forced fresh execution because the builder reused
+  up-to-date state from the first rerun (TOTAL none ran now); stub precedent
+  `-x :app:verifyDebug16kNativeInputs` kept per brief, reported.
+- Superseded: first 19400 run failed `:app:processDebugMainManifest` Cannot
+  snapshot resultsFile, and a `--rerun-tasks` full rerun crashed JVM SIGSEGV at
+  :data:compileKotlin (hs_err_pid306547) on the corrupted per-run Gradle-home
+  journal; after `rm -rf` of that run dir's `.gradle-home` scratch both reruns
+  above are clean with full totals. Builder journal `file-access.bin`
+  CorruptedCacheException stacks printed at daemon flush on every run (572
+  lines on the full run) - pre-existing builder cache state (template
+  $E/.gradle-home), BUILD SUCCESSFUL exit 0 with full totals; not caused by
+  this diff. No --offline: first-run network resolved the zxing offline-cache
+  miss as in the implementer run.
