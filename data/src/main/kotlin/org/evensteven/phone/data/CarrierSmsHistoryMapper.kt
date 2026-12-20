@@ -20,9 +20,13 @@ import org.evensteven.phone.model.VoipMessageTransport
  * - inbox rows are RECEIVED, sent-folder rows SENT, outbox QUEUED,
  *   failed FAILED (provider type constants mirror
  *   `android.provider.Telephony.Sms.MESSAGE_TYPE_*`);
- * - messages sort ascending by (timestamp, provider id) for thread
- *   display; conversations expose last-message preview + unread
- *   count (inbox unread only) and sort newest first;
+ * - messages sort ascending by the provider's own monotonic insert key
+ *   (Telephony.Sms._ID / MMS _id primary, SMS-before-MMS table-rank tie
+ *   only when ids collide across tables) for thread display; the wall
+ *   timestampMs stays display-only. Conversations expose last-message
+ *   preview + unread count (inbox unread only) and sort newest first by
+ *   each thread's latest-inserted monotonic key (wall lastTimestampMs
+ *   display-only, clock-immune tie last);
  * - accountId is `carrier:<subscriptionId>` (never a SIP account id,
  *   so carrier threads can never collide with SIP threads), thread
  *   keys are `carrier:<subscriptionId>|<canonical digits>`, and
@@ -112,8 +116,10 @@ object CarrierSmsHistoryMapper {
 
     /**
      * Group [rows] into conversations + per-thread messages.
-     * Conversations sort newest-first (matching the SIP repository's
-     * DESC ordering); each thread's messages sort ascending.
+     * Conversations sort newest-first by each thread's latest-inserted
+     * monotonic key (matching the SIP repository's DESC insertion order);
+     * each thread's messages sort ascending by insert key, so the last row
+     * is the latest-inserted one (wall timestamps display-only).
      */
     fun mapHistory(
         rows: List<CarrierSmsRow>,
@@ -121,7 +127,12 @@ object CarrierSmsHistoryMapper {
         val rowsByThread = rows
             .groupBy { carrierThreadKey(it.subscriptionId, it.address) }
             .mapValues { (_, threadRows) ->
-                threadRows.sortedWith(compareBy({ it.dateMs }, { it.providerId }))
+                // #609 follow-up: providerId is the provider's insert order
+                // (Telephony.Sms._ID / MMS _id); ascending keeps oldest
+                // inserted first under clock jumps. SMS rows (externalId==null)
+                // rank 0 before MMS rows rank 1 only when ids collide across
+                // tables; wall dateMs stays display-only.
+                threadRows.sortedWith(compareBy({ it.providerId }, { tableRank(it) }))
             }
         val byThread = rowsByThread.mapValues { (_, threadRows) ->
             threadRows.map(::toMessage)
@@ -142,16 +153,26 @@ object CarrierSmsHistoryMapper {
                 transport = VoipMessageTransport.CARRIER_SMS,
             )
         }
-        // #609: newest-first by wall timestampMs; equal timestamps fall back to
-        // the provider's insert order (providerId), newest inserted first, so a
-        // clock jump cannot reorder tied threads by encounter order.
-        val lastProviderIds = rowsByThread.mapValues { (_, threadRows) -> threadRows.last().providerId }
+        // #609 follow-up: newest-first by each thread's latest-inserted
+        // monotonic key (max providerId per thread, same insert order as the
+        // thread sort, SMS-before-MMS table-rank tie only when max ids collide
+        // across tables); wall lastTimestampMs stays display-only. Ties that
+        // survive (same max key) fall to threadKey ascending: deterministic and
+        // clock-immune, never encounter order.
+        val threadMaxKey = rowsByThread.mapValues { (_, threadRows) ->
+            val lastRow = threadRows.last()
+            lastRow.providerId to tableRank(lastRow)
+        }
         val orderedConversations = conversations.sortedWith(
-            compareByDescending(VoipConversation::lastTimestampMs)
-                .thenByDescending { lastProviderIds.getValue(it.threadKey) }
+            compareByDescending<VoipConversation> { c -> threadMaxKey.getValue(c.threadKey).first }
+                .thenByDescending<VoipConversation> { c -> threadMaxKey.getValue(c.threadKey).second }
+                .thenBy<VoipConversation> { c -> c.threadKey }
         )
         return orderedConversations to byThread
     }
+
+    /** SMS rows rank 0, picture-message (MMS) rows rank 1; ties ids across tables. */
+    private fun tableRank(row: CarrierSmsRow): Int = if (row.externalId == null) 0 else 1
 
     private const val MAX_PREVIEW_CHARS = 100
 }
