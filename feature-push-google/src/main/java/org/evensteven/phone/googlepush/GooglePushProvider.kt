@@ -36,7 +36,7 @@ import org.evensteven.phone.push.PushWakeCallbacks
  * the state reports it -- never a fake success.
  */
 class GooglePushProvider(
-    private val context: Context,
+    private val context: Context?,
     private val wakeCallbacks: PushWakeCallbacks,
     private val config: GooglePushConfig = googlePushConfigFromBuildConfig(),
     /**
@@ -45,6 +45,10 @@ class GooglePushProvider(
      * standalone callback path (tests, host-less embedding).
      */
     private val host: PushProviderHost? = null,
+    /** Token lookup seam for tests; production reads [GooglePushTokenStore]. */
+    private val tokenReader: () -> String = {
+        context?.let { GooglePushTokenStore(it).token() }.orEmpty()
+    },
 ) : PushProvider, GooglePushHost {
 
     override val id: PushProviderId = PushProviderId.GOOGLE
@@ -67,7 +71,7 @@ class GooglePushProvider(
     private var started = false
 
     override fun state(): PushRuntimeState {
-        val tokenReady = GooglePushTokenStore(context).token().isNotBlank()
+        val tokenReady = tokenReader().isNotBlank()
         return PushRuntimeState(
             active = started,
             connected = false,
@@ -84,6 +88,11 @@ class GooglePushProvider(
 
     override fun start() {
         started = false
+        val ctx = context
+        if (ctx == null) {
+            wakeCallbacks.log("Google push: no context, cannot start")
+            return
+        }
         if (!config.availability.isAvailable) {
             GooglePushHostRegistry.unregister(this)
             wakeCallbacks.log(
@@ -91,8 +100,8 @@ class GooglePushProvider(
             )
             return
         }
-        val app = FirebaseApp.getApps(context).firstOrNull()
-            ?: FirebaseApp.initializeApp(context, config.toFirebaseOptions())
+        val app = FirebaseApp.getApps(ctx).firstOrNull()
+            ?: FirebaseApp.initializeApp(ctx, config.toFirebaseOptions())
         if (app == null) {
             wakeCallbacks.log("Google push: FirebaseApp could not start")
             return
@@ -122,6 +131,17 @@ class GooglePushProvider(
         // Wake-only: FCM data carries no UnifiedPush bytes, so the session's
         // decrypt/cancel rules do not apply; the wake lock/scheduling/state
         // update still go through the host when one is wired. Never log data.
+        wakeViaHostOrCallbacks()
+    }
+
+    /**
+     * Single wake funnel for every entry point (FCM service, [deliver],
+     * [testWake]): with a host wired, the wake takes the identical
+     * session route as UnifiedPush (wake lock, lastWakeAt, state);
+     * without one, the standalone callback path (tests, host-less
+     * embedding). The category log line never carries payload content.
+     */
+    private fun wakeViaHostOrCallbacks() {
         val h = host
         if (h != null) {
             h.deliverWake()
@@ -145,8 +165,10 @@ class GooglePushProvider(
 
     override fun deliver(event: PushProviderEvent) {
         when (event) {
-            PushProviderEvent.Wake -> onMessage(emptyMap())
-            is PushProviderEvent.Message -> onMessage(emptyMap())
+            PushProviderEvent.Wake -> wakeViaHostOrCallbacks()
+            // Wake-only by design (see onMessage): an FCM data payload is
+            // never routed through deliverMessage/decrypt semantics.
+            is PushProviderEvent.Message -> wakeViaHostOrCallbacks()
         }
     }
 
@@ -155,6 +177,21 @@ class GooglePushProvider(
         GooglePushHostRegistry.unregister(this)
     }
 }
+
+/**
+ * Production construction seam: the app (slice 8 settings wiring) builds
+ * the provider here with the real context and the PushSession host, so
+ * FCM wakes take the identical session route as every other transport.
+ */
+fun createGooglePushProvider(
+    context: Context,
+    wakeCallbacks: PushWakeCallbacks,
+    host: PushProviderHost?,
+): GooglePushProvider = GooglePushProvider(
+    context = context,
+    wakeCallbacks = wakeCallbacks,
+    host = host,
+)
 
 /** Firebase options from the build-injected config; all fields are non-secret ids/keys. */
 fun GooglePushConfig.toFirebaseOptions(): FirebaseOptions =
