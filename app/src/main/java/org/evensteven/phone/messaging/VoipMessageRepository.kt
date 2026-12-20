@@ -157,7 +157,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             args,
             null,
             null,
-            "timestamp_ms DESC",
+            // #609: wall ties and cap boundaries need an explicit insert-order
+            // tiebreak; rowid is persisted at insert and stable per id (a
+            // same-id redelivery updates the row in place, see insertOrReplace),
+            // so DESC display keeps newest inserted first among equal timestamps.
+            "timestamp_ms DESC, rowid DESC",
             limit.toString()
         ).use { c ->
             val names = c.columnNames
@@ -248,8 +252,16 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 FROM $TABLE_MESSAGES
                 GROUP BY thread_key
             ) latest ON m.thread_key = latest.thread_key AND m.timestamp_ms = latest.max_ts
+            -- #609: among rows tied at the thread's max timestamp the preview
+            -- row is the latest inserted (highest rowid), never an arbitrary
+            -- grouped row; conversation ties across threads fall back to the
+            -- same insert-order key, newest inserted first.
+            AND m.rowid = (
+                SELECT MAX(x.rowid) FROM $TABLE_MESSAGES x
+                WHERE x.thread_key = m.thread_key AND x.timestamp_ms = latest.max_ts
+            )
             GROUP BY m.thread_key
-            ORDER BY m.timestamp_ms DESC
+            ORDER BY m.timestamp_ms DESC, m.rowid DESC
         """.trimIndent()
 
         db.rawQuery(sql, null).use { c ->
@@ -279,12 +291,19 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     private fun insertOrReplace(msg: VoipMessage) {
         val values = toContentValues(VoipMessageRecordMapper.toRecord(msg))
-        dbHelper.writableDatabase.insertWithOnConflict(
-            TABLE_MESSAGES,
-            null,
-            values,
-            SQLiteDatabase.CONFLICT_REPLACE
-        )
+        val db = dbHelper.writableDatabase
+        // #609: the insert-order tiebreak sorts by rowid, so a same-id
+        // redelivery must keep the row's original rowid. REPLACE deletes and
+        // re-inserts (fresh rowid, message jumps to the newest tie), so update
+        // the existing row in place first and insert only when absent.
+        if (db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(msg.id)) == 0) {
+            db.insertWithOnConflict(
+                TABLE_MESSAGES,
+                null,
+                values,
+                SQLiteDatabase.CONFLICT_REPLACE
+            )
+        }
     }
 
     private fun toContentValues(record: Map<String, Any?>): ContentValues {

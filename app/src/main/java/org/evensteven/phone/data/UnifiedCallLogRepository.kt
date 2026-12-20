@@ -121,11 +121,22 @@ class UnifiedCallLogRepository(
                 // Null = local read failed, not "no SIP rows": publication
                 // below then retains the previously visible rows instead of
                 // publishing an authoritative empty history.
+                // #609: id is the persisted insert order; DESC tiebreak keeps
+                // newest inserted first among equal timestamps before the cap.
                 val sipLogs = readLocalSipLogs()
-                    ?.sortedByDescending { it.timestampMs }?.take(300)
+                    ?.sortedWith(
+                        compareByDescending(UnifiedCallRecord::timestampMs)
+                            .thenByDescending { it.localDbId ?: 0L }
+                    )
+                    ?.take(300)
                 val merged = if (sipLogs == null) {
                     emptyList()
                 } else {
+                    // #609 cross-stream ties: SIP id and cellular _ID are
+                    // different id spaces with no comparable single sequence,
+                    // so equal timestamps keep the stable concat order
+                    // (SIP block before cellular block); each block is
+                    // already tiebroken DESC by its own insert order above.
                     (sipLogs + readSystemCellularLogs(gen))
                         .sortedByDescending { it.timestampMs }
                         .take(300)
@@ -390,7 +401,10 @@ class UnifiedCallLogRepository(
         try {
             readableDatabase.rawQuery(
                 "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source " +
-                    "FROM sip_call_logs ORDER BY timestamp_ms DESC LIMIT 200",
+                    // #609: explicit insert-order tiebreak (id is AUTOINCREMENT,
+                    // persisted at insert) so wall ties and the LIMIT-200 cap
+                    // boundary are deterministic, newest inserted first.
+                    "FROM sip_call_logs ORDER BY timestamp_ms DESC, id DESC LIMIT 200",
                 null
             ).use { cursor ->
                 while (cursor.moveToNext()) {
@@ -458,12 +472,15 @@ class UnifiedCallLogRepository(
         )
 
         runCatching {
+            // #609: _ID is the platform's insert order (persisted at insert);
+            // DESC tiebreak keeps the newest inserted first among equal DATE
+            // rows and pins the count<200 cap boundary.
             appContext.contentResolver.query(
                 CallLog.Calls.CONTENT_URI,
                 projection,
                 null,
                 null,
-                "${CallLog.Calls.DATE} DESC"
+                "${CallLog.Calls.DATE} DESC, ${CallLog.Calls._ID} DESC"
             )?.use { cursor ->
                 var count = 0
                 while (gen == refreshGeneration.get() && count < 200 && cursor.moveToNext()) {

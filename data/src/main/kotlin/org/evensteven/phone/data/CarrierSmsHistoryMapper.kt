@@ -141,8 +141,16 @@ object CarrierSmsHistoryMapper {
                 },
                 transport = VoipMessageTransport.CARRIER_SMS,
             )
-        }.sortedByDescending { it.lastTimestampMs }
-        return conversations to byThread
+        }
+        // #609: newest-first by wall timestampMs; equal timestamps fall back to
+        // the provider's insert order (providerId), newest inserted first, so a
+        // clock jump cannot reorder tied threads by encounter order.
+        val lastProviderIds = rowsByThread.mapValues { (_, threadRows) -> threadRows.last().providerId }
+        val orderedConversations = conversations.sortedWith(
+            compareByDescending(VoipConversation::lastTimestampMs)
+                .thenByDescending { lastProviderIds.getValue(it.threadKey) }
+        )
+        return orderedConversations to byThread
     }
 
     private const val MAX_PREVIEW_CHARS = 100
