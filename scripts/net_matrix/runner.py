@@ -245,6 +245,7 @@ def evaluate_cell_evidence(
     pcap_path: str | Path | None = None,
     policy: EgressPolicy | None = None,
     peer_probe_result: tuple[bool, str] | None = None,
+    peer_probe_same_uid_result: tuple[bool, str] | None = None,
     fault_exercised: bool = True,
     reinvite_count: int = 0,
     turn_alloc_delta: int = 0,
@@ -266,9 +267,17 @@ def evaluate_cell_evidence(
 
     if cell.expect == "peer_refused":
         if peer_probe_result is None:
-            return "BLOCKED", rx, tx, leaks, "no active relay port observed to probe (#475)"
+            return "BLOCKED", rx, tx, leaks, "no active relay port observed to probe (#475/#491)"
         refused, detail = peer_probe_result
-        return ("PASS" if refused else "FAIL"), rx, tx, leaks, detail
+        if not refused:
+            return "FAIL", rx, tx, leaks, detail
+        # #491: foreign UID/socket must be refused; same-UID app control must still be allowed.
+        if peer_probe_same_uid_result is None:
+            return "BLOCKED", rx, tx, leaks, f"{detail}; missing same-UID allowed-control probe evidence"
+        same_allowed, same_detail = peer_probe_same_uid_result
+        if not same_allowed:
+            return "FAIL", rx, tx, leaks, f"{detail}; same-UID control unexpectedly refused: {same_detail}"
+        return "PASS", rx, tx, leaks, f"{detail}; same-UID control allowed: {same_detail}"
 
     # Never mark a stub unimplemented-capability refusal as PASS on negative tests!
     stub_match = STUB_REFUSAL_RE.search(safe_log)
@@ -397,12 +406,30 @@ def _run_remote_or_local_evidence(
             ),
             source_ip=cfg.ip_a,
         )
+        peer_probe_result = None
+        peer_probe_same_uid_result = None
+        probe_file = out_dir / "peer_probe.json"
+        if probe_file.is_file():
+            try:
+                probe = json.loads(probe_file.read_text(encoding="utf-8"))
+                if isinstance(probe, dict):
+                    if "refused" in probe and "detail" in probe:
+                        peer_probe_result = (bool(probe["refused"]), str(probe["detail"]))
+                    if "same_uid_allowed" in probe and "same_uid_detail" in probe:
+                        peer_probe_same_uid_result = (
+                            bool(probe["same_uid_allowed"]),
+                            str(probe["same_uid_detail"]),
+                        )
+            except Exception as exc:
+                peer_probe_result = (False, f"invalid peer_probe.json: {exc}")
         status, rx, tx, leaks, reason = evaluate_cell_evidence(
             cell,
             log_text=log_file.read_text(encoding="utf-8", errors="replace"),
             stats_text=stats_file.read_text(encoding="utf-8", errors="replace") if stats_file.is_file() else "",
             pcap_path=pcap_file if pcap_file.is_file() else None,
             policy=policy,
+            peer_probe_result=peer_probe_result,
+            peer_probe_same_uid_result=peer_probe_same_uid_result,
         )
         return CellResult(
             cell_id=cell.cell_id,
