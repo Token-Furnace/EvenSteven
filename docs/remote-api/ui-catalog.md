@@ -308,7 +308,7 @@ Entries: 626
 |---|---|---|---|---|
 | `incall_audio_route_close` | button/close_audio_picker | R.string.close | tap | engine-neutral |
 | `incall_audio_route_mic_note` | text/capture_route_note | R.string.audio_route_microphone |  | cellular-only |
-| `incall_audio_route_option_bluetooth` | list_item/audio_output_option_bluetooth | R.string.audio_bluetooth | tap | cellular-only |
+| `incall_audio_route_option_bluetooth` | list_item/audio_output_option_bluetooth | R.string.audio_bluetooth; R.string.route_err_bluetooth_permission | tap | cellular-only |
 | `incall_audio_route_option_earpiece` | list_item/audio_output_option_earpiece | R.string.audio_earpiece | tap | cellular-only |
 | `incall_audio_route_option_speaker` | list_item/audio_output_option_speaker | R.string.audio_speaker | tap | cellular-only |
 | `incall_audio_route_option_wired_headset` | list_item/audio_output_option_wired_headset | R.string.audio_headset | tap | cellular-only |
