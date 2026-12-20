@@ -42,8 +42,9 @@ class GooglePushProviderTest {
             sipWakes++
         }
         override fun onEndpointChanged(endpoint: String) = Unit
-        override fun startSipService() {
+        override fun startSipService(): Boolean {
             sipStarts++
+            return true
         }
         override fun log(category: String) {
             logs += category
