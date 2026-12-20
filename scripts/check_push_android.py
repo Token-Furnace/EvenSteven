@@ -41,13 +41,21 @@ Source checks (always, against ROOT):
    8. app push package anti-resurrection (#19 slice 4): under
       app/src/main/java/org/evensteven/phone/push/ only PushAppAdapters.kt
       may exist; resurrected push implementation files FAIL.
-   9. app core-path import boundary (#19 slice 4): no Kotlin source under an
-      app core path (service, data, network, telecom, sip packages) may
-      import an implementation push type (PushNotificationManager,
-      UnifiedPushProtocol, UnifiedPushReceiver, RaiseToForegroundService
-      classes, or org.evensteven.phone.push.* wildcards). The composition
-      root (EvenStevenApp) and the push adapters package itself keep their
-      legitimate references; :feature-push contracts stay allowed there.
+   9. app core-path import boundary (#19 slice 4, ui/ added #19 adoption): no
+      Kotlin source under an app core path (service, data, network, telecom,
+      sip, ui packages) may import an implementation push type
+      (PushNotificationManager, UnifiedPushProtocol, UnifiedPushReceiver,
+      RaiseToForegroundService classes, or org.evensteven.phone.push.*
+      wildcards). The composition root (EvenStevenApp) and the push adapters
+      package itself keep their legitimate references; :feature-push contracts
+      stay allowed there (the settings UI legitimately uses PushMode /
+      PushConfigHelper).
+  10. app core-path property access (#19 adoption): no core-path source may
+      touch the manager by member access (`pushNotificationManager.`), which
+      the type-token import scan cannot see when reached through the app
+      instance without an import line. Comments and string literals are
+      masked; the adapters package and the composition root are outside the
+      scanned packages.
 
 Merged-manifest check (--merged-manifest PATH, run by Android CI after the
 release assembly):
@@ -126,7 +134,12 @@ IMPLEMENTATION_PUSH_TYPES = (
     "UnifiedPushReceiver",
     "RaiseToForegroundService",
 )
-CORE_PATH_PACKAGES = ("service", "data", "network", "telecom", "sip")
+CORE_PATH_PACKAGES = ("service", "data", "network", "telecom", "sip", "ui")
+# Member-access token of the manager singleton (`pushNotificationManager.`)
+# outside the adapters/composition root inside a core-path package. The
+# type-token import scan misses a bare member access reached through the app
+# instance (no import line for the type), so this rule scans the token.
+PROPERTY_ACCESS_TOKEN = "pushNotificationManager"
 # App-layer implementation packages (and the Application singleton) the
 # adapter module must never reach into. :feature-push contracts live in
 # org.evensteven.phone.push and :core-model types in org.evensteven.phone.model.
@@ -599,6 +612,60 @@ def _check_core_path_imports(root):
     return out
 
 
+def _mask_strings(text):
+    """Blank double-quoted string contents, preserving offsets and newlines."""
+    out = list(text)
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == '"':
+            out[i] = " "
+            i += 1
+            while i < n and text[i] != '"':
+                if text[i] == "\\" and i + 1 < n:
+                    out[i] = " "
+                    i += 1
+                if i < n and text[i] != "\n":
+                    out[i] = " "
+                i += 1
+            if i < n:
+                out[i] = " "
+                i += 1
+        else:
+            i += 1
+    return "".join(out)
+
+
+def _check_core_path_property_access(root):
+    """#19 adoption: core paths must not touch the manager by member access.
+
+    `pushNotificationManager.` reached through EvenStevenApp.instance (or any
+    receiver) carries no import line for the implementation type, so the
+    type-token import scan cannot see it. The adapters package and the
+    composition root keep their legitimate references and are outside the
+    scanned core-path packages. Comments and string literals are masked first
+    so a mention never trips and a sneaky string never hides.
+    """
+    out = []
+    for pkg in CORE_PATH_PACKAGES:
+        for base in sorted((root / "app" / "src").glob("*/java/org/evensteven/phone/" + pkg)):
+            if not base.is_dir():
+                continue
+            for path in sorted(base.rglob("*.kt")) + sorted(base.rglob("*.java")):
+                rel = path.relative_to(root).as_posix()
+                text = _mask_strings(
+                    strip_kts_comments(
+                        path.read_text(encoding="utf-8", errors="replace")))
+                for n, line in enumerate(text.splitlines(), 1):
+                    if re.search(r"\b" + PROPERTY_ACCESS_TOKEN + r"\s*\.", line):
+                        out.append(
+                            f"{rel}:{n}: core path pushNotificationManager "
+                            "member access outside adapters/composition root "
+                            "(#19 adoption)"
+                        )
+    return out
+
+
 def merged_problems(merged_manifest):
     """Assertions on the merged release manifest; see the module docstring."""
     out = []
@@ -667,6 +734,7 @@ def problems(root):
         + _exported_confinement(root)
         + _check_app_push_package(root)
         + _check_core_path_imports(root)
+        + _check_core_path_property_access(root)
     )
 
 

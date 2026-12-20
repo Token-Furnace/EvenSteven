@@ -136,6 +136,18 @@ requires every manifest component to be mentioned here):
 | HTTP host found by grep but **not** an endpoint | `github.com` | Upstream source-attribution constant for the baresip native port (`https://github.com/baresip/baresip`); a compile-time provenance string, never fetched at runtime. (The scan also picks `github.com` up from developer build-script clone URLs in `scripts/build-baresip.sh:65-67`, fetched by `clone_pinned` at build time only) | No | `app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:290`; `scripts/build-baresip.sh:65-67` |
 | Binary-only string (outside the text test scope) | `android.googlesource.com` | String embedded in `app/src/main/jniLibs/arm64-v8a/libmsamr.so` and `armeabi-v7a/libmsamr.so` (AMR plugin); no source-text reference | **UNKNOWN** — resolve by native-library string audit / runtime capture (U5) | `app/src/main/jniLibs/arm64-v8a/libmsamr.so` (binary string); crude binary grep only |
 
+The push wake-up stack (the direct-ntfy and UnifiedPush rows above, the
+`UnifiedPushReceiver` / `RaiseToForegroundService` component rows in §1, and
+the `#19 slice 2` method notes) landed in
+[#331](https://github.com/WikiSteve/EvenSteven/pull/331),
+[#360](https://github.com/WikiSteve/EvenSteven/pull/360),
+[#454](https://github.com/WikiSteve/EvenSteven/pull/454),
+[#552](https://github.com/WikiSteve/EvenSteven/pull/552),
+[#562](https://github.com/WikiSteve/EvenSteven/pull/562),
+[#597](https://github.com/WikiSteve/EvenSteven/pull/597),
+[#670](https://github.com/WikiSteve/EvenSteven/pull/670) and
+[#726](https://github.com/WikiSteve/EvenSteven/pull/726).
+
 ## 3. On-device storage
 
 | Store (file/feather name from code) | Kind | What is stored | Encrypted? | Citation |

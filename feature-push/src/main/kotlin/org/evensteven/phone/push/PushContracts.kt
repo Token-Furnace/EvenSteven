@@ -24,6 +24,9 @@ interface PushSettingsProvider {
     /** The ntfy bearer token, if configured; stored with the SIP account secrets. */
     fun getNtfyAuthToken(): String
 
+    /** Persists the ntfy bearer token with the SIP account secrets. */
+    fun setNtfyAuthToken(token: String)
+
     fun setPushDistributorPackage(packageName: String)
     fun setPushUnifiedEndpoint(endpoint: String)
     fun setPushNtfyTopic(topic: String)
@@ -134,6 +137,14 @@ interface PushLifecycle {
     fun stop()
     fun onNetworkAvailable()
 
+    /**
+     * Terminal in-service startForeground failure reported by the SIP
+     * foreground service after its own retries are exhausted: the recorded
+     * push outcome must not claim success. Pure state bookkeeping — this
+     * never schedules a retry; the service owns that ladder.
+     */
+    fun onSipForegroundStartFailed()
+
     /** True while the direct ntfy transport is the active push transport. */
     fun isDirectPushActive(): Boolean
 
@@ -201,4 +212,44 @@ interface PushUnifiedPushOps {
     fun discoverDistributorPackage(): String
     fun register(distributorPackage: String, token: String)
     fun unregister(distributorPackage: String, token: String)
+}
+
+/**
+ * UnifiedPush distributor discovery for the settings UI: the full installed
+ * list with labels, not just the first package. The Android package query
+ * lives in the app adapter (`AndroidPushDistributorProvider`); this contract
+ * stays pure JVM so `:feature-push` remains a plain leaf.
+ */
+fun interface PushDistributorProvider {
+    fun discoverDistributors(): List<PushDistributorInfo>
+}
+
+/**
+ * Settings-UI push operations over the manager, so the settings screens never
+ * reach `PushNotificationManager` itself. Implemented by the app adapter next
+ * to [PushManagerLifecycle]; every method is a one-to-one delegation with the
+ * manager call it replaces, behaviour unchanged.
+ */
+interface PushUiDelegate {
+    /** The settings TEST wake button: deliver exactly one synthetic wake. */
+    fun handleIncomingPushWake()
+
+    /** Unregister the previous distributor before switching UnifiedPush distributors. */
+    fun unregisterUnifiedPushIfNeeded(previousDistributor: String)
+
+    /** Endpoint shown in the settings card, derived from the active mode. */
+    fun currentDisplayEndpoint(): String
+
+    /** What to paste on the PBX: endpoint, or with encrypted Web Push the subscription JSON. */
+    fun currentShareableEndpoint(): String
+
+    /** Latest published runtime state snapshot. */
+    fun currentState(): PushRuntimeState
+
+    /**
+     * Subscribe to runtime-state changes for live settings UI. The listener
+     * receives the current state immediately, then every change; the
+     * returned function unsubscribes.
+     */
+    fun observeState(listener: (PushRuntimeState) -> Unit): () -> Unit
 }

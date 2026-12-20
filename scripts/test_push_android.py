@@ -416,6 +416,125 @@ class PushAndroidBoundary(unittest.TestCase):
         self.assertFalse(
             any("core path imports implementation push type" in p for p in found), found)
 
+    # -- #19 adoption: ui/ in the core-path scope -----------------------
+
+    def test_ui_path_import_of_implementation_push_type_fails(self):
+        ui = (self.root / "app/src/main/java/org/evensteven/phone/ui")
+        ui.mkdir(parents=True, exist_ok=True)
+        (ui / "SneakyUi.kt").write_text(
+            "package org.evensteven.phone.ui\n"
+            "import org.evensteven.phone.push.UnifiedPushProtocol\n"
+        )
+        self.assert_problem("core path imports implementation push type")
+
+    def test_ui_path_inline_fq_reference_fails(self):
+        ui = (self.root / "app/src/main/java/org/evensteven/phone/ui")
+        ui.mkdir(parents=True, exist_ok=True)
+        (ui / "SneakyUiInline.kt").write_text(
+            "package org.evensteven.phone.ui\n"
+            "val u = org.evensteven.phone.push.RaiseToForegroundService::class.java\n"
+        )
+        self.assert_problem("core path references implementation push type")
+
+    def test_ui_path_wildcard_push_import_fails(self):
+        ui = (self.root / "app/src/main/java/org/evensteven/phone/ui/settings")
+        ui.mkdir(parents=True, exist_ok=True)
+        (ui / "SneakyWildcard.kt").write_text(
+            "package org.evensteven.phone.ui.settings\n"
+            "import org.evensteven.phone.push.*\n"
+        )
+        self.assert_problem("core path imports implementation push wildcard")
+
+    def test_ui_contract_import_allowed(self):
+        # Settings UI legitimately uses the :feature-push contracts
+        # (PushMode/PushConfigHelper); adding ui/ to the scanned packages
+        # must not break them.
+        ui = (self.root / "app/src/main/java/org/evensteven/phone/ui")
+        ui.mkdir(parents=True, exist_ok=True)
+        (ui / "OkSettingsUi.kt").write_text(
+            "package org.evensteven.phone.ui\n"
+            "import org.evensteven.phone.push.PushMode\n"
+            "import org.evensteven.phone.push.PushConfigHelper\n"
+            "import org.evensteven.phone.push.PushWakeChoice\n"
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(
+            any("core path imports implementation push type" in p for p in found), found)
+
+    # -- #19 adoption: pushNotificationManager member-access rule --------
+
+    def test_property_access_in_service_fails(self):
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "SneakyService.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "fun f() { EvenStevenApp.instance.pushNotificationManager.startOrUpdate() }\n"
+        )
+        self.assert_problem("pushNotificationManager member access")
+
+    def test_property_access_in_ui_fails(self):
+        ui = (self.root / "app/src/main/java/org/evensteven/phone/ui")
+        ui.mkdir(parents=True, exist_ok=True)
+        (ui / "SneakyUiAccess.kt").write_text(
+            "package org.evensteven.phone.ui\n"
+            "fun f() { app.pushNotificationManager.handleIncomingPushWake() }\n"
+        )
+        self.assert_problem("pushNotificationManager member access")
+
+    def test_property_access_in_data_fails(self):
+        core = (self.root / "app/src/main/java/org/evensteven/phone/data")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "SneakyDataAccess.kt").write_text(
+            "package org.evensteven.phone.data\n"
+            "val x = manager.pushNotificationManager.state\n"
+        )
+        self.assert_problem("pushNotificationManager member access")
+
+    def test_property_access_composition_root_allowed(self):
+        root_pkg = self.root / "app/src/main/java/org/evensteven/phone"
+        root_pkg.mkdir(parents=True, exist_ok=True)
+        (root_pkg / "CompositionRootAccess.kt").write_text(
+            "package org.evensteven.phone\n"
+            "fun f() { pushNotificationManager.startOrUpdate() }\n"
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(
+            any("pushNotificationManager member access" in p for p in found), found)
+
+    def test_property_access_adapter_package_allowed(self):
+        adapter = (self.root / "app/src/main/java/org/evensteven/phone/push")
+        adapter.mkdir(parents=True, exist_ok=True)
+        (adapter / "AdapterAccess.kt").write_text(
+            "package org.evensteven.phone.push\n"
+            "fun f() { pushNotificationManager.startOrUpdate() }\n"
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(
+            any("pushNotificationManager member access" in p for p in found), found)
+
+    def test_property_access_commented_out_allowed(self):
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "Commented.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "// fun f() { EvenStevenApp.instance.pushNotificationManager.startOrUpdate() }\n"
+            "/* pushNotificationManager.stop() */\n"
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(
+            any("pushNotificationManager member access" in p for p in found), found)
+
+    def test_property_access_string_mention_allowed(self):
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "Strings.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "val s = \"pushNotificationManager.startOrUpdate()\"\n"
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(
+            any("pushNotificationManager member access" in p for p in found), found)
+
     def test_resurrected_manager_in_app_fails(self):
         (
             self.root / "app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt"

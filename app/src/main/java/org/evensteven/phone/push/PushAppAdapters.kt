@@ -1,5 +1,11 @@
 package org.evensteven.phone.push
 
+import android.content.Context
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SipAccountRepository
 
@@ -38,6 +44,8 @@ class SettingsPushSettingsProvider(
     override fun getOrCreateToken(): String = settingsRepository.getOrCreatePushToken()
 
     override fun getNtfyAuthToken(): String = sipAccountRepository.getNtfyAuthToken()
+
+    override fun setNtfyAuthToken(token: String) = sipAccountRepository.setNtfyAuthToken(token)
 
     override fun setPushDistributorPackage(packageName: String) =
         settingsRepository.setPushDistributorPackage(packageName)
@@ -115,9 +123,57 @@ class PushManagerLifecycle(
 
     override fun onNetworkAvailable() = manager.onNetworkAvailable()
 
+    override fun onSipForegroundStartFailed() = manager.onSipForegroundStartFailed()
+
     override fun isDirectPushActive(): Boolean =
         settings.pushMode == PushMode.DIRECT_NTFY && manager.state.value.active
 
     override fun keepsServiceAlive(): Boolean =
         PushConfigHelper.isDirectPushEnabled(settings.pushEnabled, settings.pushMode)
+}
+
+/** [PushDistributorProvider] over the Android package query in :feature-push-android. */
+class AndroidPushDistributorProvider(
+    private val context: Context,
+) : PushDistributorProvider {
+    override fun discoverDistributors(): List<PushDistributorInfo> =
+        UnifiedPushProtocol.discoverDistributors(context.applicationContext)
+}
+
+/**
+ * [PushUiDelegate] over [PushNotificationManager]: the settings UI drives push
+ * through this contract instead of reaching the manager directly.
+ */
+class ManagerPushUiDelegate(
+    private val manager: PushNotificationManager,
+) : PushUiDelegate {
+
+    private val listeners = CopyOnWriteArrayList<(PushRuntimeState) -> Unit>()
+
+    init {
+        // Process-lifetime republication of the manager's runtime state: the
+        // collector consumes the StateFlow's initial replay before any
+        // listener subscribes, so observeState delivers exactly the current
+        // snapshot plus later changes, never duplicates.
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            manager.state.collect { state -> listeners.forEach { it(state) } }
+        }
+    }
+
+    override fun handleIncomingPushWake() = manager.handleIncomingPushWake()
+
+    override fun unregisterUnifiedPushIfNeeded(previousDistributor: String) =
+        manager.unregisterUnifiedPushIfNeeded(previousDistributor)
+
+    override fun currentDisplayEndpoint(): String = manager.currentDisplayEndpoint()
+
+    override fun currentShareableEndpoint(): String = manager.currentShareableEndpoint()
+
+    override fun currentState(): PushRuntimeState = manager.state.value
+
+    override fun observeState(listener: (PushRuntimeState) -> Unit): () -> Unit {
+        listener(manager.state.value)
+        listeners += listener
+        return { listeners -= listener }
+    }
 }

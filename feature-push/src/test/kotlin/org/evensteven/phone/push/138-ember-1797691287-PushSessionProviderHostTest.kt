@@ -44,6 +44,7 @@ class PushSessionProviderHostTest {
 
         override fun getOrCreateToken(): String = token
         override fun getNtfyAuthToken(): String = authToken
+        override fun setNtfyAuthToken(token: String) {}
 
         override fun setPushDistributorPackage(packageName: String) {
             distributor = packageName
