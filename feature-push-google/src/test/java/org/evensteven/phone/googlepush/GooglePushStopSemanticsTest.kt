@@ -276,7 +276,11 @@ class GooglePushStopSemanticsTest {
     }
 
     @Test
-    fun restartAfterStop_wakesAgain() {
+    fun restartAfterStopInHostlessEmbeddingStaysInert() {
+        // Host-less (null-context) start() cannot proceed, so it must not
+        // clear the stopped/opt-out state: a failed start never resurrects
+        // wake eligibility. Production re-arm goes through start() with a
+        // real context, which clears `stopped` before initializing Firebase.
         val host = FakeHost()
         val callbacks = FakeCallbacks()
         val p = provider(callbacks, host)
@@ -285,8 +289,8 @@ class GooglePushStopSemanticsTest {
         assertEquals(0, host.wakes)
         p.start()
         p.deliver(PushProviderEvent.Wake)
-        assertEquals(1, host.wakes)
-        assertTrue(p.testWake())
-        assertEquals(2, host.wakes)
+        assertEquals(0, host.wakes)
+        assertFalse(p.testWake())
+        assertEquals(0, host.wakes)
     }
 }

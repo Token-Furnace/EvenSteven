@@ -117,16 +117,21 @@ class GooglePushProvider(
 
     @Synchronized
     override fun start() {
-        stopped = false
         started = false
         val ctx = context
         if (ctx == null) {
             wakeCallbacks.log("Google push: no context, cannot start")
             // A failed start must not leave a stale registration behind: the
             // slot would keep routing FCM to a provider that is not started.
+            // A stopped provider also stays stopped here: clearing `stopped`
+            // on a start that cannot proceed would resurrect wake eligibility
+            // for an opted-out provider (self-switch defect on #670).
             GooglePushHostRegistry.unregister(this)
             return
         }
+        // Production restart re-arms: only a start that can actually proceed
+        // (real context) clears the stopped/opt-out state.
+        stopped = false
         if (!config.availability.isAvailable) {
             GooglePushHostRegistry.unregister(this)
             wakeCallbacks.log(
