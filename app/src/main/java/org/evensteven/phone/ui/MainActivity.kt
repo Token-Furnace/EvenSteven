@@ -294,7 +294,10 @@ private fun EvenStevenMainScreen(
                 accountId = "carrier:blocked",
                 remoteAddress = last.remoteAddress,
                 remoteDisplayName = blockedLabel,
-                lastMessagePreview = "${last.remoteAddress} · ${last.body}".take(100),
+                lastMessagePreview = buildString {
+                    append(last.remoteAddress)
+                    if (last.body.isNotBlank()) append(" · ").append(last.body)
+                }.take(100),
                 lastTimestampMs = last.timestampMs,
                 unreadCount = 0,
                 transport = org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS,

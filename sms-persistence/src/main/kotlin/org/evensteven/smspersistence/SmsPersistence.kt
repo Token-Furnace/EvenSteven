@@ -112,7 +112,7 @@ object SmsSchema {
             received_at INTEGER NOT NULL,
             generation INTEGER NOT NULL DEFAULT 0,
             provider_id INTEGER,
-            unread INTEGER NOT NULL DEFAULT 1,
+            unread INTEGER NOT NULL DEFAULT 0,
             UNIQUE (subscription_id, sender, reference, generation)
         )"""
     const val CREATE_AUDIT = """
@@ -135,6 +135,10 @@ object SmsSchema {
             (subscription_id, sender, reference, body, received_at,
              generation, provider_id, unread)
         VALUES (?, ?, ?, ?, ?, ?, ?, 0)"""
+    /** One-time legacy cleanup: pre-fix rows kept unread=1 forever. The
+     * WHERE guard makes the migration idempotent (no-op once clean). */
+    const val MIGRATE_BLOCKED_UNREAD_READ =
+        "UPDATE blocked_sms SET unread = 0 WHERE unread = 1"
     const val SELECT_BLOCKED_BY_SUBSCRIPTION = """
         SELECT id, subscription_id, sender, reference, body, received_at,
                generation, provider_id, unread
@@ -178,9 +182,39 @@ class SqliteSmsStore(private val database: SqlDatabase) : SmsStore {
             database.execute(SmsSchema.CREATE_ALERTS)
             database.execute(SmsSchema.CREATE_MARKERS)
             database.execute(SmsSchema.CREATE_BLOCKED)
+            rebuildLegacyBlockedDefault(database)
+            // Legacy pre-fix rows (schema DEFAULT 1) must not stay unread in
+            // the blocked folder; the WHERE guard keeps this one-time.
+            database.execute(SmsSchema.MIGRATE_BLOCKED_UNREAD_READ)
             database.execute(SmsSchema.CREATE_AUDIT)
             database.execute(SmsSchema.CREATE_KEYWORD_RULES)
         }
+    }
+
+    /**
+     * Pre-fix blocked_sms tables kept `unread DEFAULT 1`: CREATE TABLE IF NOT
+     * EXISTS no-ops on an existing table, so future inserts omitting unread
+     * would store 1 again. Rebuild once, guarded by the column default; the
+     * dflt '0' check keeps it one-time/idempotent. Mirrors the legacy inbound
+     * migration shape above.
+     */
+    private fun rebuildLegacyBlockedDefault(database: SqlDatabase) {
+        val unreadDefault = database.query("PRAGMA table_info(blocked_sms)")
+            .firstOrNull { it["name"] == "unread" }
+            ?.let { it["dflt_value"]?.toString() }
+        if (unreadDefault != "1") return
+        database.execute("ALTER TABLE blocked_sms RENAME TO legacy_blocked_sms")
+        database.execute(SmsSchema.CREATE_BLOCKED)
+        database.execute("""INSERT INTO blocked_sms
+            (id, subscription_id, sender, reference, body, received_at,
+             generation, provider_id, unread)
+            SELECT id, subscription_id, sender, reference, body, received_at,
+                   generation, provider_id, unread
+            FROM legacy_blocked_sms""")
+        database.execute("""UPDATE sqlite_sequence SET seq = MAX(seq,
+            COALESCE((SELECT seq FROM sqlite_sequence WHERE name='legacy_blocked_sms'), 0))
+            WHERE name='blocked_sms'""")
+        database.execute("DROP TABLE legacy_blocked_sms")
     }
 
     override fun insert(message: StoredMessage): InsertResult =

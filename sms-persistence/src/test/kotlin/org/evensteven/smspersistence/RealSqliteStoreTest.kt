@@ -489,6 +489,72 @@ class RealSqliteStoreTest {
     }
 
     @Test
+    fun blockedRowsInsertedWithoutUnreadDefaultRead() {
+        val store = store()
+        connections.last().createStatement().use { statement ->
+            statement.execute(
+                "INSERT INTO blocked_sms" +
+                    " (subscription_id, sender, reference, body, received_at, generation)" +
+                    " VALUES (1, '+100', 7, 'hello', 10, 0)")
+        }
+        assertFalse(store.blockedMessages(1).single().unread)
+    }
+
+    @Test
+    fun blockedLegacyUnreadRowsAreReadOnReopen() {
+        val first = store()
+        first.saveBlockedSms(message(reference = 7))
+        // Simulate a pre-fix legacy row that kept unread=1.
+        connections.last().createStatement().use { statement ->
+            statement.execute("UPDATE blocked_sms SET unread = 1")
+        }
+        val reopened = SqliteSmsStore(JdbcSqlDatabase(connection()))
+        assertFalse(reopened.blockedMessages(1).single().unread)
+        // The migration is idempotent: a second init stays clean.
+        val again = SqliteSmsStore(JdbcSqlDatabase(connection()))
+        assertFalse(again.blockedMessages(1).single().unread)
+    }
+
+    @Test
+    fun blockedLegacyTableDefaultRebuildsToRead() {
+        val conn = connection()
+        conn.createStatement().use { statement ->
+            statement.execute(
+                "CREATE TABLE blocked_sms (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    "subscription_id INTEGER NOT NULL," +
+                    "sender TEXT NOT NULL," +
+                    "reference INTEGER NOT NULL," +
+                    "body TEXT NOT NULL," +
+                    "received_at INTEGER NOT NULL," +
+                    "generation INTEGER NOT NULL DEFAULT 0," +
+                    "provider_id INTEGER," +
+                    "unread INTEGER NOT NULL DEFAULT 1," +
+                    "UNIQUE (subscription_id, sender, reference, generation))")
+            statement.execute(
+                "INSERT INTO blocked_sms" +
+                    " (subscription_id, sender, reference, body, received_at, generation)" +
+                    " VALUES (1, '+100', 7, 'hello', 10, 0)")
+        }
+        val store = SqliteSmsStore(JdbcSqlDatabase(conn))
+        assertEquals(1, store.blockedMessages(1).size)
+        assertFalse(store.blockedMessages(1).single().unread)
+        conn.createStatement().use { statement ->
+            statement.executeQuery(
+                "SELECT dflt_value FROM pragma_table_info('blocked_sms') WHERE name = 'unread'")
+                .use { result ->
+                    assertTrue(result.next())
+                    assertEquals("0", result.getString(1))
+                }
+            statement.execute(
+                "INSERT INTO blocked_sms" +
+                    " (subscription_id, sender, reference, body, received_at, generation)" +
+                    " VALUES (1, '+101', 8, 'new', 10, 0)")
+        }
+        assertFalse(store.blockedMessages(1).single { it.message.reference == 8 }.unread)
+    }
+
+    @Test
     fun auditDecisionAppendsRows() {
         val store = store()
         val connection = connections.last()

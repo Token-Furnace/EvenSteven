@@ -88,6 +88,7 @@ fun ThreadConversation(
     isOnline: Boolean,
     onCall: () -> Unit,
     onDeleteThread: () -> Unit,
+    canDeleteThread: Boolean = true,
     onLongPressMessage: (MessageItemUi) -> Unit,
     onRetryMessage: (MessageItemUi) -> Unit,
     onTapMessage: (MessageItemUi) -> Unit = {},
@@ -132,12 +133,14 @@ fun ThreadConversation(
         IconButton(onClick = onCall, enabled = canCall) {
             Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.call))
         }
-        IconButton(onClick = onDeleteThread) {
-            Icon(
-                Icons.Rounded.Delete,
-                contentDescription = stringResource(R.string.delete),
-                tint = MaterialTheme.colorScheme.error
-            )
+        if (canDeleteThread) {
+            IconButton(onClick = onDeleteThread) {
+                Icon(
+                    Icons.Rounded.Delete,
+                    contentDescription = stringResource(R.string.delete),
+                    tint = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }
 
@@ -346,6 +349,7 @@ fun MessageActionDialog(
     item: MessageItemUi,
     onCopy: (MessageItemUi) -> Unit,
     onDelete: (MessageItemUi) -> Unit,
+    showDelete: Boolean = true,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -381,30 +385,32 @@ fun MessageActionDialog(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onDelete(item) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                if (showDelete) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onDelete(item) }
                     ) {
-                        Icon(
-                            Icons.Rounded.Delete,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.messages_delete_single),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.messages_delete_single),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             }

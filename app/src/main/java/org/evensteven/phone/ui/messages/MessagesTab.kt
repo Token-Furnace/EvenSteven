@@ -102,6 +102,10 @@ fun MessageThreadSheet(
 
     // Carrier thread: no SIP registration; role + subscription are checked at send.
     val isCarrier = conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS
+    // Blocked folder rows are provider-owned close-only (no delete/picture
+    // path in the blocked store); don't offer those affordances (#448).
+    val blockedKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
+    val isBlockedThread = conversation.threadKey == blockedKey || conversation.accountId == blockedKey
     val online = isCarrier || isOnline(account, accountStatus)
     var threadState by remember(conversation.threadKey) {
         mutableStateOf(ThreadUiState(isOnline = online))
@@ -168,6 +172,7 @@ fun MessageThreadSheet(
                     onCallPeer(conversation.accountId, conversation.remoteAddress, conversation.remoteDisplayName)
                 },
                 onDeleteThread = onDeleteThread,
+                canDeleteThread = !isBlockedThread,
                 onLongPressMessage = { item ->
                     threadState = reduceThreadUiState(
                         threadState,
@@ -211,7 +216,9 @@ fun MessageThreadSheet(
                 }
             )
 
-            if (conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
+            if (conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
+                !isBlockedThread
+            ) {
                 val pick = androidx.activity.compose.rememberLauncherForActivityResult(
                     androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
                 ) { picked ->
@@ -313,6 +320,7 @@ fun MessageThreadSheet(
     resolveActionMessage(messageItems, threadState)?.let { selected ->
         MessageActionDialog(
             item = selected,
+            showDelete = !isBlockedThread,
             onCopy = { item ->
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 cm?.setPrimaryClip(ClipData.newPlainText("SIP Message", item.body))
