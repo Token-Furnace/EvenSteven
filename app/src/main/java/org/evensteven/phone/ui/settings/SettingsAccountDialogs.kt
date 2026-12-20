@@ -382,6 +382,7 @@ internal fun SipAccountEditorDialog(
                 // enables nothing by itself; the engines admit or refuse the
                 // account fail-closed, so Save is never gated on these fields.
                 Box(modifier = Modifier.fillMaxWidth()) {
+                    val mediaRelayFieldLabel = stringResource(R.string.media_relay_policy_label)
                     OutlinedTextField(
                         value = stringResource(mediaRelayPolicy.labelRes),
                         onValueChange = {},
@@ -400,6 +401,9 @@ internal fun SipAccountEditorDialog(
                         modifier = Modifier
                             .matchParentSize()
                             .clickable { mediaRelayMenuExpanded = true }
+                            .semantics {
+                                contentDescription = mediaRelayFieldLabel
+                            }
                     )
                     DropdownMenu(
                         expanded = mediaRelayMenuExpanded,
