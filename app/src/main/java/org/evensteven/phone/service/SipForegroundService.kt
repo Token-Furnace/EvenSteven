@@ -36,6 +36,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.R
 import org.evensteven.phone.remote.RemoteControlAppServer
 import org.evensteven.phone.remote.RemoteControlKeyLoader
@@ -255,6 +256,8 @@ class SipForegroundService : Service() {
                         initialNetworkSeen = true
                         return
                     }
+                    // Issue #755 REDIRECT: network transition is a 7.6 clock dimension.
+                    EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
                     pendingNetworkRefresh?.let { mainHandler.removeCallbacks(it) }
                     val task = Runnable {
                         pendingNetworkRefresh = null
