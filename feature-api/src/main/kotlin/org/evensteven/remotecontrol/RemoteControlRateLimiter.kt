@@ -26,7 +26,9 @@ import kotlin.math.pow
  *   computation, so a forward wall jump cannot end a lockout early and a backward
  *   wall jump cannot extend it beyond the real lockout duration. The
  *   [Decision.LockedOut] API shape (a bare retry-after duration) is preserved, so
- *   no display-safe wall translation is needed.
+ *   no display-safe wall translation is needed: a caller that wants a wall
+ *   instant for display computes `clockMs() + retryAfterMs` at presentation
+ *   time, which is exactly the wall-translated remaining duration.
  * Residual: callers that still pass a wall clock as [clockMs] keep the legacy
  * refill behaviour above; surfacing a skew hint to senders is deferred to wiring
  * (rc-integrate owns it), not this library limiter.
