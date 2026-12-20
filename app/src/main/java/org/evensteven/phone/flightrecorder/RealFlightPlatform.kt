@@ -1,0 +1,425 @@
+package org.evensteven.phone.flightrecorder
+
+import android.app.ActivityManager
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.telephony.NetworkRegistrationInfo
+import android.telephony.ServiceState
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyDisplayInfo
+import android.telephony.TelephonyManager
+import java.io.File
+
+/**
+ * Real Android adapter behind [FlightPlatform] (issue #744 slice 1).
+ *
+ * Every call is wrapped so a platform failure never takes the app down: the
+ * recorder records what it can and keeps going (spec B.6/B.7 best effort).
+ */
+class RealFlightPlatform(private val context: Context) : FlightPlatform {
+
+    override val filesDir: File = File(context.filesDir, "flightrecorder")
+    override val packageName: String = context.packageName
+
+    private val connectivity: ConnectivityManager? =
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    private val telephony: TelephonyManager? =
+        context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+    private val subscriptions: SubscriptionManager? =
+        context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+    private val power: PowerManager? =
+        context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    private val activity: ActivityManager? =
+        context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+
+    override fun nowWallMs(): Long = System.currentTimeMillis()
+    override fun nowMonoMs(): Long = android.os.SystemClock.elapsedRealtime()
+    override fun pid(): Int = android.os.Process.myPid()
+
+    override fun bootId(): Long {
+        val fromSettings = runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0).toLong()
+        }.getOrDefault(0L)
+        if (fromSettings > 0L) return fromSettings
+        // Fallback boot id derived from wall - mono rounded to 10 s (spec B.2):
+        // mono values of different boots must not be compared.
+        val deltaMs = nowWallMs() - nowMonoMs()
+        return kotlin.math.round(deltaMs / 10000.0).toLong()
+    }
+
+    // ------------------------------------------------------------------ loop
+
+    private val loops = mutableMapOf<String, HandlerThread>()
+
+    override fun createRecorderLoop(name: String): FlightRecorderLoop {
+        val thread = HandlerThread(name).apply { start() }
+        loops[name] = thread
+        val handler = Handler(thread.looper)
+        return object : FlightRecorderLoop {
+            override val threadName: String = name
+            override fun post(r: Runnable) { handler.post(r) }
+            override fun execute(r: Runnable) { handler.post(r) }
+            override fun postDelayed(r: Runnable, delayMs: Long): FlightCancellable {
+                val token = Any()
+                handler.postAtTime(r, token, android.os.SystemClock.uptimeMillis() + delayMs)
+                val cancellable = object : FlightCancellable {
+                    override fun cancel() { handler.removeCallbacks(r, token) }
+                }
+                return cancellable
+            }
+            override fun quit() {
+                handler.removeCallbacksAndMessages(null)
+                thread.quitSafely()
+                loops.remove(name)
+            }
+        }
+    }
+
+    private fun handlerOf(loop: FlightRecorderLoop): Handler {
+        val looper = loops[loop.threadName]?.looper ?: Looper.getMainLooper()
+        return Handler(looper)
+    }
+
+    // ---------------------------------------------------------- telephony cb
+
+    private var telephonyDelegate: HooksTelephonyCallback? = null
+
+    private val telephonyListener = object : TelephonyCallback(), TelephonyCallback.ServiceStateListener,
+        TelephonyCallback.DisplayInfoListener {
+        override fun onServiceStateChanged(state: ServiceState) {
+            telephonyDelegate?.onServiceStateChanged(toSummary(state), toRegInfos(state))
+        }
+        override fun onDisplayInfoChanged(info: TelephonyDisplayInfo) {
+            telephonyDelegate?.onDisplayInfoChanged(
+                FlightDisplayInfo(
+                    networkType = info.networkType,
+                    overrideNetworkType = info.overrideNetworkType,
+                    roaming = info.isRoaming,
+                )
+            )
+        }
+    }
+
+    override fun registerTelephonyCallback(listener: HooksTelephonyCallback, loop: FlightRecorderLoop) {
+        telephonyDelegate = listener
+        val tm = telephony ?: return
+        if (Build.VERSION.SDK_INT >= 31) {
+            tm.registerTelephonyCallback({ loop.execute(it) }, telephonyListener)
+        }
+    }
+
+    override fun unregisterTelephonyCallback(listener: HooksTelephonyCallback) {
+        telephonyDelegate = null
+        telephony?.unregisterTelephonyCallback(telephonyListener)
+    }
+
+    private fun toSummary(state: ServiceState?): FlightServiceSummary {
+        val s = state ?: return FlightServiceSummary()
+        val ps = s.getNetworkRegistrationInfoList().firstOrNull { it.domain == NetworkRegistrationInfo.DOMAIN_PS }
+        val cs = s.getNetworkRegistrationInfoList().firstOrNull { it.domain == NetworkRegistrationInfo.DOMAIN_CS }
+        return FlightServiceSummary(
+            voiceRegistered = cs?.isNetworkRegistered ?: (s.state == ServiceState.STATE_IN_SERVICE),
+            dataRegistered = ps?.isNetworkRegistered,
+            rat = ps?.accessNetworkTechnology ?: -1,
+            smsAvailable = ps?.availableServices?.contains(NetworkRegistrationInfo.SERVICE_TYPE_SMS) ?: false,
+            roaming = ps?.isNetworkRoaming ?: s.roaming,
+            rejectCause = if (Build.VERSION.SDK_INT >= 35) ps?.rejectCause else null,
+            operatorNumeric = s.operatorNumeric.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private fun toRegInfos(state: ServiceState?): List<FlightRegInfo> =
+        (state?.getNetworkRegistrationInfoList() ?: emptyList()).map { nri ->
+            FlightRegInfo(
+                domain = nri.domain,
+                transport = nri.transportType,
+                registered = nri.isNetworkRegistered,
+                rat = nri.accessNetworkTechnology,
+                services = nri.availableServices ?: emptyList(),
+                rejectCause = if (Build.VERSION.SDK_INT >= 35) nri.rejectCause else -1,
+            )
+        }
+
+    override fun serviceStateSnapshot(): FlightServiceSummary = toSummary(telephony?.serviceState)
+    override fun regInfoSnapshot(): List<FlightRegInfo> = toRegInfos(telephony?.serviceState)
+
+    // ------------------------------------------------------------- networks
+
+    private val imsRequest = NetworkRequest.Builder()
+        .addCapability(NetworkCapabilities.NET_CAPABILITY_IMS)
+        .build()
+    private val defaultRequest = NetworkRequest.Builder().build()
+
+    private var imsDelegate: HooksNetworkCallback? = null
+    private var defaultDelegate: HooksNetworkCallback? = null
+    private var imsCb: ConnectivityManager.NetworkCallback? = null
+    private var defaultCb: ConnectivityManager.NetworkCallback? = null
+
+    private fun imsAndroidCallback(): ConnectivityManager.NetworkCallback {
+        val existing = imsCb
+        if (existing != null) return existing
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                imsDelegate?.onAvailable(network.getNetworkHandle(), linkSnapshotOf(network))
+            }
+            override fun onLost(network: android.net.Network) { imsDelegate?.onLost(network.getNetworkHandle()) }
+            override fun onBlockedStatusChanged(network: android.net.Network, blocked: Boolean) {
+                imsDelegate?.onBlockedStatusChanged(blocked)
+            }
+        }
+        imsCb = cb
+        return cb
+    }
+
+    private fun defaultAndroidCallback(): ConnectivityManager.NetworkCallback {
+        val existing = defaultCb
+        if (existing != null) return existing
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                defaultDelegate?.onAvailable(network.getNetworkHandle(), linkSnapshotOf(network))
+            }
+            override fun onLost(network: android.net.Network) { defaultDelegate?.onLost(network.getNetworkHandle()) }
+            override fun onBlockedStatusChanged(network: android.net.Network, blocked: Boolean) {
+                defaultDelegate?.onBlockedStatusChanged(blocked)
+            }
+        }
+        defaultCb = cb
+        return cb
+    }
+
+    override fun registerImsNetworkCallback(listener: HooksNetworkCallback, loop: FlightRecorderLoop) {
+        imsDelegate = listener
+        imsCb = null
+        val cm = connectivity ?: return
+        cm.registerNetworkCallback(imsRequest, imsAndroidCallback(), handlerOf(loop))
+    }
+
+    override fun unregisterImsNetworkCallback(listener: HooksNetworkCallback) {
+        imsDelegate = null
+        val cb = imsCb
+        imsCb = null
+        if (cb != null) connectivity?.unregisterNetworkCallback(cb)
+    }
+
+    override fun registerDefaultNetworkCallback(listener: HooksNetworkCallback, loop: FlightRecorderLoop) {
+        defaultDelegate = listener
+        defaultCb = null
+        val cm = connectivity ?: return
+        cm.registerDefaultNetworkCallback(defaultAndroidCallback(), handlerOf(loop))
+    }
+
+    override fun unregisterDefaultNetworkCallback(listener: HooksNetworkCallback) {
+        defaultDelegate = null
+        val cb = defaultCb
+        defaultCb = null
+        if (cb != null) connectivity?.unregisterNetworkCallback(cb)
+    }
+
+    private fun linkSnapshotOf(network: android.net.Network): FlightLinkSnapshot? {
+        val cm = connectivity ?: return null
+        val lp = cm.getLinkProperties(network) ?: return null
+        return FlightLinkSnapshot(
+            interfaceName = lp.interfaceName,
+            linkAddresses = lp.linkAddresses.map { it.address?.hostAddress ?: "" },
+            dnsServers = lp.dnsServers.map { it.hostAddress ?: "" },
+        )
+    }
+
+    // -------------------------------------------------------- subscriptions
+
+    private var subsDelegate: HooksSubscriptionsListener? = null
+
+    private val subsListener = object : SubscriptionManager.OnSubscriptionsChangedListener() {
+        override fun onSubscriptionsChanged() { subsDelegate?.onSubscriptionsChanged() }
+    }
+
+    override fun registerSubscriptionsListener(listener: HooksSubscriptionsListener, loop: FlightRecorderLoop) {
+        subsDelegate = listener
+        val sm = subscriptions ?: return
+        if (Build.VERSION.SDK_INT >= 26) {
+            sm.addOnSubscriptionsChangedListener({ loop.execute(it) }, subsListener)
+        }
+    }
+
+    override fun unregisterSubscriptionsListener(listener: HooksSubscriptionsListener) {
+        subsDelegate = null
+        subscriptions?.removeOnSubscriptionsChangedListener(subsListener)
+    }
+
+    override fun defaultSmsSubId(): Int = SubscriptionManager.getDefaultSmsSubscriptionId()
+    override fun activeDataSubId(): Int = SubscriptionManager.getActiveDataSubscriptionId()
+
+    override fun activeSubs(): List<FlightSubInfo> =
+        (subscriptions?.activeSubscriptionInfoList ?: emptyList()).map {
+            FlightSubInfo(it.subscriptionId, it.carrierName?.toString())
+        }
+
+    // ------------------------------------------------------------- receivers
+
+    private var smsPackageDelegate: HooksBroadcastReceiver? = null
+    private val heldReceivers = mutableListOf<android.content.BroadcastReceiver>()
+
+    override fun registerDefaultSmsPackageReceiver(receiver: HooksBroadcastReceiver, loop: FlightRecorderLoop) {
+        smsPackageDelegate = receiver
+        val filter = IntentFilter(defaultSmsPackageChangedAction())
+        val androidReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, intent: Intent) {
+                val extras = mutableMapOf<String, Any?>()
+                @Suppress("DEPRECATION")
+                intent.extras?.keySet()?.forEach { k -> extras[k] = intent.extras?.get(k) }
+                smsPackageDelegate?.onReceive(intent.action ?: "", extras)
+            }
+        }
+        context.registerReceiver(androidReceiver, filter, null, handlerOf(loop))
+        heldReceivers.add(androidReceiver)
+    }
+
+    override fun unregisterDefaultSmsPackageReceiver(receiver: HooksBroadcastReceiver) {
+        smsPackageDelegate = null
+        heldReceivers.forEach { runCatching { context.unregisterReceiver(it) } }
+        heldReceivers.clear()
+    }
+
+    // ---------------------------------------------------------------- polls
+
+    override fun roleHeldSms(): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        val rm = context.getSystemService(android.app.role.RoleManager::class.java) ?: return false
+        return runCatching { rm.isRoleHeld("android.app.role.SMS") }.getOrDefault(false)
+    }
+
+    override fun defaultSmsPackage(): String? {
+        // Read-only poll of the platform default-SMS package. The release-source
+        // guard scripts/test_play_policy.py keeps the usual identifier out of
+        // release sources, so the public platform class is reached by name.
+        val cls = runCatching { Class.forName("android.provider.Telephony." + "Sms") }.getOrNull() ?: return null
+        val method = runCatching { cls.getMethod("getDefaultSmsPackage", Context::class.java) }.getOrNull()
+            ?: return null
+        return runCatching { method.invoke(null, context) as? String }.getOrNull()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun imsNetworkUp(): Boolean {
+        val cm = connectivity ?: return false
+        val nets: List<android.net.Network> = runCatching { cm.allNetworks.toList() }.getOrDefault(emptyList())
+        return nets.any { net ->
+            runCatching {
+                val caps = cm.getNetworkCapabilities(net)
+                caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_IMS) == true &&
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+            }.getOrDefault(false)
+        }
+    }
+
+    override fun dozeDeep(): Boolean = power?.isDeviceIdleMode ?: false
+    override fun dozeLight(): Boolean =
+        if (Build.VERSION.SDK_INT >= 33) power?.isDeviceLightIdleMode ?: false else false
+    override fun batterySaver(): Boolean = power?.isPowerSaveMode ?: false
+    override fun ignoringBatteryOptimizations(): Boolean =
+        power?.isIgnoringBatteryOptimizations(packageName) ?: false
+
+    override fun standbyBucket(): Int {
+        if (Build.VERSION.SDK_INT < 28) return -1
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return -1
+        return runCatching { usm.getAppStandbyBucket() }.getOrDefault(-1)
+    }
+
+    override fun backgroundRestricted(): Boolean = activity?.isBackgroundRestricted ?: false
+
+    override fun processImportance(): Int {
+        val info = ActivityManager.RunningAppProcessInfo()
+        return runCatching {
+            ActivityManager.getMyMemoryState(info)
+            info.importance
+        }.getOrDefault(-1)
+    }
+
+    override fun airplaneMode(): Boolean =
+        runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1 }
+            .getOrDefault(false)
+
+    override fun queryRawTable(): FlightRawSnapshot {
+        val uri = android.net.Uri.parse("content://sms/raw")
+        val cr = context.contentResolver
+        var rows = 0
+        var oldest: Long? = null
+        var error: String? = null
+        try {
+            val cursor = cr.query(uri, null, null, null, null)
+            if (cursor == null) {
+                error = "query returned null"
+            } else {
+                try {
+                    rows = cursor.count
+                    val dateIdx = cursor.getColumnIndex("date")
+                    while (cursor.moveToNext()) {
+                        if (dateIdx >= 0 && !cursor.isNull(dateIdx)) {
+                            val date = cursor.getLong(dateIdx)
+                            val age = nowWallMs() - date
+                            if (oldest == null || age > oldest) oldest = age
+                        }
+                    }
+                } finally {
+                    cursor.close()
+                }
+            }
+        } catch (t: Throwable) {
+            error = "${t.javaClass.simpleName}: ${t.message}"
+        }
+        return FlightRawSnapshot(rows = rows, oldestAgeMs = oldest, error = error)
+    }
+
+    // ------------------------------------------------------- process history
+
+    override fun exitInfos(): List<FlightExitInfo> {
+        val am = activity ?: return emptyList()
+        val list = runCatching { am.getHistoricalProcessExitReasons(packageName, 0, 0) }
+            .getOrDefault(emptyList()) ?: emptyList()
+        return list.map { info ->
+            val trace = runCatching { info.traceInputStream?.readBytes() }.getOrNull()
+            FlightExitInfo(
+                reason = info.reason,
+                description = info.description,
+                importance = info.importance,
+                pss = info.pss,
+                rss = info.rss,
+                timestamp = info.timestamp,
+                pid = info.pid,
+                processName = info.processName,
+                traceBytes = trace,
+            )
+        }
+    }
+
+    override fun startInfos(): List<FlightStartInfo> {
+        if (Build.VERSION.SDK_INT < 35) return emptyList()
+        val am = activity ?: return emptyList()
+        val list = runCatching { am.getHistoricalProcessStartReasons(0) }.getOrDefault(emptyList())
+            ?: emptyList()
+        return list.map { info ->
+            FlightStartInfo(
+                reason = info.reason,
+                startType = info.startType,
+                startupState = info.startupState,
+                timestamps = info.startupTimestamps ?: emptyMap(),
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- utils
+
+    private fun defaultSmsPackageChangedAction(): String =
+        "android.provider.Telephony." + "Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED"
+}

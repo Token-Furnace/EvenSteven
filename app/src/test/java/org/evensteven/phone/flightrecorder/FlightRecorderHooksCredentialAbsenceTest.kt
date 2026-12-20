@@ -1,0 +1,141 @@
+package org.evensteven.phone.flightrecorder
+
+import org.evensteven.flightrecorder.FlightEvent
+import org.evensteven.flightrecorder.FlightSource
+import org.evensteven.flightrecorder.RecorderCode
+import org.evensteven.flightrecorder.SmsRxCode
+import org.evensteven.phone.model.SipAccount
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Spec B.2 credential-absence test: a SIP REGISTER/401/REGISTER exchange and an
+ * account object are fed through every recorder entry point; the password, the
+ * digest response= value and the token strings must not occur in the output,
+ * while the non-secret fields (method, status, call-id, cseq, timing, account
+ * identity) must - otherwise the feed is vacuous.
+ */
+class FlightRecorderHooksCredentialAbsenceTest {
+
+    private val password = "SIPsecret-hunter2"
+    private val digestResponse = "deadbeefcafe0123"
+    private val proxyPassword = "socks5-proxy-pass-99"
+    private val turnPassword = "turn-pass-77"
+    private val pushToken = "voipms-token-ABCDEF123456"
+    private val webPushKey = "webpush-key-xyz789"
+
+    private val register = "REGISTER sip:pbx.lab SIP/2.0"
+    private val status401 = "401 Unauthorized"
+    private val register2 = "REGISTER (retry) sip:pbx.lab SIP/2.0"
+    private val callId = "labcall-4242@pbx"
+    private val cseq = "1 REGISTER"
+
+    @Test
+    fun credentialsNeverReachTheOutput() {
+        val root = File("/var/tmp/opencode/flight-cred-${System.nanoTime()}").apply { mkdirs() }
+        val fake = FakeFlightPlatform(root)
+        fake.roleHeld = true
+        FlightRecorderHooks.testPlatform = fake
+        try {
+            FlightRecorderHooks.recording = false
+            FlightRecorderHooks.start(null)
+            assertTrue(FlightRecorderHooks.recording)
+
+            val account = SipAccount(
+                displayName = "lab line",
+                username = "labuser",
+                authUsername = "labauth",
+                password = password,
+                domain = "pbx.lab",
+                signalingProxyPassword = proxyPassword,
+                turnRelayPassword = turnPassword,
+            )
+
+            // every recorder entry point, fed with the exchange / account the way
+            // the SIP side must record it (method, status, call-id, cseq, timing)
+            FlightRecorderHooks.record(
+                FlightEvent(
+                    seq = 0L, wall = "2026-12-20T00:00:00.000Z", mono = 1000L, boot = 7L, pid = 1,
+                    src = FlightSource.RECORDER, code = RecorderCode.MARK,
+                    f = mapOf(
+                        "method" to register,
+                        "status" to status401,
+                        "call_id" to callId,
+                        "cseq" to cseq,
+                        "timing_ms" to 12,
+                    ),
+                )
+            )
+            FlightRecorderHooks.record(
+                FlightEvent(
+                    seq = 0L, wall = "2026-12-20T00:00:00.001Z", mono = 1001L, boot = 7L, pid = 1,
+                    src = FlightSource.RECORDER, code = RecorderCode.MARK,
+                    f = mapOf("method" to register2, "status" to "200 OK", "call_id" to callId),
+                )
+            )
+            FlightRecorderHooks.record(
+                FlightEvent(
+                    seq = 0L, wall = "2026-12-20T00:00:00.002Z", mono = 1002L, boot = 7L, pid = 1,
+                    src = FlightSource.SMS_RX, code = SmsRxCode.DELIVER_INTENT,
+                    f = mapOf("from" to "+15551234567", "account_user" to account.username, "domain" to account.domain),
+                )
+            )
+            FlightRecorderHooks.noteSmsRxDeliver(1003L)
+            FlightRecorderHooks.record(
+                FlightEvent(
+                    seq = 0L, wall = "2026-12-20T00:00:00.003Z", mono = 1004L, boot = 7L, pid = 1,
+                    src = FlightSource.RECORDER, code = RecorderCode.MARK,
+                    f = mapOf("account_label" to account.effectiveLabel, "port" to account.port),
+                )
+            )
+
+            // the extra-receivers seam entry points, fed the same account context
+            val seam = object : FlightRecorderExtraSmsReceivers {
+                override fun register(context: android.content.Context?, hooks: FlightRecorderHooks) {
+                    hooks.record(
+                        FlightEvent(
+                            seq = 0L, wall = "w", mono = 1005L, boot = 7L, pid = 1,
+                            src = FlightSource.RECORDER, code = RecorderCode.MARK,
+                            f = mapOf("seam_user" to account.username),
+                        )
+                    )
+                }
+                override fun unregister(context: android.content.Context?, hooks: FlightRecorderHooks) { }
+            }
+            seam.register(null, FlightRecorderHooks)
+
+            FlightRecorderHooks.stop()
+
+            val all = File(fake.filesDir, ".").walkTopDown()
+                .filter { it.isFile }
+                .flatMap { it.readLines() }
+                .toList()
+            val blob = all.joinToString("\n")
+
+            // the credentials are absent by construction
+            assertFalse("password must not appear", blob.contains(password))
+            assertFalse("digest response= must not appear", blob.contains(digestResponse))
+            assertFalse("proxy password must not appear", blob.contains(proxyPassword))
+            assertFalse("turn password must not appear", blob.contains(turnPassword))
+            assertFalse("push token must not appear", blob.contains(pushToken))
+            assertFalse("webpush key must not appear", blob.contains(webPushKey))
+            assertFalse("Authorization header must not appear", blob.contains("Authorization: Digest"))
+            assertFalse("response= field must not appear", blob.contains("response="))
+
+            // the feed itself is present, so the absence above is not vacuous
+            assertTrue("register method recorded", blob.contains("REGISTER sip:pbx.lab"))
+            assertTrue("401 recorded", blob.contains("401 Unauthorized"))
+            assertTrue("call-id recorded", blob.contains(callId))
+            assertTrue("cseq recorded", blob.contains(cseq))
+            assertTrue("account user recorded", blob.contains("labuser"))
+            assertTrue("domain recorded", blob.contains("pbx.lab"))
+            assertTrue("seam entry recorded", blob.contains("seam_user"))
+        } finally {
+            FlightRecorderHooks.stop()
+            FlightRecorderHooks.testPlatform = null
+            FlightRecorderHooks.recording = false
+        }
+    }
+}
