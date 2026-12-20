@@ -6,8 +6,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * Track the last time a push host bound to receive wake events.
  *
  * Process-wide lifetime like [PushHostRegistry]; Android-free.
- * The push wake path reads it to report the distributor bind age and to cap
- * retries at the raise window when a bind exists.
+ * Timestamps are in the caller's monotonic domain (Android:
+ * SystemClock.elapsedRealtime) so ages are immune to wall-clock jumps;
+ * the push wake path compares them only against monotonic since-wake
+ * durations. The push wake path reads it to report the distributor bind
+ * age and to cap retries at the raise window when a bind exists.
  */
 object PushBindState {
 
@@ -17,10 +20,10 @@ object PushBindState {
     private val bindCount = AtomicInteger(0)
 
     /**
-     * Records a bind event at the given time.
+     * Records a bind event at the given monotonic time.
      * Increments the bind count for metrics.
      */
-    fun onBound(nowMs: Long = System.currentTimeMillis()) {
+    fun onBound(nowMs: Long) {
         lastBindMs = nowMs
         bindCount.incrementAndGet()
     }
@@ -41,7 +44,7 @@ object PushBindState {
      * Returns null if never bound.
      * Result is clamped to >= 0.
      */
-    fun lastBindAgeMs(nowMs: Long = System.currentTimeMillis()): Long? {
+    fun lastBindAgeMs(nowMs: Long): Long? {
         val last = lastBindMs
         if (last == 0L) return null
         val age = nowMs - last
