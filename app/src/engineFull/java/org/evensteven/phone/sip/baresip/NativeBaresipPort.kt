@@ -537,6 +537,10 @@ class NativeBaresipPort internal constructor(
         if (account.signalingProxyType != SignalingProxyType.NONE) {
             return unsupported("signaling proxy is unavailable in this baresip build")
         }
+        // Defense in depth for direct port callers (audit remainder 4): the
+        // engine refuses standalone RELAY_ONLY at admission
+        // (nativeTurnRelayCapable=false, mirrors LinphoneEngine), so this
+        // only fires for hand-built accounts reaching the port directly.
         if (account.mediaRelayPolicy == MediaRelayPolicy.RELAY_ONLY && !caps.turnRelay) {
             return unsupported("baresip build cannot restrict media to a relay")
         }

@@ -60,8 +60,13 @@ interface BaresipNativePort {
         val conf: Boolean = false,
         // Native capability reporting only (issue #53): SOCKS5+TURN media
         // relaying is provided by our network plugin below both engines, so
-        // SOCKS5+RELAY_ONLY accounts do not gate on this bit. Retained for
-        // non-SOCKS native TURN builds; default false refuses standalone RELAY_ONLY.
+        // SOCKS5+RELAY_ONLY accounts do not gate on this bit. BaresipSipEngine
+        // deliberately does NOT consume this bit (audit remainder 4, mirrors
+        // LinphoneEngine): the pinned shim never sets CAP_TURN_RELAY, the
+        // pinned module list has no stun/turn/ice, and no
+        // RelayTerminationPolicy-equivalent guard exists on this engine yet.
+        // Standalone RELAY_ONLY is refused regardless of this bit until that
+        // guard lands.
         val turnRelay: Boolean = false,
         // Native capability reporting only (issue #52 Slice A): SOCKS5
         // dialing is our network plugin below both engines, so account

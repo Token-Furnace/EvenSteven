@@ -135,6 +135,29 @@ class NativeBaresipPortTest {
         )
     }
 
+    // Audit remainder 4 (#51/#53): the Baresip native-TURN branch stays
+    // unreachable — the pinned shim must never claim CAP_TURN_RELAY
+    // (bit 14) and the pinned build's module list must keep excluding
+    // stun/turn/ice. If either pin breaks, BaresipSipEngine admission
+    // (nativeTurnRelayCapable=false) and the missing
+    // RelayTerminationPolicy-equivalent guard must be revisited first.
+    @Test
+    fun pinnedShimAndBuildNeverClaimNativeTurnRelay() {
+        val shim = readRepoFile("engine-baresip/src/main/cpp/jni_baresip_shim.c")
+        assertNotNull("jni_baresip_shim.c not found from the test working directory", shim)
+        assertFalse(shim!!.contains("1 << 14"))
+        assertFalse(shim.contains("CAP_TURN_RELAY"))
+
+        val buildScript = readRepoFile("scripts/build-baresip.sh")
+        assertNotNull("scripts/build-baresip.sh not found from the test working directory", buildScript)
+        assertTrue(
+            buildScript!!.contains(
+                "want = [\"account\", \"g711\", \"g722\", \"srtp\", \"dtls_srtp\", " +
+                    "\"aaudio\", \"auconv\", \"auresamp\", \"plc\"]",
+            ),
+        )
+    }
+
     // ---- loopback-plugin effective route (single helper, dup hunt item 4) ----
 
     @Test

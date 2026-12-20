@@ -769,10 +769,14 @@ class BaresipSipEngineTest {
     }
 
     @Test
-    fun relayOnlyPassesValidationWhenBuildClaimsTurnRelay() {
-        // Staged boundary only: a build claiming turnRelay with a valid
-        // selected endpoint lets the account reach the port carrying the
-        // policy + endpoint; no native TURN exists yet.
+    fun relayOnlyRefusedEvenWhenBuildClaimsTurnRelay() {
+        // Audit remainder 4 (#51/#53): the native-TURN branch is explicitly
+        // unreachable in BaresipSipEngine — admission is called with
+        // nativeTurnRelayCapable=false (mirrors LinphoneEngine) because the
+        // pinned build has no stun/turn/ice modules and this engine has no
+        // RelayTerminationPolicy-equivalent call-time guard. A build
+        // claiming turnRelay must NOT admit standalone RELAY_ONLY direct
+        // (media could nominate non-relay candidates unguarded).
         port.caps = port.caps.copy(turnRelay = true)
         engine.syncAccounts(
             listOf(
@@ -786,16 +790,23 @@ class BaresipSipEngineTest {
                 )
             ),
         )
-        assertEquals(1, port.added.size)
-        val native = port.added.single()
-        assertEquals(MediaRelayPolicy.RELAY_ONLY, native.mediaRelayPolicy)
-        assertEquals("turn.example", native.turnRelayHost)
-        assertEquals(3479, native.turnRelayPort)
-        assertEquals("turn-user", native.turnRelayUsername)
-        assertEquals("TURN_PASS_SENTINEL", native.turnRelayPassword)
-        assertEquals("turn-realm", native.turnRelayRealm)
-        assertFalse(native.toString().contains("TURN_PASS_SENTINEL"))
-        assertTrue(listener.logs.none { it.contains("TURN_PASS_SENTINEL") || it.contains("turn.example") })
+        assertTrue(port.added.isEmpty())
+        assertTrue(port.updated.isEmpty())
+        assertTrue(port.registered.isEmpty())
+        val status = listener.registrations.last()
+        assertEquals(RegistrationState.ERROR, status.state)
+        assertTrue(status.detail.contains("cannot restrict media to relay"))
+        assertTrue(status.detail.contains("refusing direct fallback"))
+        assertTrue(status.detail.contains("mediaRelayPolicy"))
+        assertFalse(
+            status.detail.contains("TURN_PASS_SENTINEL") ||
+                status.detail.contains("turn.example"),
+        )
+        assertTrue(
+            listener.logs.none {
+                it.contains("TURN_PASS_SENTINEL") || it.contains("turn.example")
+            },
+        )
     }
 
     @Test
