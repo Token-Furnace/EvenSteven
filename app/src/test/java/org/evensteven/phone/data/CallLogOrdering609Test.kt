@@ -358,8 +358,16 @@ class CallLogOrdering609Test {
                 File("app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt"),
             ).first { it.exists() }.absolutePath
         ).readText()
-        assertTrue(voipSource.contains("private const val DB_VERSION = 2"))
+        // Storage pin (scripts/check_core_messaging.py): the VoIP DB
+        // name/version must stay stable for reopen compat, so the
+        // additive merged_conv_seq table is created lazily/idempotently
+        // (onCreate + assignMergedConversationSeqs write-path entry)
+        // instead of via a version bump / version-tied onUpgrade step.
+        assertTrue(voipSource.contains("private const val DB_VERSION = 1"))
         assertTrue(voipSource.contains("merged_conv_seq"))
+        assertTrue(voipSource.contains("CREATE TABLE IF NOT EXISTS"))
+        assertTrue(voipSource.contains("db.execSQL(CONVERSATION_SEQ_SCHEMA)"))
+        assertTrue(!voipSource.contains("oldVersion < 2"))
         // Last-message identity is the latest inserted row, not wall-newest.
         assertTrue(voipSource.contains("MAX(rowid) AS max_rowid"))
         assertTrue(voipSource.contains("ORDER BY m.rowid DESC"))

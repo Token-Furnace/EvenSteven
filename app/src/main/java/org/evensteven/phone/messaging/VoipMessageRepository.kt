@@ -297,7 +297,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         encounterOrder: List<MergedSeqKey>,
     ): Map<MergedSeqKey, Long> {
         val db = dbHelper.writableDatabase
-        // Lazy-create guard (see onUpgrade); no-op when the table exists.
+        // Lazy-create guard: DB_VERSION is pinned (see companion), so
+        // pre-existing installs never run an upgrade that could add
+        // merged_conv_seq. CREATE TABLE IF NOT EXISTS at this write-path
+        // entry (before any seq read below) creates it on first use and
+        // is a no-op when it already exists, so repeating it is safe.
         db.execSQL(CONVERSATION_SEQ_SCHEMA)
         val existing = readMergedConversationSeqs()
         val newKeys = MergedSeqOrdering.newKeysInAssignOrder(existing.keys, encounterOrder)
@@ -415,19 +419,35 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 """.trimIndent()
             )
             db.execSQL("CREATE INDEX idx_voip_msg_thread_ts ON $TABLE_MESSAGES(thread_key, timestamp_ms)")
+            // Fresh installs: create the additive seq table up front.
+            // Existing installs get it lazily on the write path instead
+            // of via a version bump (see assignMergedConversationSeqs).
             db.execSQL(CONVERSATION_SEQ_SCHEMA)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // v1 -> v2 (#609): merged-conversation seq table, empty until
-            // the first post-upgrade merge publication seeds it.
-            if (oldVersion < 2) db.execSQL(CONVERSATION_SEQ_SCHEMA)
+            // Version-stable safety net only: DB_VERSION stays pinned, so
+            // no upgrade step is tied to a version bump. The additive
+            // merged_conv_seq table is created lazily/idempotently on the
+            // write path (see assignMergedConversationSeqs); this harmless
+            // IF NOT EXISTS keeps any framework-driven upgrade callback
+            // from ever leaving the table missing.
+            db.execSQL(CONVERSATION_SEQ_SCHEMA)
+        }
+
+        override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            // Short-lived builds briefly shipped a higher DB_VERSION for
+            // this same additive table. Reopening such a file at the
+            // pinned version must not throw or drop anything: the only
+            // schema difference is merged_conv_seq, which the pinned
+            // code creates/uses identically (lazily, IF NOT EXISTS).
+            db.execSQL(CONVERSATION_SEQ_SCHEMA)
         }
     }
 
     companion object {
         private const val DB_NAME = "evensteven_voip_messages.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 1
         private const val TABLE_MESSAGES = "voip_messages"
         private const val TABLE_CONVERSATION_SEQ = "merged_conv_seq"
 
