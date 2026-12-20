@@ -71,6 +71,12 @@ class GooglePushProvider(
     private var started = false
 
     override fun state(): PushRuntimeState {
+        // With the session wired the provider publishes the wake path's state,
+        // exactly like the UnifiedPush/direct adapters; standalone (tests,
+        // host-less embedding) it reports its own honest state with no
+        // invented connected/endpoint values.
+        val h = host
+        if (h != null) return h.state
         val tokenReady = tokenReader().isNotBlank()
         return PushRuntimeState(
             active = started,
