@@ -2310,3 +2310,174 @@ skipped=0, 31 suites fresh XMLs (builder journal CorruptedCacheException stacks
 are known infra noise, exit 0 with totals). feature-api is pure JVM, app
 untouched -> no AAR needed, no :app run. The prior NEED (es-ship builder
 re-verify) is fulfilled by this rerun.
+
+## #714 nested-scroll crash: INCOMING + early remote hold in landscape (helper44, Refs #714)
+
+Defect reference: merged PR #719 review `/merge-helper/in/pr719-dafdf3a2ce-r1.md`
+VERDICT DEFECTS 1 (AGREE-checked by 137-glyph). Fresh branch
+`fix/issue714-nested-scroll` off CURRENT origin/main `099d1acad6d4b904ed2dfe89ca75b9371ccdf584`
+(fetched this run; matches coordinator check; main tip had moved past the PR's
+merge `eb663095` via #723/#724/#725 - code locations re-verified below, all
+still current).
+
+### Mechanism chosen
+
+Shape A (the finding's preferred minimal shape): `heldLandscapeScroll` returns
+false for `phase == INCOMING`, so the outer held-deck scroll never composes for
+an incoming call and the incoming presentation keeps the #678 inner scroll +
+compact layout untouched. Held deck scroll (outer) still applies to
+ACTIVE/ON_HOLD/etc. - `landscape && phase != CallPhase.INCOMING && (onHold ||
+phase == CallPhase.ON_HOLD)` (InCallLogic.kt:572). Composed sites in
+InCallScreen.kt unchanged: outer `if (heldLandscape)
+Modifier.verticalScroll(contentScroll) else Modifier` (:386), inner
+`if (compactIncoming) Modifier.verticalScroll(rememberScrollState()) else
+Modifier` (:905).
+
+Why not "outer suppressed exactly when compactIncoming" (Shape B): B keeps the
+outer scroll armed for INCOMING+remoteHold in a TALL landscape window
+(compactIncoming=false), which scrolls the incoming screen's root column with
+the #678 spacers stripped (`!heldLandscape`) - incoming would no longer keep
+its #678 presentation, and the exclusion would live at one composed site
+instead of the predicate every gate shares (spacers, reveal). Shape A's phase
+partition is checkable in one place and provably leaves INCOMING byte-identical
+to `onHold=false` incoming.
+
+Reachability (re-verified on current main): `UnifiedCallInfo.isOnHold` folds
+`remoteHold` in at any phase (core-model/.../UnifiedCallInfo.kt:100-106), and
+`SipCallTransitions` stores early remote hold while phase is still INCOMING
+(app/.../service/SipCallTransitions.kt:131-133 `CallPhase.INCOMING, DIALING,
+RINGING, CONNECTING -> current.copy(remoteHold = onHold)`, covered by
+`earlyRemoteHoldTakesEffectOnlyOnConnection`). `compactIncoming` =
+`call.phase == CallPhase.INCOMING && compactIncomingPresentation(landscape, h,
+fs)` (InCallScreen.kt:350-355) fires in short landscape windows
+(h < 520dp) or fontScale >= 1.2f - any height/font combination included. Pre-fix
+both same-axis scrolls composed -> outer Scroll measures content with
+maxHeight = Infinity -> inner `checkScrollableContainerConstraints` throws
+IllegalStateException; the only behavior delta of the fix is exactly this
+state (INCOMING + onHold=true + landscape): pre-fix outer armed, post-fix off.
+
+### Mutual-exclusion proof (all phases x height x font)
+
+outer-active <=> landscape=true AND phase!=INCOMING AND (onHold OR phase==ON_HOLD);
+inner-active <=> phase==INCOMING AND landscape=true AND (h<520 OR fs>=1.2).
+outer AND inner => phase!=INCOMING AND phase==INCOMING - contradiction, independent
+of height/font/hold. Stronger: outer-active => phase!=INCOMING => the incoming
+branch (`if (call.phase == CallPhase.INCOMING) {`) is not composed at all, so
+the inner Column (and its scroll) is absent from the tree, not merely
+disabled. Portrait: outer needs landscape=true, inner needs
+landscape=true (compactIncomingPresentation) - both false at any h/fs.
+Ancestor chains: inner scroll sits inside the root Column; root scrolls only
+under outer-active, which excludes inner-active - at most one same-axis
+verticalScroll ancestor chain active in every state. Third scroll in the file,
+the stats-dialog Column (:1273), renders in its own dialog window outside the
+root Column chain; LinePickerDialog/settings scrolls are other screens/dialogs.
+
+### Spacer audit (weights under any active scroll)
+
+Root-column vertical weight spacers are all gated `if (!heldLandscape)
+Spacer(Modifier.weight(1f))` (:796/:798/:800/:872/:893) - off exactly when the
+outer scroll arms, so no weighted child under the outer scroll's unbounded
+height. With Shape A, INCOMING+remoteHold now has heldLandscape=false, so those
+spacers turn back ON while the outer scroll is off - root is bounded then, and
+weights distribute normally (same as pre-#714 incoming). The inner scroll's
+unbounded height: every weight() inside the incoming-controls Column traced -
+:952 Decline Button and :978 Answer Button `Modifier.weight(1f)` are horizontal
+weights inside `Row(fillMaxWidth, spacedBy(16.dp))` (:937-939) whose width is
+bounded by the inner Column's fillMaxWidth; heights are fixed
+(`height(if (compactIncoming) 52.dp else 64.dp)`, AnswerWithVideo
+`:height(if (compactIncoming) 48.dp else 58.dp)` fixed dp) - no vertical weight
+inside the inner Column, justified safe under Infinity maxHeight, and
+identical to the already-shipped #678 onHold=false compact state. Remaining
+file weights (:537/:572/:607/:652/:714/:1137/:1139/:1425/:1518/:1559) re-checked
+on current main: all horizontal inside bounded Rows (width fillMaxWidth),
+unaffected by vertical Infinity; :1137/:1139 deck video-row horizontal spacers
+stay ungated as pinned.
+
+Preserves: landscape Answer/Decline reachable (#678 compact + inner scroll
+fallback untouched), held Resume/End reachable (#714 outer scroll + reveal
+LaunchedEffect unchanged for ON_HOLD/ACTIVE/early-hold RINGING etc.),
+portrait byte-identical (predicate short-circuits on landscape=false before
+the phase test; spacers/reveal/scroll identical for every portrait state),
+auto-hide timing/suppression untouched (no edit near
+CONTROLS_AUTO_HIDE_MS/autoHideSuppressedByMode). No existing test expectation
+changed: `landscapeNonHeldCallKeepsOldLayout` (onHold=false) and the source pins
+all pass unchanged; the intentional INCOMING semantics change is exactly
+heldLandscapeScroll(true, INCOMING, true) true->false, the defect state.
+
+### Tests (builder VM19400 via es-ship run, staged store AAR sha-named tree
+origin/main tailscale-bridge de8e00f5... full staged name
+`de8e00f559715de66d114e5e57c0e44ab50800ca-d4f3d1ba289f7d44f4c448c874ce16e4502775d94f4a02a35a2cdd2dca29b3b9.aar`
+== the rebase precedent AAR; staged copy app/libs/tailscale-bridge.aar sha256
+66934f0bbfa4b9fd942ac032663fefbf041d94e42965c7c2f08eb6bf0f0a75f1
+compile-verified by both BUILD SUCCESSFUL runs - sha-verify by compiling done)
+
+Targeted `es-ship run -- gradle --offline --console=plain :app:testDebugUnitTest
+--tests org.evensteven.phone.ui.incall.InCallLandscapeOnHoldTest` -> BUILD
+SUCCESSFUL exit 0 in 3m21s, TOTAL app tests=11 failures=0 errors=0 skipped=0
+(XML 11 testcases incl. new `incomingPhaseNeverArmsTheOuterScrollEvenWhenRemoteHeld`
+(INCOMING x onHold={false,true} -> false; ON_HOLD both holds true;
+ACTIVE+remoteHold true; DIALING/RINGING/CONNECTING early remote hold true;
+portrait INCOMING held false; full onHold=true partition lock every phase except
+INCOMING) and new `outerAndInnerScrollConditionsCanNeverBothBeTrue` (exact
+composed expressions + partition texts at InCallScreen.kt) plus the 9 pre-existing
+pins). Full `es-ship run -- gradle --offline --console=plain --no-daemon
+:app:testDebugUnitTest -x :app:verifyDebug16kNativeInputs` -> BUILD SUCCESSFUL
+exit 0 in 29s, TOTAL app tests=1940 failures=0 errors=0 skipped=0, 123 classes
+(fresh XMLs timestamp 13:34:02; InCallLandscapeOnHoldTest 11/11,
+InCallLandscapeIncomingTest 9/9 both 0/0/0/0; -x verifyDebug16kNativeInputs stub
+precedent kept, reported; builder journal CorruptedCacheException stacks are
+known infra noise, exit 0 with totals). Pre-change main full-suite count not
+re-run on this branch base (main tip moved past the 1913 baseline recorded in
+the #642 section); branch adds exactly 2 tests over the pre-change tree.
+
+### Owed / unsure
+
+Emulator visual proof for the fixed state (INCOMING + early remoteHold in a
+short landscape window renders without IllegalStateException, Answer/Decline
+reachable) remains owed - emu5560 is currently claimed by another lane, do NOT
+touch it; S2-rerun style hierarchy dump per issue #714 when a lane frees up.
+Pure predicate matrix is host-side JUnit only; Compose layout execution
+(Robolectric/UI) not runnable in this module per the #678/#714 pin-layer
+precedent. Scroll position on rotation/resume not pinned (pre-existing unsure
+item from the merged PR).
+
+Rebase re-verify (owner rebase onto FRESH origin/main 018fc2f7b, base was
+099d1acad, PR head b7beec74 -> rebased 072dd782c + this note): conflict only
+FINDINGS.md (main's newer #689 RemoteControl section and this #714 nested-scroll
+section both append at end) - resolved keeping both, #714 nested section last;
+code files auto-merged clean (`git diff b7beec74 HEAD -- app/src/main/.../InCallLogic.kt app/src/test/.../InCallLandscapeOnHoldTest.kt` empty).
+Main's newer incall changes since 099d1acad inspected first
+(`git diff --name-only 099d1acad..018fc2f7b` empty for incall/InCall; 22 files
+total, none incall) so nothing beyond FINDINGS to preserve;
+`git diff origin/main..HEAD --name-only` touches only the PR's 3 files, +229/-1
+same as pre-rebase. Redundancy check: origin/main `heldLandscapeScroll` still
+`landscape && (onHold || phase == CallPhase.ON_HOLD)` (InCallLogic.kt:552-557) -
+no equivalent INCOMING exclusion landed meanwhile (incall diff empty since
+merge-base 099d1acad), nothing duplicated; PR change kept as-is. Resolved diff
+semantically identical to pre-rebase head b7beec74 (prior green head): code
+files byte-identical, FINDINGS +/- lines identical, only hunk context/base blob
+shifted by main's appended sections. Mutual-exclusion invariant re-pinned green
+by outerAndInnerScrollConditionsCanNeverBothBeTrue on the rebased tree: outer
+scroll :386 gated `heldLandscape` (excludes INCOMING) so outer-true implies
+phase != INCOMING -> incoming branch :897 not composed; inner scroll :905 inside
+`if (call.phase == CallPhase.INCOMING)` :897 gated `compactIncoming`
+(phase==INCOMING first) so inner-true implies phase == INCOMING -> outer
+predicate false; #678 inner scroll only in INCOMING untouched. Builder rerun on
+the rebased tree via es-ship (auto-picked VM19400 freest; VM132 disk 0 GB free;
+staged store AAR sha-named tree for current main, es-ship staging handled
+app/libs): targeted `es-ship run -- gradle --console=plain
+:app:testDebugUnitTest -x verifyDebug16kNativeInputs --tests
+org.evensteven.phone.ui.incall.InCallLandscapeOnHoldTest --tests
+org.evensteven.phone.ui.incall.InCallLandscapeIncomingTest` BUILD SUCCESSFUL
+exit 0 in 2m28s, TOTAL app tests=20 failures=0 errors=0 skipped=0
+(InCallLandscapeOnHoldTest XML 11 testcases incl. both new pins once each,
+InCallLandscapeIncomingTest XML 9); full `es-ship run -- gradle --console=plain
+--no-daemon :app:testDebugUnitTest -x verifyDebug16kNativeInputs` BUILD
+SUCCESSFUL exit 0 in 28s (29 s wall), TOTAL app tests=1946 failures=0 errors=0
+skipped=0 (old-head baseline 1940 + main's 6 newer tests; branch still adds
+exactly its 2 tests over the pre-change tree). -x verifyDebug16kNativeInputs
+stub precedent kept, reported; first offline attempt hit builder-cache-cold
+com.journeyapps:zxing-android-embedded:4.3.0 offline miss (verifyDebug16kNativeInputs,
+then checkDebugAarMetadata; TOTAL none ran, exit 1 both) - rerun without
+--offline resolved online, reported; builder journal CorruptedCacheException
+stacks are known infra noise, exit 0 with totals.

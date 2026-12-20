@@ -394,6 +394,36 @@ class PushAndroidBoundary(unittest.TestCase):
         )
         self.assert_problem("core path references implementation push type")
 
+    def test_resurrected_push_file_in_kotlin_root_fails(self):
+        # ccpump defect on #726: kotlin/ source roots compile too.
+        sneaky = (self.root / "app/src/main/kotlin/org/evensteven/phone/push"
+                  / "SneakyPush.kt")
+        sneaky.parent.mkdir(parents=True, exist_ok=True)
+        sneaky.write_text("package org.evensteven.phone.push\n")
+        self.assert_problem("resurrected push file outside allowlist")
+
+    def test_core_path_import_in_kotlin_root_fails(self):
+        core = (self.root / "app/src/main/kotlin/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "SneakyCore.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "import org.evensteven.phone.push.PushNotificationManager\n"
+        )
+        self.assert_problem("core path imports implementation push type")
+
+    def test_core_path_fqn_in_string_literal_allowed(self):
+        # ccpump defect on #726: string contents must not false-positive.
+        core = (self.root / "app/src/main/java/org/evensteven/phone/data")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "Logging.kt").write_text(
+            "package org.evensteven.phone.data\n"
+            'val msg = "org.evensteven.phone.push.PushNotificationManager failed"\n'
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(
+            any("core path references implementation push type" in p
+                for p in found), found)
+
     def test_core_path_wildcard_push_import_fails(self):
         core = (self.root / "app/src/main/java/org/evensteven/phone/data")
         core.mkdir(parents=True, exist_ok=True)

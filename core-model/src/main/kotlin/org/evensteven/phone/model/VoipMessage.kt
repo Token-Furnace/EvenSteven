@@ -67,5 +67,13 @@ data class VoipConversation(
     val lastMessagePreview: String,
     val lastTimestampMs: Long,
     val unreadCount: Int,
-    val transport: VoipMessageTransport
+    val transport: VoipMessageTransport,
+    /**
+     * Additive and defaulted, last for positional compatibility: id of the
+     * latest-inserted message row behind [lastMessagePreview] (#609 merged
+     * ordering identity; carrier rows carry `carrier:<providerId>` / MMS
+     * external ids). Null only for stub conversations with no such row
+     * (MMS registry stubs), which fall back to [threadKey] as identity.
+     */
+    val lastMessageId: String? = null
 )
