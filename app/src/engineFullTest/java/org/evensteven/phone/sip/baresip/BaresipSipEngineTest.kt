@@ -111,6 +111,131 @@ class BaresipSipEngineTest {
     }
 
     @Test
+    fun pushContactParamsChangeTriggersReRegisterWithoutReAdd() {
+        var current: String? = "pn-prid=first"
+        val engine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = { current },
+        )
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.added.size)
+        assertTrue(port.updated.isEmpty())
+        assertEquals("pn-prid=first", port.added.single().contactParams)
+
+        // Same account, only the push contact params changed: must re-register
+        // via exactly one update, with no second add.
+        current = "pn-prid=rotated"
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.updated.size)
+        assertEquals("pn-prid=rotated", port.updated.single().contactParams)
+        assertEquals(1, port.added.size)
+        assertEquals(2, port.registered.size)
+
+        // Third sync with the same (new) value must not update again: the
+        // stored entry must carry the rotated params, not the old ones.
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.updated.size)
+        assertEquals(1, port.added.size)
+        assertEquals(2, port.registered.size)
+    }
+
+    @Test
+    fun pushContactParamsUnchangedDoesNotReRegister() {
+        val current = "pn-prid=stable"
+        val engine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = { current },
+        )
+        engine.syncAccounts(listOf(account()))
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.added.size)
+        assertTrue(port.updated.isEmpty())
+    }
+
+    @Test
+    fun pushContactParamsProviderInvokedOncePerAccountPerSync() {
+        var current: String? = "pn-prid=first"
+        var calls = 0
+        val provider = { calls++; current }
+        val engine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = provider,
+        )
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, calls)
+        // Second sync of an unchanged account: provider still runs once for the
+        // skip check, but toNative is not re-entered (no double call).
+        engine.syncAccounts(listOf(account()))
+        assertEquals(2, calls)
+        assertTrue(port.updated.isEmpty())
+    }
+
+    @Test
+    fun pushContactParamsNullToValueTriggersUpdate() {
+        var current: String? = null
+        val engine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = { current },
+        )
+        engine.syncAccounts(listOf(account()))
+        assertEquals("", port.added.single().contactParams)
+        assertTrue(port.updated.isEmpty())
+
+        current = "pn-prid=abc"
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.updated.size)
+        assertEquals("pn-prid=abc", port.updated.single().contactParams)
+        assertEquals(1, port.added.size)
+    }
+
+    @Test
+    fun pushContactParamsValueToNullTriggersUpdate() {
+        var current: String? = "pn-prid=abc"
+        val engine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = { current },
+        )
+        engine.syncAccounts(listOf(account()))
+        assertEquals("pn-prid=abc", port.added.single().contactParams)
+        assertTrue(port.updated.isEmpty())
+
+        current = null
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.updated.size)
+        assertEquals("", port.updated.single().contactParams)
+        assertEquals(1, port.added.size)
+    }
+
+    @Test
+    fun pushContactParamsValueToNullRoundTripDoesNotChurn() {
+        var current: String? = "pn-prid=abc"
+        val engine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = { current },
+        )
+        engine.syncAccounts(listOf(account()))
+        assertEquals("pn-prid=abc", port.added.single().contactParams)
+        assertTrue(port.updated.isEmpty())
+
+        // Push unregistered (provider null -> ""): must update back to empty,
+        // then stay quiet on the next identical sync (no churn).
+        current = null
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.updated.size)
+        assertEquals("", port.updated.single().contactParams)
+        assertEquals(1, port.added.size)
+
+        engine.syncAccounts(listOf(account()))
+        assertEquals(1, port.updated.size)
+    }
+
+    @Test
     fun baresipProviderThreadsSharedPushContactParamsProvider() {
         val provider = readRepoFile(
             "src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt"
