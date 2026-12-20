@@ -53,9 +53,11 @@ Source checks (always, against ROOT):
   10. app core-path property access (#19 adoption): no core-path source may
       touch the manager by member access (`pushNotificationManager.`), which
       the type-token import scan cannot see when reached through the app
-      instance without an import line. Comments and string literals are
-      masked; the adapters package and the composition root are outside the
-      scanned packages.
+      instance without an import line. Comments, string and char literals
+      are masked (a Kotlin char literal '"' must not flip the masker,
+      ccpump defect on #739); the adapters package and the composition root
+      are outside the scanned packages, and both java/ and kotlin/ source
+      roots are scanned (review ruling 2 on #739).
 
 Merged-manifest check (--merged-manifest PATH, run by Android CI after the
 release assembly):
@@ -315,25 +317,45 @@ def _check_build(root):
 
 
 def _mask_kts_strings_comments(text):
-    """Blank string/comment contents, preserving offsets (for brace matching)."""
+    """Blank // and /* */ comments plus string and char-literal contents,
+    preserving offsets and newlines (for brace matching and line-aligned
+    scans). A Kotlin char literal such as '"' must not flip the string
+    state and blank the rest of the file (ccpump defect on #739), so '...'
+    is a quoted region too, honouring \\' and \\\\ escapes; /* */ block
+    comments are masked as well (noted gap on #739)."""
     out = list(text)
-    i = 0
-    while i < len(text):
+    i, n = 0, len(text)
+    while i < n:
         if text.startswith("//", i):
-            while i < len(text) and text[i] != "\n":
+            while i < n and text[i] != "\n":
                 out[i] = " "
                 i += 1
-        elif text[i] == '"':
+        elif text.startswith("/*", i):
             out[i] = " "
-            i += 1
-            while i < len(text) and text[i] != '"':
-                if text[i] == "\\" and i + 1 < len(text):
+            if i + 1 < n:
+                out[i + 1] = " "
+            i += 2
+            while i < n:
+                if text[i] == "*" and i + 1 < n and text[i + 1] == "/":
                     out[i] = " "
-                    i += 1
-                if i < len(text) and text[i] != "\n":
+                    out[i + 1] = " "
+                    i += 2
+                    break
+                if text[i] != "\n":
                     out[i] = " "
                 i += 1
-            if i < len(text):
+        elif text[i] in ('"', "'"):
+            quote = text[i]
+            out[i] = " "
+            i += 1
+            while i < n and text[i] != quote:
+                if text[i] == "\\" and i + 1 < n:
+                    out[i] = " "
+                    i += 1
+                if i < n and text[i] != "\n":
+                    out[i] = " "
+                i += 1
+            if i < n:
                 out[i] = " "
                 i += 1
         else:
@@ -389,7 +411,13 @@ def _check_wiring(root):
 
 def _check_imports(root):
     out = []
-    sources = sorted((root / MODULE / "src/main").rglob("*.kt"))
+    # Every source set, both java/ and kotlin/ roots (they all compile;
+    # ccpump defect on #726), .kt and .java alike.
+    sources = []
+    for base in sorted((root / MODULE / "src").glob("*/java")) + \
+            sorted((root / MODULE / "src").glob("*/kotlin")):
+        sources += sorted(base.rglob("*.kt")) + sorted(base.rglob("*.java"))
+    sources.sort()
     for path in sources:
         rel = path.relative_to(root).as_posix()
         text = strip_kts_comments(
@@ -586,7 +614,8 @@ def _check_core_path_imports(root):
                 text = strip_kts_comments(raw)
                 # Inline scan runs on string-masked text so an FQN inside a
                 # string literal never false-positives (ccpump defect on #726).
-                masked_lines = _mask_kts_strings_comments(raw).splitlines()
+                masked = _mask_kts_strings_comments(raw)
+                masked_lines = masked.splitlines()
                 for n, line in enumerate(text.splitlines(), 1):
                     # Inline fully-qualified references bypass the import
                     # scan (checker finding on #726): flag implementation
@@ -603,22 +632,10 @@ def _check_core_path_imports(root):
                                     f"org.evensteven.phone.push.{type_name} "
                                     "without import (#19 slice 4)"
                                 )
-                # File-level pass: a fully-qualified reference split across
-                # lines (`org.evensteven.phone.push.` newline type name)
-                # evades the per-line scan above (check finding on #19
-                # adoption); whitespace including newlines may sit between
-                # the module prefix and the type name.
-                for type_name in IMPLEMENTATION_PUSH_TYPES:
-                    for match in re.finditer(
-                            r"org\.evensteven\.phone\.push\.\s+" +
-                            type_name + r"\b", text):
-                        line_no = text.count("\n", 0, match.start()) + 1
-                        out.append(
-                            f"{rel}:{line_no}: core path references "
-                            f"implementation push type "
-                            f"org.evensteven.phone.push.{type_name} "
-                            "without import (#19 slice 4, split-line)"
-                        )
+                    # Import boundary per line (review ruling 1 on #739: this
+                    # block must stay inside the line loop, or non-last-line
+                    # imports pass silently, last-line imports repeat once per
+                    # push type, and an empty file crashes on `line`).
                     match = IMPLEMENTATION_IMPORT.match(line)
                     if not match:
                         continue
@@ -637,19 +654,44 @@ def _check_core_path_imports(root):
                             f"push type org.evensteven.phone.push.{first} "
                             "(#19 slice 4)"
                         )
+                # File-level pass: a fully-qualified reference split across
+                # lines (`org.evensteven.phone.push.` newline type name)
+                # evades the per-line scan above (check finding on #19
+                # adoption); whitespace including newlines may sit between
+                # the module prefix and the type name. It runs on the same
+                # string-masked text as the inline scan (review ruling 3 on
+                # #739): a multi-line raw string must not false-positive, and
+                # masking preserves offsets/newlines so line numbers stay
+                # aligned with the source lines.
+                for type_name in IMPLEMENTATION_PUSH_TYPES:
+                    for match in re.finditer(
+                            r"org\.evensteven\.phone\.push\.\s+" +
+                            type_name + r"\b", masked):
+                        line_no = masked.count("\n", 0, match.start()) + 1
+                        out.append(
+                            f"{rel}:{line_no}: core path references "
+                            f"implementation push type "
+                            f"org.evensteven.phone.push.{type_name} "
+                            "without import (#19 slice 4, split-line)"
+                        )
     return out
 
 
 def _mask_strings(text):
-    """Blank double-quoted string contents, preserving offsets and newlines."""
+    """Blank string and char-literal contents, preserving offsets and newlines.
+
+    A Kotlin char literal such as '"' must not flip the string state and
+    blank the rest of the file, hiding real member accesses behind it
+    (ccpump defect on #739; real trigger SettingsSectionLogic.kt `it != '"'`),
+    so '...' is a quoted region too, honouring \\' and \\\\ escapes."""
     out = list(text)
     i, n = 0, len(text)
     while i < n:
         c = text[i]
-        if c == '"':
+        if c in ('"', "'"):
             out[i] = " "
             i += 1
-            while i < n and text[i] != '"':
+            while i < n and text[i] != c:
                 if text[i] == "\\" and i + 1 < n:
                     out[i] = " "
                     i += 1
@@ -676,7 +718,12 @@ def _check_core_path_property_access(root):
     """
     out = []
     for pkg in CORE_PATH_PACKAGES:
-        for base in sorted((root / "app" / "src").glob("*/java/org/evensteven/phone/" + pkg)):
+        # java/ and kotlin/ roots both compile (ccpump defect on #726): the
+        # member-access rule must scan both, in every source set.
+        bases = sorted((root / "app" / "src").glob(
+            "*/java/org/evensteven/phone/" + pkg)) + sorted(
+            (root / "app" / "src").glob("*/kotlin/org/evensteven/phone/" + pkg))
+        for base in bases:
             if not base.is_dir():
                 continue
             for path in sorted(base.rglob("*.kt")) + sorted(base.rglob("*.java")):
