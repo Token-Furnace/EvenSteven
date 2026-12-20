@@ -102,6 +102,20 @@ interface BaresipNativePort {
      * dialed direct. [tlsServerName] comes from the route spec and is never
      * the proxy host.
      *
+     * TLS name binding (issue #51 remainder 5): for a direct TLS account
+     * the production port (`NativeBaresipPort.preflightAccount`) refuses
+     * the account before any bridge call unless [tlsServerName] equals the
+     * dialed [routeHostBare] (bracket/case-insensitive). `SignalingRoute`
+     * already sets both to the same route host, and pinned libre verifies
+     * the certificate hostname against the dialed connection host
+     * (`tls_set_verify_server(host)` in `sip/transp.c`, then
+     * `SSL_set1_host`/IP parameter in `src/tls/openssl/tls.c`), with the
+     * shim forcing `verify_server` on against the SipTrustStore roots —
+     * so the verified name is the route host. On the loopback plugin leg
+     * the transport here is plaintext TCP to 127.0.0.1 while
+     * [tlsServerName] keeps the original route host for the plugin, which
+     * owns remote TLS verification; the preflight binding does not apply.
+     *
      * The `mediaRelayPolicy` field (issue #53) is cleared to OFF on the
      * SOCKS5+TURN plugin loopback path (the plugin owns TURN media relaying
      * below the port); for standalone non-SOCKS RELAY_ONLY accounts, the
