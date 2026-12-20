@@ -1793,6 +1793,12 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 // startSocksTunnel accepts the plaintext loopback leg and dials the
 // remote through the configured SOCKS5 proxy (optionally over verified
 // TLS when socksProxyTls is true), then verified SIP-over-TLS.
+// relayProbeTimeout bounds the eager setup probe in startSocksTunnel
+// (issue #625): healthy handshakes complete in milliseconds on LAN/
+// tailnet paths; the bound only caps how long Ensure* waits on a
+// hanging remote before falling back to lazy per-connection dials.
+const relayProbeTimeout = 3 * time.Second
+
 func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -1801,6 +1807,28 @@ func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
 	s.tcpListen = ln
 	s.localPort = ln.Addr().(*net.TCPAddr).Port
 	localProxyAddr := fmt.Sprintf("127.0.0.1:%d", s.localPort)
+
+	// Issue #625 Go leg: one eager probe dial so a certificate-date
+	// failure on the remote (or proxy) TLS leg surfaces NOW as the
+	// Ensure* date code instead of being swallowed per-connection
+	// (handleSocksConnection drops dial errors) and rendering as a
+	// bare unavailable later. Non-date probe failures (remote
+	// unreachable, slow) do NOT fail creation — the lazy
+	// per-connection dial with retries keeps today's behavior. A
+	// successful probe connection is closed immediately; it carries
+	// no frames.
+	probeCtx, probeCancel := context.WithTimeout(ctx, relayProbeTimeout)
+	probeConn, probeErr := s.dialSocksRemoteOnce(probeCtx)
+	probeCancel()
+	if probeErr != nil {
+		if relayTLSDateFailureCode(probeErr) != -1 {
+			_ = ln.Close()
+			return probeErr
+		}
+		emitLog("SIP relay probe dial failed (continuing lazy): " + s.key + ": " + probeErr.Error())
+	} else {
+		_ = probeConn.Close()
+	}
 
 	go func() {
 		for {

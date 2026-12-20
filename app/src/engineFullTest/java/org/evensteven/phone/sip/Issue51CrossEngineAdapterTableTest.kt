@@ -245,4 +245,34 @@ class Issue51CrossEngineAdapterTableTest {
             )
         }
     }
+
+    @Test
+    fun linphoneTlsCertDateRefusalNamesDateCauseWithoutLeaking() {
+        // Issue #625 Go leg (Linphone side): a TLS_CERT_DATE admission
+        // refusal renders the classifier-recognized date detail and
+        // never defaults/falls back to another engine or account.
+        val acc = account(domain = "registrar.example.com")
+        val route = SignalingRoute.resolve(acc.toSignalingRouteInput())
+        val verdict = linphoneAccountGate(
+            acc = acc,
+            route = route,
+            admission = {
+                SocksTurnRelayPolicy.Admission.Refused(
+                    kind = SocksTurnRelayPolicy.RefusalKind.TLS_CERT_DATE,
+                    fields = setOf("signalingProxyType"),
+                    certDateCause = CertDateCause.EXPIRED,
+                )
+            },
+            pushContactParamsProvider = { null },
+            embeddedTailscaleRelayProvider = { null },
+            relayTokenProvider = null,
+        )
+        val refused = verdict as LinphoneAccountGate.Refused
+        assertEquals(RegistrationState.ERROR, refused.state)
+        assertTrue(refused.detail.contains("Signaling proxy unavailable"))
+        assertTrue(refused.detail.contains("certificate has expired"))
+        assertTrue((refused.log ?: "").contains("certDate=EXPIRED"))
+        assertFalse(refused.detail.contains("ROW_SECRET"))
+        assertFalse((refused.log ?: "").contains("ROW_SECRET"))
+    }
 }

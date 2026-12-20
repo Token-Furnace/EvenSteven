@@ -135,6 +135,14 @@ internal fun linphoneAccountGate(
                         detail = "media encryption required for relayed calls",
                         log = "account media relay refused: fields=mediaEncryption",
                     )
+                SocksTurnRelayPolicy.RefusalKind.TLS_CERT_DATE ->
+                    LinphoneAccountGate.Refused(
+                        state = RegistrationState.ERROR,
+                        detail = "Signaling proxy unavailable" +
+                            CertDateClockSkew.detailSuffix(admissionResult.certDateCause),
+                        log = "account signaling proxy refused: fields=signalingProxyType certDate=" +
+                            admissionResult.certDateCause,
+                    )
             }
         }
         is SocksTurnRelayPolicy.Admission.SocksTurnPlugin -> {

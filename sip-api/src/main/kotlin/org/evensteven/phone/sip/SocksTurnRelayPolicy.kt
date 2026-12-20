@@ -47,7 +47,22 @@ object SocksTurnRelayPolicy {
         MEDIA_RELAY_UNAVAILABLE,
         /** Plugin-relayed lines require media encryption (never cleartext RTP). */
         MEDIA_ENCRYPTION_REQUIRED,
+        /** Relay setup TLS failed on a certificate date error (#625). */
+        TLS_CERT_DATE,
     }
+
+    /**
+     * Provider return codes encoding a relay-setup TLS certificate
+     * date failure (issue #625 Go leg): the bridge Ensure* functions
+     * return these negative codes instead of a loopback port when the
+     * remote TLS handshake failed on an expired / not-yet-valid
+     * certificate (`relayTLSDateFailureCode` in tailscale-bridge).
+     * Providers pass them through verbatim (never usable ports);
+     * [admit] maps them to [RefusalKind.TLS_CERT_DATE]. Any other
+     * non-positive value is generic unavailability, unchanged.
+     */
+    const val SETUP_TLS_CERT_EXPIRED = -2
+    const val SETUP_TLS_CERT_NOT_YET_VALID = -3
 
     sealed interface Admission {
         data object Standard : Admission
@@ -69,7 +84,28 @@ object SocksTurnRelayPolicy {
         data class Refused(
             val kind: RefusalKind,
             val fields: Set<String>,
+            /** Set only for [RefusalKind.TLS_CERT_DATE] (#625). */
+            val certDateCause: CertDateCause? = null,
         ) : Admission
+    }
+
+    /**
+     * Maps a provider return code to the dedicated date refusal
+     * (#625), or null when the code is not a date code (generic
+     * handling unchanged by callers).
+     */
+    private fun tlsDateRefusal(loopbackPort: Int?): Admission.Refused? = when (loopbackPort) {
+        SETUP_TLS_CERT_EXPIRED -> Admission.Refused(
+            kind = RefusalKind.TLS_CERT_DATE,
+            fields = setOf("signalingProxyType"),
+            certDateCause = CertDateCause.EXPIRED,
+        )
+        SETUP_TLS_CERT_NOT_YET_VALID -> Admission.Refused(
+            kind = RefusalKind.TLS_CERT_DATE,
+            fields = setOf("signalingProxyType"),
+            certDateCause = CertDateCause.NOT_YET_VALID,
+        )
+        else -> null
     }
 
     /**
@@ -122,6 +158,7 @@ object SocksTurnRelayPolicy {
                 is MediaRelayGuard.TurnResult.Spec -> turnResult.turn
             }
             val loopbackPort = socksTurnRelayProvider(account)
+            tlsDateRefusal(loopbackPort)?.let { return it }
             if (loopbackPort == null || loopbackPort <= 0) {
                 return Admission.Refused(
                     kind = RefusalKind.SOCKS_TURN_UNAVAILABLE,
@@ -149,6 +186,7 @@ object SocksTurnRelayPolicy {
                 )
             }
             val loopbackPort = socksRelayProvider(account)
+            tlsDateRefusal(loopbackPort)?.let { return it }
             if (loopbackPort == null || loopbackPort <= 0) {
                 return Admission.Refused(
                     kind = RefusalKind.SOCKS_UNAVAILABLE,
