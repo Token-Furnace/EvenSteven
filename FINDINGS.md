@@ -2047,3 +2047,8 @@ stale base 562d448 superseded by this re-implementation).
 - Owed: emulator legs 5590<->5592 + phone proof (caller offers video,
   callee answers audio, caller taps Video, callee accepts, both directions);
   pinned-libbaresip `respondToVideoUpgrade` accept semantics.
+- Builder verification (coordinator, es-ship): targeted
+  SipCallTransitions+CrossTransportCoordinatorOrdering BUILD SUCCESSFUL
+  app tests=183 failures=0; full :app:testDebugUnitTest on VM19400 BUILD
+  SUCCESSFUL app tests=1853 failures=0 errors=0 skipped=0. (Builder Gradle
+  journal cache corruption stacks are pre-existing infra noise; exit 0.)
