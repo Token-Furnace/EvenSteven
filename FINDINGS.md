@@ -2563,19 +2563,21 @@ positive controls already on main unchanged.
 Base `origin/main` 2940db1f6 (seat implemented off dd5ccb619; 4-commit
 series re-applied cleanly by coordinator, no conflicts). Test-first:
 `db0059c28` seam tests -> `bd22607e1` policy -> `7a988b4ed` Linphone ->
-`f7befa6b3` Baresip. Diff 6 files +899/-2 (production ≈363 incl. KDoc,
-tests ≈538; test-first acceptance accounts for the split).
+`f7befa6b3` Baresip (+ checker E1/E2 fix cc02a09c6). Diff 7 files
++1088/-7 (production ≈409 incl. KDoc, tests ≈590; test-first acceptance
+accounts for the split).
 
 - Pure seam `TransportLivenessPolicy` (sip-api, #625/#689 shape), consumed
   identically by both engines: `KEEPALIVE_INTERVAL_MS=30_000` (quarter of
   the 120s expiry, below NAT idle timeouts), `DEAD_AFTER_MS=60_000` (2
   missed windows, still < expiry), explicit `TransportFailure` inputs
   (SOCKET_ERROR/KEEPALIVE_FAILURE/REGISTER_TIMEOUT) force DEAD at any
-  recency, never-registered = UNKNOWN (never claims alive), first
-  re-register immediate then the historical 3/6/12/20/30s ladder (single
-  source now — LinphoneEngine's private array deleted),
+  recency (policy capability — neither engine passes one today; both
+  detect DEAD by staleness only), never-registered = UNKNOWN (never claims
+  alive), first re-register immediate then the historical 3/6/12/20/30s
+  ladder (single source now — the full engine's private array deleted),
   `honestRegistrationState(REGISTERED, DEAD) -> ERROR` +
-  detail "connection lost".
+  detail "connection lost", and `deadEpisodeHoldsHonestError` (below).
 - Linphone: SDK-native keepalive stays (CRLF period 15s, pre-existing) but
   surfaces no failure on the embedded-relay loopback leg, so a policy tick
   probes `refreshRegister()` every 30s per established account (last
@@ -2584,7 +2586,20 @@ tests ≈538; test-first acceptance accounts for the split).
   `onRegistrationChanged` path the UI reads. Pure verdict fn
   `linphoneKeepaliveTickAction` + `LinphoneKeepaliveTickTest` (6).
   `scheduleTransientRecovery` first attempt now immediate (was 3s) —
-  acceptance-2 promptness; MAX_AUTO_RECOVERY_ATTEMPTS=5 unchanged.
+  acceptance-2 promptness; MAX_AUTO_RECOVERY_ATTEMPTS=6 so attempts 1..6
+  reach 0/3/6/12/20/30s (total window unchanged 71s).
+- Checker follow-up (seat 141-deepseek-1797803433 DISAGREE, accepted,
+  commit cc02a09c6): E1 — dead-episode suppression previously cleared on
+  ANY registration callback, so the tick's own probe induced
+  Refreshing/Progress callbacks that mapped back to REGISTERED
+  ("Online")/REGISTERING and flapped the honest ERROR. Fixed both
+  engines: suppression clears ONLY on establishing success (Linphone Ok,
+  Baresip REGISTERED); while dead-reported,
+  `deadEpisodeHoldsHonestError` holds REGISTERED/REGISTERING-mapped
+  callbacks to ERROR/"connection lost" at publish. E2 — ladder off-by-one
+  (30s rung unreachable at MAX=5) fixed by MAX=6 above. Pins: policy hold
+  matrix (2 tests), Baresip probe-REGISTERING hold (1 test); Linphone
+  glue remains pure-fn-tested only (honestly stated, no Robolectric).
 - Baresip: no native keepalive hook in port seam (`Feature`/`Capabilities`
   checked) -> port-level: same policy via `port.register(refresh=true)`
   through the #50 delayedScheduler/eventPoster seam, lazy-armed at first
@@ -2597,11 +2612,15 @@ tests ≈538; test-first acceptance accounts for the split).
 - RED-on-base (seat, recorded): test commit alone ->
   `:sip-api:test` EXIT=1 compileTestKotlin FAILED, 52x Unresolved
   reference 'TransportLivenessPolicy'.
-- Verification (es-ship builder, coordinator tree): targeted
-  :sip-api:test 266/0 + :engine-baresip:test 9/0 +
-  LinphoneKeepaliveTickTest 6/0 (first compile of the Linphone wiring);
-  full :app:testDebugUnitTest BUILD SUCCESSFUL app tests=1983 failures=0
-  errors=0 skipped=0. (-x verifyDebug16kNativeInputs stub precedent.)
+- Verification (es-ship builder, coordinator tree, after checker fix):
+  targeted :sip-api:test 268/0 + :engine-baresip:test 10/0 +
+  LinphoneKeepaliveTickTest 6/0; full :app:testDebugUnitTest BUILD
+  SUCCESSFUL app tests=1983 failures=0 errors=0 skipped=0;
+  `python3 -I -m unittest discover -s scripts -p
+  'test_sip_api_boundary.py'` 17/0 (CI boundary fix: no bare engine class
+  names in sip-api comments). (-x verifyDebug16kNativeInputs stub
+  precedent.) Fresh different-model AGREE check on this head still owed
+  before queueing (prior check was DISAGREE on the pre-fix head).
 - Owed, NOT claimed: BASICS B5 emulator cells (idle 2/5/15/45min
   screen-off backgrounded -> ring <=3s, PBX contact port stable), then
   S20/S25 cells after the 20:20Z freeze lifts. Watch-items for B5: 30s
