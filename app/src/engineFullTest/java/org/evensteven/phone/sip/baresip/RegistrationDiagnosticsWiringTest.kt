@@ -116,6 +116,45 @@ class RegistrationDiagnosticsWiringTest {
     }
 
     @Test
+    fun removeAllResetsTransportDiagnostics() {
+        // ccpump defect 3 (PR #758): removeAll is an account reset; the
+        // recorder must drop the account's transport state with it, or a
+        // later since_open_ms spans the reset and misleads B5 analysis.
+        engine.syncAccounts(listOf(account()))
+        now = 1_500L
+        port.emit(
+            BaresipNativePort.Event.Registration(
+                "acc-uuid-1234", port.attempts.getValue("acc-uuid-1234"),
+                RegistrationState.REGISTERED, "200 OK",
+            )
+        )
+        engine.removeAll()
+        val closed = records.last { it.kind == SipDiagKind.TRANSPORT }
+        assertEquals("closed", fields(closed)["state"])
+        assertEquals("engine_policy", fields(closed)["source"])
+
+        engine.syncAccounts(listOf(account()))
+        now = 2_000_000L
+        port.emit(
+            BaresipNativePort.Event.Registration(
+                "acc-uuid-1234", port.attempts.getValue("acc-uuid-1234"),
+                RegistrationState.REGISTERED, "200 OK",
+            )
+        )
+        now = 2_500_000L
+        port.emit(
+            BaresipNativePort.Event.Registration(
+                "acc-uuid-1234", port.attempts.getValue("acc-uuid-1234"),
+                RegistrationState.ERROR, "110 Connection timed out",
+            )
+        )
+        val suspect = records.last { it.kind == SipDiagKind.TRANSPORT }
+        assertEquals("suspect", fields(suspect)["state"])
+        // Measured from the post-reset open at t=2_000_000, not the stale one.
+        assertEquals("500000", fields(suspect)["since_open_ms"])
+    }
+
+    @Test
     fun renderedLinesStaySingleAndSecretFree() {
         engine.syncAccounts(listOf(account()))
         port.emit(

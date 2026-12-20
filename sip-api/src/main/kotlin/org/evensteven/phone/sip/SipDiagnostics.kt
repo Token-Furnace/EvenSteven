@@ -40,20 +40,25 @@ enum class SipDiagMarker {
  * Ages of the markers above. This is the section 7.6 answer to "what is
  * actually idle": a 45-minute screen-off test is meaningless if a registration
  * renewed the flow every 108 s, so each dimension is tracked separately.
- * Not thread safe: engines and the app service feed it on their own thread;
- * [SipDiagnostics] serializes per owner.
+ * Thread-safe: every entry point is synchronized. Engines and the app
+ * service feed one shared [SipDiagnostics] from their own threads
+ * (ConnectivityManager callbacks, engine callbacks, the main thread);
+ * [SipDiagnostics] serializes per instance.
  */
 class SipDiagnosticsClock {
     private val markedAtMs = LinkedHashMap<SipDiagMarker, Long>()
 
+    @Synchronized
     fun mark(marker: SipDiagMarker, nowMs: Long) {
         markedAtMs[marker] = nowMs
     }
 
+    @Synchronized
     fun ageMs(marker: SipDiagMarker, nowMs: Long): Long? =
         markedAtMs[marker]?.let { (nowMs - it).coerceAtLeast(0L) }
 
     /** Present markers in declaration order, so rendered output is stable. */
+    @Synchronized
     fun ages(nowMs: Long): List<Pair<SipDiagMarker, Long>> =
         SipDiagMarker.entries.mapNotNull { marker ->
             ageMs(marker, nowMs)?.let { marker to it }
@@ -148,10 +153,16 @@ fun classifyTransportFailure(detail: String): TransportFailure {
     }
 }
 
-/** Route class as the app sees it, for per-account tunnel correlation (7.4 row 8). */
+/**
+ * Route class as the app sees it, for per-account tunnel correlation (7.4
+ * row 8). SOCKS5 is tested first: both engines route signaling through the
+ * SOCKS plugin loopback when a SOCKS5 proxy is configured, even if the
+ * embedded-Tailscale switch is also on (the switches are independent in the
+ * editor; engine precedence is SOCKS loopback wins).
+ */
 fun routeClassOf(account: SipAccount): String = when {
-    account.useEmbeddedTailscale -> "tsnet-relay"
     account.signalingProxyType.name == "SOCKS5" -> "socks-plugin"
+    account.useEmbeddedTailscale -> "tsnet-relay"
     else -> "direct"
 }
 
@@ -200,6 +211,7 @@ class SipDiagnostics(
         value.replace('\r', ' ').replace('\n', ' ').trim().take(120).ifEmpty { "-" }
 
     /** Record one app clock marker plus every known age at that instant (7.6). */
+    @Synchronized
     fun mark(marker: SipDiagMarker) {
         val now = nowMs()
         clock.mark(marker, now)
@@ -211,6 +223,7 @@ class SipDiagnostics(
     }
 
     /** An account was applied to an engine (new or updated). */
+    @Synchronized
     fun accountApplied(engine: String, account: SipAccount, atMs: Long = nowMs()) {
         val s = state(account.id)
         s.engine = engine
@@ -233,6 +246,7 @@ class SipDiagnostics(
     }
 
     /** An account was removed/disabled or its engine replaced it. */
+    @Synchronized
     fun accountRemoved(accountId: String, atMs: Long = nowMs()) {
         val s = accounts.remove(accountId) ?: return
         if (s.transport == TransportState.CLOSED) return
@@ -250,6 +264,7 @@ class SipDiagnostics(
     }
 
     /** Engine instance shutdown: every tracked account's transport ends with it. */
+    @Synchronized
     fun engineShutdown(engine: String, atMs: Long = nowMs()) {
         accounts.entries.filter { it.value.engine == engine }.map { it.key }.toList().forEach { id ->
             val s = accounts[id] ?: return@forEach
@@ -271,6 +286,7 @@ class SipDiagnostics(
     }
 
     /** A refresh/re-register was requested, with the app-side trigger. */
+    @Synchronized
     fun refreshRequested(accountId: String, trigger: RefreshTrigger, atMs: Long = nowMs()) {
         state(accountId).lastAttemptAtMs = atMs
         emit(
@@ -282,6 +298,7 @@ class SipDiagnostics(
     }
 
     /** A stack reported a granted expiry (only when the engine can see it). */
+    @Synchronized
     fun grantedExpiry(accountId: String, grantedSec: Int) {
         state(accountId).grantedExpirySec = grantedSec
     }
@@ -290,6 +307,7 @@ class SipDiagnostics(
      * One registration callback, identical for both engines. Emits the
      * registration record and, when it changes, the inferred transport record.
      */
+    @Synchronized
     fun registrationChanged(
         engine: String,
         accountId: String,
@@ -302,9 +320,13 @@ class SipDiagnostics(
         val sinceOk = s.lastAcceptedAtMs?.let { atMs - it }
         val interval = s.lastRegistrationAtMs?.let { atMs - it }
         s.lastRegistrationAtMs = atMs
+        // REGISTRATION means "last registration callback (any state)" per the
+        // marker contract; only SIGNALING_SUCCESS/TRANSPORT_ESTABLISHED are
+        // success-only, so a run of failed re-registrations still shows a
+        // fresh registration_age_ms distinct from signaling_success_age_ms.
+        clock.mark(SipDiagMarker.REGISTRATION, atMs)
         if (state == RegistrationState.REGISTERED) {
             s.lastAcceptedAtMs = atMs
-            clock.mark(SipDiagMarker.REGISTRATION, atMs)
             clock.mark(SipDiagMarker.SIGNALING_SUCCESS, atMs)
             clock.mark(SipDiagMarker.TRANSPORT_ESTABLISHED, atMs)
             if (s.transport != TransportState.OPENED) s.openedAtMs = atMs
@@ -350,6 +372,7 @@ class SipDiagnostics(
     }
 
     /** Tunnel/route state as the app sees it (7.4 rows 1 and 8). */
+    @Synchronized
     fun tunnel(connected: Boolean, detail: String = "", atMs: Long = nowMs()) {
         emit(
             record(

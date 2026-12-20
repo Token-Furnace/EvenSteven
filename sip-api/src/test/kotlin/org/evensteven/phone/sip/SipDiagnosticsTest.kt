@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip
 
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipTransport
 import org.junit.Assert.assertEquals
@@ -26,6 +27,7 @@ class SipDiagnosticsTest {
         expiry: Int = 120,
         keepAlive: Int = 25,
         tailscale: Boolean = false,
+        proxy: SignalingProxyType = SignalingProxyType.NONE,
     ) = SipAccount(
         id = id,
         displayName = "Alice",
@@ -37,6 +39,7 @@ class SipDiagnosticsTest {
         registerExpirySec = expiry,
         keepAliveIntervalSec = keepAlive,
         useEmbeddedTailscale = tailscale,
+        signalingProxyType = proxy,
     )
 
     // ---------------------------------------------------------- classifiers
@@ -64,6 +67,61 @@ class SipDiagnosticsTest {
     fun routeClassIsPerAccount() {
         assertEquals("tsnet-relay", routeClassOf(account(tailscale = true)))
         assertEquals("direct", routeClassOf(account()))
+        assertEquals("socks-plugin", routeClassOf(account(proxy = SignalingProxyType.SOCKS5)))
+        // SOCKS5 wins when both switches are on: both engines route signaling
+        // via the SOCKS plugin loopback first (ccpump defect 5, PR #758).
+        assertEquals(
+            "socks-plugin",
+            routeClassOf(account(tailscale = true, proxy = SignalingProxyType.SOCKS5)),
+        )
+    }
+
+    @Test
+    fun registrationMarkerMarksEveryCallbackNotOnlySuccesses() {
+        // Marker contract: REGISTRATION = last callback of ANY state;
+        // SIGNALING_SUCCESS/TRANSPORT_ESTABLISHED stay success-only, so a run
+        // of failed re-registrations discriminates instead of looking idle
+        // (ccpump defect 4, PR #758).
+        diag.accountApplied("linphone", account())
+        now = 2_000L
+        diag.registrationChanged(
+            "linphone", "acc-uuid-1234", RegistrationState.ERROR, "503 Service Unavailable",
+        )
+        now = 3_000L
+        diag.mark(SipDiagMarker.NETWORK_TRANSITION)
+
+        val fields = records.last { it.kind == SipDiagKind.CLOCK }.fields.toMap()
+        assertEquals("1000", fields["registration_age_ms"])
+        assertFalse(fields.containsKey("signaling_success_age_ms"))
+        assertFalse(fields.containsKey("transport_established_age_ms"))
+    }
+
+    @Test
+    fun concurrentMarksAndRecordsDoNotCorruptState() {
+        // One recorder is fed from main, connectivity-callback and engine
+        // threads in production (ccpump defect 2, PR #758). Smoke pin: heavy
+        // concurrent marking/recording completes and the clock stays usable.
+        // Local instance + synchronized sink: the class fixture list is not
+        // thread-safe and must not be the thing under test.
+        val recs = java.util.Collections.synchronizedList(mutableListOf<SipDiagRecord>())
+        val local = SipDiagnostics(nowMs = { now }, emit = { recs += it })
+        val threads = (1..8).map { t ->
+            Thread {
+                repeat(500) { i ->
+                    local.mark(SipDiagMarker.entries[(t + i) % SipDiagMarker.entries.size])
+                    local.registrationChanged(
+                        "eng$t", "acc-uuid-1234", RegistrationState.ERROR, "503",
+                        atMs = (i * 10).toLong(),
+                    )
+                }
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+
+        local.mark(SipDiagMarker.USER_INTERACTION)
+        val fields = synchronized(recs) { recs.last { it.kind == SipDiagKind.CLOCK } }.fields.toMap()
+        assertTrue(fields.containsKey("user_interaction_age_ms"))
     }
 
     // ---------------------------------------------------------------- clock

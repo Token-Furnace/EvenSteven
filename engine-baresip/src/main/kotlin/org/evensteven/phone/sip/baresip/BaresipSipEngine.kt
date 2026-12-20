@@ -877,6 +877,9 @@ class BaresipSipEngine(
         }
         accounts.keys.toList().forEach { id ->
             accounts.remove(id)
+            // Issue #755: account reset ends tracked transport state too, so
+            // since_open_ms never spans a removeAll (mirrors removeAccount).
+            diagnostics?.accountRemoved(id)
             release("removeAccount") { port.removeAccount(id) is BaresipNativePort.Result.Ok }
         }
         messageAccounts.clear()
