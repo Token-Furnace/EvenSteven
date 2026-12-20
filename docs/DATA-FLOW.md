@@ -57,7 +57,7 @@ call, see §2–§5).
 | Phone, SIM and telephony | `android.permission.ANSWER_PHONE_CALLS` | Answer cellular calls as default phone app | No (call media handled by Android/carrier) | `app/src/main/AndroidManifest.xml:25`; `app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:11` |
 | Phone, SIM and telephony | `android.permission.MANAGE_OWN_CALLS` | Self-managed VoIP `ConnectionService` for SIP calls (separate from cellular) | No (signalling/media leave via §2 SIP rows) | `app/src/main/AndroidManifest.xml:28`; `app/src/main/AndroidManifest.xml:157-164` |
 | Contacts and call log | `android.permission.READ_CONTACTS` | Contact names/numbers/photos for search, caller ID, favourites | No — read from the on-device contacts provider; names may appear in call UI/notifications locally | `app/src/main/AndroidManifest.xml:20`; `app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:150-188`; `app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:671`, `:737-748` |
-| Contacts and call log | `android.permission.READ_CALL_LOG` | Read Android system call history (only exercised as default phone app) | No | `app/src/main/AndroidManifest.xml:23`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:464`; `app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:27-34` |
+| Contacts and call log | `android.permission.READ_CALL_LOG` | Read Android system call history (only exercised as default phone app) | No | `app/src/main/AndroidManifest.xml:23`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:469`; `app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:27-34` |
 | Contacts and call log | `android.permission.WRITE_CALL_LOG` | Delete call-log entries the user selects (system records) | No (deletion is local to the device's call-log provider) | `app/src/main/AndroidManifest.xml:24`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:219-224` |
 | Notifications, wake and boot | `android.permission.POST_NOTIFICATIONS` | Incoming/ongoing call and message notifications (Android 13+) | No — posted locally; content may be shown on the lock screen (§7) | `app/src/main/AndroidManifest.xml:15`; `app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:12-14`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:230` |
 | Notifications, wake and boot | `android.permission.USE_FULL_SCREEN_INTENT` | Full-screen incoming-call UI | No | `app/src/main/AndroidManifest.xml:16`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:344` |
@@ -159,7 +159,7 @@ requires every manifest component to be mentioned here):
 
 Retention/deletion behaviour evidenced in code and the existing policy:
 the recents list shows at most 300 merged entries
-(`app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:125`, `:131`),
+(`app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:130`, `:134`, `:145`),
 there is no automatic expiry of the local databases, **Clear SIP** deletes
 all local SIP call-log rows
 (`app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:195`;
@@ -175,7 +175,7 @@ and removing a SIP account does not delete messages/history
 |---|---|---|---|
 | SIM/phone-account discovery | Call-capable phone accounts, subscription id/slot/display label/tint, account label/component/id | Local (handles/labels); placing a cellular call sends the number to Android/carrier | `app/src/main/java/org/evensteven/phone/data/SimDiscovery.kt:44-64`; `app/src/main/java/org/evensteven/phone/data/SimDiscovery.kt:72-79` |
 | Cellular call placement/answering | Phone-account handle, dialled URI, call state via Telecom/InCallService | Number/call to Android/carrier; media handled by the telephony stack | `app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:507`, `:632`, `:655`; `app/src/main/AndroidManifest.xml:143-154` |
-| System call log read | Number, cached name, type, date, duration, phone-account component/id for cellular entries | Local | `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:464` |
+| System call log read | Number, cached name, type, date, duration, phone-account component/id for cellular entries | Local | `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:469` |
 | System call log delete | Selected system entry ids | Local deletion from the shared system call log (affects other dialers reading it) | `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:219-224`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:203-215`; `PRIVACY.md:11` |
 | Contacts read | Display name, number, photo URI, contact id; phone-lookup by number for caller ID | Local | `app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:150-188`; `app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:671`, `:737-748` |
 | Contacts write (user-initiated intents only) | View/edit contact intents, insert-contact intent with number/name the user supplies | Handed to the system contacts app on user action | `app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:187-196` |

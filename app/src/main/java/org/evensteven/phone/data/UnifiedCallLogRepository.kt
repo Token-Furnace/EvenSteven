@@ -121,12 +121,15 @@ class UnifiedCallLogRepository(
                 // Null = local read failed, not "no SIP rows": publication
                 // below then retains the previously visible rows instead of
                 // publishing an authoritative empty history.
-                // #609: id is the persisted insert order; DESC tiebreak keeps
-                // newest inserted first among equal timestamps before the cap.
+                // #609 follow-up: localDbId (sip_call_logs.id AUTOINCREMENT =
+                // persisted insert order) is PRIMARY; wall timestampMs stays
+                // display-only secondary, so a backward clock jump between two
+                // calls cannot reorder Recents. SQL already returns insert
+                // order; this comparator keeps publication aligned with it.
                 val sipLogs = readLocalSipLogs()
                     ?.sortedWith(
-                        compareByDescending(UnifiedCallRecord::timestampMs)
-                            .thenByDescending { it.localDbId ?: 0L }
+                        compareByDescending<UnifiedCallRecord> { it.localDbId ?: 0L }
+                            .thenByDescending(UnifiedCallRecord::timestampMs)
                     )
                     ?.take(300)
                 val merged = if (sipLogs == null) {
@@ -401,10 +404,12 @@ class UnifiedCallLogRepository(
         try {
             readableDatabase.rawQuery(
                 "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source " +
-                    // #609: explicit insert-order tiebreak (id is AUTOINCREMENT,
-                    // persisted at insert) so wall ties and the LIMIT-200 cap
-                    // boundary are deterministic, newest inserted first.
-                    "FROM sip_call_logs ORDER BY timestamp_ms DESC, id DESC LIMIT 200",
+                    // #609 follow-up: id (AUTOINCREMENT, persisted at insert) is
+                    // PRIMARY so the LIMIT-200 cap is arrival-newest: a backward
+                    // clock jump must not let wall-newest-200 drop just-arrived
+                    // older-stamped rows. timestamp_ms stays display-only
+                    // secondary (id unique, so it only orders equal-wall rows).
+                    "FROM sip_call_logs ORDER BY id DESC, timestamp_ms DESC LIMIT 200",
                 null
             ).use { cursor ->
                 while (cursor.moveToNext()) {
@@ -472,15 +477,18 @@ class UnifiedCallLogRepository(
         )
 
         runCatching {
-            // #609: _ID is the platform's insert order (persisted at insert);
-            // DESC tiebreak keeps the newest inserted first among equal DATE
-            // rows and pins the count<200 cap boundary.
+            // #609 follow-up: _ID (the platform's insert order, persisted at
+            // insert; device/provider-internal, not contractual across
+            // backup/restore or vendor resets) is PRIMARY so the count<200 cap
+            // is arrival-newest: a backward clock jump must not let
+            // wall-newest-200 drop just-arrived older-DATE rows. DATE stays
+            // display-only secondary.
             appContext.contentResolver.query(
                 CallLog.Calls.CONTENT_URI,
                 projection,
                 null,
                 null,
-                "${CallLog.Calls.DATE} DESC, ${CallLog.Calls._ID} DESC"
+                "${CallLog.Calls._ID} DESC, ${CallLog.Calls.DATE} DESC"
             )?.use { cursor ->
                 var count = 0
                 while (gen == refreshGeneration.get() && count < 200 && cursor.moveToNext()) {
