@@ -363,9 +363,10 @@ internal fun SipAccountCard(
 
 /**
  * Global SIP engine choice. Lists every known kind, disables the ones this
- * build cannot construct, shows the persisted request (or the running engine
- * when nothing is persisted), and surfaces deferral plus the localized
- * unavailable/construction error. Stateless: the sheet owns coordinator state.
+ * build cannot construct, shows the persisted request, else the running
+ * engine, else the bundled default kind, and surfaces deferral plus the
+ * localized unavailable/construction error. Stateless: the sheet owns
+ * coordinator state.
  */
 @Composable
 internal fun SipEngineSection(
@@ -377,9 +378,14 @@ internal fun SipEngineSection(
     Spacer(Modifier.height(14.dp))
     SettingsSectionHeader(title = stringResource(R.string.section_sip_engine))
     Spacer(Modifier.height(4.dp))
+    // Fresh install: neither a persisted choice nor a running engine exists
+    // yet, but first use constructs the bundled default kind (the registry's
+    // absent default). Mirror its availability gate so a row reads as selected
+    // exactly when that default would actually be constructed.
+    val defaultKind = sipEngineDefaultKind(state.available.toSet())
     SipEngineKind.entries.forEach { kind ->
         val available = kind in state.available
-        val selected = (state.requested ?: state.active) == kind
+        val selected = (state.requested ?: state.active ?: defaultKind) == kind
         Row(
             modifier = Modifier
                 .fillMaxWidth()
