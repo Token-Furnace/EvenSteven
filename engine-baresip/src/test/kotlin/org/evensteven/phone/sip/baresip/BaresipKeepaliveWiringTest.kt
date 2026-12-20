@@ -132,6 +132,40 @@ class BaresipKeepaliveWiringTest {
     }
 
     @Test
+    fun probeRegisteringEventDoesNotEndDeadEpisode() {
+        // Checker E1 follow-up: the probe's own REGISTERING event must
+        // neither clear dead-episode suppression nor overwrite the honest
+        // ERROR (pre-fix it published REGISTERING and the next tick
+        // re-published ERROR — a flap).
+        establish()
+        clockMs += TransportLivenessPolicy.DEAD_AFTER_MS
+        fireTick()
+        assertEquals(RegistrationState.ERROR, listener.registrations.last().state)
+
+        val probeAttempt = port.attempts.getValue("acc-1")
+        port.emit(
+            BaresipNativePort.Event.Registration(
+                "acc-1", probeAttempt, RegistrationState.REGISTERING,
+            ),
+        )
+        assertEquals(
+            "honest ERROR held over probe REGISTERING",
+            RegistrationState.ERROR,
+            listener.registrations.last().state,
+        )
+        assertEquals(
+            TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL,
+            listener.registrations.last().detail,
+        )
+
+        // Suppression still held: the next tick does not re-publish.
+        val publishedBefore = listener.registrations.size
+        clockMs += 1_000
+        fireTick()
+        assertEquals("no duplicate honest publish after held episode", publishedBefore, listener.registrations.size)
+    }
+
+    @Test
     fun freshRegistrationEndsEpisodeAndReanchorsClock() {
         establish()
         clockMs += TransportLivenessPolicy.DEAD_AFTER_MS

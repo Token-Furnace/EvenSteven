@@ -176,4 +176,43 @@ class TransportLivenessPolicyTest {
             }
         }
     }
+
+    // ------------------------------------------- dead-episode hold (E1)
+
+    @Test
+    fun deadEpisodeHoldsHonestErrorOverNonEstablishingStates() {
+        // Checker E1: refresh/progress evidence during a reported dead
+        // episode must not overwrite the honest ERROR (no Online flap).
+        for (state in listOf(RegistrationState.REGISTERED, RegistrationState.REGISTERING)) {
+            assertTrue(
+                "dead episode must hold honest ERROR over $state",
+                TransportLivenessPolicy.deadEpisodeHoldsHonestError(
+                    deadReported = true,
+                    state = state,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun deadEpisodeHoldPassesThroughEstablishedAndTerminalStates() {
+        for (state in listOf(RegistrationState.ERROR, RegistrationState.UNREGISTERED)) {
+            assertFalse(
+                "already-honest $state passes through untouched",
+                TransportLivenessPolicy.deadEpisodeHoldsHonestError(
+                    deadReported = true,
+                    state = state,
+                ),
+            )
+        }
+        for (state in RegistrationState.entries) {
+            assertFalse(
+                "no dead episode reported: $state never held",
+                TransportLivenessPolicy.deadEpisodeHoldsHonestError(
+                    deadReported = false,
+                    state = state,
+                ),
+            )
+        }
+    }
 }
