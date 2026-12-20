@@ -2182,3 +2182,31 @@ failures=0 errors=0 skipped=0, 119 classes, fresh XMLs. -x
 :app:verifyDebug16kNativeInputs stub precedent kept, reported; builder
 journal CorruptedCacheException stacks are known infra noise, exit 0 with
 totals.
+
+## #642 — camera re-enable verdict + settled codec badge (helper44)
+
+Base `origin/main` eb663095f (patch authored by seat 137-beam on db93f484,
+re-implemented/applied by coordinator on current main). Direction verdicts
+from code trace:
+- Linphone camera ON (no pending remote update): `setVideoEnabled` builds
+  sendrecv video params with camera enabled and sends `call.update(params)`
+  (rc-checked); success arms `pendingVideoUpgradeKeys` so the settled
+  StreamsRunning transition is the verdict; failure resets the camera flag
+  and surfaces `onSipVideoUpgradeRejected` — no false "Video enabled" log.
+  So re-INVITE intent IS sent host-side; wire delivery was unprovable in the
+  L3 capture because PBX SIP logging went silent for all endpoints.
+- Baresip camera ON: `port.setVideoEnabled(nativeId, true)`, or
+  `respondToVideoUpgrade(nativeId, true)` when a remote offer is pending
+  (#595 routing); native error surfaces as rejection. Native accept
+  semantics unverifiable without a pinned libbaresip build.
+- Codec chip lag (L2): badge now derives from settled params
+  (`connectedBadge`) at `emitVideoState`/StreamsRunning and updates via
+  `videoState(codecName)` with coordinator fallback to settled stats,
+  instead of the pre-upgrade audio snapshot.
+- Verification (es-ship builder, coordinator): targeted
+  SipCallTransitions+EngineBinding BUILD SUCCESSFUL app tests=184
+  failures=0; full :app:testDebugUnitTest BUILD SUCCESSFUL app tests=1913
+  failures=0 errors=0 skipped=0 (-x verifyDebug16kNativeInputs stub
+  precedent; builder journal corruption stacks are known infra noise).
+- Owed: PBX-logging retest (L3 wire confirmation) + emulator legs with
+  working PBX capture; pinned-libbaresip accept semantics.
