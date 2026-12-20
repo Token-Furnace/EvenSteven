@@ -535,6 +535,64 @@ class PushAndroidBoundary(unittest.TestCase):
         self.assertFalse(
             any("pushNotificationManager member access" in p for p in found), found)
 
+    def test_property_access_multiline_member_fails(self):
+        # Adversarial: the token and the dot on separate lines must not evade
+        # the member-access scan (line-by-line regex misses it).
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "Multiline.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "fun f() {\n"
+            "    EvenStevenApp.instance.pushNotificationManager\n"
+            "        .startOrUpdate()\n"
+            "}\n"
+        )
+        self.assert_problem("pushNotificationManager member access")
+
+    def test_property_access_safecall_fails(self):
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "Safecall.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "fun f() { app.pushNotificationManager?.handleIncomingPushWake() }\n"
+        )
+        self.assert_problem("pushNotificationManager member access")
+
+    def test_property_access_notnull_assert_fails(self):
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "Notnull.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "fun f() { pushNotificationManager!!.stop() }\n"
+        )
+        self.assert_problem("pushNotificationManager member access")
+
+    def test_property_access_value_in_parens_chain_allowed(self):
+        # The dot belongs to the outer expression, not to the manager value:
+        # only whitespace may sit between token and dot.
+        core = (self.root / "app/src/main/java/org/evensteven/phone/service")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "ParensChain.kt").write_text(
+            "package org.evensteven.phone.service\n"
+            "val x = listOf(pushNotificationManager)\n"
+            "    .first()\n"
+        )
+        found = guard.problems(self.root)
+        self.assertFalse(
+            any("pushNotificationManager member access" in p for p in found), found)
+
+    def test_property_access_multiline_safecall_fails(self):
+        core = (self.root / "app/src/main/java/org/evensteven/phone/ui")
+        core.mkdir(parents=True, exist_ok=True)
+        (core / "MultilineSafe.kt").write_text(
+            "package org.evensteven.phone.ui\n"
+            "fun f() {\n"
+            "    app.pushNotificationManager\n"
+            "        ?.handleIncomingPushWake()\n"
+            "}\n"
+        )
+        self.assert_problem("pushNotificationManager member access")
+
     def test_resurrected_manager_in_app_fails(self):
         (
             self.root / "app/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt"

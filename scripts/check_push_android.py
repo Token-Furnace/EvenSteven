@@ -656,13 +656,19 @@ def _check_core_path_property_access(root):
                 text = _mask_strings(
                     strip_kts_comments(
                         path.read_text(encoding="utf-8", errors="replace")))
-                for n, line in enumerate(text.splitlines(), 1):
-                    if re.search(r"\b" + PROPERTY_ACCESS_TOKEN + r"\s*\.", line):
-                        out.append(
-                            f"{rel}:{n}: core path pushNotificationManager "
-                            "member access outside adapters/composition root "
-                            "(#19 adoption)"
-                        )
+                # File-level scan: a member access split across lines
+                # (`pushNotificationManager` newline `.startOrUpdate()`) evades
+                # a per-line regex, so the token may be followed by any run of
+                # whitespace (including newlines) before the dot.
+                for match in re.finditer(
+                        r"\b" + PROPERTY_ACCESS_TOKEN + r"\s*(?:!!\s*)?(?:\?\.|\.)",
+                        text):
+                    line = text.count("\n", 0, match.start()) + 1
+                    out.append(
+                        f"{rel}:{line}: core path pushNotificationManager "
+                        "member access outside adapters/composition root "
+                        "(#19 adoption)"
+                    )
     return out
 
 
