@@ -1,3 +1,4 @@
+import java.io.File
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -89,7 +90,7 @@ fun gitExecText(vararg args: String): String? = runCatching {
 val gitIdentityAvailable: Boolean = runCatching {
     val topLevel = gitExecText("git", "rev-parse", "--show-toplevel")
     topLevel != null &&
-        java.io.File(topLevel).canonicalFile == rootProject.projectDir.canonicalFile
+        File(topLevel).canonicalFile == rootProject.projectDir.canonicalFile
 }.getOrDefault(false)
 val buildGitSha: String? = buildShaOverride
     ?: if (gitIdentityAvailable) {
