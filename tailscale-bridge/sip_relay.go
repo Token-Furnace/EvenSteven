@@ -2845,7 +2845,7 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, false)
 			if err != nil {
 				emitLog("SOCKS+TURN audio allocate FAILED for " + s.key + ": " + err.Error())
-				return failSetup("turn-allocate-failed")
+				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
@@ -2880,7 +2880,7 @@ func (s *sipRelayInstance) processOutboundSocksTurnSip(ctx context.Context, sess
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, true)
 			if err != nil {
 				emitLog("SOCKS+TURN video allocate FAILED for " + s.key + ": " + err.Error())
-				return failSetup("turn-allocate-failed")
+				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
@@ -3006,7 +3006,7 @@ func (s *sipRelayInstance) processInboundSocksTurnSipRouted(ctx context.Context,
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, false)
 			if err != nil {
 				emitLog("SOCKS+TURN inbound audio allocate FAILED for " + s.key + ": " + err.Error())
-				return failSetup("turn-allocate-failed")
+				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
@@ -3028,7 +3028,7 @@ func (s *sipRelayInstance) processInboundSocksTurnSipRouted(ctx context.Context,
 			pair, createdNow, err := s.getOrCreateTurnMediaRelay(ctx, meta.callID, true)
 			if err != nil {
 				emitLog("SOCKS+TURN inbound video allocate FAILED for " + s.key + ": " + err.Error())
-				return failSetup("turn-allocate-failed")
+				return failSetup(turnAllocFailureReason(err, "turn-allocate-failed"))
 			}
 			if createdNow {
 				created = append(created, pair)
@@ -3838,7 +3838,7 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 			if p.isEstablished() && !p.isClosed() {
 				// A live call waits out the grace window; the retry
 				// loop re-allocates until the network is usable.
-				s.onTurnAllocationFailed(p, "turn-rebind-failed")
+				s.onTurnAllocationFailed(p, turnAllocFailureReason(err, "turn-rebind-failed"))
 				pending = true
 				continue
 			}

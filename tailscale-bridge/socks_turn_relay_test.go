@@ -789,6 +789,88 @@ func TestSocksTurnAllocationFailureSynthesizes503FailClosed(t *testing.T) {
 	}
 }
 
+// TestSocksTurnExpiredTurnCertFailsWithDateReason is the TURN-leg
+// twin of the 403 allocation-failure test (issue #625): a TURN
+// server presenting an expired certificate fails allocation at
+// setup, synthesizes 503 fail-closed, and emits the dedicated
+// tls-cert-date-expired relay failure reason (not the generic
+// turn-allocate-failed).
+func TestSocksTurnExpiredTurnCertFailsWithDateReason(t *testing.T) {
+	_, rc := installTestCallbacks(t)
+	cert, pool := testCAAndLeaf(t)
+	sipAddr, acceptSip, closeSip := startTestTlsServer(t, cert)
+	defer closeSip()
+	go func() {
+		conn, err := acceptSip()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = readSipTcpFrame(bufio.NewReader(conn))
+	}()
+
+	expiredTurnCert, expiredTurnPool := testCAAndLeafWindow(
+		t, time.Now().Add(-2*time.Hour), time.Now().Add(-time.Hour),
+	)
+	turnSrv := startFakeTurnServer(t, expiredTurnCert, "turn-user", "turn-pass", "lab.realm")
+	_, socksTlsAddr := startFakeSocksTlsServer(t, cert, sipAddr, "accept")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key:            "socksturn-certdate",
+		transport:      "SOCKS5TURN",
+		remoteHost:     "127.0.0.1",
+		remotePort:     5061,
+		localPort:      5060,
+		ctx:            ctx,
+		cancel:         cancel,
+		tlsRootCAs:     pool,
+		socksMode:      true,
+		socksProxyTls:  true,
+		socksProxyHost: "127.0.0.1",
+		socksProxy:     socksTlsAddr,
+		socksUser:      "socks-user",
+		socksPassword:  "socks-pass",
+		turnMode:       true,
+		turnCfg: &turnConfig{
+			host:      turnSrv.host,
+			port:      turnSrv.port,
+			user:      "turn-user",
+			pass:      "turn-pass",
+			realm:     "lab.realm",
+			transport: "TLS",
+			rootCAs:   expiredTurnPool,
+		},
+	}
+
+	clientSide, relaySide := net.Pipe()
+	defer func() { _ = clientSide.Close() }()
+	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+
+	inv := buildTestInvite("c-certdate", 1, 41000, 41001, false)
+	go func() { _, _ = clientSide.Write([]byte(inv)) }()
+
+	_ = clientSide.SetReadDeadline(time.Now().Add(4 * time.Second))
+	resp, err := readSipTcpFrame(bufio.NewReader(clientSide))
+	if err != nil {
+		t.Fatalf("expected synthesized 503 response, got err: %v", err)
+	}
+	if !strings.HasPrefix(string(resp), "SIP/2.0 503 Service Unavailable") {
+		t.Fatalf("expected 503, got:\n%s", string(resp))
+	}
+	select {
+	case reason := <-rc.failedCh:
+		// Capture callback formats key+":"+reason; production emits
+		// the bare reason code to Kotlin.
+		if !strings.HasSuffix(reason, "tls-cert-date-expired") {
+			t.Fatalf("relay failure reason = %q, want suffix tls-cert-date-expired", reason)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected OnRelayMediaFailed callback on TURN cert-date failure")
+	}
+}
+
 func TestSocksTurnMidCallRefreshLossEmitsFailureAndClosesPair(t *testing.T) {
 	_, rc := installTestCallbacks(t)
 	cert, pool := testCAAndLeaf(t)

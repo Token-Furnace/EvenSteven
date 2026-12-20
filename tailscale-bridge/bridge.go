@@ -679,6 +679,21 @@ func relayTLSDateFailureCode(err error) int {
 	return -1
 }
 
+// turnAllocFailureReason maps a TURN allocation failure to the relay
+// media-failure reason code (issue #625 TURN leg): certificate-date
+// dial failures name the date cause so the app log can distinguish a
+// skewed device clock from a dead TURN server; anything else keeps
+// the caller's generic reason. Classification only.
+func turnAllocFailureReason(err error, generic string) string {
+	switch relayTLSDateFailureCode(err) {
+	case -2:
+		return "tls-cert-date-expired"
+	case -3:
+		return "tls-cert-date-not-yet-valid"
+	}
+	return generic
+}
+
 // EnsureSocksRelay opens (or reuses) a loopback SIP relay whose remote
 // leg dials remoteHost:remotePort through an authenticated SOCKS5 proxy
 // and then verified TLS (issue #52 Slice A; owner decision: SOCKS5+TURN
