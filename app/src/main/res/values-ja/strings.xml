@@ -82,6 +82,7 @@
     <string name="sip_video_not_available">ビデオは利用できません</string>
     <string name="in_call_camera_failed">カメラを利用できません - 画像が送信されていません</string>
     <string name="in_call_video_display_failed">映像表示の問題 - 相手が見えない場合があります</string>
+    <string name="in_call_connection_lost">接続が失われました</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">カメラの許可が拒否されました - 映像は開始されていません</string>
     <string name="sip_call_rejected">通話が拒否されました: %1$s</string>

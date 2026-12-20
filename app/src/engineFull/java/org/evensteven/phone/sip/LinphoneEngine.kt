@@ -1686,6 +1686,10 @@ class LinphoneEngine(
                 discardedPackets = (audio?.rtpDiscarded ?: 0).coerceAtLeast(0),
                 jitterMs = jitterMs.coerceAtLeast(0f),
                 roundTripMs = rttMs,
+                // #754: RTCP RX bandwidth (oRTP 1 s sliding window) is the
+                // only RTCP-received evidence the SDK exposes; the media
+                // inactivity policy reads it as "RTCP arrived recently".
+                rtcpDownloadKbps = (audio?.rtcpDownloadBandwidth ?: 0f).coerceAtLeast(0f),
                 iceState = audio?.iceState?.name ?: "unknown"
             )
         }.getOrNull()

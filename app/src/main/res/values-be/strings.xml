@@ -82,6 +82,7 @@
     <string name="sip_video_not_available">Відэа недаступна</string>
     <string name="in_call_camera_failed">Камера недаступная - ваша выява не адпраўляецца</string>
     <string name="in_call_video_display_failed">Праблема з адлюстраваннем відэа - вы можаце не бачыць суразмоўцу</string>
+    <string name="in_call_connection_lost">Злучэнне страчана</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Дазвол на камеру адхілены - відэа не запушчана</string>
     <string name="sip_call_rejected">Выклік адхілены: %1$s</string>
