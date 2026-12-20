@@ -1887,9 +1887,11 @@ Base `origin/main` dd5ccb619. Per-engine method (code trace at head):
   SDK default while codec-preference application provably never disables
   utility payloads. Only a real-leg/emulator SDP capture proves the offer;
   listed under Owed.
-- Verification (es-ship builder, this tree): targeted OnHold+Transitions
-  BUILD SUCCESSFUL app tests=199 failures=0; full :app:testDebugUnitTest
-  BUILD SUCCESSFUL app tests=1977 failures=0 errors=0 skipped=0
+- Verification (es-ship builder, this tree, after checker follow-up):
+  targeted OnHold+Transitions BUILD SUCCESSFUL app tests=199 failures=0;
+  :telecom-sim:test CellularDtmfTest tests=12 failures=0 (9 pre-existing +
+  3 new acceptance pins); full :app:testDebugUnitTest BUILD SUCCESSFUL
+  app tests=1977 failures=0 errors=0 skipped=0
   (-x verifyDebug16kNativeInputs stub precedent; builder journal corruption
   stacks are known infra noise, exit 0 with totals).
 - Owed: S25 real-leg PBX decode evidence per digit (device lane via
