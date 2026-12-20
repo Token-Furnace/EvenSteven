@@ -106,7 +106,7 @@ class SipForegroundService : Service() {
             // Publish before stopSelf(): onDestroy (and its push stop()) is
             // asynchronous and not guaranteed if the process dies first.
             runCatching {
-                EvenStevenApp.instance.pushNotificationManager.onSipForegroundStartFailed()
+                EvenStevenApp.instance.pushLifecycle.onSipForegroundStartFailed()
             }
             stopSelf()
             return
