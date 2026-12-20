@@ -964,7 +964,7 @@ type sipRelayInstance struct {
 	dialogRoutes          map[string]*dialogRouteEntry
 	dialogRouteSeq        uint64
 	serviceRoutes         []string
-	inboundTlsViaBranches map[string]uint64
+	inboundTlsViaBranches map[string]*tlsViaBranch
 	inboundTlsViaSeq      uint64
 	cachedRemoteIP        net.IP
 	cachedResolveAt       time.Time
@@ -3047,7 +3047,7 @@ func (s *sipRelayInstance) processOutboundSocksSignalingSip(raw []byte) []byte {
 	}
 	meta := parseSipMeta(headers)
 	newHeaders := headers
-	if meta.isResponse && meta.topViaBranch != "" && s.consumeInboundTlsViaBranch(meta.topViaBranch, meta.statusCode >= 200) {
+	if meta.isResponse && meta.topViaBranch != "" && s.consumeInboundTlsViaBranch(meta.topViaBranch, meta.cseqMethod, meta.statusCode >= 200) {
 		newHeaders = rewriteOutboundResponseViaTcpToTls(newHeaders)
 	}
 	newHeaders = s.restoreOutboundSocksRoutes(newHeaders, meta)
@@ -3083,7 +3083,7 @@ func (s *sipRelayInstance) processInboundSocksSignalingSip(raw []byte) (toClient
 		return blockToClient, blockToRemote
 	}
 	if viaFlipped && meta.topViaBranch != "" {
-		s.rememberInboundTlsViaBranch(meta.topViaBranch)
+		s.rememberInboundTlsViaBranch(meta.topViaBranch, meta.method)
 	}
 	if hiddenHeaders == headers {
 		return raw, nil
@@ -3095,46 +3095,69 @@ func (s *sipRelayInstance) processInboundSocksSignalingSip(raw []byte) (toClient
 	return out, nil
 }
 
-func (s *sipRelayInstance) rememberInboundTlsViaBranch(branch string) {
-	if branch == "" {
+// tlsViaBranch tracks the inbound TLS-leg Via branches whose requests still
+// expect a response (#53 follow-up). CANCEL reuses the cancelled INVITE's
+// top Via branch (RFC 3261 9.1) and ACK reuses the INVITE branch, so one
+// branch can hold several pending methods; the entry dies when its last
+// pending method is consumed by a final response.
+type tlsViaBranch struct {
+	seq     uint64
+	methods map[string]bool
+}
+
+func (s *sipRelayInstance) rememberInboundTlsViaBranch(branch, method string) {
+	if branch == "" || method == "" || method == "ACK" {
+		// ACK reuses the INVITE branch but carries no response of its own
+		// (RFC 3261 13.2.2.4/17.1.1.3); remembering it would only leak a
+		// pending method that no response ever consumes.
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.inboundTlsViaBranches == nil {
-		s.inboundTlsViaBranches = make(map[string]uint64)
+		s.inboundTlsViaBranches = make(map[string]*tlsViaBranch)
 	}
-	if _, exists := s.inboundTlsViaBranches[branch]; !exists && len(s.inboundTlsViaBranches) >= maxTrackedRouteDialogs {
-		var oldestKey string
-		var oldestSeq uint64
-		for k, seq := range s.inboundTlsViaBranches {
-			if oldestKey == "" || seq < oldestSeq {
-				oldestKey = k
-				oldestSeq = seq
+	entry := s.inboundTlsViaBranches[branch]
+	if entry == nil {
+		if len(s.inboundTlsViaBranches) >= maxTrackedRouteDialogs {
+			var oldestKey string
+			var oldestSeq uint64
+			for k, e := range s.inboundTlsViaBranches {
+				if oldestKey == "" || e.seq < oldestSeq {
+					oldestKey = k
+					oldestSeq = e.seq
+				}
+			}
+			if oldestKey != "" {
+				delete(s.inboundTlsViaBranches, oldestKey)
 			}
 		}
-		if oldestKey != "" {
-			delete(s.inboundTlsViaBranches, oldestKey)
-		}
+		entry = &tlsViaBranch{methods: map[string]bool{}}
+		s.inboundTlsViaBranches[branch] = entry
 	}
 	s.inboundTlsViaSeq++
-	s.inboundTlsViaBranches[branch] = s.inboundTlsViaSeq
+	entry.seq = s.inboundTlsViaSeq
+	entry.methods[method] = true
 }
 
-func (s *sipRelayInstance) consumeInboundTlsViaBranch(branch string, final bool) bool {
-	if branch == "" {
+func (s *sipRelayInstance) consumeInboundTlsViaBranch(branch, method string, final bool) bool {
+	if branch == "" || method == "" {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.inboundTlsViaBranches == nil {
+	entry := s.inboundTlsViaBranches[branch]
+	if entry == nil {
 		return false
 	}
-	_, ok := s.inboundTlsViaBranches[branch]
-	if ok && final {
-		delete(s.inboundTlsViaBranches, branch)
+	pending := entry.methods[method]
+	if final {
+		delete(entry.methods, method)
+		if len(entry.methods) == 0 {
+			delete(s.inboundTlsViaBranches, branch)
+		}
 	}
-	return ok
+	return pending
 }
 
 func isTargetRefreshMethod(method string) bool {
@@ -3238,6 +3261,7 @@ var hiddenInboundRouteHeaders = map[string]bool{
 	"record-route":  true,
 	"service-route": true,
 	"path":          true,
+	"route":         true,
 }
 
 func (s *sipRelayInstance) hideInboundSocksRoutes(rawHeaders, headers string, meta sipMeta, rewriteRegisterContact bool) (newHeaders string, blockToClient []byte, blockToRemote []byte, blockReason string) {
