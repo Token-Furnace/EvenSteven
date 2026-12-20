@@ -63,6 +63,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.util.ServiceLoader
@@ -568,8 +569,35 @@ class EvenStevenApp : Application() {
             )
         }
         featureReadModel.value = featureManager.snapshot()
+        wireFlightRecorder()
         callCoordinator.sipTelecomHelper.registerPhoneAccount()
         providerMessages.start()
+    }
+
+    /**
+     * Issue #744 slice 1: the telephony flight recorder hangs on the ONE
+     * runtime debug-mode switch. Until #507 lands the port resolves to the
+     * always-off fallback, so nothing user-reachable turns it on; the hooks
+     * start and stop exactly on the StateFlow.
+     */
+    private fun wireFlightRecorder() {
+        val debugMode: org.evensteven.flightrecorder.DebugModeState =
+            runCatching {
+                ServiceLoader.load(
+                    org.evensteven.flightrecorder.DebugModeState::class.java,
+                    javaClass.classLoader,
+                ).firstOrNull()
+            }.getOrNull() ?: org.evensteven.phone.flightrecorder.DebugModeStateOff
+        debugScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        debugScope?.launch {
+            debugMode.on.collect { on ->
+                if (on) {
+                    org.evensteven.phone.flightrecorder.FlightRecorderHooks.start(this@EvenStevenApp)
+                } else {
+                    org.evensteven.phone.flightrecorder.FlightRecorderHooks.stop()
+                }
+            }
+        }
     }
 
     /** A deleted conversation takes its pictures with it. */
@@ -584,5 +612,7 @@ class EvenStevenApp : Application() {
 
         lateinit var instance: EvenStevenApp
             private set
+
+        var debugScope: CoroutineScope? = null
     }
 }
