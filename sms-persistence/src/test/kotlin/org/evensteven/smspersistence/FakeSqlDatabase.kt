@@ -240,7 +240,9 @@ class FakeSqlDatabase : SqlDatabase {
     private fun selectUnread(subscriptionId: Int?): List<Map<String, Any?>> =
         rows.values
             .filter { it.unread && (subscriptionId == null || it.subscriptionId == subscriptionId) }
-            .sortedWith(compareBy({ it.receivedAt }, { it.id }))
+            // Dual-maintained with SELECT_UNREAD/SELECT_UNREAD_BY_SUBSCRIPTION:
+            // insertion order (id PRIMARY), received_at display-only (#609).
+            .sortedBy { it.id }
             .map {
                 mapOf(
                     "id" to it.id,
@@ -285,7 +287,10 @@ class FakeSqlDatabase : SqlDatabase {
     private fun selectBlocked(subscriptionId: Int): List<Map<String, Any?>> =
         blockedRows.values
             .filter { it.subscriptionId == subscriptionId }
-            .sortedWith(compareBy({ it.receivedAt }, { it.id }))
+            // Dual-maintained with SELECT_BLOCKED_BY_SUBSCRIPTION: arrival-newest
+            // cap id DESC LIMIT 500 (#609); wall received_at display-only.
+            .sortedByDescending { it.id }
+            .take(500)
             .map {
                 mapOf(
                     "id" to it.id,
