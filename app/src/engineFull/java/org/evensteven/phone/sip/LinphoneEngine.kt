@@ -2083,10 +2083,15 @@ class LinphoneEngine(
                     return
                 }
                 val accountId = resolved.accountId
+                // #49: capture the resolved meta ONCE and derive every pin
+                // (encryption, required-by-key, relay, snapshot incl. the
+                // audio-only verdict) from that single value, so a concurrent
+                // syncAccounts removal cannot split the pins mid-callback.
+                val pinnedMeta = accountMeta[accountId]
                 val pinnedEncryption =
-                    accountMeta[accountId]?.mediaEncryption ?: SipMediaEncryption.NONE
+                    pinnedMeta?.mediaEncryption ?: SipMediaEncryption.NONE
                 incomingPins[key] = accountId to pinnedEncryption
-                accountMeta[accountId]?.let { meta ->
+                pinnedMeta?.let { meta ->
                     EncryptionGuard.requiredEncryption(
                         meta.mediaEncryption, meta.mediaEncryptionMandatory,
                     )?.let { required -> requiredByKey[key] = required }
@@ -2102,13 +2107,8 @@ class LinphoneEngine(
                 // #49: pin the displayed identity/policy from the same meta
                 // read as the enforcement pins above. accountMeta only holds
                 // enabled, synced accounts, so enabledAtPin is true here.
-                val snapshot = accountMeta[accountId]?.let { meta ->
-                    IncomingAccountSnapshot(
-                        lineLabel = meta.effectiveLabel,
-                        transportLabel = meta.transport.label,
-                        mediaEncryption = pinnedEncryption,
-                        enabledAtPin = true,
-                    )
+                val snapshot = pinnedMeta?.let { meta ->
+                    incomingAccountSnapshot(meta, pinnedEncryption)
                 }
                 listener.onIncomingCall(
                     key, accountId, number, name,
@@ -2375,6 +2375,26 @@ class LinphoneEngine(
  */
 internal fun linphoneIdentityUri(user: String, spec: SignalingRoute.Spec): String =
     "sip:$user@${spec.identityHostBracketed}"
+
+/**
+ * Issue #49: the INVITE-time identity/policy snapshot. [meta] is the captured
+ * account used for the enforcement pins (not a fresh repository read), so the
+ * audio-only-provider verdict is pinned with the displayed identity and
+ * cannot be flipped by an account edit while the call rings. [mediaEncryption]
+ * is the already-pinned desired mode. accountMeta only holds enabled, synced
+ * accounts, hence enabledAtPin is true. Pure so the construction is testable
+ * without a liblinphone Core.
+ */
+internal fun incomingAccountSnapshot(
+    meta: SipAccount,
+    mediaEncryption: SipMediaEncryption,
+): IncomingAccountSnapshot = IncomingAccountSnapshot(
+    lineLabel = meta.effectiveLabel,
+    transportLabel = meta.transport.label,
+    mediaEncryption = mediaEncryption,
+    enabledAtPin = true,
+    audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(meta.domain),
+)
 
 /**
  * Issue #532: terminal reason text from liblinphone's final response pieces.

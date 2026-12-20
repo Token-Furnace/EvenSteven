@@ -80,7 +80,16 @@ data class UnifiedCallInfo(
      * error, rejected upgrade), or null. Cleared when video actually works
      * or a new video attempt starts; the in-call banner reads it.
      */
-    val videoFailure: VideoFailure? = null
+    val videoFailure: VideoFailure? = null,
+    /**
+     * Additive and defaulted, last for positional compatibility (issue
+     * #49): the audio-only-provider verdict pinned from the engine's
+     * INVITE-time account snapshot. True denies video, false allows it,
+     * and null means legacy/no pin: the answer path then reads the live
+     * account domain exactly as before. Never re-derived from the
+     * repository once pinned.
+     */
+    val pinnedAudioOnlyProvider: Boolean? = null
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our
