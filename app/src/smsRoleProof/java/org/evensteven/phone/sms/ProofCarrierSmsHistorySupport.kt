@@ -443,7 +443,10 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 projection,
                 null,
                 null,
-                "${Telephony.Sms.DATE} DESC",
+                // #609: _ID is the provider's insert order (persisted at insert);
+                // DESC tiebreak keeps newest inserted first among equal DATE rows
+                // and pins the MAX_ROWS cap boundary.
+                "${Telephony.Sms.DATE} DESC, ${Telephony.Sms._ID} DESC",
             )?.use { cursor ->
                 val out = mutableListOf<CarrierSmsHistoryMapper.CarrierSmsRow>()
                 while (cursor.moveToNext() && out.size < MAX_ROWS) {
