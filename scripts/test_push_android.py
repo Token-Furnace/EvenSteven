@@ -374,6 +374,23 @@ class PushAndroidBoundary(unittest.TestCase):
         self.assert_problem("FCM messaging service still declared in app")
 
     def test_merged_manifest_fcm_service_fails(self):
+        # Any FOREIGN FCM messaging service must not merge; the Google module's
+        # own owner service is exempt (it merges legitimately in the
+        # -PgooglePush variant).
+        path = self.write_merged(
+            MERGED_TEMPLATE.replace(
+                "</application>",
+                '<service android:name="com.example.ForeignFirebaseMessagingService" />\n'
+                "</application>",
+            )
+        )
+        found = guard.merged_problems(path)
+        self.assertTrue(any("must not merge" in line for line in found), found)
+
+    def test_merged_manifest_owner_fcm_service_allowed(self):
+        # #670 checker fix: the owner module's EvenStevenFirebaseMessagingService
+        # merges legitimately in the -PgooglePush variant and must not trip the
+        # merged-manifest FCM confinement.
         path = self.write_merged(
             MERGED_TEMPLATE.replace(
                 "</application>",
@@ -382,7 +399,7 @@ class PushAndroidBoundary(unittest.TestCase):
             )
         )
         found = guard.merged_problems(path)
-        self.assertTrue(any("must not merge" in line for line in found), found)
+        self.assertFalse(any("must not merge" in line for line in found), found)
 
 
 if __name__ == "__main__":

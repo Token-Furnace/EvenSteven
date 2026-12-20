@@ -23,7 +23,7 @@ class GooglePushProviderTest {
     private class FakeHost : PushProviderHost {
         var wakes = 0
         var messages = 0
-        override val state: PushRuntimeState = PushRuntimeState()
+        override var state: PushRuntimeState = PushRuntimeState()
         override fun startOrUpdate() = Unit
         override fun stop() = Unit
         override fun deliverWake() {
@@ -132,6 +132,14 @@ class GooglePushProviderTest {
         assertEquals("Google push: token ready", withToken.state().statusDetail)
         val without = provider(token = "")
         assertEquals("Google push: stopped", without.state().statusDetail)
+    }
+
+    @Test
+    fun stateDelegatesToHostWhenWired() {
+        val host = FakeHost()
+        host.state = PushRuntimeState(active = true, statusDetail = "session state")
+        val p = provider(host = host)
+        assertEquals(host.state, p.state())
     }
 
     @Test

@@ -67,6 +67,11 @@ NAMESPACE = "org.evensteven.phone.push"
 RECEIVER = NAMESPACE + ".UnifiedPushReceiver"
 SERVICE = NAMESPACE + ".RaiseToForegroundService"
 FIREBASE_SERVICE = "org.linphone.core.tools.firebase.FirebaseMessaging"
+# The Google module's own FCM receive service (#670 checker fix): it
+# legitimately merges into the app manifest in the -PgooglePush variant from
+# its owner module, so the merged check must not flag it; every other
+# FirebaseMessaging service must still fail.
+OWNER_FCM_SERVICE = "org.evensteven.phone.googlepush.EvenStevenFirebaseMessagingService"
 REGISTER_ACTION = "org.unifiedpush.android.distributor.REGISTER"
 TAILSCALE_PACKAGE = "com.tailscale.ipn"
 RECEIVER_ACTIONS = {
@@ -434,7 +439,8 @@ def merged_problems(merged_manifest):
     if firebase:
         out.append(f"merged manifest: {FIREBASE_SERVICE} must stay removed")
     fcm_merged = [n for n in _components(app, "service")
-                  if "FirebaseMessaging" in (n.get(ANDROID + "name") or "")]
+                  if "FirebaseMessaging" in (n.get(ANDROID + "name") or "")
+                  and n.get(ANDROID + "name") != OWNER_FCM_SERVICE]
     if fcm_merged:
         out.append(
             "merged manifest: FCM messaging service must not merge: "
