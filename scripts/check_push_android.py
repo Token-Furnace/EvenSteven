@@ -482,8 +482,12 @@ def _check_app_push_package(root):
     """#19 slice 4 anti-resurrection: only PushAppAdapters.kt may live in an
     app push package (any source set)."""
     out = []
-    for base in sorted((root / "app" / "src").glob(
-            "*/java/org/evensteven/phone/push")):
+    # Both java/ and kotlin/ roots compile in this repo (ccpump defect on
+    # #726): a resurrected file under kotlin/ must not slip past.
+    bases = sorted((root / "app" / "src").glob(
+        "*/java/org/evensteven/phone/push")) + sorted(
+        (root / "app" / "src").glob("*/kotlin/org/evensteven/phone/push"))
+    for base in bases:
         if not base.is_dir():
             continue
         for path in sorted(base.rglob("*")):
@@ -555,23 +559,31 @@ def _check_core_path_imports(root):
     """
     out = []
     for pkg in CORE_PATH_PACKAGES:
-        for base in sorted((root / "app" / "src").glob("*/java/org/evensteven/phone/" + pkg)):
+        # java/ and kotlin/ roots both compile (ccpump defect on #726).
+        bases = sorted((root / "app" / "src").glob(
+            "*/java/org/evensteven/phone/" + pkg)) + sorted(
+            (root / "app" / "src").glob("*/kotlin/org/evensteven/phone/" + pkg))
+        for base in bases:
             if not base.is_dir():
                 continue
             for path in sorted(base.rglob("*.kt")) + \
                     sorted(base.rglob("*.java")):
                 rel = path.relative_to(root).as_posix()
-                text = strip_kts_comments(
-                    path.read_text(encoding="utf-8", errors="replace"))
+                raw = path.read_text(encoding="utf-8", errors="replace")
+                text = strip_kts_comments(raw)
+                # Inline scan runs on string-masked text so an FQN inside a
+                # string literal never false-positives (ccpump defect on #726).
+                masked_lines = _mask_kts_strings_comments(raw).splitlines()
                 for n, line in enumerate(text.splitlines(), 1):
                     # Inline fully-qualified references bypass the import
                     # scan (checker finding on #726): flag implementation
                     # type names used without an import line too.
-                    if not IMPLEMENTATION_IMPORT.match(line):
+                    if not IMPLEMENTATION_IMPORT.match(line) and \
+                            n - 1 < len(masked_lines):
                         for type_name in IMPLEMENTATION_PUSH_TYPES:
                             if re.search(
                                     r"\borg\.evensteven\.phone\.push\." +
-                                    type_name + r"\b", line):
+                                    type_name + r"\b", masked_lines[n - 1]):
                                 out.append(
                                     f"{rel}:{n}: core path references "
                                     f"implementation push type "

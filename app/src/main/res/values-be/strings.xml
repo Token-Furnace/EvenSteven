@@ -71,6 +71,7 @@
     <string name="route_err_no_line">Лінія выкліку не выбрана. Спачатку выберыце SIM або SIP.</string>
     <string name="route_err_sim_unavailable">Выбраная SIM «%1$s» недаступная ці вынята. Выклік адменены без аўтапераключэння.</string>
     <string name="route_err_sim_permission">Няма дазволу CALL_PHONE для званкоў праз SIM.</string>
+    <string name="route_err_bluetooth_permission">Аўдыёмаршрут Bluetooth адхілены: няма дазволу BLUETOOTH_CONNECT.</string>
     <string name="route_err_sip_missing">Выбраны SIP-акаўнт выдалены. Выклік адменены і НЕ пераключыцца на SIM.</string>
     <string name="route_err_sip_disabled">SIP-акаўнт «%1$s» адключаны. Выклік адменены і НЕ пераключыцца на SIM.</string>
     <string name="route_err_sip_offline">SIP-акаўнт «%1$s» не ў сетцы (%2$s). Выклік адменены і НЕ пойдзе праз SIM.</string>

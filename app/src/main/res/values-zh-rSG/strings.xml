@@ -71,6 +71,7 @@
     <string name="route_err_no_line">未选择拨号线路。请先选择 SIM 卡或 SIP 账户。</string>
     <string name="route_err_sim_unavailable">所选 SIM“%1$s”不可用或已移除。已取消呼叫，不会切换线路。</string>
     <string name="route_err_sim_permission">缺少 SIM 拨号所需的 CALL_PHONE 权限。</string>
+    <string name="route_err_bluetooth_permission">蓝牙音频路线被拒绝：缺少 BLUETOOTH_CONNECT 权限。</string>
     <string name="route_err_sip_missing">所选 SIP 账户不存在。已取消呼叫，不会切换至 SIM。</string>
     <string name="route_err_sip_disabled">SIP 账户“%1$s”已停用。已取消呼叫，不会切换至 SIM。</string>
     <string name="route_err_sip_offline">SIP 账户“%1$s”不在线（%2$s）。已取消呼叫，绝不切换至 SIM。</string>

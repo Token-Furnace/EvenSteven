@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.StatFs
@@ -98,6 +99,7 @@ import org.evensteven.phone.telecom.CellularCallManager
 import org.evensteven.phone.telecom.SipTelecomHelper
 import org.evensteven.phone.telecom.VoipConnection
 import org.evensteven.phone.ui.incall.InCallActivity
+import org.evensteven.phone.ui.incall.bluetoothRoutePermitted
 import org.evensteven.phone.ui.incall.recordingTileEnabled
 import java.io.File
 import java.time.LocalTime
@@ -267,9 +269,30 @@ class UnifiedCallCoordinator(
     private val _actualAudioRoutes = MutableStateFlow(ActualAudioRoutes())
     val actualAudioRoutes: StateFlow<ActualAudioRoutes> = _actualAudioRoutes.asStateFlow()
 
+    // #56 slice 6: monotonic stamp (SystemClock.elapsedRealtime) of the newest
+    // actual-routes emission, recorded on every emission that REACHES this
+    // coordinator's onRoutes callback before publishing to the flow. The
+    // provider dedupes same-value publishes before invoking onRoutes
+    // (ActualAudioRouteProvider publish guard), so a same-value resample does
+    // NOT renew the stamp: the settle window runs from the last value-changing
+    // or force emission. Benign: on expiry the display falls back to
+    // engine-confirmed/requested values, which in the settled same-value case
+    // match the actual route anyway; a real platform change re-emits via
+    // callback/resample and renews. Cleared/empty emissions reaching the
+    // callback stamp too; age irrelevant while the actual sides are null.
+    private var actualRoutesObservedAtElapsedMs: Long? = null
+
+    /** Read-only observation stamp for the in-call UI age computation (#56 slice 6). */
+    val actualRoutesObservedAtElapsedMsStamp: Long? get() = actualRoutesObservedAtElapsedMs
+
     private val actualRouteProvider = ActualAudioRouteProvider(
         audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     ) { routes ->
+        // #56 slice 6: stamp every emission that reaches this onRoutes callback
+        // before publishing to the flow, so any reader of the flow or the stamp
+        // sees one consistent observation; the provider dedupes same-value
+        // resamples before invoking this callback, so they never renew it.
+        actualRoutesObservedAtElapsedMs = SystemClock.elapsedRealtime()
         _actualAudioRoutes.value = routes
         // Existing log seam only (no new transport): category names, never
         // device names or addresses.
@@ -2488,7 +2511,27 @@ class UnifiedCallCoordinator(
 
     private fun selectSipAudioRoute(route: AudioRoute) {
         val info = _sipActiveCall.value ?: return
-        sipConnections[info.callId]?.switchAudioRoute(route)
+        // #56 slice 7 Bluetooth-denial guard: refuse BEFORE any dispatch or
+        // request-state transition, so a denied Bluetooth request never reaches
+        // Telecom or the engine, never records itself in call state (slice-2
+        // pending cannot stick on "Waiting for route") and the displayed route
+        // stays previous. API < 31 has no BLUETOOTH_CONNECT: no-op there,
+        // matching MainPermissionDecisions startup gating. Non-BT routes
+        // short-circuit before any permission read (zero behavior change).
+        val sdkAtLeast31 = Build.VERSION.SDK_INT >= 31
+        val granted = !sdkAtLeast31 || route != AudioRoute.BLUETOOTH || bluetoothConnectGranted()
+        if (!bluetoothRoutePermitted(route, sdkAtLeast31, granted)) {
+            refuseBluetoothRoute()
+            return
+        }
+        val telecomApplied = sipConnections[info.callId]?.switchAudioRoute(route) ?: true
+        if (route == AudioRoute.BLUETOOTH && !telecomApplied) {
+            // Defense in depth: the Telecom apply failed (e.g. a platform
+            // SecurityException despite granted permission). Refuse before the
+            // request-state transition so nothing pending sticks on it either.
+            refuseBluetoothRoute()
+            return
+        }
         // #178 defect 2: record the request BEFORE the engine call, re-reading
         // fresh state, so a synchronous engine confirmation published during
         // setAudioRoute is not nulled afterwards by audioRouteRequested for
@@ -2498,7 +2541,26 @@ class UnifiedCallCoordinator(
             SipCallTransitions.audioRouteRequested(fresh, route)?.let { _sipActiveCall.value = it }
         }
         val eng = engine
-        eng?.setAudioRoute(info.callId, route)
+        if (route == AudioRoute.BLUETOOTH) {
+            // #56 slice 7 defense in depth on the engine apply: a platform
+            // SecurityException can never crash the click handler; the same
+            // refusal/failure path surfaces instead. The apply failed before
+            // any engine confirmation for it, so the optimistic request record
+            // above is undone from the pre-engine snapshot - the pending
+            // indicator cannot stick on a request that never reached the
+            // engine, and the displayed route falls back to the previous
+            // confirmation.
+            runCatching { eng?.setAudioRoute(info.callId, route) }.onFailure { e ->
+                Log.w(TAG, "bluetooth engine route refused category=" + e.javaClass.simpleName)
+                val now = _sipActiveCall.value
+                if (now?.callId == info.callId && fresh?.callId == info.callId) {
+                    _sipActiveCall.value = fresh
+                }
+                refuseBluetoothRoute()
+            }
+        } else {
+            eng?.setAudioRoute(info.callId, route)
+        }
         // #56 slice 5: re-sample Android's actual routes once the request has
         // left for Telecom/engine. The platform can switch devices without an
         // AudioDeviceCallback (no addOnCommunicationDeviceChangedListener on
@@ -2509,6 +2571,22 @@ class UnifiedCallCoordinator(
         // nothing was asked for, and sample() is an inactive-safe no-op that
         // can neither register nor resurrect routes after stop().
         if (sipConnections.containsKey(info.callId) || eng != null) actualRouteProvider.sample()
+    }
+
+    /** #56 slice 7: BLUETOOTH_CONNECT re-checked at tap time, never cached. */
+    private fun bluetoothConnectGranted(): Boolean =
+        ContextCompat.checkSelfPermission(appContext, Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /**
+     * #56 slice 7 refusal/failure surface: the existing in-call strict-error
+     * dialog (InCallActivity renders it from lastStrictError) plus a category-only
+     * SIP-log line; no exception text and no user data.
+     */
+    private fun refuseBluetoothRoute() {
+        _lastStrictError.value = appContext.getString(R.string.route_err_bluetooth_permission)
+        onSipLog("audio_route_bluetooth_refused")
+        Log.w(TAG, "bluetooth audio route refused")
     }
 
     /**

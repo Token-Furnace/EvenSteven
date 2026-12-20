@@ -237,7 +237,10 @@ gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true 
 - [ ] Rename to `evensteven-X.Y.Z-<abi>.apk` (`universal`, `arm64-v8a`,
       `armeabi-v7a`) and, for SMS, the name in SMS-NONPLAY-RELEASE.md.
 - [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-zipalign <apk>`
-      on the signed universal and arm64 APKs.
+      on the signed universal and arm64 APKs — for the standard release
+      and, when built, the non-Play SMS ship splits (CI: "Verify
+      non-Play SMS ship splits (16 KiB)") and the engine-free release
+      splits (CI: "Build and verify engine-free release splits").
 - [ ] `apksigner verify --verbose --print-certs <apk>` on every APK. The
       signer SHA-256 must equal the release certificate digest (section 9).
       Without `keystore.properties` Gradle silently builds an unsigned

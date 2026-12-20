@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -101,9 +102,33 @@ class InCallActivity : ComponentActivity() {
             // while activity recreation restores it via rememberSaveable.
             var dtmfText by rememberSaveable(primary?.callId) { mutableStateOf("") }
 
-            var pendingVideoAction by remember {
-                mutableStateOf<Pair<Pair<String, CallTransportType>, () -> Unit>?>(null)
+            // #49 follow-up: a lambda is not saveable, so rememberSaveable keeps
+            // the call-bound request (id + transport + action discriminator) and
+            // the action is rebuilt on restore. Rotation is pinned no-recreate,
+            // but any other config change (or a system destroy/restore) while
+            // the CAMERA prompt is up recreates the activity; plain remember{}
+            // dropped the deferred action silently.
+            var pendingVideoAction by rememberSaveable(
+                stateSaver = Saver(
+                    save = { it?.encode() },
+                    restore = { PendingVideoRequest.decode(it) }
+                )
+            ) { mutableStateOf<PendingVideoRequest?>(null) }
+
+            fun runPendingVideoAction(request: PendingVideoRequest) {
+                when (request.action) {
+                    PendingVideoAction.ANSWER_WITH_VIDEO ->
+                        app.callCoordinator.answerCurrentOrById(
+                            request.callId,
+                            request.transport,
+                            withVideo = true
+                        )
+                    PendingVideoAction.TOGGLE_VIDEO -> app.callCoordinator.toggleSipVideo()
+                    PendingVideoAction.ACCEPT_REMOTE_UPGRADE ->
+                        app.callCoordinator.respondToRemoteVideoUpgrade(true)
+                }
             }
+
             val cameraPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission()
             ) { granted ->
@@ -111,14 +136,8 @@ class InCallActivity : ComponentActivity() {
                 pendingVideoAction = null
                 if (granted && pending != null) {
                     val current = currentPrimary
-                    if (current != null && InCallLogic.isCurrentCall(
-                            pending.first.first,
-                            pending.first.second,
-                            current.callId,
-                            current.transportType
-                        )
-                    ) {
-                        pending.second.invoke()
+                    if (current != null && pending.canRunFor(current.callId, current.transportType)) {
+                        runPendingVideoAction(pending)
                     }
                 } else if (!granted && pending != null) {
                     // Media item (b): a denied camera permission used to drop
@@ -131,7 +150,7 @@ class InCallActivity : ComponentActivity() {
                 }
             }
 
-            fun runWithCameraPermission(call: UnifiedCallInfo, action: () -> Unit) {
+            fun runWithCameraPermission(call: UnifiedCallInfo, action: PendingVideoAction) {
                 if (ContextCompat.checkSelfPermission(this@InCallActivity, Manifest.permission.CAMERA)
                     == PackageManager.PERMISSION_GRANTED
                 ) {
@@ -143,10 +162,12 @@ class InCallActivity : ComponentActivity() {
                             current.transportType
                         )
                     ) {
-                        action()
+                        runPendingVideoAction(
+                            PendingVideoRequest(call.callId, call.transportType, action)
+                        )
                     }
                 } else {
-                    pendingVideoAction = (call.callId to call.transportType) to action
+                    pendingVideoAction = PendingVideoRequest(call.callId, call.transportType, action)
                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }
             }
@@ -212,13 +233,7 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onAnswerVideo = {
-                            runWithCameraPermission(primary) {
-                                app.callCoordinator.answerCurrentOrById(
-                                    primary.callId,
-                                    primary.transportType,
-                                    withVideo = true
-                                )
-                            }
+                            runWithCameraPermission(primary, PendingVideoAction.ANSWER_WITH_VIDEO)
                         },
                         onDecline = {
                             val current = currentPrimary
@@ -267,14 +282,12 @@ class InCallActivity : ComponentActivity() {
                             if (primary.localVideoEnabled) {
                                 if (currentPrimary != null) app.callCoordinator.toggleSipVideo()
                             } else {
-                                runWithCameraPermission(primary) { app.callCoordinator.toggleSipVideo() }
+                                runWithCameraPermission(primary, PendingVideoAction.TOGGLE_VIDEO)
                             }
                         },
                         onRespondVideoUpgrade = { accept ->
                             if (accept) {
-                                runWithCameraPermission(primary) {
-                                    app.callCoordinator.respondToRemoteVideoUpgrade(true)
-                                }
+                                runWithCameraPermission(primary, PendingVideoAction.ACCEPT_REMOTE_UPGRADE)
                             } else if (currentPrimary != null) {
                                 app.callCoordinator.respondToRemoteVideoUpgrade(false)
                             }
@@ -350,6 +363,11 @@ class InCallActivity : ComponentActivity() {
                             .takeIf { primary.transportType == CallTransportType.SIP },
                         actualCapture = actualAudioRoutes.capture
                             .takeIf { primary.transportType == CallTransportType.SIP },
+                        // #56 slice 6: the coordinator observation stamp for
+                        // the settle-window age; irrelevant while the actual
+                        // sides are null.
+                        actualRoutesObservedAtElapsedMs =
+                            app.callCoordinator.actualRoutesObservedAtElapsedMsStamp,
                         dtmfTyped = dtmfText,
                         onDtmfDigit = { ch ->
                             val current = currentPrimary
