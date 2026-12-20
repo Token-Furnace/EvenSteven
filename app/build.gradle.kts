@@ -1,3 +1,6 @@
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import com.android.build.api.variant.FilterConfiguration
@@ -61,6 +64,46 @@ val googlePush = when {
 // APK splits and the pre-build check must agree on the ABIs we ship.
 val shippedAbis = listOf("arm64-v8a", "armeabi-v7a")
 
+// Build commit identity (fresh-1 ask): versionName carries the source
+// commit so installed builds can name what they are (es-ship fresh
+// reads it via dumpsys for its BUILD line). Values come from git at
+// configuration time via providers.exec, overridable with
+// -PbuildSha= / -PbuildCommitTime= (epoch seconds) for trees without
+// .git (es-ship builder copies, F-Droid). No .git and no property =
+// empty fields and no suffix — the build must never fail for this.
+// COMMIT time (not build time) keeps the build reproducible.
+val buildShaOverride = providers.gradleProperty("buildSha").orNull?.trim()
+    ?.takeIf { it.matches(Regex("[0-9a-f]{40}")) }
+val buildCommitTimeOverride =
+    providers.gradleProperty("buildCommitTime").orNull?.takeIf { it.isNotBlank() }
+fun gitExecText(vararg args: String): String? = runCatching {
+    providers.exec {
+        commandLine(*args)
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim().ifBlank { null }
+}.getOrNull()
+val buildGitSha: String? = buildShaOverride
+    ?: gitExecText("git", "rev-parse", "HEAD")?.takeIf { it.matches(Regex("[0-9a-f]{40}")) }
+val buildGitCommitEpoch: Long? = buildCommitTimeOverride?.toLongOrNull()
+    ?: gitExecText("git", "show", "-s", "--format=%ct", "HEAD")?.toLongOrNull()
+val buildGitDirty: Boolean = !gitExecText("git", "status", "--porcelain").isNullOrEmpty()
+// -PversionSuffix=off opts out of the commit suffix entirely
+// (tagged-release and F-Droid-recipe builds that must match their
+// declared version exactly); BuildConfig fields stay populated.
+val versionSuffixEnabled =
+    !providers.gradleProperty("versionSuffix").orNull.equals("off", ignoreCase = true)
+val buildCommitSuffix: String = if (buildGitSha != null) {
+    val timePart = buildGitCommitEpoch?.let { epoch ->
+        "." + DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmm'Z'")
+            .withZone(ZoneOffset.UTC)
+            .format(Instant.ofEpochSecond(epoch))
+    } ?: ""
+    val dirtyPart = if (buildGitDirty) "-dirty" else ""
+    "+g${buildGitSha.take(9)}$timePart$dirtyPart"
+} else {
+    ""
+}
+
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
@@ -77,7 +120,18 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 12
+        // Literal on purpose: repo text tooling (fdroid_checks, release
+        // tag gates, release-evidence) parses this line. The commit
+        // suffix rides versionNameSuffix instead (below), so the
+        // installed APK versionName carries it without breaking the
+        // parsers. -PversionSuffix=off opts out (tagged-release and
+        // F-Droid-recipe builds that must match their declared
+        // version exactly); BuildConfig GIT_SHA/GIT_COMMIT_TIME are
+        // still populated either way.
         versionName = "1.1.9-dev"
+        if (versionSuffixEnabled) {
+            versionNameSuffix = buildCommitSuffix
+        }
         // Runtime capability flags (issue #24 F2): BuildConfig mirrors of the
         // Gradle vals above, so -PfdroidWithoutAmr=true / -PsmsRoleProof=true
         // builds differ at runtime, not only at build time. Boolean fields.
@@ -87,6 +141,10 @@ android {
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
         buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
         buildConfigField("boolean", "GOOGLE_PUSH", googlePush.toString())
+        // Build commit identity (fresh-1): full SHA + commit epoch
+        // seconds ("" when unknown — no-.git/no-override builds).
+        buildConfigField("String", "GIT_SHA", "\"${buildGitSha ?: ""}\"")
+        buildConfigField("String", "GIT_COMMIT_TIME", "\"${buildGitCommitEpoch?.toString() ?: ""}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -192,6 +250,9 @@ android {
                 // next to the main app); SHIP builds install as the main
                 // package org.evensteven.phone (docs/SMS-NONPLAY-RELEASE.md).
                 applicationIdSuffix = if (smsProofShip) "" else ".smsroleproof"
+                // AGP concatenates defaultConfig.versionNameSuffix (the
+                // commit suffix above) THEN this flavor suffix, giving
+                // 1.1.9-dev+g<sha>.<time>-smsproof (badging-verified).
                 versionNameSuffix = "-smsproof"
             }
         }
