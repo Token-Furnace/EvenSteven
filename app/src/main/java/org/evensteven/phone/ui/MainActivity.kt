@@ -534,7 +534,12 @@ private fun EvenStevenMainScreen(
         if (MainPermissionDecisions.shouldStartSipForegroundService(
                 hasEnabledSip = sipAccounts.any { it.enabled },
                 embeddedTsEnabled = settings.embeddedTailscaleEnabled
-            )
+            ) ||
+            // #489: remote-control marker (adb/settings provisioning) also
+            // arms the service — its onCreate hosts the loopback server.
+            // Started from foreground activity context (FGS allowed);
+            // the Application.onCreate attempt alone can be denied.
+            org.evensteven.phone.remote.RemoteControlKeyLoader.isEnabled(context.filesDir)
         ) {
             SipForegroundService.start(context)
         }
