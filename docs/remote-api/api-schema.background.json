@@ -1726,6 +1726,25 @@
        }
       }
      }
+    },
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "const": "ended"
+       }
+      },
+      "required": [
+       "state"
+      ]
+     },
+     "then": {
+      "properties": {
+       "resourcesHeld": {
+        "maxItems": 0
+       }
+      }
+     }
     }
    ],
    "additionalProperties": true,
@@ -5774,6 +5793,77 @@
       ]
      },
      "then": false
+    },
+    {
+     "if": {
+      "allOf": [
+       {
+        "properties": {
+         "state": {
+          "const": "running"
+         }
+        },
+        "required": [
+         "state"
+        ]
+       },
+       {
+        "properties": {
+         "terminationReason": {
+          "const": "mode-off"
+         }
+        },
+        "required": [
+         "terminationReason"
+        ]
+       }
+      ]
+     },
+     "then": false
+    },
+    {
+     "if": {
+      "properties": {
+       "state": {
+        "const": "ended"
+       }
+      },
+      "required": [
+       "state"
+      ]
+     },
+     "then": {
+      "properties": {
+       "resumable": {
+        "const": false
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "outcome": {
+        "enum": [
+         "completed",
+         "cancelled"
+        ]
+       }
+      },
+      "required": [
+       "outcome"
+      ]
+     },
+     "then": {
+      "properties": {
+       "interruptedBy": {
+        "const": null
+       },
+       "interruption": {
+        "const": null
+       }
+      }
+     }
     }
    ]
   }
