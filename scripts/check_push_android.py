@@ -32,8 +32,9 @@ Source checks (always, against ROOT):
      (org.evensteven.phone.push.*) and :core-model types
      (org.evensteven.phone.model.*) stay allowed.
    7. exported-component confinement (#19 slice 4): every component in the
-      module manifest declares explicit android:exported, and no component
-      exported=true may sit outside the allowlist {UnifiedPushReceiver,
+      push module manifests (feature-push-android, feature-push-google)
+      declares explicit android:exported, and no component exported=true may
+      sit outside the allowlist {UnifiedPushReceiver,
       RaiseToForegroundService} (exact names) -- the Google module's own
       EvenStevenFirebaseMessagingService is the only other push-owned
       component allowed to be exported.
@@ -125,7 +126,6 @@ IMPLEMENTATION_PUSH_TYPES = (
     "RaiseToForegroundService",
 )
 CORE_PATH_PACKAGES = ("service", "data", "network", "telecom", "sip")
-APP_SOURCE_SETS = ("main", "debug", "engineFree", "engineFull", "smsRoleProof")
 # App-layer implementation packages (and the Application singleton) the
 # adapter module must never reach into. :feature-push contracts live in
 # org.evensteven.phone.push and :core-model types in org.evensteven.phone.model.
@@ -139,7 +139,8 @@ FORBIDDEN_IMPORT_PREFIXES = (
     "org.evensteven.phone.sip.",
 )
 FORBIDDEN_IMPORTS = {"org.evensteven.phone.EvenStevenApp"}
-IMPORT = re.compile(r"^\s*import\s+([\w.]+(?:\.\*)?)\s*(?:as\s+\w+)?\s*(?://.*)?$")
+IMPORT = re.compile(
+    r"^\s*import\s+([\w.]+(?:\.\*)?)\s*(?:as\s+[\w.]+)?\s*;?\s*(?://.*)?$")
 
 
 def _parse(path, out, label):
@@ -287,12 +288,14 @@ def _check_build(root):
             out.append(f"{BUILD}: forbidden build token {forbidden!r}")
 
     deps = _dependencies_block(text)
-    project_deps = PROJECT_DEP.findall(text)
+    code = strip_kts_comments(text)
+    project_deps = PROJECT_DEP.findall(code)
     if project_deps != [":feature-push"]:
         out.append(
             f"{BUILD}: project dependencies {project_deps} != [':feature-push']"
         )
-    if "testImplementation" in deps or "androidTestImplementation" in deps:
+    code_deps = _dependencies_block(code)
+    if "testImplementation" in code_deps or "androidTestImplementation" in code_deps:
         out.append(f"{BUILD}: unexpected test dependency in the adapter module")
     return out
 
@@ -329,7 +332,8 @@ def _check_wiring(root):
     settings_path = root / "settings.gradle.kts"
     settings = settings_path.read_text(encoding="utf-8", errors="replace") \
         if settings_path.is_file() else ""
-    include = settings.find('include(":feature-push-android")')
+    settings_code = strip_kts_comments(settings)
+    include = settings_code.find('include(":feature-push-android")')
     if include < 0:
         out.append("settings.gradle.kts: missing :feature-push-android include")
     else:
@@ -362,7 +366,7 @@ def _check_wiring(root):
     app_build = root / "app/build.gradle.kts"
     if not app_build.is_file() or \
             'implementation(project(":feature-push-android"))' not in \
-            app_build.read_text(encoding="utf-8", errors="replace"):
+            strip_kts_comments(app_build.read_text(encoding="utf-8", errors="replace")):
         out.append(
             'app/build.gradle.kts: missing implementation(project(":feature-push-android"))'
         )
@@ -374,7 +378,8 @@ def _check_imports(root):
     sources = sorted((root / MODULE / "src/main").rglob("*.kt"))
     for path in sources:
         rel = path.relative_to(root).as_posix()
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = strip_kts_comments(
+            path.read_text(encoding="utf-8", errors="replace"))
         for n, line in enumerate(text.splitlines(), 1):
             match = IMPORT.match(line)
             if not match:
@@ -457,7 +462,7 @@ def _exported_confinement(root):
             for node in tree.iter(tag):
                 name = node.get(ANDROID + "name") or ""
                 exported = node.get(ANDROID + "exported")
-                if rel.startswith("feature-push-android") and exported is None:
+                if exported is None:
                     out.append(
                         f"{rel}: component {name or tag} without explicit "
                         "android:exported (#19 slice 4)"
@@ -473,26 +478,68 @@ def _exported_confinement(root):
 
 
 def _check_app_push_package(root):
-    """#19 slice 4 anti-resurrection: only PushAppAdapters.kt may live in the
-    app push package."""
+    """#19 slice 4 anti-resurrection: only PushAppAdapters.kt may live in an
+    app push package (any source set)."""
     out = []
-    base = root / APP_PUSH
-    if not base.is_dir():
-        return out
-    for path in sorted(base.rglob("*")):
-        if path.is_file() and path.name != "PushAppAdapters.kt":
-            out.append(
-                f"{path.relative_to(root).as_posix()}: resurrected push file "
-                "outside allowlist (only PushAppAdapters.kt may live in the "
-                "app push package)"
-            )
+    for base in sorted((root / "app" / "src").glob(
+            "*/java/org/evensteven/phone/push")):
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if path.is_file() and path.name != "PushAppAdapters.kt":
+                out.append(
+                    f"{path.relative_to(root).as_posix()}: resurrected push "
+                    "file outside allowlist (only PushAppAdapters.kt may "
+                    "live in the app push package)"
+                )
     return out
 
 
 IMPLEMENTATION_IMPORT = re.compile(
-    r"^\s*import\s+(org\.evensteven\.phone\.push\.(\w+)|"
-    r"org\.evensteven\.phone\.push\.\*)\s*(?:as\s+\w+)?\s*(?://.*)?$"
+    r"^\s*import\s+org\.evensteven\.phone\.push\.([\w.]*|\*)"
+    r"\s*(?:as\s+[\w.]+)?\s*;?\s*(?://.*)?$"
 )
+
+
+def strip_kts_comments(text):
+    """Blank // and /* */ comments outside strings, preserving line count."""
+    out = []
+    i, n = 0, len(text)
+    quote = None
+    while i < n:
+        c = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if quote:
+            out.append(c)
+            if c == "\\" and nxt:
+                out.append(nxt)
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        if c in ("'", '"'):
+            quote = c
+            out.append(c)
+            i += 1
+        elif c == "/" and nxt == "/":
+            while i < n and text[i] != "\n":
+                out.append(" ")
+                i += 1
+        elif c == "/" and nxt == "*":
+            out.append("  ")
+            i += 2
+            while i + 1 < n and text[i:i + 2] != "*/":
+                out.append("\n" if text[i] == "\n" else " ")
+                i += 1
+            if i + 1 < n:
+                out.append("  ")
+                i += 2
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
 
 
 def _check_core_path_imports(root):
@@ -501,27 +548,37 @@ def _check_core_path_imports(root):
     :feature-push contracts stay allowed; the composition root
     (org.evensteven.phone root package, e.g. EvenStevenApp) and the push
     adapters package itself keep their legitimate manager/adapter references
-    and are outside the scanned core-path packages.
+    and are outside the scanned core-path packages. All source sets (main,
+    debug, flavors, tests) are scanned; comments are stripped first so a
+    commented-out import never trips and a sneaky semicolon never hides.
     """
     out = []
-    for src in APP_SOURCE_SETS:
-        for pkg in CORE_PATH_PACKAGES:
-            base = root / "app" / "src" / src / "java" / "org/evensteven/phone" / pkg
+    for pkg in CORE_PATH_PACKAGES:
+        for base in sorted((root / "app" / "src").glob("*/java/org/evensteven/phone/" + pkg)):
             if not base.is_dir():
                 continue
             for path in sorted(base.rglob("*.kt")):
                 rel = path.relative_to(root).as_posix()
-                text = path.read_text(encoding="utf-8", errors="replace")
+                text = strip_kts_comments(
+                    path.read_text(encoding="utf-8", errors="replace"))
                 for n, line in enumerate(text.splitlines(), 1):
                     match = IMPLEMENTATION_IMPORT.match(line)
                     if not match:
                         continue
-                    name = match.group(0).strip()
-                    if match.group(2) in IMPLEMENTATION_PUSH_TYPES or \
-                            match.group(1) == "org.evensteven.phone.push.*":
+                    name = match.group(1)
+                    if name == "*":
                         out.append(
                             f"{rel}:{n}: core path imports implementation "
-                            f"push type {name!r} (#19 slice 4)"
+                            "push wildcard org.evensteven.phone.push.* "
+                            "(#19 slice 4)"
+                        )
+                        continue
+                    first = name.split(".")[0]
+                    if first in IMPLEMENTATION_PUSH_TYPES:
+                        out.append(
+                            f"{rel}:{n}: core path imports implementation "
+                            f"push type org.evensteven.phone.push.{first} "
+                            "(#19 slice 4)"
                         )
     return out
 

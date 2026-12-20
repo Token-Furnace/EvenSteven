@@ -369,7 +369,7 @@ class PushAndroidBoundary(unittest.TestCase):
             "package org.evensteven.phone.data\n"
             "import org.evensteven.phone.push.*\n"
         )
-        self.assert_problem("core path imports implementation push type")
+        self.assert_problem("core path imports implementation push")
 
     def test_core_path_contract_import_allowed(self):
         core = (self.root / "app/src/main/java/org/evensteven/phone/network")
