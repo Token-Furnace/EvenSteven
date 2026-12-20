@@ -186,6 +186,108 @@ class MmsCardHostLogicTest {
     }
 
     @Test
+    fun postIoDownloadSettleSyncsFailedThenRetryOfferedReducerAndSyncLogicOnly() {
+        // Logic-level walk of the post-fix settle sequence: the host's
+        // DownloadNow reduce leaves the lineage DOWNLOADING, the controller
+        // download settles FAILED, syncEventFor yields DownloadFailed and the
+        // reduce offers Retry. This exercises reducer + syncEventFor logic
+        // only — NOT the Compose refresh tick itself (no Compose test infra
+        // in this tree; the tick-triggered recomposition that folds this
+        // mapping is device/emulator-owed).
+        val controller = MmsTransferController(
+            fetcher = FakeMmsContentFetcher(fallback = MmsFetchResult.Failed),
+            maxPartBytes = 1024,
+            maxMessageBytes = 4096,
+        )
+        val rec = controller.onDelivery(
+            InboundMmsMessage.create(
+                senderId = "s",
+                recipientIds = listOf("r"),
+                subscriptionId = 1,
+                transactionId = "t",
+                messageId = "m",
+                parts = listOf(text(0, "hello")),
+            ),
+        )
+        assertEquals(InboundMmsTransferState.PENDING_DOWNLOAD, rec.transferState)
+
+        // Host DownloadNow reduce: lineage DOWNLOADING + START_DOWNLOAD.
+        var lineage = MmsMessageUiState.from(rec)
+        val start = MmsMessageUiReducer.reduce(lineage, MmsMessageUiEvent.DownloadNow)
+        assertEquals(InboundMmsTransferState.DOWNLOADING, start.state.transferState)
+        assertEquals(MmsMessageUiEffect.START_DOWNLOAD, start.effect)
+        lineage = start.state
+
+        // Controller download settles FAILED(FETCH_FAILED) while IO runs.
+        controller.download(1, "t")
+        assertEquals(InboundMmsTransferState.FAILED, rec.transferState)
+        assertEquals(MmsTransferFailure.FETCH_FAILED, rec.failure)
+
+        // syncEventFor folds it exactly once the tick-triggered recomposition
+        // re-runs this mapping; reduce lands FAILED and offers Retry.
+        assertEquals(
+            MmsMessageUiEvent.DownloadFailed(MmsTransferFailure.FETCH_FAILED),
+            MmsCardHostLogic.syncEventFor(lineage, rec),
+        )
+        val failed = MmsMessageUiReducer.reduce(
+            lineage,
+            MmsMessageUiEvent.DownloadFailed(MmsTransferFailure.FETCH_FAILED),
+        )
+        assertEquals(InboundMmsTransferState.FAILED, failed.state.transferState)
+        assertEquals(MmsTransferFailure.FETCH_FAILED, failed.state.failure)
+        assertEquals(MmsMessageUiEffect.NONE, failed.effect)
+        assertEquals(MmsMessagePrimaryAction.RETRY, failed.state.primaryAction)
+    }
+
+    @Test
+    fun postIoCancelWhileDownloadingSyncsCancelledThenRetryOfferedReducerAndSyncLogicOnly() {
+        // Logic-level walk of Cancel while DOWNLOADING: the controller settles
+        // FAILED(CANCELLED), syncEventFor yields DownloadFailed(CANCELLED) and
+        // the reduce offers Retry. Reducer + syncEventFor logic only — NOT the
+        // Compose tick itself (Cancel's only recomposition trigger in the host;
+        // no Compose test infra here, tick execution device/emulator-owed).
+        val controller = MmsTransferController(
+            fetcher = FakeMmsContentFetcher(fallback = MmsFetchResult.Failed),
+            maxPartBytes = 1024,
+            maxMessageBytes = 4096,
+        )
+        val rec = controller.onDelivery(
+            InboundMmsMessage.create(
+                senderId = "s",
+                recipientIds = listOf("r"),
+                subscriptionId = 1,
+                transactionId = "t",
+                messageId = "m",
+                parts = listOf(text(0, "hello")),
+            ),
+        )
+
+        // Lineage DOWNLOADING — what the host's DownloadNow reduce leaves
+        // before Cancel is offered.
+        val lineage = MmsMessageUiState.from(rec).copy(
+            transferState = InboundMmsTransferState.DOWNLOADING,
+        )
+
+        // Host Cancel IO: controller settles FAILED(CANCELLED), no reducer
+        // event fabricated by the host itself.
+        val cancelled = controller.cancel(1, "t")!!
+        assertEquals(InboundMmsTransferState.FAILED, cancelled.transferState)
+        assertEquals(MmsTransferFailure.CANCELLED, cancelled.failure)
+
+        assertEquals(
+            MmsMessageUiEvent.DownloadFailed(MmsTransferFailure.CANCELLED),
+            MmsCardHostLogic.syncEventFor(lineage, cancelled),
+        )
+        val failed = MmsMessageUiReducer.reduce(
+            lineage,
+            MmsMessageUiEvent.DownloadFailed(MmsTransferFailure.CANCELLED),
+        )
+        assertEquals(InboundMmsTransferState.FAILED, failed.state.transferState)
+        assertEquals(MmsTransferFailure.CANCELLED, failed.state.failure)
+        assertEquals(MmsMessagePrimaryAction.RETRY, failed.state.primaryAction)
+    }
+
+    @Test
     fun syncUnavailableOutsideUnavailableLineageYieldsAccessRevoked() {
         val rec = record(state = InboundMmsTransferState.UNAVAILABLE)
         val lineage = MmsMessageUiState.from(rec).copy(

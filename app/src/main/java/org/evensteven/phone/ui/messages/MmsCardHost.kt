@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,16 +31,28 @@ import org.evensteven.smsprovider.InboundMmsTransferState
  * [MmsMessageUiState] lineage, keyed by (subscriptionId, transactionId) so
  * a record's user state survives list reshuffles. Content comes only
  * through the [CarrierSmsHistorySupport] seam — never a provider read,
- * never [MmsLive] rows — and the registry version drives re-sync when a
- * download settled. Release builds find no impl behind the holder, so the
- * host renders nothing there.
+ * never [MmsLive] rows — and the host's refresh tick drives re-sync when
+ * a download/cancel settled (read in composition below, bumped on main
+ * after every IO completion). Release builds find no impl behind the
+ * holder, so the host renders nothing there.
  */
 @Composable
 fun MmsCardHost(threadKey: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val records = remember(threadKey, CarrierSmsHistoryHolder.mmsVersion()) {
+    // Observed refresh tick: reading it during composition (val tick =
+    // refreshTick) subscribes this host, so bumping it on main after IO
+    // schedules a recomposition deterministically — Download/Retry/Cancel/
+    // Dismiss IO completions re-sync even when nothing else invalidates
+    // (Cancel writes no state before its IO).
+    val refreshTickState = remember { mutableIntStateOf(0) }
+    var refreshTick by refreshTickState
+    val tick = refreshTick
+    val records = remember(threadKey, tick, CarrierSmsHistoryHolder.mmsVersion()) {
         CarrierSmsHistoryHolder.mmsThreadRecords(context, threadKey)
     }
+    // Role gate read once per host recomposition (binder IPC), hoisted out of
+    // the per-record composable; per-record gate reads during composition removed.
+    val held = CarrierSmsHistoryHolder.mmsAccessHeld(context)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -47,20 +60,24 @@ fun MmsCardHost(threadKey: String, modifier: Modifier = Modifier) {
             .testTag("mms_card_host"),
     ) {
         records.forEach { record ->
-            MmsCardHostRecord(record = record)
+            MmsCardHostRecord(record = record, held = held, refreshTickState = refreshTickState)
         }
     }
 }
 
 @Composable
-private fun MmsCardHostRecord(record: InboundMmsRecord) {
+private fun MmsCardHostRecord(
+    record: InboundMmsRecord,
+    held: Boolean,
+    refreshTickState: MutableIntState,
+) {
     val context = LocalContext.current
+    var refreshTick by refreshTickState
     val sub = record.message.subscriptionId
     val tid = record.message.transactionId
     // One lineage per record identity: stable across list reshuffles and
     // re-syncs, fresh for a new (subscription, transaction) pair.
     var lineage by remember(sub, tid) { mutableStateOf(MmsMessageUiState.from(record)) }
-    var refreshTick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
     // Fold the record's settled transfer state into the lineage exactly once
@@ -82,8 +99,8 @@ private fun MmsCardHostRecord(record: InboundMmsRecord) {
     // RELEASE_TEMP effect through the seam when the reducer emits it. The
     // release itself is deliberately not gate-checked on the impl side.
     // [lineage] in the keys keeps the capture fresh across user actions, so
-    // a loss racing a dismiss cannot resurrect a dismissed card.
-    val held = CarrierSmsHistoryHolder.mmsAccessHeld(context)
+    // a loss racing a dismiss cannot resurrect a dismissed card. [held] is
+    // the hoisted host read; the effect's behaviour is unchanged.
     LaunchedEffect(held, lineage) {
         if (held) return@LaunchedEffect
         val step = MmsMessageUiReducer.reduce(lineage, MmsMessageUiEvent.RoleLost)
@@ -97,11 +114,16 @@ private fun MmsCardHostRecord(record: InboundMmsRecord) {
     }
 
     val text = MmsCardHostLogic.mmsTextOf(record.message)
-    val firstImage = MmsCardHostLogic.mmsFirstImageSequence(record.message)
-    val picture = if (record.transferState == InboundMmsTransferState.READY) {
-        firstImage?.let { sequence -> record.bytesForSequence(sequence) }
-    } else {
-        null
+    val firstImageSeq = MmsCardHostLogic.mmsFirstImageSequence(record.message)
+    // Retained picture bytes remembered per what they depend on: no fresh
+    // copyOf() (and no re-decode downstream) on every recomposition while
+    // the record stays READY with the same retained bytes.
+    val picture = remember(record.transferState, record.retainedByteCount, firstImageSeq) {
+        if (record.transferState == InboundMmsTransferState.READY) {
+            firstImageSeq?.let { sequence -> record.bytesForSequence(sequence) }
+        } else {
+            null
+        }
     }
 
     MmsMessageCard(
@@ -114,7 +136,7 @@ private fun MmsCardHostRecord(record: InboundMmsRecord) {
                     withContext(Dispatchers.IO) {
                         CarrierSmsHistoryHolder.mmsDownload(context, sub, tid)
                     }
-                    refreshTick++
+                    withContext(Dispatchers.Main) { refreshTick++ }
                 }
             }
         },
@@ -123,7 +145,7 @@ private fun MmsCardHostRecord(record: InboundMmsRecord) {
                 withContext(Dispatchers.IO) {
                     CarrierSmsHistoryHolder.mmsCancel(context, sub, tid)
                 }
-                refreshTick++
+                withContext(Dispatchers.Main) { refreshTick++ }
             }
         },
         onRetry = {
@@ -134,7 +156,7 @@ private fun MmsCardHostRecord(record: InboundMmsRecord) {
                     withContext(Dispatchers.IO) {
                         CarrierSmsHistoryHolder.mmsDownload(context, sub, tid)
                     }
-                    refreshTick++
+                    withContext(Dispatchers.Main) { refreshTick++ }
                 }
             }
         },
@@ -146,7 +168,7 @@ private fun MmsCardHostRecord(record: InboundMmsRecord) {
                     withContext(Dispatchers.IO) {
                         CarrierSmsHistoryHolder.mmsReleaseTemp(context, sub, tid)
                     }
-                    refreshTick++
+                    withContext(Dispatchers.Main) { refreshTick++ }
                 }
             }
         },
