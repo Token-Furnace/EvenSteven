@@ -39,6 +39,16 @@ class InCallLandscapeOnHoldTest {
         File("app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt")
     ).first { it.exists() }.readText()
 
+    private val activity: String = listOf(
+        File("src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt"),
+        File("app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt")
+    ).first { it.exists() }.readText()
+
+    private val coordinator: String = listOf(
+        File("src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"),
+        File("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
+    ).first { it.exists() }.readText()
+
     private fun assertBefore(container: String, first: String, second: String, label: String) {
         val firstAt = container.indexOf(first)
         val secondAt = container.indexOf(second)
@@ -213,6 +223,27 @@ class InCallLandscapeOnHoldTest {
         assertTrue(
             "inner gate text must carry the phase conjunction",
             screen.contains("val compactIncoming = call.phase == CallPhase.INCOMING &&")
+        )
+    }
+
+    @Test
+    fun dtmfBufferAppendsOnlyAfterAcceptedSend() {
+        // #749: a refused/failed digit must never appear entered. The buffer
+        // append is inside the accepted-send branch, after the coordinator
+        // call whose Boolean is the transmission gate.
+        assertBefore(
+            activity,
+            "if (app.callCoordinator.sendDtmf(ch)) {",
+            "DtmfBuffer(current.callId, dtmfText).append(ch)",
+            "DTMF buffer append must follow the accepted-send gate"
+        )
+        assertTrue(
+            "coordinator sendDtmf must return the SIP send result / cellular gate acceptance",
+            coordinator.contains("fun sendDtmf(digit: Char): Boolean")
+        )
+        assertTrue(
+            "SIP branch must propagate the engine send result",
+            coordinator.contains("CallTransportType.SIP -> sendSipDtmf(primary.callId, digit)")
         )
     }
 
