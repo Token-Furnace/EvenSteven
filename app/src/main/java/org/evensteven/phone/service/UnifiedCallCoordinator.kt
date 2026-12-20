@@ -95,11 +95,16 @@ import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.MediaHealthMonitor
 import org.evensteven.phone.sip.MediaHealthState
+import org.evensteven.phone.sip.PcmTapDirection
 import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryRegistry
 import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.sip.TranscriptionBackendId
+import org.evensteven.phone.sip.TranscriptionEngine
+import org.evensteven.phone.sip.TranscriptionListener
+import org.evensteven.phone.sip.UnavailableReason
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.toMediaActivitySample
 import org.evensteven.phone.telecom.CellularCallManager
@@ -193,6 +198,35 @@ class UnifiedCallCoordinator(
     private val transcriptTap = TranscriptTap(
         storageDir = File(appContext.filesDir, "transcript_tap"),
         enabled = { settingsRepository.isTranscriptTapEnabled() }
+    )
+
+    // NPU-transcript spike availability/transcript listener: category-only
+    // logs (backend, direction, typed reason) - never transcript text.
+    private val transcriptionListener = object : TranscriptionListener {
+        override fun onPartial(backend: TranscriptionBackendId, direction: PcmTapDirection, text: String) {
+            Log.d(TAG, "asr partial backend=$backend direction=$direction")
+        }
+
+        override fun onFinal(backend: TranscriptionBackendId, direction: PcmTapDirection, text: String) {
+            Log.d(TAG, "asr final backend=$backend direction=$direction")
+        }
+
+        override fun onUnavailable(reason: UnavailableReason) {
+            Log.d(TAG, "asr unavailable reason=$reason")
+        }
+    }
+
+    // NPU-transcript spike fallback chain above the tap; constructed inert.
+    // Availability verdicts surface through the listener (category-only logs,
+    // never transcript text). Seam TODO (spike slice): wire start() inside the
+    // isTranscriptTapEnabled() blocks in onCallConnected/onCallEnded, and feed
+    // decoded PCM through pushPcm once engines push tap frames per callKey -
+    // Transcriber/pushPcm are single-call scoped (no callKey), so per-call
+    // lifecycle needs that delivery seam first. Until then the engine is never
+    // started here, keeping the default-off path byte-identical.
+    private val transcriptionEngine = TranscriptionEngine(
+        backends = listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()),
+        listener = transcriptionListener
     )
 
     private var engine: SipEngine? = null
