@@ -2221,7 +2221,7 @@ class BaresipSipEngineTest {
         )
         assertEquals(listOf("acc-1:sip:bob:Bob:hello:m-2"), listener.messages)
         assertEquals(listOf("m-2:DELIVERED:"), listener.messageStates)
-        assertEquals(listOf("$liveKey:true:false:true:true"), listener.videoStates)
+        assertEquals(listOf("$liveKey:true:false:true:true:"), listener.videoStates)
     }
 
     // ------------------------------------------ issue #44 S1 reconcileEnd

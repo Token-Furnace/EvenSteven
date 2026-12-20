@@ -154,7 +154,8 @@ interface VoipEngineListener {
         localVideoEnabled: Boolean,
         remoteVideoEnabled: Boolean,
         incomingVideoOffer: Boolean,
-        canSwitchCamera: Boolean
+        canSwitchCamera: Boolean,
+        codecName: String = ""
     ) = Unit
     fun onAudioDevicesChanged()
     /**

@@ -2739,4 +2739,29 @@ class SipCallTransitionsTest {
         assertNull(SipCallTransitions.videoFailure(null, callId, VideoFailure.CAMERA_NOT_WORKING))
     }
 
+
+    @Test
+    fun videoState_codecName_updatesDetailBadgeAfterUpgrade() {
+        val current = sipCall(detailBadge = "PCMU", isVideoCall = false)
+        val result = SipCallTransitions.videoState(
+            current, callId,
+            local = true, remote = true,
+            incomingOffer = false, canSwitch = true,
+            codecName = "PCMU / H264"
+        )
+        assertEquals("PCMU / H264", result.info?.detailBadge)
+        assertTrue(result.shouldNotify)
+    }
+
+    @Test
+    fun videoState_withoutCodecName_preservesDetailBadge() {
+        val current = sipCall(detailBadge = "PCMU", isVideoCall = false)
+        val result = SipCallTransitions.videoState(
+            current, callId,
+            local = true, remote = false,
+            incomingOffer = false, canSwitch = true
+        )
+        assertEquals("PCMU", result.info?.detailBadge)
+    }
+
 }

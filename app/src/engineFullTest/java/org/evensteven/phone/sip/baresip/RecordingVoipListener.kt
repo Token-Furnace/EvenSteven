@@ -89,8 +89,9 @@ class RecordingVoipListener : VoipEngineListener {
         remoteVideoEnabled: Boolean,
         incomingVideoOffer: Boolean,
         canSwitchCamera: Boolean,
+        codecName: String,
     ) {
-        videoStates += "$callKey:$localVideoEnabled:$remoteVideoEnabled:$incomingVideoOffer:$canSwitchCamera"
+        videoStates += "$callKey:$localVideoEnabled:$remoteVideoEnabled:$incomingVideoOffer:$canSwitchCamera:$codecName"
     }
 
     override fun onAudioDevicesChanged() {

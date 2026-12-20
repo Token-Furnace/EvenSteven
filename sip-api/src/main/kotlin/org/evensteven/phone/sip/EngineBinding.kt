@@ -101,10 +101,11 @@ class EngineBinding(
         remoteVideoEnabled: Boolean,
         incomingVideoOffer: Boolean,
         canSwitchCamera: Boolean,
+        codecName: String,
     ) {
         if (isCurrent()) {
             delegate.onCallVideoStateChanged(
-                callKey, localVideoEnabled, remoteVideoEnabled, incomingVideoOffer, canSwitchCamera,
+                callKey, localVideoEnabled, remoteVideoEnabled, incomingVideoOffer, canSwitchCamera, codecName,
             )
         }
     }

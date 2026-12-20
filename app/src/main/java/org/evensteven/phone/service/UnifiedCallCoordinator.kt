@@ -2943,18 +2943,28 @@ class UnifiedCallCoordinator(
         localVideoEnabled: Boolean,
         remoteVideoEnabled: Boolean,
         incomingVideoOffer: Boolean,
-        canSwitchCamera: Boolean
+        canSwitchCamera: Boolean,
+        codecName: String
     ) {
         val secondary = _sipSecondaryLeg.value
         val isSecondary = secondary?.callId == callKey
         val info = if (isSecondary) secondary else _sipActiveCall.value ?: return
+        val resolvedCodec = codecName.takeIf { it.isNotBlank() } ?: run {
+            val st = engine?.getCallStats(callKey)
+            if (st != null && st.videoCodec.isNotBlank()) {
+                "${st.audioCodec} / ${st.videoCodec}"
+            } else {
+                null
+            }
+        }
         val result = SipCallTransitions.videoState(
             current = info,
             callKey = callKey,
             local = localVideoEnabled,
             remote = remoteVideoEnabled,
             incomingOffer = incomingVideoOffer,
-            canSwitch = canSwitchCamera
+            canSwitch = canSwitchCamera,
+            codecName = resolvedCodec
         )
         val updated = result.info ?: return
         if (updated.callId != callKey) return
