@@ -50,23 +50,25 @@
         "text": "<remoteName or remoteNumber>",
         "stringResource": "R.string.notif_hangup",
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceRecordingTitle": "R.string.recording_title_with_marker"
       },
       "states": [
         "android13_callstyle_with_service: Notification.CallStyle.forOngoingCall(caller, hangupIntent), chronometer, posted via startForeground id 1004",
         "compat_fallback: plain notification id 1002 with text '<phase_active> • <lineLabel>' and Hang up action",
         "no_public_version: ongoing builder does not set a redacted lockscreen version",
         "cancels_incoming_id_1002 before posting",
-        "fgs_mask: ACTIVE_AUDIO or ACTIVE_VIDEO; camera bit excluded when CAMERA not granted"
+        "fgs_mask: ACTIVE_AUDIO or ACTIVE_VIDEO; camera bit excluded when CAMERA not granted",
+        "recording_active: content title uses R.string.recording_title_with_marker when recordingActive is true"
       ],
       "actions": [
         "hang up (R.string.notif_hangup) -> PendingIntent.getBroadcast CallActionReceiver.ACTION_HANGUP (requestCode 3, data evensteven:sip/<callId>)",
         "tap -> PendingIntent.getActivity InCallActivity (requestCode 0)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:471",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:555",
       "dataSource": "UnifiedCallInfo from CallCoordinator",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:471",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:548",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -74,7 +76,7 @@
         "parityNote": "same"
       },
       "conditions": "Posted on SIP call connect/state updates (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1678,1555,1568,2047,2212,2361). CallStyle path requires API 31+ and a live SipForegroundService instance; otherwise the compat builder posts id 1002.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:471",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:548",
       "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:471-551; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:59-66; app/src/main/res/values/strings.xml:110,193",
       "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel, isVideoCall, connectedAtMs"
     },
@@ -135,9 +137,9 @@
         "tap -> PendingIntent.getActivity MainActivity with EXTRA_OPEN_MESSAGE_THREAD (requestCode = notification id); opening the thread marks it read in MainActivity"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:572",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:679",
       "dataSource": "SavedVoipMessage from voipMessageRepository.saveIncoming",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:572",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:665",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -145,8 +147,8 @@
         "parityNote": "same"
       },
       "conditions": "Posted only when activeMessageThreadKey != saved.threadKey (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2548-2558); when the thread is already open it is marked read instead. Mark-read happens on thread open (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:441-449), not from a notification action.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:572",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:572-601; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2540-2559; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:197-224,441-449",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:661",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:661-690; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2540-2559; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:197-224,441-449",
       "dataRefAlso": "remoteDisplayName, body, threadKey; account.effectiveLabel"
     },
     {
@@ -820,9 +822,9 @@
         "Close -> dismiss banner"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:848",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:932",
       "dataSource": "RoleManager/TelecomManager via DefaultDialerHelper",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:848",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:932",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -830,7 +832,7 @@
         "parityNote": "same"
       },
       "conditions": "Role state re-read on resume and on ACTION_DEFAULT_DIALER_CHANGED (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:467-499).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:848",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:932",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:294-304,367-386,467-530,848-964; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:16-52; app/src/main/res/values/strings.xml:25-27,51",
       "dataRefAlso": "isRoleHeld(ROLE_DIALER), defaultDialerPackage"
     },

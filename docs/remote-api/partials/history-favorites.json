@@ -51,7 +51,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:51",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:63",
       "dataSource": "UnifiedCallLogRepository.favorites (local favorites table), search-filtered; AvailableLinesSnapshot for pinned line labels",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:55",
       "enginePaths": {
@@ -60,7 +60,7 @@
         "parity": "identical"
       },
       "conditions": "hosted as MainTab.FAVORITES content (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1042)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:51"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:63"
     },
     {
       "id": "recents_selection_bar",
@@ -171,7 +171,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:129",
       "dataSource": "filteredLogs keys",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:590",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:666",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -360,7 +360,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:181",
       "dataSource": "hasVisibleSipLogs = filteredLogs.any { transportType == SIP }",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:605",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:681",
       "enginePaths": {
         "baresip": "shared UI; clears SIP rows recorded by either engine",
         "linphone": "shared UI; same table",
@@ -389,7 +389,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:218",
       "dataSource": "filteredLogs (empty)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:590",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:666",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -422,7 +422,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:225",
       "dataSource": "filteredLogs",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:590",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:666",
       "enginePaths": {
         "baresip": "shared Compose UI; rows recorded by UnifiedCallCoordinator for baresip calls",
         "linphone": "shared Compose UI; same coordinator path for linphone calls",
@@ -1182,16 +1182,16 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:67",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:79",
       "dataSource": "none (static)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:67",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:80",
       "enginePaths": {
         "baresip": "not engine-specific (local favorites DB)",
         "linphone": "not engine-specific (local favorites DB)",
         "parity": "identical"
       },
       "conditions": "visible when parent (favorites_tab) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:67",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:80",
       "stringRef": "app/src/main/res/values/strings.xml:34 (speed_dial)"
     },
     {
@@ -1212,16 +1212,16 @@
         "tap -> onAddClick: open add-favorite dialog (hosted in MainActivity, outside this slice)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:73",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:85",
       "dataSource": "none",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:73",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:85",
       "enginePaths": {
         "baresip": "not engine-specific (local favorites DB)",
         "linphone": "not engine-specific (local favorites DB)",
         "parity": "identical"
       },
       "conditions": "Add icon has contentDescription null; text labels the button",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:73",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:85",
       "stringRef": "app/src/main/res/values/strings.xml:35 (add)"
     },
     {
@@ -1240,16 +1240,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:82",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:94",
       "dataSource": "filteredFavorites (empty)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:582",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:658",
       "enginePaths": {
         "baresip": "not engine-specific (local favorites DB)",
         "linphone": "not engine-specific (local favorites DB)",
         "parity": "identical"
       },
       "conditions": "centered, 32dp padding, center text alignment",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:82",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:95",
       "stringRef": "app/src/main/res/values/strings.xml:37 (favorites_empty)"
     },
     {
@@ -1273,16 +1273,16 @@
         "tap card -> favorites_card behavior"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:91",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:103",
       "dataSource": "filteredFavorites",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:582",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:658",
       "enginePaths": {
         "baresip": "not engine-specific (local favorites DB)",
         "linphone": "not engine-specific (local favorites DB)",
         "parity": "identical"
       },
       "conditions": "visible when parent (favorites_tab) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:91"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:103"
     },
     {
       "id": "favorites_card",
@@ -1302,7 +1302,7 @@
         "tap -> onCall(fav): place call using pinned line if set"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:124",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:144",
       "dataSource": "FavoriteContact item of filteredFavorites",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/FavoriteContact.kt:3",
       "enginePaths": {
@@ -1311,7 +1311,7 @@
         "parity": "identical"
       },
       "conditions": "grid item key = favorite id",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:124"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:136"
     },
     {
       "id": "favorites_card_edit_button",
@@ -1331,7 +1331,7 @@
         "tap -> onEdit(fav): open edit-favorite dialog (hosted in MainActivity, outside this slice)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:135",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:147",
       "dataSource": "FavoriteContact",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/FavoriteContact.kt:3",
       "enginePaths": {
@@ -1340,7 +1340,7 @@
         "parity": "identical"
       },
       "conditions": "overlaid top-start, 30dp",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:135",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:148",
       "stringRef": "app/src/main/res/values/strings.xml:327 (edit_favorite_title)"
     },
     {
@@ -1361,7 +1361,7 @@
         "tap -> onRemove(fav.id): delete favorite row from local DB (no confirmation in this file)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:148",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:160",
       "dataSource": "FavoriteContact.id",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/FavoriteContact.kt:3",
       "enginePaths": {
@@ -1370,7 +1370,7 @@
         "parity": "identical"
       },
       "conditions": "overlaid top-end, 30dp",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:148",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:161",
       "stringRef": "app/src/main/res/values/strings.xml:36 (remove)"
     },
     {
@@ -1390,7 +1390,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:167",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:179",
       "dataSource": "FavoriteContact.name.firstOrNull()",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/FavoriteContact.kt:3",
       "enginePaths": {
@@ -1399,7 +1399,7 @@
         "parity": "identical"
       },
       "conditions": "visible when parent (favorites_card) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:167"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:186"
     },
     {
       "id": "favorites_card_name",
@@ -1417,7 +1417,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:181",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:193",
       "dataSource": "FavoriteContact.name",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/FavoriteContact.kt:3",
       "enginePaths": {
@@ -1426,7 +1426,7 @@
         "parity": "identical"
       },
       "conditions": "visible when parent (favorites_card) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:181"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:194"
     },
     {
       "id": "favorites_card_number",
@@ -1446,7 +1446,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:188",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:200",
       "dataSource": "AvailableLinesSnapshot.labelFor(fav.pinnedLineId) ?: fav.number",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/LineDescriptors.kt:39",
       "enginePaths": {
@@ -1455,7 +1455,7 @@
         "parity": "identical"
       },
       "conditions": "visible when parent (favorites_card) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:189"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:201"
     }
   ]
 }

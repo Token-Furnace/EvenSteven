@@ -1101,7 +1101,8 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": "R.string.messages_send",
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceBlockedNoReply": "R.string.messages_blocked_folder_no_reply"
       },
       "states": [
         "enabled_online_nonblank",
@@ -1120,7 +1121,8 @@
         "parity": "linphone-only"
       },
       "conditions": "Enabled = canSend; tint primary when enabled, 40% onSurfaceVariant when disabled. Send trims the draft and no-ops when it trims empty.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:181"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:181",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1524"
     },
     {
       "id": "messages_action_dialog",
@@ -1666,6 +1668,123 @@
       },
       "conditions": "smsRoleProof flavour only: sms-provider/sms-inbound/sms-persistence are linked only with -PsmsRoleProof=true (app/build.gradle.kts:203-206); the pure UI state compiles in every build but is deliberately NOT wired into MessagesTab or any app repository in this slice (feature-api/src/main/kotlin/org/evensteven/phone/ui/messages/MmsMessageUiState.kt:16-17). Receiving carrier MMS needs the default-SMS role. No attach/MMS control exists in the Messages composer.",
       "sourceRef": "feature-api/src/main/kotlin/org/evensteven/phone/ui/messages/MmsMessageUiState.kt:129"
+    },
+    {
+      "id": "line_message_picture",
+      "parent": "messages_mms_row",
+      "kind": "image",
+      "role": "picture thumbnail",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_mms_picture_description",
+        "contentDescriptionResource": "R.string.messages_mms_picture_description",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: provider picture item is ready and decodes successfully",
+        "tap-opens-fullscreen-viewer"
+      ],
+      "actions": [
+        "tap: set viewerFile = item.file (opens message_picture_viewer)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt:70",
+      "dataSource": "ProviderMediaStore.Item ready picture file (decoded bounded off main thread)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/ProviderMediaStore.kt:1",
+      "enginePaths": {
+        "baresip": "Not involved: SIP/provider message picture thumbnail, no SIP engine call.",
+        "linphone": "Not involved: SIP/provider message picture thumbnail, no SIP engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown for ready provider message picture items in ProviderPictures().",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt:68"
+    },
+    {
+      "id": "message_picture_viewer",
+      "parent": "messages_mms_row",
+      "kind": "dialog",
+      "role": "fullscreen picture viewer",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_mms_picture_description",
+        "contentDescriptionResource": "R.string.messages_mms_picture_description",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: viewerFile != null",
+        "dismiss-on-tap-or-back"
+      ],
+      "actions": [
+        "tap: onDismiss() clears viewerFile"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt:89",
+      "dataSource": "Selected provider picture File decoded bounded for viewer",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt:83",
+      "enginePaths": {
+        "baresip": "Not involved: local image viewer, no SIP engine call.",
+        "linphone": "Not involved: local image viewer, no SIP engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Opened by tapping line_message_picture; dismiss clears viewer state.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt:88"
+    },
+    {
+      "id": "message_picture_viewer_carrier",
+      "parent": "messages_mms_row",
+      "kind": "dialog",
+      "role": "fullscreen carrier picture viewer",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_mms_picture_description",
+        "contentDescriptionResource": "R.string.messages_mms_picture_description",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: carrier MMS picture viewer opened for a part",
+        "dismiss-on-tap-or-back"
+      ],
+      "actions": [
+        "tap: onDismiss() closes viewer"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt:165",
+      "dataSource": "Carrier MMS picture part URI content://mms/part/<part> decoded bounded for viewer",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt:159",
+      "enginePaths": {
+        "baresip": "Not involved: carrier MMS local image viewer, no SIP engine call.",
+        "linphone": "Not involved: carrier MMS local image viewer, no SIP engine call.",
+        "parity": "cellular-only"
+      },
+      "conditions": "Opened for a carrier MMS picture part; dismiss closes the dialog.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt:164"
+    },
+    {
+      "id": "line_message_picture_unavailable",
+      "parent": "messages_mms_row",
+      "kind": "status_row",
+      "role": "picture unavailable",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_mms_picture_unavailable",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: provider picture item is ready but decode fails/unavailable"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt:61",
+      "dataSource": "ProviderMediaStore.Item ready picture decode result (null after attempted decode)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt:129",
+      "enginePaths": {
+        "baresip": "Not involved: local image decode status, no SIP engine call.",
+        "linphone": "Not involved: local image decode status, no SIP engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown by ProviderPictures() when a ready picture cannot be decoded/shown.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt:119"
     },
     {
       "id": "messages_mms_download_now",

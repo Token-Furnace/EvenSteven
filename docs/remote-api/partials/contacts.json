@@ -622,7 +622,7 @@
         "filter contacts by name, number or T9"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:711",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:793",
       "dataSource": "searchQuery; TelephoneSearch.matchesContact/matchesContactT9/name contains",
       "dataRef": "app/src/main/java/org/evensteven/phone/i18n/TelephoneSearch.kt:57",
       "enginePaths": {
@@ -631,7 +631,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "filteredContacts at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:609; the same query also filters favorites, recents and conversations",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:702"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:795"
     },
     {
       "id": "contacts_search_clear_inline",
@@ -651,16 +651,16 @@
         "clear searchQuery"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:731",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:814",
       "dataSource": "searchQuery",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:679",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:326",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "compactSearch = maxWidth < 308.dp || fontScale >= 1.2f; overlaid at the end of the field",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:731"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:813"
     },
     {
       "id": "contacts_search_clear_trailing",
@@ -680,16 +680,16 @@
         "clear searchQuery"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:744",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:827",
       "dataSource": "searchQuery",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:679",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:326",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "trailing variant in the non-compact layout; same action as contacts_search_clear_inline",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:744"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:826"
     },
     {
       "id": "contacts_permission_prompt",
@@ -707,7 +707,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:55",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:57",
       "dataSource": "hasContactsPermission && hasPhonePermission",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:43",
       "enginePaths": {
@@ -716,7 +716,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "!MainPermissionDecisions.canShowContactsContent(hasContacts, hasPhone)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:56"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:58"
     },
     {
       "id": "contacts_permission_allow",
@@ -736,7 +736,7 @@
         "launch READ_CONTACTS, READ_PHONE_STATE and CALL_PHONE permission request"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:61",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:63",
       "dataSource": "MainPermissionDecisions.contactsTabPermissions()",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:37",
       "enginePaths": {
@@ -745,7 +745,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "permissionsLauncher RequestMultiplePermissions; result refreshes contacts, SIMs and call log",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:62"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:64"
     },
     {
       "id": "contacts_empty_placeholder",
@@ -794,7 +794,7 @@
         "scroll"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:77",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:79",
       "dataSource": "filteredContacts keyed by DeviceContact.id",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactDirectoryState.kt:13",
       "enginePaths": {
@@ -803,7 +803,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "contentPadding bottom 88.dp for the FAB; items contentType contact",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:77"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:79"
     },
     {
       "id": "contact_row_item",
@@ -853,7 +853,7 @@
         "onQuickCall(contact) -> handleListTap(TapSource.Contact(number, name))"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:138",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:140",
       "dataSource": "DeviceContact.number / name",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt:40",
       "enginePaths": {
@@ -862,7 +862,7 @@
         "parity": "identical"
       },
       "conditions": "trailing IconButton inside the clickable row; click does not open the card",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:139"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/ContactsTab.kt:143"
     }
   ]
 }
