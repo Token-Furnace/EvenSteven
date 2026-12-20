@@ -673,6 +673,36 @@ subprojects {
         self.assert_fail(self.run_guard(self.make_tree(mutate)),
                          ":feature-push-google")
 
+    def test_google_when_always_true_first_branch_fails(self):
+        # ccpump r2 on #727: a prepended always-true branch makes the
+        # canonical branches dead code and must NOT bind.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "googlePushRaw == null -> false",
+                    "true -> true\n    googlePushRaw == null -> false", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
+    def test_google_when_else_accepts_fails(self):
+        # ccpump r2: else -> true (invalid accepted, error string kept
+        # in a comment) must NOT bind.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "else -> throw org.gradle.api.GradleException(",
+                    "else -> true // throw org.gradle.api.GradleException(", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
     def test_google_coordinate_in_free_module_fails(self):
         tree = self.make_tree(lambda t: append_dependency(
             t, "feature-push-android/build.gradle.kts",

@@ -149,6 +149,13 @@ def google_problems(settings: str, app: str):
         for frag in GOOGLE_VALUE_FRAGMENTS:
             if frag not in text:
                 out.append(f"{name}: missing googlePush value fragment {frag!r}")
+        if "else -> throw" not in text:
+            out.append(f"{name}: missing rejecting else branch (#708)")
+        for line in text.splitlines():
+            if ("-> true" in line and "isEmpty()" not in line
+                    and 'equals("true"' not in line):
+                out.append(
+                    f"{name}: unexpected true-result branch: {line.strip()!r}")
     if "if (googlePush)" not in settings or 'include(":feature-push-google")' not in settings:
         out.append("settings: :feature-push-google not gated on parsed googlePush")
     if "incompatible with -PfdroidWithoutAmr=true" not in settings:
@@ -216,6 +223,28 @@ class GooglePushSwitch(unittest.TestCase):
         self.assertNotEqual(mutated_a, self.gradle)
         found = google_problems(mutated_s, mutated_a)
         self.assertTrue(found, "bare-empty flipped OFF must fail the pin")
+
+    def test_prepended_always_true_branch_fails(self):
+        def mut(t):
+            return t.replace(
+                "googlePushRaw == null -> false",
+                "true -> true\n    googlePushRaw == null -> false", 1)
+        ms, ma = mut(self.settings), mut(self.gradle)
+        self.assertNotEqual(ms, self.settings)
+        self.assertNotEqual(ma, self.gradle)
+        self.assertTrue(google_problems(ms, ma),
+                        "prepended always-true branch must fail the pin")
+
+    def test_else_accepting_fails(self):
+        def mut(t):
+            return t.replace(
+                "else -> throw org.gradle.api.GradleException(",
+                "else -> true // throw org.gradle.api.GradleException(", 1)
+        ms, ma = mut(self.settings), mut(self.gradle)
+        self.assertNotEqual(ms, self.settings)
+        self.assertNotEqual(ma, self.gradle)
+        self.assertTrue(google_problems(ms, ma),
+                        "accepting else must fail the pin")
 
     def test_hardcoded_google_push_field_fails(self):
         mutated = re.sub(

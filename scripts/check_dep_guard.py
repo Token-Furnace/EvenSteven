@@ -498,6 +498,19 @@ def if_property_spans(text):
                 and _branch_result('equals("true"', "true")
                 and _branch_result('equals("false"', "false")):
             continue
+        # No other branch may yield true (an always-true or permissive
+        # first branch makes the canonical branches dead code), and the
+        # else must throw (invalid values rejected, never accepted) -
+        # ccpump r2 on #727.
+        if any(result.split()[:1] == ["true"]
+               and "isEmpty()" not in cond
+               and 'equals("true"' not in cond
+               for cond, result in conds):
+            continue
+        if not any(cond.strip() == "else"
+                   and result.startswith("throw")
+                   for cond, result in conds):
+            continue
         for bound_name, prop in list(bindings.items()):
             if any(re.search(rf"\b{re.escape(bound_name)}\b", cond)
                    for cond, _ in conds):
