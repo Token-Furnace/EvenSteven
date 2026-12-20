@@ -17,6 +17,9 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,6 +37,12 @@ func testCAAndLeaf(t *testing.T) (tls.Certificate, *x509.CertPool) {
 // testCAAndLeafWindow is testCAAndLeaf with an explicit leaf validity
 // window (issue #625 Go-leg tests: expired / not-yet-valid leaves).
 func testCAAndLeafWindow(t *testing.T, notBefore, notAfter time.Time) (tls.Certificate, *x509.CertPool) {
+	t.Helper()
+	cert, pool, _ := testCAAndLeafWindowPEM(t, notBefore, notAfter)
+	return cert, pool
+}
+
+func testCAAndLeafWindowPEM(t *testing.T, notBefore, notAfter time.Time) (tls.Certificate, *x509.CertPool, []byte) {
 	t.Helper()
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -88,7 +97,7 @@ func testCAAndLeafWindow(t *testing.T, notBefore, notAfter time.Time) (tls.Certi
 	if !pool.AppendCertsFromPEM(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})) {
 		t.Fatal("CA PEM not appended")
 	}
-	return cert, pool
+	return cert, pool, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
 }
 
 func startTestTlsServer(t *testing.T, cert tls.Certificate) (addr string, accept func() (net.Conn, error), closeFn func()) {
@@ -186,6 +195,64 @@ func TestDialSocksRemoteCertDateCode(t *testing.T) {
 			if got := relayTLSDateFailureCode(err); got != tc.want {
 				t.Fatalf("relayTLSDateFailureCode(%v) = %d, want %d", err, got, tc.want)
 			}
+		})
+	}
+}
+
+// TestEnsureSocksRelayCertDateCodes drives EnsureSocksRelay against
+// expired / not-yet-valid / valid TLS registrars (issue #625 Go
+// leg): the eager probe in startSocksTunnel must surface date
+// failures as -2/-3 at creation time, while a healthy registrar
+// returns a loopback port.
+func TestEnsureSocksRelayCertDateCodes(t *testing.T) {
+	cases := []struct {
+		name      string
+		notBefore time.Time
+		notAfter  time.Time
+		label     string
+		want      func(int) bool
+	}{
+		{"expired", time.Now().Add(-2 * time.Hour), time.Now().Add(-time.Hour), "-2", func(c int) bool { return c == -2 }},
+		{"not yet valid", time.Now().Add(time.Hour), time.Now().Add(2 * time.Hour), "-3", func(c int) bool { return c == -3 }},
+		{"valid", time.Now().Add(-time.Hour), time.Now().Add(time.Hour), ">0", func(c int) bool { return c > 0 }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cert, _, caPEM := testCAAndLeafWindowPEM(t, tc.notBefore, tc.notAfter)
+			tlsAddr, accept, closeFn := startTestTlsServer(t, cert)
+			defer closeFn()
+			go func() {
+				for {
+					conn, err := accept()
+					if err != nil {
+						return
+					}
+					go func(c net.Conn) {
+						defer func() { _ = c.Close() }()
+						_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+						buf := make([]byte, 64)
+						_, _ = c.Read(buf)
+					}(conn)
+				}
+			}()
+			_, socksAddr := startFakeSocksServer(t, tlsAddr, "accept")
+			proxyHost, proxyPortStr, err := net.SplitHostPort(socksAddr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			proxyPort, err := strconv.Atoi(proxyPortStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			caPath := filepath.Join(t.TempDir(), "ca.pem")
+			if err := os.WriteFile(caPath, caPEM, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got := EnsureSocksRelay(proxyHost, proxyPort, "socks-user", "socks-pass", false, "127.0.0.1", 5061, caPath)
+			if !tc.want(got) {
+				t.Fatalf("EnsureSocksRelay = %d, want %s", got, tc.label)
+			}
+			StopAllRelays()
 		})
 	}
 }
@@ -1371,27 +1438,36 @@ func TestServeFramedOverSocksForwardsSipFrames(t *testing.T) {
 	tlsAddr, accept, closeFn := startTestTlsServer(t, cert)
 	defer closeFn()
 
-	// Fake TLS SIP registrar: read one frame, reply 200.
+	// Fake TLS SIP registrar: read one frame, reply 200. Accept loop
+	// (not single-accept): startSocksTunnel's eager probe dial
+	// consumes one connection before the real framed leg (#625).
 	received := make(chan string, 1)
 	go func() {
-		conn, err := accept()
-		if err != nil {
-			return
+		for {
+			conn, err := accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer func() { _ = conn.Close() }()
+				frame, err := readSipTcpFrame(bufio.NewReader(conn))
+				if err != nil {
+					return
+				}
+				select {
+				case received <- string(frame):
+				default:
+				}
+				resp := "SIP/2.0 200 OK\r\n" +
+					"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1\r\n" +
+					"From: <sip:101@127.0.0.1>;tag=1\r\n" +
+					"To: <sip:101@127.0.0.1>\r\n" +
+					"Call-ID: t1\r\n" +
+					"CSeq: 1 REGISTER\r\n" +
+					"Content-Length: 0\r\n\r\n"
+				_, _ = conn.Write([]byte(resp))
+			}(conn)
 		}
-		defer func() { _ = conn.Close() }()
-		frame, err := readSipTcpFrame(bufio.NewReader(conn))
-		if err != nil {
-			return
-		}
-		received <- string(frame)
-		resp := "SIP/2.0 200 OK\r\n" +
-			"Via: SIP/2.0/TCP 127.0.0.1:5060;branch=z9hG4bK1\r\n" +
-			"From: <sip:101@127.0.0.1>;tag=1\r\n" +
-			"To: <sip:101@127.0.0.1>\r\n" +
-			"Call-ID: t1\r\n" +
-			"CSeq: 1 REGISTER\r\n" +
-			"Content-Length: 0\r\n\r\n"
-		_, _ = conn.Write([]byte(resp))
 	}()
 
 	socks, socksAddr := startFakeSocksServer(t, tlsAddr, "accept")

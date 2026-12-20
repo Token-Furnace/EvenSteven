@@ -3,10 +3,10 @@ package tsbridge
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -53,6 +53,10 @@ var (
 	server       *tsnet.Server
 	runCancel    context.CancelFunc
 	runGen       uint64
+	// relayStopGen increments on every StopAllRelays; Ensure*
+	// creations capturing it before probing abort insertion when it
+	// changes mid-creation (full teardown raced the probe).
+	relayStopGen uint64
 	callback     StatusCallback
 	relayEventCb RelayEventCallback
 	curState     = "STOPPED"
@@ -636,8 +640,6 @@ func emitRelayMediaFailed(key, reason string) {
 	}
 }
 
-// EnsureSocksRelay opens (or reuses) a loopback SIP relay whose remote
-// leg dials remoteHost:remotePort through an authenticated SOCKS5 proxy
 // relayTLSDateFailureCode maps a relay-setup TLS dial failure to the
 // Ensure* return code (issue #625 Go leg): -2 = peer certificate
 // expired, -3 = peer certificate not yet valid, -1 = anything else.
@@ -677,6 +679,8 @@ func relayTLSDateFailureCode(err error) int {
 	return -1
 }
 
+// EnsureSocksRelay opens (or reuses) a loopback SIP relay whose remote
+// leg dials remoteHost:remotePort through an authenticated SOCKS5 proxy
 // and then verified TLS (issue #52 Slice A; owner decision: SOCKS5+TURN
 // is our network plugin below both engines). The engine talks plaintext
 // to the loopback leg; framed SIP then flows with no SDP/media rewrite
@@ -713,11 +717,15 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 		return -1
 	}
 
-	// Creation is serialized under mu: concurrent callers for the same
-	// key get the one relay (no untracked duplicate listeners), and a
-	// concurrent StopAllRelays either runs entirely before creation
-	// or closes the inserted relay.
+	// Double-checked insertion: the fast path returns an existing
+	// relay under mu; creation (including the startSocksTunnel probe
+	// dial, whose failure paths emitLog and therefore take mu) runs
+	// WITHOUT mu held, and insertion re-checks under mu — a concurrent
+	// creator that loses the race closes its duplicate and returns
+	// the winner's port. A concurrent StopAllRelays either runs
+	// entirely before creation or closes the inserted relay.
 	mu.Lock()
+	capturedRunGen, capturedStopGen := runGen, relayStopGen
 	if existing, ok := relays[key]; ok {
 		if existing.socksCredHash == credHash {
 			port := existing.localPort
@@ -727,6 +735,7 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 		existing.close()
 		delete(relays, key)
 	}
+	mu.Unlock()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	inst := &sipRelayInstance{
@@ -748,11 +757,27 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 	}
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
-		mu.Unlock()
 		emitLog("SOCKS SIP relay error for " + key + ": " + err.Error())
 		return relayTLSDateFailureCode(err)
 	}
 	go inst.cleanupLoop(ctx)
+	mu.Lock()
+	if runGen != capturedRunGen || relayStopGen != capturedStopGen {
+		// Stop/StopAllRelays raced creation: do not resurrect.
+		mu.Unlock()
+		inst.close()
+		return -1
+	}
+	if existing, ok := relays[key]; ok {
+		if existing.socksCredHash == credHash {
+			port := existing.localPort
+			mu.Unlock()
+			inst.close()
+			return port
+		}
+		existing.close()
+		delete(relays, key)
+	}
 	relays[key] = inst
 	port := inst.localPort
 	mu.Unlock()
@@ -812,6 +837,7 @@ func EnsureSocksTurnRelay(
 	}
 
 	mu.Lock()
+	capturedRunGen, capturedStopGen := runGen, relayStopGen
 	if existing, ok := relays[key]; ok {
 		if existing.socksCredHash == credHash {
 			port := existing.localPort
@@ -821,6 +847,9 @@ func EnsureSocksTurnRelay(
 		existing.close()
 		delete(relays, key)
 	}
+	// Creation/probe runs without mu held (see EnsureSocksRelay);
+	// insertion below re-checks under mu.
+	mu.Unlock()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	inst := &sipRelayInstance{
@@ -852,11 +881,27 @@ func EnsureSocksTurnRelay(
 	}
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
-		mu.Unlock()
 		emitLog("SOCKS+TURN relay error for " + key + ": " + err.Error())
 		return relayTLSDateFailureCode(err)
 	}
 	go inst.cleanupLoop(ctx)
+	mu.Lock()
+	if runGen != capturedRunGen || relayStopGen != capturedStopGen {
+		// Stop/StopAllRelays raced creation: do not resurrect.
+		mu.Unlock()
+		inst.close()
+		return -1
+	}
+	if existing, ok := relays[key]; ok {
+		if existing.socksCredHash == credHash {
+			port := existing.localPort
+			mu.Unlock()
+			inst.close()
+			return port
+		}
+		existing.close()
+		delete(relays, key)
+	}
 	relays[key] = inst
 	port := inst.localPort
 	mu.Unlock()
@@ -886,6 +931,7 @@ func RebindSocksTurnRelays() {
 // StopAllRelays closes all active loopback SIP/RTP relays without stopping tsnet.
 func StopAllRelays() {
 	mu.Lock()
+	relayStopGen++
 	for k, r := range relays {
 		r.close()
 		delete(relays, k)
