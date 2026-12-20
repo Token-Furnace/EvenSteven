@@ -120,6 +120,125 @@ class ActualAudioRouteProviderTest {
     // ------------------------------------------- provider fallback contract
 
     @Test
+    fun throwingSnapshotSourcePublishesEmptyRoutesAndDoesNotCrash() {
+        var boom = false
+        val good = ActualAudioSnapshot(
+            communicationType = AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            communicationIsSink = true,
+            communicationIsSource = true
+        )
+        val published = mutableListOf<ActualAudioRoutes>()
+        val provider = ActualAudioRouteProvider(
+            audioManager = null,
+            snapshotSource = { if (boom) throw IllegalStateException("audio stack exploded") else good },
+            onRoutes = { published += it }
+        )
+
+        provider.start()
+        assertEquals(listOf(ActualAudioRoutes(AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH)), published)
+
+        boom = true
+        // A throwing snapshot resolves to empty routes: the actual override is
+        // cleared so callers fall back to the engine-confirmed values upstream.
+        val sampled = provider.sample()
+        assertEquals(ActualAudioRoutes(), sampled)
+        assertEquals(
+            listOf(
+                ActualAudioRoutes(AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH),
+                ActualAudioRoutes()
+            ),
+            published
+        )
+        assertFalse(published.last().hasData)
+    }
+
+    @Test
+    fun throwingSnapshotSourceAtStartDoesNotCrashAndPublishesNothing() {
+        val published = mutableListOf<ActualAudioRoutes>()
+        val provider = ActualAudioRouteProvider(
+            audioManager = null,
+            snapshotSource = { throw IllegalStateException("audio stack exploded") },
+            onRoutes = { published += it }
+        )
+
+        provider.start()
+        assertEquals(ActualAudioRoutes(), provider.sample())
+        // The empty fallback dedupes against the initial empty last value, so
+        // nothing is republished while the override was never set.
+        assertTrue(published.isEmpty())
+    }
+
+    @Test
+    fun sampleAfterStopDoesNotRepublishQueuedCallbackGuard() {
+        var boom = false
+        var snapshot = ActualAudioSnapshot(
+            communicationType = AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            communicationIsSink = true,
+            communicationIsSource = true
+        )
+        val published = mutableListOf<ActualAudioRoutes>()
+        val provider = ActualAudioRouteProvider(
+            audioManager = null,
+            snapshotSource = {
+                if (boom) throw IllegalStateException("audio stack exploded") else snapshot
+            },
+            onRoutes = { published += it }
+        )
+
+        provider.start()
+        assertEquals(listOf(ActualAudioRoutes(AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH)), published)
+        provider.stop()
+        assertEquals(2, published.size)
+        assertFalse(published.last().hasData)
+
+        // A queued AudioDeviceCallback after stop() only calls sample(), which
+        // must not republish routes for the dead call.
+        snapshot = ActualAudioSnapshot(
+            communicationType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            communicationIsSink = true
+        )
+        provider.sample()
+        assertEquals(2, published.size)
+
+        provider.sample()
+        assertEquals(2, published.size)
+
+        // The stale-callback guard reads before the snapshot source: a throwing
+        // source after stop() neither crashes nor republishes.
+        boom = true
+        assertEquals(ActualAudioRoutes(), provider.sample())
+        assertEquals(2, published.size)
+
+        // A second stop() force-publishes empty routes, which dedupes against
+        // the already-empty last value: no duplicate publish.
+        provider.stop()
+        assertEquals(2, published.size)
+    }
+
+    @Test
+    fun doubleStartPublishesRoutesOnceWithoutDuplicates() {
+        val snapshot = ActualAudioSnapshot(
+            communicationType = AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            communicationIsSink = true,
+            communicationIsSource = true
+        )
+        val published = mutableListOf<ActualAudioRoutes>()
+        val provider = ActualAudioRouteProvider(
+            audioManager = null,
+            snapshotSource = { snapshot },
+            onRoutes = { published += it }
+        )
+
+        provider.start()
+        assertEquals(listOf(ActualAudioRoutes(AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH)), published)
+
+        // A second start() with unchanged device state republishes nothing.
+        provider.start()
+        assertEquals(1, published.size)
+        assertEquals(listOf(ActualAudioRoutes(AudioRoute.BLUETOOTH, AudioRoute.BLUETOOTH)), published)
+    }
+
+    @Test
     fun providerWithoutAudioManagerFallsBackWithoutThrowing() {
         var published: ActualAudioRoutes? = null
         val provider = ActualAudioRouteProvider(audioManager = null) { published = it }
