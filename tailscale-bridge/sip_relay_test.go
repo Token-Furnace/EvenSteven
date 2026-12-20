@@ -775,6 +775,12 @@ func TestPumpMidWriteFlushDoesNotStrand(t *testing.T) {
 	}
 	// Idle flush while the write is parked (v2 unregistered here).
 	relay.flushRelayStats()
+	relay.statsMu.Lock()
+	preTracked := relay.statsTracked
+	relay.statsMu.Unlock()
+	if preTracked {
+		t.Fatal("precondition broken: relay still tracked after idle flush mid-write")
+	}
 	close(tail.release)
 
 	deadline := time.Now().Add(2 * time.Second)
