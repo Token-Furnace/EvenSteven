@@ -143,10 +143,13 @@ if (smsProofShip && !smsRoleProof) {
     )
 }
 
-// Reporting-only in this slice: the AAR still ships in every build;
-// AAR exclusion wiring is a #23 follow-up.
+// Issue #23: -PwithoutEmbeddedTailscale=true builds an AAR-less variant:
+// the gomobile adapter source set and the tailscale-bridge AAR dependency
+// are absent, and the 16K gate does not require libgojni.so. The runtime
+// reporting mirror (WITHOUT_EMBEDDED_TAILSCALE BuildConfig) is unchanged.
 val withoutEmbeddedTailscale =
     providers.gradleProperty("withoutEmbeddedTailscale").orNull == "true"
+val withEmbeddedTailscale = !withoutEmbeddedTailscale
 
 // Optional Google (FCM) push transport switch (#708): value semantics,
 // identical parsing in settings.gradle.kts (pinned by
@@ -376,7 +379,7 @@ android {
                 java.srcDir("src/engineFull/java")
                 resources.srcDir("src/engineFull/resources")
             }
-            if (!engineFree && baresipNative) {
+<            if (!engineFree && baresipNative) {
                 // Issue #44: scripts/build-baresip.sh output (gitignored,
                 // never committed - .gitignore:19) is otherwise consumed by
                 // nothing: :engine-baresip is a java-library, so AGP never
@@ -406,6 +409,13 @@ android {
                 java.srcDir("src/mlkitFull/java")
             } else {
                 java.srcDir("src/mlkitStub/java")
+            }
+            if (withEmbeddedTailscale) {
+                // Issue #23: gomobile bridge adapter in its own tree, present
+                // only in AAR builds (same absent-not-excluded rule as above):
+                // an AAR-less build must never see gomobile types at all.
+                java.srcDir("src/withTailscale/java")
+                resources.srcDir("src/withTailscale/resources")
             }
         }
         getByName("test") {
@@ -529,6 +539,7 @@ android {
             // same ServiceLoader file; merge the entries instead of failing
             // on (or silently keeping only one) duplicate resource paths.
             merges += "META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider"
+            merges += "META-INF/services/org.evensteven.feature.TailnetBridgeProvider"
         }
     }
 }
@@ -684,12 +695,15 @@ dependencies {
             exclude(group = "com.google.android.material", module = "material")
         }
     }
-    if (mlkitEngine) {
+<    if (mlkitEngine) {
         // Issue #834: ML Kit GenAI speech recognition (Basic + Advanced share
         // this one BETA artifact). Only this guarded block may name it; the
         // default/engineFree/F-Droid builds never resolve it.
         implementation(libs.mlkit.genai.speech.recognition)
         androidTestImplementation(libs.mlkit.genai.speech.recognition)
+    }
+    if (withEmbeddedTailscale) {
+        implementation(files("libs/tailscale-bridge.aar"))
     }
 
     testImplementation(libs.junit)
@@ -756,6 +770,7 @@ androidComponents.onVariants { variant ->
         val verifierScript = rootProject.file("scripts/verify-16k-apk.py")
         inputs.property("abis", shippedAbis)
         inputs.property("fdroidWithoutAmr", fdroidWithoutAmr)
+        inputs.property("withoutEmbeddedTailscale", withoutEmbeddedTailscale)
         inputs.files(nativeInputs)
         inputs.files(checkerScript, verifierScript)
         inputs.files(variant.sources.jniLibs!!.all)
@@ -764,7 +779,10 @@ androidComponents.onVariants { variant ->
                 .map { it.asFile }.filter { it.exists() }
             val command = mutableListOf("python3", checkerScript.absolutePath)
             val shipped64 = shippedAbis.filter { it == "arm64-v8a" || it == "x86_64" }
-            command += listOf("--abi", shipped64.joinToString(","), "--require-lib", "libgojni.so")
+<            command += listOf("--abi", shipped64.joinToString(","))
+            if (withEmbeddedTailscale) {
+                command += listOf("--require-lib", "libgojni.so")
+            }
             // libsqlcipher.so is BASE in every variant (check_base_modules.py) — require it like libgojni.
             command += listOf("--require-lib", "libsqlcipher.so")
             if (!fdroidWithoutAmr && "arm64-v8a" in shipped64) {
