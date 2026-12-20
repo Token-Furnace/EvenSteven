@@ -19,7 +19,7 @@ class DirectNtfyClient(
     private val onStateChanged: (connected: Boolean, detail: String) -> Unit,
     private val onWake: () -> Unit,
     private val logSink: (String) -> Unit
-) {
+) : PushClient {
 
     private val running = AtomicBoolean(false)
     private val reconnectNowRequested = AtomicBoolean(false)
@@ -28,7 +28,7 @@ class DirectNtfyClient(
     @Volatile
     private var activeConnection: HttpURLConnection? = null
 
-    fun start() {
+    override fun start() {
         if (!running.compareAndSet(false, true)) return
         workerThread = Thread({ runLoop() }, "EvenSteven-NtfySSE").apply {
             isDaemon = true
@@ -37,13 +37,13 @@ class DirectNtfyClient(
     }
 
     /** Wakes the reconnect backoff sleep immediately when Android network returns. */
-    fun reconnectNow() {
+    override fun reconnectNow() {
         if (!running.get()) return
         reconnectNowRequested.set(true)
         runCatching { workerThread?.interrupt() }
     }
 
-    fun stop() {
+    override fun stop() {
         if (!running.compareAndSet(true, false)) return
         runCatching { activeConnection?.disconnect() }
         activeConnection = null

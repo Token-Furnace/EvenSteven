@@ -444,6 +444,18 @@
     <string name="screening_blocked_title">Números bloqueados</string>
     <string name="screening_allowed_title">Números permitidos</string>
     <string name="screening_disclaimer">Filtra las llamadas móviles entrantes que Android entrega a EvenSteven. Las llamadas pueden seguir sonando si no hay acceso a contactos, rol de filtrado o datos del llamante. Las llamadas SIP y salientes no se filtran.</string>
+
+    <string name="sms_screening_section_title">Filtrado de SMS</string>
+    <string name="sms_screening_enable_title">Filtrar SMS entrantes</string>
+    <string name="sms_screening_enable_subtitle">Ayuda a decidir qué mensajes de texto entrantes se entregan.</string>
+    <string name="sms_screening_reject_unknown_title">Rechazar remitentes desconocidos</string>
+    <string name="sms_screening_reject_unknown_subtitle">Rechazar en silencio SMS de remitentes que no son contactos guardados.</string>
+    <string name="sms_screening_reject_withheld_title">Rechazar remitentes ocultos</string>
+    <string name="sms_screening_reject_withheld_subtitle">Rechazar en silencio SMS sin número de remitente visible.</string>
+    <string name="sms_screening_shared_lists_hint">Los números bloqueados y permitidos se comparten con el filtrado de llamadas. Edítalos en la sección Filtrado de llamadas.</string>
+    <string name="sms_saved_senders_only_title">Solo remitentes guardados</string>
+    <string name="sms_saved_senders_only_subtitle">Alertar solo cuando el remitente es un contacto guardado.</string>
+    <string name="sms_screening_disclaimer">Filtra los mensajes de texto entrantes que EvenSteven entrega. Los mensajes pueden seguir entregándose si no hay acceso a contactos, rol de SMS o datos del remitente. Los SMS salientes no se filtran.</string>
     <string name="recording_title">Grabación de llamadas</string>
     <string name="recording_subtitle">Desactivado por defecto. Si está activado, cada grabación sigue necesitando tu confirmación en la llamada.</string>
     <string name="recordings_delete_for">Eliminar %1$s</string>
@@ -493,4 +505,22 @@
     <string name="account_caller_id_provider_note">El número de identificación lo establece tu proveedor. Muchos operadores muestran su propia búsqueda CNAM en lugar del nombre enviado.</string>
     <string name="account_caller_id_name_error">Usa hasta 15 caracteres, sin comillas ni caracteres de control.</string>
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
+    <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
+    <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
+    <string name="media_relay_policy_label">Media relay</string>
+    <string name="media_relay_policy_off">Off</string>
+    <string name="media_relay_policy_preferred">Prefer relay</string>
+    <string name="media_relay_policy_only">Relay only</string>
+    <string name="turn_relay_section_title">TURN relay</string>
+    <string name="turn_relay_host_hint">TURN server host</string>
+    <string name="turn_relay_username_hint">TURN username (optional)</string>
+    <string name="turn_relay_password_hint">TURN password</string>
+    <string name="turn_relay_password_show">Show TURN password</string>
+    <string name="turn_relay_password_hide">Hide TURN password</string>
+    <string name="turn_relay_realm_hint">TURN realm (optional)</string>
+    <string name="turn_relay_transport_label">TURN transport</string>
+    <string name="turn_relay_transport_tls">TLS</string>
+    <string name="turn_relay_transport_tcp">TCP</string>
+    <string name="turn_relay_transport_udp">UDP</string>
+    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
 </resources>

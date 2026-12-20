@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -84,7 +85,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -335,6 +338,22 @@ internal fun PixelInCallScreen(
             )
         }
 
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // #678 landscape incoming: the full-screen Answer/Decline controls
+            // must stay on-screen and tappable when a call arrives in landscape
+            // (short window height). Portrait keeps the spacious layout; active
+            // calls are untouched (gate is phase INCOMING).
+            val landscapeWindow =
+                LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val compactIncoming = call.phase == CallPhase.INCOMING &&
+                InCallLogic.compactIncomingPresentation(
+                    landscape = landscapeWindow,
+                    windowHeightDp = maxHeight.value,
+                    fontScale = LocalDensity.current.fontScale
+                )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -390,7 +409,7 @@ internal fun PixelInCallScreen(
                     }
                 }
 
-                if (call.detailBadge.isNotBlank()) {
+                if (!compactIncoming && call.detailBadge.isNotBlank()) {
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -584,7 +603,7 @@ internal fun PixelInCallScreen(
                 }
             }
 
-            Spacer(Modifier.height(if (keypadVisible) 8.dp else 28.dp))
+            Spacer(Modifier.height(if (keypadVisible || compactIncoming) 8.dp else 28.dp))
 
             // Caller Identity (compacts cleanly when DTMF keypad is open on small screens)
             val callerBadge = InCallLogic.callerSourceBadge(call, presentationAllowsName)
@@ -599,7 +618,7 @@ internal fun PixelInCallScreen(
                         style = if (keypadVisible) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Normal,
                         textAlign = TextAlign.Center,
-                        maxLines = if (keypadVisible) 1 else 2,
+                        maxLines = if (keypadVisible || compactIncoming) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
                         color = if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f, fill = false)
@@ -715,7 +734,7 @@ internal fun PixelInCallScreen(
                 }
             }
 
-            if (!keypadVisible && call.remoteNumber.isNotBlank() && call.remoteNumber != call.remoteName) {
+            if (!keypadVisible && !compactIncoming && call.remoteNumber.isNotBlank() && call.remoteNumber != call.remoteName) {
                 Spacer(Modifier.height(4.dp))
                 IdentityScrim(onVideo = onVideoScrim) {
                     Text(
@@ -742,7 +761,12 @@ internal fun PixelInCallScreen(
             }
 
             if (!keypadVisible) {
-                if (showVideoStage && remoteVideoLive) {
+                if (compactIncoming) {
+                    // #678 landscape incoming: drop the pulsing avatar (the same
+                    // weight-only placeholder the live-video stage uses) so the
+                    // full-screen Answer/Decline controls below stay on-screen.
+                    Spacer(Modifier.weight(1f))
+                } else if (showVideoStage && remoteVideoLive) {
                     Spacer(Modifier.weight(1f))
                 } else {
                     Spacer(Modifier.weight(1f))
@@ -846,7 +870,12 @@ internal fun PixelInCallScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 20.dp),
+                        .padding(bottom = 20.dp)
+                        .then(
+                            // #678 landscape incoming: belt-and-braces scroll for
+                            // windows too short even for the compact presentation.
+                            if (compactIncoming) Modifier.verticalScroll(rememberScrollState()) else Modifier
+                        ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (call.transportType == CallTransportType.SIP && call.incomingVideoOffer) {
@@ -862,7 +891,7 @@ internal fun PixelInCallScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(58.dp)
+                                .height(if (compactIncoming) 48.dp else 58.dp)
                         ) {
                             Icon(Icons.Rounded.Videocam, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
@@ -893,7 +922,7 @@ internal fun PixelInCallScreen(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(64.dp)
+                                .height(if (compactIncoming) 52.dp else 64.dp)
                         ) {
                             Icon(Icons.Rounded.CallEnd, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
@@ -919,7 +948,7 @@ internal fun PixelInCallScreen(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(64.dp)
+                                .height(if (compactIncoming) 52.dp else 64.dp)
                         ) {
                             Icon(Icons.Rounded.Call, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
@@ -1101,6 +1130,7 @@ internal fun PixelInCallScreen(
                     }
                 }
             }
+        }
         }
 
         // Local camera PiP preview overlay (top-end) when local video is active

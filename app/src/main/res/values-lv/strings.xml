@@ -450,6 +450,18 @@
     <string name="screening_blocked_title">Bloķētie numuri</string>
     <string name="screening_allowed_title">Atļautie numuri</string>
     <string name="screening_disclaimer">Filtrē ienākošos mobilos zvanus, ko Android piegādā EvenSteven. Zvani joprojām var zvanīt, ja nav piekļuves kontaktiem, filtrēšanas lomas vai zvanītāja informācijas. SIP un izejošie zvani netiek filtrēti.</string>
+
+    <string name="sms_screening_section_title">SMS filtrēšana</string>
+    <string name="sms_screening_enable_title">Filtrēt ienākošos tekstus</string>
+    <string name="sms_screening_enable_subtitle">Palīdz izlemt, kuri ienākošie īsziņu ziņojumi tiek piegādāti.</string>
+    <string name="sms_screening_reject_unknown_title">Noraidīt nezināmus sūtītājus</string>
+    <string name="sms_screening_reject_unknown_subtitle">Klusi noraidīt īsziņas no sūtītājiem, kas nav saglabāti kontakti.</string>
+    <string name="sms_screening_reject_withheld_title">Noraidīt slēptos sūtītājus</string>
+    <string name="sms_screening_reject_withheld_subtitle">Klusi noraidīt īsziņas bez redzama sūtītāja numura.</string>
+    <string name="sms_screening_shared_lists_hint">Bloķētie un atļautie numuri tiek koplietoti ar zvanu filtrēšanu. Rediģējiet tos zvanu filtrēšanas sadaļā.</string>
+    <string name="sms_saved_senders_only_title">Tikai saglabātie sūtītāji</string>
+    <string name="sms_saved_senders_only_subtitle">Brīdināt tikai tad, ja sūtītājs ir saglabāts kontakts.</string>
+    <string name="sms_screening_disclaimer">Filtrē ienākošos īsziņu ziņojumus, ko piegādā EvenSteven. Ziņojumi joprojām var tikt piegādāti, ja kontaktu piekļuve, SMS loma vai sūtītāja dati nav pieejami. Izejošie teksti netiek filtrēti.</string>
     <string name="recording_title">Zvanu ierakstīšana</string>
     <string name="recording_subtitle">Pēc noklusējuma izslēgts. Ja ieslēgts, katram ierakstam joprojām nepieciešams jūsu apstiprinājums zvanā.</string>
     <string name="recordings_delete_for">Dzēst %1$s</string>
@@ -499,4 +511,22 @@
     <string name="account_caller_id_provider_note">Zvanītāja ID numuru nosaka jūsu operators. Daudzi operatori rāda savu CNAM meklēšanu, nevis nosūtīto vārdu.</string>
     <string name="account_caller_id_name_error">Līdz 15 rakstzīmēm, bez pēdiņām vai vadības rakstzīmēm.</string>
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
+    <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
+    <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
+    <string name="media_relay_policy_label">Media relay</string>
+    <string name="media_relay_policy_off">Off</string>
+    <string name="media_relay_policy_preferred">Prefer relay</string>
+    <string name="media_relay_policy_only">Relay only</string>
+    <string name="turn_relay_section_title">TURN relay</string>
+    <string name="turn_relay_host_hint">TURN server host</string>
+    <string name="turn_relay_username_hint">TURN username (optional)</string>
+    <string name="turn_relay_password_hint">TURN password</string>
+    <string name="turn_relay_password_show">Show TURN password</string>
+    <string name="turn_relay_password_hide">Hide TURN password</string>
+    <string name="turn_relay_realm_hint">TURN realm (optional)</string>
+    <string name="turn_relay_transport_label">TURN transport</string>
+    <string name="turn_relay_transport_tls">TLS</string>
+    <string name="turn_relay_transport_tcp">TCP</string>
+    <string name="turn_relay_transport_udp">UDP</string>
+    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
 </resources>

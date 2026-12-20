@@ -1,5 +1,5 @@
 /*
- * EvenSteven libbaresip JNI shim (issue #44, build s1-baresip44-001).
+ * EvenSteven libbaresip JNI shim (issue #44, build s1-baresip44-002).
  *
  * Implements the JNI entry points declared by
  * org.evensteven.phone.sip.baresip.JniBaresipBridge (account lifecycle)
@@ -87,6 +87,23 @@ struct account_entry {
     struct ua *ua;
     int enc_ordinal; /* SipMediaEncryption: NONE=0 SRTP=1 DTLS=2 ZRTP=3 */
     char enc_name[16];
+    /* RFC 8599 Contact URI params ("pn-provider=...;pn-prid=...") for this
+     * account, or NULL when none were supplied.
+     *
+     * WHAT IS DONE TODAY: the string is threaded end to end (Kotlin ->
+     * JNI -> shim) and stored per account in this entry (owned here and
+     * freed with the entry).
+     *
+     * WHAT IS NOT DONE TODAY: it is NOT emitted as a REGISTER Contact URI
+     * parameter. baresip 4.14.0 has no account API to append Contact URI
+     * params (account.c sip_params_decode ignores unknown AOR params and
+     * libre's sipreg builds the Contact from the AOR), so this field is
+     * only the seam for the future pinned-build baresip/libre patch. It is
+     * deliberately NOT appended to the AOR passed to ua_alloc (baresip
+     * would parse-ignore it and identity matching could break). SIP
+     * x_headers is NOT equivalent: x_headers emits SIP headers, not Contact
+     * URI params. */
+    char *contact_params;
     /* Latest registration attemptId. baresip bevents carry no
      * per-transaction token (and one attempt can abort/retry/expire into
      * many bevents), so the shim echoes the newest attempt on every
@@ -587,7 +604,20 @@ static void shim_teardown_logging(void)
  * verify_server OFF when no CA file/path is configured, and Android has no
  * OpenSSL default store, so point sip.cafile at that file and force
  * verification on. Without the file, verification stays on and TLS fails
- * closed rather than trusting anything. */
+ * closed rather than trusting anything.
+ *
+ * Server-name binding (issue #51 remainder 5): pinned libre verifies the
+ * certificate hostname against the dialed connection host: sip/transp.c
+ * conn_send() calls tls_set_verify_server(conn->sc, host), and
+ * src/tls/openssl/tls.c maps that to SSL_set1_host plus SNI for
+ * hostnames, or the IP parameter for IP literals. The Kotlin port
+ * preflight binds
+ * Account.tlsServerName to that same dialed route host for direct TLS
+ * accounts (SignalingRoute sets both to the route host) and refuses
+ * mismatches before any bridge call, so the name libre verifies is
+ * always the intended route host. The loopback plugin leg never reaches
+ * native TLS: it is plaintext TCP to 127.0.0.1 and the network plugin
+ * owns remote TLS verification. */
 static void shim_apply_trust(const char *data_dir)
 {
     struct config *cfg = conf_config();
@@ -740,6 +770,7 @@ static void shim_shutdown(void)
         if (accounts->ua)
             mem_deref(accounts->ua);
         free(accounts->id);
+        free(accounts->contact_params);
         free(accounts);
         accounts = next;
     }
@@ -787,7 +818,8 @@ static int create_account(struct account_entry **out, const char *id,
                           const char *password, const char *transport,
                           const char *media_enc, int mandatory,
                           const char *outbound,
-                          int reg_expiry, int port, const char *display_name)
+                          int reg_expiry, int port, const char *display_name,
+                          const char *contact_params)
 {
     char aor[512];
     char tlower[16];
@@ -847,6 +879,11 @@ static int create_account(struct account_entry **out, const char *id,
         return ENOMEM;
     }
     entry->id = xstrdup(id);
+    /* Stored only; never appended to the AOR passed to ua_alloc above.
+     * See the struct account_entry comment: reserved seam for the future
+     * pinned-build patch that will emit these RFC 8599 Contact URI params. */
+    entry->contact_params =
+        (contact_params && contact_params[0]) ? xstrdup(contact_params) : NULL;
     entry->ua = ua;
     entry->enc_ordinal = enc_ord;
     snprintf(entry->enc_name, sizeof(entry->enc_name), "%s", media_enc ? media_enc : "NONE");
@@ -865,6 +902,7 @@ static void destroy_unlinked_entry(struct account_entry *entry)
     if (entry->ua)
         mem_deref(entry->ua);
     free(entry->id);
+    free(entry->contact_params);
     free(entry);
 }
 
@@ -920,6 +958,7 @@ static void destroy_account_entry(struct account_entry *dead)
         dead_calls = next;
     }
     free(dead->id);
+    free(dead->contact_params);
     free(dead);
 }
 
@@ -949,7 +988,7 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeRevisionString(JNIE
 {
     (void)thiz;
     remember_vm(env);
-    return (*env)->NewStringUTF(env, "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-001");
+    return (*env)->NewStringUTF(env, "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-002");
 }
 
 JNIEXPORT jint JNICALL
@@ -991,7 +1030,8 @@ JNIEXPORT jint JNICALL
 Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeAddAccount(
     JNIEnv *env, jobject thiz, jstring id, jstring uri, jstring auth_user,
     jstring password, jstring transport, jstring media_enc, jboolean mandatory,
-    jstring outbound, jint reg_expiry, jint keepalive, jint port, jstring display_name)
+    jstring outbound, jint reg_expiry, jint keepalive, jint port, jstring display_name,
+    jstring contact_params)
 {
     (void)thiz;
     (void)keepalive;
@@ -1014,9 +1054,14 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeAddAccount(
     pthread_mutex_unlock(&g_lock);
     if (exists)
         return (jint)EEXIST;
+    /* Contact params are dynamic: no fixed stack buffer, no silent truncation. */
+    const char *v_cp = contact_params
+        ? (*env)->GetStringUTFChars(env, contact_params, NULL) : NULL;
     struct account_entry *entry = NULL;
     int err = create_account(&entry, v_id, v_uri, v_au, v_pw, v_tr, v_enc, mandatory ? 1 : 0, v_ob,
-                             reg_expiry, port, v_dn);
+                             reg_expiry, port, v_dn, v_cp);
+    if (contact_params && v_cp)
+        (*env)->ReleaseStringUTFChars(env, contact_params, v_cp);
     if (err)
         return (jint)err;
     err = link_account(entry);
@@ -1031,7 +1076,8 @@ JNIEXPORT jint JNICALL
 Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeUpdateAccount(
     JNIEnv *env, jobject thiz, jstring id, jstring uri, jstring auth_user,
     jstring password, jstring transport, jstring media_enc, jboolean mandatory,
-    jstring outbound, jint reg_expiry, jint keepalive, jint port, jstring display_name)
+    jstring outbound, jint reg_expiry, jint keepalive, jint port, jstring display_name,
+    jstring contact_params)
 {
     (void)thiz;
     (void)keepalive;
@@ -1059,9 +1105,14 @@ Java_org_evensteven_phone_sip_baresip_JniBaresipBridge_nativeUpdateAccount(
      * do we swap: unlink old + link new under one lock hold, then
      * destroy the old entry outside the lock (its UA destructor emits
      * call terminals while call entries are still linked). */
+    /* Contact params are dynamic: no fixed stack buffer, no silent truncation. */
+    const char *v_cp = contact_params
+        ? (*env)->GetStringUTFChars(env, contact_params, NULL) : NULL;
     struct account_entry *entry = NULL;
     int err = create_account(&entry, v_id, v_uri, v_au, v_pw, v_tr, v_enc, mandatory ? 1 : 0, v_ob,
-                             reg_expiry, port, v_dn);
+                             reg_expiry, port, v_dn, v_cp);
+    if (contact_params && v_cp)
+        (*env)->ReleaseStringUTFChars(env, contact_params, v_cp);
     if (err)
         return (jint)err;
     struct account_entry *old = NULL;

@@ -48,7 +48,9 @@ private const val MAX_SHOWN_PIXELS = 1280
  * for a READY image preview). Decoding is bounds-first, sampled to
  * [MAX_SHOWN_PIXELS] and done off the main thread.
  *
- * Not wired into MessagesTab/MessagesConversation: PR #570 owns that surface.
+ * Not wired into the PR #570 MessagesConversation surface. The proof-flavor
+ * card host ([MmsCardHost]) wires it for `mms:` threads only — registry-backed
+ * and in-memory, proof flavor; release builds never render it.
  */
 @Composable
 fun MmsMessageCard(

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boundary check for :feature-push (#19 slices 1-2).
+"""Boundary check for :feature-push (#19 slices 1-3).
 
 Push crypto, models, wake decision and wire constants are a plain JVM
 module: JDK only, never Android, org.json, a SIP engine or app-layer
@@ -8,8 +8,10 @@ receiver/service adapter lives in `:feature-push-android` (#19 slice 2).
 
 Checks:
   1. source purity: no forbidden imports (android.*, androidx.*,
-     org.json.*, org.linphone.*, app-layer sip/telecom/service/data/ui/
-     network/messaging/routing) in feature-push/src/main/kotlin/**/*.kt
+     org.linphone.*, app-layer sip/telecom/service/data/ui/network/
+     messaging/routing) in feature-push/src/main/kotlin/**/*.kt; org.json.*
+     is allowed only in the two files that parse ntfy/Web Push payloads
+     (DirectNtfyClient.kt, PushSession.kt) and stays compileOnly
   2. build shape: java-library + kotlin.jvm, no project dependencies at
      all, no com.android/compose/linphone/.aar
   3. wiring: settings.gradle.kts includes :feature-push;
@@ -59,6 +61,9 @@ FORBIDDEN_IMPORT_PREFIXES = (
     "org.evensteven.phone.routing.",
 )
 IMPORT = re.compile(r"^\s*import\s+([\w.]+(?:\.\*)?)\s*(?:as\s+\w+)?\s*(?://.*)?$")
+# org.json comes from the Android framework at runtime and is compileOnly in
+# the build; only the payload-parsing files may import it.
+JSON_PAYLOAD_FILES = {"DirectNtfyClient.kt", "PushSession.kt"}
 
 
 def source_files(root):
@@ -84,7 +89,7 @@ def problems(root):
                 continue
             name = m.group(1)
             for prefix in FORBIDDEN_IMPORT_PREFIXES:
-                if prefix == "org.json." and path.name == "DirectNtfyClient.kt":
+                if prefix == "org.json." and path.name in JSON_PAYLOAD_FILES:
                     continue
                 if name == prefix.rstrip(".") or name.startswith(prefix):
                     out.append(

@@ -21,6 +21,8 @@ class ReportedRouteDisplayTest {
         val confirmedPlayback: AudioRoute?,
         val confirmedCapture: AudioRoute?,
         val legacyFallback: AudioRoute,
+        val actualPlayback: AudioRoute? = null,
+        val actualCapture: AudioRoute? = null,
         val expectedPrimary: AudioRoute,
         val expectedCapture: AudioRoute?,
         val expectedMismatch: Boolean
@@ -136,6 +138,207 @@ class ReportedRouteDisplayTest {
             expectedPrimary = AudioRoute.SPEAKER,
             expectedCapture = null,
             expectedMismatch = false
+        ),
+        // ------------------------------------------------ actual-side matrix (#56 slice 1)
+        // (a) actual playback only (capture null): primary is the actual playback.
+        Case(
+            name = "actual playback only overrides engine playback",
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.BLUETOOTH,
+            actualCapture = null,
+            expectedPrimary = AudioRoute.BLUETOOTH,
+            expectedCapture = null,
+            expectedMismatch = true
+        ),
+        Case(
+            name = "actual playback only without request shows actual",
+            requested = null,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.SPEAKER,
+            actualCapture = null,
+            expectedPrimary = AudioRoute.SPEAKER,
+            expectedCapture = null,
+            expectedMismatch = true
+        ),
+        Case(
+            name = "actual playback only keeps engine capture side",
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = AudioRoute.BLUETOOTH,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.WIRED_HEADSET,
+            actualCapture = null,
+            expectedPrimary = AudioRoute.WIRED_HEADSET,
+            expectedCapture = AudioRoute.BLUETOOTH,
+            expectedMismatch = true
+        ),
+        // (b) actual capture only (playback null): primary falls back to
+        // requested/confirmed/legacy, capture is the actual capture.
+        Case(
+            name = "actual capture only falls back to requested primary",
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = AudioRoute.WIRED_HEADSET,
+            expectedPrimary = AudioRoute.SPEAKER,
+            expectedCapture = AudioRoute.WIRED_HEADSET,
+            expectedMismatch = true
+        ),
+        Case(
+            name = "actual capture only keeps confirmed playback primary",
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = AudioRoute.BLUETOOTH,
+            expectedPrimary = AudioRoute.EARPIECE,
+            expectedCapture = AudioRoute.BLUETOOTH,
+            expectedMismatch = true
+        ),
+        Case(
+            name = "actual capture only without request falls back to legacy primary",
+            requested = null,
+            confirmedPlayback = null,
+            confirmedCapture = AudioRoute.EARPIECE,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = null,
+            actualCapture = AudioRoute.BLUETOOTH,
+            expectedPrimary = AudioRoute.SPEAKER,
+            expectedCapture = AudioRoute.BLUETOOTH,
+            expectedMismatch = true
+        ),
+        // (c) both actual sides present: primary is the actual playback, capture actual.
+        Case(
+            name = "both actual sides override engine values",
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = AudioRoute.EARPIECE,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.BLUETOOTH,
+            actualCapture = AudioRoute.WIRED_HEADSET,
+            expectedPrimary = AudioRoute.BLUETOOTH,
+            expectedCapture = AudioRoute.WIRED_HEADSET,
+            expectedMismatch = true
+        ),
+        Case(
+            name = "both actual sides equal hides capture equal to primary",
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = AudioRoute.EARPIECE,
+            expectedPrimary = AudioRoute.EARPIECE,
+            expectedCapture = null,
+            expectedMismatch = true
+        ),
+        // (d) actual equals the request: no mismatch.
+        Case(
+            name = "actual equals requested on both sides is no mismatch",
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = AudioRoute.EARPIECE,
+            expectedPrimary = AudioRoute.EARPIECE,
+            expectedCapture = null,
+            expectedMismatch = false
+        ),
+        Case(
+            name = "actual playback equals requested with equal engine capture is no mismatch",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = AudioRoute.BLUETOOTH,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.BLUETOOTH,
+            actualCapture = null,
+            expectedPrimary = AudioRoute.BLUETOOTH,
+            expectedCapture = null,
+            expectedMismatch = false
+        ),
+        Case(
+            name = "actual equals confirmed but differs from request is mismatch",
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            expectedPrimary = AudioRoute.EARPIECE,
+            expectedCapture = null,
+            expectedMismatch = true
+        ),
+        // (e) actual differs from the request: mismatch true.
+        Case(
+            name = "actual playback differs from request is mismatch",
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = AudioRoute.SPEAKER,
+            actualCapture = null,
+            expectedPrimary = AudioRoute.SPEAKER,
+            expectedCapture = null,
+            expectedMismatch = true
+        ),
+        Case(
+            name = "actual capture differs from request is mismatch",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.BLUETOOTH,
+            confirmedCapture = AudioRoute.BLUETOOTH,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.BLUETOOTH,
+            actualCapture = AudioRoute.EARPIECE,
+            expectedPrimary = AudioRoute.BLUETOOTH,
+            expectedCapture = AudioRoute.EARPIECE,
+            expectedMismatch = true
+        ),
+        // (f) capture equal to the primary playback: pinned per current logic
+        // (takeIf hides it; mismatch still computed on the raw capture side).
+        Case(
+            name = "capture equal to primary playback equal to request is hidden without mismatch",
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = AudioRoute.SPEAKER,
+            expectedPrimary = AudioRoute.SPEAKER,
+            expectedCapture = null,
+            expectedMismatch = false
+        ),
+        Case(
+            name = "capture equal to primary playback differing from request is hidden with mismatch",
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = AudioRoute.EARPIECE,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = AudioRoute.EARPIECE,
+            expectedPrimary = AudioRoute.EARPIECE,
+            expectedCapture = null,
+            expectedMismatch = true
+        ),
+        Case(
+            name = "capture equal to legacy primary playback is hidden with null-request mismatch",
+            requested = null,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = null,
+            actualCapture = AudioRoute.SPEAKER,
+            expectedPrimary = AudioRoute.SPEAKER,
+            expectedCapture = null,
+            expectedMismatch = true
         )
     )
 
@@ -146,7 +349,9 @@ class ReportedRouteDisplayTest {
                 requested = case.requested,
                 confirmedPlayback = case.confirmedPlayback,
                 confirmedCapture = case.confirmedCapture,
-                legacyFallback = case.legacyFallback
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture
             )
             assertEquals(case.name, case.expectedPrimary, actual.primary)
             assertEquals(case.name, case.expectedCapture, actual.capture)

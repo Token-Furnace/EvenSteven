@@ -131,6 +131,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.data.screeningConfig
+import org.evensteven.phone.data.smsScreeningConfig
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
@@ -293,7 +294,10 @@ private fun EvenStevenMainScreen(
                 accountId = "carrier:blocked",
                 remoteAddress = last.remoteAddress,
                 remoteDisplayName = blockedLabel,
-                lastMessagePreview = "${last.remoteAddress} · ${last.body}".take(100),
+                lastMessagePreview = buildString {
+                    append(last.remoteAddress)
+                    if (last.body.isNotBlank()) append(" · ").append(last.body)
+                }.take(100),
                 lastTimestampMs = last.timestampMs,
                 unreadCount = 0,
                 transport = org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS,
@@ -1339,6 +1343,28 @@ private fun EvenStevenMainScreen(
                         explicitAllow = allow
                     )
                 )
+            },
+            onSetSmsScreeningEnabled = { enabled ->
+                app.settingsRepository.setSmsScreeningConfig(
+                    app.settingsRepository.current.smsScreeningConfig.copy(enabled = enabled)
+                )
+            },
+            onSetSmsScreeningRejectUnknown = { rejectUnknown ->
+                app.settingsRepository.setSmsScreeningConfig(
+                    app.settingsRepository.current.smsScreeningConfig.copy(
+                        rejectUnknown = rejectUnknown
+                    )
+                )
+            },
+            onSetSmsScreeningRejectWithheld = { rejectWithheld ->
+                app.settingsRepository.setSmsScreeningConfig(
+                    app.settingsRepository.current.smsScreeningConfig.copy(
+                        rejectWithheld = rejectWithheld
+                    )
+                )
+            },
+            onSetSmsSavedSendersOnly = { savedSendersOnly ->
+                app.settingsRepository.setSmsSavedSendersOnly(savedSendersOnly)
             },
             onRenameSim = { id, newName ->
                 app.simRepository.setCustomName(id, newName)

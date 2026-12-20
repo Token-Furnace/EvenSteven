@@ -57,13 +57,18 @@ type rtpRelay struct {
 	// in pumpLocalToTailnet fire once per relay (#491 UDP note).
 	loggedUnverifiedLocal bool
 	// Per-second window counters (telemetry MUST #5, #377 follow-up):
-	// bumped lock-free on the pump hot paths, drained once per second
-	// by the shared stats ticker. "big" counts packets over 1252 bytes
-	// (below the 1280 IPv6 minimum MTU, so packets counted here never
-	// need fragmentation from this relay).
+	// "big" counts packets over 1252 bytes (below the 1280 IPv6
+	// minimum MTU, so packets counted here never need fragmentation
+	// from this relay). statsMu serializes each pump's
+	// track-then-bump section against flushRelayStats' drain+idle
+	// delete, so a bump can never land on an untracked relay and be
+	// stranded (ccpump DEFECTS on #662). Lock order (never reversed):
+	// r.mu -> statsMu -> relayLiveMu.
 	txPkts, txBytes, txBig, txSpoof, txNil, txWerr atomic.Uint64
 	rxPkts, rxBytes, rxBig, rxSpoof, rxNil, rxWerr atomic.Uint64
 	txMax, rxMax                                   atomic.Uint64
+	statsMu                                        sync.Mutex
+	statsTracked                                   bool
 }
 
 // relayStatsInterval is the per-second window for pump counters.
@@ -80,10 +85,9 @@ var (
 
 // trackRelayLive registers r for the stats ticker (idempotent).
 func trackRelayLive(r *rtpRelay) {
-	relayLiveMu.Lock()
-	relayLive[r] = struct{}{}
-	relayLiveMu.Unlock()
-	relayTickerOnce.Do(func() { go relayStatsTicker() })
+	r.statsMu.Lock()
+	r.trackStatsLocked()
+	r.statsMu.Unlock()
 }
 
 // relayStatsTicker flushes one counter line per active relay per
@@ -103,13 +107,36 @@ func relayStatsTicker() {
 	}
 }
 
-// flushRelayStats drains one 1s window: emits a line when any counter
-// moved, and unregisters the relay after its first fully idle window
-// (closed or open-but-quiet) so idle relays cost nothing. The pumps
-// re-track on the next packet if an unregistered open relay wakes.
-// Counters still move on drop paths (spoof/nil/werr), so a
-// dropping-but-idle relay keeps reporting until drops stop.
+// trackStatsLocked registers r with the ticker when untracked.
+// Caller must hold r.statsMu.
+func (r *rtpRelay) trackStatsLocked() {
+	if r.statsTracked {
+		return
+	}
+	relayLiveMu.Lock()
+	relayLive[r] = struct{}{}
+	relayLiveMu.Unlock()
+	r.statsTracked = true
+	relayTickerOnce.Do(func() { go relayStatsTicker() })
+}
+
+// bumpStats runs fn (counter bumps only, no I/O) under statsMu after
+// ensuring the relay is tracked, so an idle flush can never
+// unregister between tracking and bumping.
+func (r *rtpRelay) bumpStats(fn func()) {
+	r.statsMu.Lock()
+	r.trackStatsLocked()
+	fn()
+	r.statsMu.Unlock()
+}
+
+// flushRelayStats drains one 1s window under statsMu: emits a line
+// when any counter moved; after a fully idle window it unregisters
+// the relay — statsMu guarantees no pump bump is in flight during
+// that decision, and every later bump re-tracks first. Gate covers
+// every drained counter incl bytes/big/max (ccpump DEFECT on #654).
 func (r *rtpRelay) flushRelayStats() {
+	r.statsMu.Lock()
 	txp := r.txPkts.Swap(0)
 	txb := r.txBytes.Swap(0)
 	txbig := r.txBig.Swap(0)
@@ -124,15 +151,16 @@ func (r *rtpRelay) flushRelayStats() {
 	rxwerr := r.rxWerr.Swap(0)
 	txmax := r.txMax.Swap(0)
 	rxmax := r.rxMax.Swap(0)
-	// Gate on every drained counter, incl bytes/big/max: the pump
-	// bumps pkts before bytes/big/max, so a flush interleaving
-	// between them must not treat the orphaned remainder as idle
-	// and silently drop it (ccpump DEFECTS on #654 v1).
-	if txp == 0 && txb == 0 && txbig == 0 && txspoof == 0 && txnil == 0 && txwerr == 0 && txmax == 0 &&
-		rxp == 0 && rxb == 0 && rxbig == 0 && rxspoof == 0 && rxnil == 0 && rxwerr == 0 && rxmax == 0 {
+	idle := txp == 0 && txb == 0 && txbig == 0 && txspoof == 0 && txnil == 0 && txwerr == 0 && txmax == 0 &&
+		rxp == 0 && rxb == 0 && rxbig == 0 && rxspoof == 0 && rxnil == 0 && rxwerr == 0 && rxmax == 0
+	if idle && r.statsTracked {
 		relayLiveMu.Lock()
 		delete(relayLive, r)
 		relayLiveMu.Unlock()
+		r.statsTracked = false
+	}
+	r.statsMu.Unlock()
+	if idle {
 		return
 	}
 	emitLog(fmt.Sprintf("SIP relay stats kind=%s tx=%d/%dB max=%d big=%d spoof=%d nil=%d werr=%d rx=%d/%dB max=%d big=%d spoof=%d nil=%d werr=%d",
@@ -478,7 +506,7 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 		// packet is learned. No behavior change.
 		if !peerIsLoopback(src) ||
 			(r.localBound && !udpAddrEqual(src, r.localTarget)) {
-			r.txSpoof.Add(1)
+			r.bumpStats(func() { r.txSpoof.Add(1) })
 			logLine := ""
 			if !r.loggedSpoofTx {
 				r.loggedSpoofTx = true
@@ -522,10 +550,9 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 			emitLog(logLine)
 		}
 		if dst != nil && tc != nil && n > 0 {
-			trackRelayLive(r)
 			if _, werr := tc.WriteTo(buf[:n], dst); werr != nil {
 				// Failed writes are errors only, never packets.
-				r.txWerr.Add(1)
+				r.bumpStats(func() { r.txWerr.Add(1) })
 				r.mu.Lock()
 				first := !r.loggedTxErr
 				r.loggedTxErr = true
@@ -534,15 +561,17 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 					emitLog(fmt.Sprintf("SIP relay TX write-error kind=%s dst=%s err=%v", r.kind, dst, werr))
 				}
 			} else {
-				r.txPkts.Add(1)
-				r.txBytes.Add(uint64(n))
-				if n > 1252 {
-					r.txBig.Add(1)
-				}
-				bumpMax(&r.txMax, n)
+				r.bumpStats(func() {
+					r.txPkts.Add(1)
+					r.txBytes.Add(uint64(n))
+					if n > 1252 {
+						r.txBig.Add(1)
+					}
+					bumpMax(&r.txMax, n)
+				})
 			}
 		} else if n > 0 {
-			r.txNil.Add(1)
+			r.bumpStats(func() { r.txNil.Add(1) })
 		}
 	}
 }
@@ -567,7 +596,7 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 		// processing sets no remote target, e.g. outbound calls).
 		if r.remoteBound && r.remoteTarget != nil &&
 			!udpAddrEqual(addrToUDPAddr(src), addrToUDPAddr(r.remoteTarget)) {
-			r.rxSpoof.Add(1)
+			r.bumpStats(func() { r.rxSpoof.Add(1) })
 			logLine := ""
 			if !r.loggedSpoofRx {
 				r.loggedSpoofRx = true
@@ -598,10 +627,9 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 			emitLog(logLine)
 		}
 		if dst != nil && n > 0 {
-			trackRelayLive(r)
 			if _, werr := r.localConn.WriteToUDP(buf[:n], dst); werr != nil {
 				// Failed writes are errors only, never packets.
-				r.rxWerr.Add(1)
+				r.bumpStats(func() { r.rxWerr.Add(1) })
 				r.mu.Lock()
 				first := !r.loggedRxErr
 				r.loggedRxErr = true
@@ -610,15 +638,17 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 					emitLog(fmt.Sprintf("SIP relay RX write-error kind=%s dst=%s err=%v", r.kind, dst, werr))
 				}
 			} else {
-				r.rxPkts.Add(1)
-				r.rxBytes.Add(uint64(n))
-				if n > 1252 {
-					r.rxBig.Add(1)
-				}
-				bumpMax(&r.rxMax, n)
+				r.bumpStats(func() {
+					r.rxPkts.Add(1)
+					r.rxBytes.Add(uint64(n))
+					if n > 1252 {
+						r.rxBig.Add(1)
+					}
+					bumpMax(&r.rxMax, n)
+				})
 			}
 		} else if n > 0 {
-			r.rxNil.Add(1)
+			r.bumpStats(func() { r.rxNil.Add(1) })
 		}
 	}
 }
@@ -934,7 +964,7 @@ type sipRelayInstance struct {
 	dialogRoutes          map[string]*dialogRouteEntry
 	dialogRouteSeq        uint64
 	serviceRoutes         []string
-	inboundTlsViaBranches map[string]uint64
+	inboundTlsViaBranches map[string]*tlsViaBranch
 	inboundTlsViaSeq      uint64
 	cachedRemoteIP        net.IP
 	cachedResolveAt       time.Time
@@ -3017,7 +3047,7 @@ func (s *sipRelayInstance) processOutboundSocksSignalingSip(raw []byte) []byte {
 	}
 	meta := parseSipMeta(headers)
 	newHeaders := headers
-	if meta.isResponse && meta.topViaBranch != "" && s.consumeInboundTlsViaBranch(meta.topViaBranch, meta.statusCode >= 200) {
+	if meta.isResponse && meta.topViaBranch != "" && s.consumeInboundTlsViaBranch(meta.topViaBranch, meta.cseqMethod, meta.statusCode >= 200) {
 		newHeaders = rewriteOutboundResponseViaTcpToTls(newHeaders)
 	}
 	newHeaders = s.restoreOutboundSocksRoutes(newHeaders, meta)
@@ -3053,7 +3083,7 @@ func (s *sipRelayInstance) processInboundSocksSignalingSip(raw []byte) (toClient
 		return blockToClient, blockToRemote
 	}
 	if viaFlipped && meta.topViaBranch != "" {
-		s.rememberInboundTlsViaBranch(meta.topViaBranch)
+		s.rememberInboundTlsViaBranch(meta.topViaBranch, meta.method)
 	}
 	if hiddenHeaders == headers {
 		return raw, nil
@@ -3065,46 +3095,69 @@ func (s *sipRelayInstance) processInboundSocksSignalingSip(raw []byte) (toClient
 	return out, nil
 }
 
-func (s *sipRelayInstance) rememberInboundTlsViaBranch(branch string) {
-	if branch == "" {
+// tlsViaBranch tracks the inbound TLS-leg Via branches whose requests still
+// expect a response (#53 follow-up). CANCEL reuses the cancelled INVITE's
+// top Via branch (RFC 3261 9.1) and ACK reuses the INVITE branch, so one
+// branch can hold several pending methods; the entry dies when its last
+// pending method is consumed by a final response.
+type tlsViaBranch struct {
+	seq     uint64
+	methods map[string]bool
+}
+
+func (s *sipRelayInstance) rememberInboundTlsViaBranch(branch, method string) {
+	if branch == "" || method == "" || method == "ACK" {
+		// ACK reuses the INVITE branch but carries no response of its own
+		// (RFC 3261 13.2.2.4/17.1.1.3); remembering it would only leak a
+		// pending method that no response ever consumes.
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.inboundTlsViaBranches == nil {
-		s.inboundTlsViaBranches = make(map[string]uint64)
+		s.inboundTlsViaBranches = make(map[string]*tlsViaBranch)
 	}
-	if _, exists := s.inboundTlsViaBranches[branch]; !exists && len(s.inboundTlsViaBranches) >= maxTrackedRouteDialogs {
-		var oldestKey string
-		var oldestSeq uint64
-		for k, seq := range s.inboundTlsViaBranches {
-			if oldestKey == "" || seq < oldestSeq {
-				oldestKey = k
-				oldestSeq = seq
+	entry := s.inboundTlsViaBranches[branch]
+	if entry == nil {
+		if len(s.inboundTlsViaBranches) >= maxTrackedRouteDialogs {
+			var oldestKey string
+			var oldestSeq uint64
+			for k, e := range s.inboundTlsViaBranches {
+				if oldestKey == "" || e.seq < oldestSeq {
+					oldestKey = k
+					oldestSeq = e.seq
+				}
+			}
+			if oldestKey != "" {
+				delete(s.inboundTlsViaBranches, oldestKey)
 			}
 		}
-		if oldestKey != "" {
-			delete(s.inboundTlsViaBranches, oldestKey)
-		}
+		entry = &tlsViaBranch{methods: map[string]bool{}}
+		s.inboundTlsViaBranches[branch] = entry
 	}
 	s.inboundTlsViaSeq++
-	s.inboundTlsViaBranches[branch] = s.inboundTlsViaSeq
+	entry.seq = s.inboundTlsViaSeq
+	entry.methods[method] = true
 }
 
-func (s *sipRelayInstance) consumeInboundTlsViaBranch(branch string, final bool) bool {
-	if branch == "" {
+func (s *sipRelayInstance) consumeInboundTlsViaBranch(branch, method string, final bool) bool {
+	if branch == "" || method == "" {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.inboundTlsViaBranches == nil {
+	entry := s.inboundTlsViaBranches[branch]
+	if entry == nil {
 		return false
 	}
-	_, ok := s.inboundTlsViaBranches[branch]
-	if ok && final {
-		delete(s.inboundTlsViaBranches, branch)
+	pending := entry.methods[method]
+	if final {
+		delete(entry.methods, method)
+		if len(entry.methods) == 0 {
+			delete(s.inboundTlsViaBranches, branch)
+		}
 	}
-	return ok
+	return pending
 }
 
 func isTargetRefreshMethod(method string) bool {
@@ -3208,6 +3261,7 @@ var hiddenInboundRouteHeaders = map[string]bool{
 	"record-route":  true,
 	"service-route": true,
 	"path":          true,
+	"route":         true,
 }
 
 func (s *sipRelayInstance) hideInboundSocksRoutes(rawHeaders, headers string, meta sipMeta, rewriteRegisterContact bool) (newHeaders string, blockToClient []byte, blockToRemote []byte, blockReason string) {

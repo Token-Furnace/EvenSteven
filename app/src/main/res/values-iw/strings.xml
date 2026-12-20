@@ -456,6 +456,18 @@
     <string name="screening_blocked_title">מספרים חסומים</string>
     <string name="screening_allowed_title">מספרים מורשים</string>
     <string name="screening_disclaimer">מסנן שיחות סלולריות נכנסות ש-Android מעביר ל-EvenSteven. שיחות עדיין עלולות לצלצל כאשר גישה לאנשי קשר, תפקיד הסינון או פרטי המתקשר אינם זמינים. שיחות SIP ויוצאות אינן מסוננות.</string>
+
+    <string name="sms_screening_section_title">סינון SMS</string>
+    <string name="sms_screening_enable_title">סנן הודעות נכנסות</string>
+    <string name="sms_screening_enable_subtitle">עוזר להחליט אילו הודעות טקסט נכנסות יסופקו.</string>
+    <string name="sms_screening_reject_unknown_title">דחה שולחים לא ידועים</string>
+    <string name="sms_screening_reject_unknown_subtitle">דחה בשתיקה הודעות משולחים שאינם אנשי קשר שמורים.</string>
+    <string name="sms_screening_reject_withheld_title">דחה שולחים מוסתרים</string>
+    <string name="sms_screening_reject_withheld_subtitle">דחה בשתיקה הודעות ללא מספר שולח מוצג.</string>
+    <string name="sms_screening_shared_lists_hint">מספרים חסומים ומותרים משותפים עם סינון שיחות. ערוך אותם בסעיף סינון שיחות.</string>
+    <string name="sms_saved_senders_only_title">שולחים שמורים בלבד</string>
+    <string name="sms_saved_senders_only_subtitle">התראה רק כאשר השולח הוא איש קשר שמור.</string>
+    <string name="sms_screening_disclaimer">מסנן הודעות טקסט נכנסות ש-EvenSteven מספק. הודעות עשויות עדיין להיסופק כאשר גישה לאנשי קשר, תפקיד SMS או פרטי שולח אינם זמינים. הודעות יוצאות לא מסוננות.</string>
     <string name="recording_title">הקלטת שיחות</string>
     <string name="recording_subtitle">כבוי כברירת מחדל. כשמופעל, כל הקלטה עדיין דורשת את אישורך במהלך השיחה.</string>
     <string name="recordings_delete_for">מחיקת %1$s</string>
@@ -505,4 +517,22 @@
     <string name="account_caller_id_provider_note">מספר מזהה המתקשר נקבע על ידי הספק. ספקים רבים מציגים חיפוש CNAM משלהם במקום השם שנשלח.</string>
     <string name="account_caller_id_name_error">עד 15 תווים, בלי מירכאות או תווי בקרה.</string>
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
+    <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
+    <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
+    <string name="media_relay_policy_label">Media relay</string>
+    <string name="media_relay_policy_off">Off</string>
+    <string name="media_relay_policy_preferred">Prefer relay</string>
+    <string name="media_relay_policy_only">Relay only</string>
+    <string name="turn_relay_section_title">TURN relay</string>
+    <string name="turn_relay_host_hint">TURN server host</string>
+    <string name="turn_relay_username_hint">TURN username (optional)</string>
+    <string name="turn_relay_password_hint">TURN password</string>
+    <string name="turn_relay_password_show">Show TURN password</string>
+    <string name="turn_relay_password_hide">Hide TURN password</string>
+    <string name="turn_relay_realm_hint">TURN realm (optional)</string>
+    <string name="turn_relay_transport_label">TURN transport</string>
+    <string name="turn_relay_transport_tls">TLS</string>
+    <string name="turn_relay_transport_tcp">TCP</string>
+    <string name="turn_relay_transport_udp">UDP</string>
+    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
 </resources>

@@ -57,8 +57,8 @@ and forbidden in the F-Droid variant, and `libgojni.so`/`liblinphone.so`
 required in both (`scripts/check-distribution.sh`); Firebase/GMS groups
 excluded in `app/build.gradle.kts` and the Firebase service removed at
 manifest merge (`app/src/main/AndroidManifest.xml`); push contracts live in
-`:feature-push` and the Android adapter (`UnifiedPushProtocol`, receiver and
-raise service) in `:feature-push-android`; carrier
+`:feature-push` and the Android adapter (`UnifiedPushProtocol`, receiver,
+raise service and notification manager) in `:feature-push-android`; carrier
 SMS modules are linked only by the debug-only `smsRoleProof` flavor
 (`app/build.gradle.kts`); the shell closure is
 `:shell` -> `:shell-ui` -> `:shell-settings` with no permissions, roles or
@@ -222,7 +222,7 @@ app/src/main/java/org/evensteven/phone/
 ├── telecom/    EvenStevenInCallService, CellularCallManager (3-layer SIP isolation), VoipConnectionService
 ├── sip/        SipEngine, LinphoneEngine (liblinphone GPLv3, SRTP/DTLS/ZRTP, Video, Audio Codecs + libmsamr)
 ├── messaging/  VoipMessageRepository (SQLite), VoipMessageGateway (RFC 3428 SIP MESSAGE)
-├── push/       PushNotificationManager, PushAppAdapters (receiver/service/protocol live in :feature-push-android)
+├── push/       PushAppAdapters (PushNotificationManager, receiver/service/protocol live in :feature-push-android)
 ├── network/    EmbeddedTailscaleManager (tsnet), TailscaleMonitor
 ├── service/    UnifiedCallCoordinator, SipForegroundService, CustomRingbackManager, NothingGlyphManager
 ├── data/       SimRepository, SipAccountRepository (AES-256-GCM), SettingsRepository, UnifiedCallLogRepository

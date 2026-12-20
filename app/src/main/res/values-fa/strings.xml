@@ -444,6 +444,18 @@
     <string name="screening_blocked_title">شماره‌های مسدودشده</string>
     <string name="screening_allowed_title">شماره‌های مجاز</string>
     <string name="screening_disclaimer">تماس‌های سلولی ورودی را که Android به EvenSteven تحویل می‌دهد غربال می‌کند. اگر دسترسی به مخاطبین، نقش غربال یا جزئیات تماس‌گیرنده در دسترس نباشد، تماس‌ها همچنان ممکن است زنگ بخورند. تماس‌های SIP و خروجی غربال نمی‌شوند.</string>
+
+    <string name="sms_screening_section_title">غربال پیامک‌ها</string>
+    <string name="sms_screening_enable_title">غربال پیامک‌های ورودی</string>
+    <string name="sms_screening_enable_subtitle">کمک می‌کند تصمیم بگیرد کدام پیامک‌های ورودی تحویل داده شوند.</string>
+    <string name="sms_screening_reject_unknown_title">رد فرستنده‌های ناشناس</string>
+    <string name="sms_screening_reject_unknown_subtitle">رد بی‌صدا پیامک‌های فرستنده‌هایی که مخاطب ذخیره‌شده نیستند.</string>
+    <string name="sms_screening_reject_withheld_title">رد فرستنده‌های مخفی</string>
+    <string name="sms_screening_reject_withheld_subtitle">رد بی‌صدا پیامک‌های بدون شماره فرستنده نشان‌داده‌شده.</string>
+    <string name="sms_screening_shared_lists_hint">شماره‌های مسدود و مجاز با غربال تماس‌ها مشترک هستند. آن‌ها را در بخش غربال تماس‌ها ویرایش کنید.</string>
+    <string name="sms_saved_senders_only_title">فقط فرستنده‌های ذخیره‌شده</string>
+    <string name="sms_saved_senders_only_subtitle">هشدار فقط وقتی فرستنده مخاطب ذخیره‌شده است.</string>
+    <string name="sms_screening_disclaimer">پیامک‌های ورودی را که EvenSteven تحویل می‌دهد غربال می‌کند. پیامک‌ها ممکن است همچنان تحویل شوند وقتی دسترسی به مخاطبان، نقش SMS یا جزئیات فرستنده دردسترس نیست. پیامک‌های خروجی غربال نمی‌شوند.</string>
     <string name="recording_title">ضبط تماس</string>
     <string name="recording_subtitle">به‌طور پیش‌فرض خاموش است. وقتی روشن باشد، هر ضبط همچنان نیازمند تأیید شما در تماس است.</string>
     <string name="recordings_delete_for">حذف %1$s</string>
@@ -493,4 +505,22 @@
     <string name="account_caller_id_provider_note">شماره شناسه تماس‌گیرنده را اپراتور شما تعیین می‌کند. بسیاری از اپراتورها به‌جای نام ارسال‌شده، جستجوی CNAM خود را نشان می‌دهند.</string>
     <string name="account_caller_id_name_error">حداکثر ۱۵ نویسه، بدون علامت نقل‌قول یا نویسه کنترلی.</string>
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
+    <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
+    <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
+    <string name="media_relay_policy_label">Media relay</string>
+    <string name="media_relay_policy_off">Off</string>
+    <string name="media_relay_policy_preferred">Prefer relay</string>
+    <string name="media_relay_policy_only">Relay only</string>
+    <string name="turn_relay_section_title">TURN relay</string>
+    <string name="turn_relay_host_hint">TURN server host</string>
+    <string name="turn_relay_username_hint">TURN username (optional)</string>
+    <string name="turn_relay_password_hint">TURN password</string>
+    <string name="turn_relay_password_show">Show TURN password</string>
+    <string name="turn_relay_password_hide">Hide TURN password</string>
+    <string name="turn_relay_realm_hint">TURN realm (optional)</string>
+    <string name="turn_relay_transport_label">TURN transport</string>
+    <string name="turn_relay_transport_tls">TLS</string>
+    <string name="turn_relay_transport_tcp">TCP</string>
+    <string name="turn_relay_transport_udp">UDP</string>
+    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
 </resources>

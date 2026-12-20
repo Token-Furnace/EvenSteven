@@ -469,6 +469,18 @@
     <string name="screening_blocked_title">Заблокированные номера</string>
     <string name="screening_allowed_title">Разрешённые номера</string>
     <string name="screening_disclaimer">Фильтрует входящие мобильные звонки, которые Android передаёт в EvenSteven. Звонки всё равно могут звонить, если недоступны контакты, роль фильтрации или сведения о звонящем. Звонки SIP и исходящие не фильтруются.</string>
+
+    <string name="sms_screening_section_title">Фильтрация SMS</string>
+    <string name="sms_screening_enable_title">Фильтровать входящие SMS</string>
+    <string name="sms_screening_enable_subtitle">Помогает решить, какие входящие текстовые сообщения будут доставлены.</string>
+    <string name="sms_screening_reject_unknown_title">Отклонять неизвестных отправителей</string>
+    <string name="sms_screening_reject_unknown_subtitle">Беззвучно отклонять SMS от отправителей без сохранённого контакта.</string>
+    <string name="sms_screening_reject_withheld_title">Отклонять скрытых отправителей</string>
+    <string name="sms_screening_reject_withheld_subtitle">Беззвучно отклонять SMS без показанного номера отправителя.</string>
+    <string name="sms_screening_shared_lists_hint">Заблокированные и разрешённые номера общие с фильтрацией звонков. Редактируйте их в разделе фильтрации звонков.</string>
+    <string name="sms_saved_senders_only_title">Только сохранённые отправители</string>
+    <string name="sms_saved_senders_only_subtitle">Оповещать только если отправитель — сохранённый контакт.</string>
+    <string name="sms_screening_disclaimer">Фильтрует входящие текстовые сообщения, которые доставляет EvenSteven. Сообщения всё равно могут доставляться, если недоступны контакты, роль SMS или данные отправителя. Исходящие SMS не фильтруются.</string>
     <string name="recording_title">Запись звонков</string>
     <string name="recording_subtitle">По умолчанию выключено. Если включено, каждая запись всё равно требует вашего подтверждения в звонке.</string>
     <string name="recordings_delete_for">Удалить %1$s</string>
@@ -518,4 +530,22 @@
     <string name="account_caller_id_provider_note">Номер идентификатора звонка задаёт оператор. Многие операторы показывают собственный поиск CNAM вместо отправленного имени.</string>
     <string name="account_caller_id_name_error">До 15 символов, без кавычек и управляющих символов.</string>
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
+    <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
+    <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
+    <string name="media_relay_policy_label">Media relay</string>
+    <string name="media_relay_policy_off">Off</string>
+    <string name="media_relay_policy_preferred">Prefer relay</string>
+    <string name="media_relay_policy_only">Relay only</string>
+    <string name="turn_relay_section_title">TURN relay</string>
+    <string name="turn_relay_host_hint">TURN server host</string>
+    <string name="turn_relay_username_hint">TURN username (optional)</string>
+    <string name="turn_relay_password_hint">TURN password</string>
+    <string name="turn_relay_password_show">Show TURN password</string>
+    <string name="turn_relay_password_hide">Hide TURN password</string>
+    <string name="turn_relay_realm_hint">TURN realm (optional)</string>
+    <string name="turn_relay_transport_label">TURN transport</string>
+    <string name="turn_relay_transport_tls">TLS</string>
+    <string name="turn_relay_transport_tcp">TCP</string>
+    <string name="turn_relay_transport_udp">UDP</string>
+    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
 </resources>

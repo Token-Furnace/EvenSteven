@@ -69,6 +69,34 @@ data class SipAccount(
 
     val effectiveLabel: String
         get() = displayName.trim().ifBlank { domain.trim().ifBlank { cleanUser } }
+
+    /**
+     * Audit remainder 7 (issue #51): the generated data-class [toString]
+     * would render every password if an account were ever interpolated
+     * into a log line or exception. Keep the generated field layout but
+     * replace the three password values with `<redacted>`; non-secret
+     * fields (identity, hosts, ports, policy) stay visible for diagnosis.
+     */
+    override fun toString(): String =
+        "SipAccount(id=$id, displayName=$displayName, callerIdName=$callerIdName," +
+            " username=$username, authUsername=$authUsername, password=<redacted>," +
+            " domain=$domain, port=$port, outboundProxy=$outboundProxy," +
+            " signalingProxyType=$signalingProxyType, signalingProxyHost=$signalingProxyHost," +
+            " signalingProxyPort=$signalingProxyPort," +
+            " signalingProxyUsername=$signalingProxyUsername," +
+            " signalingProxyPassword=<redacted>," +
+            " signalingProxyAuthRequired=$signalingProxyAuthRequired," +
+            " signalingProxyTls=$signalingProxyTls, mediaRelayPolicy=$mediaRelayPolicy," +
+            " turnRelayHost=$turnRelayHost, turnRelayPort=$turnRelayPort," +
+            " turnRelayUsername=$turnRelayUsername, turnRelayPassword=<redacted>," +
+            " turnRelayRealm=$turnRelayRealm," +
+            " turnRelayTransport=$turnRelayTransport, transport=$transport, preset=$preset," +
+            " enabled=$enabled, useEmbeddedTailscale=$useEmbeddedTailscale," +
+            " mediaEncryption=$mediaEncryption," +
+            " mediaEncryptionMandatory=$mediaEncryptionMandatory," +
+            " registerExpirySec=$registerExpirySec," +
+            " keepAliveIntervalSec=$keepAliveIntervalSec," +
+            " requiresPolicyReview=$requiresPolicyReview)"
 }
 
 data class AccountStatus(

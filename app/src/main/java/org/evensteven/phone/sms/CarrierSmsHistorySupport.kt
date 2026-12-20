@@ -4,6 +4,7 @@ import android.content.Context
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
+import org.evensteven.smsprovider.InboundMmsRecord
 import java.util.ServiceLoader
 
 /**
@@ -70,6 +71,59 @@ interface CarrierSmsHistorySupport {
     fun retryPictureDownload(context: Context, messageId: String): Boolean = false
 
     fun startObserving(context: Context, onChange: () -> Unit): AutoCloseable? = null
+
+    /**
+     * Inbound MMS records of one `mms:` thread key, in registration order.
+     * Content reaches the Messages surface only through this seam; the
+     * impl owns the registry read and must fail closed (empty when the SMS
+     * role is not held).
+     */
+    fun mmsThreadRecords(context: Context, threadKey: String): List<InboundMmsRecord> = emptyList()
+
+    /** Whether the SMS role is held right now (fail-closed gate read). */
+    fun mmsAccessHeld(context: Context): Boolean = false
+
+    /**
+     * Blocking download attempt for one registered record
+     * (subscription + transaction id). OFF-MAIN only: the call returns only
+     * once the attempt settled (READY / FAILED / UNAVAILABLE). True when the
+     * record ended READY; the impl gate-checks first and refuses when the
+     * role is not held.
+     */
+    fun mmsDownload(
+        context: Context,
+        subscriptionId: Int,
+        transactionId: String,
+    ): Boolean = false
+
+    /**
+     * Blocking cancel of a pending/in-flight attempt. OFF-MAIN only;
+     * gate-checked in the impl (refused when the role is not held).
+     */
+    fun mmsCancel(
+        context: Context,
+        subscriptionId: Int,
+        transactionId: String,
+    ): Boolean = false
+
+    /**
+     * Release one record's temp storage after dismiss/role-loss. Must NOT be
+     * gate-checked: the RoleLost release has to work after the role was lost,
+     * so a closed gate must not turn this into a no-op. Exactly-once per
+     * record is the impl's (controller's) promise.
+     */
+    fun mmsReleaseTemp(
+        context: Context,
+        subscriptionId: Int,
+        transactionId: String,
+    ): Boolean = false
+
+    /**
+     * Registry/content version: bumped whenever the impl's MMS state changed
+     * (delivery registered, download settled, release performed). Callers use
+     * it as a refresh key; zero when no impl answers.
+     */
+    fun mmsVersion(): Int = 0
 }
 
 /** ServiceLoader-backed holder; empty answers when no impl is present. */
@@ -113,4 +167,20 @@ object CarrierSmsHistoryHolder {
 
     fun startObserving(context: Context, onChange: () -> Unit): AutoCloseable? =
         impl?.startObserving(context, onChange)
+
+    fun mmsThreadRecords(context: Context, threadKey: String): List<InboundMmsRecord> =
+        impl?.mmsThreadRecords(context, threadKey).orEmpty()
+
+    fun mmsAccessHeld(context: Context): Boolean = impl?.mmsAccessHeld(context) ?: false
+
+    fun mmsDownload(context: Context, subscriptionId: Int, transactionId: String): Boolean =
+        impl?.mmsDownload(context, subscriptionId, transactionId) ?: false
+
+    fun mmsCancel(context: Context, subscriptionId: Int, transactionId: String): Boolean =
+        impl?.mmsCancel(context, subscriptionId, transactionId) ?: false
+
+    fun mmsReleaseTemp(context: Context, subscriptionId: Int, transactionId: String): Boolean =
+        impl?.mmsReleaseTemp(context, subscriptionId, transactionId) ?: false
+
+    fun mmsVersion(): Int = impl?.mmsVersion() ?: 0
 }

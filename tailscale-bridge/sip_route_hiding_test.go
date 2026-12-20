@@ -936,3 +936,162 @@ func TestSliceBConcurrentRouteStateStress(t *testing.T) {
 		t.Fatalf("dialogRoutes exceeded cap %d: got %d", maxTrackedRouteDialogs, n)
 	}
 }
+
+func TestSliceBFollowUpCancelInviteViaBranchRestore(t *testing.T) {
+	branch := "z9hG4bK-fixcancel"
+	mkInvite := func() string {
+		return strings.Join([]string{
+			"INVITE sip:200@toronto3.voip.ms SIP/2.0",
+			"Via: SIP/2.0/TLS 198.51.100.9:5060;branch=" + branch,
+			"From: <sip:101@toronto3.voip.ms>;tag=fx1",
+			"To: <sip:200@toronto3.voip.ms>",
+			"Call-ID: fixcancel-1",
+			"CSeq: 7 INVITE",
+			"Contact: <sip:101@198.51.100.9:5060>",
+			"Content-Length: 0",
+			"",
+			"",
+		}, "\r\n")
+	}
+	mkCancel := func() string {
+		return strings.Join([]string{
+			"CANCEL sip:200@toronto3.voip.ms SIP/2.0",
+			"Via: SIP/2.0/TLS 198.51.100.9:5060;branch=" + branch,
+			"From: <sip:101@toronto3.voip.ms>;tag=fx1",
+			"To: <sip:200@toronto3.voip.ms>",
+			"Call-ID: fixcancel-1",
+			"CSeq: 7 CANCEL",
+			"Content-Length: 0",
+			"",
+			"",
+		}, "\r\n")
+	}
+	mkResp := func(code, reason, cseqMethod string) string {
+		return strings.Join([]string{
+			"SIP/2.0 " + code + " " + reason,
+			"Via: SIP/2.0/TCP 127.0.0.1:50001;branch=" + branch,
+			"From: <sip:101@toronto3.voip.ms>;tag=fx1",
+			"To: <sip:200@toronto3.voip.ms>;tag=tx1",
+			"Call-ID: fixcancel-1",
+			"CSeq: 7 " + cseqMethod,
+			"Content-Length: 0",
+			"",
+			"",
+		}, "\r\n")
+	}
+	checkBothTLS := func(t *testing.T, label string, out200, out487 string) {
+		t.Helper()
+		if !strings.Contains(out200, "Via: SIP/2.0/TLS 127.0.0.1:50001;branch="+branch+"\r\n") {
+			t.Fatalf("%s: CANCEL 200 Via not restored to TLS:\n%s", label, out200)
+		}
+		if !strings.Contains(out487, "Via: SIP/2.0/TLS 127.0.0.1:50001;branch="+branch+"\r\n") {
+			t.Fatalf("%s: INVITE 487 Via not restored to TLS:\n%s", label, out487)
+		}
+	}
+
+	for _, order := range []string{"cancel-first", "invite-first"} {
+		inst := &sipRelayInstance{
+			key:        "sliceb-fix1-" + order,
+			remoteHost: "toronto3.voip.ms",
+			remotePort: 5061,
+			localPort:  5157,
+		}
+		inst.processInboundSocksSignalingSip([]byte(mkInvite()))
+		inst.processInboundSocksSignalingSip([]byte(mkCancel()))
+		var out200, out487 []byte
+		if order == "cancel-first" {
+			out200 = inst.processOutboundSocksSignalingSip([]byte(mkResp("200", "OK", "CANCEL")))
+			out487 = inst.processOutboundSocksSignalingSip([]byte(mkResp("487", "Request Terminated", "INVITE")))
+		} else {
+			out487 = inst.processOutboundSocksSignalingSip([]byte(mkResp("487", "Request Terminated", "INVITE")))
+			out200 = inst.processOutboundSocksSignalingSip([]byte(mkResp("200", "OK", "CANCEL")))
+		}
+		checkBothTLS(t, order, string(out200), string(out487))
+		inst.mu.Lock()
+		left := len(inst.inboundTlsViaBranches)
+		inst.mu.Unlock()
+		if left != 0 {
+			t.Fatalf("%s: branch map not drained after both finals: %d entries", order, left)
+		}
+		// ACK reuses the INVITE branch but expects no response: it must not
+		// resurrect a pending entry (RFC 3261 13.2.2.4).
+		ack := strings.Replace(mkInvite(), "INVITE sip:200@toronto3.voip.ms SIP/2.0", "ACK sip:200@toronto3.voip.ms SIP/2.0", 1)
+		ack = strings.Replace(ack, "CSeq: 7 INVITE", "CSeq: 7 ACK", 1)
+		inst.processInboundSocksSignalingSip([]byte(ack))
+		inst.mu.Lock()
+		after := len(inst.inboundTlsViaBranches)
+		inst.mu.Unlock()
+		if after != 0 {
+			t.Fatalf("%s: inbound ACK resurrected branch entries: %d", order, after)
+		}
+		inst.close()
+	}
+}
+
+func TestSliceBFollowUpContactQueryAtHostRewrite(t *testing.T) {
+	cases := []struct{ name, contact string }{
+		{"query-at", "Contact: <sip:208.100.60.52:5061?to=alice@example.com>\r\n"},
+		{"query-at-params", "Contact: <sip:208.100.60.52:5061;transport=tcp?hdr=x@example.net>\r\n"},
+		{"userinfo-query-at", "Contact: <sip:alice@198.51.100.7:5060;transport=tcp?hdr=x@example.net>\r\n"},
+	}
+	for _, tc := range cases {
+		out := rewriteInboundContactLoopback(tc.contact, 5123, true)
+		if strings.Contains(out, "208.100.60.52") || strings.Contains(out, "198.51.100.7") {
+			t.Fatalf("%s: upstream host leaked:\n%s", tc.name, out)
+		}
+		if !strings.Contains(out, "127.0.0.1:5123") {
+			t.Fatalf("%s: loopback host missing:\n%s", tc.name, out)
+		}
+		if !strings.Contains(out, "to=alice@example.com") && !strings.Contains(out, "hdr=x@example.net") {
+			t.Fatalf("%s: query lost:\n%s", tc.name, out)
+		}
+	}
+}
+
+func TestSliceBFollowUpInboundRouteHiddenFromEngine(t *testing.T) {
+	inst := &sipRelayInstance{key: "sliceb-fix3", remoteHost: "toronto3.voip.ms", remotePort: 5061, localPort: 5158}
+	defer inst.close()
+	inv := strings.Join([]string{
+		"INVITE sip:200@toronto3.voip.ms SIP/2.0",
+		"Via: SIP/2.0/TLS 198.51.100.9:5060;branch=z9hG4bK-fix3",
+		"Route: <sip:route-proxy-fix3.voip.ms;lr>",
+		"Record-Route: <sip:rr-fix3.voip.ms;lr>",
+		"From: <sip:101@toronto3.voip.ms>;tag=f3",
+		"To: <sip:200@toronto3.voip.ms>",
+		"Call-ID: fix3-1",
+		"CSeq: 1 INVITE",
+		"Contact: <sip:101@198.51.100.9:5060>",
+		"Content-Length: 0",
+		"",
+		"",
+	}, "\r\n")
+	hidden, _, _, reason := inst.hideInboundSocksRoutes(inv, rewriteInboundRequestViaTcp(inv), parseSipMeta(inv), false)
+	if reason != "" {
+		t.Fatalf("unexpected block: %q", reason)
+	}
+	if strings.Contains(hidden, "route-proxy-fix3") {
+		t.Fatalf("inbound Route reached engine:\n%s", hidden)
+	}
+	if strings.Contains(hidden, "rr-fix3") {
+		t.Fatalf("inbound Record-Route reached engine:\n%s", hidden)
+	}
+	bye := strings.Join([]string{
+		"BYE sip:200@toronto3.voip.ms SIP/2.0",
+		"Via: SIP/2.0/TLS 198.51.100.9:5060;branch=z9hG4bK-fix3b",
+		"Route: <sip:route-proxy-fix3b.voip.ms;lr>",
+		"From: <sip:101@toronto3.voip.ms>;tag=f3",
+		"To: <sip:200@toronto3.voip.ms>;tag=t3",
+		"Call-ID: fix3-1",
+		"CSeq: 2 BYE",
+		"Content-Length: 0",
+		"",
+		"",
+	}, "\r\n")
+	hiddenBye, _, _, reason := inst.hideInboundSocksRoutes(bye, rewriteInboundRequestViaTcp(bye), parseSipMeta(bye), false)
+	if reason != "" {
+		t.Fatalf("unexpected block bye: %q", reason)
+	}
+	if strings.Contains(hiddenBye, "route-proxy-fix3b") {
+		t.Fatalf("inbound BYE Route reached engine:\n%s", hiddenBye)
+	}
+}

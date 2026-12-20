@@ -1,5 +1,6 @@
 package org.evensteven.phone.sip.baresip
 
+import java.io.File
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.RegistrationState
@@ -9,6 +10,7 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.SignalingProxyType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,6 +41,7 @@ class NativeBaresipPortTest {
         var removeCount = 0
         var registerCount = 0
         var shutdownCount = 0
+        val addedAccounts = mutableListOf<BaresipNativePort.Account>()
         val registered = mutableListOf<Pair<String, Boolean>>()
         var listener: ((BaresipNativePort.Event) -> Unit)? = null
 
@@ -51,6 +54,7 @@ class NativeBaresipPortTest {
         }
         override fun nativeAddAccount(account: BaresipNativePort.Account): Int {
             addCount++
+            addedAccounts += account
             return addCode
         }
         override fun nativeUpdateAccount(account: BaresipNativePort.Account): Int {
@@ -111,6 +115,60 @@ class NativeBaresipPortTest {
         return port
     }
 
+    private fun readRepoFile(relativePath: String): String? = listOf(
+        File(relativePath),
+        File("app/$relativePath"),
+        File("../$relativePath"),
+    ).firstOrNull { it.exists() }?.readText()
+
+    @Test
+    fun pinnedRevisionLiteralMatchesShimSource() {
+        val shim = readRepoFile("engine-baresip/src/main/cpp/jni_baresip_shim.c")
+        assertNotNull("jni_baresip_shim.c not found from the test working directory", shim)
+        val pinned = NativeBaresipPort.PINNED_REVISION
+        assertNotNull(pinned)
+        val literal = "\"$pinned\""
+        assertEquals(
+            "jni_baresip_shim.c must contain the PINNED_REVISION literal exactly once",
+            1,
+            shim!!.split(literal).size - 1,
+        )
+    }
+
+    // Audit remainder 4 (#51/#53): the Baresip native-TURN branch stays
+    // unreachable — the pinned shim must never claim CAP_TURN_RELAY
+    // (bit 14) and the pinned build's module list must keep excluding
+    // stun/turn/ice. If either pin breaks, BaresipSipEngine admission
+    // (nativeTurnRelayCapable=false) and the missing
+    // RelayTerminationPolicy-equivalent guard must be revisited first.
+    @Test
+    fun pinnedShimAndBuildNeverClaimNativeTurnRelay() {
+        val shim = readRepoFile("engine-baresip/src/main/cpp/jni_baresip_shim.c")
+        assertNotNull("jni_baresip_shim.c not found from the test working directory", shim)
+        assertFalse(shim!!.contains("CAP_TURN_RELAY"))
+        // Bit-14 spellings scoped to the capabilities function itself (the
+        // hex form 0x4000 appears elsewhere in the shim inside the
+        // unrelated epoch-counter literal, so a whole-file pin on it
+        // would false-positive).
+        val capsStart = shim.indexOf("nativeCapabilities")
+        val capsEnd = shim.indexOf("nativeInit", capsStart)
+        assertTrue(capsStart >= 0 && capsEnd > capsStart)
+        val capsBody = shim.substring(capsStart, capsEnd)
+        assertFalse(capsBody.contains("<< 14"))
+        assertFalse(capsBody.contains("<<14"))
+        assertFalse(capsBody.contains("16384"))
+        assertFalse(capsBody.contains("0x4000"))
+
+        val buildScript = readRepoFile("scripts/build-baresip.sh")
+        assertNotNull("scripts/build-baresip.sh not found from the test working directory", buildScript)
+        assertTrue(
+            buildScript!!.contains(
+                "want = [\"account\", \"g711\", \"g722\", \"srtp\", \"dtls_srtp\", " +
+                    "\"aaudio\", \"auconv\", \"auresamp\", \"plc\"]",
+            ),
+        )
+    }
+
     // ---- loopback-plugin effective route (single helper, dup hunt item 4) ----
 
     @Test
@@ -124,6 +182,18 @@ class NativeBaresipPortTest {
         assertTrue(loopback.isLoopbackPluginAccount())
         assertEquals("sip:127.0.0.1:5080;transport=tcp", loopback.effectiveOutboundProxy())
         assertEquals(0, loopback.effectivePort())
+    }
+
+    @Test
+    fun addAccountForwardsContactParamsToBridge() {
+        val bridge = FakeBridge()
+        val port = loadedPort(bridge)
+        val withParams = account().copy(contactParams = "pn-provider=unifiedpush;pn-prid=abc")
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(withParams))
+        assertEquals(
+            "pn-provider=unifiedpush;pn-prid=abc",
+            bridge.addedAccounts.single().contactParams,
+        )
     }
 
     @Test
@@ -353,6 +423,75 @@ class NativeBaresipPortTest {
             (result as BaresipNativePort.Result.Error).code,
         )
         assertEquals(0, bridge.addCount)
+    }
+
+    // Issue #51 remainder 5: tlsServerName is consumed at preflight. For
+    // direct TLS it must name the dialed route host (libre verifies the
+    // connection host); mismatches/blanks never reach the bridge.
+    @Test
+    fun tlsServerNameMismatchOrBlankRefusedBeforeNetwork() {
+        val bridge = FakeBridge()
+        val port = loadedPort(bridge)
+        val mismatch = port.addAccount(account().copy(tlsServerName = "other.example.com"))
+        assertEquals(
+            NativeBaresipPort.ERROR_UNSUPPORTED_SETTING,
+            (mismatch as BaresipNativePort.Result.Error).code,
+        )
+        val blankName = port.addAccount(account().copy(tlsServerName = "  "))
+        assertEquals(
+            NativeBaresipPort.ERROR_UNSUPPORTED_SETTING,
+            (blankName as BaresipNativePort.Result.Error).code,
+        )
+        assertTrue(
+            port.addAccount(account().copy(routeHostBare = " "))
+                is BaresipNativePort.Result.Error,
+        )
+        assertEquals(0, bridge.addCount)
+
+        // Bracket/case variants of the same host are the same name.
+        val bracketed = account(routeHostBare = "[2001:db8::1]")
+            .copy(tlsServerName = "2001:DB8::1")
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(bracketed))
+        assertEquals(1, bridge.addCount)
+
+        // Reverse variant: bracketed name vs bare IPv6 route host.
+        val reverseBracketed = account(routeHostBare = "2001:db8::2")
+            .copy(id = "acc-3", tlsServerName = "[2001:db8::2]")
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(reverseBracketed))
+        assertEquals(2, bridge.addCount)
+
+        // The same gate applies on updateAccount, before any bridge call.
+        val badUpdate = port.updateAccount(
+            account().copy(tlsServerName = "other.example.com"),
+        )
+        assertEquals(
+            NativeBaresipPort.ERROR_UNSUPPORTED_SETTING,
+            (badUpdate as BaresipNativePort.Result.Error).code,
+        )
+        assertEquals(0, bridge.updateCount)
+    }
+
+    @Test
+    fun loopbackAndPlainLegsDoNotGateOnTlsServerName() {
+        val bridge = FakeBridge()
+        val port = loadedPort(bridge)
+        // Loopback plugin leg: plaintext TCP to 127.0.0.1; tlsServerName
+        // keeps the remote route host for the plugin, which owns TLS.
+        val loopback = account(transport = SipTransport.TCP).copy(
+            routeHostBare = "127.0.0.1",
+            routePort = 5099,
+            port = 5099,
+            tlsServerName = "registrar.example.com",
+        )
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(loopback))
+        // Plain UDP carries no TLS name at all.
+        val plain = account(
+            transport = SipTransport.UDP,
+            mediaEncryption = SipMediaEncryption.NONE,
+            mandatory = false,
+        ).copy(id = "acc-2", tlsServerName = "anything.example.com")
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(plain))
+        assertEquals(2, bridge.addCount)
     }
 
     @Test
