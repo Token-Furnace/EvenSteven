@@ -72,8 +72,9 @@ object RemoteControlAppServer {
     @Volatile
     private var runningHooks: Hooks? = null
 
+    /** filesDir from the latest start() attempt; gates marker fallback even if bind failed. */
     @Volatile
-    private var runningFilesDir: File? = null
+    private var rememberedFilesDir: File? = null
 
     @Volatile
     private var tailnetManager: EmbeddedTailscaleManager? = null
@@ -92,7 +93,7 @@ object RemoteControlAppServer {
     fun isEnabledNow(): Boolean {
         val hooks = runningHooks
         if (hooks != null) return runCatching { hooks.isEnabled() }.getOrDefault(false)
-        val dir = runningFilesDir ?: return false
+        val dir = rememberedFilesDir ?: return false
         return RemoteControlKeyLoader.isEnabled(dir)
     }
 
@@ -112,6 +113,10 @@ object RemoteControlAppServer {
             }
             return true
         }
+
+        // Remember filesDir for isEnabledNow() even if the bind below fails
+        // (marker fallback must not depend on a successful bind).
+        rememberedFilesDir = filesDir
 
         // Dynamic verifier: enrolled keys are re-read on every request so
         // adb provisioning / revocation take effect without a restart.
@@ -147,7 +152,6 @@ object RemoteControlAppServer {
         if (started) {
             runningServer = server
             runningHooks = hooks
-            runningFilesDir = filesDir
             this.tailnetManager = tailnetManager
             Log.i(TAG, "remote_server_start result=ok port=${server.boundPort}")
             if (tailnetManager != null) startTailnetRelayWatch(tailnetManager, tailnetRequiredTag)
@@ -224,7 +228,7 @@ object RemoteControlAppServer {
         val server = runningServer
         runningServer = null
         runningHooks = null
-        runningFilesDir = null
+        rememberedFilesDir = null
         if (server != null) {
             runCatching { server.stop() }
             Log.i(TAG, "remote_server_stop result=done")

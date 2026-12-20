@@ -2,6 +2,7 @@ package org.evensteven.phone.remote
 
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.util.Base64
 
 /**
@@ -30,11 +31,11 @@ internal object RemoteControlKeyLoader {
         0x30, 0x2A, 0x30, 0x05, 0x06, 0x03, 0x2B, 0x65, 0x70, 0x03, 0x21, 0x00
     )
 
-    /** Cached key loading: stale when mtime or size changes. */
+    /** Cached key loading keyed on the SHA-256 digest of the keys file bytes. */
+    private data class CacheEntry(val digest: ByteArray, val keys: Map<String, ByteArray>)
+
     @Volatile
-    private var cachedKeys: Map<String, ByteArray> = emptyMap()
-    @Volatile
-    private var cachedStamp: Long = 0L
+    private var cache: CacheEntry? = null
 
     fun remoteControlDir(filesDir: File): File = File(filesDir, DIR_NAME)
 
@@ -48,32 +49,36 @@ internal object RemoteControlKeyLoader {
      * non-blank entry. Malformed entries are skipped (fail-closed per key);
      * a missing/unreadable file yields an empty map.
      * <p>
-     * Cache key: file mtimeMs * 1_000 + file size bytes. The map is refreshed
-     * only when the stamp changes, keeping the common case (no file edit) stat-cheap.
+     * Cache key: SHA-256 digest of the file bytes. A timestamp-preserving
+     * rewrite with identical mtime and size therefore still invalidates the
+     * cache; the common case (unchanged bytes) skips JSON parsing.
      */
     fun loadEnrolledKeysX509(filesDir: File): Map<String, ByteArray> {
         val file = File(remoteControlDir(filesDir), KEYS_FILE_NAME)
-        val now = file.lastModified()
-        val size = file.length()
-        val stamp = now * 1_000 + size
-        // If stamp unchanged, return cached map (volatile read, no I/O).
-        if (cachedStamp == stamp && cachedKeys.isNotEmpty()) return cachedKeys
-        // Stamp changed (or cache empty): re-parse file. Fail-closed:
-        // missing/unreadable/corrupt file yields NO keys (deleting the
-        // file revokes everything; never serve a stale cached map).
-        val result = runCatching { file.readText() }.getOrElse {
-            cachedKeys = emptyMap()
-            cachedStamp = stamp
+        val bytes = runCatching { file.readBytes() }.getOrElse {
+            // Missing/unreadable file revokes everything; never serve a stale cache.
+            cache = null
             return emptyMap()
         }
+        val digest = runCatching {
+            MessageDigest.getInstance("SHA-256").digest(bytes)
+        }.getOrElse {
+            cache = null
+            return emptyMap()
+        }
+        // If content digest unchanged, return cached map (single volatile read).
+        val cached = cache
+        if (cached != null && MessageDigest.isEqual(cached.digest, digest)) return cached.keys
+        // Content changed (or cache empty): re-parse file. Fail-closed:
+        // corrupt file yields NO keys (deleting/rewriting the file revokes
+        // everything; never serve a stale cached map).
+        val result = bytes.toString(Charsets.UTF_8)
         val root = runCatching { JSONObject(result) }.getOrElse {
-            cachedKeys = emptyMap()
-            cachedStamp = stamp
+            cache = CacheEntry(digest, emptyMap())
             return emptyMap()
         }
         val arr = root.optJSONArray("keys") ?: run {
-            cachedKeys = emptyMap()
-            cachedStamp = stamp
+            cache = CacheEntry(digest, emptyMap())
             return emptyMap()
         }
         val out = LinkedHashMap<String, ByteArray>()
@@ -88,8 +93,7 @@ internal object RemoteControlKeyLoader {
             val der = decodePublicKeyToDer(encoded) ?: continue
             out[keyId] = der
         }
-        cachedKeys = out
-        cachedStamp = stamp
+        cache = CacheEntry(digest, out)
         return out
     }
 

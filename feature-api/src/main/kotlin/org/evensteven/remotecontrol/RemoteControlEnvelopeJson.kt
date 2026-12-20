@@ -172,7 +172,11 @@ object RemoteControlEnvelopeJson {
                     "nonce" -> nonce = parseString() ?: return null
                     "keyId" -> keyId = parseString() ?: return null
                     "action" -> action = parseString() ?: return null
-                    "targetNumber" -> targetNumber = parseNullableString()
+                    "targetNumber" -> when (val parsed = parseNullableString()) {
+                        null -> return null
+                        is NullableString.JsonNull -> targetNumber = null
+                        is NullableString.Value -> targetNumber = parsed.value
+                    }
                     "payloadCanonicalJson" -> payloadCanonicalJson = parseString() ?: return null
                     "signatureBase64" -> signatureBase64 = parseString() ?: return null
                     else -> return null // unknown key: reject (fail-closed)
@@ -254,11 +258,17 @@ object RemoteControlEnvelopeJson {
             }
         }
 
-        /** Parse a JSON string or the literal `null`; null means either JSON null or invalid. */
-        private fun parseNullableString(): String? {
+        private sealed class NullableString {
+            object JsonNull : NullableString()
+            data class Value(val value: String) : NullableString()
+        }
+
+        /** Parse a JSON string or the literal `null`; null return means invalid input. */
+        private fun parseNullableString(): NullableString? {
             skipWhitespace()
-            if (consumeLiteral("null")) return null
-            return parseString()
+            if (consumeLiteral("null")) return NullableString.JsonNull
+            val value = parseString() ?: return null
+            return NullableString.Value(value)
         }
 
         /** Parse an integer decimal (no fraction/exponent). Returns null on invalid. */
@@ -266,12 +276,14 @@ object RemoteControlEnvelopeJson {
             skipWhitespace()
             val start = pos
             if (pos < s.length && s[pos] == '-') pos++
-            var hasDigit = false
-            while (pos < s.length && s[pos].isDigit()) {
+            val digitStart = pos
+            while (pos < s.length && s[pos] in '0'..'9') {
                 pos++
-                hasDigit = true
             }
-            if (!hasDigit) return null
+            val digitCount = pos - digitStart
+            if (digitCount == 0) return null
+            // RFC 8259 forbids leading zeros (`01`, `-01`); lone `0` / `-0` is valid.
+            if (digitCount > 1 && s[digitStart] == '0') return null
             // Reject fraction / exponent.
             if (pos < s.length && (s[pos] == '.' || s[pos] == 'e' || s[pos] == 'E')) return null
             return s.substring(start, pos).toLongOrNull()
