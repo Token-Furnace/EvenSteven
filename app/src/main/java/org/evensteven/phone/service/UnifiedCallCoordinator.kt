@@ -2031,12 +2031,16 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value ?: return
         // #49/#706/#532: accepting a remote upgrade on an audio-only call would send
         // a doomed video re-INVITE (provider 488). accept==false (decline) is never
-        // gated and performs no repo read. Refusal: no engine call, no seq begun, so
-        // the pending remote-offer state stays intact (no consumeRejection path exists
-        // here) and a later decline or genuine rejection callback is unaffected.
+        // gated and performs no repo read. Refusal: no engine call, no seq begun.
+        // Only the local offer flag is cleared so the in-call UI does not keep
+        // prompting for an upgrade we just refused (the engine/remote pending
+        // offer itself is untouched: no engine call means no consumeRejection
+        // path exists here, and a later decline or genuine rejection callback
+        // is unaffected).
         if (accept && videoInitiationIsAudioOnlyProvider(info)) {
             _lastStrictError.value = appContext.getString(R.string.sip_video_not_available)
             onSipLog("sip_video_upgrade_rejected")
+            _sipActiveCall.value = info.copy(incomingVideoOffer = false)
             return
         }
         val hasPermission =
