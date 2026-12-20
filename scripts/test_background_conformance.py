@@ -408,13 +408,15 @@ def _req_entry(window=False, mic=False, camera=False, speaker=False,
 
 
 def _overrides():
-    return {
+    ov = {
         "mic_tone": _req_entry(mic=True, line=True, phys="existing-engine-port"),
         "mic_file": _req_entry(mic=True, line=True, phys="existing-engine-port"),
         "speaker_measure": _req_entry(speaker=True, line=True,
                                       phys="existing-engine-port"),
         "camera_synthetic": _req_entry(camera=True, line=True,
                                        phys="existing-engine-port")}
+    ov["camera_synthetic"]["foregroundFgsPrecondition"] = True
+    return ov
 
 
 def _media(kind):

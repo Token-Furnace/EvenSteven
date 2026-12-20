@@ -239,7 +239,7 @@
      "description": "Catalog id / testTag of the target node (required for tap/long_press/text_input/swipe)."
     },
     "value": {
-     "description": "Value carried per-op (see anyOf branches): string for text_input/call_place; boolean|null for call-control ops; any JSON for setting_set. Top level intentionally untyped so branch typing governs (WI-2 fix: shipped examples must validate against this closed actionPayload; base schema file keeps string typing for wire-v1 receivers). Text for text_input (IME-equivalent semantics path). Base typing kept verbatim (retyping would force wire v2); call-control boolean/null and setting any-JSON values are carried by the op-specific payload definitions (callControlPayload.value boolean|null, settingSetPayload.value any) - see deviation note."
+     "description": "Value carried per-op (see anyOf branches): string for text_input only (call_place carries no value; its branch payload has no value property); boolean|null for call-control ops; any JSON for setting_set. Inline ops tap/long_press/key/swipe carry no value (branch-forbidden). Top level intentionally untyped so branch typing governs (WI-2 fix: shipped examples must validate against this closed actionPayload; base schema file keeps string typing for wire-v1 receivers). Text for text_input (IME-equivalent semantics path). Base typing kept verbatim (retyping would force wire v2); call-control boolean/null and setting any-JSON values are carried by the op-specific payload definitions (callControlPayload.value boolean|null, settingSetPayload.value any) - see deviation note."
     },
     "resumeToken": {
      "type": [
@@ -325,15 +325,22 @@
     "setting": {
      "type": "string",
      "not": {
-      "enum": [
-       "scriptModeEnabled",
-       "debugMode",
-       "buildType",
-       "mode",
-       "enabled"
+      "anyOf": [
+       {
+        "enum": [
+         "scriptModeEnabled",
+         "debugMode",
+         "buildType",
+         "mode",
+         "enabled"
+        ]
+       },
+       {
+        "pattern": "(?i)^\\s*(script[\\s_-]*mode[\\s_-]*enabled|debug[\\s_-]*mode|build[\\s_-]*type|mode|enabled)\\s*$"
+       }
       ]
      },
-     "description": "For setting_set: allowlisted TEST-line setting key. Mode/debug/build-type keys (scriptModeEnabled, debugMode, buildType, mode, enabled) are refused structurally; remaining keys are allowlisted by the server (unknown refused)."
+     "description": "For setting_set: allowlisted TEST-line setting key. Mode/debug/build-type keys (scriptModeEnabled, debugMode, buildType, mode, enabled) are refused structurally (exact keys plus case/space/underscore/dash variants); remaining keys are allowlisted by the server (unknown refused)."
     },
     "media": {
      "$ref": "#/definitions/mediaInjection"
@@ -366,7 +373,26 @@
       },
       "ref": {
        "type": "string"
-      }
+      },
+      "value": false,
+      "resumeToken": false,
+      "keyCode": false,
+      "dtmf": false,
+      "fromRef": false,
+      "toRef": false,
+      "direction": false,
+      "number": false,
+      "testLineId": false,
+      "engine": false,
+      "video": false,
+      "callId": false,
+      "camera": false,
+      "to": false,
+      "text": false,
+      "setting": false,
+      "media": false,
+      "scope": false,
+      "reason": false
      },
      "required": [
       "ref"
@@ -382,7 +408,25 @@
       },
       "value": {
        "type": "string"
-      }
+      },
+      "resumeToken": false,
+      "keyCode": false,
+      "dtmf": false,
+      "fromRef": false,
+      "toRef": false,
+      "direction": false,
+      "number": false,
+      "testLineId": false,
+      "engine": false,
+      "video": false,
+      "callId": false,
+      "camera": false,
+      "to": false,
+      "text": false,
+      "setting": false,
+      "media": false,
+      "scope": false,
+      "reason": false
      },
      "required": [
       "ref",
@@ -393,7 +437,25 @@
      "properties": {
       "op": {
        "const": "key"
-      }
+      },
+      "value": false,
+      "resumeToken": false,
+      "ref": false,
+      "fromRef": false,
+      "toRef": false,
+      "direction": false,
+      "number": false,
+      "testLineId": false,
+      "engine": false,
+      "video": false,
+      "callId": false,
+      "camera": false,
+      "to": false,
+      "text": false,
+      "setting": false,
+      "media": false,
+      "scope": false,
+      "reason": false
      },
      "anyOf": [
       {
@@ -418,7 +480,24 @@
       },
       "toRef": {
        "type": "string"
-      }
+      },
+      "value": false,
+      "resumeToken": false,
+      "ref": false,
+      "keyCode": false,
+      "dtmf": false,
+      "number": false,
+      "testLineId": false,
+      "engine": false,
+      "video": false,
+      "callId": false,
+      "camera": false,
+      "to": false,
+      "text": false,
+      "setting": false,
+      "media": false,
+      "scope": false,
+      "reason": false
      },
      "required": [
       "fromRef",
@@ -581,6 +660,16 @@
      "default": "ok",
      "description": "ok = completed. started = accepted long-running operation; poll sessionStatus.backgroundTest.progress. interrupted = terminal non-failure outcome (ok stays true, no errorBody). Never 'failed' here; genuine failures use wireResponse.error."
     },
+    "outcome": {
+     "type": "string",
+     "enum": [
+      "completed",
+      "interrupted",
+      "cancelled",
+      "failed-real-bug"
+     ],
+     "description": "Final outcome of the action's operation when reported (bg-tests E spec literals only): completed | interrupted | cancelled | failed-real-bug. Closed vocabulary: any other literal, casing variant, whitespace, non-string or null is INVALID in every status context. failed-real-bug requires interruptedBy null (see allOf)."
+    },
     "interruptedBy": {
      "anyOf": [
       {
@@ -655,6 +744,54 @@
         "not": {
          "const": "failed-real-bug"
         }
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "outcome": {
+        "const": "failed-real-bug"
+       }
+      },
+      "required": [
+       "outcome"
+      ]
+     },
+     "then": {
+      "required": [
+       "interruptedBy"
+      ],
+      "properties": {
+       "interruptedBy": {
+        "const": null
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "outcome": {
+        "enum": [
+         "interrupted",
+         "cancelled",
+         "failed-real-bug"
+        ]
+       }
+      },
+      "required": [
+       "outcome"
+      ]
+     },
+     "then": {
+      "required": [
+       "status"
+      ],
+      "properties": {
+       "status": {
+        "const": "interrupted"
        }
       }
      }
@@ -1570,6 +1707,27 @@
      "description": "Mirror of backgroundTest.resourcesHeld when a background session exists; empty/absent otherwise. Must be empty after interruption/end."
     }
    },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "outcome": {
+        "const": "failed-real-bug"
+       }
+      },
+      "required": [
+       "outcome"
+      ]
+     },
+     "then": {
+      "properties": {
+       "interruptedBy": {
+        "const": null
+       }
+      }
+     }
+    }
+   ],
    "additionalProperties": true,
    "description": "Session status. Base fields preserved (active/controllerLabel/transport/idleTimeoutSec). active is the base controller/transport-session flag, NOT the background work state: active=true with backgroundTest.state=interrupted is valid (controller connected, work interrupted/pause-tier). backgroundTest.state is authoritative. Additive runtime fields: mode (runtime modeState, OFF default), capabilities, actionRequirements, backgroundTest, controllerSessionId, activeControllerLabel, and mirrors state/interruptedBy/interruption/resourcesHeld. There is NO debugBuild/build-type flag. An interruption is represented as state=interrupted (never an error/failed action result)."
   },
@@ -1785,7 +1943,20 @@
    "properties": {
     "claim": {
      "type": "string",
-     "description": "Check id or claim that could not be proved (e.g. a provenCheck id such as camera_frame_count, or camera_switch); category text only, no raw media/PII/numeric thresholds/build-type details."
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+     "allOf": [
+      {
+       "not": {
+        "pattern": "[0-9]{4,}"
+       }
+      },
+      {
+       "not": {
+        "pattern": "(?i)^\\s*(script[\\s_-]*mode[\\s_-]*enabled|debug[\\s_-]*mode|build[\\s_-]*type|mode|enabled)\\s*$"
+       }
+      }
+     ],
+     "description": "Check id or claim that could not be proved (e.g. a provenCheck id such as camera_frame_count, or camera_switch); category text only, no raw media/PII/numeric thresholds/build-type details, no mode/debug/build-type key names as claim ids. Closed vocabulary: letters/digits/underscore/dot/hyphen, no spaces, no leading/trailing whitespace, no 4+ digit runs (phone-like), no free text."
     },
     "reason": {
      "type": "string",
@@ -1850,12 +2021,17 @@
      "description": "Owner-picked auto-off deadline (epoch ms) when ON; null when OFF. Required when state=on."
     },
     "indicatorKind": {
+     "type": [
+      "string",
+      "null"
+     ],
      "enum": [
       "status_bar",
       "ongoing_notification",
-      "lock_screen"
+      "lock_screen",
+      null
      ],
-     "description": "Visible indicator presentation while ON (required-present only while ON per the on-branch enum); must be absent when OFF (off-branch types it null so any present value fails)."
+     "description": "Visible indicator presentation while ON (required-present only while ON per the on-branch enum); null admitted like sibling off-fields so OFF answers may carry indicatorKind null truthfully; any non-null value fails when OFF (off-branch types it null) and null fails when ON (on-branch enum excludes null)."
     },
     "wireWhenOff": {
      "anyOf": [
@@ -1887,7 +2063,8 @@
        "autoOffSeconds",
        "autoOffAtMs",
        "activatedBy",
-       "pairedKeyId"
+       "pairedKeyId",
+       "indicatorKind"
       ],
       "properties": {
        "visibleIndicator": {
@@ -1905,6 +2082,13 @@
        },
        "wireWhenOff": {
         "type": "null"
+       },
+       "indicatorKind": {
+        "enum": [
+         "status_bar",
+         "ongoing_notification",
+         "lock_screen"
+        ]
        }
       }
      }
@@ -2994,7 +3178,8 @@
         "needsFocus",
         "backgroundCapable",
         "lineAffecting",
-        "physicalDeviceUse"
+        "physicalDeviceUse",
+        "foregroundFgsPrecondition"
        ]
       }
      ]
@@ -3378,7 +3563,8 @@
         "needsCamera",
         "backgroundCapable",
         "lineAffecting",
-        "physicalDeviceUse"
+        "physicalDeviceUse",
+        "foregroundFgsPrecondition"
        ]
       }
      ]
@@ -3892,7 +4078,7 @@
      "description": "Present when phase=interrupted, after resourcesReleased."
     }
    },
-   "additionalProperties": true,
+   "additionalProperties": false,
    "allOf": [
     {
      "if": {
@@ -4802,15 +4988,22 @@
     "setting": {
      "type": "string",
      "not": {
-      "enum": [
-       "scriptModeEnabled",
-       "debugMode",
-       "buildType",
-       "mode",
-       "enabled"
+      "anyOf": [
+       {
+        "enum": [
+         "scriptModeEnabled",
+         "debugMode",
+         "buildType",
+         "mode",
+         "enabled"
+        ]
+       },
+       {
+        "pattern": "(?i)^\\s*(script[\\s_-]*mode[\\s_-]*enabled|debug[\\s_-]*mode|build[\\s_-]*type|mode|enabled)\\s*$"
+       }
       ]
      },
-     "description": "Setting key for the TEST line only (e.g. enable, registration, codec-pref). Mode/debug/build-type keys (scriptModeEnabled, debugMode, buildType, mode, enabled) are refused structurally; remaining keys are allowlisted by the server (unknown refused)."
+     "description": "Setting key for the TEST line only (e.g. enable, registration, codec-pref). Mode/debug/build-type keys (scriptModeEnabled, debugMode, buildType, mode, enabled) are refused structurally (exact keys plus case/space/underscore/dash variants); remaining keys are allowlisted by the server (unknown refused)."
     },
     "value": {
      "description": "JSON value for the setting."
@@ -5061,13 +5254,14 @@
      ]
     },
     "outcome": {
+     "type": "string",
      "enum": [
       "completed",
       "interrupted",
       "cancelled",
       "failed-real-bug"
      ],
-     "description": "bg-tests E spec final outcomes: completed | interrupted | cancelled | failed-real-bug. An interruption is NEVER failed; failed-real-bug is only a genuine bug."
+     "description": "bg-tests E spec final outcomes: completed | interrupted | cancelled | failed-real-bug. Closed vocabulary (type string + exact literals): casing variants, whitespace, non-strings and null are INVALID in every state context. An interruption is NEVER failed; failed-real-bug is only a genuine bug."
     },
     "sessionMode": {
      "enum": [
@@ -5264,6 +5458,12 @@
        },
        "resume": {
         "const": "none"
+       },
+       "resourcesReleased": {
+        "const": true
+       },
+       "resourcesHeld": {
+        "maxItems": 0
        }
       }
      }
@@ -5338,7 +5538,11 @@
       ],
       "properties": {
        "resumeToken": {
-        "type": "string"
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Opaque token or truthful null (answers are redacted: tokens never echoed; null means no token in this answer) for explicit session.resume; required present when resumable=true, null allowed."
        },
        "resume": {
         "enum": [
@@ -5346,40 +5550,6 @@
          "manual",
          "none"
         ]
-       }
-      }
-     }
-    },
-    {
-     "if": {
-      "properties": {
-       "state": {
-        "const": "ended"
-       },
-       "terminationReason": {
-        "const": "mode-off"
-       }
-      },
-      "required": [
-       "state",
-       "terminationReason"
-      ]
-     },
-     "then": {
-      "required": [
-       "interruptedBy",
-       "outcome",
-       "resume"
-      ],
-      "properties": {
-       "interruptedBy": {
-        "const": "mode-off"
-       },
-       "outcome": {
-        "const": "interrupted"
-       },
-       "resume": {
-        "const": "none"
        }
       }
      }
@@ -5497,6 +5667,113 @@
        }
       }
      }
+    },
+    {
+     "if": {
+      "properties": {
+       "outcome": {
+        "const": "failed-real-bug"
+       }
+      },
+      "required": [
+       "outcome"
+      ]
+     },
+     "then": {
+      "properties": {
+       "interruptedBy": {
+        "const": null
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "allOf": [
+       {
+        "properties": {
+         "terminationReason": {
+          "enum": [
+           "completed",
+           "session-stop"
+          ]
+         }
+        },
+        "required": [
+         "terminationReason"
+        ]
+       },
+       {
+        "properties": {
+         "outcome": {
+          "const": "failed-real-bug"
+         }
+        },
+        "required": [
+         "outcome"
+        ]
+       }
+      ]
+     },
+     "then": false
+    },
+    {
+     "if": {
+      "allOf": [
+       {
+        "properties": {
+         "state": {
+          "const": "running"
+         }
+        },
+        "required": [
+         "state"
+        ]
+       },
+       {
+        "properties": {
+         "terminationReason": {
+          "const": "interruption"
+         }
+        },
+        "required": [
+         "terminationReason"
+        ]
+       }
+      ]
+     },
+     "then": false
+    },
+    {
+     "if": {
+      "allOf": [
+       {
+        "properties": {
+         "state": {
+          "const": "running"
+         }
+        },
+        "required": [
+         "state"
+        ]
+       },
+       {
+        "properties": {
+         "outcome": {
+          "enum": [
+           "interrupted",
+           "cancelled",
+           "failed-real-bug"
+          ]
+         }
+        },
+        "required": [
+         "outcome"
+        ]
+       }
+      ]
+     },
+     "then": false
     }
    ]
   }

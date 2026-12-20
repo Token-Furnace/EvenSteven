@@ -357,7 +357,8 @@
     "needsFocus": false,
     "backgroundCapable": true,
     "lineAffecting": true,
-    "physicalDeviceUse": "physical-device"
+    "physicalDeviceUse": "physical-device",
+    "foregroundFgsPrecondition": true
    },
    "action.text_send": {
     "needsWindow": false,
