@@ -1669,6 +1669,60 @@ class SipCallTransitionsTest {
         assertEquals(false, result?.shouldUpgradeToSpeaker)
     }
 
+    // --- #49/#706/#532: mid-call video initiation must honour pinned audio-only ---
+
+    @Test
+    fun toggleVideo_pinnedAudioOnly_enablingRefusedEvenWithPermission() {
+        val current = sipCall(
+            localVideoEnabled = false,
+            audioRoute = AudioRoute.EARPIECE,
+            isVideoCall = false
+        ).copy(pinnedAudioOnlyProvider = true)
+
+        // Known-doomed: provider 488s video re-INVITEs (#532). No engine call/result.
+        assertNull(SipCallTransitions.toggleVideo(current, true))
+    }
+
+    @Test
+    fun toggleVideo_pinnedAudioOnly_disablingStillAllowedWithoutPermission() {
+        // Disabling must NEVER be gated (and must not need permission). Mirrors
+        // the existing disabling-without-permission case but with pinned=true.
+        val current = sipCall(
+            localVideoEnabled = true,
+            isVideoCall = true,
+            incomingVideoOffer = true,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(pinnedAudioOnlyProvider = true)
+
+        val result = SipCallTransitions.toggleVideo(current, false)
+
+        assertNotNull(result)
+        assertEquals(false, result?.nextEnabled)
+        assertEquals(false, result?.info?.localVideoEnabled)
+        assertEquals(false, result?.info?.isVideoCall)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals(false, result?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
+    fun toggleVideo_pinnedFalse_enablingBehavesExactlyAsBefore() {
+        // pinned=false (INVITE verdict: provider accepts video) => same as legacy allow.
+        val current = sipCall(
+            localVideoEnabled = false,
+            incomingVideoOffer = true,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(pinnedAudioOnlyProvider = false)
+
+        val result = SipCallTransitions.toggleVideo(current, true)
+
+        assertNotNull(result)
+        assertEquals(true, result?.nextEnabled)
+        assertEquals(true, result?.info?.localVideoEnabled)
+        assertEquals(true, result?.info?.isVideoCall)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals(true, result?.shouldUpgradeToSpeaker)
+    }
+
     // =========================================================================
     // respondToVideoUpgrade(current, accept, hasCameraPermission)
     // -> VideoUpgradeResult?(info, canAccept, shouldUpgradeToSpeaker)
@@ -1773,6 +1827,47 @@ class SipCallTransitionsTest {
     fun respondToVideoUpgrade_nullCurrent_returnsNull() {
         assertNull(SipCallTransitions.respondToVideoUpgrade(null, true, true))
         assertNull(SipCallTransitions.respondToVideoUpgrade(null, false, false))
+    }
+
+    // --- #49/#706/#532: mid-call remote-upgrade accept must honour pinned audio-only ---
+
+    @Test
+    fun respondToVideoUpgrade_pinnedAudioOnly_acceptRefusedDeclineStillWorks() {
+        val current = sipCall(
+            incomingVideoOffer = true,
+            localVideoEnabled = false,
+            isVideoCall = false,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(pinnedAudioOnlyProvider = true)
+
+        // accept=true on a pinned audio-only call would send a doomed re-INVITE => refused.
+        assertNull(SipCallTransitions.respondToVideoUpgrade(current, true, true))
+
+        // accept=false is never gated: decline clears the offer exactly as before.
+        val declined = SipCallTransitions.respondToVideoUpgrade(current, false, true)
+        assertNotNull(declined)
+        assertEquals(false, declined?.canAccept)
+        assertEquals(false, declined?.info?.incomingVideoOffer)
+        assertEquals(false, declined?.info?.localVideoEnabled)
+        assertEquals(false, declined?.info?.isVideoCall)
+        assertEquals(false, declined?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
+    fun respondToVideoUpgrade_pinnedFalse_acceptBehavesExactlyAsBefore() {
+        val current = sipCall(
+            incomingVideoOffer = true,
+            localVideoEnabled = false,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(pinnedAudioOnlyProvider = false)
+
+        val result = SipCallTransitions.respondToVideoUpgrade(current, true, true)
+
+        assertEquals(true, result?.canAccept)
+        assertEquals(false, result?.info?.incomingVideoOffer)
+        assertEquals(true, result?.info?.localVideoEnabled)
+        assertEquals(true, result?.info?.isVideoCall)
+        assertEquals(true, result?.shouldUpgradeToSpeaker)
     }
 
     // =========================================================================
@@ -2340,6 +2435,29 @@ class SipCallTransitionsTest {
         assertFalse(SipCallTransitions.answerIsAudioOnlyProvider(legacyInfo) { "pbx.example.net" })
         // Legacy null domain: video allowed, exactly as before the pin.
         assertFalse(SipCallTransitions.answerIsAudioOnlyProvider(legacyInfo) { null })
+    }
+
+    @Test
+    fun answerIsAudioOnlyProvider_outgoingPinNull_usesLiveDomainLikePlacement() {
+        // Outgoing UnifiedCallInfo is never pinned (placement decided at makeCall time).
+        // Pin-null means no INVITE verdict to honour: the seam's live-domain fallback
+        // applies uniformly, mirroring outgoing placement (~1841). Coordinator supplies
+        // the live repo read; this pure seam test proves the decision for outgoing shape.
+        val outgoing = sipCall(isIncoming = false, phase = CallPhase.ACTIVE)
+        assertNull(outgoing.pinnedAudioOnlyProvider)
+
+        var reads = 0
+        assertTrue(SipCallTransitions.answerIsAudioOnlyProvider(outgoing) { reads++; "voip.ms" })
+        assertEquals(1, reads) // pin-null => legacy supplier evaluated (live read)
+        assertFalse(SipCallTransitions.answerIsAudioOnlyProvider(outgoing) { "pbx.example.net" })
+        assertFalse(SipCallTransitions.answerIsAudioOnlyProvider(outgoing) { null })
+
+        // Pinned path still wins and never reads supplier (covers "pinned evaluates 0 times"
+        // explicitly; also asserted in answerIsAudioOnlyProvider_pinnedVerdictIgnoresEditedRepositoryDomain).
+        val pinned = outgoing.copy(pinnedAudioOnlyProvider = true)
+        var pinnedReads = 0
+        assertTrue(SipCallTransitions.answerIsAudioOnlyProvider(pinned) { pinnedReads++; "pbx.example.net" })
+        assertEquals(0, pinnedReads)
     }
 
     @Test

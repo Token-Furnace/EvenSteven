@@ -1942,6 +1942,19 @@ class UnifiedCallCoordinator(
 
     // ---------------------------------------------------------------- SIP Call Control
 
+    // #49/#706: single seam for the mid-call/answer audio-only verdict. Pinned
+    // verdict wins (legacyDomain lambda never evaluated); only pin-null legacy
+    // incoming/outgoing reads the live account domain. Pin-null has no INVITE
+    // verdict to honour: outgoing placement already decides on live domain, so
+    // a live check at mid-call toggle mirrors placement (account edited TO
+    // voip.ms mid-call -> refuse; edited AWAY -> allow). Legacy incoming
+    // pin-null keeps the same answer-time live-read semantics. This is the
+    // ONLY repository-read path for this verdict (answer + both mid-call initiations).
+    private fun videoInitiationIsAudioOnlyProvider(info: UnifiedCallInfo): Boolean =
+        SipCallTransitions.answerIsAudioOnlyProvider(info) {
+            (info.lineId as? CallLineId.Sip)?.accountId?.let { sipAccountRepository.getAccount(it)?.domain }
+        }
+
     fun answerSipCall(callId: String, withVideo: Boolean = false) {
         val isSecondary = _sipSecondaryLeg.value?.callId == callId
         val info = (if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value) ?: return
@@ -1954,14 +1967,11 @@ class UnifiedCallCoordinator(
             onSipLog("answer refused: incoming call no longer live")
             return
         }
-        val answerAccountId = (info.lineId as? CallLineId.Sip)?.accountId
         // #49: the INVITE-pinned verdict wins and the repository is never
         // read for it; only the legacy no-snapshot path reads the (possibly
         // edited) live account domain, exactly as before.
         val canVideo = withVideo &&
-            !SipCallTransitions.answerIsAudioOnlyProvider(info) {
-                answerAccountId?.let { sipAccountRepository.getAccount(it)?.domain }
-            } &&
+            !videoInitiationIsAudioOnlyProvider(info) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
         if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
@@ -1986,6 +1996,15 @@ class UnifiedCallCoordinator(
 
     fun toggleSipVideo() {
         val info = _sipActiveCall.value ?: return
+        // #49/#706/#532: honour the audio-only verdict before any toggle state/engine
+        // call. Enabling only; disabling is never gated (and performs no repo read).
+        // Refusal: state unchanged, no engine call, no seq begun, so a later genuine
+        // rejection callback / videoToggles sequencing is untouched.
+        if (!info.localVideoEnabled && videoInitiationIsAudioOnlyProvider(info)) {
+            _lastStrictError.value = appContext.getString(R.string.sip_video_not_available)
+            onSipLog("sip_video_upgrade_rejected")
+            return
+        }
         val hasPermission =
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val result = SipCallTransitions.toggleVideo(info, hasPermission) ?: return
@@ -2010,6 +2029,16 @@ class UnifiedCallCoordinator(
 
     fun respondToRemoteVideoUpgrade(accept: Boolean) {
         val info = _sipActiveCall.value ?: return
+        // #49/#706/#532: accepting a remote upgrade on an audio-only call would send
+        // a doomed video re-INVITE (provider 488). accept==false (decline) is never
+        // gated and performs no repo read. Refusal: no engine call, no seq begun, so
+        // the pending remote-offer state stays intact (no consumeRejection path exists
+        // here) and a later decline or genuine rejection callback is unaffected.
+        if (accept && videoInitiationIsAudioOnlyProvider(info)) {
+            _lastStrictError.value = appContext.getString(R.string.sip_video_not_available)
+            onSipLog("sip_video_upgrade_rejected")
+            return
+        }
         val hasPermission =
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val result = SipCallTransitions.respondToVideoUpgrade(info, accept, hasPermission) ?: return
