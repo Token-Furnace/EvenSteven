@@ -174,20 +174,19 @@ def google_problems(settings: str, app: str):
                     continue
                 cond, result = s.split("->", 1)
                 result = result.strip()
-                first = result.split()[:1]
                 c = cond.strip()
                 if c == "else":
                     kind, ok = "else", result.startswith("throw")
                 elif re.fullmatch(r"googlePushRaw\s*==\s*null", c):
-                    kind, ok = "null", first == ["false"]
+                    kind, ok = "null", result == "false"
                 elif re.fullmatch(r"googlePushRaw\.isEmpty\(\)", c):
-                    kind, ok = "empty", first == ["true"]
+                    kind, ok = "empty", result == "true"
                 elif re.fullmatch(
                         r'googlePushRaw\.equals\("true",\s*ignoreCase\s*=\s*true\)', c):
-                    kind, ok = "true", first == ["true"]
+                    kind, ok = "true", result == "true"
                 elif re.fullmatch(
                         r'googlePushRaw\.equals\("false",\s*ignoreCase\s*=\s*true\)', c):
-                    kind, ok = "false", first == ["false"]
+                    kind, ok = "false", result == "false"
                 else:
                     kind, ok = None, False
                 if not ok:
@@ -203,7 +202,7 @@ def google_problems(settings: str, app: str):
     if "incompatible with -PfdroidWithoutAmr=true" not in settings:
         out.append("settings: missing F-Droid/Google incompatibility guard (#708)")
     if not re.search(
-            r'googlePush\s*&&\s*providers\.gradleProperty\("fdroidWithoutAmr"\)\.orNull\s*==\s*"true"',
+            r'if\s*\(\s*googlePush\s*&&\s*providers\.gradleProperty\("fdroidWithoutAmr"\)\.orNull\s*==\s*"true"\s*\)',
             settings):
         out.append("settings: F-Droid combo guard condition not pinned (#708)")
     m = re.search(
@@ -318,6 +317,24 @@ class GooglePushSwitch(unittest.TestCase):
         mutated = self.settings.replace(
             'providers.gradleProperty("fdroidWithoutAmr").orNull == "true"',
             'providers.gradleProperty("fdroidWithoutAmr").orNull != "true"', 1)
+        self.assertNotEqual(mutated, self.settings)
+        found = google_problems(mutated, self.gradle)
+        self.assertTrue(
+            any("F-Droid combo guard condition" in p for p in found), found)
+
+    def test_compound_result_branch_fails(self):
+        def mut(t):
+            return t.replace("googlePushRaw == null -> false",
+                             "googlePushRaw == null -> false || true", 1)
+        ms, ma = mut(self.settings), mut(self.gradle)
+        self.assertNotEqual(ms, self.settings)
+        self.assertNotEqual(ma, self.gradle)
+        self.assertTrue(google_problems(ms, ma),
+                        "compound result branch must fail the pin")
+
+    def test_weakened_fdroid_guard_fails(self):
+        mutated = self.settings.replace(
+            "if (googlePush &&", "if (false &&", 1)
         self.assertNotEqual(mutated, self.settings)
         found = google_problems(mutated, self.gradle)
         self.assertTrue(

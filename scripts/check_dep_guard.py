@@ -489,7 +489,7 @@ def if_property_spans(text):
 
         def _branch_result(cond_sub, want):
             return any(
-                cond_sub in cond and result.split()[:1] == [want]
+                cond_sub in cond and result == want
                 for cond, result in conds
             )
 
@@ -508,20 +508,19 @@ def if_property_spans(text):
             # Anchored exact patterns (ccpump #727 r1): a canonical
             # substring inside a negated/compound condition is NOT
             # canonical and must not bind.
-            first = result.split()[:1]
             c = cond.strip()
             if c == "else":
                 return result.startswith("throw")
             if re.fullmatch(r"googlePushRaw\s*==\s*null", c):
-                return first == ["false"]
+                return result == "false"
             if re.fullmatch(r"googlePushRaw\.isEmpty\(\)", c):
-                return first == ["true"]
+                return result == "true"
             if re.fullmatch(
                     r'googlePushRaw\.equals\("true",\s*ignoreCase\s*=\s*true\)', c):
-                return first == ["true"]
+                return result == "true"
             if re.fullmatch(
                     r'googlePushRaw\.equals\("false",\s*ignoreCase\s*=\s*true\)', c):
-                return first == ["false"]
+                return result == "false"
             return False
 
         if len(conds) != 5 or not all(_canonical(c, r) for c, r in conds):
