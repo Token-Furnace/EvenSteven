@@ -185,11 +185,12 @@ data class MmsThread(
  * [InMemoryUnifiedCarrierMessageStore]; a production implementation backs
  * this over SQLite or DataStore.
  *
- * Ordering (#609): every list is oldest first in arrival order — the store's
- * monotonic insertion counter primary, wall [receivedAt] demoted to a
+ * Ordering (#609): every entry list is oldest first in arrival order — the
+ * store's monotonic insertion counter primary, wall [receivedAt] demoted to a
  * display-only secondary tie-break, so a device clock jump never reorders
  * history. Re-import updates an existing entry in place and preserves its
- * insertion position.
+ * insertion position. The thread list of [mmsThreads] itself stays
+ * participant-hash ordered (deterministic, clock-immune).
  */
 interface UnifiedCarrierMessageStore {
     /**
