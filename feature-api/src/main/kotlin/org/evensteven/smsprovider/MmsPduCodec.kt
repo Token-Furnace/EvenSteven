@@ -110,6 +110,12 @@ object MmsPduCodec {
         val transactionId: String,
         val contentLocation: String,
         val messageSize: Long?,
+        /**
+         * Expiry as epoch seconds. Absolute-token (0x80) values are returned unchanged;
+         * relative-token (0x81) deltas are normalized to absolute epoch seconds at decode
+         * time (now + delta, mirroring AOSP PduParser), so this field is clock-dependent
+         * for relative notifications.
+         */
         val expirySeconds: Long?,
         val from: String?,
         val subject: String?,
@@ -834,17 +840,34 @@ object MmsPduCodec {
         // e-mail and alphanumeric short codes stay untagged (tagging them
         // PLMN produces an invalid device-address the MMSC can reject).
         if ('@' in trimmed) return trimmed
+        // IPv4/IPv6 are checked before the phone test: a dotted-quad IPv4 is also
+        // digit/written-sep shaped, and its own suffix must win (AOSP checkAddressType
+        // order), so it tags IPv4 and never PLMN.
         return when {
-            isPhoneNumberAddress(trimmed) -> "$trimmed/TYPE=PLMN"
             isIpv4Address(trimmed) -> "$trimmed/TYPE=IPv4"
             isIpv6Address(trimmed) -> "$trimmed/TYPE=IPv6"
+            isPhoneNumberAddress(trimmed) -> "$trimmed/TYPE=PLMN"
             else -> trimmed
         }
     }
 
-    // AOSP checkAddressType phone test: optional leading '+', then digits only.
-    private fun isPhoneNumberAddress(addr: String): Boolean =
-        addr.isNotEmpty() && addr.all { it.isDigit() || it == '+' } && addr.any { it.isDigit() }
+    // OMA global-phone-number = ["+"] 1*(DIGIT / written-sep); written-sep = "-" / ".";
+    // the optional '+' is leading only, and at least one digit is required (AOSP
+    // checkAddressType). Stray separators-only or non-leading '+' are not phone numbers.
+    private fun isPhoneNumberAddress(addr: String): Boolean {
+        if (addr.isEmpty()) return false
+        val rest = if (addr[0] == '+') addr.substring(1) else addr
+        if (rest.isEmpty()) return false
+        var digits = 0
+        for (c in rest) {
+            when {
+                c.isDigit() -> digits++
+                c == '-' || c == '.' -> { /* written-sep */ }
+                else -> return false
+            }
+        }
+        return digits >= 1
+    }
 
     // AOSP IPv4 test: four dot-separated decimal groups of 1-3 digits.
     private fun isIpv4Address(addr: String): Boolean {
@@ -880,6 +903,13 @@ object MmsPduCodec {
         return out.toByteArray()
     }
 
+    /**
+     * Decodes X-Mms-Expiry. Token 0x80 is an absolute epoch-seconds Date-value and is
+     * returned unchanged; token 0x81 is a relative Delta-seconds-value and is normalized
+     * to absolute epoch seconds at decode time (now + delta, mirroring AOSP PduParser),
+     * so [NotificationInd.expirySeconds] is clock-dependent for relative notifications.
+     * Any other token, a length mismatch or a negative value fails closed.
+     */
     private fun decodeExpiry(r: Reader, len: Int): Long? {
         if (len <= 0) return null
         val start = r.pos
@@ -895,7 +925,19 @@ object MmsPduCodec {
         val consumed = r.pos - start
         if (consumed != len) return null
         if (seconds < 0) return null
-        return seconds
+        return when (t) {
+            0x80 -> seconds // absolute epoch seconds, unchanged
+            else -> {
+                // relative delta: normalize to absolute epoch seconds at decode time
+                val abs = try {
+                    Math.addExact(System.currentTimeMillis() / 1000, seconds)
+                } catch (_: ArithmeticException) {
+                    return null
+                }
+                if (abs < 0) return null
+                abs
+            }
+        }
     }
 
     /**
@@ -1020,14 +1062,21 @@ object MmsPduCodec {
         }
 
         fun readTextString(): String? {
-            val start = pos
+            // WSP Text-string = [Quote] *TEXT End-of-string; Quote = <Octet 127> and is
+            // NOT part of the contents (WAP-230, mirrored by AOSP PduParser.parseWapString).
+            // Skip one optional leading Quote before decoding the TEXT.
+            var textStart = pos
+            if (pos < buf.size && (buf[pos].toInt() and 0xFF) == 0x7F) {
+                pos++
+                textStart = pos
+            }
             while (pos < buf.size) {
                 val b = buf[pos++]
                 if (b.toInt() == 0) {
                     val end = pos - 1
-                    if (end == start) return ""
+                    if (end == textStart) return ""
                     return try {
-                        String(buf, start, end - start, Charsets.UTF_8)
+                        String(buf, textStart, end - textStart, Charsets.UTF_8)
                     } catch (_: Exception) {
                         null
                     }
@@ -1037,11 +1086,9 @@ object MmsPduCodec {
         }
 
         fun readQuotedString(): String? {
-            val first = peekByte() ?: return null
-            if ((first.toInt() and 0xFF) == 127) {
-                readByte() // consume quote
-            }
-            // then read as text-string
+            // The optional leading Quote (0x7F) is consumed by readTextString, which skips
+            // one Quote that is not part of the contents; a Quoted-string's 0x22 delimiter
+            // is consumed by callers that expect one (parseParam Content-Id branch).
             return readTextString()
         }
 
@@ -1130,11 +1177,15 @@ object MmsPduCodec {
             1015L -> Charsets.UTF_16
             else -> Charsets.UTF_8 // unknown charset: still consume bounded bytes, never desync
         }
+        // The Text-string inside the charset form is [Quote] *TEXT End-of-string: skip one
+        // optional leading Quote (not part of the contents) before decoding the text.
+        var textStart = start + csLen
+        if (textStart < end && byteAt(textStart) == 0x7F) textStart++
         var textEnd = end
-        if (textEnd > start + csLen && byteAt(textEnd - 1) == 0) textEnd--
+        if (textEnd > textStart && byteAt(textEnd - 1) == 0) textEnd--
         r.pos = end
         return try {
-            String(r.buf, start + csLen, textEnd - (start + csLen), charset)
+            String(r.buf, textStart, textEnd - textStart, charset)
         } catch (_: Exception) {
             null
         }
@@ -1191,22 +1242,30 @@ object MmsPduCodec {
             for (b in bytes) {
                 require(b.toInt() != 0) { "text-string contains NUL" }
             }
+            // WSP: when the first TEXT octet is in 128-255 a Quote (0x7F) must precede it
+            // (AOSP appendTextString); the Quote is not part of the contents.
+            if (bytes.isNotEmpty() && (bytes[0].toInt() and 0xFF) > 127) {
+                writeByte(0x7F)
+            }
             writeBytes(bytes)
             writeByte(0x00)
         }
 
         fun writeQuotedString(text: String) {
-            val bytes = text.toByteArray(Charsets.UTF_8)
-            if (bytes.isNotEmpty()) {
-                val first = bytes[0].toInt() and 0xFF
-                if (first in 0..127 && first >= 32) {
-                    // no quote needed unless first is quote char
-                    if (first == 127) writeByte(127)
-                } else {
-                    writeByte(127)
-                }
+            // WSP Quoted-string = <Octet 34> *TEXT End-of-string: AOSP appendQuotedString
+            // writes the 0x22 delimiter before the text and terminates with 0x00.
+            var core = text.toByteArray(Charsets.UTF_8)
+            for (b in core) {
+                require(b.toInt() != 0) { "quoted-string contains NUL" }
             }
-            writeTextString(text)
+            // A caller that already wraps the value in double quotes would double the
+            // delimiter on the wire; strip one outer pair so exactly one 0x22 is written.
+            if (core.size >= 2 && core[0].toInt() == 34 && core[core.size - 1].toInt() == 34) {
+                core = core.copyOfRange(1, core.size - 1)
+            }
+            writeByte(0x22)
+            writeBytes(core)
+            writeByte(0x00)
         }
 
         fun writeEncodedStringValue(text: String) {

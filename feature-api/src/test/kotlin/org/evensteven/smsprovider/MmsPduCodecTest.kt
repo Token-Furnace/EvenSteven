@@ -551,8 +551,17 @@ class MmsPduCodecTest {
         b.writeByte(0x88) // expiry
         val ep = ByteArrayBuilder(); ep.writeByte(0x81); ep.writeLongInteger(3600)
         val epb = ep.toByteArray(); b.writeValueLength(epb.size); b.writeBytes(epb)
+        val before = System.currentTimeMillis() / 1000
         val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(b.toByteArray()))
-        assertEquals(3600L, n.expirySeconds)
+        val after = System.currentTimeMillis() / 1000
+        // Relative delta is normalized to absolute epoch seconds at decode time
+        // (now + 3600, mirroring AOSP PduParser), no longer the raw 3600 delta.
+        assertTrue(n.expirySeconds != null)
+        val expiry = n.expirySeconds!!
+        assertTrue(
+            "relative expiry should be ~now+3600 epoch seconds, was $expiry",
+            expiry >= before + 3600 && expiry <= after + 3600,
+        )
     }
 
     @Test
@@ -1020,6 +1029,251 @@ class MmsPduCodecTest {
         // Explicit suffixes are never doubled or rewritten.
         assertTrue(wireFor("12345/TYPE=IPV4").contains("12345/TYPE=IPV4"))
         assertTrue(!wireFor("12345/TYPE=IPV4").contains("TYPE=PLMN"))
+    }
+
+    // ---------------- ccpump-r2 defects (PR #541 round 2) ----------------
+
+    @Test
+    fun notificationInd_charsetFormQuotedSubject_stripsLeadingQuote() {
+        // AOSP PduComposer emits the WSP Quote (0x7F) before TEXT whose first octet
+        // is >127 even inside a charset-form Encoded-string-value; Quote is not part
+        // of the contents (WAP-230 Text-string = [Quote] *TEXT End-of-string).
+        val utf8 = "Été".toByteArray(Charsets.UTF_8)
+        val field = ByteArrayBuilder()
+        field.writeValueLength(1 + 1 + utf8.size + 1)
+        field.writeByte(0xEA) // UTF-8 charset short-integer
+        field.writeByte(0x7F) // WSP Quote
+        field.writeBytes(utf8)
+        field.writeByte(0x00)
+        val n = assertDecodeOk(
+            MmsPduCodec.decodeNotificationInd(buildNotificationWithSubjectBytes(field.toByteArray()))
+        )
+        assertEquals("Été", n.subject)
+    }
+
+    @Test
+    fun notificationInd_quotedTransactionId_stripsLeadingQuote() {
+        // X-Mms-Transaction-Id value is a WSP Text-string: optional Quote prefix.
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x82)
+        b.writeByte(0x98)
+        b.writeBytes(byteArrayOf(0x7F, 't'.code.toByte(), 'x'.code.toByte(), '-'.code.toByte(), 'q'.code.toByte(), 0x00))
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x83); b.writeTextString("http://mmsc/q")
+        val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(b.toByteArray()))
+        assertEquals("tx-q", n.transactionId)
+    }
+
+    @Test
+    fun retrieveConf_quotedPartName_stripsLeadingQuote() {
+        // Name param value written by AOSP for a non-ASCII-leading name carries the
+        // WSP Quote before the UTF-8 text; it must not survive into the decoded name.
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x84)
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x98); b.writeTextString("tx-r")
+        val ct = ByteArrayBuilder(); ct.writeByte(0xA3)
+        val ctBytes = ct.toByteArray()
+        b.writeByte(0x84); b.writeValueLength(ctBytes.size); b.writeBytes(ctBytes)
+        val headers = ByteArrayBuilder()
+        val textCt = ByteArrayBuilder()
+        textCt.writeByte(0x83) // text/plain
+        textCt.writeByte(0x85)
+        textCt.writeBytes(byteArrayOf(0x7F, 0xC3.toByte(), 0xA9.toByte())) // Quote + é
+        textCt.writeBytes("toile.txt".toByteArray(Charsets.UTF_8))
+        textCt.writeByte(0x00)
+        val textCtBytes = textCt.toByteArray()
+        headers.writeValueLength(textCtBytes.size)
+        headers.writeBytes(textCtBytes)
+        val data = "Hello".toByteArray(Charsets.UTF_8)
+        b.writeUintVar(1)
+        b.writeUintVar(headers.toByteArray().size.toLong())
+        b.writeUintVar(data.size.toLong())
+        b.writeBytes(headers.toByteArray()); b.writeBytes(data)
+        val r = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(b.toByteArray()))
+        assertEquals("étoile.txt", r.parts[0].name)
+    }
+
+    @Test
+    fun notificationInd_expiryRelativeToken_normalizesToNowPlusDelta() {
+        // 0x81 = relative delta-seconds: normalized to absolute epoch seconds at decode
+        // time (now + delta, mirroring AOSP PduParser), within before/after tolerance.
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x82)
+        b.writeByte(0x98); b.writeTextString("tx-rel2")
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x83); b.writeTextString("http://mmsc/rel2")
+        b.writeByte(0x88)
+        val ep = ByteArrayBuilder(); ep.writeByte(0x81); ep.writeLongInteger(3600)
+        val epb = ep.toByteArray(); b.writeValueLength(epb.size); b.writeBytes(epb)
+        val before = System.currentTimeMillis() / 1000
+        val n = assertDecodeOk(MmsPduCodec.decodeNotificationInd(b.toByteArray()))
+        val after = System.currentTimeMillis() / 1000
+        val expected = n.expirySeconds
+        assertTrue(expected != null)
+        assertTrue(
+            "relative expiry should be ~now+3600, was $expected (before=$before after=$after)",
+            expected!! >= before + 3600 && expected <= after + 3600,
+        )
+    }
+
+    @Test
+    fun sendReq_contentIdEncodedAsQuotedString_containsC022() {
+        // Content-Id is a WSP Quoted-string: octet 34 delimiter before the text.
+        val req = MmsPduCodec.SendReq(
+            transactionId = "tx-cid",
+            to = listOf("+15551234567"),
+            text = MmsPduCodec.TextPartInput("hi"),
+            attachments = listOf(
+                MmsPduCodec.AttachmentPartInput("image/jpeg", byteArrayOf(1, 2), "a.jpg", "<img9>"),
+            ),
+        )
+        val bytes = assertEncodeOk(MmsPduCodec.encodeSendReq(req, maxMessageBytes = 50_000))
+        fun containsSeq(seq: ByteArray): Boolean {
+            outer@ for (i in 0..bytes.size - seq.size) {
+                for (j in seq.indices) if (bytes[i + j] != seq[j]) continue@outer
+                return true
+            }
+            return false
+        }
+        assertTrue("Content-Id must be a Quoted-string (C0 22 ...)", containsSeq(byteArrayOf(0xC0.toByte(), 0x22.toByte())))
+        assertTrue(
+            "Content-Id text must follow the 0x22 delimiter",
+            containsSeq(byteArrayOf(0xC0.toByte(), 0x22.toByte(), '<'.code.toByte(), 'i'.code.toByte(), 'm'.code.toByte(), 'g'.code.toByte(), '9'.code.toByte(), '>'.code.toByte(), 0x00)),
+        )
+        val patched = bytes.copyOf(); patched[1] = 0x84.toByte()
+        val decoded = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(patched, 50_000))
+        assertEquals("<img9>", decoded.parts[1].contentId)
+    }
+
+    @Test
+    fun sendReq_alreadyQuotedContentId_doesNotDoubleQuote() {
+        // A caller passing an already double-quote-wrapped Content-Id must not produce a
+        // doubled 0x22 delimiter on the wire; exactly one Quoted-string delimiter is written.
+        val req = MmsPduCodec.SendReq(
+            transactionId = "tx-cidq",
+            to = listOf("+15551234567"),
+            text = MmsPduCodec.TextPartInput("hi"),
+            attachments = listOf(
+                MmsPduCodec.AttachmentPartInput("image/jpeg", byteArrayOf(1, 2), "a.jpg", "\"<imgq>\""),
+            ),
+        )
+        val bytes = assertEncodeOk(MmsPduCodec.encodeSendReq(req, maxMessageBytes = 50_000))
+        fun containsSeq(seq: ByteArray): Boolean {
+            outer@ for (i in 0..bytes.size - seq.size) {
+                for (j in seq.indices) if (bytes[i + j] != seq[j]) continue@outer
+                return true
+            }
+            return false
+        }
+        assertTrue(containsSeq(byteArrayOf(0xC0.toByte(), 0x22.toByte(), '<'.code.toByte(), 'i'.code.toByte(), 'm'.code.toByte(), 'g'.code.toByte(), 'q'.code.toByte(), '>'.code.toByte(), 0x00)))
+        var doubled = false
+        for (i in 0..bytes.size - 2) {
+            if (bytes[i] == 0xC0.toByte() && bytes[i + 1] == 0x22.toByte() && bytes[i + 2] == 0x22.toByte()) doubled = true
+        }
+        assertTrue("already-quoted Content-Id must not double the 0x22 delimiter", !doubled)
+        val patched = bytes.copyOf(); patched[1] = 0x84.toByte()
+        val decoded = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(patched, 50_000))
+        assertEquals("<imgq>", decoded.parts[1].contentId)
+    }
+
+    @Test
+    fun sendReq_nonAsciiLeadingPartName_hasQuote85_7F() {
+        // WSP: Quote must precede a first TEXT octet in 128-255 (AOSP appendTextString).
+        val req = MmsPduCodec.SendReq(
+            transactionId = "tx-name",
+            to = listOf("+15551234567"),
+            text = MmsPduCodec.TextPartInput("hi"),
+            attachments = listOf(
+                MmsPduCodec.AttachmentPartInput("image/jpeg", byteArrayOf(1, 2), "étoile.txt", null),
+            ),
+        )
+        val bytes = assertEncodeOk(MmsPduCodec.encodeSendReq(req, maxMessageBytes = 50_000))
+        fun containsSeq(seq: ByteArray): Boolean {
+            outer@ for (i in 0..bytes.size - seq.size) {
+                for (j in seq.indices) if (bytes[i + j] != seq[j]) continue@outer
+                return true
+            }
+            return false
+        }
+        assertTrue(
+            "Name param must carry the WSP Quote before non-ASCII text",
+            containsSeq(byteArrayOf(0x85.toByte(), 0x7F.toByte(), 0xC3.toByte(), 0xA9.toByte())),
+        )
+        val patched = bytes.copyOf(); patched[1] = 0x84.toByte()
+        val decoded = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(patched, 50_000))
+        assertEquals("étoile.txt", decoded.parts[1].name)
+    }
+
+    @Test
+    fun retrieveConf_tolerantOldForms_quotedAndUnquotedStillDecode() {
+        // Old tolerant wire forms must keep parsing: unquoted non-ASCII part name (no 0x7F),
+        // unquoted Content-Id (no 0x22 delimiter), quoted Content-Location part header.
+        val b = ByteArrayBuilder()
+        b.writeByte(0x8C); b.writeByte(0x84)
+        b.writeByte(0x8D); b.writeByte(0x92)
+        b.writeByte(0x98); b.writeTextString("tx-tol")
+        val ct = ByteArrayBuilder(); ct.writeByte(0xA3)
+        val ctBytes = ct.toByteArray()
+        b.writeByte(0x84); b.writeValueLength(ctBytes.size); b.writeBytes(ctBytes)
+        fun partA(): Pair<ByteArray, ByteArray> {
+            val headers = ByteArrayBuilder()
+            val textCt = ByteArrayBuilder()
+            textCt.writeByte(0x83) // text/plain
+            textCt.writeByte(0x85)
+            textCt.writeBytes("étoile.txt".toByteArray(Charsets.UTF_8)) // no Quote before non-ASCII
+            textCt.writeByte(0x00)
+            val textCtBytes = textCt.toByteArray()
+            headers.writeValueLength(textCtBytes.size)
+            headers.writeBytes(textCtBytes)
+            headers.writeByte(0xC0)
+            headers.writeTextString("<cid>") // Content-Id without 0x22 delimiter
+            return headers.toByteArray() to "A".toByteArray(Charsets.UTF_8)
+        }
+        fun partB(): Pair<ByteArray, ByteArray> {
+            val headers = ByteArrayBuilder()
+            val textCt = ByteArrayBuilder()
+            textCt.writeByte(0x83)
+            val textCtBytes = textCt.toByteArray()
+            headers.writeValueLength(textCtBytes.size)
+            headers.writeBytes(textCtBytes)
+            headers.writeByte(0x8E)
+            headers.writeBytes(byteArrayOf(0x7F, 'o'.code.toByte(), 'l'.code.toByte(), 'd'.code.toByte(), 0x00)) // quoted Content-Location
+            return headers.toByteArray() to "B".toByteArray(Charsets.UTF_8)
+        }
+        val parts = listOf(partA(), partB())
+        b.writeUintVar(parts.size.toLong())
+        for ((h, d) in parts) {
+            b.writeUintVar(h.size.toLong())
+            b.writeUintVar(d.size.toLong())
+            b.writeBytes(h); b.writeBytes(d)
+        }
+        val r = assertDecodeOk(MmsPduCodec.decodeRetrieveConf(b.toByteArray()))
+        assertEquals("étoile.txt", r.parts[0].name)
+        assertEquals("<cid>", r.parts[0].contentId)
+        assertEquals("old", r.parts[1].name) // Quote stripped at Content-Location part header
+    }
+
+    @Test
+    fun sendReq_separatorPhonesTagPlmn_strayPlusDoesNot() {
+        fun wireFor(addr: String): String {
+            val req = MmsPduCodec.SendReq(
+                transactionId = "tx-sep",
+                to = listOf(addr),
+                text = MmsPduCodec.TextPartInput("hi"),
+            )
+            return String(assertEncodeOk(MmsPduCodec.encodeSendReq(req, maxMessageBytes = 30_000)), Charsets.ISO_8859_1)
+        }
+        // OMA global-phone-number = ["+"] 1*(DIGIT / written-sep), written-sep = "-"/".".
+        assertTrue(wireFor("555-123-4567").contains("555-123-4567/TYPE=PLMN"))
+        assertTrue(wireFor("555.1234").contains("555.1234/TYPE=PLMN"))
+        assertTrue(wireFor("+1-555.1234").contains("+1-555.1234/TYPE=PLMN"))
+        assertTrue(wireFor("+15551234567").contains("/TYPE=PLMN"))
+        // '+' is only allowed leading: 1+2 is not a global-phone-number.
+        assertTrue(!wireFor("1+2").contains("/TYPE="))
+        // Dotted-quad IPv4 keeps its own suffix (classification order verified).
+        assertTrue(wireFor("192.0.2.1").contains("/TYPE=IPv4"))
+        assertTrue(!wireFor("192.0.2.1").contains("/TYPE=PLMN"))
     }
 
 }
