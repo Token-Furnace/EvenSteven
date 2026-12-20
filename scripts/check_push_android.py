@@ -31,6 +31,22 @@ Source checks (always, against ROOT):
      network,telecom,sip}) or EvenStevenApp itself. :feature-push contracts
      (org.evensteven.phone.push.*) and :core-model types
      (org.evensteven.phone.model.*) stay allowed.
+   7. exported-component confinement (#19 slice 4): every component in the
+      module manifest declares explicit android:exported, and no component
+      exported=true may sit outside the allowlist {UnifiedPushReceiver,
+      RaiseToForegroundService} (exact names) -- the Google module's own
+      EvenStevenFirebaseMessagingService is the only other push-owned
+      component allowed to be exported.
+   8. app push package anti-resurrection (#19 slice 4): under
+      app/src/main/java/org/evensteven/phone/push/ only PushAppAdapters.kt
+      may exist; resurrected push implementation files FAIL.
+   9. app core-path import boundary (#19 slice 4): no Kotlin source under an
+      app core path (service, data, network, telecom, sip packages) may
+      import an implementation push type (PushNotificationManager,
+      UnifiedPushProtocol, UnifiedPushReceiver, RaiseToForegroundService
+      classes, or org.evensteven.phone.push.* wildcards). The composition
+      root (EvenStevenApp) and the push adapters package itself keep their
+      legitimate references; :feature-push contracts stay allowed there.
 
 Merged-manifest check (--merged-manifest PATH, run by Android CI after the
 release assembly):
@@ -92,7 +108,24 @@ MOVED = (
     "PushNotificationManager.kt",
 )
 COMPONENT_TAGS = ("activity", "service", "receiver", "provider")
-PROJECT_DEP = re.compile(r'project\(\s*"([^"]+)"\s*\)')
+CONFINEMENT_TAGS = COMPONENT_TAGS + ("activity-alias",)
+PROJECT_DEP = re.compile(r'project\s*\(\s*(?:path\s*=\s*)?"([^"]+)"\s*\)')
+# Push-owned module manifests (#19 slice 4 exported-component confinement).
+PUSH_MODULE_MANIFESTS = (
+    "feature-push-android/src/main/AndroidManifest.xml",
+    "feature-push-google/src/main/AndroidManifest.xml",
+)
+ALLOWED_EXPORTED = {RECEIVER, SERVICE, OWNER_FCM_SERVICE}
+# Implementation push types that only :feature-push-android may own; app core
+# paths must never import them (#19 slice 4).
+IMPLEMENTATION_PUSH_TYPES = (
+    "PushNotificationManager",
+    "UnifiedPushProtocol",
+    "UnifiedPushReceiver",
+    "RaiseToForegroundService",
+)
+CORE_PATH_PACKAGES = ("service", "data", "network", "telecom", "sip")
+APP_SOURCE_SETS = ("main", "debug", "engineFree", "engineFull", "smsRoleProof")
 # App-layer implementation packages (and the Application singleton) the
 # adapter module must never reach into. :feature-push contracts live in
 # org.evensteven.phone.push and :core-model types in org.evensteven.phone.model.
@@ -406,6 +439,93 @@ def _check_ownership(root):
     return out
 
 
+def _exported_confinement(root):
+    """#19 slice 4: explicit android:exported everywhere in the push-owned
+    manifests, and no exported=true component outside the allowlist."""
+    out = []
+    for rel in PUSH_MODULE_MANIFESTS:
+        path = root / rel
+        if not path.is_file():
+            module_dir = root / Path(rel).parts[0]
+            if module_dir.is_dir():
+                out.append(f"missing {rel}")
+            continue
+        tree = _parse(path, out, rel)
+        if tree is None:
+            continue
+        for tag in CONFINEMENT_TAGS:
+            for node in tree.iter(tag):
+                name = node.get(ANDROID + "name") or ""
+                exported = node.get(ANDROID + "exported")
+                if rel.startswith("feature-push-android") and exported is None:
+                    out.append(
+                        f"{rel}: component {name or tag} without explicit "
+                        "android:exported (#19 slice 4)"
+                    )
+                if exported == "true" and name not in ALLOWED_EXPORTED:
+                    out.append(
+                        f"{rel}: exported component {name!r} outside the "
+                        "push allowlist {UnifiedPushReceiver, "
+                        "RaiseToForegroundService, "
+                        "EvenStevenFirebaseMessagingService} (#19 slice 4)"
+                    )
+    return out
+
+
+def _check_app_push_package(root):
+    """#19 slice 4 anti-resurrection: only PushAppAdapters.kt may live in the
+    app push package."""
+    out = []
+    base = root / APP_PUSH
+    if not base.is_dir():
+        return out
+    for path in sorted(base.rglob("*")):
+        if path.is_file() and path.name != "PushAppAdapters.kt":
+            out.append(
+                f"{path.relative_to(root).as_posix()}: resurrected push file "
+                "outside allowlist (only PushAppAdapters.kt may live in the "
+                "app push package)"
+            )
+    return out
+
+
+IMPLEMENTATION_IMPORT = re.compile(
+    r"^\s*import\s+(org\.evensteven\.phone\.push\.(\w+)|"
+    r"org\.evensteven\.phone\.push\.\*)\s*(?:as\s+\w+)?\s*(?://.*)?$"
+)
+
+
+def _check_core_path_imports(root):
+    """#19 slice 4: app core paths must not import implementation push types.
+
+    :feature-push contracts stay allowed; the composition root
+    (org.evensteven.phone root package, e.g. EvenStevenApp) and the push
+    adapters package itself keep their legitimate manager/adapter references
+    and are outside the scanned core-path packages.
+    """
+    out = []
+    for src in APP_SOURCE_SETS:
+        for pkg in CORE_PATH_PACKAGES:
+            base = root / "app" / "src" / src / "java" / "org/evensteven/phone" / pkg
+            if not base.is_dir():
+                continue
+            for path in sorted(base.rglob("*.kt")):
+                rel = path.relative_to(root).as_posix()
+                text = path.read_text(encoding="utf-8", errors="replace")
+                for n, line in enumerate(text.splitlines(), 1):
+                    match = IMPLEMENTATION_IMPORT.match(line)
+                    if not match:
+                        continue
+                    name = match.group(0).strip()
+                    if match.group(2) in IMPLEMENTATION_PUSH_TYPES or \
+                            match.group(1) == "org.evensteven.phone.push.*":
+                        out.append(
+                            f"{rel}:{n}: core path imports implementation "
+                            f"push type {name!r} (#19 slice 4)"
+                        )
+    return out
+
+
 def merged_problems(merged_manifest):
     """Assertions on the merged release manifest; see the module docstring."""
     out = []
@@ -471,6 +591,9 @@ def problems(root):
         + _check_wiring(root)
         + _check_imports(root)
         + _check_ownership(root)
+        + _exported_confinement(root)
+        + _check_app_push_package(root)
+        + _check_core_path_imports(root)
     )
 
 

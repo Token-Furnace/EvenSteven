@@ -744,6 +744,32 @@ def check_tree(root, bases):
         rel = bf.relative_to(root).as_posix()
         result["records"][mod] = (rel, parse_build_file(bf, catalog))
 
+    # Push-module isolation (#19 slice 4): only :app may depend on the
+    # Android push adapter module :feature-push-android. Any other module
+    # (notably :data) wiring it -- in any configuration, guarded or not --
+    # couples core data paths to the Android adapter and FAILS. Root
+    # subprojects{}/allprojects{} declarations apply it to every module and
+    # FAIL the same way. :feature-push-android's own dependencies stay owned
+    # by scripts/check_push_android.py (exact project set [':feature-push']),
+    # so this rule owns the dependents, not the module itself.
+    PUSH_ANDROID = ":feature-push-android"
+    for mod in all_modules:
+        if mod == ":app" or mod == PUSH_ANDROID:
+            continue
+        rel, decls = result["records"].get(mod, (None, []))
+        for d in decls:
+            if PUSH_ANDROID not in d.projects:
+                continue
+            if mod == ":" and not d.applied_all:
+                continue  # plain root dependencies{} stays a NOTE elsewhere
+            where = f"{rel}:{d.line}" if rel else f"{mod} (no build file)"
+            label = ("applies to every module (root subprojects/allprojects)"
+                     if d.applied_all else f"config {d.config}")
+            result["violations"].append(
+                f"VIOLATION {mod} {label}: project {PUSH_ANDROID} declared "
+                f"outside :app -- only the app may wire the Android push "
+                f"adapter [{where}] (#19 slice 4 push isolation)")
+
     # Fail-closed scans for constructs this lexical parser cannot follow:
     # a settings projectDir remap or an applied local script can point a
     # module at declarations the checker never reads. Never a fake pass.
