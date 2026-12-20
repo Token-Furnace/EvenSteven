@@ -154,6 +154,208 @@ class ReportedRouteDisplayTest {
         }
     }
 
+    // ---------------------------------------------------------------- pending
+
+    private data class PendingCase(
+        val name: String,
+        val requested: AudioRoute?,
+        val confirmedPlayback: AudioRoute?,
+        val confirmedCapture: AudioRoute?,
+        val legacyFallback: AudioRoute,
+        val actualPlayback: AudioRoute?,
+        val actualCapture: AudioRoute?,
+        val expectedPending: Boolean
+    )
+
+    private val pendingMatrix = listOf(
+        // No request in flight: nothing can be pending, even when the shown
+        // route differs from nothing at all (stale confirmation shown).
+        PendingCase(
+            name = "no request never pending with stale confirmed playback",
+            requested = null,
+            confirmedPlayback = AudioRoute.SPEAKER,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = null,
+            expectedPending = false
+        ),
+        PendingCase(
+            name = "no request never pending with stale actual playback",
+            requested = null,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.SPEAKER,
+            actualCapture = null,
+            expectedPending = false
+        ),
+        // The request itself is observed applied: not pending.
+        PendingCase(
+            name = "actual equals requested is not pending",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.BLUETOOTH,
+            actualCapture = null,
+            expectedPending = false
+        ),
+        // The engine confirmed the request: not pending even when a stale
+        // actual observation overrides the display (actual wins for display).
+        PendingCase(
+            name = "confirmed equals requested not pending despite stale actual",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.BLUETOOTH,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            expectedPending = false
+        ),
+        PendingCase(
+            name = "confirmed equals requested not pending with null actual",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.BLUETOOTH,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = null,
+            expectedPending = false
+        ),
+        // Requested route not shown and nothing confirms or observes it.
+        PendingCase(
+            name = "stale confirmed only is pending",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = null,
+            expectedPending = true
+        ),
+        PendingCase(
+            name = "stale actual only is pending",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            expectedPending = true
+        ),
+        PendingCase(
+            name = "both stale sides differ from request is pending",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.SPEAKER,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.WIRED_HEADSET,
+            actualCapture = null,
+            expectedPending = true
+        ),
+        // Capture-side differences alone never mark the playback tile pending.
+        PendingCase(
+            name = "capture differences alone not pending when playback matches request",
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = AudioRoute.SPEAKER,
+            confirmedCapture = AudioRoute.EARPIECE,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = AudioRoute.WIRED_HEADSET,
+            expectedPending = false
+        ),
+        PendingCase(
+            name = "capture-only confirmation not pending when request is shown",
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = AudioRoute.EARPIECE,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = null,
+            actualCapture = null,
+            expectedPending = false
+        ),
+        // Legacy fallback only, no request: nothing pending.
+        PendingCase(
+            name = "legacy fallback only not pending",
+            requested = null,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.BLUETOOTH,
+            actualPlayback = null,
+            actualCapture = null,
+            expectedPending = false
+        ),
+        // No confirmation at all: the request itself is shown, so nothing pending.
+        PendingCase(
+            name = "all-null confirmed with request not pending",
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = null,
+            expectedPending = false
+        ),
+        // Request applied and confirmed everywhere.
+        PendingCase(
+            name = "applied route everywhere not pending",
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = AudioRoute.EARPIECE,
+            legacyFallback = AudioRoute.SPEAKER,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null,
+            expectedPending = false
+        )
+    )
+
+    @Test
+    fun pendingMatrix() {
+        for (case in pendingMatrix) {
+            val actual = reportedRouteDisplay(
+                requested = case.requested,
+                confirmedPlayback = case.confirmedPlayback,
+                confirmedCapture = case.confirmedCapture,
+                legacyFallback = case.legacyFallback,
+                actualPlayback = case.actualPlayback,
+                actualCapture = case.actualCapture
+            )
+            assertEquals(case.name, case.expectedPending, actual.pending)
+        }
+    }
+
+    @Test
+    fun `pending keeps primary capture and mismatch fields unchanged`() {
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.EARPIECE,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = null
+        )
+        assertEquals(AudioRoute.EARPIECE, display.primary)
+        assertNull(display.capture)
+        assertTrue(display.mismatch)
+        assertTrue(display.pending)
+    }
+
+    @Test
+    fun `confirmed equals requested keeps mismatch true when stale actual overrides`() {
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = AudioRoute.BLUETOOTH,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = null
+        )
+        assertEquals(AudioRoute.EARPIECE, display.primary)
+        assertTrue(display.mismatch)
+        assertFalse(display.pending)
+    }
+
     @Test
     fun `bluetooth requested with speaker confirmed shows speaker and mismatch`() {
         val display = reportedRouteDisplay(

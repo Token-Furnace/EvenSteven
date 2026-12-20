@@ -99,6 +99,7 @@
     <string name="audio">Ääni</string>
     <string name="audio_route_title">Valitse äänilähtö</string>
     <string name="audio_route_microphone">Mikrofoni: %1$s</string>
+    <string name="audio_route_pending">Odotetaan reittiä</string>
     <string name="audio_earpiece">Puhelin</string>
     <string name="audio_speaker">Kaiutin</string>
     <string name="audio_bluetooth">Bluetooth</string>
