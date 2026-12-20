@@ -279,6 +279,10 @@ manual_restore_hint() {
   if [ -n "$ORIGINAL_EPOCH" ]; then
     printf 'MANUAL RESTORE: adb -s %s root; adb -s %s shell date %s  # then verify: adb -s %s shell date +%%s (expect ~%s)\n' \
       "$SERIAL" "$SERIAL" "$(fmt_epoch "$ORIGINAL_EPOCH" 2>/dev/null)" "$SERIAL" "$ORIGINAL_EPOCH"
+    if [ -n "${SAVED_AUTO_TIME:-}" ] || [ -n "${SAVED_AUTO_TZ:-}" ]; then
+      printf 'MANUAL RESTORE: adb -s %s shell settings put global auto_time %s; adb -s %s shell settings put global auto_time_zone %s\n' \
+        "$SERIAL" "${SAVED_AUTO_TIME:-1}" "$SERIAL" "${SAVED_AUTO_TZ:-1}"
+    fi
   fi
 }
 
@@ -287,9 +291,10 @@ trap_restore_on_exit() {
     warn "exit trap: clock still moved, attempting restore"
     restore_original || true
   fi
+  restore_auto_time || true
 }
 trap trap_restore_on_exit EXIT
-trap 'ABORT_REASON="signal interrupted run"; if [ "$NEEDS_RESTORE" = 1 ]; then restore_original || true; fi; render_outputs; exit 2' INT TERM
+trap 'ABORT_REASON="signal interrupted run"; if [ "$NEEDS_RESTORE" = 1 ]; then restore_original || true; fi; restore_auto_time || true; render_outputs; exit 2' INT TERM
 
 # ---- result rows --------------------------------------------------------------
 emit_row() { # kind offset_label offset_seconds check status snippet
@@ -507,6 +512,7 @@ prereq_fail() { # reason ; renders partial outputs, exits 2
 safety_abort() { # reason ; renders partial outputs, exits 2. Never proceeds.
   ABORT_REASON="$1"
   RESTORE_VERIFIED="false"
+  restore_auto_time || true
   log "SAFETY ABORT: $1"
   render_outputs >/dev/null 2>&1 || true
   manual_restore_hint || true

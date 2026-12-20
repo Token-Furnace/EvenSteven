@@ -167,6 +167,14 @@ print(calendar.timegm(dt.timetuple()))
               echo "fake-adb: date: bad format: $arg" >&2
               exit 1
             }
+            # Silent-restore-fail injection: sets targeting the initial epoch
+            # after attempt N return rc=0 but do not apply (models a device
+            # that accepts the command yet keeps the skewed clock).
+            if [ -n "${FAKE_ADB_SILENT_RESTORE_FAIL_AFTER:-}" ] && [ "$n" -gt "$FAKE_ADB_SILENT_RESTORE_FAIL_AFTER" ] && [ "$new_epoch" = "$INITIAL_EPOCH" ]; then
+              printf 'SET-SILENT-FAIL arg=%s epoch=%s attempt=%s\n' "$arg" "$new_epoch" "$n" >> "$SETS_LOG"
+              fmt_from_epoch "$new_epoch"
+              exit 0
+            fi
             printf '%s' "$new_epoch" > "$EPOCH_FILE"
             printf 'SET arg=%s epoch=%s attempt=%s\n' "$arg" "$new_epoch" "$n" >> "$SETS_LOG"
             fmt_from_epoch "$new_epoch"

@@ -145,6 +145,23 @@ d_epoch="$(FAKE_ADB_STATE_DIR="$STATE_D" scripts/clock_matrix_tests/fake-adb.sh 
 assert_eq "Run D epoch after root+set = initial+141" "1766188941" "$d_epoch"
 assert_contains "Run D refusal reason recorded in date-sets.log" "reason=not-rooted" "$STATE_D/date-sets.log"
 
+# ---------------- Run E -----------------------------------------------------
+note "Run E: silent restore failure (rc=0, epoch unchanged) -> readback must abort exit 2"
+OUT_E="$BASE/run-e"
+rm -rf "$OUT_E"
+env -u ES_REMOTE_BIN FAKE_ADB_SILENT_RESTORE_FAIL_AFTER=2 FAKE_ADB_PREINSTALLED=1 FAKE_ADB_INITIAL_EPOCH="$INITIAL" \
+  bash scripts/clock_matrix.sh --serial emulator-5554 \
+    --fake-adb "$PWD/scripts/clock_matrix_tests/fake-adb.sh" \
+    --offsets "141" --offset-labels "+141s" \
+    --es-remote-bin "$PWD/scripts/clock_matrix_tests/fake-es-remote.sh" \
+    --out-dir "$OUT_E" > "$BASE/run-e.stdout" 2>&1
+rc_e=$?
+cat "$BASE/run-e.stdout"
+assert_eq "Run E exit code (silent restore failure -> safety abort 2)" "2" "$rc_e"
+assert_eq "Run E restore_verified" "false" "$(jget "$OUT_E/matrix.json" "doc['restore_verified']")"
+assert_eq "Run E fake clock left at +141s target (readback caught silent failure)" "1766188941" "$(cat "$OUT_E/fake-adb-state/epoch")"
+assert_contains "Run E recorded a silent-fail set" "SET-SILENT-FAIL" "$OUT_E/fake-adb-state/date-sets.log"
+
 note "failures=$failures"
 if [ "$failures" -eq 0 ]; then
   note "ALL ASSERTIONS PASSED"
