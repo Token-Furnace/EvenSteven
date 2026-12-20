@@ -84,6 +84,45 @@ class InCallLandscapeOnHoldTest {
     }
 
     @Test
+    fun incomingPhaseNeverArmsTheOuterScrollEvenWhenRemoteHeld() {
+        // #714 nested-scroll (pr719 review defect 1): remote hold can be
+        // reported while the phase is still INCOMING (SipCallTransitions keeps
+        // early remote hold until connected()), and isOnHold folds remoteHold
+        // in at any phase - so onHold=true alone must not arm the outer scroll
+        // for an incoming call or it nests with the #678 inner scroll.
+        for (onHold in listOf(false, true)) {
+            assertFalse(
+                "landscape INCOMING onHold=$onHold must keep the #678 incoming presentation",
+                InCallLogic.heldLandscapeScroll(true, CallPhase.INCOMING, onHold)
+            )
+        }
+        // portrait never scrolls, INCOMING held included.
+        assertFalse(InCallLogic.heldLandscapeScroll(false, CallPhase.INCOMING, true))
+        // The held deck scroll itself is preserved for every other phase.
+        assertTrue(InCallLogic.heldLandscapeScroll(true, CallPhase.ON_HOLD, false))
+        assertTrue(InCallLogic.heldLandscapeScroll(true, CallPhase.ON_HOLD, true))
+        assertTrue(InCallLogic.heldLandscapeScroll(true, CallPhase.ACTIVE, true))
+        // Early remote hold on the other pre-connection phases keeps the outer
+        // scroll: none of them composes the #678 inner scroll (incoming branch
+        // is phase INCOMING only), so no same-axis nesting is possible.
+        for (phase in listOf(CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING)) {
+            assertTrue(
+                "landscape $phase early remote hold keeps the held deck scroll",
+                InCallLogic.heldLandscapeScroll(true, phase, true)
+            )
+        }
+        // Full partition lock: onHold=true arms every phase except INCOMING.
+        for (phase in CallPhase.entries) {
+            val expected = phase != CallPhase.INCOMING
+            assertEquals(
+                "landscape phase=$phase onHold=true partition",
+                expected,
+                InCallLogic.heldLandscapeScroll(true, phase, true)
+            )
+        }
+    }
+
+    @Test
     fun facadeDelegatesToTheSamePredicate() {
         for (phase in CallPhase.entries) {
             for (onHold in listOf(false, true)) {
@@ -130,6 +169,50 @@ class InCallLandscapeOnHoldTest {
             "deck video-row horizontal spacer must remain",
             screen.substringAfter("// ================= BOTTOM CONTROLS")
                 .contains("Spacer(Modifier.weight(1f))")
+        )
+    }
+
+    @Test
+    fun outerAndInnerScrollConditionsCanNeverBothBeTrue() {
+        // #714 nested-scroll mutual exclusion, pinned at the composed site in
+        // InCallScreen.kt (not just the predicate): the outer scroll condition
+        // and the inner scroll condition share no phase.
+        val outer = "if (heldLandscape) Modifier.verticalScroll(contentScroll) else Modifier"
+        val inner = "if (compactIncoming) Modifier.verticalScroll(rememberScrollState()) else Modifier"
+        assertTrue("outer scroll condition missing", screen.contains(outer))
+        assertTrue("inner scroll condition missing", screen.contains(inner))
+        // Outer gate is the heldLandscape predicate ...
+        assertBefore(
+            screen,
+            "val heldLandscape = InCallLogic.heldLandscapeScroll(",
+            outer,
+            "outer scroll must be gated by the resolved predicate"
+        )
+        // ... which excludes INCOMING, so outer-true implies phase != INCOMING.
+        assertTrue(
+            "heldLandscapeScroll body must exclude the incoming phase",
+            logic.contains(
+                "landscape && phase != CallPhase.INCOMING && (onHold || phase == CallPhase.ON_HOLD)"
+            )
+        )
+        // Inner gate compactIncoming is phase INCOMING first ...
+        assertBefore(
+            screen,
+            "call.phase == CallPhase.INCOMING &&",
+            "compactIncomingPresentation(",
+            "inner gate must require the incoming phase before the predicate call"
+        )
+        assertBefore(
+            screen,
+            "if (call.phase == CallPhase.INCOMING) {",
+            inner,
+            "inner scroll must sit inside the incoming branch"
+        )
+        // Partition: outer-true needs phase != INCOMING, inner-true needs
+        // phase == INCOMING (and landscape for both) - never both true.
+        assertTrue(
+            "inner gate text must carry the phase conjunction",
+            screen.contains("val compactIncoming = call.phase == CallPhase.INCOMING &&")
         )
     }
 
