@@ -312,6 +312,7 @@ fun MessageThreadSheet(
     resolveActionMessage(messageItems, threadState)?.let { selected ->
         MessageActionDialog(
             item = selected,
+            showDelete = !isBlockedThread,
             onCopy = { item ->
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 cm?.setPrimaryClip(ClipData.newPlainText("SIP Message", item.body))
