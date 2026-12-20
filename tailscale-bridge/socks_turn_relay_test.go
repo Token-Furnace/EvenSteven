@@ -2003,7 +2003,7 @@ func TestPruneRelaysReturnsExpired(t *testing.T) {
 	stale := &mediaRelayPair{callID: "old", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
 	fresh := &mediaRelayPair{callID: "new", rtp: &rtpRelay{lastActive: time.Now()}}
 	list := []*mediaRelayPair{stale, fresh}
-	expired := pruneRelays(&list, 10*time.Minute)
+	expired := pruneRelays(&list, 10*time.Minute, false)
 	if len(expired) != 1 || expired[0] != stale {
 		t.Fatalf("expired = %v, want [stale]", expired)
 	}
@@ -2024,12 +2024,33 @@ func TestPruneRelaysKeepsEstablishedIdlePair(t *testing.T) {
 	stale := &mediaRelayPair{callID: "leaked", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
 	fresh := &mediaRelayPair{callID: "new", rtp: &rtpRelay{lastActive: time.Now()}}
 	list := []*mediaRelayPair{established, stale, fresh}
-	expired := pruneRelays(&list, 10*time.Minute)
+	expired := pruneRelays(&list, 10*time.Minute, false)
 	if len(expired) != 1 || expired[0] != stale {
 		t.Fatalf("expired = %v, want [leaked]", expired)
 	}
 	if len(list) != 2 || list[0] != established || list[1] != fresh {
 		t.Fatalf("kept = %v, want [answered new]", list)
+	}
+}
+
+// TestPruneRelaysReapsEstablishedWhenNoLiveSessions pins the #53
+// watchdog follow-up: with reapEstablished set (cleanupLoop passes
+// it only when the instance has no live framed sessions), an idle
+// established pair whose dialog was abandoned (engine gone, no
+// BYE/CANCEL ever observed) is reaped; a fresh established pair is
+// still kept by the idle check.
+func TestPruneRelaysReapsEstablishedWhenNoLiveSessions(t *testing.T) {
+	abandoned := &mediaRelayPair{callID: "answered", rtp: &rtpRelay{lastActive: time.Now().Add(-11 * time.Minute)}}
+	abandoned.markEstablished()
+	live := &mediaRelayPair{callID: "flowing", rtp: &rtpRelay{lastActive: time.Now()}}
+	live.markEstablished()
+	list := []*mediaRelayPair{abandoned, live}
+	expired := pruneRelays(&list, 10*time.Minute, true)
+	if len(expired) != 1 || expired[0] != abandoned {
+		t.Fatalf("expired = %v, want [answered]", expired)
+	}
+	if len(list) != 1 || list[0] != live {
+		t.Fatalf("kept = %v, want [flowing]", list)
 	}
 }
 

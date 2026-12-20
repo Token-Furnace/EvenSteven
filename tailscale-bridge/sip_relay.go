@@ -4237,8 +4237,11 @@ func (s *sipRelayInstance) cleanupLoop(ctx context.Context) {
 			// Refresh(0) network I/O and must not stall relay-wide
 			// operations behind s.mu.
 			s.mu.Lock()
-			expired := pruneRelays(&s.audioRelays, 10*time.Minute)
-			expired = append(expired, pruneRelays(&s.videoRelays, 10*time.Minute)...)
+			// Established pairs are reaped only with no live
+			// framed sessions (engine gone — see pruneRelays).
+			reapEstablished := len(s.sessions) == 0
+			expired := pruneRelays(&s.audioRelays, 10*time.Minute, reapEstablished)
+			expired = append(expired, pruneRelays(&s.videoRelays, 10*time.Minute, reapEstablished)...)
 			s.mu.Unlock()
 			for _, p := range expired {
 				p.close()
@@ -4249,14 +4252,20 @@ func (s *sipRelayInstance) cleanupLoop(ctx context.Context) {
 
 // pruneRelays removes idle pairs from the list and returns them for
 // closing by the caller (outside any lock). Established pairs are
-// never pruned: they are released on dialog end
+// normally never pruned: they are released on dialog end
 // (releaseCallMediaIfDialogEnded), and a held/silent established
 // call must keep its media allocations (issue #53 reconciliation).
-func pruneRelays(list *[]*mediaRelayPair, maxIdle time.Duration) []*mediaRelayPair {
+// When reapEstablished is set (cleanupLoop passes it only when the
+// instance has no live framed sessions — the engine is gone, so no
+// dialog can be signaled or held), established idle pairs are
+// reaped too: their dialogs were abandoned without BYE/CANCEL ever
+// being observed, and the TURN allocations would otherwise refresh
+// forever (issue #53 watchdog follow-up).
+func pruneRelays(list *[]*mediaRelayPair, maxIdle time.Duration, reapEstablished bool) []*mediaRelayPair {
 	var expired []*mediaRelayPair
 	kept := (*list)[:0]
 	for _, p := range *list {
-		if p.isEstablished() {
+		if p.isEstablished() && !reapEstablished {
 			kept = append(kept, p)
 			continue
 		}
