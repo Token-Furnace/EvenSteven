@@ -39,6 +39,9 @@ class ProviderMessageService(
 
     private val toldWake = HashMap<String, String>() // worker thread only
 
+    private val portCache = HashMap<String, ProviderMessagePort?>()
+    private val relayCache = HashMap<String, ProviderMessagePort?>()
+
     private val _pictureRevision = MutableStateFlow(0)
 
     /** Changes when a picture arrives: the message row itself stays the same, so a screen must watch this. */
@@ -48,13 +51,38 @@ class ProviderMessageService(
         worker.scheduleWithFixedDelay(::syncAll, 2, IDLE_SECONDS, TimeUnit.SECONDS)
     }
 
-    fun isReady(accountId: String): Boolean = portOf(accountId) != null
+    fun isReady(accountId: String): Boolean = cachedPortOf(accountId) != null
 
     /** The line has a new source, or none: forget what the old one was told. */
     fun sourceChanged(accountId: String) = worker.execute {
         toldWake.remove(accountId)
+        invalidatePort(accountId)
         syncAll()
     }
+
+    /**
+     * Clear the cached port/relay entries for [accountId].
+     *
+     * Called from UI threads when the account's voip.ms token or relay changes.
+     * The next pass through syncAll will rebuild the port from the current
+     * EvenStevenApp.lambda, so the line continues with the correct configuration.
+     *
+     * Process-death limit unchanged: after an app restart the same reference may
+     * again leave (the cache is always per-process). This is documented in the
+     * KDoc for VoipMsDirectPort (54-61).
+     */
+    fun invalidatePort(accountId: String) {
+        synchronized(portCache) { portCache.remove(accountId) }
+        synchronized(relayCache) { relayCache.remove(accountId) }
+    }
+
+    /** Private cached version of portOf: one port instance per account for the process (clientRef dedupe lives in the port). */
+    private fun cachedPortOf(id: String): ProviderMessagePort? =
+        synchronized(portCache) { portCache.getOrPut(id) { portOf(id) } }
+
+    /** Private cached version of relayOf: one relay port instance per account for the process. */
+    private fun cachedRelayOf(id: String): ProviderMessagePort? =
+        synchronized(relayCache) { relayCache.getOrPut(id) { relayOf(id) } }
 
     fun requestSync() {
         worker.execute(::syncAll)
@@ -96,7 +124,7 @@ class ProviderMessageService(
     fun retryPictures(messageId: String) {
         worker.execute {
             val message = repository.getMessage(messageId) ?: return@execute
-            val port = portOf(message.accountId) ?: return@execute
+            val port = cachedPortOf(message.accountId) ?: return@execute
             media.items(messageId).filterNot { it.isReady }.forEach { item ->
                 port.media(item.ref)?.takeIf { it.isNotEmpty() }?.let { savePicture(message.accountId, item.ref, it) }
             }
@@ -109,7 +137,7 @@ class ProviderMessageService(
     }
 
     private fun deliver(message: VoipMessage) {
-        val initialPort = portOf(message.accountId)
+        val initialPort = cachedPortOf(message.accountId)
         if (initialPort == null) {
             // The line's source (relay/direct token) was removed while this
             // message was queued: surface an explicit, retryable failure
@@ -123,7 +151,7 @@ class ProviderMessageService(
         // a longer text goes to the line's relay when there is one.
         val pictures = media.outgoing(message.id)
         if (port is VoipMsDirectPort && message.body.length > 160 && pictures.isEmpty()) {
-            relayOf(message.accountId)?.let { port = it }
+            cachedRelayOf(message.accountId)?.let { port = it }
         }
         ProviderMessageSync(port, Store(message.accountId)).deliver(outgoing(message))
     }
@@ -139,7 +167,7 @@ class ProviderMessageService(
         for (accountId in accounts()) {
             // An exception would end the schedule; the next pass starts from stored state.
             runCatching {
-                val port = portOf(accountId) ?: return@runCatching
+                val port = cachedPortOf(accountId) ?: return@runCatching
                 val endpoint = wakeEndpoint()
                 if (toldWake[accountId] != endpoint && port.wakeAt(endpoint)) toldWake[accountId] = endpoint
                 val result = ProviderMessageSync(port, Store(accountId)).run()
