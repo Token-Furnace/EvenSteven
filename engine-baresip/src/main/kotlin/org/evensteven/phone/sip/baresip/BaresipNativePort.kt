@@ -146,6 +146,11 @@ interface BaresipNativePort {
         // From display name (issue #516): empty = no display name sent
         // (carrier/CNAM decides), mirroring the port-level Linphone rule.
         val displayName: String = "",
+        // RFC 8599 Contact URI params (pn-provider=...;pn-prid=...); empty =
+        // none; carried to the JNI shim per account; not yet emitted in the
+        // REGISTER Contact until the pinned baresip build exposes a
+        // Contact-params seam.
+        val contactParams: String = "",
     ) {
         override fun toString() = "Account(redacted)"
     }

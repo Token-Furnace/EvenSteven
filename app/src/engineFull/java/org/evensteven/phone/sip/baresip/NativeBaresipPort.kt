@@ -200,6 +200,7 @@ internal class JniBaresipBridge : BaresipNativeBridge {
                 account.mediaEncryptionMandatory,
                 effectiveOutbound, account.registerExpirySec,
                 account.keepAliveIntervalSec, effectivePort, account.displayName,
+                account.contactParams,
             )
         } else {
             nativeAddAccount(
@@ -208,6 +209,7 @@ internal class JniBaresipBridge : BaresipNativeBridge {
                 account.mediaEncryptionMandatory,
                 effectiveOutbound, account.registerExpirySec,
                 account.keepAliveIntervalSec, effectivePort, account.displayName,
+                account.contactParams,
             )
         }
     }
@@ -233,12 +235,14 @@ internal class JniBaresipBridge : BaresipNativeBridge {
         transport: String, mediaEncryption: String, mandatory: Boolean,
         outboundProxy: String?, registerExpirySec: Int,
         keepAliveIntervalSec: Int, port: Int, displayName: String,
+        contactParams: String,
     ): Int
     private external fun nativeUpdateAccount(
         id: String, uri: String, authUser: String, password: String,
         transport: String, mediaEncryption: String, mandatory: Boolean,
         outboundProxy: String?, registerExpirySec: Int,
         keepAliveIntervalSec: Int, port: Int, displayName: String,
+        contactParams: String,
     ): Int
     private external fun nativeRemoveAccountOp(accountId: String): Int
     private external fun nativeRegisterOp(accountId: String, refresh: Boolean, attemptId: Long): Int
@@ -288,13 +292,13 @@ class NativeBaresipPort internal constructor(
         /**
          * Exact pinned build identity reported by the staged shim
          * (`nativeRevisionString`), set only on builder receipt
-         * (scripts/build-baresip.sh, build s1-baresip44-001): baresip
+         * (scripts/build-baresip.sh, build s1-baresip44-002): baresip
          * v4.14.0 + libre v4.14.0 + OpenSSL 3.5.0. The library itself is
          * staged into the build via its feature path (never committed to
          * the base payload); until staged, every operation fails closed
          * with ERROR_LIBRARY_UNAVAILABLE and this stays the claim ceiling.
          */
-        val PINNED_REVISION: String? = "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-001"
+        val PINNED_REVISION: String? = "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-002"
 
         const val ERROR_LIBRARY_UNAVAILABLE = -4301
         const val ERROR_NOT_INITIALIZED = -4302

@@ -1,5 +1,6 @@
 package org.evensteven.phone.sip.baresip
 
+import java.io.File
 import org.evensteven.phone.data.SipAccountRecords
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecPreference
@@ -66,6 +67,13 @@ class BaresipSipEngineTest {
         return key!!
     }
 
+    private fun readRepoFile(relativePath: String): String? = listOf(
+        File(relativePath),
+        File("app/$relativePath"),
+        File("../$relativePath"),
+        File("../app/$relativePath"),
+    ).firstOrNull { it.exists() }?.readText()
+
     // ------------------------------------------------------------ accounts
 
     @Test
@@ -79,6 +87,37 @@ class BaresipSipEngineTest {
         assertEquals(
             AccountStatus("real-account-id-42", RegistrationState.REGISTERING),
             listener.registrations.last(),
+        )
+    }
+
+    @Test
+    fun pushContactParamsProviderThreadsContactParamsIntoNativeAccount() {
+        val pushEngine = BaresipSipEngine(
+            port,
+            listener,
+            pushContactParamsProvider = { "pn-provider=unifiedpush;pn-prid=abc" },
+        )
+        pushEngine.syncAccounts(listOf(account()))
+        assertEquals(
+            "pn-provider=unifiedpush;pn-prid=abc",
+            port.added.single().contactParams,
+        )
+    }
+
+    @Test
+    fun defaultPushContactParamsProviderLeavesContactParamsEmpty() {
+        engine.syncAccounts(listOf(account()))
+        assertEquals("", port.added.single().contactParams)
+    }
+
+    @Test
+    fun baresipProviderThreadsSharedPushContactParamsProvider() {
+        val provider = readRepoFile(
+            "src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt"
+        )
+        assertNotNull("BaresipSipEngineFactoryProvider.kt not found", provider)
+        assertTrue(
+            provider!!.contains("pushContactParamsProvider = context.pushContactParamsProvider"),
         )
     }
 

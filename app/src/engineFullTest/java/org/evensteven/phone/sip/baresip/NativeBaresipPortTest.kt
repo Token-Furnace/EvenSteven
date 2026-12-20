@@ -1,5 +1,6 @@
 package org.evensteven.phone.sip.baresip
 
+import java.io.File
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.MediaRelayPolicy
 import org.evensteven.phone.model.RegistrationState
@@ -9,6 +10,7 @@ import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.SignalingProxyType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,6 +41,7 @@ class NativeBaresipPortTest {
         var removeCount = 0
         var registerCount = 0
         var shutdownCount = 0
+        val addedAccounts = mutableListOf<BaresipNativePort.Account>()
         val registered = mutableListOf<Pair<String, Boolean>>()
         var listener: ((BaresipNativePort.Event) -> Unit)? = null
 
@@ -51,6 +54,7 @@ class NativeBaresipPortTest {
         }
         override fun nativeAddAccount(account: BaresipNativePort.Account): Int {
             addCount++
+            addedAccounts += account
             return addCode
         }
         override fun nativeUpdateAccount(account: BaresipNativePort.Account): Int {
@@ -111,6 +115,26 @@ class NativeBaresipPortTest {
         return port
     }
 
+    private fun readRepoFile(relativePath: String): String? = listOf(
+        File(relativePath),
+        File("app/$relativePath"),
+        File("../$relativePath"),
+    ).firstOrNull { it.exists() }?.readText()
+
+    @Test
+    fun pinnedRevisionLiteralMatchesShimSource() {
+        val shim = readRepoFile("engine-baresip/src/main/cpp/jni_baresip_shim.c")
+        assertNotNull("jni_baresip_shim.c not found from the test working directory", shim)
+        val pinned = NativeBaresipPort.PINNED_REVISION
+        assertNotNull(pinned)
+        val literal = "\"$pinned\""
+        assertEquals(
+            "jni_baresip_shim.c must contain the PINNED_REVISION literal exactly once",
+            1,
+            shim!!.split(literal).size - 1,
+        )
+    }
+
     // ---- loopback-plugin effective route (single helper, dup hunt item 4) ----
 
     @Test
@@ -124,6 +148,18 @@ class NativeBaresipPortTest {
         assertTrue(loopback.isLoopbackPluginAccount())
         assertEquals("sip:127.0.0.1:5080;transport=tcp", loopback.effectiveOutboundProxy())
         assertEquals(0, loopback.effectivePort())
+    }
+
+    @Test
+    fun addAccountForwardsContactParamsToBridge() {
+        val bridge = FakeBridge()
+        val port = loadedPort(bridge)
+        val withParams = account().copy(contactParams = "pn-provider=unifiedpush;pn-prid=abc")
+        assertEquals(BaresipNativePort.Result.Ok(), port.addAccount(withParams))
+        assertEquals(
+            "pn-provider=unifiedpush;pn-prid=abc",
+            bridge.addedAccounts.single().contactParams,
+        )
     }
 
     @Test
