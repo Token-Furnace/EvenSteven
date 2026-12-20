@@ -483,19 +483,23 @@ object SipCallTransitions {
         local: Boolean,
         remote: Boolean,
         incomingOffer: Boolean,
-        canSwitch: Boolean
+        canSwitch: Boolean,
+        codecName: String? = null
     ): VideoStateResult {
         if (current == null || current.callId != callKey) {
             return VideoStateResult(current, false, false, false, false)
         }
         val wasVideo = current.isVideoCall
         val nowVideo = local || remote
+        // Issue #642: codec chip follows negotiated media after upgrade.
+        val badgeUpdate = codecName?.takeIf { it.isNotBlank() }
         val updated = current.copy(
             isVideoCall = nowVideo,
             localVideoEnabled = local,
             remoteVideoEnabled = remote,
             incomingVideoOffer = incomingOffer,
             canSwitchCamera = canSwitch,
+            detailBadge = badgeUpdate ?: current.detailBadge,
             // Media item (b): only working video clears a reported failure.
             // A rejection is followed by a StreamsRunning with video still
             // off, so clearing unconditionally would erase the banner in the
