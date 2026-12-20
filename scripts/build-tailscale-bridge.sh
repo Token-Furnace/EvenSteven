@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Reproducible build script for EvenSteven's embedded userspace Tailscale (tsnet) bridge.
+# Build script for EvenSteven's embedded userspace Tailscale (tsnet) bridge.
 # Telemetry (logtail) and unused Tailscale services are stripped at compile time.
 #
 # Required environment variables:
