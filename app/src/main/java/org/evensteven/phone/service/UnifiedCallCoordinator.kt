@@ -92,8 +92,8 @@ import org.evensteven.phone.sip.DtmfPolicy
 import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
-import org.evensteven.phone.sip.MediaActivityTracker
-import org.evensteven.phone.sip.MediaActivityVerdict
+import org.evensteven.phone.sip.MediaHealthMonitor
+import org.evensteven.phone.sip.MediaHealthState
 import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngine
@@ -2126,18 +2126,20 @@ class UnifiedCallCoordinator(
 
     // ---- #754 media-inactivity watchdog ------------------------------------
     // One watchdog for the primary call: it samples engine stats every second
-    // while media is expected and ends the call when the peer has sent neither
-    // RTP nor RTCP for the whole policy window. The policy itself is pure
-    // (sip-api MediaActivityTracker); this block only feeds it and acts on the
-    // verdict. A held call is paused, never decided (media legitimately stops
-    // on hold). An engine without RX evidence (baresip today) reports
-    // UNSUPPORTED once: no detection claim, never a fake ALIVE.
+    // while media is expected and ends the call only when the peer has sent
+    // neither RTP nor RTCP long enough for a CONFIRMED loss (an interruption
+    // alone never hangs up: red-team §7.2 wants a recovery window). The policy
+    // itself is pure (sip-api MediaHealthMonitor); this block only feeds it and
+    // acts on the state. A held call is paused, never decided (media
+    // legitimately stops on hold). An engine without RX evidence (baresip
+    // today) reports UNSUPPORTED: no detection claim, never a fake ESTABLISHED.
     private var mediaWatchdogJob: Job? = null
     private var mediaWatchdogKey: String? = null
     private var mediaWatchdogPaused = false
     private var mediaWatchdogUnsupportedLogged = false
     private var mediaWatchdogUnsupportedSamples = 0
-    private var mediaTracker = MediaActivityTracker()
+    private var mediaHealth = MediaHealthMonitor()
+    private var mediaLastState = MediaHealthState.NOT_MONITORING
 
     private fun startMediaWatchdog(callKey: String) {
         if (mediaWatchdogKey == callKey && mediaWatchdogJob?.isActive == true) return
@@ -2146,11 +2148,12 @@ class UnifiedCallCoordinator(
         mediaWatchdogPaused = false
         mediaWatchdogUnsupportedLogged = false
         mediaWatchdogUnsupportedSamples = 0
-        mediaTracker = MediaActivityTracker()
-        mediaTracker.start(SystemClock.elapsedRealtime())
+        mediaHealth = MediaHealthMonitor()
+        mediaLastState = MediaHealthState.NOT_MONITORING
+        mediaHealth.start(SystemClock.elapsedRealtime())
         mediaWatchdogJob = scope.launch {
             while (isActive) {
-                delay(MediaActivityTracker.SAMPLE_INTERVAL_MS)
+                delay(MediaHealthMonitor.SAMPLE_INTERVAL_MS)
                 if (!tickMediaWatchdog(callKey)) break
             }
         }
@@ -2161,19 +2164,30 @@ class UnifiedCallCoordinator(
         val info = sipCallById(callKey) ?: return false
         val nowMs = SystemClock.elapsedRealtime()
         if (!SipCallTransitions.mediaExpected(info)) {
-            mediaTracker.pause()
+            mediaHealth.pause()
             mediaWatchdogPaused = true
             return true
         }
         if (mediaWatchdogPaused) {
-            mediaTracker.resume(nowMs)
+            mediaHealth.resume(nowMs)
             mediaWatchdogPaused = false
         }
         val sample = engine?.getCallStats(callKey)?.toMediaActivitySample()
-        return when (mediaTracker.onSample(nowMs, sample)) {
-            MediaActivityVerdict.ALIVE -> true
-            MediaActivityVerdict.NOT_MONITORING -> false
-            MediaActivityVerdict.UNSUPPORTED -> {
+        val state = mediaHealth.onSample(nowMs, sample)
+        if (state != mediaLastState) {
+            when (state) {
+                MediaHealthState.MEDIA_INTERRUPTED -> onSipLog("sip_media_interrupted")
+                MediaHealthState.RECOVERY_IN_PROGRESS -> onSipLog("sip_media_recovering")
+                MediaHealthState.CONFIRMED_CONNECTION_LOSS -> onSipLog("sip_media_lost")
+                else -> {}
+            }
+            mediaLastState = state
+        }
+        return when (state) {
+            MediaHealthState.ESTABLISHED, MediaHealthState.MEDIA_INTERRUPTED,
+            MediaHealthState.RECOVERY_IN_PROGRESS -> true
+            MediaHealthState.INTENTIONALLY_INACTIVE, MediaHealthState.NOT_MONITORING -> false
+            MediaHealthState.UNSUPPORTED -> {
                 // Three strikes: a transient SDK null is not "no evidence
                 // forever", but a permanently stats-less engine (baresip
                 // today) must not be polled every second either.
@@ -2184,15 +2198,14 @@ class UnifiedCallCoordinator(
                 }
                 mediaWatchdogUnsupportedSamples < 3
             }
-            MediaActivityVerdict.STARVED -> {
-                onSipMediaStarved(info)
+            MediaHealthState.CONFIRMED_CONNECTION_LOSS -> {
+                onSipMediaConnectionLost(info)
                 false
             }
         }
     }
 
-    private fun onSipMediaStarved(info: UnifiedCallInfo) {
-        onSipLog("sip_media_lost")
+    private fun onSipMediaConnectionLost(info: UnifiedCallInfo) {
         val lostText = appContext.getString(R.string.in_call_connection_lost)
         if (updateSipCallById(info.callId) { current ->
                 SipCallTransitions.mediaLost(current, info.callId, lostText)
@@ -2211,7 +2224,7 @@ class UnifiedCallCoordinator(
         mediaWatchdogJob = null
         mediaWatchdogKey = null
         mediaWatchdogPaused = false
-        mediaTracker.stop()
+        mediaHealth.stop()
     }
 
     private fun stopCustomRingbackIfCellularIdle() {
