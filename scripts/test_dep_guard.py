@@ -12,6 +12,7 @@ which legitimately declares libs.linphone.sdk today (app/build.gradle.kts:
 183). ":app" in the issue text is therefore read as "the base app module".
 """
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -575,7 +576,7 @@ class DepGuardTests(unittest.TestCase):
         def mutate(tree):
             p = Path(tree) / "settings.gradle.kts"
             text = p.read_text()
-            old = ('    if (providers.gradleProperty("googlePush").isPresent) {\n'
+            old = ('    if (googlePush) {\n'
                    '        include(":feature-push-google")\n'
                    '    }\n')
             self.assertIn(old, text)
@@ -632,6 +633,153 @@ subprojects {
         result = self.run_guard(tree)
         self.assert_pass(result)
         self.assertNotIn("push isolation", result.stdout)
+
+    def test_google_when_constant_true_with_literal_mention_fails(self):
+        # ccpump #727: branches replaced by constant true, the raw name
+        # surviving only inside the throw string literal must NOT bind.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new, n = re.subn(
+                    r"val googlePush = when \{.*?\n\}",
+                    'val googlePush = when { true -> true '
+                    'else -> throw org.gradle.api.GradleException('
+                    '"Invalid -PgooglePush value \'$googlePushRaw\': x") }',
+                    text, flags=re.S)
+                self.assertEqual(n, 1, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
+    def test_google_when_inverted_polarity_fails(self):
+        # Dispatcher 13:37Z: an inverted when (null -> true, true/false
+        # swapped) reads the property but with opposite polarity and
+        # must NOT bind as a present-guard.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new, n = re.subn(r"(googlePushRaw == null -> )false",
+                                 r"\g<1>true", text)
+                self.assertEqual(n, 1, rel)
+                new = new.replace(
+                    'equals("true", ignoreCase = true) -> true',
+                    'equals("true", ignoreCase = true) -> false')
+                new = new.replace(
+                    'equals("false", ignoreCase = true) -> false',
+                    'equals("false", ignoreCase = true) -> true')
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
+    def test_google_when_always_true_first_branch_fails(self):
+        # ccpump r2 on #727: a prepended always-true branch makes the
+        # canonical branches dead code and must NOT bind.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "googlePushRaw == null -> false",
+                    "true -> true\n    googlePushRaw == null -> false", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
+    def test_google_when_notnull_true_branch_fails(self):
+        # ccpump glyph r1 on #727 variant: `googlePushRaw != null ->
+        # true` after the null branch turns =false/invalid ON.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "googlePushRaw == null -> false",
+                    "googlePushRaw == null -> false\n"
+                    "    googlePushRaw != null -> true", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
+    def test_google_when_isnotempty_true_branch_fails(self):
+        # glyph variant: permissive catch-all before else turns
+        # invalid values ON.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "    else -> throw",
+                    "    googlePushRaw.isNotEmpty() -> true\n"
+                    "    else -> throw", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
+    def test_google_when_else_accepts_fails(self):
+        # ccpump r2: else -> true (invalid accepted, error string kept
+        # in a comment) must NOT bind.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "else -> throw org.gradle.api.GradleException(",
+                    "else -> true // throw org.gradle.api.GradleException(", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
+    def test_google_when_truthy_nonliteral_branch_fails(self):
+        # ccpump r1 on #727: `isNotBlank() -> !false` accepts invalid
+        # values as ON despite the canonical branches all being present.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "    else -> throw",
+                    "    googlePushRaw.isNotBlank() -> !false\n"
+                    "    else -> throw", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
+    def test_google_when_negated_empty_fails(self):
+        # ccpump r1 on #727: `!googlePushRaw.isEmpty() -> true` contains
+        # the canonical substring but inverts bare/false semantics.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "googlePushRaw.isEmpty() -> true",
+                    "!googlePushRaw.isEmpty() -> true", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
+    def test_google_when_compound_result_fails(self):
+        # ccpump r2 on #727: `== null -> false || true` turns absent ON
+        # despite the first result token reading false.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "googlePushRaw == null -> false",
+                    "googlePushRaw == null -> false || true", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
 
     def test_google_coordinate_in_free_module_fails(self):
         tree = self.make_tree(lambda t: append_dependency(

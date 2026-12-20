@@ -59,7 +59,9 @@ its module's every settings include(...) sits inside `if (... gradleProperty
 ("NAME") ...) { }` blocks AND every project dependency reaching that module
 from another module sits inside a guard testing one of those properties.
 `val googlePush = providers.gradleProperty("googlePush").isPresent` bindings
-are followed. A declaration itself may also carry the opt-in guard (e.g. a
+are followed, as are issue-#708 value-semantics bindings (`val googlePushRaw =
+providers.gradleProperty("googlePush").orNull` plus `val googlePush = when {
+... }` reading the raw val, resolved transitively). A declaration itself may also carry the opt-in guard (e.g. a
 project dependency inside `if (googlePush) { }`). The token set is broad on
 purpose: com.google.firebase, com.google.android.gms, com.google.android.gcm,
 firebase, play-services, embedded-fcm/embedded_fcm and google-push, matching
@@ -457,6 +459,76 @@ def if_property_spans(text):
                        m.group(2))
         if pm:
             bindings[m.group(1)] = pm.group(1)
+    # Issue #708 value-semantics form: `val googlePush = when { ... }`
+    # whose branches read a property-bound raw val (googlePushRaw)
+    # inherit that property's binding, so `if (googlePush)` guards
+    # resolve to the underlying Gradle property like the presence form.
+    for m in re.finditer(r"\b(?:val|var)\s+([A-Za-z_]\w*)\s*=\s*when\s*\{",
+                         text):
+        i, depth = m.end() - 1, 0
+        while i < len(text):
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        body = text[m.end():i]
+        # Only branch CONDITIONS may create the binding, and only with
+        # value-semantics polarity (ccpump #727 defect): a bound name
+        # mentioned in a throw-message string or comment, constant
+        # branches, or an inverted when (null -> true) must NOT bind.
+        conds = []
+        for line in body.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("//") or "->" not in stripped:
+                continue
+            cond, result = stripped.split("->", 1)
+            conds.append((cond, result.strip()))
+
+        def _branch_result(cond_sub, want):
+            return any(
+                cond_sub in cond and result == want
+                for cond, result in conds
+            )
+
+        if not (_branch_result("== null", "false")
+                and _branch_result("isEmpty()", "true")
+                and _branch_result('equals("true"', "true")
+                and _branch_result('equals("false"', "false")):
+            continue
+        # Exact canonical shape only (ccpump r2/r1 on #727): every
+        # branch must be one of the four canonical condition/result
+        # pairs or a throwing else. Any extra branch - always-true,
+        # permissive catch-all, or truthy non-literal result such as
+        # `!false` / `"true".toBoolean()` - makes the canonical
+        # branches dead or accepts invalid values, so it must not bind.
+        def _canonical(cond, result):
+            # Anchored exact patterns (ccpump #727 r1): a canonical
+            # substring inside a negated/compound condition is NOT
+            # canonical and must not bind.
+            c = cond.strip()
+            if c == "else":
+                return result.startswith("throw")
+            if re.fullmatch(r"googlePushRaw\s*==\s*null", c):
+                return result == "false"
+            if re.fullmatch(r"googlePushRaw\.isEmpty\(\)", c):
+                return result == "true"
+            if re.fullmatch(
+                    r'googlePushRaw\.equals\("true",\s*ignoreCase\s*=\s*true\)', c):
+                return result == "true"
+            if re.fullmatch(
+                    r'googlePushRaw\.equals\("false",\s*ignoreCase\s*=\s*true\)', c):
+                return result == "false"
+            return False
+
+        if len(conds) != 5 or not all(_canonical(c, r) for c, r in conds):
+            continue
+        for bound_name, prop in list(bindings.items()):
+            if any(re.search(rf"\b{re.escape(bound_name)}\b", cond)
+                   for cond, _ in conds):
+                bindings[m.group(1)] = prop
     spans = []
     for m in re.finditer(r"\bif\s*\(", text):
         i, depth = m.end() - 1, 0

@@ -39,10 +39,24 @@ if (smsProofShip && !smsRoleProof) {
 val withoutEmbeddedTailscale =
     providers.gradleProperty("withoutEmbeddedTailscale").orNull == "true"
 
-// Optional Google (FCM) push transport: presence-style like shellOnly.
-// Absent by default, so the free/default build has no com.google.firebase /
-// com.google.android.gms artifact (scripts/check_dep_guard.py proves it).
-val googlePush = providers.gradleProperty("googlePush").isPresent
+// Optional Google (FCM) push transport switch (#708): value semantics,
+// identical parsing in settings.gradle.kts (pinned by
+// scripts/test_feature_flags.py). Absent or =false = OFF, so the
+// free/default build has no com.google.firebase / com.google.android.gms
+// artifact (scripts/check_dep_guard.py proves it); bare -PgooglePush
+// (empty value) and =true = ON (documented bare opt-in preserved); any
+// other value is rejected. settings.gradle.kts additionally rejects the
+// fdroidWithoutAmr=true + Google-ON combination before configuring.
+val googlePushRaw = providers.gradleProperty("googlePush").orNull
+val googlePush = when {
+    googlePushRaw == null -> false
+    googlePushRaw.isEmpty() -> true
+    googlePushRaw.equals("true", ignoreCase = true) -> true
+    googlePushRaw.equals("false", ignoreCase = true) -> false
+    else -> throw org.gradle.api.GradleException(
+        "Invalid -PgooglePush value '$googlePushRaw': use bare -PgooglePush, -PgooglePush=true or -PgooglePush=false"
+    )
+}
 
 // APK splits and the pre-build check must agree on the ABIs we ship.
 val shippedAbis = listOf("arm64-v8a", "armeabi-v7a")
