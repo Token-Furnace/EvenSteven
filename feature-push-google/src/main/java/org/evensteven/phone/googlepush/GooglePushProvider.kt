@@ -127,10 +127,6 @@ open class GooglePushProvider(
             GooglePushHostRegistry.unregister(this)
             return
         }
-        // Production restart re-arms: only a start that can actually proceed
-        // (real context) clears the stopped/opt-out state. A failed start
-        // must not resurrect wake eligibility for a stopped provider.
-        stopped = false
         if (!config.availability.isAvailable) {
             GooglePushHostRegistry.unregister(this)
             wakeCallbacks.log(
@@ -144,6 +140,9 @@ open class GooglePushProvider(
             return
         }
         GooglePushHostRegistry.register(this)
+        // Only a successful start re-arms: every failure path above leaves
+        // a previously stopped provider stopped (no wake resurrection).
+        stopped = false
         started = true
         // getInstance(FirebaseApp) is package-private in com.google.firebase.messaging;
         // start() initializes the DEFAULT app when none exists and reuses an

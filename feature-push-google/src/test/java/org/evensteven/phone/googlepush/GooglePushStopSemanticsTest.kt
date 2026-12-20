@@ -272,6 +272,17 @@ class GooglePushStopSemanticsTest {
     }
 
     @Test
+    fun selfSwitchThrowingStartReturnsFalse() {
+        // A throwing start() on self-switch must surface as false, never
+        // propagate, and leave nothing slotted behind.
+        val host = FakeHost()
+        val p = ThrowingStartProvider(FakeCallbacks(), host, availableConfig)
+        assertFalse(GooglePushHostRegistry.switchProvider(p, p))
+        assertTrue(GooglePushHostRegistry.current() == null)
+        assertEquals(0, host.wakes)
+    }
+
+    @Test
     fun switchWithNullOldStopsTheSlotHolderGhost() {
         val ghostHost = FakeHost()
         val ghost = provider(FakeCallbacks(), ghostHost)

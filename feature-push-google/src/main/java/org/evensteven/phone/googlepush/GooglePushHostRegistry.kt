@@ -56,7 +56,12 @@ object GooglePushHostRegistry {
             // never-slotted instance must actually start+register.
             if (new.availability() != PushProviderAvailability.Available) return false
             if (current() === new && new.isLive()) return true
-            new.start()
+            try {
+                new.start()
+            } catch (t: Throwable) {
+                runCatching { new.stop() }
+                return false
+            }
             return current() === new && new.isLive()
         }
         if (new.availability() != PushProviderAvailability.Available) {
