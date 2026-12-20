@@ -2047,6 +2047,13 @@ stale base 562d448 superseded by this re-implementation).
 - Owed: emulator legs 5590<->5592 + phone proof (caller offers video,
   callee answers audio, caller taps Video, callee accepts, both directions);
   pinned-libbaresip `respondToVideoUpgrade` accept semantics.
+- #708 builder re-verify (helper44, es-ship VM19400): configuration matrix
+  absent/bare/true/false/invalid + fdroid combos + inherited gradle.properties
+  cases all correct (feature-push-google count 0/1 as expected, rejects rc=1).
+  Artifact builds BLOCKED at verify time: VM132 disk 0 GB free, VM19400 fell
+  below es-ship 8 GiB floor mid-work (plus corrupted template Gradle journal);
+  matched-manifest/dependency/hash artifact proof remains owed on a builder
+  with space — docs patch itself needs no artifact change.
 - Builder verification (coordinator, es-ship): targeted
   SipCallTransitions+CrossTransportCoordinatorOrdering BUILD SUCCESSFUL
   app tests=183 failures=0; full :app:testDebugUnitTest on VM19400 BUILD
@@ -2481,3 +2488,23 @@ com.journeyapps:zxing-android-embedded:4.3.0 offline miss (verifyDebug16kNativeI
 then checkDebugAarMetadata; TOTAL none ran, exit 1 both) - rerun without
 --offline resolved online, reported; builder journal CorruptedCacheException
 stacks are known infra noise, exit 0 with totals.
+
+## #481 — loopback-peer-refused cell wiring (helper44)
+
+Base `origin/main` 2dcfd6b6b (seat patch authored on b783c98, applied clean).
+Runner now wires the #491 loopback proof: `probe_loopback_refusal` evidence
+bundle parsing requires foreign-probe `refused` AND same-UID `allowed`
+control (stub refusal is blocked, never a false pass), exposed as
+`{linphone,baresip}__{tailnet-only,socks-turn-only}__loopback-peer-refused`
+cells via `--commands`; README documents the four commands. Auditor
+positive controls already on main unchanged.
+
+- Verification (es-ship builder, coordinator): `python3 -m unittest discover
+  -s scripts -p 'test_net_matrix*.py'` -> Ran 26 tests, OK (22 in the two
+  named modules + 4 discovery-only). No production code touched.
+- Owed (emulator lane, emu slots coordinated — not run here): the four
+  loopback-peer-refused cells with real APK+relay listening
+  (`peer_probe.json` with UID2000 refused + same-UID allowed evidence),
+  plus all other NOT-RUN/BLOCKED cells in `scripts/net_matrix/RESULTS.md`.
+  Debug fixture headless provisioning for `useEmbeddedTailscale` /
+  `mediaRelayPolicy` / `turnRelay*` remains missing in net_matrix.

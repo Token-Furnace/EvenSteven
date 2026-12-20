@@ -23,6 +23,7 @@ class RealInterfaceConformanceTest {
         "mergeIntoConference", "removeParticipant", "canConference", // #59 capability
         "isLiveIncomingCall", // #55 live gate
         "reinviteActiveRelayCalls", "terminateRelayCallsOnFailure", // #52/#53 SOCKS+TURN relay lifecycle
+        "canNativeRelay", // #53 engine-level relay capability
     )
 
     private val callbacks = setOf(
@@ -58,10 +59,11 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe40Operations() {
+    fun realEngineSurfaceIsExactlyThe41Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
-        // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53) = 40.
-        assertEquals(40, operations.size)
+        // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
+        // + canNativeRelay (#53) = 41.
+        assertEquals(41, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 
