@@ -56,6 +56,19 @@ data class AppSettings(
     val screeningForeignPrefixes: Set<String> = emptySet(),
     val screeningExplicitDeny: Set<String> = emptySet(),
     val screeningExplicitAllow: Set<String> = emptySet(),
+    // Local SMS screening policy (#448). Defaults are fail-open: disabled and
+    // no rules unless explicitly enabled. Persisted through the separate
+    // evensteven_sms_screening prefs file via SmsScreeningConfigCodec; the
+    // explicit deny/allow lists are shared with call screening at read time
+    // (withSharedCallScreeningLists), so no SMS-side list fields are edited
+    // by the SMS settings UI.
+    val smsScreeningEnabled: Boolean = false,
+    val smsScreeningRejectUnknown: Boolean = false,
+    val smsScreeningRejectWithheld: Boolean = false,
+    val smsScreeningForeignPrefixes: Set<String> = emptySet(),
+    val smsScreeningExplicitDeny: Set<String> = emptySet(),
+    val smsScreeningExplicitAllow: Set<String> = emptySet(),
+    val smsScreeningKeywordRules: Set<String> = emptySet(),
     // One-time dismissal of the settings-only full-screen-intent explainer.
     val fsiExplainerDismissed: Boolean = false,
 ) {

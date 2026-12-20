@@ -45,3 +45,19 @@ fun audioStateOf(route: Int, muted: Boolean, supportedRouteMask: Int): LoggedAud
         muted = muted,
         supported = supportedRoutes(supportedRouteMask)
     )
+
+/**
+ * Inverse of [mapRoute]: the Telecom route code for a pure [AudioRoute].
+ *
+ * The literals mirror `android.telecom.CallAudioState.ROUTE_*` (javap-verified
+ * slices16/17, re-confirmed against android.jar): ROUTE_EARPIECE=1,
+ * ROUTE_SPEAKER=8, ROUTE_BLUETOOTH=2, ROUTE_WIRED_HEADSET=4.
+ * Extracted from `CellularCallManager.selectAudioRoute` (#17 slice22); the
+ * Android `InCallService.setAudioRoute` shell stays in :app.
+ */
+fun routeCode(route: AudioRoute): Int = when (route) {
+    AudioRoute.EARPIECE -> 1 // CallAudioState.ROUTE_EARPIECE
+    AudioRoute.SPEAKER -> 8 // CallAudioState.ROUTE_SPEAKER
+    AudioRoute.BLUETOOTH -> 2 // CallAudioState.ROUTE_BLUETOOTH
+    AudioRoute.WIRED_HEADSET -> 4 // CallAudioState.ROUTE_WIRED_HEADSET
+}

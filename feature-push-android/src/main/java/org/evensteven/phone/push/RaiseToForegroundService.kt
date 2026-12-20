@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.Binder
 import android.os.IBinder
+import android.os.SystemClock
 
 /**
  * UnifiedPush AND_3 "raise to foreground": a distributor in the foreground binds here just before
@@ -16,7 +17,7 @@ class RaiseToForegroundService : Service() {
     private val binder = Binder()
 
     override fun onBind(intent: Intent?): IBinder {
-        PushBindState.onBound()
+        PushBindState.onBound(SystemClock.elapsedRealtime())
         return binder
     }
 }

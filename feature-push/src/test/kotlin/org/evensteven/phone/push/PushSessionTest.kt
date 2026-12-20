@@ -498,14 +498,14 @@ class PushSessionTest {
         assertEquals(PushWakeRetry.ERROR_FGS_START_DENIED, session.state.lastWakeError)
         assertEquals(1_000L, session.state.lastWakeAtMs)
         assertTrue(callbacks.logs.any { it.contains("Push wake received — waking SIP") })
-        assertTrue(callbacks.logs.any { it.contains("bind age never ms") })
+        assertTrue(callbacks.logs.any { it.contains("never bound") })
         // First retry scheduled at the 250ms delay of attempt 0.
         assertEquals(1, scheduler.delayed.size)
         assertEquals(250L, scheduler.delayed.first().first)
     }
 
     @Test
-    fun deniedWake_retryChainBoundedByBudget() {
+    fun deniedWake_retryChainRunsEveryAttemptInsideWindow() {
         val session = newSession()
         PushBindState.clear()
         callbacks.startOk = false
@@ -514,13 +514,15 @@ class PushSessionTest {
         scheduler.runAll()
         scheduler.fireDelayed()
 
-        // Early start + retries at attempts 0..2 restart SIP; the 2000ms retry 3
-        // would fire at sinceWake 3750ms where 3750 + 2000 > the 5s window, so the
-        // fire-time re-check stops the chain before it restarts SIP again.
-        assertEquals(4, callbacks.serviceStarts)
-        assertTrue(callbacks.logs.any { it.contains("denied on retry 2") })
-        assertTrue(callbacks.logs.any { it.contains("retry window spent (attempt 3)") })
-        assertFalse(callbacks.logs.any { it.contains("denied on retry 3") })
+        // Early start plus retries at attempts 0..3 restart SIP: every attempt
+        // may begin inside the 5s window, and the last 2s attempt fires at
+        // sinceWake 3750ms where 3750 + 2000 > the window but the start itself
+        // is still legal, so the fire-time guard lets it begin. Attempt 4 is
+        // out of range, which ends the chain.
+        assertEquals(5, callbacks.serviceStarts)
+        assertTrue(callbacks.logs.any { it.contains("denied on retry 3") })
+        assertTrue(callbacks.logs.any { it.contains("retry exhausted (attempt 4)") })
+        assertFalse(callbacks.logs.any { it.contains("window spent") })
         assertFalse(session.state.lastWakeOk)
         assertEquals(PushWakeRetry.ERROR_FGS_START_DENIED, session.state.lastWakeError)
         // Retries never wake SIP again: exactly the one onWakeSip from the wake itself.
@@ -589,21 +591,26 @@ class PushSessionTest {
     }
 
     @Test
-    fun oldBind_lendsNoRaiseWindow_retriesExhaustedImmediately() {
+    fun staleBind_lendsNoRaiseWindow_retriesAnchorAtWakeReceipt() {
         val session = newSession()
         PushBindState.clear()
         callbacks.startOk = false
-        clock.set(1_000L)
+        elapsed.set(1_000L)
         PushBindState.onBound(1_000L)
-        clock.set(7_000L) // bind is 6s old: older than the 5s raise window
+        elapsed.set(7_000L) // bind is 6s old: older than the 5s raise window
 
         session.handleIncomingPushWake()
         scheduler.runAll()
 
         assertEquals(1, callbacks.serviceStarts)
-        assertTrue(scheduler.delayed.isEmpty())
-        assertTrue(callbacks.logs.any { it.contains("retry exhausted (attempt 0)") })
+        // The stale bind is ignored exactly like no bind: the wake receipt
+        // anchors the budget, so attempt 0 still fits inside the window and
+        // retries continue instead of being suppressed by the old bind.
+        assertEquals(1, scheduler.delayed.size)
+        assertEquals(250L, scheduler.delayed.first().first)
         assertTrue(callbacks.logs.any { it.contains("bind age 6000 ms") })
+        scheduler.fireDelayed()
+        assertTrue(callbacks.logs.any { it.contains("denied on retry 0") })
         PushBindState.clear()
     }
 
@@ -615,6 +622,7 @@ class PushSessionTest {
         clock.set(1_000L)
         PushBindState.onBound(1_000L)
         clock.set(2_000L) // bind 1s old; wake just received
+        elapsed.set(2_000L) // monotonic domain agrees: bind age 1000ms
 
         session.handleIncomingPushWake()
         scheduler.runAll()
@@ -709,5 +717,124 @@ class PushSessionTest {
 
         assertEquals(0, decryptCalls)
         assertEquals(1, callbacks.wakes)
+    }
+
+    // -- #667 wake-honesty port: terminal failure, window boundary, atomic generation --
+
+    @Test
+    fun terminalFailure_correctsRecordedSuccessAndKeepsWakeTime() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = true
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+        assertTrue(session.state.lastWakeOk)
+        assertEquals("", session.state.lastWakeError)
+        val wakeAt = session.state.lastWakeAtMs
+
+        session.onSipForegroundStartFailed()
+
+        assertFalse(session.state.lastWakeOk)
+        assertEquals(PushWakeRetry.ERROR_FGS_START_FAILED, session.state.lastWakeError)
+        assertEquals(wakeAt, session.state.lastWakeAtMs)
+        assertTrue(callbacks.logs.any { it.contains("Push wake: SIP foreground service failed to start") })
+    }
+
+    @Test
+    fun terminalFailure_invalidatesPendingRetryChain() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+        assertTrue(scheduler.delayed.isNotEmpty())
+
+        // The terminal failure supersedes the in-flight chain before it fires.
+        session.onSipForegroundStartFailed()
+        scheduler.fireDelayed()
+
+        assertTrue(callbacks.logs.none { it.contains("denied on retry") })
+        assertTrue(callbacks.logs.none { it.contains("succeeded on retry") })
+        assertEquals(PushWakeRetry.ERROR_FGS_START_FAILED, session.state.lastWakeError)
+        // Early start only: the superseded chain restarts nothing.
+        assertEquals(1, callbacks.serviceStarts)
+    }
+
+    @Test
+    fun stopBetweenWakeDispatchAndRoundTrip_invalidatesChain() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+
+        session.handleIncomingPushWake()
+        // stop() bumps the generation before the scheduler round-trip lands.
+        session.stop()
+        scheduler.runAll()
+
+        assertTrue(scheduler.delayed.isEmpty())
+        assertEquals(1, callbacks.serviceStarts)
+        assertTrue(callbacks.logs.none { it.contains("denied on retry") })
+    }
+
+    @Test
+    fun fireTimeBoundary_exactlyWindowStillStartsRetry() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+        elapsed.set(1_000L)
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+        // Fire-time sinceWake lands exactly on the 5000ms window edge.
+        elapsed.set(5_750L)
+        scheduler.fireDelayed()
+
+        assertTrue(callbacks.logs.any { it.contains("denied on retry 0") })
+        assertEquals(2, callbacks.serviceStarts)
+        assertFalse(callbacks.logs.any { it.contains("window spent") })
+    }
+
+    @Test
+    fun fireTimeBoundary_oneMsPastWindowSpendsRetry() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+        elapsed.set(1_000L)
+
+        session.handleIncomingPushWake()
+        scheduler.runAll()
+        elapsed.set(5_751L)
+        scheduler.fireDelayed()
+
+        assertTrue(callbacks.logs.any { it.contains("retry window spent (attempt 0)") })
+        assertEquals(1, callbacks.serviceStarts)
+        assertFalse(callbacks.logs.any { it.contains("denied on retry 0") })
+    }
+
+    @Test
+    fun concurrentWakeWhileStopping_generationStaysAtomic() {
+        val session = newSession()
+        PushBindState.clear()
+        callbacks.startOk = false
+        val failures = mutableListOf<Throwable>()
+
+        val worker = Thread {
+            repeat(25) {
+                runCatching { session.handleIncomingPushWake() }.onFailure { failures += it }
+            }
+        }
+        worker.start()
+        repeat(25) { runCatching { session.stop() }.onFailure { failures += it } }
+        worker.join()
+        scheduler.runAll()
+        scheduler.fireDelayed()
+
+        assertTrue(failures.isEmpty())
+        // The atomic generation kept every chain consistent: whatever the
+        // interleaving, no superseded chain restarted SIP after the stop.
+        assertTrue(callbacks.logs.none { it.contains("succeeded on retry") })
+        PushBindState.clear()
     }
 }
