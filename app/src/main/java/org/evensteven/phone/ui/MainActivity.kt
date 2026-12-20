@@ -170,6 +170,7 @@ import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
+import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 import java.text.SimpleDateFormat
@@ -232,6 +233,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// #489 catalog ids for controls rendered by two mutually exclusive
+// layout branches: one const, one runtime instance — never both at once.
+private const val TAG_MAIN_SET_DEFAULT_DIALER_BUTTON = "main_set_default_dialer_button"
+private const val TAG_MAIN_DISMISS_DEFAULT_BANNER = "main_dismiss_default_banner"
+
 @Composable
 private fun EvenStevenMainScreen(
     incomingEvent: IncomingIntentEvent?,
@@ -254,6 +260,8 @@ private fun EvenStevenMainScreen(
     val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
     val strictError by app.callCoordinator.lastStrictError.collectAsState()
+    // #489 W4: REMOTE CONTROL banner state (visible only during a session).
+    val remoteControlState by app.remoteControlSessionManager.state.collectAsState()
     val sipConversations by app.voipMessageRepository.conversations.collectAsState()
     val totalUnreadMessages by app.voipMessageRepository.totalUnreadCount.collectAsState()
     val messagesVersion by app.voipMessageRepository.messagesVersion.collectAsState()
@@ -413,6 +421,29 @@ private fun EvenStevenMainScreen(
         selectedRecentKeys = next.selectedRecentKeys
     }
 
+    // #489 W2: register this composition as the remote-control seen host.
+    // Tab/dialog lambdas are re-read at capture time (rememberUpdatedState
+    // in RegisterRemoteControlHost), so no re-registration on state change.
+    RegisterRemoteControlHost(
+        activityName = "org.evensteven.phone.ui.MainActivity",
+        activeTab = { MainTab.fromIndex(selectedTab).name.lowercase() },
+        openDialogs = {
+            buildList {
+                if (showSettingsSheet) add("settings_sheet")
+                if (showDialpad) add("dialpad_sheet")
+                if (showAddFavoriteDialog || editingFavorite != null) add("favorite_editor")
+                if (selectedContactForCard != null) add("contact_card_sheet")
+                if (activeMessageThreadKey != null &&
+                    conversations.any { it.threadKey == activeMessageThreadKey }) {
+                    add("message_thread_sheet")
+                }
+                if (showNewMessageDialog) add("new_message_dialog")
+                if (pendingLinePick != null) add("line_picker")
+                if (strictError != null) add("strict_route_error")
+            }
+        },
+    )
+
     fun refreshContactsPermission() {
         hasContactsPermission = hasPermission(context, Manifest.permission.READ_CONTACTS)
         if (!hasContactsPermission) {
@@ -531,7 +562,12 @@ private fun EvenStevenMainScreen(
         if (MainPermissionDecisions.shouldStartSipForegroundService(
                 hasEnabledSip = sipAccounts.any { it.enabled },
                 embeddedTsEnabled = settings.embeddedTailscaleEnabled
-            )
+            ) ||
+            // #489: remote-control marker (adb/settings provisioning) also
+            // arms the service — its onCreate hosts the loopback server.
+            // Started from foreground activity context (FGS allowed);
+            // the Application.onCreate attempt alone can be denied.
+            org.evensteven.phone.remote.RemoteControlKeyLoader.isEnabled(context.filesDir)
         ) {
             SipForegroundService.start(context)
         }
@@ -743,6 +779,12 @@ private fun EvenStevenMainScreen(
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
+                // #489 W4: REMOTE CONTROL banner — first child so it is above
+                // search/banners; renders nothing unless a session is active.
+                org.evensteven.phone.remote.RemoteControlIndicatorBanner(
+                    state = remoteControlState,
+                    onTapToEnd = { app.remoteControlSessionManager.stopAll() }
+                )
                 // Compact search row (#8 slice 6): threshold on the Surface width;
                 // 308dp here == 340dp screen width (topBar Column pads 16dp/side),
                 // so <340dp screens compact and >=360dp phones are unchanged.
@@ -832,6 +874,7 @@ private fun EvenStevenMainScreen(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .clickable { showSettingsSheet = true }
+                                    .testTag("main_lines_settings_button")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(
@@ -878,6 +921,7 @@ private fun EvenStevenMainScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
+                            .testTag("main_active_call_banner")
                             .clickable {
                                 context.startActivity(
                                     Intent(context, InCallActivity::class.java).apply {
@@ -968,7 +1012,7 @@ private fun EvenStevenMainScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.End
                                         ) {
-                                            TextButton(onClick = requestDefaultDialer) {
+                                            TextButton(onClick = requestDefaultDialer, modifier = Modifier.testTag(TAG_MAIN_SET_DEFAULT_DIALER_BUTTON)) {
                                                 Text(stringResource(R.string.set_default))
                                             }
                                         }
@@ -976,6 +1020,7 @@ private fun EvenStevenMainScreen(
                                     IconButton(
                                         onClick = { dismissDefaultBanner = true },
                                         modifier = Modifier.align(Alignment.TopEnd).size(28.dp)
+                                            .testTag(TAG_MAIN_DISMISS_DEFAULT_BANNER)
                                     ) {
                                         Icon(
                                             Icons.Rounded.Close,
@@ -1016,12 +1061,13 @@ private fun EvenStevenMainScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    TextButton(onClick = requestDefaultDialer) {
+                                    TextButton(onClick = requestDefaultDialer, modifier = Modifier.testTag(TAG_MAIN_SET_DEFAULT_DIALER_BUTTON)) {
                                         Text(stringResource(R.string.set_default))
                                     }
                                     IconButton(
                                         onClick = { dismissDefaultBanner = true },
                                         modifier = Modifier.size(28.dp)
+                                            .testTag(TAG_MAIN_DISMISS_DEFAULT_BANNER)
                                     ) {
                                         Icon(
                                             Icons.Rounded.Close,
@@ -1041,6 +1087,7 @@ private fun EvenStevenMainScreen(
             if (shellPlan.fabAction == MainFabAction.COMPOSE_NEW_MESSAGE) {
                 FloatingActionButton(
                     onClick = { showNewMessageDialog = true },
+                    modifier = Modifier.testTag("main_fab_compose_message"),
                     shape = RoundedCornerShape(18.dp),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -1050,6 +1097,7 @@ private fun EvenStevenMainScreen(
             } else {
                 FloatingActionButton(
                     onClick = { applyNav(snapshotNav().openDialpad()) },
+                    modifier = Modifier.testTag("main_fab_open_dialpad"),
                     shape = RoundedCornerShape(18.dp),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -1071,28 +1119,28 @@ private fun EvenStevenMainScreen(
                     NavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        modifier = Modifier.testTag("nav_favorites"),
+                        modifier = Modifier.testTag("main_tab_favorites"),
                         icon = { Icon(Icons.Rounded.Star, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_favorites), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        modifier = Modifier.testTag("nav_recents"),
+                        modifier = Modifier.testTag("main_tab_recents"),
                         icon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_recents), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        modifier = Modifier.testTag("nav_contacts"),
+                        modifier = Modifier.testTag("main_tab_contacts"),
                         icon = { Icon(Icons.Rounded.People, contentDescription = null) },
                         label = { Text(stringResource(R.string.tab_contacts), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
-                        modifier = Modifier.testTag("nav_messages"),
+                        modifier = Modifier.testTag("main_tab_messages"),
                         icon = {
                             BadgedBox(
                                 badge = {

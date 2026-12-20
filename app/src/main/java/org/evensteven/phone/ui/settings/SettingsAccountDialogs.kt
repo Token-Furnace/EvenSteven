@@ -401,6 +401,7 @@ internal fun SipAccountEditorDialog(
                         modifier = Modifier
                             .matchParentSize()
                             .clickable { mediaRelayMenuExpanded = true }
+                            .testTag("sip_account_editor_media_relay_policy_dropdown_trigger")
                             .semantics {
                                 contentDescription = mediaRelayFieldLabel
                             }

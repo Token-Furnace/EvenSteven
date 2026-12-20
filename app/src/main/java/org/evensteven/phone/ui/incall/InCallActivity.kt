@@ -27,6 +27,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import org.evensteven.phone.R
@@ -36,6 +38,7 @@ import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.notificationTarget
+import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.ui.components.StrictRouteErrorDialog
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 
@@ -78,6 +81,19 @@ class InCallActivity : ComponentActivity() {
                 app.callCoordinator.reconcileRecordingPermission(recordAudioGrantedNow)
             }
             var showRecordingConsent by remember { mutableStateOf(false) }
+            // #489 W2: base seen host (PixelInCallScreen registers the
+            // dialog-rich top host while a call is shown).
+            RegisterRemoteControlHost(
+                activityName = "org.evensteven.phone.ui.incall.InCallActivity",
+                activeTab = { null },
+                openDialogs = {
+                    if (showRecordingConsent) {
+                        listOf("incall_recording_consent")
+                    } else {
+                        emptyList()
+                    }
+                },
+            )
             var showKeypad by rememberSaveable { mutableStateOf(false) }
 
             val primary = callState.primaryCall
@@ -404,21 +420,31 @@ class InCallActivity : ComponentActivity() {
                     title = { Text(stringResource(R.string.recording_consent_title)) },
                     text = { Text(stringResource(R.string.recording_consent_body)) },
                     confirmButton = {
-                        TextButton(onClick = {
-                            showRecordingConsent = false
-                            val grantedNow = ContextCompat.checkSelfPermission(
-                                hostContext, Manifest.permission.RECORD_AUDIO
-                            ) == PackageManager.PERMISSION_GRANTED
-                            app.callCoordinator.toggleSipRecording(
-                                explicitTapConsent = true,
-                                recordAudioGranted = grantedNow
-                            )
-                        }) {
+                        TextButton(
+                            onClick = {
+                                showRecordingConsent = false
+                                val grantedNow = ContextCompat.checkSelfPermission(
+                                    hostContext, Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                                app.callCoordinator.toggleSipRecording(
+                                    explicitTapConsent = true,
+                                    recordAudioGranted = grantedNow
+                                )
+                            },
+                            modifier = Modifier.testTag(
+                                "incall_recording_consent_confirm",
+                            ),
+                        ) {
                             Text(stringResource(R.string.recording_consent_confirm))
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showRecordingConsent = false }) {
+                        TextButton(
+                            onClick = { showRecordingConsent = false },
+                            modifier = Modifier.testTag(
+                                "incall_recording_consent_cancel",
+                            ),
+                        ) {
                             Text(stringResource(R.string.recording_consent_cancel))
                         }
                     }
