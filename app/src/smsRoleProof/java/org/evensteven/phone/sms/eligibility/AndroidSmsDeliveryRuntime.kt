@@ -17,6 +17,9 @@ import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.SqliteSmsStore
 import org.evensteven.phone.screening.withSharedCallScreeningLists
+import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.CallerPresentation
+import org.evensteven.smsprovider.ContactResult
 import org.evensteven.smsinbound.InboundAlertMode
 
 private const val SMS_ROLE_LOG_TAG = "SmsRoleProof"
@@ -165,9 +168,39 @@ private fun screenIncomingSms(
         clockMs = { android.os.SystemClock.elapsedRealtime() },
     )
     return coordinator.onIncomingSms(
-        org.evensteven.phone.screening.IncomingSms(sender = complete.message.key.sender),
+        org.evensteven.phone.screening.IncomingSms(
+            sender = complete.message.key.sender,
+            presentation = smsPresentation(complete.message.key.sender),
+            identity = complete.contact.toScreeningIdentity(complete.message.displayName),
+            body = complete.message.body,
+        ),
     )
 }
+
+/**
+ * Sender-attribution mapping mirroring the call side's [callerIdentity]
+ * per call semantics: a resolved saved contact is Saved, a missing contact
+ * is Unsaved, and anything unattributable (contacts access revoked /
+ * lookup timed out) is ContactsUnavailable/LookupError so the rules fail
+ * open exactly as calls do instead of rejecting everyone while contacts
+ * is unreadable. The intake lookup resolves Found without carrying the
+ * contact's display name today; the decision branches on the identity
+ * only, so the display name (when assembly carried one) is passed through.
+ */
+private fun ContactResult.toScreeningIdentity(displayName: String?): CallerIdentity = when (this) {
+    is ContactResult.Found -> CallerIdentity.Saved(displayName.orEmpty())
+    ContactResult.Missing -> CallerIdentity.Unsaved
+    ContactResult.TimedOut -> CallerIdentity.LookupError
+    ContactResult.AccessRevoked -> CallerIdentity.ContactsUnavailable
+}
+
+/**
+ * Presentation carry: a numberless text (blank sender) is presented WITHHELD
+ * so the rejectWithheld toggle is live for it; every attributed sender is
+ * ALLOWED (SMS PDUs carry no caller presentation here).
+ */
+private fun smsPresentation(sender: String?): CallerPresentation =
+    if (sender.isNullOrBlank()) CallerPresentation.WITHHELD else CallerPresentation.ALLOWED
 
 /**
  * Blocked-folder rows for the Messages UI (issue #448): every blocked
