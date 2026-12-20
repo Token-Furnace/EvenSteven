@@ -155,14 +155,28 @@ class VoipConnection(
     override fun onPlayDtmfTone(c: Char) = withOwner { sendSipDtmf(it, c) }
 
     @Suppress("DEPRECATION")
-    fun switchAudioRoute(route: AudioRoute) {
+    fun switchAudioRoute(route: AudioRoute): Boolean {
         val telecomRoute = when (route) {
             AudioRoute.SPEAKER -> CallAudioState.ROUTE_SPEAKER
             AudioRoute.BLUETOOTH -> CallAudioState.ROUTE_BLUETOOTH
             AudioRoute.WIRED_HEADSET -> CallAudioState.ROUTE_WIRED_HEADSET
             AudioRoute.EARPIECE -> CallAudioState.ROUTE_EARPIECE
         }
+        if (route == AudioRoute.BLUETOOTH) {
+            // #56 slice 7 defense in depth, mirroring CellularCallManager.selectAudioRoute
+            // (runCatching around the apply, category-only warning on failure) so a
+            // platform SecurityException applying the Bluetooth route can never crash
+            // the caller. false tells the coordinator the apply did not happen.
+            val result = runCatching { setAudioRoute(telecomRoute) }
+            if (result.isFailure) {
+                val category = result.exceptionOrNull()?.javaClass?.simpleName ?: "unknown"
+                Log.w(TAG, "switchAudioRoute refused category=$category")
+                return false
+            }
+            return true
+        }
         setAudioRoute(telecomRoute)
+        return true
     }
 
     /**

@@ -71,6 +71,7 @@
     <string name="route_err_no_line">No hay línea seleccionada. Elige una SIM o cuenta SIP primero.</string>
     <string name="route_err_sim_unavailable">La SIM «%1$s» no está disponible. Llamada cancelada sin cambiar de línea.</string>
     <string name="route_err_sim_permission">Falta el permiso CALL_PHONE para llamadas SIM.</string>
+    <string name="route_err_bluetooth_permission">Ruta de audio Bluetooth rechazada: falta el permiso BLUETOOTH_CONNECT.</string>
     <string name="route_err_sip_missing">La cuenta SIP seleccionada ya no existe. Sin desvío a SIM.</string>
     <string name="route_err_sip_disabled">La cuenta SIP «%1$s» está desactivada. Sin desvío a SIM.</string>
     <string name="route_err_sip_offline">La cuenta SIP «%1$s» no está en línea (%2$s). Llamada cancelada — NO usará SIM.</string>

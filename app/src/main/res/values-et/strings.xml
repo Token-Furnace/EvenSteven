@@ -71,6 +71,7 @@
     <string name="route_err_no_line">Kõneliini pole valitud. Vali esmalt SIM või SIP.</string>
     <string name="route_err_sim_unavailable">Valitud SIM „%1$s“ pole saadaval. Kõne katkestati ilma liini vahetamata.</string>
     <string name="route_err_sim_permission">SIM-kõnedeks puudub CALL_PHONE luba.</string>
+    <string name="route_err_bluetooth_permission">Bluetooth heliroute keelatud: BLUETOOTH_CONNECT luba puudub.</string>
     <string name="route_err_sip_missing">Valitud SIP-konto on kustutatud. SIM-ile ei lülituta ümber.</string>
     <string name="route_err_sip_disabled">SIP-konto „%1$s“ on keelatud. SIM-ile ei lülituta ümber.</string>
     <string name="route_err_sip_offline">SIP-konto „%1$s“ pole võrgus (%2$s). Kõne tühistati — EI lülitu SIM-ile.</string>

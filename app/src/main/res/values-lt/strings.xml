@@ -71,6 +71,7 @@
     <string name="route_err_no_line">Nepasirinkta jokia linija. Pirmiausia pasirinkite SIM arba SIP.</string>
     <string name="route_err_sim_unavailable">Pasirinkta SIM „%1$s“ nepasiekiama. Skambutis atšauktas be linijos keitimo.</string>
     <string name="route_err_sim_permission">Trūksta CALL_PHONE leidimo SIM skambučiams.</string>
+    <string name="route_err_bluetooth_permission">Bluetooth garso maršrutas atmestas: trūksta BLUETOOTH_CONNECT leidimo.</string>
     <string name="route_err_sip_missing">Pasirinkta SIP paskyra nebeegzistuoja. Perjungimas į SIM draudžiamas.</string>
     <string name="route_err_sip_disabled">SIP paskyra „%1$s“ išjungta. Perjungimas į SIM draudžiamas.</string>
     <string name="route_err_sip_offline">SIP paskyra „%1$s“ neprisijungusi (%2$s). Skambutis atšauktas — NEPERJUNGIAMA į SIM.</string>
