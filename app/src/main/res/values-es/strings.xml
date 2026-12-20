@@ -99,6 +99,7 @@
     <string name="audio">Audio</string>
     <string name="audio_route_title">Salida de audio</string>
     <string name="audio_route_microphone">Micrófono: %1$s</string>
+    <string name="audio_route_pending">Esperando ruta</string>
     <string name="audio_earpiece">Teléfono</string>
     <string name="audio_speaker">Altavoz</string>
     <string name="audio_bluetooth">Bluetooth</string>

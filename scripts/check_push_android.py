@@ -67,6 +67,11 @@ NAMESPACE = "org.evensteven.phone.push"
 RECEIVER = NAMESPACE + ".UnifiedPushReceiver"
 SERVICE = NAMESPACE + ".RaiseToForegroundService"
 FIREBASE_SERVICE = "org.linphone.core.tools.firebase.FirebaseMessaging"
+# The Google module's own FCM receive service (#670 checker fix): it
+# legitimately merges into the app manifest in the -PgooglePush variant from
+# its owner module, so the merged check must not flag it; every other
+# FirebaseMessaging service must still fail.
+OWNER_FCM_SERVICE = "org.evensteven.phone.googlepush.EvenStevenFirebaseMessagingService"
 REGISTER_ACTION = "org.unifiedpush.android.distributor.REGISTER"
 TAILSCALE_PACKAGE = "com.tailscale.ipn"
 RECEIVER_ACTIONS = {
@@ -382,6 +387,18 @@ def _check_ownership(root):
                 if node.get(ANDROID + "name") == FIREBASE_SERVICE]
     if len(firebase) != 1 or firebase[0].get("{http://schemas.android.com/tools}node") != "remove":
         out.append(f"{APP_MANIFEST}: Firebase service removal entry must stay in app")
+    # Google slice exact-set equivalent: no FCM messaging service may be
+    # declared outside the module that owns it (the Linphone removal entry
+    # itself excepted), in either build variant.
+    TOOLS_NODE = "{http://schemas.android.com/tools}node"
+    fcm = [node for node in _components(app, "service")
+           if "FirebaseMessaging" in (node.get(ANDROID + "name") or "")
+           and node.get(TOOLS_NODE) != "remove"]
+    if fcm:
+        out.append(
+            f"{APP_MANIFEST}: FCM messaging service still declared in app: "
+            f"{[n.get(ANDROID + 'name') for n in fcm]}"
+        )
     return out
 
 
@@ -421,6 +438,14 @@ def merged_problems(merged_manifest):
                 if n.get(ANDROID + "name") == FIREBASE_SERVICE]
     if firebase:
         out.append(f"merged manifest: {FIREBASE_SERVICE} must stay removed")
+    fcm_merged = [n for n in _components(app, "service")
+                  if "FirebaseMessaging" in (n.get(ANDROID + "name") or "")
+                  and n.get(ANDROID + "name") != OWNER_FCM_SERVICE]
+    if fcm_merged:
+        out.append(
+            "merged manifest: FCM messaging service must not merge: "
+            f"{[n.get(ANDROID + 'name') for n in fcm_merged]}"
+        )
 
     intents = [a for a in tree.iter("action") if a.get(ANDROID + "name") == REGISTER_ACTION]
     if len(intents) != 1:

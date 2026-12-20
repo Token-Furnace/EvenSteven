@@ -35,7 +35,7 @@ class PushSession(
     private val elapsed: PushMonotonicClock,
     private val decrypt: (ByteArray, WebPushCrypto.Keys) -> ByteArray? = WebPushCrypto::decrypt,
     private val onStateChanged: (PushRuntimeState) -> Unit = {},
-) {
+) : PushProviderHost {
 
     private var currentState = PushRuntimeState()
     private var directClient: PushClient? = null
@@ -46,14 +46,14 @@ class PushSession(
     private val wakeRetryGeneration = AtomicInteger(0)
 
     /** Latest published runtime state. */
-    val state: PushRuntimeState get() = currentState
+    override val state: PushRuntimeState get() = currentState
 
     private fun publish(state: PushRuntimeState) {
         currentState = state
         onStateChanged(state)
     }
 
-    fun startOrUpdate() {
+    override fun startOrUpdate() {
         if (!settings.pushEnabled) {
             stopDirectClient()
             publish(
@@ -84,7 +84,7 @@ class PushSession(
                     active = true,
                     connected = false,
                     endpointUrl = settings.pushUnifiedEndpoint,
-                    statusDetail = "No UnifiedPush distributor installed",
+                    statusDetail = PushStatusText.NO_DISTRIBUTOR,
                 )
             )
             return
@@ -123,7 +123,7 @@ class PushSession(
                     active = true,
                     connected = false,
                     endpointUrl = "",
-                    statusDetail = "Invalid ntfy server URL",
+                    statusDetail = PushStatusText.INVALID_NTFY_SERVER,
                 )
             )
             return
@@ -187,7 +187,7 @@ class PushSession(
         unifiedPush.unregister(previousDistributor, token)
     }
 
-    fun stop() {
+    override fun stop() {
         // A stop invalidates pending wake-retry chains: never restart SIP for them.
         wakeRetryGeneration.incrementAndGet()
         stopDirectClient()
@@ -321,6 +321,12 @@ class PushSession(
             }
         }
     }
+
+    /** [PushProviderHost]: a provider wake is the historical bare wake. */
+    override fun deliverWake() = handleIncomingPushWake()
+
+    /** [PushProviderHost]: a provider payload keeps the decrypt/cancel rules. */
+    override fun deliverMessage(payload: ByteArray) = handleUnifiedPushMessage(payload)
 
     private fun scheduleWakeRetry(attempt: Int, startedAtMs: Long, generation: Int) {
         // A newer wake or stop() invalidates this chain: never restart SIP for it.

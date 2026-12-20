@@ -2129,7 +2129,11 @@ func socks5Connect(ctx context.Context, conn net.Conn, host string, port int, us
 		if lb[0] == 0 {
 			return errors.New("socks malformed connect reply")
 		}
-		addrLen = 1 + int(lb[0])
+		// Length byte already consumed above; remaining is the
+		// domain bytes only (issue #53 reconciliation: the extra
+		// +1 read one byte past an ATYP=0x03 bound address and
+		// hung the handshake until timeout).
+		addrLen = int(lb[0])
 	default:
 		return errors.New("socks malformed connect reply")
 	}
@@ -4228,27 +4232,55 @@ func (s *sipRelayInstance) cleanupLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			// Drain expired pairs under the lock, close them after
-			// unlocking (#500 ccpump review): TURN Close does blocking
-			// Refresh(0) network I/O and must not stall relay-wide
-			// operations behind s.mu.
-			s.mu.Lock()
-			expired := pruneRelays(&s.audioRelays, 10*time.Minute)
-			expired = append(expired, pruneRelays(&s.videoRelays, 10*time.Minute)...)
-			s.mu.Unlock()
-			for _, p := range expired {
-				p.close()
-			}
+			s.pruneIdlePairs()
 		}
 	}
 }
 
+// pruneIdlePairs is one cleanupLoop tick: drain expired pairs under
+// the lock, close them after unlocking (#500 ccpump review): TURN
+// Close does blocking Refresh(0) network I/O and must not stall
+// relay-wide operations behind s.mu.
+//
+// Established pairs are reaped only when this instance has no live
+// framed sessions (engine gone — see pruneRelays) and only on
+// turnMode instances (the only kind that creates TURN pairs or marks
+// pairs established; plain instances never register in s.sessions,
+// so the mode guard keeps the liveness signal meaningful).
+// Residual accepted tradeoff: an established pair whose BYE was lost
+// while the engine stays connected (another live session on this
+// instance) is not reaped until the last session ends — bounded by
+// session lifetime, documented here and in the commit history.
+func (s *sipRelayInstance) pruneIdlePairs() {
+	s.mu.Lock()
+	reapEstablished := s.turnMode && len(s.sessions) == 0
+	expired := pruneRelays(&s.audioRelays, 10*time.Minute, reapEstablished)
+	expired = append(expired, pruneRelays(&s.videoRelays, 10*time.Minute, reapEstablished)...)
+	s.mu.Unlock()
+	for _, p := range expired {
+		p.close()
+	}
+}
+
 // pruneRelays removes idle pairs from the list and returns them for
-// closing by the caller (outside any lock).
-func pruneRelays(list *[]*mediaRelayPair, maxIdle time.Duration) []*mediaRelayPair {
+// closing by the caller (outside any lock). Established pairs are
+// normally never pruned: they are released on dialog end
+// (releaseCallMediaIfDialogEnded), and a held/silent established
+// call must keep its media allocations (issue #53 reconciliation).
+// When reapEstablished is set (cleanupLoop passes it only when the
+// instance has no live framed sessions — the engine is gone, so no
+// dialog can be signaled or held), established idle pairs are
+// reaped too: their dialogs were abandoned without BYE/CANCEL ever
+// being observed, and the TURN allocations would otherwise refresh
+// forever (issue #53 watchdog follow-up).
+func pruneRelays(list *[]*mediaRelayPair, maxIdle time.Duration, reapEstablished bool) []*mediaRelayPair {
 	var expired []*mediaRelayPair
 	kept := (*list)[:0]
 	for _, p := range *list {
+		if p.isEstablished() && !reapEstablished {
+			kept = append(kept, p)
+			continue
+		}
 		if p.isIdle(maxIdle) {
 			expired = append(expired, p)
 		} else {

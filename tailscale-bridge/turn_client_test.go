@@ -41,6 +41,7 @@ type fakeTurnServer struct {
 	staleNonceOnRefresh  bool
 	staleNonceOnBind     bool
 	staleNonceOnPerm     bool
+	dropOnZeroRefresh    bool // close conn without replying to Refresh(0)
 	rxMode               string // "channel" (default) or "indication"
 	advertisedIP         string // optional fake relayed IP placed in XOR-RELAYED-ADDRESS
 	nextAdvertisedIPIdx  int
@@ -362,6 +363,10 @@ func (s *fakeTurnServer) serveConn(conn net.Conn) {
 			}
 			if reqLt == 0 {
 				atomic.AddInt64(&s.zeroRefreshCount, 1)
+				if s.dropOnZeroRefresh {
+					_ = conn.Close()
+					return
+				}
 				var lv [4]byte
 				resp := encodeStunMessage(stunMsgRefreshSuccess, msg.txID, []stunAttr{
 					{typ: stunAttrLifetime, val: lv[:]},
@@ -692,6 +697,62 @@ func TestTurnClientRefreshFailureTriggersCallbackAndCleanup(t *testing.T) {
 		t.Fatalf("allocationsActive leaked: before=%d after=%d", before.AllocationsActive, after.AllocationsActive)
 	}
 	_ = strconv.Itoa(srv.port)
+}
+
+// TestTurnClientCloseTransportDropDuringRefresh pins close-under-drop
+// (issue #53 reconciliation): if the transport drops while Close()'s
+// Refresh(lifetime=0) is in flight, Close must still complete within
+// its bounded wait (turnCloseRefreshWait — the drop is not noticed
+// until the deadline, by design), release counters exactly once, and
+// stay idempotent — never hang unbounded on the dead transport.
+func TestTurnClientCloseTransportDropDuringRefresh(t *testing.T) {
+	cert, pool := testCAAndLeaf(t)
+	srv := startFakeTurnServer(t, cert, "turn-user", "turn-pass-secret", "lab.realm")
+	srv.dropOnZeroRefresh = true
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	before := readStats(t)
+	alloc, err := newTurnAllocation(ctx, turnConfig{
+		host:      srv.host,
+		port:      srv.port,
+		user:      "turn-user",
+		pass:      "turn-pass-secret",
+		realm:     "lab.realm",
+		transport: "TLS",
+		rootCAs:   pool,
+	}, nil)
+	if err != nil {
+		t.Fatalf("newTurnAllocation: %v", err)
+	}
+
+	start := time.Now()
+	done := make(chan struct{})
+	go func() {
+		_ = alloc.Close()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close hung on dropped transport during Refresh(0)")
+	}
+	if elapsed := time.Since(start); elapsed >= turnCloseRefreshWait+time.Second {
+		t.Fatalf("Close took %v with dropped transport, want bounded by %v (+slack)", elapsed, turnCloseRefreshWait)
+	}
+	after := readStats(t)
+	if after.AllocationsActive != before.AllocationsActive {
+		t.Fatalf("allocationsActive leaked: before=%d after=%d", before.AllocationsActive, after.AllocationsActive)
+	}
+	if after.WithdrawalsTotal != before.WithdrawalsTotal+1 {
+		t.Fatalf("withdrawals = %d, want %d (exactly one release)", after.WithdrawalsTotal, before.WithdrawalsTotal+1)
+	}
+
+	// Idempotent: a second Close releases nothing further.
+	_ = alloc.Close()
+	if again := readStats(t); again.WithdrawalsTotal != after.WithdrawalsTotal || again.AllocationsActive != after.AllocationsActive {
+		t.Fatalf("second Close changed counters: %+v -> %+v", after, again)
+	}
 }
 
 // TestVerifyStunMessageIntegrityRoundTrip pins the client-side

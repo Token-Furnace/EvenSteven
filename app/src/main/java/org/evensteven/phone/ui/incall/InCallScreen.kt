@@ -1028,6 +1028,15 @@ internal fun PixelInCallScreen(
                                     icon = audioRouteIcon(routeDisplay.primary),
                                     label = stringResource(routeDisplay.primary.labelRes),
                                     active = routeDisplay.primary != AudioRoute.EARPIECE,
+                                    // #56 slice 2: while the requested playback
+                                    // route is still unconfirmed/unobserved the
+                                    // tile tells TalkBack the change is pending;
+                                    // otherwise null keeps the exact old shape.
+                                    stateDescription = if (routeDisplay.pending) {
+                                        stringResource(R.string.audio_route_pending)
+                                    } else {
+                                        null
+                                    },
                                     testTag = "incall_audio_route",
                                     onClick = {
                                         noteControlsInteraction()
