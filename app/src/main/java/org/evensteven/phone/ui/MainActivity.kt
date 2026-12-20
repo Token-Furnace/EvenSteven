@@ -130,8 +130,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.data.MergedSeqKey
+import org.evensteven.phone.data.MergedSeqOrdering
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.smsScreeningConfig
+import org.evensteven.phone.data.sortMergedConversations
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
@@ -287,7 +290,25 @@ private fun EvenStevenMainScreen(
         onDispose { handle?.close() }
     }
     val blockedLabel = stringResource(R.string.history_blocked)
-    val conversations = remember(sipConversations, carrierConversations, blockedCarrierMessages, blockedLabel) {
+    // #609 merged ordering: sort by persisted unified seq keyed on each
+    // conversation's last-message identity (VoIP DB `merged_conv_seq`),
+    // never wall lastTimestampMs. Assignment is a DB write, so it runs on
+    // IO per republication (encounter: SIP, carrier, blocked folder);
+    // empty seqs (first frame / failure) degrade to wall for that frame.
+    var conversationSeqs by remember { mutableStateOf<Map<MergedSeqKey, Long>>(emptyMap()) }
+    LaunchedEffect(sipConversations, carrierConversations, blockedCarrierMessages) {
+        val encounterKeys = sipConversations.map(MergedSeqOrdering::conversationKey) +
+            carrierConversations.map(MergedSeqOrdering::conversationKey) +
+            listOfNotNull(
+                blockedCarrierMessages.lastOrNull()
+                    ?.let { MergedSeqOrdering.blockedFolderKey(it.id) }
+            )
+        conversationSeqs = withContext(Dispatchers.IO) {
+            runCatching { app.voipMessageRepository.assignMergedConversationSeqs(encounterKeys) }
+                .getOrDefault(emptyMap())
+        }
+    }
+    val conversations = remember(sipConversations, carrierConversations, blockedCarrierMessages, blockedLabel, conversationSeqs) {
         val blockedFolder = blockedCarrierMessages.lastOrNull()?.let { last ->
             org.evensteven.phone.model.VoipConversation(
                 threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY,
@@ -301,10 +322,13 @@ private fun EvenStevenMainScreen(
                 lastTimestampMs = last.timestampMs,
                 unreadCount = 0,
                 transport = org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS,
+                lastMessageId = last.id,
             )
         }
-        (sipConversations + carrierConversations + listOfNotNull(blockedFolder))
-            .sortedByDescending { it.lastTimestampMs }
+        sortMergedConversations(
+            sipConversations + carrierConversations + listOfNotNull(blockedFolder),
+            conversationSeqs,
+        )
     }
     // #9: enums need an explicit saver; name()/valueOf mirrors the persisted
     // settings pattern (SettingsSnapshotMapper.enum). Unknown names fall back

@@ -151,6 +151,10 @@ object CarrierSmsHistoryMapper {
                     it.direction == VoipMessageDirection.INCOMING && !it.isRead
                 },
                 transport = VoipMessageTransport.CARRIER_SMS,
+                // #609 merged identity: the latest-inserted row's own id
+                // (carrier:<providerId> or MMS external id), so the merged
+                // conversations sort can key its unified sequence on it.
+                lastMessageId = last.id,
             )
         }
         // #609 follow-up: newest-first by each thread's latest-inserted

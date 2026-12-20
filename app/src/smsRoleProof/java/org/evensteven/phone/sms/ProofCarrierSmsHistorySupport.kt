@@ -417,6 +417,10 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 lastTimestampMs = 0,
                 unreadCount = 0,
                 transport = VoipMessageTransport.CARRIER_SMS,
+                // #609 merged identity: latest registered MMS record's
+                // messageId (registration order), so a new record in the
+                // thread bumps its merged seq like any other last message.
+                lastMessageId = summary.messages.lastOrNull()?.message?.messageId,
             )
         }
 

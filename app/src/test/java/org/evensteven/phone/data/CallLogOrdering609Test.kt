@@ -82,6 +82,9 @@ class CallLogOrdering609Test {
                 )
                 """.trimIndent()
             )
+            // Real v3 -> v4 step from the repository companion (#609 merged
+            // ordering): the mirror table is the shipped schema, not a copy.
+            UnifiedCallLogRepository.CALL_LOG_MIGRATIONS.getValue(3).forEach(stmt::execute)
         }
     }
 
@@ -243,5 +246,122 @@ class CallLogOrdering609Test {
         val kept = systemCap()
         assertEquals(200, kept.size)
         assertEquals(descending(206L, 7L), kept)
+    }
+
+    // ------------------------------------------------------------------
+    // Merged cross-stream sort (#609 follow-up): persisted unified seq
+    // ------------------------------------------------------------------
+
+    /** Reads the mirror merged_call_seq table exactly as the adapter does. */
+    private fun readCallSeqs(): Map<MergedSeqKey, Long> =
+        db().createStatement().use { stmt ->
+            stmt.executeQuery("SELECT source, source_id, seq FROM merged_call_seq").use { rs ->
+                buildMap { while (rs.next()) put(MergedSeqKey(rs.getString(1), rs.getString(2)), rs.getLong(3)) }
+            }
+        }
+
+    /**
+     * One simulated refresh publication: inserts newly seen
+     * (source, source_id) pairs in the pure assign order (AUTOINCREMENT
+     * hands out `seq`), reads the map back, and returns the merged order
+     * from the real :data sort. [encounter] is (key, wallMs) in encounter
+     * order (SIP block first, then cellular, each newest-first).
+     */
+    private fun refreshMerged(encounter: List<Pair<MergedSeqKey, Long>>): List<MergedSeqKey> {
+        val newKeys = MergedSeqOrdering.newKeysInAssignOrder(
+            readCallSeqs().keys, encounter.map { it.first },
+        )
+        db().prepareStatement(
+            "INSERT OR IGNORE INTO merged_call_seq (source, source_id) VALUES (?, ?)"
+        ).use { insert ->
+            newKeys.forEach { key ->
+                insert.setString(1, key.source)
+                insert.setLong(2, key.sourceId.toLong())
+                insert.executeUpdate()
+            }
+        }
+        return MergedSeqOrdering.sortByMergedSeq(
+            encounter, readCallSeqs(), { it.first }, { it.second },
+        ).map { it.first }
+    }
+
+    private fun key(source: String, id: Long) = MergedSeqKey(source, id.toString())
+
+    @Test
+    fun mergedBackwardJumpAcrossStreamsKeepsArrivalOrder() {
+        // SIP call at wall 1000 seeds; clock jumps back; a cellular call
+        // stamped 900 arrives next, then a SIP call stamped 800. Merged
+        // order must be arrival order at every publication.
+        assertEquals(
+            listOf(key("sip", 1)),
+            refreshMerged(listOf(key("sip", 1) to 1000L)),
+        )
+        assertEquals(
+            listOf(key("cellular", 7), key("sip", 1)),
+            refreshMerged(listOf(key("sip", 1) to 1000L, key("cellular", 7) to 900L)),
+        )
+        assertEquals(
+            listOf(key("sip", 2), key("cellular", 7), key("sip", 1)),
+            refreshMerged(
+                listOf(key("sip", 2) to 800L, key("sip", 1) to 1000L, key("cellular", 7) to 900L)
+            ),
+        )
+    }
+
+    @Test
+    fun mergedForwardJumpDoesNotFutureDateReorder() {
+        // Far-future-stamped SIP row seeds first; a later cellular row
+        // stamped 100 must still merge above it.
+        refreshMerged(listOf(key("sip", 1) to 999999L))
+        assertEquals(
+            listOf(key("cellular", 3), key("sip", 1)),
+            refreshMerged(listOf(key("sip", 1) to 999999L, key("cellular", 3) to 100L)),
+        )
+    }
+
+    @Test
+    fun mergedSeqIsStableAcrossRefreshes() {
+        refreshMerged(listOf(key("sip", 1) to 1000L, key("cellular", 2) to 900L))
+        val before = readCallSeqs()
+        refreshMerged(
+            listOf(key("sip", 3) to 1100L, key("sip", 1) to 1000L, key("cellular", 2) to 900L)
+        )
+        val after = readCallSeqs()
+        before.forEach { (k, seq) -> assertEquals(seq, after.getValue(k)) }
+    }
+
+    @Test
+    fun mergedCallSortIsSeqPrimaryInRepositorySource() {
+        // The wall-primary cross-stream sort is gone; publication assigns
+        // seqs and sorts by them on the v4 schema (migration step 3).
+        assertTrue(source.contains("assignMergedCallSeqs(encounter)"))
+        assertTrue(source.contains("sortMergedCallRecords(encounter, seqs)"))
+        assertTrue(!source.contains(".sortedByDescending { it.timestampMs }"))
+        assertTrue(source.contains("private const val DB_VERSION = 4"))
+        assertTrue(source.contains("merged_call_seq"))
+        assertTrue(source.contains("3 to listOf(MERGED_CALL_SEQ_SCHEMA)"))
+    }
+
+    @Test
+    fun mergedConversationSortIsSeqPrimaryInUiAndVoipSources() {
+        val mainSource = listOf(
+            File("src/main/java/org/evensteven/phone/ui/MainActivity.kt"),
+            File("app/src/main/java/org/evensteven/phone/ui/MainActivity.kt"),
+        ).first { it.exists() }.readText()
+        assertTrue(mainSource.contains("sortMergedConversations("))
+        assertTrue(mainSource.contains("assignMergedConversationSeqs(encounterKeys)"))
+        assertTrue(!mainSource.contains(".sortedByDescending { it.lastTimestampMs }"))
+
+        val voipSource = File(
+            listOf(
+                File("src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt"),
+                File("app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt"),
+            ).first { it.exists() }.absolutePath
+        ).readText()
+        assertTrue(voipSource.contains("private const val DB_VERSION = 2"))
+        assertTrue(voipSource.contains("merged_conv_seq"))
+        // Last-message identity is the latest inserted row, not wall-newest.
+        assertTrue(voipSource.contains("MAX(rowid) AS max_rowid"))
+        assertTrue(voipSource.contains("ORDER BY m.rowid DESC"))
     }
 }
