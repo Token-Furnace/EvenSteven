@@ -60,8 +60,13 @@ interface BaresipNativePort {
         val conf: Boolean = false,
         // Native capability reporting only (issue #53): SOCKS5+TURN media
         // relaying is provided by our network plugin below both engines, so
-        // SOCKS5+RELAY_ONLY accounts do not gate on this bit. Retained for
-        // non-SOCKS native TURN builds; default false refuses standalone RELAY_ONLY.
+        // SOCKS5+RELAY_ONLY accounts do not gate on this bit. BaresipSipEngine
+        // deliberately does NOT consume this bit (audit remainder 4, mirrors
+        // LinphoneEngine): the pinned shim never sets CAP_TURN_RELAY, the
+        // pinned module list has no stun/turn/ice, and no
+        // RelayTerminationPolicy-equivalent guard exists on this engine yet.
+        // Standalone RELAY_ONLY is refused regardless of this bit until that
+        // guard lands.
         val turnRelay: Boolean = false,
         // Native capability reporting only (issue #52 Slice A): SOCKS5
         // dialing is our network plugin below both engines, so account
@@ -119,7 +124,9 @@ interface BaresipNativePort {
      * The `mediaRelayPolicy` field (issue #53) is cleared to OFF on the
      * SOCKS5+TURN plugin loopback path (the plugin owns TURN media relaying
      * below the port); for standalone non-SOCKS RELAY_ONLY accounts, the
-     * engine refuses before the port while [Capabilities.turnRelay] is false.
+     * engine always refuses before the port (audit remainder 4:
+     * `nativeTurnRelayCapable=false`, mirrors LinphoneEngine) regardless of
+     * [Capabilities.turnRelay], which is reporting-only.
      */
     data class Account(
         val id: String,
@@ -143,15 +150,18 @@ interface BaresipNativePort {
         val signalingProxyPort: Int? = null,
         val signalingProxyUsername: String = "",
         val signalingProxyAuthRequired: Boolean = false,
-        // SOCKS5 password (issue #52): carried only when the engine has
-        // validated Capabilities.socks5; the engine refuses proxy-required
-        // accounts before the port otherwise, so this stays empty at this
-        // boundary today. [toString] above stays fully redacted.
+        // SOCKS5 password (issue #52): never carried by BaresipSipEngine
+        // today — admitted proxy accounts arrive as plugin loopback legs
+        // with proxy fields cleared (the plugin owns SOCKS auth), and
+        // Capabilities.socks5 is reporting-only, not consumed by the
+        // engine. [toString] above stays fully redacted.
         val signalingProxyPassword: String = "",
         val mediaRelayPolicy: MediaRelayPolicy = MediaRelayPolicy.OFF,
         // Selected TURN endpoint (issue #53), resolved by MediaRelayGuard
-        // (password-free spec) plus the stored password, carried only when
-        // validation saw Capabilities.turnRelay (mirrors the SOCKS fields).
+        // (password-free spec) plus the stored password. Never carried by
+        // BaresipSipEngine today: admission is called with
+        // nativeTurnRelayCapable=false (audit remainder 4), so these stay
+        // empty at this boundary until a guarded native-TURN build exists.
         val turnRelayHost: String = "",
         val turnRelayPort: Int? = null,
         val turnRelayUsername: String = "",
