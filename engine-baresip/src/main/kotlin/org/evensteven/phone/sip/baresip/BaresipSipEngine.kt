@@ -82,9 +82,11 @@ import org.evensteven.phone.sip.sendDtmfOnce
  *   requires the embedded relay this port does not implement, is rejected
  *   (never registered direct);
  * - an account that requires a network signaling proxy (issue #52) is
- *   rejected unless the build claims `Capabilities.socks5` (today none
- *   does); only then are the proxy spec and password carried to the port
- *   (never registered direct);
+ *   admitted only via the SOCKS plugin loopback providers (never gated
+ *   on `Capabilities.socks5`, which is reporting-only and not consumed
+ *   here); on that path the proxy spec and password are cleared at the
+ *   port boundary — the plugin owns SOCKS auth (never registered direct
+ *   when the plugin is unavailable);
  * - an account whose media must use a relay (issue #53, RELAY_ONLY)
  *   without the SOCKS+TURN plugin is always rejected (never registered
  *   direct): admission is called with `nativeTurnRelayCapable = false`

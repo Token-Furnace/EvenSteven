@@ -136,10 +136,11 @@ interface BaresipNativePort {
         val signalingProxyPort: Int? = null,
         val signalingProxyUsername: String = "",
         val signalingProxyAuthRequired: Boolean = false,
-        // SOCKS5 password (issue #52): carried only when the engine has
-        // validated Capabilities.socks5; the engine refuses proxy-required
-        // accounts before the port otherwise, so this stays empty at this
-        // boundary today. [toString] above stays fully redacted.
+        // SOCKS5 password (issue #52): never carried by BaresipSipEngine
+        // today — admitted proxy accounts arrive as plugin loopback legs
+        // with proxy fields cleared (the plugin owns SOCKS auth), and
+        // Capabilities.socks5 is reporting-only, not consumed by the
+        // engine. [toString] above stays fully redacted.
         val signalingProxyPassword: String = "",
         val mediaRelayPolicy: MediaRelayPolicy = MediaRelayPolicy.OFF,
         // Selected TURN endpoint (issue #53), resolved by MediaRelayGuard
