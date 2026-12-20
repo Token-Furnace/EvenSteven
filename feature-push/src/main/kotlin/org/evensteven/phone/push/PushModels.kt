@@ -34,12 +34,20 @@ data class PushDistributorInfo(
     val label: String
 )
 
+/**
+ * Runtime status of the push connection.
+ *
+ * lastWakeOk=false indicates the SIP foreground-service start was denied.
+ * lastWakeError contains a short category (never endpoint or message content).
+ */
 data class PushRuntimeState(
     val active: Boolean = false,
     val connected: Boolean = false,
     val endpointUrl: String = "",
     val statusDetail: String = "",
-    val lastWakeAtMs: Long = 0L
+    val lastWakeAtMs: Long = 0L,
+    val lastWakeOk: Boolean = true,
+    val lastWakeError: String = ""
 )
 
 object PushConfigHelper {

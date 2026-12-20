@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +34,8 @@ class PushNotificationManager(
 
     private var directClient: DirectNtfyClient? = null
     private var activeSseSignature: String = ""
+    // Invalidates pending wake-retry chains: a newer wake or stop() wins.
+    private var wakeRetryGeneration = 0
 
     fun startOrUpdate() {
         val cfg = settingsRepository.current
@@ -149,6 +152,7 @@ class PushNotificationManager(
     }
 
     fun stop() {
+        wakeRetryGeneration++
         stopDirectClient()
         _state.value = _state.value.copy(active = false, connected = false)
     }
@@ -235,13 +239,64 @@ class PushNotificationManager(
 
     fun handleIncomingPushWake() {
         acquireBriefWakeLock()
+        // Start as early as possible inside the distributor's raise window:
+        // startForegroundService is safe off the main thread, and the
+        // mainHandler round-trip below may spend the ~5 s window.
+        val startedAtMs = SystemClock.elapsedRealtime()
+        val started = SipForegroundService.start(appContext)
+        val generation = ++wakeRetryGeneration
         mainHandler.post {
             val now = System.currentTimeMillis()
-            _state.value = _state.value.copy(lastWakeAtMs = now)
+            _state.value = PushWakeRetry.wakeState(_state.value, now, started)
             logSink("Push wake received — waking SIP")
-            SipForegroundService.start(appContext)
+            if (!started) {
+                logSink("Push wake: SIP FGS start denied (distributor bind age ${PushBindState.lastBindAgeMs(now) ?: "never"} ms)")
+            }
             onWakeSip()
+            if (!started) {
+                scheduleWakeRetry(attempt = 0, startedAtMs = startedAtMs, generation = generation)
+            }
         }
+    }
+
+    private fun scheduleWakeRetry(attempt: Int, startedAtMs: Long, generation: Int) {
+        // A newer wake or stop() invalidates this chain: never restart SIP for it.
+        if (generation != wakeRetryGeneration) return
+        val delayMs = PushWakeRetry.nextDelayMs(attempt, effectiveElapsedMs(startedAtMs))
+        if (delayMs == null) {
+            logSink("Push wake: SIP FGS start retry exhausted (attempt $attempt)")
+            return
+        }
+        mainHandler.postDelayed({
+            if (generation != wakeRetryGeneration) return@postDelayed
+            // Re-check at fire time: handler jitter must not start a retry
+            // after the raise window is spent.
+            if (PushWakeRetry.nextDelayMs(attempt, effectiveElapsedMs(startedAtMs)) == null) {
+                logSink("Push wake: SIP FGS start retry window spent (attempt $attempt)")
+                return@postDelayed
+            }
+            val ok = SipForegroundService.start(appContext)
+            _state.value = PushWakeRetry.wakeState(_state.value, System.currentTimeMillis(), ok)
+            if (ok) {
+                logSink("Push wake: SIP FGS start succeeded on retry $attempt")
+            } else {
+                logSink("Push wake: SIP FGS start denied on retry $attempt")
+                scheduleWakeRetry(attempt + 1, startedAtMs, generation)
+            }
+        }, delayMs)
+    }
+
+    /**
+     * Elapsed time for the raise-window budget: the later of wake receipt and
+     * the distributor's last bind. A bind older than the window lends no
+     * foreground importance, so retries must not outlive it; with no bind the
+     * wake receipt anchors the budget (the distributor may send unbound and
+     * another exemption may still apply).
+     */
+    private fun effectiveElapsedMs(startedAtMs: Long): Long {
+        val sinceWake = SystemClock.elapsedRealtime() - startedAtMs
+        val bindAgeMs = PushBindState.lastBindAgeMs() ?: return sinceWake
+        return maxOf(sinceWake, bindAgeMs)
     }
 
     fun currentRfc8599Endpoint(): String? {
