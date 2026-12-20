@@ -93,6 +93,40 @@ class ScreeningUiWiring(unittest.TestCase):
         self.assertIn("explicitDeny = deny", MAIN)
         self.assertIn("explicitAllow = allow", MAIN)
 
+    def test_sms_settings_writes_copy_from_current_config(self):
+        writes = re.findall(
+            r"setSmsScreeningConfig\(\s*app\.settingsRepository\.current\.smsScreeningConfig\.copy\(",
+            MAIN)
+        self.assertGreaterEqual(len(writes), 3)
+        # Each toggle lambda must copy exactly its own field out of the
+        # current persisted config (replace-all write); bind the field
+        # assertions to the lambda block so a wrong-field copy cannot pass
+        # on global string presence.
+        enabled_block = self._sms_lambda_block("onSetSmsScreeningEnabled = {")
+        self.assertIn("copy(enabled = enabled)", enabled_block)
+        self.assertNotIn("rejectUnknown = rejectUnknown", enabled_block)
+        reject_unknown_block = self._sms_lambda_block("onSetSmsScreeningRejectUnknown = {")
+        self.assertIn("rejectUnknown = rejectUnknown", reject_unknown_block)
+        self.assertNotIn("enabled = enabled", reject_unknown_block)
+        reject_withheld_block = self._sms_lambda_block("onSetSmsScreeningRejectWithheld = {")
+        self.assertIn("rejectWithheld = rejectWithheld", reject_withheld_block)
+        self.assertNotIn("enabled = enabled", reject_withheld_block)
+        # Saved-senders-only goes through the existing single-pref writer.
+        saved_block = self._sms_lambda_block("onSetSmsSavedSendersOnly = {")
+        self.assertIn("setSmsSavedSendersOnly(savedSendersOnly)", saved_block)
+        self.assertNotIn("setSmsScreeningConfig", saved_block)
+        # No fresh SMS config construction in UI code.
+        for name, text in UI_FILES.items():
+            with self.subTest(file=name):
+                self.assertIsNone(
+                    re.search(r"(?<![A-Za-z])SmsScreeningConfig\(", text), name)
+
+    @staticmethod
+    def _sms_lambda_block(marker):
+        start = MAIN.index(marker)
+        end = MAIN.index("\n            },", start)
+        return MAIN[start:end]
+
     def test_no_fresh_screening_config_in_ui(self):
         # A fresh construction is "ScreeningConfig(" not preceded by the
         # "set" of setScreeningConfig( and not the lowercase property.

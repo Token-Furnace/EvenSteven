@@ -214,4 +214,27 @@ class SettingsScreeningConfigCodecTest {
         assertEquals(config.explicitDeny, ScreeningConfigCodec.decode(backing).explicitDeny)
         assertEquals(config.explicitAllow, ScreeningConfigCodec.decode(backing).explicitAllow)
     }
+
+    @Test
+    fun `screening encode delta never writes sms screening keys`() {
+        val config = ScreeningConfig(enabled = true, rejectUnknown = true)
+        val delta = ScreeningConfigCodec.encode(config)
+        assertTrue(
+            "encode must only write screening_* keys",
+            delta.keys.all { it.startsWith("screening_") },
+        )
+        assertTrue(delta.keys.none { it.startsWith("sms_") })
+
+        // A backing map holding sms_screening_* entries (the separate
+        // evensteven_sms_screening prefs namespace) is untouched by the
+        // screening write path simulated here.
+        val backing = linkedMapOf<String, Any?>(
+            "sms_screening_enabled" to true,
+            "sms_screening_keyword_rules" to "BANK|silent_reject",
+        )
+        val smsBefore = backing.filterKeys { it.startsWith("sms_screening_") }.toMap()
+        backing.putAll(delta)
+        assertEquals(smsBefore, backing.filterKeys { it.startsWith("sms_screening_") }.toMap())
+        assertEquals(true, backing["sms_screening_enabled"])
+    }
 }

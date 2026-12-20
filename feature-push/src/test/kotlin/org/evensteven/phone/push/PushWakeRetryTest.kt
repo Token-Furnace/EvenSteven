@@ -107,4 +107,85 @@ class PushWakeRetryTest {
         // Boundary: elapsed+delay == window is still allowed.
         assertFalse(PushWakeRetry.retryExhausted(3, 3_000))
     }
+
+    @Test
+    fun retryStartAllowed_boundaries() {
+        assertTrue(PushWakeRetry.retryStartAllowed(0))
+        assertTrue(PushWakeRetry.retryStartAllowed(5_000))
+        assertFalse(PushWakeRetry.retryStartAllowed(5_001))
+        assertFalse(PushWakeRetry.retryStartAllowed(-1))
+    }
+
+    @Test
+    fun retryStartAllowed_lastAttemptIsLegalEvenThoughNoFurtherDelayFits() {
+        // The 2 s attempt is scheduled at elapsed 1750 and fires at 3750: a
+        // start there is inside the window, but nextDelayMs(3, 3750) is null
+        // because 3750 + 2000 > 5000. The fire-time guard must ask whether the
+        // start is still legal, not whether another full delay would fit.
+        assertTrue(PushWakeRetry.retryStartAllowed(3_750))
+        assertNull(PushWakeRetry.nextDelayMs(3, 3_750))
+    }
+
+    @Test
+    fun retryChain_everyFireTimeStaysInsideWindow() {
+        var elapsed = 0L
+        for (attempt in PushWakeRetry.RETRY_DELAYS_MS.indices) {
+            val delay = PushWakeRetry.nextDelayMs(attempt, elapsed)!!
+            elapsed += delay
+            assertTrue("attempt $attempt fires at $elapsed", PushWakeRetry.retryStartAllowed(elapsed))
+        }
+        assertEquals(3_750L, elapsed)
+    }
+
+    @Test
+    fun wakeWindowAnchor_neverBoundUsesWakeReceipt() {
+        assertEquals(120L, PushWakeRetry.wakeWindowAnchorMs(120L, null))
+    }
+
+    @Test
+    fun wakeWindowAnchor_liveBindWinsWhenLater() {
+        assertEquals(900L, PushWakeRetry.wakeWindowAnchorMs(120L, 900L))
+        // A newer wake than the bind keeps the wake anchor.
+        assertEquals(1_200L, PushWakeRetry.wakeWindowAnchorMs(1_200L, 900L))
+    }
+
+    @Test
+    fun wakeWindowAnchor_staleBindIsIgnored() {
+        // 5000 is still the live boundary; 5001 is spent and must behave like
+        // no bind at all, not suppress every retry.
+        assertEquals(5_000L, PushWakeRetry.wakeWindowAnchorMs(100L, 5_000L))
+        assertEquals(100L, PushWakeRetry.wakeWindowAnchorMs(100L, 5_001L))
+    }
+
+    @Test
+    fun terminalFailureState_correctsRecordedDispatchSuccess() {
+        val previous = PushRuntimeState(
+            active = true,
+            connected = true,
+            endpointUrl = "https://example.com/push",
+            statusDetail = "Ready",
+            lastWakeAtMs = 1_234L,
+            lastWakeOk = true,
+            lastWakeError = ""
+        )
+        val result = PushWakeRetry.terminalFailureState(previous)
+
+        assertEquals(previous.active, result.active)
+        assertEquals(previous.connected, result.connected)
+        assertEquals(previous.endpointUrl, result.endpointUrl)
+        assertEquals(previous.statusDetail, result.statusDetail)
+        assertEquals(1_234L, result.lastWakeAtMs)
+        assertFalse(result.lastWakeOk)
+        assertEquals(PushWakeRetry.ERROR_FGS_START_FAILED, result.lastWakeError)
+    }
+
+    @Test
+    fun terminalFailureState_afterWakeStateKeepsWakeTime() {
+        val wake = PushWakeRetry.wakeState(PushRuntimeState(), 42L, started = true)
+        val result = PushWakeRetry.terminalFailureState(wake)
+
+        assertFalse(result.lastWakeOk)
+        assertEquals(PushWakeRetry.ERROR_FGS_START_FAILED, result.lastWakeError)
+        assertEquals(42L, result.lastWakeAtMs)
+    }
 }

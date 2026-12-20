@@ -123,4 +123,80 @@ class SmsScreeningConfigCodecTest {
 
         assertEquals(false, callOnly.rejectUnknown)  // SMS key didn't leak
     }
+
+    @Test
+    fun `key ownership sms keys are disjoint from call screening keys`() {
+        val smsKeys = setOf(
+            SmsScreeningConfigCodec.KEY_ENABLED,
+            SmsScreeningConfigCodec.KEY_REJECT_UNKNOWN,
+            SmsScreeningConfigCodec.KEY_REJECT_WITHHELD,
+            SmsScreeningConfigCodec.KEY_FOREIGN_PREFIXES,
+            SmsScreeningConfigCodec.KEY_EXPLICIT_DENY,
+            SmsScreeningConfigCodec.KEY_EXPLICIT_ALLOW,
+            SmsScreeningConfigCodec.KEY_KEYWORD_RULES,
+        )
+        val callKeys = setOf(
+            ScreeningConfigCodec.KEY_ENABLED,
+            ScreeningConfigCodec.KEY_REJECT_UNKNOWN,
+            ScreeningConfigCodec.KEY_REJECT_WITHHELD,
+            ScreeningConfigCodec.KEY_FOREIGN_PREFIXES,
+            ScreeningConfigCodec.KEY_EXPLICIT_DENY,
+            ScreeningConfigCodec.KEY_EXPLICIT_ALLOW,
+        )
+        assertEquals(7, smsKeys.size)
+        assertEquals(6, callKeys.size)
+        assertTrue("overlap=${smsKeys.intersect(callKeys)}", smsKeys.intersect(callKeys).isEmpty())
+        assertTrue(smsKeys.none { it.startsWith("screening") })
+        assertTrue(callKeys.none { it.startsWith("sms") })
+    }
+
+    @Test
+    fun `sms encode delta leaves call screening entries untouched`() {
+        // Simulation of the SMS SharedPreferences write path: encode only the
+        // SMS codec keys into a backing map that already holds call screening.
+        val backing = linkedMapOf<String, Any?>(
+            ScreeningConfigCodec.KEY_ENABLED to true,
+            ScreeningConfigCodec.KEY_EXPLICIT_DENY to "+15551234567",
+        )
+        val callBefore = backing.filterKeys { it.startsWith("screening_") }.toMap()
+
+        val config = SmsScreeningConfig(
+            enabled = true,
+            rejectUnknown = true,
+            rejectWithheld = true,
+            foreignPrefixes = setOf("+44"),
+            explicitDeny = setOf("+1555999"),
+            explicitAllow = setOf("+442071234567"),
+            keywordRules = setOf("BANK|silent_reject"),
+        )
+        val delta = SmsScreeningConfigCodec.encode(config)
+        assertTrue(
+            "encode must only write sms_screening_* keys",
+            delta.keys.all { it.startsWith("sms_screening_") },
+        )
+        backing.putAll(delta)
+
+        assertEquals(callBefore, backing.filterKeys { it.startsWith("screening_") }.toMap())
+        assertEquals(true, backing[ScreeningConfigCodec.KEY_ENABLED])
+        assertEquals(setOf("BANK|silent_reject"), SmsScreeningConfigCodec.decode(backing).keywordRules)
+    }
+
+    @Test
+    fun `call encode delta leaves sms screening entries untouched`() {
+        val backing = linkedMapOf<String, Any?>(
+            SmsScreeningConfigCodec.KEY_ENABLED to true,
+            SmsScreeningConfigCodec.KEY_KEYWORD_RULES to "BANK|silent_reject",
+        )
+        val smsBefore = backing.filterKeys { it.startsWith("sms_screening_") }.toMap()
+
+        val call = ScreeningConfig(
+            enabled = true,
+            rejectUnknown = true,
+            explicitDeny = setOf("+15551234567"),
+        )
+        backing.putAll(ScreeningConfigCodec.encode(call))
+
+        assertEquals(smsBefore, backing.filterKeys { it.startsWith("sms_screening_") }.toMap())
+        assertEquals(true, backing[SmsScreeningConfigCodec.KEY_ENABLED])
+    }
 }

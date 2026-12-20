@@ -456,6 +456,18 @@
     <string name="screening_blocked_title">Заблоковані номери</string>
     <string name="screening_allowed_title">Дозволені номери</string>
     <string name="screening_disclaimer">Фільтрує вхідні мобільні дзвінки, які Android передає в EvenSteven. Дзвінки все одно можуть дзвонити, якщо недоступні контакти, роль фільтрації або відомості про абонента. Дзвінки SIP і вихідні не фільтруються.</string>
+
+    <string name="sms_screening_section_title">Фільтрація SMS</string>
+    <string name="sms_screening_enable_title">Фільтрувати вхідні тексти</string>
+    <string name="sms_screening_enable_subtitle">Допомагає вирішити, які вхідні текстові повідомлення доставляються.</string>
+    <string name="sms_screening_reject_unknown_title">Відхиляти невідомих відправників</string>
+    <string name="sms_screening_reject_unknown_subtitle">Беззвучно відхиляти тексти від відправників без збереженого контакту.</string>
+    <string name="sms_screening_reject_withheld_title">Відхиляти прихованих відправників</string>
+    <string name="sms_screening_reject_withheld_subtitle">Беззвучно відхиляти тексти без показаного номера відправника.</string>
+    <string name="sms_screening_shared_lists_hint">Заблоковані та дозволені номери спільні з фільтрацією дзвінків. Редагуйте їх у розділі фільтрації дзвінків.</string>
+    <string name="sms_saved_senders_only_title">Лише збережені відправники</string>
+    <string name="sms_saved_senders_only_subtitle">Сповіщати лише якщо відправник — збережений контакт.</string>
+    <string name="sms_screening_disclaimer">Фільтрує вхідні текстові повідомлення, які доставляє EvenSteven. Повідомлення все одно можуть доставлятися, якщо недоступні контакти, роль SMS або дані відправника. Вихідні тексти не фільтруються.</string>
     <string name="recording_title">Запис дзвінків</string>
     <string name="recording_subtitle">За замовчуванням вимкнено. Якщо ввімкнено, кожен запис усе одно потребує вашого підтвердження в дзвінку.</string>
     <string name="recordings_delete_for">Видалити %1$s</string>

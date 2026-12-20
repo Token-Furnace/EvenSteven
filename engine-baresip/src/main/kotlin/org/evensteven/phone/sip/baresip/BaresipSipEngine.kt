@@ -140,6 +140,10 @@ class BaresipSipEngine(
         // Present only for accounts admitted via the SOCKS5+TURN plugin.
         val socksTurnRoute: SignalingRoute.Spec? = null,
         val socksTurnSpec: MediaRelayGuard.TurnRelaySpec? = null,
+        // RFC 8599 Contact params bound at add/update time; a change forces
+        // re-register even when the stored account is otherwise unchanged
+        // (#668 follow-up: ccpump defect).
+        val contactParams: String,
     ) {
         val isSocksTurnPlugin: Boolean get() = socksTurnRoute != null && socksTurnSpec != null
     }
@@ -467,10 +471,15 @@ class BaresipSipEngine(
             } else {
                 account
             }
+            // RFC 8599 Contact params: captured ONCE per account per syncAccounts,
+            // before the skip check so a provider change forces re-register even
+            // for unchanged accounts (and so toNative never re-calls the provider).
+            val currentContactParams = pushContactParamsProvider().orEmpty()
             if (existing != null &&
                 routeResult is SignalingRoute.Spec &&
                 existing.account == effectiveAccount &&
                 existing.socksLoopbackPort == socksLoopbackPort &&
+                existing.contactParams == currentContactParams &&
                 admission !is SocksTurnRelayPolicy.Admission.Refused
             ) {
                 continue
@@ -499,7 +508,7 @@ class BaresipSipEngine(
             // validateAccount above refused every non-Spec route and Refused admission.
             val routeSpec = (routeResult as SignalingRoute.Spec)
             val resolvedAdmission = admission ?: SocksTurnRelayPolicy.Admission.Standard
-            val native = effectiveAccount.toNative(routeSpec, resolvedAdmission)
+            val native = effectiveAccount.toNative(routeSpec, resolvedAdmission, currentContactParams)
             val result = if (existing == null) port.addAccount(native) else port.updateAccount(native)
             if (result is BaresipNativePort.Result.Ok) {
                 val socksTurnPlugin = resolvedAdmission as? SocksTurnRelayPolicy.Admission.SocksTurnPlugin
@@ -508,6 +517,7 @@ class BaresipSipEngine(
                     socksLoopbackPort = socksLoopbackPort,
                     socksTurnRoute = socksTurnPlugin?.route,
                     socksTurnSpec = socksTurnPlugin?.turn,
+                    contactParams = currentContactParams,
                 )
                 val droppedOrClampedFields =
                     SignalingRoute.droppedOrClampedFields(effectiveAccount, SipEngineKind.BARESIP)
@@ -1783,6 +1793,7 @@ class BaresipSipEngine(
     private fun SipAccount.toNative(
         spec: SignalingRoute.Spec,
         admission: SocksTurnRelayPolicy.Admission = SocksTurnRelayPolicy.Admission.Standard,
+        contactParams: String,
     ): BaresipNativePort.Account {
         // Issue #52/#53: when the SOCKS(+TURN) network plugin supplied a
         // loopback leg, the native account routes plaintext TCP solely to
@@ -1838,7 +1849,7 @@ class BaresipSipEngine(
         turnRelayPassword = if (viaSocksTurnPlugin || nativeTurn == null) "" else turnRelayPassword,
         turnRelayRealm = if (viaSocksTurnPlugin) "" else nativeTurn?.realm ?: "",
         displayName = sanitizeCallerIdName(callerIdName),
-        contactParams = pushContactParamsProvider().orEmpty(),
+        contactParams = contactParams,
         )
     }
 
