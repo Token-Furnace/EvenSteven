@@ -172,3 +172,9 @@ untagged-interactive main_dismiss_default_banner snapshotNav|call:IconButton|onC
 untagged-interactive dialpad_key_{key.digit} DialpadKey|mod:combinedClickable|onClick=onTap,onLongClick=onLongPress sites=4 values=0,1,2,3,4,5,6,7,8,9,pound,star # function-tagged dialpadKeyTag(key.digit), 4 skin branches
 untagged-interactive unmapped_sip_circle_action_button_button SipCircleActionButton|call:Button|onClick=onClick sites=1 # param-tagged component internal button (testTag: String? param); no catalog id at the component-internal site
 untagged-interactive incall_dtmf_keypad InCallDtmfKeypad|mod:clickable|onDigit(ch) sites=1 # param-tagged dtmfTag from keypad keys
+untagged-interactive incall_remote_video_stage PixelInCallScreen|mod:clickable|interactionSource=remember{MutableIntera sites=1 # baseline from integration drift: video-stage tap noteControlsInteraction; tag per catalog id incall_remote_video_stage
+untagged-interactive message_picture_viewer PictureViewerDialog|mod:clickable|onDismiss() sites=1 # baseline from integration drift: picture viewer dismiss tap; tag per catalog id
+untagged-interactive message_picture_viewer_carrier CarrierPictureViewerDialog|mod:clickable|onDismiss() sites=1 # baseline from integration drift: carrier picture viewer dismiss tap; tag per catalog id
+untagged-interactive settings_recording_delete_button RecordingsSettingsSection|call:TextButton|onClick={pendingDelete=entry} sites=1 # baseline from integration drift: recordings delete-row button; tag per catalog id
+untagged-interactive settings_recording_delete_confirm RecordingsSettingsSection|call:TextButton|onClick={onDeleteRecording(entry.name)} sites=1 # baseline from integration drift: recordings delete-confirm; tag per catalog id
+untagged-interactive settings_recording_delete_dismiss RecordingsSettingsSection|call:TextButton|onClick={pendingDelete=null} sites=1 # baseline from integration drift: recordings delete-dismiss; tag per catalog id
