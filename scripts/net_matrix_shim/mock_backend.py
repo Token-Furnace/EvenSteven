@@ -559,11 +559,15 @@ class Backend:
                 return {"ok": True, "result": {"pcap_b64": base64.b64encode(data).decode("ascii"), "path": PCAP_PATH}}
             if cmd == "probe_loopback":
                 # Mock peer-hardened relay (#475/#491): foreign loopback socket refused.
+                # #741 evaluator also requires the same-UID allowed control:
+                # mock same-UID (app) probe is allowed.
                 return {
                     "ok": True,
                     "result": {
                         "refused": True,
                         "detail": "mock relay refused foreign loopback probe (closed; no SIP response)",
+                        "same_uid_allowed": True,
+                        "same_uid_detail": "mock same-UID control probe allowed",
                     },
                 }
             if cmd == "settings_get":

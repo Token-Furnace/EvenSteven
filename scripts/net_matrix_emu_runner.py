@@ -334,8 +334,9 @@ class EmuRunner:
             return self.result(cell, "BLOCKED", "-", "-", "-", f"adb forward setup failed: {e}")
         self._local_port = local_port
         try:
+            peer_same = None
             try:
-                trace, log_text, stats_text, pcap_path, peer = self.run_cell_body(cell, evidence_dir)
+                trace, log_text, stats_text, pcap_path, peer, peer_same = self.run_cell_body(cell, evidence_dir)
             except Exception as e:
                 trace = {"cell": cell.to_dict(), "error": f"{type(e).__name__}: {e}"}
                 log_text = ""
@@ -343,7 +344,7 @@ class EmuRunner:
                 pcap_path = None
                 peer = None
             status, rx, tx, leaks, reason = self.evaluate_evidence(
-                cell, log_text, stats_text, pcap_path, peer
+                cell, log_text, stats_text, pcap_path, peer, peer_same
             )
             trace["verdict"] = self.result(cell, status, rx, tx, leaks, reason)
             self.write_transcript(cell, trace, log_text, stats_text)
@@ -479,15 +480,21 @@ class EmuRunner:
             self.note(f"adb -s {self.serial} exec-out cat /data/mock/egress.pcap", proc.returncode,
                       "", proc.stderr.decode("utf-8", "replace"))
         peer: tuple[bool, str] | None = None
+        peer_same: tuple[bool, str] | None = None
         if cell.expect == "peer_refused":
             rc, out, err = self.shell("es-mock-probe-loopback")
             self.note(f"adb -s {self.serial} shell es-mock-probe-loopback", rc, out, err)
             try:
                 obj = json.loads(out)
                 peer = (bool(obj.get("refused")), str(obj.get("detail", "")))
+                # #741: evaluator requires same-UID allowed-control evidence
+                # beside the foreign-refused probe; absent stays BLOCKED-honest.
+                if "same_uid_allowed" in obj:
+                    peer_same = (bool(obj.get("same_uid_allowed")),
+                                 str(obj.get("same_uid_detail", "")))
             except Exception:
                 peer = (False, out.strip() or "probe unavailable")
-        return trace, log_text, stats_text, pcap_path, peer
+        return trace, log_text, stats_text, pcap_path, peer, peer_same
 
     def write_pcap(self, evidence_dir: Path, data: bytes) -> Path:
         p = evidence_dir / "egress.pcap"
@@ -496,7 +503,8 @@ class EmuRunner:
 
     # -- evaluation (reused core honest rules) ---------------------------
     def evaluate_evidence(self, cell: MatrixCell, log_text: str, stats_text: str,
-                          pcap_path: Path | None, peer: tuple[bool, str] | None
+                          pcap_path: Path | None, peer: tuple[bool, str] | None,
+                          peer_same: tuple[bool, str] | None = None
                           ) -> tuple[str, Any, Any, Any, str]:
         counters = parse_counters(stats_text)
         fault_exercised = bool(cell.fault) and cell.fault in MOCK_KNOWN_FAULTS
@@ -520,6 +528,8 @@ class EmuRunner:
         )
         if peer is not None:
             kwargs["peer_probe_result"] = peer
+        if peer_same is not None:
+            kwargs["peer_probe_same_uid_result"] = peer_same
         if pcap_path is not None and cell.requires_pcap:
             kwargs["pcap_path"] = pcap_path
         status, rx, tx, leaks, reason = _nm_runner.evaluate_cell_evidence(cell, **kwargs)
