@@ -279,7 +279,7 @@ class CrossTransportCoordinatorOrderingTest {
         // No unconditional sequence reinsertion or capture removal remains.
         assertTrue(!reject.contains("videoToggleSeq["))
         assertTrue(!reject.contains("preToggleLocalVideo"))
-        assertTrue(reject.contains("videoUpgradeFailed(current, callKey, previousLocal)"))
+        assertTrue(reject.contains("videoUpgradeFailed(current, callKey, previousLocal, reason)"))
         // Issue #595: a mid-call video-upgrade rejection must not drive
         // the Strict-routing dialog; the only user-facing notice is the
         // #532 VideoFailureBanner via videoUpgradeFailed above.
