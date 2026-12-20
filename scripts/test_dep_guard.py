@@ -688,6 +688,38 @@ subprojects {
         self.assert_fail(self.run_guard(self.make_tree(mutate)),
                          ":feature-push-google")
 
+    def test_google_when_notnull_true_branch_fails(self):
+        # ccpump glyph r1 on #727 variant: `googlePushRaw != null ->
+        # true` after the null branch turns =false/invalid ON.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "googlePushRaw == null -> false",
+                    "googlePushRaw == null -> false\n"
+                    "    googlePushRaw != null -> true", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
+    def test_google_when_isnotempty_true_branch_fails(self):
+        # glyph variant: permissive catch-all before else turns
+        # invalid values ON.
+        def mutate(tree):
+            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
+                p = Path(tree) / rel
+                text = p.read_text()
+                new = text.replace(
+                    "    else -> throw",
+                    "    googlePushRaw.isNotEmpty() -> true\n"
+                    "    else -> throw", 1)
+                self.assertNotEqual(new, text, rel)
+                p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         ":feature-push-google")
+
     def test_google_when_else_accepts_fails(self):
         # ccpump r2: else -> true (invalid accepted, error string kept
         # in a comment) must NOT bind.
