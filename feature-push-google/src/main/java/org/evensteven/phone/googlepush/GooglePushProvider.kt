@@ -123,7 +123,12 @@ class GooglePushProvider(
 
     override fun onNewToken(token: String) {
         if (token.isBlank()) return
-        GooglePushTokenStore(context).setToken(token)
+        val ctx = context
+        if (ctx == null) {
+            wakeCallbacks.log("Google push: token dropped (no context)")
+            return
+        }
+        GooglePushTokenStore(ctx).setToken(token)
         wakeCallbacks.log("Google push: token ready")
     }
 
