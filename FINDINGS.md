@@ -1866,11 +1866,32 @@ Base `origin/main` dd5ccb619. Per-engine method (code trace at head):
   buffer BEFORE the void coordinator send, so refused/failed digits looked
   entered while nothing transmitted (matches the S25 UI-PASS/PBX-silence
   evidence shape). Coordinator `sendDtmf` now returns Boolean (SIP engine
-  result; cellular gate-acceptance) and the buffer appends only on true.
-  Refusals remain digit-free logged at each gate (unchanged lines).
-- Verification (es-ship builder, this tree): targeted OnHold+Transitions
-  BUILD SUCCESSFUL app tests=199 failures=0; full :app:testDebugUnitTest
-  BUILD SUCCESSFUL app tests=1977 failures=0 errors=0 skipped=0
+  result propagated; cellular manager result propagated — see below) and
+  the buffer appends only on true. Refusals remain digit-free logged at
+  each gate (unchanged lines).
+- Checker follow-up (seat 143-ember-1797799706 DISAGREE, accepted): the
+  first cut returned unconditional `true` on the cellular branch, discarding
+  `CellularCallManager.sendDtmf` internal refusals (no-primary / callId
+  mismatch / non-ACTIVE) and tone-player failures — fake-entered remained
+  possible on cellular. Fixed: `CellularCallManager.sendDtmf` and
+  `CellularDtmf.send` (telecom-sim) now return Boolean (false on every
+  refusal / invalid digit / play exception; the exception is still swallowed
+  for tone-state safety, just no longer reported as success) and the
+  coordinator returns the manager result verbatim. Cellular true = gates
+  passed + tone player accepted the press (no transmission confirmation
+  exists on that path, unlike SIP rc==0) — received, never assumed. Pins:
+  3 new `CellularDtmfTest` acceptance cases + source pin now also asserts
+  CELLULAR propagation and the absence of the discard-and-true pattern.
+- Startup nuance (checker §2a, no code change): nothing in-repo explicitly
+  enables `telephone-event` at startup — its offer relies on the Linphone
+  SDK default while codec-preference application provably never disables
+  utility payloads. Only a real-leg/emulator SDP capture proves the offer;
+  listed under Owed.
+- Verification (es-ship builder, this tree, after checker follow-up):
+  targeted OnHold+Transitions BUILD SUCCESSFUL app tests=199 failures=0;
+  :telecom-sim:test CellularDtmfTest tests=12 failures=0 (9 pre-existing +
+  3 new acceptance pins); full :app:testDebugUnitTest BUILD SUCCESSFUL
+  app tests=1977 failures=0 errors=0 skipped=0
   (-x verifyDebug16kNativeInputs stub precedent; builder journal corruption
   stacks are known infra noise, exit 0 with totals).
 - Owed: S25 real-leg PBX decode evidence per digit (device lane via

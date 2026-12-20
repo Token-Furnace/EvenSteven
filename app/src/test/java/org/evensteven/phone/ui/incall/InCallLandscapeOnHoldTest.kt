@@ -49,6 +49,11 @@ class InCallLandscapeOnHoldTest {
         File("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
     ).first { it.exists() }.readText()
 
+    private val cellularManager: String = listOf(
+        File("src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt"),
+        File("app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt")
+    ).first { it.exists() }.readText()
+
     private fun assertBefore(container: String, first: String, second: String, label: String) {
         val firstAt = container.indexOf(first)
         val secondAt = container.indexOf(second)
@@ -244,6 +249,23 @@ class InCallLandscapeOnHoldTest {
         assertTrue(
             "SIP branch must propagate the engine send result",
             coordinator.contains("CallTransportType.SIP -> sendSipDtmf(primary.callId, digit)")
+        )
+        // Checker DISAGREE follow-up: the cellular branch must propagate the
+        // manager result, never an unconditional true (the manager refuses
+        // on no-primary/callId-mismatch/non-ACTIVE and the tone player can
+        // reject the press — all must surface as false).
+        assertTrue(
+            "CELLULAR branch must propagate the manager send result",
+            coordinator.contains("CallTransportType.CELLULAR -> cellularCallManager.sendDtmf(primary.callId, digit)")
+        )
+        assertFalse(
+            "CELLULAR branch must not discard the manager result for an unconditional true",
+            coordinator.contains("cellularCallManager.sendDtmf(primary.callId, digit)\n                true")
+        )
+        assertTrue(
+            "CellularCallManager.sendDtmf must report every refusal as false",
+            cellularManager.contains("fun sendDtmf(callId: String, digit: Char): Boolean") &&
+                cellularManager.contains("return dtmf.send(target, digit)")
         )
     }
 

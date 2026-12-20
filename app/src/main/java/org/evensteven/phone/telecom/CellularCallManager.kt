@@ -458,24 +458,29 @@ class CellularCallManager(
         }
     }
 
-    fun sendDtmf(callId: String, digit: Char) {
+    /**
+     * Issue #749: false at every refusal (logged digit-free below) and when
+     * the tone player rejects the press — the coordinator propagates this
+     * so the UI never presents a refused digit as entered.
+     */
+    fun sendDtmf(callId: String, digit: Char): Boolean {
         val target = primaryCallObject()
         if (target == null) {
             Log.w(TAG, "sendDtmf refused: no primary cellular call")
-            return
+            return false
         }
         // Issue #29/#30: refusals are logged with their reason instead of
         // silently dropping the digit (the UI gates on ACTIVE/callId, so
         // this is defence in depth, and the log proves it when it fires).
         if (callIds[target] != callId) {
             Log.w(TAG, "sendDtmf refused: callId mismatch")
-            return
+            return false
         }
         if (target.stateCompat() != Call.STATE_ACTIVE) {
             Log.w(TAG, "sendDtmf refused: call not active (state=${target.stateCompat()})")
-            return
+            return false
         }
-        dtmf.send(target, digit)
+        return dtmf.send(target, digit)
     }
 
     // ---------------------------------------------------------------- Internal State
