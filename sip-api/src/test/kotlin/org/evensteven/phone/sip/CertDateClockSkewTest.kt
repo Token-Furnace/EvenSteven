@@ -1,0 +1,105 @@
+package org.evensteven.phone.sip
+
+import java.security.cert.CertificateExpiredException
+import java.security.cert.CertificateNotYetValidException
+import javax.net.ssl.SSLException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/**
+ * Issue #625: pure clock-skew classification shared by every mapping site.
+ * Verification stays fully on everywhere; these tables only pin the
+ * date-shaped causes (JVM certificate exceptions, engine detail text and the
+ * Go x509 equivalents surfaced by the relay legs).
+ */
+class CertDateClockSkewTest {
+
+    @Test
+    fun expiredExceptionClassifiesExpired() {
+        assertEquals(
+            CertDateCause.EXPIRED,
+            CertDateClockSkew.classifyThrowable(SSLException("h", CertificateExpiredException("expired"))),
+        )
+    }
+
+    @Test
+    fun notYetValidExceptionClassifiesNotYetValid() {
+        assertEquals(
+            CertDateCause.NOT_YET_VALID,
+            CertDateClockSkew.classifyThrowable(SSLException("h", CertificateNotYetValidException("not yet valid"))),
+        )
+    }
+
+    @Test
+    fun wrappedCauseWalkFindsDateException() {
+        val root = CertificateExpiredException("expired")
+        val mid = RuntimeException("mid", root)
+        assertEquals(CertDateCause.EXPIRED, CertDateClockSkew.classifyThrowable(SSLException("h", mid)))
+    }
+
+    @Test
+    fun nonDateCertificateFailureStaysNull() {
+        assertNull(CertDateClockSkew.classifyThrowable(SSLException("h", java.security.cert.CertificateException("bad chain"))))
+        assertNull(CertDateClockSkew.classifyThrowable(SSLException("certificate_unknown_ca")))
+        assertNull(CertDateClockSkew.classifyThrowable(null))
+    }
+
+    @Test
+    fun jvmMessageMarkers() {
+        assertEquals(CertDateCause.EXPIRED, CertDateClockSkew.classifyText("PKIX path validation failed: certificate expired"))
+        assertEquals(CertDateCause.EXPIRED, CertDateClockSkew.classifyText("NotAfter=2020-01-01 notafter reached"))
+        assertEquals(CertDateCause.NOT_YET_VALID, CertDateClockSkew.classifyText("certificate not yet valid: NotBefore=2030"))
+        assertEquals(CertDateCause.NOT_YET_VALID, CertDateClockSkew.classifyText("not valid until 2030-01-01"))
+        assertEquals(CertDateCause.NOT_YET_VALID, CertDateClockSkew.classifyText("NotBefore=2030 notbefore"))
+    }
+
+    @Test
+    fun goX509Equivalents() {
+        // Go crypto/x509 verify.go: Reason Expired carries Detail
+        // "current time X is before Y" (not-yet-valid window) or "... is after Y".
+        assertEquals(
+            CertDateCause.NOT_YET_VALID,
+            CertDateClockSkew.classifyText("x509: certificate has expired or is not yet valid: current time 2026-12-20T00:00:00Z is before 2030-01-01T00:00:00Z"),
+        )
+        assertEquals(
+            CertDateCause.EXPIRED,
+            CertDateClockSkew.classifyText("x509: certificate has expired or is not yet valid: current time 2026-12-20T00:00:00Z is after 2020-01-01T00:00:00Z"),
+        )
+        assertEquals(
+            CertDateCause.EXPIRED,
+            CertDateClockSkew.classifyText("x509: certificate has expired"),
+        )
+        assertEquals(
+            CertDateCause.NOT_YET_VALID,
+            CertDateClockSkew.classifyText("x509: certificate is not yet valid"),
+        )
+    }
+
+    @Test
+    fun opensslShapes() {
+        assertEquals(CertDateCause.EXPIRED, CertDateClockSkew.classifyText("certificate has expired"))
+        assertEquals(CertDateCause.NOT_YET_VALID, CertDateClockSkew.classifyText("certificate is not yet valid"))
+    }
+
+    @Test
+    fun mixedCausesWithoutDiscriminatorStayGeneric() {
+        // Go's combined verdict without the discriminating phrase is not a date hint.
+        assertNull(CertDateClockSkew.classifyText("x509: certificate has expired or is not yet valid"))
+    }
+
+    @Test
+    fun unrelatedTextStaysNull() {
+        assertNull(CertDateClockSkew.classifyText("connection refused"))
+        assertNull(CertDateClockSkew.classifyText(""))
+        assertNull(CertDateClockSkew.classifyText(null))
+        assertNull(CertDateClockSkew.classifyText("handshake timed out after 5000ms"))
+    }
+
+    @Test
+    fun validityWindowTable() {
+        assertEquals(CertDateValidity.VALID, CertDateClockSkew.classifyValidity(0L, 2_000L, 1_000L))
+        assertEquals(CertDateValidity.EXPIRED, CertDateClockSkew.classifyValidity(0L, 500L, 1_000L))
+        assertEquals(CertDateValidity.NOT_YET_VALID, CertDateClockSkew.classifyValidity(2_000L, 3_000L, 1_000L))
+    }
+}

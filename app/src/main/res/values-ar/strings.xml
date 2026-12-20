@@ -468,6 +468,18 @@
     <string name="screening_blocked_title">الأرقام المحظورة</string>
     <string name="screening_allowed_title">الأرقام المسموحة</string>
     <string name="screening_disclaimer">يفحص المكالمات الخلوية الواردة التي يسلمها Android إلى EvenSteven. قد ترن المكالمات رغم ذلك عند عدم توفر الوصول إلى جهات الاتصال أو دور الفحص أو تفاصيل المتصل. مكالمات SIP والصادرة لا تُفحص.</string>
+
+    <string name="sms_screening_section_title">فحص الرسائل النصية</string>
+    <string name="sms_screening_enable_title">فحص الرسائل النصية الواردة</string>
+    <string name="sms_screening_enable_subtitle">تساعد في تحديد رسائل SMS الواردة التي يتم تسليمها.</string>
+    <string name="sms_screening_reject_unknown_title">رفض المرسلين غير المعروفين</string>
+    <string name="sms_screening_reject_unknown_subtitle">رفض رسائل SMS من مرسلين ليسوا جهات اتصال محفوظة بصمت.</string>
+    <string name="sms_screening_reject_withheld_title">رفض المرسلين المخفيين</string>
+    <string name="sms_screening_reject_withheld_subtitle">رفض رسائل SMS دون رقم مرسل ظاهر بصمت.</string>
+    <string name="sms_screening_shared_lists_hint">الأرقام المحظورة والمسموح بها مشتركة مع فحص المكالمات. عدّلها في قسم فحص المكالمات.</string>
+    <string name="sms_saved_senders_only_title">المرسلون المحفوظون فقط</string>
+    <string name="sms_saved_senders_only_subtitle">التنبيه فقط عندما يكون المرسل جهة اتصال محفوظة.</string>
+    <string name="sms_screening_disclaimer">يفحص رسائل SMS الواردة التي يسلمها EvenSteven. قد تظل الرسائل تُسلَّم عند عدم توفر الوصول إلى جهات الاتصال أو دور SMS أو تفاصيل المرسل. لا تُفحص الرسائل الصادرة.</string>
     <string name="recording_title">تسجيل المكالمات</string>
     <string name="recording_subtitle">معطّل افتراضيًا. عند التفعيل، ما زال كل تسجيل يحتاج تأكيدك أثناء المكالمة.</string>
     <string name="recordings_delete_for">حذف %1$s</string>

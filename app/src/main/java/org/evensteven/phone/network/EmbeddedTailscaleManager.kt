@@ -518,6 +518,12 @@ class EmbeddedTailscaleManager(
         // Mozilla roots + supplement, plus the lab CA in debug builds. The
         // bridge verifies the remote TLS leg against it (#377). Never insecure.
         val caCertPath = SipTrustStore.ensure(appContext, includeLabCa = BuildConfig.DEBUG)
+        // Issue #625: classify date-skewed roots in the relay root pool before
+        // the leg dials. Verification stays fully on (the bridge still fails
+        // closed); this only names the clock-skew cause instead of a bare error.
+        relayRootPoolDateCause(caCertPath)?.let { cause ->
+            logSink("[tsnet] " + relayRootPoolDateSkewLogLine(cause))
+        }
         val port = runCatching {
             nativeBridge.ensureSipRelay(host, remotePort.toLong(), normalizedTransport, caCertPath).toInt()
         }.getOrDefault(-1)

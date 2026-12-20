@@ -83,6 +83,7 @@ import org.evensteven.phone.routing.RouteDecision
 import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
+import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.DtmfPolicy
 import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
@@ -794,7 +795,16 @@ class UnifiedCallCoordinator(
             appContext.getString(R.string.route_err_sip_disabled, error.accountLabel)
         is RouteError.SipAccountNotOnline -> {
             val stateLabel = appContext.getString(error.state.labelRes)
-            val detailSuffix = if (error.detail.isNotBlank()) " — ${error.detail}" else ""
+            // Issue #625: a date-shaped registration failure detail renders the
+            // localized clock-skew hint with the underlying short error instead
+            // of the bare TLS error; verification stays fully on.
+            val detailSuffix = if (error.detail.isNotBlank()) {
+                if (CertDateClockSkew.isClockSkewText(error.detail)) {
+                    " — ${appContext.getString(R.string.cert_date_wrong)} (${error.detail})"
+                } else {
+                    " — ${error.detail}"
+                }
+            } else ""
             appContext.getString(R.string.route_err_sip_offline, error.accountLabel, "$stateLabel$detailSuffix")
         }
         is RouteError.InvalidSipTarget ->
@@ -1478,7 +1488,13 @@ class UnifiedCallCoordinator(
             )
             is SipCallGuards.MessageAccountGate.NotOnline -> {
                 val stateLabel = appContext.getString(gate.state.labelRes)
-                val detailSuffix = if (gate.detail.isNotBlank()) " — ${gate.detail}" else ""
+                val detailSuffix = if (gate.detail.isNotBlank()) {
+                    if (CertDateClockSkew.isClockSkewText(gate.detail)) {
+                        " — ${appContext.getString(R.string.cert_date_wrong)} (${gate.detail})"
+                    } else {
+                        " — ${gate.detail}"
+                    }
+                } else ""
                 return VoipMessageSendResult.Failed(
                     appContext.getString(R.string.route_err_sip_offline, account!!.effectiveLabel, "$stateLabel$detailSuffix")
                 )

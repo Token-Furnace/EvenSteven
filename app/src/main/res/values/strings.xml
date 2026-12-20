@@ -469,6 +469,17 @@
     <string name="screening_blocked_title">Blocked numbers</string>
     <string name="screening_allowed_title">Allowed numbers</string>
     <string name="screening_disclaimer">Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.</string>
+    <string name="sms_screening_section_title">SMS screening</string>
+    <string name="sms_screening_enable_title">Screen incoming texts</string>
+    <string name="sms_screening_enable_subtitle">Help decide which incoming text messages deliver.</string>
+    <string name="sms_screening_reject_unknown_title">Reject unknown senders</string>
+    <string name="sms_screening_reject_unknown_subtitle">Silently reject texts from senders who are not saved contacts.</string>
+    <string name="sms_screening_reject_withheld_title">Reject withheld senders</string>
+    <string name="sms_screening_reject_withheld_subtitle">Silently reject texts with no sender number shown.</string>
+    <string name="sms_screening_shared_lists_hint">Blocked and allowed numbers are shared with call screening. Edit them in the Call screening section.</string>
+    <string name="sms_saved_senders_only_title">Saved senders only</string>
+    <string name="sms_saved_senders_only_subtitle">Alert only when the sender is a saved contact.</string>
+    <string name="sms_screening_disclaimer">Screens incoming text messages EvenSteven delivers. Texts may still deliver when contacts access, the SMS role, or sender details are unavailable. Outgoing texts are not screened.</string>
     <string name="recording_title">Call recording</string>
     <string name="recording_subtitle">Off by default. When on, each recording still needs your confirmation in the call.</string>
     <string name="recordings_delete_for">Delete %1$s</string>

@@ -438,6 +438,18 @@
     <string name="screening_blocked_title">已屏蔽号码</string>
     <string name="screening_allowed_title">已允许号码</string>
     <string name="screening_disclaimer">筛选 Android 传递给 EvenSteven 的来电。如果无法访问联系人、筛选角色或来电者信息，来电仍可能响铃。SIP 和拨出通话不进行筛选。</string>
+
+    <string name="sms_screening_section_title">SMS筛选</string>
+    <string name="sms_screening_enable_title">筛选收到的短信</string>
+    <string name="sms_screening_enable_subtitle">帮助决定哪些收到的短信会被送达。</string>
+    <string name="sms_screening_reject_unknown_title">拒绝未知发件人</string>
+    <string name="sms_screening_reject_unknown_subtitle">悄悄拒绝来自非已存联系人的发件人的短信。</string>
+    <string name="sms_screening_reject_withheld_title">拒绝隐藏发件人</string>
+    <string name="sms_screening_reject_withheld_subtitle">悄悄拒绝未显示发件人号码的短信。</string>
+    <string name="sms_screening_shared_lists_hint">已阻止和允许的号码与通话筛选共享。请在通话筛选部分编辑它们。</string>
+    <string name="sms_saved_senders_only_title">仅已存发件人</string>
+    <string name="sms_saved_senders_only_subtitle">仅当发件人是已存联系人时提醒。</string>
+    <string name="sms_screening_disclaimer">筛选 EvenSteven 送达的收到的短信。当联系人访问权限、短信角色或发件人详情不可用时，短信仍可能送达。发出的短信不会被筛选。</string>
     <string name="recording_title">通话录音</string>
     <string name="recording_subtitle">默认关闭。开启后，每次录音仍需在通话中由您确认。</string>
     <string name="recordings_delete_for">删除 %1$s</string>
