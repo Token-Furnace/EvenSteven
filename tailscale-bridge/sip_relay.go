@@ -53,6 +53,9 @@ type rtpRelay struct {
 	remoteBound   bool
 	loggedSpoofTx bool
 	loggedSpoofRx bool
+	// loggedRxRebind makes the one-shot NAT-source rebind log fire
+	// once per relay (issue #377 hop2).
+	loggedRxRebind bool
 	// loggedUnverifiedLocal makes the one-shot unverified-source log
 	// in pumpLocalToTailnet fire once per relay (#491 UDP note).
 	loggedUnverifiedLocal bool
@@ -252,6 +255,21 @@ func udpAddrEqual(a *net.UDPAddr, b *net.UDPAddr) bool {
 		return false
 	}
 	return a.Port == b.Port && a.IP.Equal(b.IP)
+}
+
+// isTailnetAddr reports whether ip is in Tailscale's address ranges:
+// IPv4 CGNAT 100.64.0.0/10 or the IPv6 ULA prefix fd7a:115c::/48.
+// Used by the RX pump's NAT-source learning (#377 hop2): return media
+// from a PBX behind a subnet router arrives sourced from the
+// router's tailnet IP, not the PBX LAN IP bound from SDP.
+func isTailnetAddr(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4[0] == 100 && v4[1]&0xc0 == 0x40
+	}
+	return len(ip) == net.IPv6len && ip[0] == 0xfd && ip[1] == 0x7a && ip[2] == 0x11 && ip[3] == 0x5c
 }
 
 // --- Relay auth token (issue #491) ---
@@ -597,19 +615,42 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 		// drop+log (one-shot) and never overwrite the bound target.
 		// Unbound relays keep first-packet learning (needed where SDP
 		// processing sets no remote target, e.g. outbound calls).
+		//
+		// Issue #377 hop2 exception: when the SDP-bound target is a
+		// private (RFC1918/ULA) LAN address but the packet arrives
+		// from a tailnet-range source, the peer sits behind a subnet
+		// router that NATs return media to its own tailnet IP (bound
+		// 10.203.63.1:20016, actual src 100.72.205.80:42441). Learn/
+		// rebind to that actual source once and forward — the packet
+		// still arrived over the authenticated tsnet leg, so this is
+		// binding to the real peer, not disabling the spoof check.
+		// Non-tailnet mismatches keep dropping below.
+		rebindLine := ""
 		if r.remoteBound && r.remoteTarget != nil &&
 			!udpAddrEqual(addrToUDPAddr(src), addrToUDPAddr(r.remoteTarget)) {
-			r.bumpStats(func() { r.rxSpoof.Add(1) })
-			logLine := ""
-			if !r.loggedSpoofRx {
-				r.loggedSpoofRx = true
-				logLine = fmt.Sprintf("SIP relay RX drop kind=%s spoofed-source src=%s bound=%s", r.kind, src, r.remoteTarget)
+			srcUDP := addrToUDPAddr(src)
+			boundUDP := addrToUDPAddr(r.remoteTarget)
+			if srcUDP != nil && boundUDP != nil && isTailnetAddr(srcUDP.IP) &&
+				boundUDP.IP.IsPrivate() && !isTailnetAddr(boundUDP.IP) {
+				r.remoteTarget = srcUDP
+				if !r.loggedRxRebind {
+					r.loggedRxRebind = true
+					rebindLine = fmt.Sprintf("SIP relay RX rebind kind=%s src=%s bound=%s", r.kind, src, boundUDP)
+				}
+				// fall through to forward with the rebound target
+			} else {
+				r.bumpStats(func() { r.rxSpoof.Add(1) })
+				logLine := ""
+				if !r.loggedSpoofRx {
+					r.loggedSpoofRx = true
+					logLine = fmt.Sprintf("SIP relay RX drop kind=%s spoofed-source src=%s bound=%s", r.kind, src, r.remoteTarget)
+				}
+				r.mu.Unlock()
+				if logLine != "" {
+					emitLog(logLine)
+				}
+				continue
 			}
-			r.mu.Unlock()
-			if logLine != "" {
-				emitLog(logLine)
-			}
-			continue
 		}
 		if r.remoteTarget == nil {
 			r.remoteTarget = src
@@ -626,6 +667,9 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 			}
 		}
 		r.mu.Unlock()
+		if rebindLine != "" {
+			emitLog(rebindLine)
+		}
 		if logLine != "" {
 			emitLog(logLine)
 		}
