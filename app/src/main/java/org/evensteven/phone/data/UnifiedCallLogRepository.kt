@@ -408,7 +408,8 @@ class UnifiedCallLogRepository(
                     // PRIMARY so the LIMIT-200 cap is arrival-newest: a backward
                     // clock jump must not let wall-newest-200 drop just-arrived
                     // older-stamped rows. timestamp_ms stays display-only
-                    // secondary (id unique, so it only orders equal-wall rows).
+                    // secondary; with id unique it never reorders (equal-wall
+                    // rows are already id DESC).
                     "FROM sip_call_logs ORDER BY id DESC, timestamp_ms DESC LIMIT 200",
                 null
             ).use { cursor ->
