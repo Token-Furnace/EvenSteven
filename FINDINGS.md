@@ -2607,3 +2607,44 @@ tests ≈538; test-first acceptance accounts for the split).
   S20/S25 cells after the 20:20Z freeze lifts. Watch-items for B5: 30s
   REGISTER probe fleet load unmeasured; post-Doze "Error • connection
   lost" flash on wake is intended-but-visible.
+
+## #529 — Camera-switch tile: #489 testTag + gating pins (helper44)
+
+Base `origin/main` eebcb292a. Honest scope first: the tile itself already
+shipped via the #489 integration (#507) — `PixelInCallScreen` deck tile
+("Flip", `R.string.switch_camera` in all locales), gated
+`localVideoEnabled && canSwitchCamera`, tap → coordinator →
+`engine.switchCamera()`, plus PiP-preview tap. The issue's installed-build
+evidence predates that merge. What remained, done here (9 files +291/-8):
+- testTag aligned to the #489 catalog shape `incall_switch_camera_tile`
+  (was `incall_switch_camera`): InCallScreen + 5 catalog/doc id renames
+  (catalog_parity.py expectations, ui-catalog.md/.json, incall-incoming
+  partial, mini_catalog fixture).
+- Pure predicate `shouldShowSwitchCameraTile` (top-level + `InCallLogic`
+  object delegates, the established pattern) extracted from the inline
+  condition; SIP-only gating stays at the call site inside the deck.
+- Pins: InCallRegressionTest matrix (4-case + call overload incl. held)
+  and new InCallSwitchCameraTileTest (6 source pins: #489 tag shape,
+  label-from-strings, gate-inside-SIP-deck, tap wiring
+  tile→activity→coordinator→engine, Linphone enumeration mechanism,
+  Baresip honest-false mechanisms).
+- Per-engine mechanisms (traced, unchanged by this slice): Linphone
+  native — `switchCamera()` rotates `core.videoDevice` over
+  `videoDevicesList` minus StaticImage, false when <2 (name-substring
+  "front" guess exists only in initial `selectPreferredFrontCamera`);
+  Baresip port-level — `Feature.CAMERA_SWITCH` + ops exist, engine
+  returns false + category-only log on closed/!video/Unsupported/Error,
+  capability-gated `canSwitchCamera`; no production port impl yet.
+- Seat 134-super traced+implemented (loop timeout, tree harvested);
+  coordinator fixed 3 seat compile defects (missing object delegates,
+  unescaped `${result.*}` literals in pins, baresip source paths from
+  app-module cwd) — each reproduced on builder before fixing.
+- Verification (es-ship builder, this tree): targeted
+  InCallSwitchCameraTileTest+InCallRegressionTest 134/0; full
+  :app:testDebugUnitTest BUILD SUCCESSFUL app tests=2020 failures=0
+  errors=0 skipped=0; conformance `test_catalog_parity.py` 27/0.
+  (-x verifyDebug16kNativeInputs stub precedent.)
+- Owed, NOT claimed: instrumented two-camera proof (device/emulator
+  lane): tile node `incall_switch_camera_tile` in uiautomator dump,
+  tap flips capture device, remote side sees preview change. No
+  phone/emulator actions taken (freeze).
