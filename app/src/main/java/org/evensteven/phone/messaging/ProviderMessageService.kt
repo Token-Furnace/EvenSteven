@@ -81,7 +81,7 @@ class ProviderMessageService(
     fun retry(messageId: String) {
         worker.execute {
             val message = repository.getMessage(messageId) ?: return@execute
-            if (!isOutgoing(messageId) || message.status != VoipMessageStatus.FAILED) return@execute
+            if (!isOutgoing(messageId) || (message.status != VoipMessageStatus.FAILED && message.status != VoipMessageStatus.REJECTED)) return@execute
             repository.updateStatus(messageId, VoipMessageStatus.SENDING)
             runCatching { deliver(message) }
         }
@@ -116,7 +116,7 @@ class ProviderMessageService(
         if (port is VoipMsDirectPort && message.body.length > 160 && pictures.isEmpty()) {
             relayOf(message.accountId)?.let { port = it }
         }
-        ProviderMessageSync(port, Store(message.accountId)).deliver(outgoing(message))
+        ProviderMessageSync(port, Store(message.accountId, port)).deliver(outgoing(message))
     }
 
     private fun outgoing(message: VoipMessage) = ProviderOutgoing(
@@ -133,14 +133,14 @@ class ProviderMessageService(
                 val port = portOf(accountId) ?: return@runCatching
                 val endpoint = wakeEndpoint()
                 if (toldWake[accountId] != endpoint && port.wakeAt(endpoint)) toldWake[accountId] = endpoint
-                val result = ProviderMessageSync(port, Store(accountId)).run()
+                val result = ProviderMessageSync(port, Store(accountId, port)).run()
                 result.unavailable?.let { log("provider messages unavailable: $it") }
                 result.added.forEach { added -> repository.getMessage(incomingId(accountId, added.providerId))?.let(onIncoming) }
             }.onFailure { log("provider messages sync failed: ${it.javaClass.simpleName}") }
         }
     }
 
-    private inner class Store(private val accountId: String) : ProviderMessageStore {
+    private inner class Store(private val accountId: String, private val port: ProviderMessagePort?) : ProviderMessageStore {
         override fun cursor() = repository.providerCursor(accountId)
         override fun saveCursor(cursor: String) = repository.saveProviderCursor(accountId, cursor)
         override fun historyDone() = repository.providerHistoryDone(accountId)
@@ -168,7 +168,17 @@ class ProviderMessageService(
         override fun status(clientRef: String) =
             repository.getMessage(clientRef)?.takeIf { it.accountId == accountId && isOutgoing(it.id) }?.status
 
-        override fun setStatus(clientRef: String, status: VoipMessageStatus) = repository.updateStatus(clientRef, status)
+        override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) =
+            repository.updateStatus(clientRef, status, refusalWording(status, errorDetail))
+
+        /**
+         * INTERIM wording until product-lead lands (token-route-switch-note items 3-5,
+         * limit160-app item 3): the direct port refuses without any reason from voip.ms.
+         */
+        private fun refusalWording(status: VoipMessageStatus, errorDetail: String): String =
+            if (status == VoipMessageStatus.REJECTED && errorDetail.isBlank() && port is VoipMsDirectPort) {
+                WORDING_REFUSED_NO_REASON_INTERIM
+            } else errorDetail
 
         override fun unanswered() =
             repository.getMessagesByStatus(accountId, VoipMessageStatus.SENDING).filter { isOutgoing(it.id) }.map(::outgoing)
@@ -181,6 +191,10 @@ class ProviderMessageService(
     }
 
     companion object {
+        /** INTERIM (limit160-app item 3; token-route-switch-note items 3-5) until product-lead lands. */
+        private const val WORDING_REFUSED_NO_REASON_INTERIM =
+            "voip.ms refused this message and gives no reason. Check the token and that 'SMS/MMS Webhook URL (3CX)' is on for this number."
+
         private const val IDLE_SECONDS = 60L
         private const val AUTOMATIC_PICTURE_AGE_MS = 24 * 3_600_000L
         private const val OUTGOING = "relay-out:"

@@ -279,6 +279,10 @@
     <string name="msg_status_delivered">已送达</string>
     <string name="msg_status_failed">失败</string>
     <string name="msg_status_not_confirmed">未确认</string>
+    <string name="msg_status_rejected">Rejected</string>
+    <!-- INTERIM until product-lead lands (PROVIDER-REJECT slice C). -->
+    <string name="msg_provider_refusal_attribution">This came from %1$s, not EvenSteven</string>
+    <string name="msg_provider_refusal_info">Why was this refused?</string>
     <string name="notif_carrier_reply">回复</string>
     <string name="notif_carrier_not_sent">未发送: %1$s</string>
     <string name="enter_number_or_sip">输入号码或 SIP 地址</string>

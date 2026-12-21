@@ -189,6 +189,12 @@ fun MessageThreadSheet(
                     }
                 },
                 picturesOf = { item -> remember(pictureRevision, item.id) { app.providerMessages.pictures(item.id) } },
+                providerName = account?.preset?.brandName ?: "the provider",
+                onCopyProviderWords = { words ->
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("SIP Message", words))
+                    Toast.makeText(context, context.getString(R.string.messages_copied), Toast.LENGTH_SHORT).show()
+                },
                 onRetryMessage = retry@{ item ->
                     if (ProviderMessageService.isOutgoing(item.id)) {
                         app.providerMessages.retry(item.id)

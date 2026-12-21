@@ -283,6 +283,10 @@
     <string name="msg_status_delivered">تحویل داده شد</string>
     <string name="msg_status_failed">ناموفق</string>
     <string name="msg_status_not_confirmed">تأییدنشده</string>
+    <string name="msg_status_rejected">Rejected</string>
+    <!-- INTERIM until product-lead lands (PROVIDER-REJECT slice C). -->
+    <string name="msg_provider_refusal_attribution">This came from %1$s, not EvenSteven</string>
+    <string name="msg_provider_refusal_info">Why was this refused?</string>
     <string name="notif_carrier_reply">پاسخ</string>
     <string name="notif_carrier_not_sent">ارسال نشد: %1$s</string>
     <string name="enter_number_or_sip">شماره یا نشانی SIP را وارد کنید</string>
