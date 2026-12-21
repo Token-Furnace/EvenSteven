@@ -54,6 +54,7 @@ object BackupTags {
     const val RESTORE_PASSPHRASE = "restore_passphrase"
     const val RESTORE_GO = "restore_go"
     const val DONE = "backup_done"
+    const val CANCEL = "backup_cancel"
     const val RESULT = "backup_result"
     const val ERROR = "backup_error"
     const val OFFER_YES = "restore_offer_yes"
@@ -329,7 +330,7 @@ private fun BackupPassphraseDialog(
                 Text(stringResource(R.string.backup_save))
             }
         },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.backup_cancel)) } },
+        dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.testTag(BackupTags.CANCEL)) { Text(stringResource(R.string.backup_cancel)) } },
     )
 }
 
@@ -362,7 +363,7 @@ private fun RestorePassphraseDialog(wrong: Boolean, onCancel: () -> Unit, onRest
                 Text(stringResource(R.string.restore_button))
             }
         },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.backup_cancel)) } },
+        dismissButton = { TextButton(onClick = onCancel, modifier = Modifier.testTag(BackupTags.CANCEL)) { Text(stringResource(R.string.backup_cancel)) } },
     )
 }
 
