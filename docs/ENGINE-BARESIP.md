@@ -32,8 +32,9 @@ every edge below is pinned lexically by `scripts/check_engine_baresip.py`
   compiles without the module.
 - ServiceLoader provider registration: the baresip factory registers in
   `app/src/engineFull/resources/META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider`
-  (`org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProvider`, next
-  to `LinphoneSipEngineFactoryProvider`). The `src/engineFull` source tree
+  (`org.evensteven.phone.sip.baresip.BaresipSipEngineFactoryProvider`, the
+  file's only line since the Linphone provider moved into the
+  `:engine-linphone` module). The `src/engineFull` source tree
   is added only `if (!engineFree)` (`app/build.gradle.kts:246-254`), and
   both providers share one ServiceLoader resource merged via
   `packaging.resources.merges += "META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider"`
@@ -53,8 +54,9 @@ every edge below is pinned lexically by `scripts/check_engine_baresip.py`
 app-side Android port `NativeBaresipDialogPort(NativeBaresipPort())`,
 `app/src/engineFull/java/org/evensteven/phone/sip/baresip/BaresipSipEngineFactoryProvider.kt:21-24`):
 `:engine-baresip` stays a pure adapter module and cannot construct the
-app-side Android port itself, so both app-side provider implementations live
-in `engineFull` (`scripts/check_engine_free.py` check 4).
+app-side Android port itself, so its provider implementation stays app-side
+in `engineFull`; the Linphone provider moved into the `:engine-linphone`
+module (`scripts/check_engine_free.py` check 4).
 
 ## :engine-baresip → dependencies
 
