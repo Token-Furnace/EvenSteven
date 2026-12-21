@@ -1,0 +1,4340 @@
+package org.evensteven.phone.sip
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import org.linphone.core.Account
+import org.linphone.core.AudioDevice
+import org.linphone.core.Call
+import org.linphone.core.CallListener
+import org.linphone.core.CallListenerStub
+import org.linphone.core.ChatMessage
+import org.linphone.core.ChatMessageListenerStub
+import org.linphone.core.ChatRoom
+import org.linphone.core.Core
+import org.linphone.core.CoreListenerStub
+import org.linphone.core.Factory
+import org.linphone.core.MediaDirection
+import org.linphone.core.MediaEncryption
+import org.linphone.core.PayloadType
+import org.linphone.core.Reason
+import org.linphone.mediastream.MediastreamerAndroidContext
+import org.evensteven.feature.BundledFeatures
+import org.evensteven.feature.OptionalFeature
+import org.evensteven.phone.model.sanitizeCallerIdName
+import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.AudioCodecInfo
+import org.evensteven.phone.model.AudioCodecPreference
+import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.model.SipCallStatsSnapshot
+import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.SipTransport
+import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.lab.LabAudioConfig
+import org.evensteven.phone.lab.LabAudioGate
+import org.evensteven.phone.lab.LabAudioRegistry
+import org.evensteven.phone.lab.LabAudioStage
+import org.evensteven.phone.lab.LabAudioStep
+import org.evensteven.phone.lab.LabWav
+import org.evensteven.phone.lab.labAudioSteps
+import org.evensteven.phone.routing.SipTarget
+import org.evensteven.phone.sip.AudioDeviceKind
+import org.evensteven.phone.sip.AudioOnlyProviderPolicy
+import org.evensteven.phone.sip.BluetoothRetryPolicy
+import org.evensteven.phone.sip.DeferredEncryptionTermination
+import org.evensteven.phone.sip.EncryptionConfirmationPolicy
+import org.evensteven.phone.sip.EncryptionGuard
+import org.evensteven.phone.sip.IncomingAccountBinder
+import org.evensteven.phone.sip.IncomingAccountSnapshot
+import org.evensteven.phone.sip.MediaRelayGuard
+import org.evensteven.phone.sip.RefreshTrigger
+import org.evensteven.phone.sip.RelayTerminationPolicy
+import org.evensteven.phone.sip.SignalingRoute
+import org.evensteven.phone.sip.SipAudioDevicePolicy
+import org.evensteven.phone.sip.SipDiagnostics
+import org.evensteven.phone.sip.SipEngine
+import org.evensteven.phone.sip.SipEngineKind
+import org.evensteven.phone.sip.SocksTurnRelayPolicy
+import org.evensteven.phone.sip.TransportLivenessPolicy
+import org.evensteven.phone.sip.VoipEngineListener
+import org.evensteven.phone.sip.droppedOrClampedFields
+import org.evensteven.phone.sip.identityHostBracketedOrRaw
+import org.evensteven.phone.sip.resolve
+import org.evensteven.phone.sip.sendDtmfOnce
+import org.evensteven.phone.sip.toSignalingRouteInput
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executor
+import org.linphone.core.RegistrationState as LinRegState
+
+/**
+ * SIP/RTP engine built on Linphone SDK (liblinphone, GPLv3).
+ * Zero GMS, zero Firebase, zero push telemetry.
+ * Must be created and used on the main thread.
+ */
+class LinphoneEngine(
+    context: Context,
+    private val listener: VoipEngineListener,
+    private val embeddedTailscaleRelayProvider: (SipAccount) -> Int? = { null },
+    // Issue #52 Slice A: SOCKS5 signaling-only plugin loopback provider
+    // (shared engine-neutral contract with BaresipSipEngine).
+    private val socksRelayProvider: (SipAccount) -> Int? = { null },
+    // Issue #52/#53: SOCKS5+TURN network-plugin loopback provider (shared
+    // engine-neutral contract with BaresipSipEngine). Used when
+    // signalingProxyType==SOCKS5 and mediaRelayPolicy==RELAY_ONLY.
+    private val socksTurnRelayProvider: (SipAccount) -> Int? = { null },
+    // Issue #491: relay auth token provider. When the account uses a
+    // loopback relay (tailnet or SOCKS), the token rides in Contact URI
+    // params; the bridge refuses first frames without it and strips it
+    // before egress. Null/blank = no token param (gate stays off).
+    // Null = token gate not wired (IP-only gate, legacy/test engines).
+    // Wired + relay account + blank token = fail-closed refusal (#509 HOLD).
+    private val relayTokenProvider: ((SipAccount) -> String?)? = null,
+    private val onTransportRecovery: (SipAccount) -> Unit = {},
+    private val pushContactParamsProvider: () -> String? = { null },
+    // Issue #365: whether the embedded Tailscale node is RUNNING right now.
+    // Default false keeps the remedy hint silent until the coordinator wires
+    // it to EmbeddedTailscaleManager.status.value.isRunning.
+    private val embeddedTailscaleRunningProvider: () -> Boolean = { false },
+    // Issue #755 REDIRECT: instrumentation sink (shared with baresip and fed
+    // at the same seams). Null = no diagnostics, no behavior change.
+    private val diagnostics: SipDiagnostics? = null,
+    // Issue #22 seams injected by the app through SipEngineFactoryContext:
+    // the tailnet address check, the shared SIP TLS trust bundle roots and
+    // the build-capability mirrors. No defaults: the provider always passes
+    // the context fields.
+    private val isTailscaleAddress: (String) -> Boolean,
+    private val sipTrustRoots: () -> String,
+    private val debugBuild: Boolean,
+    private val fdroidWithoutAmr: Boolean,
+    private val smsRoleProof: Boolean,
+) : SipEngine {
+
+    // Retained for AudioManager communication-device release (BT-SCO
+    // silent-call guard in applyAudioRoute); application context only.
+    private val appContext: Context = context.applicationContext
+
+    private val factory: Factory = Factory.instance()
+    private val core: Core
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private data class SocksTurnBinding(
+        val route: SignalingRoute.Spec,
+        val turn: MediaRelayGuard.TurnRelaySpec,
+        val loopbackPort: Int,
+    )
+
+    private val accounts = HashMap<String, Account>()
+    private val accountMeta = HashMap<String, SipAccount>()
+    // Issue #492: per-account evidence. `registered` survives a later failure
+    // so a healthy background refresh can stay online, while `lastErrorCode`
+    // blocks Refreshing until a real success clears it.
+    private val registrationEvidence = HashMap<String, RegistrationEvidence>()
+    private val registrationFields = HashMap<String, List<Any>>()
+    private val recoveryRunnables = HashMap<String, Runnable>()
+    private val consecutive503Failures = HashMap<String, Int>()
+    // Issue #755: transport-liveness bookkeeping. lastTraffic is a monotonic
+    // (elapsedRealtime) timestamp of the last successful registration — the
+    // only end-to-end liveness proof observable here, because socket writes
+    // on the embedded-relay loopback leg succeed even when the remote route
+    // is dead. deadReported suppresses duplicate honest-state publishes for
+    // one dead episode (only an establishing Ok clears it — E1 follow-up). keepaliveRunnable
+    // is the scheduled tick (main handler, like the recovery runnables).
+    // #866: probeUptime is the in-flight keepalive probe, stamped on
+    // SystemClock.uptimeMillis() on purpose: the timeout must measure time
+    // the process could actually run and receive the answer, so CPU deep
+    // sleep (which freezes uptime but not elapsedRealtime) can never age a
+    // probe into a false dead verdict. Cleared by an establishing Ok or a
+    // Failed callback, both of which conclude the transaction.
+    private val keepaliveLastTrafficMs = HashMap<String, Long>()
+    private val keepaliveDeadReported = HashSet<String>()
+    private val keepaliveProbeUptimeMs = HashMap<String, Long>()
+    private var keepaliveRunnable: Runnable? = null
+    private val socksTurnBindings = HashMap<String, SocksTurnBinding>()
+
+    private val invite = OutgoingInvite<Call>()
+    private val calls = HashMap<String, Call>()
+    // #834: native PCM tap. The bridge exists only while the tap is enabled
+    // AND the native library is packaged; per-call sinks attach when the
+    // captions pipeline starts. Default off: no bridge, no name change.
+    private var tapBridge: LinphoneTapBridge? = null
+    private val tapSinks = HashMap<String, PcmTapSink>()
+    // Calls whose AudioStream is running: a sink attached later binds now.
+    private val tapRunningKeys = HashSet<String>()
+    // One honest line per disabled episode instead of one per engine resolve.
+    private var tapUnavailableLogged = false
+    // Media item (b): per-call listeners for camera/display failures. The
+    // core listener does not receive these; they are Call-scoped. Attached
+    // when a call enters [calls] and detached at termination.
+    private val callListeners = HashMap<String, CallListener>()
+    // #834: keys with a running periodic video-stats log.
+    private val videoStatsLogKeys = HashSet<String>()
+    // Keys asked to report their next decoded frame, and those that did.
+    private val videoFrameAskedKeys = HashSet<String>()
+    private val videoFrameSeenKeys = HashSet<String>()
+    // Per-call SOCKS+TURN binding pinned at call creation/incoming INVITE (#49/#52/#53)
+    // so mid-call account edits cannot orphan re-INVITE or fail-closed TURN teardown.
+    private val callSocksTurnBindingByKey = HashMap<String, Pair<String, SocksTurnBinding>>()
+    private val requiredByKey = HashMap<String, SipMediaEncryption>()
+    private val relayRequiredByKey = HashSet<String>()
+    // Issue #365: accounts whose liblinphone route went through the embedded
+    // tsnet relay (127.0.0.1:<port>), so a later I/O failure can tell a direct
+    // account (remedy: enable the relay) from a relayed one (no remedy hint).
+    private val relayedAccountIds = HashSet<String>()
+    private val relayFirstNonRelayAtMsByKey = HashMap<String, Long>()
+    // Issue #46/#50 settle hold: first unsettled NONE observation per key
+    // (elapsedRealtime) plus its bounded re-check runnable. Cleared when
+    // the pin confirms, on termination, on finishCall, and at shutdown.
+    private val encryptionMismatchSinceByKey = HashMap<String, Long>()
+    private val encryptionSettleRunnables = HashMap<String, Runnable>()
+    // Posted deferred terminations (#46 race, PR #284 HOLD): tracked so a
+    // later Forward settle cancels them via cancelEncryptionHold exactly
+    // like the settle re-checks above; the holder token additionally
+    // suppresses a runnable the handler already dequeued.
+    private val encryptionTerminateRunnables = HashMap<String, DeferredEncryptionTermination>()
+    private val incomingPins = HashMap<String, Pair<String, SipMediaEncryption>>()
+    private val connectedKeys = HashSet<String>()
+    // Issue #532: keys with a sent-but-unsettled mid-call video upgrade
+    // re-INVITE. The next settled StreamsRunning (or an Error) resolves it:
+    // video params enabled = accepted; otherwise the upgrade was rejected
+    // and the listener is told (audio call stays up per RFC 3261).
+    private val pendingVideoUpgradeKeys = HashSet<String>()
+    private val remoteHeldKeys = HashSet<String>()
+    // Calls the core reported locally paused; StreamsRunning only confirms a
+    // resume when the call was actually paused first.
+    // Issue #57/#58: asymmetric local-pause marker (see LinphoneLocalPauseMarker).
+    private val localPauseMarker = LinphoneLocalPauseMarker()
+    private val endedKeys = HashSet<String>()
+
+    // #845 lab-only file audio: the one call currently fed from a WAV file
+    // instead of the mic, and the timer that ends a one-shot source. The
+    // SDK's file mode (Core.useFiles) is process-global, so at most one
+    // lab-fed call exists at a time; everything here stays inert unless a
+    // debug build AND an adb-configured SIP account are both present.
+    private var labAudioKey: String? = null
+    private var labAudioAccount: String? = null
+    private var labAudioConfig: LabAudioConfig? = null
+    private var labAudioStop: Runnable? = null
+    private val labAudioResyncedKeys = HashSet<String>()
+
+    private var lastBluetoothDeviceRefresh: Long? = null
+    private var pendingBluetoothRetry: Pair<String, Runnable>? = null
+
+    // #831: at most one pending player rebuild (see schedulePlayerRebuild).
+    // playerRebuildNudge is true only while rebuildPlayerStream passes through
+    // its stand-in device, so that device is never published as a route.
+    // playerRebuildWindowEnd is non-null only while the SDK's route changes are off.
+    private var pendingPlayerRebuild: Runnable? = null
+    private var playerRebuildWindowEnd: Runnable? = null
+    private var playerRebuildKey: String? = null
+    private var playerRebuildNudge = false
+
+    // #831: call whose player already left Bluetooth (movePlayerOffBluetooth), until its route is applied.
+    private var playerMovedOffBluetoothKey: String? = null
+
+    // #831: a return to Bluetooth whose player waits for the headset link
+    // (see waitForBluetoothLink), and the marker for the apply that ends the wait.
+    private val bluetoothLinkWait by lazy {
+        BluetoothLinkWait(
+            now = android.os.SystemClock::elapsedRealtime,
+            startTimer = { task -> mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.BLUETOOTH_LINK_TIMEOUT_MS) },
+            stopTimer = mainHandler::removeCallbacks
+        )
+    }
+    private var bluetoothLinkWaitDone = false
+
+    // #831: this app's own communication device choices, withdrawn at the latest
+    // when the last call ends: a phone device (see selectPhoneCommDevice) or the headset.
+    private var phoneCommDeviceSelected = false
+    private var headsetCommDeviceSelected = false
+    // #831 D1: per-call Bluetooth leave/return cycle. A return to Bluetooth
+    // after a leave must re-assert Android's communication device; the SDK's
+    // legacy startBluetoothSco() pair is ignored while a call owns SCO.
+    private val bluetoothCycleByKey = HashMap<String, BluetoothAudioRoutePolicy.Cycle>()
+
+    // #831 D4/#831-followup P1+P2: bounded bookkeeping for callback-driven
+    // dead-comm-device re-applies. The in-flight claim is released when a
+    // posted attempt finishes (P1: a finished attempt that ended with the
+    // comm device still not Bluetooth must not spend every later distinct
+    // callback in the episode), while the per-episode attempt count is
+    // retained and caps applies at
+    // BluetoothDeadCommReapplyBookkeeping.MAX_ATTEMPTS_PER_EPISODE per
+    // mismatch episode, so device-changed callbacks our own applies produce
+    // cannot storm setCommunicationDevice/stream restarts while SCO
+    // negotiates. The budget resets only on a comm-device Bluetooth
+    // observation, on leaving Bluetooth, or on call end (resetEpisode).
+    private val bluetoothDeadCommReapplyBookkeeping = BluetoothDeadCommReapplyBookkeeping()
+
+    // #831-followup P2: comm-device change seam (API 31+ only, verified in
+    // the API 35 android.jar: AudioManager.addOnCommunicationDeviceChanged-
+    // Listener exists since API 31). The SDK device-changed callback can
+    // precede the communication-device clear landing, after which no
+    // callback re-drives the dead-comm re-apply; this listener fires on the
+    // clear itself. Fail-closed by construction: registered/unregistered
+    // under runCatching, a no-op below API 31 or without an AudioManager,
+    // and the body below only forwards to the guarded schedule seam — it
+    // reads no device, name or type and plays/selects no audio itself.
+    // Whether a given device/OS actually dispatches this for an SCO
+    // comm-device clear is a device observation still owed (OBS in FINDINGS),
+    // not claimed here; the SDK-callback path remains as the other seam.
+    private val mainExecutorCompat = Executor { command -> mainHandler.post(command) }
+
+    // Held as Any so no API-31 listener type is created (or referenced by a
+    // field type) on API 26-30 devices where the interface does not exist:
+    // the listener object is created only inside the SDK_INT-gated
+    // register call below, and cast back only inside the gated unregister.
+    @Volatile
+    private var bluetoothCommDeviceChangedListener: Any? = null
+
+    private fun registerBluetoothCommDeviceListener() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (bluetoothCommDeviceChangedListener != null) return
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val listener = AudioManager.OnCommunicationDeviceChangedListener { _device ->
+            if (closedFlag || shutdownInProgress) {
+                return@OnCommunicationDeviceChangedListener
+            }
+            runCatching {
+                if (bluetoothCommDeviceActive()) bluetoothLinkWait.finish(BluetoothLinkWait.End.LINK_UP)
+                core.currentCall?.let { scheduleBluetoothDeadCommReapply(it) }
+            }
+        }
+        runCatching {
+            am.addOnCommunicationDeviceChangedListener(mainExecutorCompat, listener)
+            bluetoothCommDeviceChangedListener = listener
+        }
+    }
+
+    private fun unregisterBluetoothCommDeviceListener() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val listener = bluetoothCommDeviceChangedListener
+            as? AudioManager.OnCommunicationDeviceChangedListener ?: return
+        bluetoothCommDeviceChangedListener = null
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        runCatching {
+            am.removeOnCommunicationDeviceChangedListener(listener)
+        }
+    }
+
+    // #831 D5: debug-only capture probe. Armed for a call whose dialed user is
+    // the PBX recorder extension (the one-way uplink test), run once after the
+    // Bluetooth capture device is applied, and dropped with the call. The
+    // gates in CaptureProbePolicy make it a no-op in release builds and on
+    // every non-Bluetooth route; it logs integer energy only (no samples).
+    private val captureProbeArmedKeys = HashSet<String>()
+    private val captureProbeRanKeys = HashSet<String>()
+    private var captureProbeExecutor: java.util.concurrent.ExecutorService? = null
+
+    // Issue #46 terminal-close state. Set LAST in shutdown() (after the
+    // listener is removed and the core stopped) so call-end callbacks
+    // emitted synchronously by terminateAllCalls still flow through
+    // finishCall/endedKeys exactly once. See shutdown().
+    @Volatile
+    private var closedFlag = false
+
+    // Re-entrancy guard: a listener callback fired synchronously by
+    // terminateAllCalls during shutdown must not start a second sequence.
+    private var shutdownInProgress = false
+
+    private val coreListener = object : CoreListenerStub() {
+        override fun onAccountRegistrationStateChanged(
+            core: Core,
+            account: Account,
+            state: LinRegState,
+            message: String
+        ) {
+            if (closedFlag) return
+            handleRegistration(account, state, message)
+        }
+
+        override fun onCallStateChanged(
+            core: Core,
+            call: Call,
+            state: Call.State,
+            message: String
+        ) {
+            if (closedFlag) return
+            if (state == Call.State.IncomingReceived || state == Call.State.IncomingEarlyMedia) {
+                handleCallState(call, state, message)
+            } else {
+                invite.dispatchState(call, state.isTerminal(), ::storedKeyOf) {
+                    handleCallState(call, state, message)
+                }
+            }
+        }
+
+        override fun onCallEncryptionChanged(
+            core: Core,
+            call: Call,
+            mediaEncryptionEnabled: Boolean,
+            authenticationToken: String?
+        ) {
+            if (closedFlag) return
+            val key = keyOf(call)
+            if (key != null) {
+                emitEncryptionState(key, call, authenticationToken)
+            } else if (invite.active) {
+                invite.defer(call) { keyOf(call)?.let { emitEncryptionState(it, call, authenticationToken) } }
+            }
+        }
+
+        override fun onAudioDevicesListUpdated(core: Core) {
+            if (closedFlag) return
+            listener.onAudioDevicesChanged()
+        }
+
+        override fun onAudioDeviceChanged(core: Core, audioDevice: AudioDevice) {
+            if (closedFlag || shutdownInProgress) return
+            if (playerRebuildNudge) return // #831: stand-in device, not a route
+            listener.onAudioDevicesChanged()
+            // #831 D4: the framework can move the player stream off Bluetooth
+            // with no route change at all (call-start race). That event must
+            // re-trigger the apply-time dead-comm-device healing — guarded
+            // and posted, never a bare level-triggered re-apply in-callback.
+            val call = core.currentCall ?: return
+            scheduleBluetoothDeadCommReapply(call)
+        }
+
+        override fun onMessageReceived(core: Core, chatRoom: ChatRoom, message: ChatMessage) {
+            if (closedFlag) return
+            handleIncomingSipMessage(chatRoom, message)
+        }
+    }
+
+    init {
+        factory.setDebugMode(false, "EvenSteven")
+        val nativeLibDir = context.applicationContext.applicationInfo?.nativeLibraryDir
+        if (!nativeLibDir.isNullOrBlank()) {
+            runCatching { factory.mspluginsDir = nativeLibDir }
+        }
+        core = factory.createCore(null, null, context.applicationContext)
+        // System store + bundled Mozilla roots + supplement (+ lab CA in debug), never
+        // the lab CA alone: replacing the list broke every public TLS provider.
+        core.setRootCa(sipTrustRoots())
+        core.verifyServerCertificates(true)
+        core.verifyServerCn(true)
+        core.setUserAgent("EvenSteven", "1.0")
+        core.setIpv6Enabled(false)
+        core.setVideoCaptureEnabled(true)
+        core.setVideoDisplayEnabled(true)
+        core.videoActivationPolicy?.let { policy ->
+            policy.automaticallyInitiate = false
+            policy.automaticallyAccept = false
+            core.videoActivationPolicy = policy
+        }
+        selectPreferredFrontCamera()
+        core.setKeepAliveEnabled(true)
+        // #843/#844: EvenSteven owns incoming-call ringing (per-account tones,
+        // silent/vibrate policies). Native ringing off only skips the Android
+        // platform ringtone; liblinphone's own ringtone player would still run
+        // and errors with "Can't start local ringtone without a ringtone to
+        // play!" because no [sound] ring file is configured. Disable that path
+        // too (the [sound] disable_ringing config switch) and its vibration.
+        core.setNativeRingingEnabled(false)
+        core.disableCallRinging(true)
+        core.setVibrationOnIncomingCallEnabled(false)
+        core.setPushNotificationEnabled(false)
+        core.setRegisterOnlyWhenNetworkIsUp(false)
+        core.setSipTransportTimeout(10000)
+        // Adaptive-rate audio-stop defect: ARC switches G.711 to 40 ms packets
+        // that far ends drop (audio dies 35-130 s in, call looks healthy).
+        // Fixed 20 ms packetization instead; video keeps jitter compensation.
+        // See LinphoneMediaRatePolicy.
+        core.isAdaptiveRateControlEnabled = LinphoneMediaRatePolicy.ENABLE_ADAPTIVE_RATE_CONTROL
+        core.isVideoAdaptiveJittcompEnabled = LinphoneMediaRatePolicy.ENABLE_VIDEO_ADAPTIVE_JITTCOMP
+        core.config.setBool("sip", "use_rport", true)
+        core.config.setBool("sip", "guess_hostname", true)
+        core.config.setBool("sip", "only_one_codec", false)
+        core.config.setBool("sip", "reinvite_on_media_change", true)
+        core.config.setBool("sip", "sdp_200_ack", false)
+        core.config.setBool("rtp", "symmetric", true)
+        core.config.setInt("sip", "keepalive_period", 15000)
+        core.config.setInt("sip", "reg_retry_interval", 15000)
+        core.config.setBool("audio", "android_disable_audio_focus_requests", false)
+
+        core.transports?.let { transports ->
+            transports.udpPort = -1
+            transports.tcpPort = -1
+            transports.tlsPort = -1
+            core.transports = transports
+        }
+
+        core.addListener(coreListener)
+        registerBluetoothCommDeviceListener()
+        core.start()
+        // Issue #755: scheduled keepalive/liveness ticks (SDK-native CRLF
+        // keepalive above stays enabled; the tick adds the end-to-end proof
+        // and the honest dead-transport verdict between registration cycles).
+        scheduleKeepaliveTick()
+        // Enable AMR-WB / AMR-NB when the msamr plugin is loaded so VoLTE/PBX gateways can
+        // negotiate AMR out of the box (saved user preferences in applyAudioCodecPreferences still override).
+        runCatching {
+            core.audioPayloadTypes.forEach { pt ->
+                val mime = pt.mimeType.uppercase()
+                if (mime == "AMR" || mime == "AMR-WB") {
+                    pt.enable(true)
+                }
+            }
+        }
+        val videoTypes = runCatching { core.videoPayloadTypes }.getOrDefault(emptyArray())
+        // Enable standard interoperable video codecs (VP8, H264, H263/H263-1998) for Asterisk/PBX compatibility
+        val preferredVideoMimes = setOf("VP8", "H264", "H263-1998", "H263")
+        videoTypes.forEach { pt ->
+            if (pt.mimeType.uppercase() in preferredVideoMimes) {
+                runCatching { pt.enable(true) }
+            }
+        }
+        if (videoTypes.isNotEmpty() && videoTypes.none { it.enabled() }) {
+            videoTypes.first().enable(true)
+        }
+        val loadedCodecs = getAudioCodecs().filter { it.enabled }.joinToString(", ") { "${it.mimeType}/${it.clockRate}" }
+        val loadedVideo = videoTypes.filter { it.enabled() }.joinToString(", ") { it.mimeType }
+        log("Linphone core started (audio: $loadedCodecs | video: $loadedVideo)")
+        val bundledFeatures = BundledFeatures.bundledFeatures(
+            fdroidWithoutAmr = fdroidWithoutAmr,
+            smsRoleProof = smsRoleProof,
+        )
+        if (OptionalFeature.AMR_CODEC !in bundledFeatures) {
+            log("AMR omitted (fdroidWithoutAmr): fdroidWithoutAmr=${fdroidWithoutAmr} bundledFeatures=$bundledFeatures")
+        }
+    }
+
+    // ---------------------------------------------------------------- Audio Codecs
+
+    /**
+     * Returns all speech audio codecs exposed by liblinphone in their current SDP priority order
+     * (excluding DTMF/comfort-noise utility payloads such as telephone-event and CN).
+     */
+    override fun getAudioCodecs(): List<AudioCodecInfo> {
+        return core.audioPayloadTypes
+            .filter { !isUtilityPayload(it) }
+            .map { pt ->
+                AudioCodecInfo(
+                    key = AudioCodecInfo.keyOf(pt.mimeType, pt.clockRate, pt.channels),
+                    mimeType = pt.mimeType,
+                    clockRate = pt.clockRate,
+                    channels = pt.channels,
+                    enabled = pt.enabled(),
+                    description = pt.description.orEmpty()
+                )
+            }
+    }
+
+    /**
+     * Applies user-configured codec priority order and enabled flags to liblinphone.
+     * Utility payloads (telephone-event / CN) remain untouched so DTMF always works.
+     */
+    override fun applyAudioCodecPreferences(preferences: List<AudioCodecPreference>) {
+        if (preferences.isEmpty()) return
+        val allTypes = core.audioPayloadTypes
+        if (allTypes.isEmpty()) return
+
+        val prefMap = preferences.associateBy { it.key.uppercase() }
+        val orderMap = preferences.withIndex().associate { it.value.key.uppercase() to it.index }
+
+        val speech = mutableListOf<PayloadType>()
+        val utility = mutableListOf<PayloadType>()
+
+        for (pt in allTypes) {
+            if (isUtilityPayload(pt)) {
+                utility.add(pt)
+            } else {
+                val isMandatory = pt.mimeType.equals("PCMU", ignoreCase = true) ||
+                    pt.mimeType.equals("PCMA", ignoreCase = true)
+                val key = AudioCodecInfo.keyOf(pt.mimeType, pt.clockRate, pt.channels)
+                if (isMandatory) {
+                    pt.enable(true)
+                } else {
+                    prefMap[key]?.let { pref ->
+                        pt.enable(pref.enabled)
+                    }
+                }
+                speech.add(pt)
+            }
+        }
+
+        val sortedSpeech = speech.sortedBy { pt ->
+            val key = AudioCodecInfo.keyOf(pt.mimeType, pt.clockRate, pt.channels)
+            orderMap[key] ?: Int.MAX_VALUE
+        }
+        // Keep at least one speech codec enabled as safety guard
+        if (sortedSpeech.none { it.enabled() } && sortedSpeech.isNotEmpty()) {
+            sortedSpeech.first().enable(true)
+        }
+
+        core.setAudioPayloadTypes((sortedSpeech + utility).toTypedArray())
+        val activeNames = sortedSpeech.filter { it.enabled() }.joinToString(", ") {
+            "${it.mimeType}/${it.clockRate}"
+        }
+        log("Audio codecs applied: $activeNames")
+    }
+
+    private fun isUtilityPayload(pt: PayloadType): Boolean {
+        val m = pt.mimeType.lowercase()
+        return m == "telephone-event" || m == "cn" || m == "red" || m == "t140"
+    }
+
+    // ---------------------------------------------------------------- SIP MESSAGE (Asterisk / VoIP SMS)
+
+    /**
+     * Sends an RFC 3428 SIP MESSAGE (SIP SIMPLE) via the requested SIP account.
+     * Strictly fail-closed: requires the exact account to be loaded and registered.
+     * Compatible with Asterisk res_pjsip_messaging / MessageSend() and SIP-based VoIP SMS gateways.
+     * Returns the message ID if dispatched, or null on failure.
+     */
+    private val outgoingMessages =
+        java.util.concurrent.ConcurrentHashMap<String, Pair<ChatMessage, ChatMessageListenerStub>>()
+
+    override fun sendSipMessage(accountId: String, target: String, body: String): String? {
+        val meta = accountMeta[accountId]
+        val linAccount = accounts[accountId]
+        if (meta == null || linAccount == null) {
+            log("SIP MESSAGE blocked: account not loaded")
+            return null
+        }
+        if (linAccount.state != LinRegState.Ok) {
+            log("SIP MESSAGE blocked: account not registered (${linAccount.state.name})")
+            return null
+        }
+        val cleanBody = body.trim()
+        if (cleanBody.isEmpty()) {
+            log("SIP MESSAGE blocked: empty body")
+            return null
+        }
+
+        // Every refusal below logs its category (never the target/body)
+        // before returning null: a silent null would leave the coordinator
+        // with only its generic offline error and no engine-side trace.
+        val peerUri = targetUriOf(target, meta.identityHostBracketedOrRaw())
+        if (peerUri == null) {
+            log("SIP MESSAGE blocked: invalid target")
+            return null
+        }
+        val peerAddr = factory.createAddress(peerUri)
+        if (peerAddr == null) {
+            log("SIP MESSAGE blocked: bad peer address")
+            return null
+        }
+        val localAddr = linAccount.params.identityAddress
+        if (localAddr == null) {
+            log("SIP MESSAGE blocked: no account identity")
+            return null
+        }
+
+        val params = core.createDefaultChatRoomParams().apply {
+            backend = ChatRoom.Backend.Basic
+            isGroupEnabled = false
+            isEncryptionEnabled = false
+        }
+        val room = core.searchChatRoom(params, localAddr, peerAddr, emptyArray())
+            ?: core.createChatRoom(params, localAddr, peerAddr)
+        if (room == null) {
+            log("SIP MESSAGE blocked: no chat room")
+            return null
+        }
+
+        val msg = room.createMessageFromUtf8(cleanBody)
+        val trackedId = msg.messageId.orEmpty().ifBlank { UUID.randomUUID().toString() }
+        val msgListener = object : ChatMessageListenerStub() {
+            override fun onMsgStateChanged(message: ChatMessage, state: ChatMessage.State) {
+                when (state) {
+                    ChatMessage.State.InProgress,
+                    ChatMessage.State.PendingDelivery -> {
+                        listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.SENDING, "")
+                    }
+                    // Linphone "Delivered" = SIP 200 OK for MESSAGE. For SMS
+                    // gateways (voip.ms) that only proves the provider
+                    // accepted the message, not endpoint delivery — show
+                    // SENT honestly (overnight §1-B.6), never DELIVERED.
+                    ChatMessage.State.Delivered,
+                    ChatMessage.State.DeliveredToUser,
+                    ChatMessage.State.Displayed -> {
+                        log("SIP MESSAGE accepted by provider (SENT)")
+                        listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.SENT, "")
+                        runCatching { message.removeListener(this) }
+                        outgoingMessages.remove(trackedId)
+                    }
+                    ChatMessage.State.NotDelivered -> {
+                        val err = message.errorInfo
+                        val code = err?.protocolCode ?: 0
+                        val phrase = err?.phrase.orEmpty()
+                        val detail = buildString {
+                            if (code > 0) append("SIP $code ")
+                            append(phrase.ifBlank { "Delivery failed" })
+                        }.trim()
+                        log("SIP MESSAGE failed: SIP $code")
+                        // A non-2xx SIP answer is the provider refusing this message: Rejected,
+                        // with its code+phrase verbatim. Without a SIP answer it stays Failed.
+                        val status = if (code > 0) VoipMessageStatus.REJECTED else VoipMessageStatus.FAILED
+                        listener.onSipMessageStateChanged(trackedId, status, detail)
+                        runCatching { message.removeListener(this) }
+                        outgoingMessages.remove(trackedId)
+                    }
+                    else -> Unit
+                }
+            }
+        }
+        // The SDK keeps no strong reference to our listener: without this the
+        // message can be collected and its bubble shows "sending" for ever.
+        outgoingMessages[trackedId] = msg to msgListener
+        msg.addListener(msgListener)
+        msg.send()
+        log("-> SIP MESSAGE sent")
+        return trackedId
+    }
+
+    private fun handleIncomingSipMessage(chatRoom: ChatRoom, message: ChatMessage) {
+        if (message.isOutgoing) return
+        val text = runCatching { message.utf8Text }.getOrNull().orEmpty()
+            .ifBlank { runCatching { message.textContent }.getOrNull().orEmpty() }
+        if (text.isBlank()) return
+
+        val from = message.fromAddress ?: chatRoom.peerAddress
+        val fromUser = from?.username.orEmpty()
+        val fromDomain = from?.domain.orEmpty()
+        val fromAddr = when {
+            fromUser.isNotBlank() && fromDomain.isNotBlank() -> "$fromUser@$fromDomain"
+            fromUser.isNotBlank() -> fromUser
+            else -> from?.asStringUriOnly().orEmpty()
+        }
+        val fromName = from?.displayName.orEmpty().ifBlank { fromUser.ifBlank { fromAddr } }
+
+        val local = message.toAddress ?: chatRoom.localAddress
+        val localUser = local?.username
+        val localDomain = local?.domain
+        val accountId = accountMeta.entries.firstOrNull {
+            it.value.cleanUser == localUser && it.value.domain.trim().equals(localDomain, ignoreCase = true)
+        }?.key
+            ?: accountMeta.entries.firstOrNull { it.value.cleanUser == localUser }?.key
+            ?: accountMeta.keys.firstOrNull()
+            ?: ""
+
+        val msgId = message.messageId.orEmpty().ifBlank { UUID.randomUUID().toString() }
+        log("<- SIP MESSAGE received")
+        listener.onSipMessageReceived(
+            accountId = accountId,
+            fromAddress = fromAddr,
+            fromName = fromName,
+            body = text,
+            messageId = msgId
+        )
+    }
+
+    // ---------------------------------------------------------------- Accounts
+
+    override fun syncAccounts(list: List<SipAccount>) {
+        // #46 residual: a terminally closed instance refuses work (the
+        // coordinator may retain this zombie as current when shutdown's
+        // stop() failed; ops must not act on the stopped core).
+        if (closedFlag) return
+        val wanted = list.filter { it.enabled }.associateBy { it.id }
+
+        (accounts.keys - wanted.keys).toList().forEach { removeAccount(it) }
+
+        wanted.values.forEach { acc ->
+            // Descriptor gate first: a refused or IPv6-literal route never
+            // reaches the relay provider or liblinphone. Field names only in
+            // logs; stored host values never logged. The pure decision lives
+            // in LinphoneAccountGate (identical semantics); this engine only
+            // performs its side effects from the verdict.
+            val route = SignalingRoute.resolve(acc.toSignalingRouteInput())
+            val verdict = linphoneAccountGate(
+                acc = acc,
+                route = route,
+                admission = {
+                    val spec = route as SignalingRoute.Spec
+                    SocksTurnRelayPolicy.admit(
+                        account = acc,
+                        route = spec,
+                        nativeTurnRelayCapable = false,
+                        socksRelayProvider = socksRelayProvider,
+                        socksTurnRelayProvider = socksTurnRelayProvider,
+                    )
+                },
+                pushContactParamsProvider = pushContactParamsProvider,
+                embeddedTailscaleRelayProvider = embeddedTailscaleRelayProvider,
+                relayTokenProvider = relayTokenProvider,
+                isTailscaleAddress = isTailscaleAddress,
+            )
+            when (verdict) {
+                is LinphoneAccountGate.Refused -> {
+                    removeAccount(acc.id)
+                    listener.onRegistrationChanged(
+                        AccountStatus(acc.id, verdict.state, verdict.detail)
+                    )
+                    verdict.log?.let { log(it) }
+                    return@forEach
+                }
+                is LinphoneAccountGate.Admitted -> {
+                    val socksTurnBinding = if (verdict.viaSocksTurn) {
+                        SocksTurnBinding(
+                            route = verdict.socksTurnRoute!!,
+                            turn = verdict.socksTurnTurn!!,
+                            loopbackPort = verdict.socksTurnLoopbackPort!!,
+                        )
+                    } else {
+                        null
+                    }
+                    if (registrationFields[acc.id] == verdict.registrationFields &&
+                        accounts.containsKey(acc.id)
+                    ) return@forEach
+                    removeAccount(acc.id)
+                    addAccount(
+                        acc = verdict.effectiveAccount,
+                        fields = verdict.registrationFields,
+                        embeddedRelayPort = verdict.relayPort,
+                        contactUriParams = verdict.contactParams,
+                        routeSpec = verdict.routeSpec,
+                        viaSocks = verdict.routeSpec.proxy != null,
+                        socksTurnBinding = socksTurnBinding,
+                    )
+                }
+            }
+        }
+
+        // Purge any orphaned accounts in liblinphone Core (e.g. after editing username/domain)
+        val liveSet = accounts.values.toList()
+        core.accountList.forEach { coreAcc ->
+            if (liveSet.none { it === coreAcc }) {
+                runCatching {
+                    val p = coreAcc.params.clone()
+                    p.isRegisterEnabled = false
+                    coreAcc.params = p
+                }
+                runCatching { core.removeAccount(coreAcc) }
+            }
+        }
+
+        val firstAcc = wanted.values.firstOrNull()?.let { accounts[it.id] }
+        runCatching { core.defaultAccount = firstAcc }
+    }
+
+    override fun refreshRegistrations() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
+        log("Refreshing SIP registrations")
+        accounts.keys.forEach { diagnostics?.refreshRequested(it, RefreshTrigger.APP_REFRESH) }
+        if (core.isInBackground) {
+            runCatching { core.enterForeground() }
+        }
+        if (!core.isNetworkReachable) {
+            runCatching { core.isNetworkReachable = true }
+        }
+        core.refreshRegisters()
+    }
+
+    /**
+     * Called when the app returns to foreground. Wakes liblinphone out of background throttle
+     * and recovers any accounts stuck in 503/Failed state without tearing down healthy ones.
+     */
+    override fun onAppForeground() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
+        accounts.keys.forEach { diagnostics?.refreshRequested(it, RefreshTrigger.FOREGROUND) }
+        if (core.isInBackground) {
+            runCatching { core.enterForeground() }
+        }
+        if (!core.isNetworkReachable) {
+            runCatching { core.isNetworkReachable = true }
+        }
+        val failedIds = accounts.entries
+            .filter { (_, acc) -> acc.state == LinRegState.Failed || acc.state == LinRegState.Cleared }
+            .map { it.key }
+        if (failedIds.isNotEmpty()) {
+            log("App resumed — recovering ${failedIds.size} failed SIP account(s)")
+            failedIds.forEach { id ->
+                consecutive503Failures.remove(id)
+                cancelRecovery(id)
+                accountMeta[id]?.let { meta ->
+                    if (meta.useEmbeddedTailscale || isTailscaleAddress(meta.domain) || id in socksTurnBindings) {
+                        onTransportRecovery(meta)
+                    }
+                }
+            }
+            core.refreshRegisters()
+        }
+    }
+
+    override fun onNetworkAvailable() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
+        if (accounts.isEmpty()) return
+        accounts.keys.forEach { diagnostics?.refreshRequested(it, RefreshTrigger.NETWORK_CHANGE) }
+        if (core.isInBackground) {
+            runCatching { core.enterForeground() }
+        }
+        runCatching { core.isNetworkReachable = true }
+        val needRecovery = accounts.entries
+            .filter { (_, acc) -> acc.state != LinRegState.Ok }
+            .map { it.key }
+        if (needRecovery.isNotEmpty()) {
+            log("Network available — refreshing ${needRecovery.size} SIP account(s)")
+            needRecovery.forEach { id ->
+                consecutive503Failures.remove(id)
+                cancelRecovery(id)
+                accountMeta[id]?.let { meta ->
+                    if (meta.useEmbeddedTailscale || isTailscaleAddress(meta.domain) || id in socksTurnBindings) {
+                        onTransportRecovery(meta)
+                    }
+                }
+            }
+            core.refreshRegisters()
+        }
+    }
+
+    override fun onPushWake() {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
+        accounts.keys.forEach { diagnostics?.refreshRequested(it, RefreshTrigger.PUSH_WAKE) }
+        if (core.isInBackground) {
+            runCatching { core.enterForeground() }
+        }
+        if (!core.isNetworkReachable) {
+            runCatching { core.isNetworkReachable = true }
+        }
+        accounts.forEach { (id, _) ->
+            consecutive503Failures.remove(id)
+            cancelRecovery(id)
+            accountMeta[id]?.let { meta ->
+                if (meta.useEmbeddedTailscale || isTailscaleAddress(meta.domain) || id in socksTurnBindings) {
+                    onTransportRecovery(meta)
+                }
+            }
+        }
+        core.refreshRegisters()
+    }
+
+    override fun removeAll() {
+        accounts.keys.toList().forEach { removeAccount(it) }
+    }
+
+    override fun reinviteActiveRelayCalls(relayKey: String) {
+        if (closedFlag) return
+        val matching = calls.entries.filter { (key, _) ->
+            key !in endedKeys && isMatchingSocksTurnCall(key, relayKey)
+        }.toList()
+        matching.forEach { (key, call) ->
+            val state = runCatching { call.state }.getOrNull()
+            val canReinvite = state == Call.State.Connected ||
+                state == Call.State.StreamsRunning ||
+                state == Call.State.Paused ||
+                state == Call.State.PausedByRemote
+            if (!canReinvite) return@forEach
+            runCatching {
+                val params = core.createCallParams(call) ?: call.currentParams
+                // Issue #50: never drop mandatory encryption on re-INVITE.
+                requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
+                call.update(params)
+                log("SOCKS+TURN relay rebound — sent re-INVITE")
+            }.onFailure { err ->
+                log("SOCKS+TURN re-INVITE error: ${err.javaClass.simpleName}")
+            }
+        }
+    }
+
+    override fun terminateRelayCallsOnFailure(relayKey: String, reason: String) {
+        if (closedFlag) return
+        val matchingKeys = calls.keys.filter { key ->
+            key !in endedKeys && isMatchingSocksTurnCall(key, relayKey)
+        }.toList()
+        matchingKeys.forEach { key ->
+            // Category-only log: never echo relayKey or raw reason.
+            log("SOCKS+TURN media relay lost — terminating call (fail-closed)")
+            finishCall(key, "TURN media relay lost")
+            hangup(key)
+        }
+    }
+
+    private fun isMatchingSocksTurnCall(callKey: String, relayKey: String): Boolean {
+        val (accountId, binding) = callSocksTurnBindingByKey[callKey] ?: return false
+        return SocksTurnRelayPolicy.matchesRelayKey(
+            relayKey = relayKey,
+            accountId = accountId,
+            route = binding.route,
+            turn = binding.turn,
+        )
+    }
+
+    /**
+     * Issue #46 terminal close. UNVERIFIED-ON-DEVICE: the SDK methods
+     * used here (`Core.terminateAllCalls`, `Core.removeListener`,
+     * `Core.stop`) are javap-verified against the cached
+     * linphone-sdk-android 5.4.129 AAR, but stop sequencing, thread
+     * exit and quiescence are not proven on a handset. Do not treat
+     * this as device-verified shutdown.
+     *
+     * Chosen order (each step isolated, mirroring the Baresip
+     * release() precedent, so one failure cannot skip the rest):
+     * cancel recovery runnables + pending Bluetooth retry ->
+     * terminateAllCalls() -> removeAll() -> removeListener() ->
+     * stop() -> closedFlag = true LAST.
+     *
+     * The flag is last on purpose: terminateAllCalls may synchronously
+     * fire End callbacks, and those must reach finishCall (whose
+     * endedKeys tombstone gives exactly-once onCallEnded) before the
+     * listener guard starts dropping coreListener callbacks. Callbacks
+     * after the flag is set are dropped at the coreListener entry.
+     *
+     * Return value: true only when this instance is now terminally
+     * closed. The completing call returns false when stop() failed
+     * (coordinator aborts disposal, unchanged); any repeat call once
+     * closedFlag is set returns true (idempotent). If stop() threw,
+     * the instance is still marked closed (listener detached, accounts
+     * removed) so it remains terminal, but the completing call returns
+     * false instead of replacing a possibly still-running core. If a
+     * shutdown is already in progress (re-entrant call from a
+     * callback during termination), returns false.
+     *
+     * One-shot: same-instance restart after stop() (calling
+     * core.start() again) is unverified and not promised; a fresh
+     * start means a new LinphoneEngine instance.
+     */
+    override fun shutdown(): Boolean {
+        if (closedFlag) return true
+        if (shutdownInProgress) return false
+        shutdownInProgress = true
+        try {
+            runCatching {
+                recoveryRunnables.keys.toList().forEach { cancelRecovery(it) }
+                // Issue #755: drop the scheduled keepalive tick with the engine.
+                keepaliveRunnable?.let { mainHandler.removeCallbacks(it) }
+                keepaliveRunnable = null
+                // #866: no liveness bookkeeping survives the engine.
+                keepaliveLastTrafficMs.clear()
+                keepaliveDeadReported.clear()
+                keepaliveProbeUptimeMs.clear()
+            }
+            runCatching { cancelBluetoothRetry() }
+            runCatching { bluetoothLinkWait.cancel() }
+            runCatching { cancelPlayerRebuild() }
+            runCatching { clearSelectedCommDevice() }
+            runCatching {
+                captureProbeExecutor?.shutdownNow()
+                captureProbeExecutor = null
+            }
+            runCatching { unregisterBluetoothCommDeviceListener() }
+            runCatching { encryptionSettleRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
+            runCatching { encryptionTerminateRunnables.keys.toList().forEach { cancelEncryptionHold(it) } }
+            runCatching { tapBridge?.disable() }
+            tapBridge = null
+            tapSinks.clear()
+            tapRunningKeys.clear()
+            // #845: drop any lab file audio before the core goes away and
+            // make sure the process-global file mode is off either way.
+            labAudioTeardown()
+            runCatching { core.terminateAllCalls() }
+            // Issue #755: this teardown ends every transport by lifetime, not policy.
+            runCatching { diagnostics?.engineShutdown("linphone") }
+            runCatching { removeAll() }
+            runCatching { core.removeListener(coreListener) }
+            val stopSucceeded = runCatching { core.stop() }.isSuccess
+            // Set LAST: drops every coreListener callback after this point.
+            closedFlag = true
+            if (stopSucceeded) {
+                // Single category-only success line (issue #46 fix E,
+                // folded into B): engine token + category only, no
+                // account/call identifiers.
+                log("engine shutdown engine=linphone category=terminal")
+            }
+            return stopSucceeded
+        } finally {
+            shutdownInProgress = false
+        }
+    }
+
+    private fun addAccount(
+        acc: SipAccount,
+        fields: List<Any>,
+        embeddedRelayPort: Int? = null,
+        contactUriParams: String = "",
+        routeSpec: SignalingRoute.Spec,
+        viaSocks: Boolean = false,
+        socksTurnBinding: SocksTurnBinding? = null,
+    ) {
+        val user = acc.cleanUser
+        // Relay branch keeps the loopback server address; routeSpec was still
+        // computed (and gated above) for validation and tlsServerName. No
+        // per-account server-name override exists in these params yet (#52).
+        val serverUri = if (embeddedRelayPort != null && embeddedRelayPort > 0) {
+            // Loopback leg is plaintext even for TLS accounts (issue #377):
+            // the bridge terminates TLS there, re-encrypts with verified
+            // TLS to the remote, and runs SDP/RTP media relaying on the
+            // decrypted stream (blind TLS tunneling left c=127.0.0.1 and
+            // RX=0). Plaintext never leaves the device process.
+            val relayTransport = when (routeSpec.transport) {
+                SipTransport.TCP -> "tcp"
+                SipTransport.TLS -> "tcp"
+                SipTransport.UDP -> "udp"
+            }
+            "sip:127.0.0.1:$embeddedRelayPort;transport=$relayTransport"
+        } else {
+            serverUriOf(routeSpec)
+        }
+        // Identity and auth realm from the descriptor (issue #51), never the
+        // raw stored domain: a scheme prefix, embedded port or bracketed
+        // IPv6 domain must not leak into the identity URI or auth domain.
+        val identity = factory.createAddress(linphoneIdentityUri(user, routeSpec))
+        val server = factory.createAddress(serverUri)
+        if (identity == null || server == null) {
+            listener.onRegistrationChanged(
+                AccountStatus(acc.id, RegistrationState.ERROR, "Invalid SIP address")
+            )
+            log("invalid identity/server address")
+            return
+        }
+        // Issue #516: From display name is the per-account Caller ID name,
+        // NOT the line label. Empty = no display name (carrier/CNAM decides).
+        val callerIdName = sanitizeCallerIdName(acc.callerIdName)
+        if (callerIdName.isNotBlank()) {
+            identity.setDisplayName(callerIdName)
+        }
+
+        core.findAuthInfo(null, user, routeSpec.identityHost)?.let { core.removeAuthInfo(it) }
+        val authUser = acc.authUsername.trim().ifBlank { null }
+        val authInfo = factory.createAuthInfo(user, authUser, acc.password, null, null, routeSpec.identityHost)
+        core.addAuthInfo(authInfo)
+
+        val params = core.createAccountParams()
+        params.identityAddress = identity
+        params.serverAddress = server
+        params.isRegisterEnabled = true
+        params.expires = acc.registerExpirySec.coerceIn(60, 120)
+        val droppedOrClampedFields = SignalingRoute.droppedOrClampedFields(acc, SipEngineKind.LINPHONE)
+        if (droppedOrClampedFields.isNotEmpty()) {
+            val fieldNames = droppedOrClampedFields.sorted().joinToString(",")
+            log("account route fields not applied by this engine: $fieldNames")
+        }
+        params.setPushNotificationAllowed(false)
+        params.isOutboundProxyEnabled = true
+        if (contactUriParams.isNotBlank()) {
+            params.contactUriParameters = contactUriParams
+        }
+
+        val viaSocksTurn = socksTurnBinding != null
+        // SOCKS(+TURN)-bound accounts are not tailnet accounts even if a host
+        // looks tailnet-shaped: per-account path binding.
+        val isTailnet = !viaSocks && (routeSpec.requiresRelay ||
+            isTailscaleAddress(routeSpec.routeHostBare) ||
+            isTailscaleAddress(routeSpec.identityHost))
+        when (SocksTurnRelayPolicy.natMode(viaSocksTurn, isTailnet, isLocalAddress(routeSpec.identityHost))) {
+            SocksTurnRelayPolicy.MediaNatMode.PLUGIN_RELAY_NO_STUN_ICE -> {
+                // Plugin-relayed SOCKS+TURN account: explicitly disable STUN and
+                // ICE (no stun.zadarma.com); the Go plugin owns TURN relaying on
+                // 127.0.0.1:<loopbackPort>. Never touches Core-global forced ICE.
+                val natPolicy = core.createNatPolicy()
+                natPolicy.stunServer = null
+                natPolicy.setStunEnabled(false)
+                natPolicy.setIceEnabled(false)
+                params.natPolicy = natPolicy
+                log("SOCKS+TURN plugin active — STUN/ICE disabled")
+            }
+            SocksTurnRelayPolicy.MediaNatMode.DIRECT_WITH_STUN -> {
+                val natPolicy = core.createNatPolicy()
+                natPolicy.stunServer = "stun.zadarma.com"
+                natPolicy.setStunEnabled(true)
+                natPolicy.setIceEnabled(false)
+                params.natPolicy = natPolicy
+            }
+            SocksTurnRelayPolicy.MediaNatMode.LOCAL_OR_TAILNET_DIRECT -> {
+                if (isTailnet) {
+                    log("Tailscale mesh active — direct RTP (STUN disabled)")
+                }
+            }
+        }
+
+        val linAccount = core.createAccount(params)
+        core.addAccount(linAccount)
+
+        accounts[acc.id] = linAccount
+        accountMeta[acc.id] = acc
+        // Issue #755: per-account route/expiry record for tunnel correlation.
+        diagnostics?.accountApplied("linphone", acc)
+        registrationFields[acc.id] = fields
+        registrationEvidence.remove(acc.id)
+        if (embeddedRelayPort != null && embeddedRelayPort > 0) {
+            relayedAccountIds.add(acc.id)
+        } else {
+            relayedAccountIds.remove(acc.id)
+        }
+        if (socksTurnBinding != null) {
+            socksTurnBindings[acc.id] = socksTurnBinding
+        } else {
+            socksTurnBindings.remove(acc.id)
+        }
+
+        // Attribution (issue #52/#53): type + host class only, never the host
+        // or password values. Loopback leg is plaintext inside the process;
+        // the network plugin owns verified TLS + TURN on the remote leg.
+        val proxyAttribution = routeSpec.proxy?.let {
+            " proxy=" + it.type.name + "/" + SignalingRoute.hostClass(it.hostBare)
+        } ?: ""
+        if (embeddedRelayPort != null && embeddedRelayPort > 0) {
+            val via = when {
+                viaSocksTurn -> "REGISTER via SOCKS+TURN plugin (loopback)"
+                viaSocks -> "REGISTER via SOCKS plugin (loopback)"
+                else -> "REGISTER via tsnet (relay)"
+            }
+            log(via + proxyAttribution)
+        } else {
+            log("REGISTER queued" + proxyAttribution)
+        }
+        listener.onRegistrationChanged(AccountStatus(acc.id, RegistrationState.REGISTERING))
+    }
+
+    private fun removeAccount(id: String) {
+        // Issue #755: the app itself ends this account's transport.
+        diagnostics?.accountRemoved(id)
+        cancelRecovery(id)
+        consecutive503Failures.remove(id)
+        relayedAccountIds.remove(id)
+        registrationEvidence.remove(id)
+        socksTurnBindings.remove(id)
+        // #866: the liveness episode ends with the account. Clear all three
+        // maps here instead of relying on the next tick's retainAll prune:
+        // a re-added account with the same id must never inherit a stale
+        // probe marker (instant false DEAD) or a stuck dead flag.
+        keepaliveLastTrafficMs.remove(id)
+        keepaliveDeadReported.remove(id)
+        keepaliveProbeUptimeMs.remove(id)
+        val linAccount = accounts.remove(id) ?: return
+        val prevMeta = accountMeta.remove(id)
+        registrationFields.remove(id)
+        runCatching {
+            val params = linAccount.params.clone()
+            if (params.isRegisterEnabled) {
+                params.isRegisterEnabled = false
+                linAccount.params = params
+            }
+        }
+        runCatching { core.removeAccount(linAccount) }
+        // Remove stale AuthInfo for the old username/authUser so editing a SIP number
+        // can never leave previous credentials active in liblinphone Core.
+        // Descriptor identity host (issue #51): liblinphone AuthInfo domains
+        // are bare hosts, so a stored domain with scheme/port/brackets must
+        // be normalized or stale-auth cleanup silently misses (and old
+        // credentials survive an account edit). Raw fallback when refused.
+        val oldDomain = (prevMeta?.let { SignalingRoute.resolve(it) } as? SignalingRoute.Spec)
+            ?.identityHost
+            ?: prevMeta?.domain?.trim()
+            ?: runCatching { linAccount.params.identityAddress?.domain }.getOrNull().orEmpty()
+        val oldUsers = buildSet {
+            prevMeta?.cleanUser?.takeIf { it.isNotBlank() }?.let { add(it) }
+            prevMeta?.authUsername?.trim()?.takeIf { it.isNotBlank() }?.let { add(it) }
+            runCatching { linAccount.params.identityAddress?.username }.getOrNull()
+                ?.takeIf { it.isNotBlank() }?.let { add(it) }
+        }
+        if (oldUsers.isNotEmpty() && oldDomain.isNotBlank()) {
+            val activeKeys = accountMeta.values.flatMap { m ->
+                val d = ((SignalingRoute.resolve(m) as? SignalingRoute.Spec)?.identityHost
+                    ?: m.domain.trim()).lowercase()
+                listOfNotNull(
+                    m.cleanUser.takeIf { it.isNotBlank() }?.let { "$it@$d" },
+                    m.authUsername.trim().takeIf { it.isNotBlank() }?.let { "$it@$d" }
+                )
+            }.toSet()
+            core.authInfoList.forEach { info ->
+                val infoDomain = info.domain.orEmpty().trim()
+                if (!infoDomain.equals(oldDomain, ignoreCase = true)) return@forEach
+                val u = info.username.orEmpty()
+                val uid = info.userid.orEmpty()
+                val matchesOld = u in oldUsers || uid in oldUsers
+                val stillUsed = "$u@${infoDomain.lowercase()}" in activeKeys ||
+                    (uid.isNotBlank() && "$uid@${infoDomain.lowercase()}" in activeKeys)
+                if (matchesOld && !stillUsed) {
+                    runCatching { core.removeAuthInfo(info) }
+                }
+            }
+        }
+        listener.onRegistrationChanged(AccountStatus(id, RegistrationState.UNREGISTERED))
+    }
+
+    private fun cancelRecovery(id: String) {
+        recoveryRunnables.remove(id)?.let { mainHandler.removeCallbacks(it) }
+    }
+
+    private fun scheduleTransientRecovery(id: String, code: Int) {
+        if (accountMeta[id] == null) return
+        // Never double-schedule or burn through attempts when liblinphone emits multiple Failed callbacks in one burst
+        if (recoveryRunnables.containsKey(id)) return
+
+        val attempt = (consecutive503Failures[id] ?: 0) + 1
+        consecutive503Failures[id] = attempt
+
+        // Issue #755: first recovery attempt is immediate; later attempts
+        // compose with the shared backoff ladder (single source:
+        // TransportLivenessPolicy, historical 3/6/12/20/30s values).
+        //
+        // Retry forever at the capped interval. Registration is soft state:
+        // RFC 3261 §10.2.4 "Each UA is responsible for refreshing the
+        // bindings that it has previously established" and "The UA then
+        // issues a REGISTER request for each of its bindings before the
+        // expiration interval has elapsed". RFC 5626 §4.4: "Keep-alives are
+        // used for refreshing NAT/firewall bindings and detecting flow
+        // failure" and "If a flow with a registration has failed, the UA
+        // follows the procedures in Section 4.2 to form a new flow to
+        // replace the failed one." Giving up after a fixed number of tries
+        // strands a cold start that has never registered (the keepalive
+        // probe is anchored on a prior success) until the user acts.
+        log(linphoneRecoveryLogLine(code, attempt, linphoneRecoveryJitterMs(id)))
+        scheduleRecovery(id, code, attempt)
+    }
+
+    /**
+     * Posts one recovery rung. The first
+     * [TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS] rungs are
+     * callback-driven (the next rung is scheduled by the next Failed
+     * callback, preserving the 0/3/6/12/20/30 s ladder). Beyond them the rung
+     * re-arms itself: a dropped callback or a throwing refresh must never end
+     * the retry chain, and a pending rung keeps the keepalive tick out of the
+     * way so the chain is the only sender. The chain re-arms every cap, even
+     * if the previous transaction is still pending (SIP Timer F 32 s), so at
+     * most one superseded REGISTER can overlap; belle-sip ignores the
+     * superseded transaction events.
+     */
+    private fun scheduleRecovery(id: String, code: Int, attempt: Int) {
+        val delayMs = TransportLivenessPolicy.reregisterDelayMs(attempt, linphoneRecoveryJitterMs(id))
+        val task = Runnable {
+            recoveryRunnables.remove(id)
+            if (closedFlag) return@Runnable // #46 residual: no work after close.
+            val currentMeta = accountMeta[id] ?: return@Runnable
+            val currentAcc = accounts[id] ?: return@Runnable
+            if (currentAcc.state == LinRegState.Ok) return@Runnable
+
+            if (core.isInBackground) runCatching { core.enterForeground() }
+            if (!core.isNetworkReachable) runCatching { core.isNetworkReachable = true }
+            // Rebind repair: every fast rung, then one every
+            // [CAPPED_REBIND_EVERY] capped rungs (~5 min), never a relay
+            // teardown every 30 s.
+            if (linphoneShouldRebind(attempt)) {
+                onTransportRecovery(currentMeta)
+            }
+            runCatching { currentAcc.refreshRegister() }
+
+            val retry = linphoneCappedRetry(
+                attempt = attempt,
+                code = currentAcc.errorInfo?.protocolCode ?: code,
+                accountPresent = accountMeta.containsKey(id),
+                coreStateIsOk = currentAcc.state == LinRegState.Ok,
+                jitterMs = linphoneRecoveryJitterMs(id),
+            ) ?: return@Runnable
+            consecutive503Failures[id] = retry.nextAttempt
+            log(retry.logLine)
+            scheduleRecovery(id, code, retry.nextAttempt)
+        }
+        recoveryRunnables[id] = task
+        mainHandler.postDelayed(task, delayMs)
+    }
+
+    /**
+     * Issue #755: scheduled keepalive/liveness tick. Every
+     * [TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS] each established
+     * account gets (a) an end-to-end REGISTER probe when due — the REGISTER
+     * on the existing transport doubles as keepalive and as the only
+     * end-to-end liveness proof observable here (the SDK-native CRLF
+     * keepalive enabled in init keeps the connection warm underneath but
+     * surfaces no failure to the app on the embedded-relay loopback leg);
+     * and (b) the honest dead-transport state only when that probe is
+     * actually failed (#866: an unanswered probe past Timer F while
+     * liblinphone still says Ok) — the UI can then never show
+     * "Online • OK" for a transport known dead. Age alone only probes:
+     * see [linphoneKeepaliveTickAction]. Runs on the main handler, like
+     * the recovery runnables.
+     */
+    private fun scheduleKeepaliveTick() {
+        if (closedFlag) return
+        val task = Runnable {
+            keepaliveRunnable = null
+            if (closedFlag) return@Runnable
+            runCatching { keepaliveTick() }
+            scheduleKeepaliveTick()
+        }
+        keepaliveRunnable = task
+        mainHandler.postDelayed(task, TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS)
+    }
+
+    // #834: redraw counts keep rising on a frozen picture, so log what the
+    // engine itself measured. Runs until the call is gone; quiet without video.
+    private fun scheduleVideoStatsLog(key: String) {
+        mainHandler.postDelayed({
+            val call = calls[key]
+            if (closedFlag || key in endedKeys || call == null) {
+                videoStatsLogKeys.remove(key)
+                videoFrameAskedKeys.remove(key)
+                videoFrameSeenKeys.remove(key)
+                return@postDelayed
+            }
+            runCatching { logVideoStats(key, call) }
+            scheduleVideoStatsLog(key)
+        }, VIDEO_STATS_LOG_INTERVAL_MS)
+    }
+
+    private fun logVideoStats(key: String, call: Call) {
+        val asked = videoFrameAskedKeys.remove(key)
+        val seen = videoFrameSeenKeys.remove(key)
+        if (call.state != Call.State.StreamsRunning) return
+        val params = call.currentParams ?: return
+        if (!params.isVideoEnabled) return
+        // The SDK's frame rate can stay at its last value after decoding stops
+        // (VP8), so also ask whether any frame decodes before the next line.
+        call.requestNotifyNextVideoFrameDecoded()
+        videoFrameAskedKeys.add(key)
+        val codec = params.usedVideoPayloadType?.mimeType.orEmpty()
+        val received = params.receivedVideoDefinition
+        val sent = params.sentVideoDefinition
+        log(
+            LinphoneStatsMapping.videoStatsLine(
+                codec = codec,
+                newFrame = if (asked) seen else null,
+                receivedFps = params.receivedFramerate,
+                captureFps = params.sentFramerate,
+                receivedSize = received?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
+                sentSize = sent?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
+                decoder = VideoCodecComponent.describe(codec, encoder = false),
+                encoder = VideoCodecComponent.describe(codec, encoder = true),
+            )
+        )
+    }
+
+    private fun keepaliveTick() {
+        // Prune bookkeeping for accounts removed since the last tick.
+        keepaliveLastTrafficMs.keys.retainAll(accounts.keys)
+        keepaliveDeadReported.retainAll(accounts.keys)
+        keepaliveProbeUptimeMs.keys.retainAll(accounts.keys)
+        // Two clocks, on purpose (#866): the age anchor is a monotonic
+        // wall-clock (elapsedRealtime counts CPU sleep), while the in-flight
+        // probe timeout is measured on uptimeMillis, which stops during deep
+        // sleep. A tick deferred by sleep may therefore see a stale age (it
+        // probes) but can never age a probe into a false dead verdict.
+        val now = SystemClock.elapsedRealtime()
+        val nowUptime = SystemClock.uptimeMillis()
+        for ((id, acc) in accounts.entries.toList()) {
+            val action = linphoneKeepaliveTickAction(
+                lastSuccessfulTrafficMs = keepaliveLastTrafficMs[id] ?: 0L,
+                nowMs = now,
+                nowUptimeMs = nowUptime,
+                coreStateIsOk = acc.state == LinRegState.Ok,
+                deadAlreadyReported = id in keepaliveDeadReported,
+                // One retry owner: while a recovery rung is queued it sends
+                // the REGISTER; the tick only keeps the dead verdict.
+                recoveryPending = recoveryRunnables.containsKey(id),
+                probeInFlightUptimeMs = keepaliveProbeUptimeMs[id] ?: 0L,
+            )
+            if (action.reportDead) {
+                keepaliveDeadReported.add(id)
+                val honest = TransportLivenessPolicy.honestRegistrationState(
+                    RegistrationState.REGISTERED,
+                    TransportLivenessPolicy.Liveness.DEAD,
+                )
+                listener.onRegistrationChanged(
+                    AccountStatus(id, honest, TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL)
+                )
+                log("keepalive: transport known dead; honest state published")
+            }
+            if (action.probe) {
+                // The probe is the only end-to-end proof: a REGISTER on the
+                // existing flow. Record it in flight (uptime clock) so the
+                // next ticks can tell an unanswered probe from mere silence.
+                // Stamp BEFORE the send: a synchronous/re-entrant concluding
+                // callback (Ok/Failed clears the marker) must not be
+                // resurrected by a later stamp. Remove only when it throws.
+                keepaliveProbeUptimeMs[id] = nowUptime
+                val sent = runCatching { acc.refreshRegister() }.isSuccess
+                if (!sent) keepaliveProbeUptimeMs.remove(id)
+            }
+        }
+    }
+
+    private fun handleRegistration(account: Account, state: LinRegState, message: String) {
+        val id = accountIdOf(account) ?: return
+        // Issue #755 E1 follow-up: dead-episode suppression is cleared ONLY
+        // by an establishing Ok (in the branch below) — never by arbitrary
+        // callbacks, whose refresh/progress evidence must not resurrect
+        // Online/Registering over the honest ERROR (see publish override).
+        val errInfo = account.errorInfo
+        val code = errInfo?.protocolCode ?: 0
+        val phrase = errInfo?.phrase.orEmpty()
+
+        fun failureDetail(): String = registrationFailureDetail(
+            code = code,
+            phrase = phrase,
+            message = message,
+            relayActive = id in relayedAccountIds,
+            relayRequested = accountMeta[id]?.useEmbeddedTailscale == true,
+            embeddedTailscaleRunning = embeddedTailscaleRunningProvider(),
+        )
+
+        val evidence = (registrationEvidence[id] ?: RegistrationEvidence())
+            .after(state.name, code)
+        registrationEvidence[id] = evidence
+
+        var mapped: RegistrationState
+        var detail = ""
+        when {
+            state == LinRegState.Ok -> {
+                cancelRecovery(id)
+                consecutive503Failures.remove(id)
+                // Issue #755: a successful registration is the last proven
+                // traffic on this transport (keepalive schedule anchor).
+                keepaliveLastTrafficMs[id] = SystemClock.elapsedRealtime()
+                // E1 follow-up: establishing success ends the dead episode.
+                keepaliveDeadReported.remove(id)
+                // #866: the probe (if any) is answered; it is no longer a
+                // candidate failure.
+                keepaliveProbeUptimeMs.remove(id)
+                mapped = RegistrationState.REGISTERED
+                detail = "OK"
+            }
+            state == LinRegState.Progress -> mapped = RegistrationState.REGISTERING
+            state.name == "Refreshing" -> {
+                // Issue #492: Refreshing is a re-registration attempt, not
+                // proof of registration. Only an account that has been Ok
+                // and now refreshes without an error stays REGISTERED;
+                // a failed (code >= 400) or never-registered refresh must
+                // never flip the UI online (false "SIP Online" under a
+                // captive portal / dead uplink). The last error and any
+                // Failed callback are sticky so a refresh that no longer
+                // carries errorInfo cannot re-affirm a failed registration
+                // before a real success.
+                mapped = refreshingRegistrationState(
+                    code = code,
+                    previouslyRegistered = evidence.registered,
+                    lastErrorCode = evidence.lastErrorCode,
+                    failedSinceOk = evidence.failedSinceOk,
+                )
+                if (mapped == RegistrationState.ERROR) {
+                    detail = registrationFailureDetail(
+                        code = code,
+                        phrase = phrase,
+                        message = message,
+                        relayActive = id in relayedAccountIds,
+                        relayRequested = accountMeta[id]?.useEmbeddedTailscale == true,
+                        embeddedTailscaleRunning = embeddedTailscaleRunningProvider(),
+                        stickyCode = evidence.lastErrorCode,
+                    )
+                }
+            }
+            state == LinRegState.Failed -> {
+                mapped = RegistrationState.ERROR
+                // #866: the transaction concluded with a failure; the
+                // Failed path below owns the ERROR publish and the recovery
+                // ladder. Drop the in-flight probe so it can never later
+                // age into a second, duplicate dead verdict.
+                keepaliveProbeUptimeMs.remove(id)
+                // Issue #365: a direct account failing with io/503 while the
+                // embedded node is RUNNING gets the remedy in the detail. This is
+                // a hint only, never a route change: the relay-required refusal
+                // in syncAccounts stays fail-closed and untouched.
+                detail = failureDetail()
+                val text = "$phrase $message".lowercase()
+                val isRecoverable = code == 503 || code == 408 || code == 0 ||
+                    text.contains("io error") || text.contains("unavailable") || text.contains("timeout")
+                if (isRecoverable) {
+                    scheduleTransientRecovery(id, code)
+                }
+            }
+            else -> mapped = RegistrationState.UNREGISTERED
+        }
+
+        // Issue #755 E1 follow-up: during a reported dead episode, refresh/
+        // progress evidence (incl. from the tick's own probe) must not
+        // overwrite the honest ERROR with Online/Registering. Ok cleared
+        // suppression above, so establishing successes publish normally.
+        if (TransportLivenessPolicy.deadEpisodeHoldsHonestError(id in keepaliveDeadReported, mapped)) {
+            mapped = RegistrationState.ERROR
+            detail = TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL
+        }
+
+        log("Registration ${state.name} ${if (code > 0) "$code " else ""}".trim())
+        // Issue #755: engine-neutral record at the same seam the UI sees.
+        diagnostics?.registrationChanged("linphone", id, mapped, detail)
+        listener.onRegistrationChanged(AccountStatus(id, mapped, detail))
+    }
+
+    // ---------------------------------------------------------------- Calls
+
+    /** Strictly requires the exact requested accountId to exist in Linphone Core. Never falls back. */
+    override fun makeCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean,
+        onCreated: (String) -> Unit
+    ): String? {
+        if (closedFlag) return null // #46 residual: closed-guard, see syncAccounts.
+        val meta = accountMeta[accountId]
+        val linAccount = accounts[accountId]
+        if (meta == null || linAccount == null) {
+            log("Call blocked: SIP account not registered/loaded in engine")
+            return null
+        }
+        // Issue #50 defense in depth (syncAccounts already refuses these):
+        // never place a mandatory call the engine cannot protect.
+        if (meta.mediaEncryptionMandatory &&
+            (meta.mediaEncryption == SipMediaEncryption.NONE || meta.transport != SipTransport.TLS)
+        ) {
+            log("Call blocked: mandatory encryption cannot be enforced for this account")
+            return null
+        }
+        // #845: keep the resolved user part for the lab call-eligibility rule
+        // (outgoing echo test only); normal calls ignore it.
+        val resolvedTarget = resolvedTargetOf(target, meta.identityHostBracketedOrRaw()) ?: return null
+        val uri = resolvedTarget.uri
+        val address = factory.createAddress(uri)
+        if (address == null) {
+            log("Call failed: invalid address")
+            return null
+        }
+        val params = core.createCallParams(null)
+        if (params == null) {
+            log("Call failed: cannot create call params")
+            return null
+        }
+        runCatching { core.defaultAccount = linAccount }
+        params.setAccount(linAccount)
+        params.mediaEncryption = toLinphoneEncryption(meta.mediaEncryption)
+        params.isVideoEnabled = withVideo
+        params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
+
+        // Issue #50: after a 488 to an RTP/SAVP offer liblinphone sends the
+        // INVITE again by itself with RTP/AVP (MediaSessionPrivate::failure).
+        // It reads this switch when the 488 arrives, so it stays off while any
+        // call that requires encryption is alive. Lines with optional
+        // encryption keep the fallback.
+        val requiredMode = EncryptionGuard.requiredEncryption(
+            meta.mediaEncryption, meta.mediaEncryptionMandatory,
+        )
+        core.config.setInt(
+            "sip", "retry_invite_after_offeranswer_failure",
+            if (requiredMode != null || requiredByKey.isNotEmpty()) 0 else 1,
+        )
+
+        val key = UUID.randomUUID().toString()
+        val call = invite.start(
+            create = { core.inviteAddressWithParams(address, params) },
+            bind = {
+                calls[key] = it
+                attachCallListener(key, it)
+                requiredMode?.let { required -> requiredByKey[key] = required }
+                socksTurnBindings[accountId]?.let { binding ->
+                    callSocksTurnBindingByKey[key] = accountId to binding
+                }
+                if (MediaRelayGuard.requiredRelay(meta.mediaRelayPolicy) && accountId !in socksTurnBindings) {
+                    relayRequiredByKey.add(key)
+                }
+            },
+            matches = { keyOf(it) == key },
+            terminal = { it.state.isTerminal() },
+            publish = { onCreated(key) }
+        )
+        if (call == null) {
+            detachCallListener(key)
+            calls.remove(key)
+            callSocksTurnBindingByKey.remove(key)
+            requiredByKey.remove(key)
+            relayRequiredByKey.remove(key)
+            relayFirstNonRelayAtMsByKey.remove(key)
+            labAudioEnd(key)
+            log("Call failed: INVITE did not create a live call")
+            return null
+        }
+        // #845: only after the INVITE exists, and before the main looper can
+        // dispatch its first media state, so the audio stream starts in the
+        // SDK's file mode when this account was configured over adb AND the
+        // destination is the echo test.
+        val labActive = labAudioBegin(key, accountId, incoming = false, targetUser = resolvedTarget.user)
+        // #831 preselect: same pre-media window — choose Bluetooth now so
+        // the streams open once on the headset (see preselectBluetoothDevices).
+        if (!labActive) preselectBluetoothDevices(key, call)
+        // #831 D5: arm the debug capture probe for the PBX recorder extension
+        // (the #831 uplink test). Release builds never arm it.
+        if (debugBuild && resolvedTarget.user == CaptureProbePolicy.RECORDER_EXTENSION) {
+            captureProbeArmedKeys.add(key)
+        }
+        val modeTag = if (withVideo) "VIDEO " else ""
+        val encTag = if (meta.mediaEncryption != SipMediaEncryption.NONE) " [${meta.mediaEncryption.shortLabel}]" else ""
+        log("${modeTag}INVITE queued$encTag")
+
+        return key
+    }
+
+    private fun Call.State.isTerminal() =
+        this == Call.State.Error || this == Call.State.End || this == Call.State.Released
+
+    override fun answer(key: String, withVideo: Boolean) {
+        if (closedFlag) return // #46 residual: closed-guard, see syncAccounts.
+        val call = calls[key] ?: run {
+            log("Answer failed: call not found")
+            return
+        }
+        val st = call.state
+        if (st != Call.State.IncomingReceived && st != Call.State.IncomingEarlyMedia) {
+            log("Answer skipped: call state is ${st.name}")
+            return
+        }
+        val (accountId, pinnedEncryption) = incomingPins[key] ?: run {
+            log("Answer failed: incoming identity not pinned")
+            return
+        }
+        // Issue #50 defense in depth (checker note: with today's INVITE-time
+        // pinning both maps come from the same meta read, so this only
+        // trips if a future change lets them diverge — the load-bearing
+        // refusal is the syncAccounts gate; this keeps answer fail-closed
+        // even so): a mandatory pin must match the pinned mode.
+        val requiredPin = requiredByKey[key]
+        if (requiredPin != null && pinnedEncryption != requiredPin) {
+            log("Answer failed: mandatory encryption pin mismatch")
+            return
+        }
+        runCatching {
+            // Issue #49 residual: mode and mandatory bit both come from the
+            // INVITE-time pin, never from current account meta. requiredByKey
+            // holds exactly the modes pinned as mandatory when this call was
+            // bound, so edits while ringing cannot change this call.
+            // Issue #50: never mutate core-global encryption defaults; policy
+            // is enforced per call and we fail closed if params are unavailable.
+            val params = core.createCallParams(call)
+            if (params == null) {
+                log("Answer failed: cannot create call params")
+                return@runCatching
+            }
+            params.isAudioEnabled = true
+            params.isVideoEnabled = withVideo
+            params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
+            if (pinnedEncryption != SipMediaEncryption.NONE) {
+                params.mediaEncryption = toLinphoneEncryption(pinnedEncryption)
+            }
+            // #845: incoming calls are never file-fed (the guard refuses
+            // before any media); they keep the normal mic and speaker.
+            val labActive = labAudioBegin(key, accountId, incoming = true, targetUser = null)
+            // #831 preselect: choose Bluetooth before accept opens the
+            // streams, so they open once on the headset (see
+            // preselectBluetoothDevices). Ringing already stopped in the
+            // coordinator, so no ringtone reroutes.
+            if (!labActive) preselectBluetoothDevices(key, call)
+            log("Accepting SIP call (state=${st.name}, video=$withVideo)")
+            call.acceptWithParams(params)
+        }.onFailure { err ->
+            log("Answer error: ${err.javaClass.simpleName}")
+        }
+    }
+
+    // ---------------------------------------------------------------- Video & Encryption Controls
+
+    override fun setVideoWindows(remoteView: Any?, previewView: Any?) {
+        runCatching {
+            core.nativeVideoWindowId = remoteView
+            core.nativePreviewWindowId = previewView
+        }
+    }
+
+    override fun setVideoEnabled(key: String, enabled: Boolean) {
+        val call = calls[key] ?: return
+        runCatching {
+            val params = core.createCallParams(call) ?: return
+            // Issue #50: re-pin the mandatory mode on every renegotiation;
+            // createCallParams must never silently drop protection.
+            requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
+            val remoteHasVideo = call.remoteParams?.isVideoEnabled == true
+            params.isVideoEnabled = enabled || remoteHasVideo
+            params.videoDirection = when {
+                enabled -> MediaDirection.SendRecv
+                remoteHasVideo -> MediaDirection.RecvOnly
+                else -> MediaDirection.Inactive
+            }
+            call.isCameraEnabled = enabled
+            // Issue #595: a remote video re-INVITE is already in flight
+            // (UpdatedByRemote, deferred in the state handler) with video
+            // in the remote params but not yet in the current params.
+            // A fresh update() collides with it and returns rc=-1, so
+            // accept the pending update instead; StreamsRunning then
+            // delivers the verdict via pendingVideoUpgradeKeys.
+            val pendingRemoteVideoUpgrade = enabled &&
+                call.state == Call.State.UpdatedByRemote &&
+                remoteHasVideo &&
+                call.currentParams?.isVideoEnabled != true
+            var upgradeSent = false
+            if (pendingRemoteVideoUpgrade) {
+                val acceptRc = call.acceptUpdate(params)
+                if (acceptRc == 0) {
+                    pendingVideoUpgradeKeys += key
+                    upgradeSent = true
+                    log("Accepted pending remote video upgrade")
+                } else {
+                    log("Video upgrade send failed rc=$acceptRc")
+                    if (enabled && key in connectedKeys) {
+                        listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                    }
+                }
+            } else {
+                val updateRc = call.update(params)
+                if (enabled && key in connectedKeys) {
+                    if (updateRc == 0) {
+                        pendingVideoUpgradeKeys += key
+                        upgradeSent = true
+                    } else {
+                        log("Video upgrade send failed rc=$updateRc")
+                        // #642: a failed send must not leave the camera
+                        // flagged as enabled (no false Video ON state).
+                        call.isCameraEnabled = false
+                        listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                    }
+                } else if (updateRc == 0) {
+                    upgradeSent = true
+                }
+                // Camera-off (disable) only claims success on an accepted update.
+                if (!enabled && updateRc == 0) upgradeSent = true
+            }
+            if (!enabled) pendingVideoUpgradeKeys.remove(key) // #532: user cancelled the pending upgrade; no verdict owed
+            emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
+            // #595: never claim video is on after a failed send (rc=-1).
+            if (upgradeSent) {
+                log("Video ${if (enabled) "enabled" else "disabled"} (re-INVITE)")
+            }
+            emitVideoState(key, call, incomingVideoOffer = false)
+        }.onFailure { err ->
+            log("Video toggle error: ${err.javaClass.simpleName}")
+        }
+    }
+
+    override fun respondToRemoteVideoUpgrade(key: String, accept: Boolean) {
+        val call = calls[key] ?: return
+        runCatching {
+            val params = core.createCallParams(call) ?: return
+            // Issue #50: re-pin the mandatory mode on renegotiation.
+            requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
+            params.isVideoEnabled = accept
+            params.videoDirection = if (accept) MediaDirection.SendRecv else MediaDirection.Inactive
+            call.isCameraEnabled = accept
+            val acceptRc = call.acceptUpdate(params)
+            emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
+            if (acceptRc == 0) {
+                log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
+            } else {
+                log("Video upgrade ${if (accept) "accept" else "decline"} failed rc=$acceptRc")
+                if (accept) {
+                    listener.onSipVideoUpgradeRejected(key, "video upgrade could not be sent")
+                }
+            }
+            // Keep derived-state emission (currentParams) even on failure so the
+            // UI reflects actual media state; never emit the success-shaped log.
+            emitVideoState(key, call, incomingVideoOffer = false)
+        }.onFailure { err ->
+            log("Video upgrade response error: ${err.javaClass.simpleName}")
+        }
+    }
+
+    override fun switchCamera(): Boolean {
+        val cameras = realCameraDevices()
+        if (cameras.size < 2) return false
+        val current = core.videoDevice
+        val idx = cameras.indexOf(current)
+        val next = cameras[(idx + 1) % cameras.size]
+        return runCatching {
+            core.videoDevice = next
+            log("Camera switched")
+            true
+        }.getOrDefault(false)
+    }
+
+    override fun canSwitchCamera(): Boolean = realCameraDevices().size >= 2
+
+    override fun verifyZrtpSas(key: String, verified: Boolean) {
+        val call = calls[key] ?: return
+        runCatching {
+            call.authenticationTokenVerified = verified
+            log("ZRTP SAS ${if (verified) "verified" else "rejected"}")
+            emitEncryptionState(key, call, call.authenticationToken, settled = true)
+        }
+    }
+
+    private fun realCameraDevices(): List<String> =
+        runCatching { core.videoDevicesList.toList() }
+            .getOrDefault(emptyList())
+            .filter { !it.contains("StaticImage", ignoreCase = true) }
+
+    private fun selectPreferredFrontCamera() {
+        val cameras = realCameraDevices()
+        val front = cameras.firstOrNull {
+            it.contains("front", ignoreCase = true) || it.contains("facing=1", ignoreCase = true)
+        } ?: cameras.firstOrNull()
+        if (front != null) {
+            runCatching { core.videoDevice = front }
+        }
+    }
+
+    private fun toLinphoneEncryption(enc: SipMediaEncryption): MediaEncryption = when (enc) {
+        SipMediaEncryption.NONE -> MediaEncryption.None
+        SipMediaEncryption.SRTP -> MediaEncryption.SRTP
+        SipMediaEncryption.DTLS -> MediaEncryption.DTLS
+        SipMediaEncryption.ZRTP -> MediaEncryption.ZRTP
+    }
+
+    private fun fromLinphoneEncryption(enc: MediaEncryption?): SipMediaEncryption = when (enc) {
+        MediaEncryption.SRTP -> SipMediaEncryption.SRTP
+        MediaEncryption.DTLS -> SipMediaEncryption.DTLS
+        MediaEncryption.ZRTP -> SipMediaEncryption.ZRTP
+        else -> SipMediaEncryption.NONE
+    }
+
+    /**
+     * Issue #50: the encryption mode in the caller's SDP offer, or null when it
+     * is unknown. liblinphone's remote params only report SRTP or None: None
+     * can also be a DTLS or ZRTP offer, so it is conclusive only for a line
+     * that requires SRTP. An INVITE without SDP has no audio stream here.
+     */
+    private fun offeredEncryption(call: Call, required: SipMediaEncryption?): SipMediaEncryption? {
+        val offer = runCatching { call.remoteParams }.getOrNull() ?: return null
+        if (!offer.isAudioEnabled) return null
+        val offered = fromLinphoneEncryption(offer.mediaEncryption)
+        return offered.takeIf { it != SipMediaEncryption.NONE || required == SipMediaEncryption.SRTP }
+    }
+
+    /**
+     * Returns true only when the encryption state was Forwarded to the
+     * listener as confirmed (#50): callers must not publish Connected (or
+     * confirm a resume) on a Hold/Terminate observation.
+     */
+    private fun emitEncryptionState(
+        key: String,
+        call: Call,
+        tokenOverride: String? = null,
+        settled: Boolean = false,
+    ): Boolean {
+        if (key in endedKeys) return false
+        val enc = fromLinphoneEncryption(call.currentParams?.mediaEncryption)
+        val required = requiredByKey[key]
+        val encName = enc.name
+        val reqName = required?.name ?: SipMediaEncryption.NONE.name
+        log("Media encryption enc=" + encName + " required=" + reqName)
+        // Issue #46: at Connected the params can still report NONE before
+        // negotiation settles (the callback can even arrive reentrantly
+        // inside acceptWithParams), so an unsettled NONE holds instead of
+        // terminating inline; EncryptionGuard semantics for settled
+        // observations are unchanged (see EncryptionConfirmationPolicy).
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        when (
+            EncryptionConfirmationPolicy.decide(
+                required = required,
+                negotiated = enc,
+                settled = settled,
+                firstMismatchAtMs = encryptionMismatchSinceByKey[key],
+                nowMs = nowMs,
+                graceMs = ENCRYPTION_SETTLE_GRACE_MS,
+            )
+        ) {
+            EncryptionConfirmationPolicy.Decision.Hold -> {
+                if (key !in encryptionMismatchSinceByKey) {
+                    encryptionMismatchSinceByKey[key] = nowMs
+                }
+                // Connected-distinct-from-confirmed (#50): no protected
+                // forward and no encryption-confirmed event while held.
+                log("Media encryption unconfirmed enc=$encName required=$reqName (awaiting settled negotiation)")
+                scheduleEncryptionSettle(key, call)
+                return false
+            }
+            EncryptionConfirmationPolicy.Decision.Terminate -> {
+                val endText = if (enc == SipMediaEncryption.NONE) {
+                    "unencrypted media rejected"
+                } else {
+                    "unexpected media encryption"
+                }
+                cancelEncryptionHold(key)
+                // Never terminate inline inside a core callback: on
+                // VM136 the Connected callback ran reentrantly inside
+                // acceptWithParams (Call/Core locks held) and the inline
+                // terminate() aborted liblinphone (SIGABRT, deterministic
+                // x2). Defer off the callback via the main handler (the
+                // recovery/Bluetooth-retry defer pattern in this file) so
+                // accept returns to the looper first; endedKeys in
+                // finishCall keeps this strictly once.
+                //
+                // PR #284 HOLD race: the posted runnable is tracked per
+                // key so a Forward that settles before it runs cancels
+                // it (removeCallbacks + holder token in
+                // cancelEncryptionHold, also reached from finishCall and
+                // shutdown), and it re-decides with fresh params at
+                // execution: a now-matching / not-required negotiation
+                // suppresses the hangup instead of ending a protected
+                // call. The endedKeys/identity guard stays in the action.
+                val termination = DeferredEncryptionTermination(
+                    requiredNow = { requiredByKey[key] },
+                    negotiatedNow = { fromLinphoneEncryption(call.currentParams?.mediaEncryption) },
+                    action = {
+                        if (!closedFlag && key !in endedKeys && calls[key] === call) {
+                            finishCall(key, endText)
+                            hangup(key)
+                        }
+                    },
+                )
+                encryptionTerminateRunnables[key] = termination
+                mainHandler.post(termination)
+                return false
+            }
+            EncryptionConfirmationPolicy.Decision.Forward -> cancelEncryptionHold(key)
+        }
+        if (relayRequiredByKey.contains(key)) {
+            val iceStateName = runCatching { call.audioStats?.iceState?.name }.getOrNull()
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            when (
+                RelayTerminationPolicy.decide(
+                    relayRequired = true,
+                    iceStateName = iceStateName,
+                    firstNonRelayAtMs = relayFirstNonRelayAtMsByKey[key],
+                    nowMs = nowMs
+                )
+            ) {
+                RelayTerminationPolicy.Decision.Forward -> {
+                    relayFirstNonRelayAtMsByKey.remove(key)
+                }
+                RelayTerminationPolicy.Decision.StartGrace -> {
+                    if (!relayFirstNonRelayAtMsByKey.containsKey(key)) {
+                        relayFirstNonRelayAtMsByKey[key] = nowMs
+                    }
+                }
+                RelayTerminationPolicy.Decision.Terminate -> {
+                    relayFirstNonRelayAtMsByKey.remove(key)
+                    log("Media relay not established")
+                    finishCall(key, "Media relay not established")
+                    hangup(key)
+                    return false
+                }
+            }
+        }
+        val sas = (tokenOverride ?: call.authenticationToken).orEmpty()
+        val verified = when (enc) {
+            SipMediaEncryption.ZRTP -> runCatching { call.authenticationTokenVerified }.getOrDefault(false)
+            SipMediaEncryption.SRTP, SipMediaEncryption.DTLS -> true
+            SipMediaEncryption.NONE -> false
+        }
+        listener.onCallEncryptionChanged(key, enc, verified, sas)
+        return true
+    }
+
+    /** Codec badge for the first-connect event (#50; shared by Connected and settle paths). */
+    private fun connectedBadge(call: Call): String {
+        val audioCodec = call.currentParams?.usedAudioPayloadType?.mimeType ?: "SIP"
+        val videoCodec = call.currentParams?.usedVideoPayloadType?.mimeType
+        return if (call.currentParams?.isVideoEnabled == true && !videoCodec.isNullOrBlank()) {
+            "$audioCodec / $videoCodec"
+        } else {
+            audioCodec
+        }
+    }
+
+    // Bounded settle re-check (RelayTerminationPolicy discipline): if no
+    // StreamsRunning/onCallEncryptionChanged observation settles the hold
+    // first, re-read the params once the grace window has elapsed and let
+    // the settled decision terminate (once, deferred) on a sustained NONE.
+    private fun scheduleEncryptionSettle(key: String, call: Call) {
+        if (encryptionSettleRunnables.containsKey(key)) return
+        val firstMismatchAtMs = encryptionMismatchSinceByKey[key] ?: return
+        val elapsedMs = android.os.SystemClock.elapsedRealtime() - firstMismatchAtMs
+        val task = Runnable {
+            encryptionSettleRunnables.remove(key)
+            if (closedFlag || key in endedKeys || calls[key] !== call) return@Runnable
+            // Issue #50 (checker): a Forward that arrives ONLY via this
+            // settle timer must still fire first-connect — the Connected
+            // observation was held, so no StreamsRunning may ever follow.
+            val forwarded = emitEncryptionState(key, call, settled = true)
+            if (forwarded && connectedKeys.add(key)) {
+                val badge = connectedBadge(call)
+                log("SIP connected ($badge)")
+                listener.onCallConnected(key, badge)
+            }
+        }
+        encryptionSettleRunnables[key] = task
+        mainHandler.postDelayed(task, (ENCRYPTION_SETTLE_GRACE_MS - elapsedMs).coerceAtLeast(0L))
+    }
+
+    private fun cancelEncryptionHold(key: String) {
+        encryptionMismatchSinceByKey.remove(key)
+        encryptionSettleRunnables.remove(key)?.let { mainHandler.removeCallbacks(it) }
+        // PR #284 HOLD: also cancel any posted deferred termination, so
+        // a Forward settle after posting cannot be hung up by it. The
+        // holder token covers a runnable already dequeued by the handler.
+        encryptionTerminateRunnables.remove(key)?.let {
+            it.cancel()
+            mainHandler.removeCallbacks(it)
+        }
+    }
+
+    private fun emitVideoState(key: String, call: Call, incomingVideoOffer: Boolean) {
+        val currentParams = call.currentParams
+        val videoEnabled = currentParams?.isVideoEnabled == true
+        val dir = currentParams?.videoDirection
+        val localActive = videoEnabled &&
+            (dir == MediaDirection.SendRecv || dir == MediaDirection.SendOnly) &&
+            runCatching { call.isCameraEnabled }.getOrDefault(true)
+        val remoteActive = videoEnabled &&
+            (dir == MediaDirection.SendRecv || dir == MediaDirection.RecvOnly)
+        // Issue #642: derive the codec chip from the settled params at this
+        // transition (connectedBadge), so a mid-call video upgrade updates
+        // the badge instead of keeping the initial audio-only snapshot.
+        val codecBadge = connectedBadge(call)
+        listener.onCallVideoStateChanged(
+            callKey = key,
+            localVideoEnabled = localActive,
+            remoteVideoEnabled = remoteActive,
+            incomingVideoOffer = incomingVideoOffer,
+            canSwitchCamera = canSwitchCamera(),
+            codecName = codecBadge
+        )
+    }
+
+    /**
+     * Media item (b): camera/display failures are CallListener callbacks,
+     * not CoreListener ones. One stub per tracked call; all other callbacks
+     * keep their interface defaults. Events are identity- and tombstone-
+     * guarded exactly like the core listener, then forwarded on the same
+     * (main) thread as every other engine callback.
+     */
+    private fun attachCallListener(key: String, call: Call) {
+        if (callListeners.containsKey(key)) return
+        val callListener = object : CallListenerStub() {
+            override fun onCameraNotWorking(call: Call, cameraName: String) {
+                if (closedFlag || key in endedKeys || calls[key] !== call) return
+                log("Video camera not working")
+                listener.onSipCameraNotWorking(key)
+            }
+
+            override fun onNextVideoFrameDecoded(call: Call) {
+                if (closedFlag || key in endedKeys || calls[key] !== call) return
+                videoFrameSeenKeys.add(key)
+            }
+
+            override fun onVideoDisplayErrorOccurred(call: Call, errorCode: Int) {
+                if (closedFlag || key in endedKeys || calls[key] !== call) return
+                log("Video display error")
+                listener.onSipVideoDisplayError(key)
+            }
+        }
+        // Tracked before registering so a synchronous callback is never left
+        // with an untracked listener; a failed registration drops it again.
+        callListeners[key] = callListener
+        if (runCatching { call.addListener(callListener) }.isFailure) {
+            callListeners.remove(key)
+        }
+    }
+
+    private fun detachCallListener(key: String) {
+        val callListener = callListeners.remove(key) ?: return
+        calls[key]?.let { call -> runCatching { call.removeListener(callListener) } }
+    }
+
+    override fun decline(key: String, busy: Boolean): Boolean {
+        val call = calls[key] ?: return false
+        return runCatching { call.decline(if (busy) Reason.Busy else Reason.Declined) == 0 }.getOrDefault(false)
+    }
+
+    override fun hangup(key: String): Boolean {
+        val call = calls[key] ?: return false
+        val accepted = runCatching { call.terminate() == 0 }.getOrDefault(false)
+        if (accepted) cancelBluetoothRetry(key)
+        return accepted
+    }
+
+    override fun reconcileEnd(key: String): Boolean {
+        val call = calls[key] ?: return false
+        if (key in endedKeys) return false
+        val state = runCatching { call.state }.getOrNull() ?: return false
+        if (calls[key] !== call || key in endedKeys) return false
+        return when (state) {
+            Call.State.Error, Call.State.End, Call.State.Released -> {
+                finishCall(key, "Call ended")
+                if (state == Call.State.Released && calls.remove(key, call)) endedKeys.remove(key)
+                false
+            }
+            Call.State.IncomingReceived, Call.State.IncomingEarlyMedia,
+            Call.State.Connected, Call.State.StreamsRunning, Call.State.Paused, Call.State.PausedByRemote,
+            Call.State.OutgoingRinging, Call.State.OutgoingEarlyMedia, Call.State.OutgoingProgress ->
+                runCatching { core.calls.any { it === call } }.getOrDefault(false) &&
+                    calls[key] === call && key !in endedKeys
+            else -> false
+        }
+    }
+
+    override fun hasCall(key: String): Boolean = calls.containsKey(key)
+
+    /**
+     * Issue #55 live gate: the call must still exist in the engine, still be
+     * a pinned incoming call, not be in the ended tombstone, and still be in
+     * an incoming state. `calls.containsKey` alone is true for a declined
+     * call until `Released`, which is exactly the stale window #55 closes.
+     */
+    override fun isLiveIncomingCall(key: String): Boolean {
+        if (closedFlag || key in endedKeys || key !in incomingPins) return false
+        val call = calls[key] ?: return false
+        val st = runCatching { call.state }.getOrNull() ?: return false
+        return st == Call.State.IncomingReceived || st == Call.State.IncomingEarlyMedia
+    }
+
+    override fun getCallStats(key: String): SipCallStatsSnapshot? {
+        val call = calls[key] ?: return null
+        return runCatching {
+            val audio = call.audioStats
+            val params = call.currentParams
+            val videoEnabled = params?.isVideoEnabled == true
+            val audioPt = params?.usedAudioPayloadType
+            val videoPt = if (videoEnabled) params.usedVideoPayloadType else null
+            // Issue #489: the pinned SDK exposes per-stream stats; video is read
+            // only while video is negotiated so a stale/empty stream never adds noise.
+            val video = if (videoEnabled) runCatching { call.videoStats }.getOrNull() else null
+            // Camera facts are Core-level, not part of CallStats (javap 5.4.129:
+            // Core.getVideoDevice / Core.getCurrentPreviewVideoDefinition).
+            // Each read is isolated: an SDK throw must not discard the whole snapshot.
+            val cameraDevice = if (videoEnabled) runCatching { core.videoDevice }.getOrNull() else null
+            val previewSize = if (videoEnabled) {
+                runCatching { core.currentPreviewVideoDefinition }.getOrNull()
+                    ?.let { LinphoneStatsMapping.previewSize(it.width, it.height) }
+            } else {
+                null
+            }
+            // #831 G1 uplink debug figure: javap-verified 5.4.129 APIs
+            // (Core.isMicEnabled, Call.getMicrophoneMuted). Each read is
+            // isolated so an SDK throw leaves that flag null, not the snapshot.
+            val micEnabled = runCatching { core.isMicEnabled }.getOrNull()
+            val microphoneMuted = runCatching { call.microphoneMuted }.getOrNull()
+            val enc = fromLinphoneEncryption(params?.mediaEncryption)
+            val srtpSuite = audio?.srtpSuite?.name.orEmpty()
+            val encText = when {
+                enc == SipMediaEncryption.NONE -> "None"
+                srtpSuite.isNotBlank() && !srtpSuite.equals("Invalid", ignoreCase = true) ->
+                    "${enc.shortLabel} ($srtpSuite)"
+                else -> enc.shortLabel
+            }
+            val jitterMs = audio?.let {
+                if (it.jitterBufferSizeMs > 0f) it.jitterBufferSizeMs
+                else it.receiverInterarrivalJitter * 1000f
+            } ?: 0f
+            val rttMs = ((audio?.roundTripDelay ?: 0f) * 1000f).coerceAtLeast(0f)
+            SipCallStatsSnapshot(
+                remotePeer = runCatching { call.remoteAddress?.asStringUriOnly() }.getOrNull().orEmpty(),
+                sipCallId = runCatching { call.callLog?.callId }.getOrNull().orEmpty(),
+                audioCodec = audioPt?.mimeType.orEmpty().ifBlank { "—" },
+                audioSampleRateHz = audioPt?.clockRate ?: 0,
+                videoCodec = videoPt?.mimeType.orEmpty(),
+                encryption = encText,
+                downloadKbps = (audio?.downloadBandwidth ?: 0f).coerceAtLeast(0f),
+                uploadKbps = (audio?.uploadBandwidth ?: 0f).coerceAtLeast(0f),
+                packetsRecv = (audio?.rtpPacketRecv ?: 0).coerceAtLeast(0),
+                packetsSent = (audio?.rtpPacketSent ?: 0).coerceAtLeast(0),
+                bytesRecv = (audio?.rtpRecv ?: 0).coerceAtLeast(0),
+                bytesSent = (audio?.rtpSent ?: 0).coerceAtLeast(0),
+                lossRateRxPercent = (audio?.localLossRate ?: 0f).coerceAtLeast(0f),
+                lossRateTxPercent = (audio?.senderLossRate ?: 0f).coerceAtLeast(0f),
+                discardedPackets = (audio?.rtpDiscarded ?: 0).coerceAtLeast(0),
+                jitterMs = jitterMs.coerceAtLeast(0f),
+                roundTripMs = rttMs,
+                // #754: RTCP RX bandwidth (oRTP 1 s sliding window) is the
+                // only RTCP-received evidence the SDK exposes; the media
+                // inactivity policy reads it as "RTCP arrived recently".
+                rtcpDownloadKbps = (audio?.rtcpDownloadBandwidth ?: 0f).coerceAtLeast(0f),
+                iceState = audio?.iceState?.name ?: "unknown",
+                // Issue #489 extensions. Only javap-verified 5.4.129 sources are
+                // read; everything the pinned SDK does not expose stays null.
+                videoDirection = LinphoneStatsMapping.directionToken(params?.videoDirection?.name),
+                bitrateKbps = LinphoneStatsMapping.aggregateBitrateKbps(
+                    audioDownloadKbps = audio?.downloadBandwidth,
+                    audioUploadKbps = audio?.uploadBandwidth,
+                    videoDownloadKbps = video?.downloadBandwidth,
+                    videoUploadKbps = video?.uploadBandwidth,
+                ),
+                packetLoss = LinphoneStatsMapping.cumulativePacketLoss(
+                    audio = audio?.rtpCumPacketLoss,
+                    video = video?.rtpCumPacketLoss,
+                ),
+                cameraFacing = LinphoneStatsMapping.cameraFacing(cameraDevice),
+                cameraWidth = previewSize?.first,
+                cameraHeight = previewSize?.second,
+                // #831 G1 mic flags (pinned 5.4.129; null on SDK throw).
+                micEnabled = micEnabled,
+                microphoneMuted = microphoneMuted
+            )
+        }.getOrNull()
+    }
+
+    override fun setMute(muted: Boolean) {
+        core.setMicEnabled(!muted)
+        // #834 defence in depth: the NEAR tap copies nothing while muted
+        // (the app-side queue gates again before its ring).
+        tapBridge?.setNearMuted(muted)
+    }
+
+    override fun canHold(): Boolean = !closedFlag // #57 capability pre-gate.
+
+    override fun setHold(key: String, hold: Boolean): Boolean {
+        val call = calls[key] ?: return false
+        val result = runCatching { if (hold) call.pause() == 0 else call.resume() == 0 }
+        val accepted = result.getOrDefault(false)
+        if (!accepted) {
+            val err = result.exceptionOrNull()
+            log(if (err != null) "Hold failed: ${err.javaClass.simpleName}" else "Hold failed")
+        }
+        val confirmed = accepted && calls[key] === call
+        if (confirmed) {
+            // Synchronous local-pause marker on engine acceptance (#58 residual):
+            // between pause() == 0 and the core's Paused callback the SDK would
+            // still return 0 from sendDtmf while transmitting nothing, so the
+            // DTMF guard must see the hold immediately (mirrors Baresip).
+            // Resume acceptance deliberately does NOT clear the marker: it
+            // clears only at StreamsRunning, which emits the confirmation
+            // callback (issue #57 step6 defect — see LinphoneLocalPauseMarker).
+            if (hold) localPauseMarker.onHoldAccepted(key) else localPauseMarker.onResumeAccepted(key)
+        }
+        return confirmed
+    }
+
+    /**
+     * Issue #60 S2 staging: the pinned SDK exposes recording (javap-verified
+     * signatures), so this engine reports support, but on-device recording
+     * is UNVERIFIED and no caller consumes these ops yet. True from
+     * [startRecording] means the engine confirmed [Call.isRecording] after
+     * the start call; a future indicator must key off that, never a tap.
+     */
+    override fun canRecordCall(): Boolean = true
+
+    override fun startRecording(key: String, path: String): Boolean {
+        val call = calls[key] ?: return false
+        val result = runCatching {
+            val params = core.createCallParams(call)
+            if (params == null) {
+                false
+            } else {
+                params.recordFile = path
+                call.params = params
+                call.startRecording()
+                call.isRecording && calls[key] === call
+            }
+        }
+        val accepted = result.getOrDefault(false)
+        if (!accepted) {
+            val err = result.exceptionOrNull()
+            log(if (err != null) "Recording start failed: ${err.javaClass.simpleName}" else "Recording start failed")
+        }
+        return accepted
+    }
+
+    override fun stopRecording(key: String): Boolean {
+        val call = calls[key] ?: return false
+        val result = runCatching {
+            if (call.isRecording) call.stopRecording()
+            !call.isRecording
+        }
+        val stopped = result.getOrDefault(false)
+        if (!stopped) {
+            val err = result.exceptionOrNull()
+            log(if (err != null) "Recording stop failed: ${err.javaClass.simpleName}" else "Recording stop failed")
+        }
+        return stopped
+    }
+
+    // ---------------------------------------------------------------- Lab file audio (#845)
+
+    /**
+     * #845 debug-lab only: swaps the microphone and the speaker for the SDK's
+     * own file filters on this call.
+     *
+     * Evidence on the pinned 5.4.129 SDK (javap of the cached AAR classes):
+     * `Core.setUseFiles(boolean)`, `Core.setPlayFile(String)`,
+     * `Core.setRecordFile(String)`. In liblinphone 5.4.129
+     * (`linphonecore.c` / `audio-stream.cpp`) `use_files` forces
+     * `captcard = playcard = nullptr` and starts the audio stream with
+     * `io.input = MSResourceFile(play_file)` and
+     * `io.output = MSResourceFile(record_file)`; mediastreamer wires
+     * `MSFilePlayer` as the sending-graph source and `MSFileRec` at the end of
+     * the receiving graph, so the source really is our uplink and the record
+     * really is downlink-only (not the mixed call recorder used by
+     * [startRecording]). Both filters are present in the shipped
+     * libmediastreamer2.so.
+     *
+     * Refuses unless this is a DEBUG build, [accountId] was configured over
+     * adb, and the call is an OUTGOING call to the PBX echo test
+     * ([LabAudioGate.callRefusal]): incoming calls and every other number
+     * keep the normal soundcard path. With a record file set the far end is
+     * written to it; with none the output file is null, so the local side
+     * still hears nothing. The record file is deliberately not handed to the
+     * SDK here: [labAudioSteps] splits the apply into steps, and
+     * `Core.setRecordFile()` only runs at StreamsRunning, when the stream's
+     * `soundwrite` filter exists. In this mode the SDK has no soundcard at all:
+     * `linphone_core_set_use_files` clears the ring/play/capture/media cards
+     * (`linphonecore.c:7506`, 5.4.129), `audio-stream.cpp:495-496` forces
+     * `captcard = playcard = nullptr`, the output resource is
+     * `MSResourceFile` (`audio-stream.cpp:557-558`), `Call`/`Core` device
+     * setters are no-ops (`call.cpp:1420-1435`, `core.cpp:1571-1590`) and the
+     * ring stream gets a null card (`tone-manager.cpp:109`). No speaker,
+     * headset or Bluetooth route is possible while a lab call is active.
+     */
+    private fun labAudioBegin(
+        key: String,
+        accountId: String,
+        incoming: Boolean,
+        targetUser: String?,
+    ): Boolean {
+        if (!BuildConfig.DEBUG) return false
+        // No adb session for this account: an ordinary call, nothing to refuse.
+        val config = LabAudioRegistry.configFor(accountId) ?: return false
+        // Booleans instead of identifiers: SIP diagnostics must not carry
+        // account ids or dialed strings (scripts/test_private_diagnostics.py).
+        val isEchoTarget = LabAudioGate.callRefusal(incoming = false, targetUser = targetUser) == null
+        LabAudioGate.callRefusal(incoming, targetUser)?.let { refusal ->
+            log("lab_audio_refused reason=${refusal.name.lowercase()} echo=$isEchoTarget")
+            return false
+        }
+        if (labAudioKey != null) {
+            log("lab_audio_refused reason=busy")
+            return false
+        }
+        val applied = runCatching {
+            applyLabAudioSteps(LabAudioStage.CALL_CREATED, config)
+            true
+        }.getOrElse { error ->
+            log("lab_audio_src apply failed: ${error.javaClass.simpleName}")
+            runCatching { core.setRecordFile(null) }
+            runCatching { core.setPlayFile(null) }
+            runCatching { core.setUseFiles(false) }
+            false
+        }
+        if (!applied) return false
+        labAudioKey = key
+        labAudioAccount = accountId
+        labAudioConfig = config
+        LabAudioRegistry.markActive(config)
+        log(
+            "lab_audio_src echo=$isEchoTarget file=${config.sourcePath} " +
+                "record=${config.recordPath ?: "-"} loop=${config.loop} active=true"
+        )
+        scheduleLabAudioOneShot(config)
+        return true
+    }
+
+    /** #845: the SDK file player always loops; a one-shot source is cut by swapping in silence. */
+    private fun scheduleLabAudioOneShot(config: LabAudioConfig) {
+        labAudioStop?.let(mainHandler::removeCallbacks)
+        labAudioStop = null
+        if (config.loop) return
+        val durationMs = LabWav.durationMs(File(config.sourcePath))
+        if (durationMs == null) {
+            log("lab_audio_src loop=false unreadable duration; SDK player loops")
+            return
+        }
+        val task = Runnable {
+            labAudioStop = null
+            if (labAudioKey == null) return@Runnable
+            runCatching {
+                val silence = LabWav.ensureSilence(appContext.filesDir)
+                core.setPlayFile(silence.absolutePath)
+                log("lab_audio_src one-shot done after ${durationMs}ms; silence loop")
+            }
+        }
+        labAudioStop = task
+        mainHandler.postDelayed(task, durationMs)
+    }
+
+    /**
+     * #845: re-assert the file source once the call is settled. Early media
+     * can start the stream while a ringback tone suppresses the play file;
+     * reopening here restarts the source from the beginning at answer time.
+     */
+    private fun labAudioResync(key: String) {
+        if (labAudioKey != key || !labAudioResyncedKeys.add(key)) return
+        // The session applied at call start, not the registry: an adb clear
+        // mid-call must not leave the running call without its re-assert.
+        val config = labAudioConfig ?: return
+        // First moment the stream filters exist: this is where the record
+        // file is opened (it must never be set at INVITE time, see
+        // [labAudioSteps] and the tombstone in its KDoc).
+        runCatching { applyLabAudioSteps(LabAudioStage.STREAM_RUNNING, config) }
+            .onFailure { err -> log("lab_audio_src resync failed: ${err.javaClass.simpleName}") }
+        scheduleLabAudioOneShot(config)
+        log(
+            "lab_audio_src resync record=${config.recordPath ?: "-"} active=true"
+        )
+    }
+
+    /**
+     * #845: executes the ordered steps from [labAudioSteps]. Splitting them by
+     * stage is what keeps `Core.setRecordFile()` away from a stream whose
+     * `soundwrite` filter does not exist yet.
+     */
+    private fun applyLabAudioSteps(stage: LabAudioStage, config: LabAudioConfig) {
+        for (step in labAudioSteps(stage, config.recordPath)) {
+            when (step) {
+                LabAudioStep.USE_FILES -> core.setUseFiles(true)
+                LabAudioStep.PLAY_FILE -> core.setPlayFile(config.sourcePath)
+                LabAudioStep.RECORD_FILE -> config.recordPath?.let { path ->
+                    File(path).parentFile?.mkdirs()
+                    core.setRecordFile(path)
+                }
+            }
+        }
+    }
+
+    /** #845: restores the microphone/speaker path; no-op for calls without lab audio. */
+    private fun labAudioEnd(key: String) {
+        if (labAudioKey != key) return
+        labAudioStop?.let(mainHandler::removeCallbacks)
+        labAudioStop = null
+        labAudioResyncedKeys.remove(key)
+        labAudioRestoreSoundcards()
+        log("lab_audio_src account=$labAudioAccount active=false")
+        labAudioKey = null
+        labAudioAccount = null
+        labAudioConfig = null
+        LabAudioRegistry.markInactive()
+    }
+
+    /**
+     * #845: `Core.useFiles` is process-global, so every exit path that can
+     * leave file mode behind (call end, apply failure, shutdown) funnels
+     * through here: clear both files first, then restore the soundcards.
+     */
+    private fun labAudioRestoreSoundcards() {
+        runCatching { core.setRecordFile(null) }
+        runCatching { core.setPlayFile(null) }
+        runCatching { core.setUseFiles(false) }
+    }
+
+    /**
+     * #845 shutdown path: end an active lab call and restore the soundcards
+     * even when bookkeeping says nothing is active, so a half-applied
+     * process-global file mode can never outlive the core.
+     */
+    private fun labAudioTeardown() {
+        labAudioKey?.let { labAudioEnd(it) }
+        labAudioRestoreSoundcards()
+    }
+
+    /**
+     * Issue #59 staging, unverified on device: delegate to the SDK
+     * conference surface (`Core.addToConference(Call): Int`, verified
+     * by javap against linphone-sdk-android 5.4.129; that SDK has no
+     * `Call.mergeIntoConference`). No caller consumes this yet. SDK
+     * conference semantics may require conference-server/chatroom
+     * setup; a device spike gates enablement. All keys are resolved
+     * before any SDK call, so an unknown key fails closed with
+     * nothing merged by this request.
+     */
+    override fun mergeIntoConference(keys: List<String>): Boolean {
+        if (keys.isEmpty()) {
+            log("mergeIntoConference refused: no calls")
+            return false
+        }
+        val resolved = ArrayList<Call>(keys.size)
+        for (key in keys) {
+            val call = calls[key]
+            if (call == null) {
+                log("mergeIntoConference refused: unknown call")
+                return false
+            }
+            resolved += call
+        }
+        val added = ArrayList<Call>(resolved.size)
+        for (call in resolved) {
+            val result = runCatching { core.addToConference(call) == 0 }
+            if (!result.getOrDefault(false)) {
+                val err = result.exceptionOrNull()
+                log(if (err != null) "mergeIntoConference failed: ${err.javaClass.simpleName}" else "mergeIntoConference failed")
+                // Issue #59: roll back a partial native merge — calls already
+                // added are removed again so the coordinator's "preserved
+                // separate" belief matches the engine state.
+                for (addedCall in added) {
+                    runCatching { core.removeFromConference(addedCall) }
+                }
+                return false
+            }
+            added += call
+        }
+        return true
+    }
+
+    /**
+     * Issue #59: conference mixing via [mergeIntoConference] is unverified
+     * on device (local mixing vs conference-server semantics, who hears
+     * whom). Until a three-endpoint device spike proves it, this engine
+     * reports no conference capability and the merge UI stays unavailable
+     * rather than offering a merge that may silently not mix audio.
+     */
+    override fun canConference(): Boolean = false
+
+    /** Issue #59 staging, unverified on device — see [mergeIntoConference]. */
+    override fun removeParticipant(key: String): Boolean {
+        val call = calls[key]
+        if (call == null) {
+            log("removeParticipant refused: unknown call")
+            return false
+        }
+        val result = runCatching { core.removeFromConference(call) == 0 }
+        val accepted = result.getOrDefault(false)
+        if (!accepted) {
+            val err = result.exceptionOrNull()
+            log(if (err != null) "removeParticipant failed: ${err.javaClass.simpleName}" else "removeParticipant failed")
+        }
+        return accepted && calls[key] === call
+    }
+
+    override fun sendDtmf(key: String, digit: Char): Boolean {
+        val call = calls[key] ?: run {
+            listener.onSipLog("DTMF refused: unknown call")
+            return false
+        }
+        // Normalize/validate via shared policy before any SDK call. Do not discard
+        // send failures: a non-zero/exceptional SDK result is reported as false.
+        // Issue #58 step 3: while Paused, the SDK returns 0 yet transmits
+        // nothing, so a locally held call is refused (one digit-free log
+        // line, not sent) before the SDK call via sendDtmfOnce's guard.
+        // Remote hold is refused too (#58 residual, parity with Baresip
+        // which conflates remote hold into its held flag).
+        return listener.sendDtmfOnce(
+            digit,
+            held = localPauseMarker.isLocallyPaused(key) || key in remoteHeldKeys
+        ) { call.sendDtmf(it) == 0 }
+    }
+
+    /**
+     * Routes BOTH playback and capture for the SIP media session.
+     *
+     * liblinphone lists Bluetooth/headset playback and record as separate devices; selecting only
+     * the output moves Android's communication output (bt_sco) while the VOIP_TX AudioRecord stays
+     * on the built-in microphone. Output is applied first (this is what starts SCO / switches the
+     * communication device on Android), then the paired capture device.
+     */
+    override fun setAudioRoute(key: String?, route: AudioRoute) {
+        cancelBluetoothRetry()
+        applyAudioRoute(key, route, mayRetry = true)
+    }
+
+    override fun movePlayerOffBluetooth(key: String, route: AudioRoute): Boolean {
+        val call = calls[key]
+        if (route == AudioRoute.BLUETOOTH || labAudioKey != null || closedFlag || key in endedKeys ||
+            call == null || call.state != Call.State.StreamsRunning
+        ) return false
+        val current = call.outputAudioDevice ?: return false
+        if (toAudioDeviceKind(current.type) != AudioDeviceKind.BLUETOOTH) return false
+        val output = selectAudioDevices(route, current.id).output ?: return false
+        if (toAudioDeviceKind(output.type) == AudioDeviceKind.BLUETOOTH) return false
+        cancelBluetoothRetry()
+        if (bluetoothLinkWait.pendingKey == key) bluetoothLinkWait.cancel()
+        cancelPlayerRebuild()
+        playerMovedOffBluetoothKey = key
+        // The link may drop as soon as the player leaves it. That is wanted now:
+        // the dead-link recovery must not bring the call back to the headset.
+        setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
+        call.outputAudioDevice = output
+        log("audio player moved to ${route.name} before the headset is released")
+        return true
+    }
+
+    private fun cancelBluetoothRetry(callKey: String? = null) {
+        val pending = pendingBluetoothRetry ?: return
+        if (callKey != null && pending.first != callKey) return
+        mainHandler.removeCallbacks(pending.second)
+        pendingBluetoothRetry = null
+    }
+
+    /**
+     * #831 preselect: choose the Bluetooth device while dialling or
+     * ringing, before the SDK opens its streams, so they open once on
+     * the headset instead of opening on phone devices at Connected and
+     * again after the post-ACTIVE Telecom echo apply (stream
+     * close/reopen churn, ~0.6s lost uplink at call start). RFC 3261
+     * §13.2.1: the INVITE/answer offer-answer exchange is unchanged —
+     * this only chooses the local rendering device before the stream
+     * starts; early media/ringback therefore renders on Bluetooth when
+     * a headset is present and never on the loudspeaker.
+     *
+     * Gated on a real Bluetooth playback device being listed (one
+     * reload+reselect while SCO is still opening) and on
+     * BLUETOOTH_CONNECT, so a headset-less call keeps today's default
+     * path unchanged and a preselect can never fall through
+     * applyAudioRoute's no-device fallback/release path mid-dial.
+     * Lab-fed calls never reach here (callers check labAudioBegin, and
+     * applyAudioRoute's own lab guard returns first anyway).
+     */
+    private fun preselectBluetoothDevices(key: String, call: Call) {
+        if (closedFlag || shutdownInProgress) return
+        if (!bluetoothConnectGrantedForReassert()) return
+        var selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
+        if (selection.output == null) {
+            runCatching { core.reloadSoundDevices() }
+            selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
+        }
+        if (selection.output == null) return
+        applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
+    }
+
+    private fun applyAudioRoute(key: String?, route: AudioRoute, mayRetry: Boolean) {
+        val linkWaitDone = bluetoothLinkWaitDone
+        bluetoothLinkWaitDone = false
+        // #845: a lab-fed call runs the SDK's file filters instead of
+        // soundcards; device route changes would fight that graph. This is
+        // the only place that selects output/capture devices, so returning
+        // here is what keeps every route request (earpiece/headset/speaker/
+        // Bluetooth) from opening a local playback device.
+        if (labAudioKey != null) {
+            log("lab_audio_src route request ignored while lab audio is active")
+            return
+        }
+        val call = if (key == null) core.currentCall else calls[key] ?: return
+        // The link may have come up during the wait and killed the phone player,
+        // so leaving the wait needs a player check even if the output is unchanged.
+        val linkWaitCancelled = route != AudioRoute.BLUETOOTH && bluetoothLinkWait.pendingKey != null &&
+            (key == null || bluetoothLinkWait.pendingKey == key)
+        if (route != AudioRoute.BLUETOOTH) {
+            // Another call's wait stays: that call still wants the headset.
+            if (linkWaitCancelled) bluetoothLinkWait.cancel()
+        } else if (key != null && bluetoothLinkWait.pendingKey == key) {
+            return // already requested; the end of the wait applies it
+        }
+        // #831: the SDK must accept the new device again before it is applied below.
+        // Repeated applies of one route must not lose the check they cancel here.
+        // A player that was moved ahead of this apply has not been checked yet.
+        val playerCheckWasPending = pendingPlayerRebuild != null || playerRebuildWindowEnd != null || linkWaitCancelled ||
+            (key != null && playerMovedOffBluetoothKey == key)
+        playerMovedOffBluetoothKey = null
+        if (route != AudioRoute.BLUETOOTH) cancelPlayerRebuild()
+        // #831 D1: returning to Bluetooth after leaving it must re-assert the
+        // communication device BEFORE the SDK applies (and restarts) its
+        // output stream, so the new stream opens on a live SCO link instead of
+        // looping on a disconnected one. First-time Bluetooth is left to
+        // Telecom, which establishes SCO itself (BT1/BT3 pass).
+        // #831 D4: that is not enough at call start — a fresh call has cycle
+        // NEVER (later echoes ON_BLUETOOTH), so D1 never fires when Telecom
+        // reports Bluetooth before SCO is up and the framework then moves the
+        // player stream away. Feed the live comm-device observation into the
+        // D4 rule here, before any SDK device apply, so a Bluetooth request
+        // on a dead comm link re-asserts SCO first (one shared call site).
+        val cycleBefore = bluetoothCycle(key)
+        val commDeviceIsBluetoothBeforeApply = bluetoothCommDeviceActive()
+        if (commDeviceIsBluetoothBeforeApply && key != null) {
+            // SCO observed live: end the mismatch episode (fresh budget for
+            // the next dead-comm episode).
+            bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
+        }
+        var reassertAccepted = false
+        if (!linkWaitDone && (BluetoothAudioRoutePolicy.shouldReassertCommunicationDevice(route, cycleBefore) ||
+            BluetoothAudioRoutePolicy.shouldReassertCommunicationDeviceWhenCommNotBluetooth(
+                appliedIsBluetooth = route == AudioRoute.BLUETOOTH,
+                commDeviceIsBluetooth = commDeviceIsBluetoothBeforeApply
+            ))
+        ) {
+            reassertAccepted = reassertBluetoothCommunicationDevice()
+        }
+        if (linkWaitDone) {
+            reassertAccepted = true
+        } else if (key != null && call != null && BluetoothAudioRoutePolicy.shouldWaitForBluetoothLink(
+                requestAccepted = reassertAccepted,
+                streamsRunning = call.state == Call.State.StreamsRunning,
+                commDeviceIsBluetooth = bluetoothCommDeviceActive()
+            )
+        ) {
+            waitForBluetoothLink(key, call, mayRetry)
+            return
+        }
+        val currentOutput = if (call != null) call.outputAudioDevice else core.outputAudioDevice
+        var selection = selectAudioDevices(route, currentOutput?.id)
+        if (BluetoothAudioRoutePolicy.shouldReloadForMissingOutput(selection.output != null)) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val previousRefresh = lastBluetoothDeviceRefresh
+            if (BluetoothRetryPolicy.shouldRefresh(now, previousRefresh)) {
+                lastBluetoothDeviceRefresh = now
+                core.reloadSoundDevices()
+                selection = selectAudioDevices(route, currentOutput?.id)
+                if (debugBuild) {
+                    val types = core.extendedAudioDevices.map { it.type.name }.distinct().sorted()
+                    log("audio device refresh: route=${route.name} playback available=${selection.output != null}; types=$types")
+                }
+            }
+        }
+        val output = selection.output
+        if (output == null) {
+            val keyActive = key != null && call != null && key !in endedKeys &&
+                core.currentCall?.let(::keyOf) == key
+            // shouldScheduleRetry already implies key != null via keyActive; the conjunct
+            // re-narrows `key` inside the block exactly as the pre-extraction condition did.
+            if (BluetoothRetryPolicy.shouldScheduleRetry(route, mayRetry, keyActive) && key != null) {
+                val scheduleNow = android.os.SystemClock.elapsedRealtime()
+                val delayMs =
+                    BluetoothRetryPolicy.retryDelayMs(scheduleNow, lastBluetoothDeviceRefresh)
+                val task = Runnable {
+                    pendingBluetoothRetry = null
+                    if (!closedFlag && key !in endedKeys && calls[key] === call && core.currentCall?.let(::keyOf) == key) {
+                        applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
+                    }
+                }
+                pendingBluetoothRetry = key to task
+                mainHandler.postDelayed(task, delayMs)
+            }
+            // No playback device for the requested route: fall back to the core default
+            // output instead of leaving the previous (possibly stale) route selected.
+            // Capture is deliberately left unchanged. The pinned 5.4.129 SDK is not in
+            // this seat's Gradle caches, so defaultOutputAudioDevice is not javap-verified
+            // here (VM132); core.outputAudioDevice is the in-tree precedent for Core
+            // playback access (currentOutput above and the apply branch below).
+            val fallback = SipAudioDevicePolicy.withFallbackOutput(
+                selection,
+                core.defaultOutputAudioDevice ?: core.outputAudioDevice
+            ).output
+            log(SipAudioDevicePolicy.describe(route = route, outputType = fallback?.type?.let(::toAudioDeviceKind), inputType = selection.input?.type?.let(::toAudioDeviceKind), inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
+            // BT-SCO silent-call guard: release a stuck Bluetooth comm
+            // device BEFORE applying the fallback, then tell the SDK the
+            // Android route changed so mic/player restart on the fallback.
+            // Keyed on the APPLIED fallback device, not the requested
+            // route: a Bluetooth request that fell back to a non-Bluetooth
+            // default output must release too (checker note on #576).
+            val appliedRoute =
+                if (fallback != null && toAudioDeviceKind(fallback.type) == AudioDeviceKind.BLUETOOTH) {
+                    AudioRoute.BLUETOOTH
+                } else {
+                    AudioRoute.EARPIECE
+                }
+            val btRelease = releaseBluetoothCommDeviceIfNeeded(
+                appliedRoute, key,
+                // A Bluetooth request that fell back must not pin the call to the phone.
+                clearFailedBefore = !mayRetry && route != AudioRoute.BLUETOOTH
+            )
+            if (fallback != null) {
+                if (call != null) {
+                    call.outputAudioDevice = fallback
+                } else {
+                    core.outputAudioDevice = fallback
+                }
+            }
+            if (BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(btRelease)) {
+                runCatching { core.audioRouteChanged() }
+            }
+            val commDeviceIsBluetooth = bluetoothCommDeviceActive()
+            val appliedIsBluetooth = appliedRoute == AudioRoute.BLUETOOTH
+            val linkUnproven = appliedIsBluetooth &&
+                cycleBefore == BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH && !reassertAccepted
+            // #831 D1 honest log: never print the matched/CONFIRMED shape for
+            // Bluetooth while Android's communication device is not Bluetooth.
+            if (appliedIsBluetooth &&
+                (linkUnproven || !BluetoothAudioRoutePolicy.commDeviceMatchesRoute(true, commDeviceIsBluetooth))
+            ) {
+                log("Audio route ${route.name}: unavailable; communication device is not Bluetooth")
+            }
+            publishAudioRouteReport(
+                key ?: call?.let(::keyOf), route, selection,
+                commDeviceStillBluetooth = btRelease == BluetoothAudioRoutePolicy.Release.STUCK,
+                commDeviceIsBluetooth = commDeviceIsBluetooth,
+                appliedIsBluetooth = appliedIsBluetooth,
+                linkUnproven = linkUnproven
+            )
+            setBluetoothCycle(key, BluetoothAudioRoutePolicy.settledCycle(bluetoothCycle(key), appliedIsBluetooth, reassertAccepted))
+            // #831 (S20 repro: Speaker -> Phone lands on Bluetooth): a
+            // non-Bluetooth request whose selection missed fell back to
+            // a different route (typically the Bluetooth default output
+            // on a headset-connected call) — schedule ONE delayed
+            // re-apply of the REQUESTED route (list may have settled),
+            // or the user stays on the fallback behind an unavailable
+            // publish forever. mayRetry=false there bounds it to once.
+            if (BluetoothAudioRoutePolicy.shouldRetryRequestedRouteAfterFallback(
+                    requested = route, appliedFallback = appliedRoute,
+                    mayRetry = mayRetry, keyActive = keyActive
+                ) && key != null
+            ) {
+                scheduleRequestedRouteRetry(key, call, route)
+            }
+            armRequestedRouteRetryOnMismatch(
+                key ?: call?.let(::keyOf), route, mayRetry, appliedIsBluetooth, commDeviceIsBluetooth
+            )
+            if (call != null && playerCheckWasPending && route != AudioRoute.BLUETOOTH) {
+                schedulePlayerRebuild(call, BluetoothAudioRoutePolicy.PLAYER_REBUILD_MAX_WAITS)
+            }
+            return
+        }
+        // BT-SCO silent-call guard (see fallback branch): a non-Bluetooth
+        // route must not leave Android's comm device on a dead BT SCO.
+        val btRelease = releaseBluetoothCommDeviceIfNeeded(route, key, clearFailedBefore = !mayRetry)
+        // Read before the assignment below: afterwards the SDK reports the new device.
+        val previousOutputKind = currentOutput?.type?.let(::toAudioDeviceKind)
+        // A rebuild on the phone's player may still have the SDK's route changes off;
+        // the headset's player and microphone need them on. A rebuild that is already
+        // on the headset keeps its window: a repeated apply must not cut it short.
+        if (route == AudioRoute.BLUETOOTH && previousOutputKind != AudioDeviceKind.BLUETOOTH) {
+            closePlayerRebuildWindow()
+        }
+        if (call != null) {
+            call.outputAudioDevice = output
+        } else {
+            core.outputAudioDevice = output
+        }
+        val input = selection.input
+        if (input != null) {
+            if (call != null) {
+                call.inputAudioDevice = input
+            } else {
+                core.inputAudioDevice = input
+            }
+        }
+        if (call != null && BluetoothAudioRoutePolicy.shouldCheckPlayerAfterSwitch(
+                previousOutput = previousOutputKind,
+                appliedOutput = toAudioDeviceKind(output.type),
+                streamsRunning = call.state == Call.State.StreamsRunning,
+                checkWasPending = playerCheckWasPending && route != AudioRoute.BLUETOOTH
+            )
+        ) {
+            schedulePlayerRebuild(call, BluetoothAudioRoutePolicy.PLAYER_REBUILD_MAX_WAITS)
+        }
+        maybeRunCaptureProbe(key, route)
+        val commDeviceIsBluetooth = bluetoothCommDeviceActive()
+        val appliedIsBluetooth = toAudioDeviceKind(output.type) == AudioDeviceKind.BLUETOOTH
+        val linkUnproven = appliedIsBluetooth &&
+            cycleBefore == BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH && !reassertAccepted
+        // #831 D1 honest log: never print the matched/CONFIRMED shape for
+        // Bluetooth while Android's communication device is not Bluetooth.
+        if (appliedIsBluetooth &&
+            (linkUnproven || !BluetoothAudioRoutePolicy.commDeviceMatchesRoute(true, commDeviceIsBluetooth))
+        ) {
+            log("Audio route ${route.name}: unavailable; communication device is not Bluetooth")
+        } else {
+            log(SipAudioDevicePolicy.describe(route = route, outputType = toAudioDeviceKind(output.type), inputType = input?.type?.let(::toAudioDeviceKind), inputMatchesRoute = selection.inputMatchesRoute, outputPresent = selection.output != null))
+        }
+        if (BluetoothAudioRoutePolicy.shouldNotifyAudioRouteChanged(btRelease)) {
+            runCatching { core.audioRouteChanged() }
+        }
+        publishAudioRouteReport(
+            key ?: call?.let(::keyOf), route, selection,
+            commDeviceStillBluetooth = btRelease == BluetoothAudioRoutePolicy.Release.STUCK,
+            commDeviceIsBluetooth = commDeviceIsBluetooth,
+            appliedIsBluetooth = appliedIsBluetooth,
+            linkUnproven = linkUnproven
+        )
+        setBluetoothCycle(key, BluetoothAudioRoutePolicy.settledCycle(bluetoothCycle(key), appliedIsBluetooth, reassertAccepted))
+        // #831: post-apply comm mismatch (comm device flipped/stayed
+        // Bluetooth after the entry release read NOT_NEEDED) — arm one
+        // requested-route retry instead of publishing unavailable forever.
+        armRequestedRouteRetryOnMismatch(
+            key ?: call?.let(::keyOf), route, mayRetry, appliedIsBluetooth, commDeviceIsBluetooth
+        )
+    }
+
+    /**
+     * #831: opens the headset player only once Android confirms the link.
+     *
+     * setCommunicationDevice() returns before the link is up; the documented
+     * signal is OnCommunicationDeviceChangedListener
+     * (https://developer.android.com/reference/android/media/AudioManager#setCommunicationDevice(android.media.AudioDeviceInfo)).
+     * On the S20 a player opened earlier is disconnected when the link comes up,
+     * and reopening it takes 0.4-1.6 s. Without a confirmation it opens after
+     * [BluetoothAudioRoutePolicy.BLUETOOTH_LINK_TIMEOUT_MS].
+     */
+    private fun waitForBluetoothLink(key: String, call: Call, mayRetry: Boolean) {
+        bluetoothLinkWait.start(key) { end, waitedMs ->
+            // A call held meanwhile still gets its device, or it resumes on the wrong one.
+            if (closedFlag || shutdownInProgress || key in endedKeys || calls[key] !== call) return@start
+            log("bluetooth link wait ended: confirmed=${bluetoothCommDeviceActive()}, ${end.word} after $waitedMs ms")
+            bluetoothLinkWaitDone = true
+            applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry)
+        }
+    }
+
+    /** True when Android's communication device is a Bluetooth SCO/BLE headset. */
+    private fun bluetoothCommDeviceActive(): Boolean = runCatching {
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        } else {
+            @Suppress("DEPRECATION") am.isBluetoothScoOn
+        }
+    }.getOrDefault(false)
+
+    private fun bluetoothCycle(key: String?): BluetoothAudioRoutePolicy.Cycle =
+        bluetoothCycleByKey[key ?: ""] ?: BluetoothAudioRoutePolicy.Cycle.NEVER
+
+    private fun setBluetoothCycle(key: String?, cycle: BluetoothAudioRoutePolicy.Cycle) {
+        bluetoothCycleByKey[key ?: ""] = cycle
+        // Leaving the applied-Bluetooth state ends the mismatch episode.
+        if (cycle != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH && key != null) {
+            bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
+        }
+    }
+
+    /**
+     * Fresh BLUETOOTH_CONNECT check for engine-initiated re-asserts (API 31+
+     * only; pre-31 legacy SCO needs no runtime permission). The coordinator
+     * already refuses denied Bluetooth taps before dispatch (#56 slice 7);
+     * this keeps the D4 callback-driven path from ever becoming a
+     * permission bypass or an exception-thrash loop. Category-only: no
+     * permission state is cached or logged beyond granted/not-granted.
+     */
+    private fun bluetoothConnectGrantedForReassert(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        return appContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * #831 D4 event seam: schedule ONE posted re-apply for [call] when the
+     * last applied route is Bluetooth (cycle ON_BLUETOOTH) but Android's
+     * comm device reads non-Bluetooth — the framework moved the stream and
+     * no Telecom route change will re-drive the apply. Every guard of the
+     * pending-retry Runnable is rechecked inside the posted block (the
+     * world can change between callback and execution): live owned current
+     * call identity, not ended, no shutdown, still ON_BLUETOOTH, no pending
+     * Bluetooth retry for the key (that retry heals instead; cancelling it
+     * would lose reconnect recovery), comm device still not Bluetooth, and
+     * BLUETOOTH_CONNECT still granted. Bounded attempts per mismatch
+     * episode (BluetoothDeadCommReapplyBookkeeping, reset on a
+     * comm-Bluetooth observation or leaving Bluetooth) bound
+     * SCO-negotiation callback storms without the old one-shot hole.
+     *
+     * #831-followup P2: NO comm-device decision is made at callback time.
+     * A callback that reads the comm device as Bluetooth may simply precede
+     * the clear landing (no later callback would then re-drive this), so the
+     * event always claims and posts a recheck; the comm read, and the
+     * episode reset on a Bluetooth observation, happen only inside the
+     * posted block. #831-followup P1: the claim is released in `finally`
+     * when the posted attempt finishes, so a finished attempt that left the
+     * comm device non-Bluetooth does not silently swallow the next distinct
+     * callback — the retained episode count, not a stale set entry, is the
+     * bound.
+     */
+    private fun scheduleBluetoothDeadCommReapply(call: Call) {
+        if (closedFlag || shutdownInProgress) return
+        val key = keyOf(call) ?: return
+        if (key in endedKeys || calls[key] !== call) return
+        if (bluetoothCycle(key) != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH) return
+        if (pendingBluetoothRetry?.first == key || bluetoothLinkWait.pendingKey == key) return
+        if (!bluetoothConnectGrantedForReassert()) {
+            log("bluetooth comm device auto-reapply skipped: BLUETOOTH_CONNECT not granted")
+            return
+        }
+        if (!bluetoothDeadCommReapplyBookkeeping.tryClaim(key)) return
+        mainHandler.post {
+            try {
+                if (closedFlag || shutdownInProgress) return@post
+                if (key in endedKeys || calls[key] !== call) return@post
+                if (core.currentCall?.let(::keyOf) != key) return@post
+                if (bluetoothCycle(key) != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH) return@post
+                if (pendingBluetoothRetry?.first == key) return@post
+                val commDeviceIsBluetoothNow = bluetoothCommDeviceActive()
+                if (commDeviceIsBluetoothNow) {
+                    bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
+                    return@post
+                }
+                if (!BluetoothAudioRoutePolicy.shouldReassertCommunicationDeviceWhenCommNotBluetooth(
+                        appliedIsBluetooth = true,
+                        commDeviceIsBluetooth = commDeviceIsBluetoothNow
+                    )
+                ) return@post
+                if (!bluetoothConnectGrantedForReassert()) return@post
+                bluetoothDeadCommReapplyBookkeeping.recordAttempt(key)
+                applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
+            } finally {
+                bluetoothDeadCommReapplyBookkeeping.finishClaim(key)
+            }
+        }
+    }
+
+    /**
+     * #831 D5: run the debug capture probe once per armed call, right after
+     * the Bluetooth capture device was applied. The microphone read runs on a
+     * worker thread (never the main looper); the log lines are posted back to
+     * the main thread so the listener sees them where every other engine line
+     * is delivered. Logs integer energy only - see [CaptureEnergyProbe].
+     */
+    private fun maybeRunCaptureProbe(key: String?, route: AudioRoute) {
+        if (key == null) return
+        if (!CaptureProbePolicy.shouldProbe(
+                debugBuild = debugBuild,
+                routeIsBluetooth = route == AudioRoute.BLUETOOTH,
+                callActive = calls[key] != null && key !in endedKeys,
+                dialedUser = if (key in captureProbeArmedKeys) CaptureProbePolicy.RECORDER_EXTENSION else null,
+            )
+        ) {
+            return
+        }
+        if (!captureProbeRanKeys.add(key)) return
+        // Settle first: the first Bluetooth apply of a call lands ~200 ms before
+        // StreamsRunning, and the probe must not race the SDK's own capture open.
+        // Every guard is rechecked inside the posted block (the call can end or
+        // leave Bluetooth meanwhile), mirroring the #831 D4 posted-reapply style.
+        mainHandler.postDelayed({
+            if (closedFlag || key in endedKeys) return@postDelayed
+            val call = calls[key] ?: return@postDelayed
+            if (runCatching { call.state }.getOrNull() != Call.State.StreamsRunning) return@postDelayed
+            if (bluetoothCycle(key) != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH) return@postDelayed
+            // SDK-side state at probe time, main thread (Core is not thread-safe).
+            // One line, no audio: the values separate a mute/gain cause from the
+            // device/rate causes the energy rows measure.
+            log(
+                "capture_probe sdk mic_enabled=${core.isMicEnabled} aec=${core.isEchoCancellationEnabled}" +
+                    " aec_filter=${core.echoCancellerFilterName ?: "none"} mic_gain_db=${core.micGainDb}"
+            )
+            val executor = captureProbeExecutor
+                ?: java.util.concurrent.Executors.newSingleThreadExecutor()
+                    .also { captureProbeExecutor = it }
+            executor.execute {
+                CaptureEnergyProbe(
+                    context = appContext,
+                    log = { line -> mainHandler.post { log(line) } },
+                ).run()
+            }
+        }, CAPTURE_PROBE_SETTLE_MS)
+    }
+
+    /**
+     * #831 D1: re-establish the SCO communication device with the API Android
+     * 12+ actually honors. The SDK's legacy `startBluetoothSco()` pair is
+     * ignored while a call owns the SCO link, so a return to Bluetooth after
+     * leaving it must select the device explicitly. Returns whether the
+     * platform accepted the request; the honest report still reads the
+     * communication device afterwards.
+     */
+    private fun reassertBluetoothCommunicationDevice(): Boolean {
+        // Defense in depth (#56 slice 7 invariant): never drive
+        // setCommunicationDevice without BLUETOOTH_CONNECT on API 31+.
+        if (!bluetoothConnectGrantedForReassert()) {
+            log("bluetooth comm device reassert skipped: BLUETOOTH_CONNECT not granted")
+            clearSelectedCommDevice() // so that Telecom's choice of the headset counts
+            return false
+        }
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return false
+        val accepted = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val sco = am.availableCommunicationDevices.firstOrNull { device ->
+                    device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                } ?: return@runCatching false
+                // Documented recovery: clear first so the platform re-negotiates
+                // SCO even when the communication device never left Bluetooth
+                // (the stuck-release case), then select the SCO device. When the
+                // comm device is already elsewhere, no clear is needed (and none
+                // can drop the call audio on a failed select).
+                if (bluetoothCommDeviceActive()) am.clearCommunicationDevice()
+                am.setCommunicationDevice(sco)
+            } else {
+                @Suppress("DEPRECATION") am.setBluetoothScoOn(true)
+                @Suppress("DEPRECATION") am.startBluetoothSco()
+                true
+            }
+        }.getOrDefault(false)
+        log("bluetooth comm device reassert requested: accepted=$accepted")
+        // The headset replaced this app's earlier choice of a phone device.
+        if (accepted) {
+            phoneCommDeviceSelected = false
+            headsetCommDeviceSelected = true
+        } else {
+            clearSelectedCommDevice()
+        }
+        return accepted
+    }
+
+    /**
+     * #831: move the communication device to the phone's own earpiece or speaker,
+     * or to its wired headset.
+     *
+     * clearCommunicationDevice() only withdraws this app's choice; Android then
+     * picks the device
+     * (https://developer.android.com/reference/android/media/AudioManager#clearCommunicationDevice()).
+     * The S20 sometimes keeps Bluetooth. The SDK's earpiece stream is then moved
+     * to Bluetooth and disconnected about ten times a second, and the next
+     * return to the headset starts with 0.5-1 s of silence.
+     */
+    private fun selectPhoneCommDevice(route: AudioRoute): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        val types = when (route) {
+            AudioRoute.EARPIECE -> setOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+            AudioRoute.SPEAKER -> setOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+            AudioRoute.WIRED_HEADSET -> setOf(
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET
+            )
+            AudioRoute.BLUETOOTH -> return false
+        }
+        val accepted = runCatching {
+            val am = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.availableCommunicationDevices.firstOrNull { it.type in types }
+                ?.let(am::setCommunicationDevice) ?: false
+        }.getOrDefault(false)
+        if (accepted) {
+            phoneCommDeviceSelected = true
+            headsetCommDeviceSelected = false
+        }
+        log("phone comm device selected for ${route.name}: accepted=$accepted")
+        return accepted
+    }
+
+    /** #831: gives the choice back to Android; does nothing unless this app selected a device. */
+    private fun clearSelectedCommDevice() {
+        if (!phoneCommDeviceSelected && !headsetCommDeviceSelected) return
+        phoneCommDeviceSelected = false
+        headsetCommDeviceSelected = false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        runCatching {
+            (appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager).clearCommunicationDevice()
+        }
+    }
+
+    /**
+     * BT-SCO silent-call guard: when the requested route is not Bluetooth
+     * but Android's communication device still is (a paired device refused
+     * SCO, so the SDK fell back while comm routing stayed on the dead
+     * link), release it so capture/playback restart on the real device.
+     * NOT_NEEDED: comm device was not Bluetooth (no SDK notification
+     * owed). RELEASED: released and verified non-Bluetooth. STUCK: still
+     * Bluetooth afterwards (caller reports the route unavailable).
+     *
+     * #831 D1: `clearCommunicationDevice()` is the documented clear. The
+     * previous reflective `setCommunicationDevice(null)` cannot succeed on
+     * API 31+ (the parameter is @NonNull), which is why every release logged
+     * `released=false` and the dead SCO stayed applied.
+     */
+    private fun releaseBluetoothCommDeviceIfNeeded(
+        route: AudioRoute,
+        key: String?,
+        clearFailedBefore: Boolean
+    ): BluetoothAudioRoutePolicy.Release {
+        val wasBluetooth = bluetoothCommDeviceActive()
+        // The headset may still be connecting: withdraw this app's choice of it,
+        // or the call moves to Bluetooth after the user left it.
+        if (headsetCommDeviceSelected && route != AudioRoute.BLUETOOTH && !wasBluetooth) {
+            clearSelectedCommDevice()
+        }
+        // A selected phone device must follow the route, or it would hold the call there.
+        if (phoneCommDeviceSelected && route != AudioRoute.BLUETOOTH && !wasBluetooth) {
+            if (!selectPhoneCommDevice(route)) clearSelectedCommDevice()
+        }
+        if (!SipAudioDevicePolicy.shouldReleaseBluetoothCommDevice(route, wasBluetooth)) {
+            return BluetoothAudioRoutePolicy.Release.NOT_NEEDED
+        }
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val accepted = am != null && runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.clearCommunicationDevice()
+                phoneCommDeviceSelected = false
+                headsetCommDeviceSelected = false
+                if (BluetoothAudioRoutePolicy.shouldSelectPhoneCommDevice(route, clearFailedBefore)) {
+                    selectPhoneCommDevice(route)
+                }
+            } else {
+                @Suppress("DEPRECATION") am.stopBluetoothSco()
+            }
+            true
+        }.getOrDefault(false)
+        val stillBluetooth = bluetoothCommDeviceActive()
+        val release = BluetoothAudioRoutePolicy.releaseOutcome(route, wasBluetooth, stillBluetooth)
+        log("bluetooth comm device release requested: released=${release == BluetoothAudioRoutePolicy.Release.RELEASED} accepted=$accepted")
+        // Record the leave even when the platform read raced to non-Bluetooth:
+        // the next Bluetooth request must re-assert SCO either way.
+        if (release.attempted) {
+            setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
+        }
+        return release
+    }
+
+    /**
+     * #831: no sound after a switch to or from Bluetooth.
+     *
+     * On Speaker the SDK pins its AAudio stream to the speaker while Android
+     * moves it to Bluetooth. AAudio then disconnects the stream; the documented
+     * answer is to close it and open a new one
+     * (https://developer.android.com/ndk/guides/audio/aaudio/aaudio#disconnected-audio-stream).
+     * The SDK does that about ten times a second until AudioFlinger refuses
+     * another track, and gives up after 3 failed tries ("aborting restart",
+     * msaaudio_player.cpp 5.4.129). From then on it has no stream, and
+     * android_snd_write_set_device_id() only sets checkForDeviceChange, which
+     * is read only while a stream exists: no later route change revives it.
+     * The SDK reports none of this, so after every switch the player is rebuilt
+     * once if none is running, after the refused tracks are freed.
+     */
+    private fun schedulePlayerRebuild(call: Call, waitsLeft: Int) {
+        pendingPlayerRebuild?.let(mainHandler::removeCallbacks)
+        val task = Runnable {
+            pendingPlayerRebuild = null
+            // keyOf is null once the call has ended.
+            val key = keyOf(call) ?: return@Runnable
+            if (closedFlag || shutdownInProgress || calls[key] !== call) return@Runnable
+            if (call.state != Call.State.StreamsRunning) return@Runnable
+            // The player is about to move to the headset: a rebuild now would take
+            // the headset request back.
+            if (bluetoothLinkWait.pendingKey == key) {
+                schedulePlayerRebuild(call, waitsLeft)
+                return@Runnable
+            }
+            val output = call.outputAudioDevice ?: return@Runnable
+            val onBluetooth = toAudioDeviceKind(output.type) == AudioDeviceKind.BLUETOOTH
+            // Until Android has followed the switch, the old tracks are not freed
+            // and a player that looks alive may still be moved and die.
+            if (onBluetooth != bluetoothCommDeviceActive() && waitsLeft > 0) {
+                schedulePlayerRebuild(call, waitsLeft - 1)
+            } else if (voiceCallPlayerRunning()) {
+                log("audio player alive after switch to ${toAudioDeviceKind(output.type)}, no rebuild")
+            } else {
+                rebuildPlayerStream(call, output)
+            }
+        }
+        pendingPlayerRebuild = task
+        playerRebuildKey = keyOf(call)
+        mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.PLAYER_REBUILD_DELAY_MS)
+    }
+
+    /**
+     * #831: whether a voice call player is running. The SDK does not report a
+     * dead player, and rebuilding a live one costs 0.2-0.3 s of sound (S25).
+     * Without MODIFY_AUDIO_ROUTING Android lists only started players
+     * (https://developer.android.com/reference/android/media/AudioManager#getActivePlaybackConfigurations()),
+     * so the SDK's stream is missing here once it gave up. Another app's voice
+     * call player would hide that; this app holds the call. False if unknown.
+     */
+    private fun voiceCallPlayerRunning(): Boolean = runCatching {
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        am.activePlaybackConfigurations.any {
+            it.audioAttributes.usage == AudioAttributes.USAGE_VOICE_COMMUNICATION
+        }
+    }.getOrDefault(false)
+
+    /**
+     * Makes liblinphone rebuild the call's audio stream on [output]. Local
+     * only: MS2AudioStream::stop() keeps the RTP/SRTP sessions and no
+     * re-INVITE is sent.
+     *
+     * With route changes disabled the player filter refuses the new device, and
+     * MS2AudioStream::setOutputDevice() then falls back to restartStream(). The
+     * SDK ignores an unchanged device, hence the step over [standIn]; the
+     * restart itself runs in a later core.iterate() and uses [output].
+     *
+     * Route changes stay disabled until that restart is done. Otherwise the
+     * teardown calls stopBluetoothSco() on the live link. The price is that the
+     * new stream opens without a device id: Android routes it to the
+     * communication device, so that is set to the phone's device first when
+     * the call is not on Bluetooth.
+     */
+    private fun rebuildPlayerStream(call: Call, output: AudioDevice) {
+        val others = core.extendedAudioDevices.filter {
+            it.hasCapability(AudioDevice.Capabilities.CapabilityPlay) &&
+                toAudioDeviceKind(it.type) != toAudioDeviceKind(output.type)
+        }
+        val standIn = others.firstOrNull {
+            toAudioDeviceKind(it.type) in setOf(AudioDeviceKind.EARPIECE, AudioDeviceKind.SPEAKER)
+        } ?: others.firstOrNull() ?: return
+        log("audio player rebuild after switch to ${toAudioDeviceKind(output.type)}")
+        when (toAudioDeviceKind(output.type)) {
+            AudioDeviceKind.EARPIECE -> selectPhoneCommDevice(AudioRoute.EARPIECE)
+            AudioDeviceKind.SPEAKER -> selectPhoneCommDevice(AudioRoute.SPEAKER)
+            else -> Unit
+        }
+        // Posted before anything can throw: the switch is process-wide and must never stay on.
+        val windowEnd = Runnable { closePlayerRebuildWindow() }
+        playerRebuildWindowEnd = windowEnd
+        mainHandler.postDelayed(windowEnd, BluetoothAudioRoutePolicy.PLAYER_REBUILD_WINDOW_MS)
+        MediastreamerAndroidContext.disableAudioRouteChanges(true)
+        playerRebuildNudge = true
+        try {
+            call.outputAudioDevice = standIn
+            call.outputAudioDevice = output
+        } finally {
+            playerRebuildNudge = false
+        }
+    }
+
+    /** Lets the SDK change routes again. True if a rebuild had switched that off. */
+    private fun closePlayerRebuildWindow(): Boolean {
+        val windowEnd = playerRebuildWindowEnd ?: return false
+        mainHandler.removeCallbacks(windowEnd)
+        playerRebuildWindowEnd = null
+        MediastreamerAndroidContext.disableAudioRouteChanges(false)
+        return true
+    }
+
+    private fun cancelPlayerRebuild(): Boolean {
+        pendingPlayerRebuild?.let(mainHandler::removeCallbacks)
+        pendingPlayerRebuild = null
+        return closePlayerRebuildWindow()
+    }
+
+    /**
+     * #831: arm the single-shot requested-route retry when a
+     * non-Bluetooth apply left the comm device reading Bluetooth at
+     * publish time (the release check at apply entry read NOT_NEEDED,
+     * then the comm device flipped/stayed Bluetooth). The retry's
+     * apply re-runs the release check with the Bluetooth comm device
+     * visible at entry and clears it.
+     */
+    private fun armRequestedRouteRetryOnMismatch(
+        resolvedKey: String?,
+        route: AudioRoute,
+        mayRetry: Boolean,
+        appliedIsBluetooth: Boolean,
+        commDeviceIsBluetooth: Boolean
+    ) {
+        val k = resolvedKey ?: return
+        if (!BluetoothAudioRoutePolicy.shouldArmRouteRetryOnCommMismatch(
+                mayRetry, appliedIsBluetooth, commDeviceIsBluetooth
+            )
+        ) {
+            return
+        }
+        scheduleRequestedRouteRetry(k, calls[k], route)
+    }
+
+    /**
+     * #831: one delayed re-apply of the requested route (sound-device
+     * list reloaded first; mayRetry=false bounds every chain to one
+     * shot). Used when an apply landed on a fallback route or left the
+     * comm device mismatched — without it the requested route is
+     * published unavailable and never re-driven (S20 Speaker->Phone
+     * lands-on-Bluetooth repro).
+     */
+    private fun scheduleRequestedRouteRetry(key: String, call: Call?, route: AudioRoute) {
+        val scheduleNow = android.os.SystemClock.elapsedRealtime()
+        val delayMs = BluetoothRetryPolicy.retryDelayMs(scheduleNow, lastBluetoothDeviceRefresh)
+        // Kept as the pending retry so that a newer route request cancels it.
+        cancelBluetoothRetry()
+        val task = Runnable {
+            pendingBluetoothRetry = null
+            if (!closedFlag && !shutdownInProgress && key !in endedKeys && calls[key] === call &&
+                core.currentCall?.let(::keyOf) == key
+            ) {
+                runCatching { core.reloadSoundDevices() }
+                applyAudioRoute(key, route, mayRetry = false)
+            }
+        }
+        pendingBluetoothRetry = key to task
+        mainHandler.postDelayed(task, delayMs)
+    }
+
+    /**
+     * Additive #56 publishing: the same [SipAudioDevicePolicy.classify] result
+     * that [SipAudioDevicePolicy.describe] already reasons about is mirrored
+     * into call state. Only route classes cross the listener boundary - no
+     * device names, products or ids. A null [callKey] (global route with no
+     * current call) publishes nothing.
+     */
+    private fun publishAudioRouteReport(
+        callKey: String?,
+        route: AudioRoute,
+        selection: SipAudioDevicePolicy.Selection<AudioDevice>,
+        commDeviceStillBluetooth: Boolean = false,
+        commDeviceIsBluetooth: Boolean = false,
+        appliedIsBluetooth: Boolean = route == AudioRoute.BLUETOOTH,
+        linkUnproven: Boolean = false
+    ) {
+        if (callKey == null) return
+        // #56/#178 residual: never publish for a call that ended or was
+        // replaced during device selection (mirrors the Baresip publish
+        // guards); a stale confirmed route must not resurrect.
+        if (callKey in endedKeys || calls[callKey] == null) return
+        val classes = SipAudioDevicePolicy.effectiveRouteClasses(
+            SipAudioDevicePolicy.routeClasses(route, selection) { toAudioDeviceKind(it.type) },
+            commDeviceStillBluetooth
+        )
+        if (commDeviceStillBluetooth) {
+            log("audio route reported unavailable: bluetooth comm device still active")
+        }
+        // #831 D1: the comm-device observation is the observable half of
+        // liveness. A Bluetooth request while Android is not on Bluetooth (or
+        // the reverse) is not a confirmed route, whatever the SDK device list
+        // says - publish the honest unavailable shape instead of CONFIRMED.
+        val honest = BluetoothAudioRoutePolicy.honestRouteClasses(
+            classes, appliedIsBluetooth, commDeviceIsBluetooth, linkUnproven
+        )
+        if (honest != classes) {
+            log("audio route reported unavailable: communication device mismatch")
+        }
+        listener.onAudioRouteReported(callKey, honest.requested, honest.playback, honest.capture)
+    }
+
+    private fun selectAudioDevices(route: AudioRoute, currentOutputId: String?) = SipAudioDevicePolicy.select(
+        route = route,
+        // The short list can omit the record-only half of a headset.
+        devices = core.extendedAudioDevices.toList(),
+        typeOf = { toAudioDeviceKind(it.type) },
+        canPlay = { it.hasCapability(AudioDevice.Capabilities.CapabilityPlay) },
+        canRecord = { it.hasCapability(AudioDevice.Capabilities.CapabilityRecord) },
+        idOf = { it.id },
+        headsetKey = { it.driverName to it.deviceName },
+        currentOutputId = currentOutputId
+    )
+
+    override fun availableRoutes(): Set<AudioRoute> {
+        val types = core.extendedAudioDevices
+            .filter { it.hasCapability(AudioDevice.Capabilities.CapabilityPlay) }
+            .map { toAudioDeviceKind(it.type) }.toSet()
+        return AudioRoute.entries.filter { route -> typesOf(route).any { it in types } }
+            .toSet()
+            .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
+    }
+
+    // #178 F12: capture availability is record-capability based, mirroring
+    // availableRoutes() on the capture domain via SipAudioDevicePolicy.inputTypes.
+    override fun availableCaptureRoutes(): Set<AudioRoute> {
+        val types = core.extendedAudioDevices
+            .filter { it.hasCapability(AudioDevice.Capabilities.CapabilityRecord) }
+            .map { toAudioDeviceKind(it.type) }.toSet()
+        return AudioRoute.entries
+            .filter { route -> SipAudioDevicePolicy.inputTypes(route).any { it in types } }
+            .toSet()
+            .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
+    }
+
+    override fun currentRoute(key: String?): AudioRoute? {
+        // #178 residual F7: an explicit unknown key must not fall back to the
+        // global current call (mirrors Baresip unknown-call refusal); only a
+        // null key means "the current call".
+        if (key != null && calls[key] == null) return null
+        val call = key?.let { calls[it] } ?: core.currentCall ?: return null
+        val type = toAudioDeviceKind(call.outputAudioDevice?.type ?: return null)
+        return AudioRoute.entries.firstOrNull { type in typesOf(it) }
+    }
+
+    private fun handleCallState(call: Call, state: Call.State, message: String) {
+        val detail = runCatching {
+            if (call.dir == Call.Dir.Incoming) "in" else "out"
+        }.getOrDefault("-")
+        log("SIP state: ${state.name} [$detail]")
+        when (state) {
+            Call.State.IncomingReceived, Call.State.IncomingEarlyMedia -> {
+                if (storedKeyOf(call) != null) return
+                tapBridge?.forceSoftwareEc(call.nativePointer)
+                val key = UUID.randomUUID().toString()
+                calls[key] = call
+                attachCallListener(key, call)
+                val remote = call.remoteAddress
+                val number = remote?.username.orEmpty()
+                val displayName = remote?.displayName.orEmpty()
+                val name = displayName.ifBlank { number }
+                val exactAccount = runCatching { call.params?.account }.getOrNull()
+                val exactId = exactAccount?.let { accountIdOf(it) }
+                val to = call.toAddress
+                val entries = accountMeta.entries.map { (id, meta) ->
+                    IncomingAccountBinder.Entry(
+                        accountId = id,
+                        username = meta.cleanUser,
+                        domain = meta.domain.trim()
+                    )
+                }
+                val resolved = IncomingAccountBinder.resolve(
+                    exactId = exactId,
+                    toUser = to?.username,
+                    toDomain = to?.domain,
+                    accounts = entries
+                )
+                if (resolved !is IncomingAccountBinder.Result.Exact) {
+                    val tier = if (resolved is IncomingAccountBinder.Result.Ambiguous) {
+                        "ambiguous"
+                    } else {
+                        "unresolved"
+                    }
+                    val candidates = if (resolved is IncomingAccountBinder.Result.Ambiguous) {
+                        resolved.candidates
+                    } else {
+                        0
+                    }
+                    log("Incoming SIP rejected: $tier local account (candidates=$candidates)")
+                    // #49: make the refusal visible (coordinator logs + history);
+                    // no account was chosen and no default substituted.
+                    listener.onIncomingRejected(key, number, name, tier, candidates)
+                    runCatching { call.decline(Reason.Declined) }
+                    return
+                }
+                val accountId = resolved.accountId
+                // Issue #50: refuse an unencrypted offer here, before the
+                // phone rings. Checking after the answer is too late: the
+                // 200 OK opens the stream and plain RTP leaves the phone.
+                val requiredMode = accountMeta[accountId]?.let { meta ->
+                    EncryptionGuard.requiredEncryption(
+                        meta.mediaEncryption, meta.mediaEncryptionMandatory,
+                    )
+                }
+                if (EncryptionGuard.refusesOffer(requiredMode, offeredEncryption(call, requiredMode))) {
+                    log("Incoming SIP rejected: encryption required, unencrypted media offered (488)")
+                    listener.onIncomingRejected(
+                        key, number, name, EncryptionGuard.REJECTED_UNPROTECTED_OFFER, candidates = 0
+                    )
+                    // RFC 3261 section 21.4.26: 488 Not Acceptable Here.
+                    runCatching { call.decline(Reason.NotAcceptable) }
+                    return
+                }
+                // #49: capture the resolved meta ONCE and derive every pin
+                // (encryption, required-by-key, relay, snapshot incl. the
+                // audio-only verdict) from that single value, so a concurrent
+                // syncAccounts removal cannot split the pins mid-callback.
+                val pinnedMeta = accountMeta[accountId]
+                val pinnedEncryption =
+                    pinnedMeta?.mediaEncryption ?: SipMediaEncryption.NONE
+                incomingPins[key] = accountId to pinnedEncryption
+                pinnedMeta?.let { meta ->
+                    EncryptionGuard.requiredEncryption(
+                        meta.mediaEncryption, meta.mediaEncryptionMandatory,
+                    )?.let { required -> requiredByKey[key] = required }
+                    socksTurnBindings[accountId]?.let { binding ->
+                        callSocksTurnBindingByKey[key] = accountId to binding
+                    }
+                    if (MediaRelayGuard.requiredRelay(meta.mediaRelayPolicy) && accountId !in socksTurnBindings) {
+                        relayRequiredByKey.add(key)
+                    }
+                }
+                val hasVideo = call.remoteParams?.isVideoEnabled == true
+                log("<- ${if (hasVideo) "VIDEO " else ""}INVITE received")
+                // #49: pin the displayed identity/policy from the same meta
+                // read as the enforcement pins above. accountMeta only holds
+                // enabled, synced accounts, so enabledAtPin is true here.
+                val snapshot = pinnedMeta?.let { meta ->
+                    incomingAccountSnapshot(meta, pinnedEncryption)
+                }
+                listener.onIncomingCall(
+                    key, accountId, number, name,
+                    hasVideoOffer = hasVideo,
+                    hasDisplayName = displayName.isNotBlank(),
+                    accountSnapshot = snapshot
+                )
+            }
+
+            Call.State.OutgoingRinging -> {
+                tapBridge?.forceSoftwareEc(call.nativePointer)
+                keyOf(call)?.let { listener.onCallRinging(it, earlyMedia = false) }
+            }
+
+            Call.State.OutgoingEarlyMedia -> {
+                keyOf(call)?.let { listener.onCallRinging(it, earlyMedia = true) }
+            }
+
+            Call.State.Connected, Call.State.StreamsRunning -> {
+                val key = keyOf(call) ?: return
+                // #834: on resume the AudioStream is a fresh object; rebind.
+                if (state == Call.State.StreamsRunning) {
+                    tapRunningKeys.add(key)
+                    tapBridge?.setPaused(key, false)
+                }
+                bindTap(key, call)
+                // Issue #50: connected state is distinct from confirmed
+                // protection. The encryption verdict runs FIRST; only a
+                // Forward may publish first-connect or confirm a resume.
+                // On Hold the once-token (connectedKeys) is not burned — a
+                // later settled Forward fires the connect. On Terminate a
+                // deferred hangup is already posted; nothing is published.
+                // Connected is pre-settlement (params may lag);
+                // StreamsRunning is the settled observation.
+                val forwarded = emitEncryptionState(
+                    key, call, settled = state == Call.State.StreamsRunning
+                )
+                if (forwarded) {
+                    if (connectedKeys.add(key)) {
+                        val badge = connectedBadge(call)
+                        log("SIP connected ($badge)")
+                        listener.onCallConnected(key, badge)
+                    } else {
+                        if (remoteHeldKeys.remove(key)) listener.onRemoteHoldChanged(key, false)
+                        if (localPauseMarker.onStreamsRunning(key)) listener.onSipLocalHoldChanged(key, false)
+                    }
+                }
+                emitVideoState(key, call, incomingVideoOffer = false)
+                // Issue #532: settled StreamsRunning is the verdict on a
+                // pending video-upgrade re-INVITE. Video params on = the
+                // upgrade landed; off = rejected (488 class) — surface it
+                // instead of the old silent no-op. Audio call unaffected.
+                if (state == Call.State.StreamsRunning && pendingVideoUpgradeKeys.remove(key)) {
+                    val videoOn = call.currentParams?.isVideoEnabled == true
+                    if (!videoOn) {
+                        val reason = endReasonText(call, "video upgrade rejected")
+                        log("Video upgrade rejected")
+                        listener.onSipVideoUpgradeRejected(key, reason)
+                    }
+                }
+                // #845: a settled stream is where early-media/ringback restarts
+                // can leave the file input unattached; re-assert it once.
+                if (state == Call.State.StreamsRunning) {
+                    labAudioResync(key)
+                    if (videoStatsLogKeys.add(key)) scheduleVideoStatsLog(key)
+                }
+            }
+
+            Call.State.UpdatedByRemote -> {
+                val key = keyOf(call) ?: return
+                val remoteWantsVideo = call.remoteParams?.isVideoEnabled == true
+                val localHasVideo = call.currentParams?.isVideoEnabled == true
+                if (remoteWantsVideo && !localHasVideo) {
+                    runCatching { call.deferUpdate() }
+                    log("Remote peer requested video upgrade")
+                    emitVideoState(key, call, incomingVideoOffer = true)
+                } else {
+                    // Accept Asterisk/PBX mid-call codec renegotiation (e.g. G722 -> PCMA) or media updates
+                    runCatching { call.acceptUpdate(null) }
+                    // Issue #50: a renegotiation is a fresh encryption
+                    // observation; a downgrade here terminates (deferred)
+                    // instead of waiting for a later StreamsRunning.
+                    emitEncryptionState(key, call, settled = true)
+                    emitVideoState(key, call, incomingVideoOffer = false)
+                    // #834 K6: the update can recreate the audio stream/filter.
+                    bindTap(key, call)
+                }
+            }
+
+            Call.State.Paused -> {
+                // Local pause confirmed by the core. Remote pause is a
+                // different state (PausedByRemote) and stays remote-only.
+                val key = keyOf(call) ?: return
+                // #834: the AudioStream is stopped (and recreated) on hold.
+                tapRunningKeys.remove(key)
+                tapBridge?.unbind(key)
+                localPauseMarker.onPausedConfirmed(key)
+                listener.onSipLocalHoldChanged(key, true)
+            }
+
+            Call.State.PausedByRemote -> {
+                val key = keyOf(call) ?: return
+                remoteHeldKeys.add(key)
+                // #834: media is not expected while the peer holds.
+                tapBridge?.setPaused(key, true)
+                listener.onRemoteHoldChanged(key, true)
+            }
+
+            Call.State.End, Call.State.Error -> {
+                val key = keyOf(call) ?: return
+                unbindTap(key)
+                val reason = endReasonText(call, message)
+                // Issue #532: an Error resolving a pending video upgrade is
+                // reported as an upgrade rejection too (reason surfacing);
+                // the pre-existing end handling below is unchanged.
+                if (pendingVideoUpgradeKeys.remove(key) && key in connectedKeys) {
+                    listener.onSipVideoUpgradeRejected(key, reason)
+                }
+                finishCall(key, reason)
+            }
+
+            Call.State.Released -> {
+                storedKeyOf(call)?.let { key ->
+                    unbindTap(key)
+                    // #532: a bare Released used to collapse to the generic
+                    // message and lose the final response. errorInfo is
+                    // still on the call here, so keep the code+phrase.
+                    if (!endedKeys.contains(key)) finishCall(key, endReasonText(call, message))
+                    calls.remove(key)
+                    endedKeys.remove(key)
+                }
+            }
+
+            else -> Unit
+        }
+    }
+
+    /**
+     * Issue #532: terminal reason text for [call]. liblinphone's
+     * `Call.errorInfo` carries the SIP final response (protocol code +
+     * phrase) on End/Error and is still populated on a bare Released, so
+     * both paths keep the code instead of collapsing to [fallback].
+     * Availability is honest: ErrorInfo exposes no SIP `Server` header, so
+     * the server stays absent app-side.
+     */
+    private fun endReasonText(call: Call, fallback: String): String {
+        val info = runCatching { call.errorInfo }.getOrNull()
+        return callEndReasonText(info?.protocolCode ?: 0, info?.phrase.orEmpty(), fallback)
+    }
+
+    private fun finishCall(key: String, reason: String) {
+        unbindTap(key)
+        cancelEncryptionHold(key)
+        cancelBluetoothRetry(key)
+        // #831: the SDK stops the streams before it reports the end. Inside the
+        // rebuild window that skipped its stopBluetoothSco(), so do it here.
+        // A hold inside the window skips it too, so the last call always does this.
+        val lastCall = calls.keys.none { it != key && it !in endedKeys }
+        if (if (lastCall) playerRebuildKey != null else playerRebuildKey == key && cancelPlayerRebuild()) {
+            cancelPlayerRebuild()
+            MediastreamerAndroidContext.stopBluetooth()
+            playerRebuildKey = null
+        }
+        if (lastCall) clearSelectedCommDevice()
+        // #845: restore the soundcard path before the end is published, so a
+        // following call in the same process starts with normal audio.
+        labAudioEnd(key)
+        if (playerMovedOffBluetoothKey == key) playerMovedOffBluetoothKey = null
+        if (bluetoothLinkWait.pendingKey == key) bluetoothLinkWait.cancel()
+        bluetoothCycleByKey.remove(key)
+        captureProbeArmedKeys.remove(key)
+        captureProbeRanKeys.remove(key)
+        bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
+        if (!endedKeys.add(key)) return
+        detachCallListener(key)
+        callSocksTurnBindingByKey.remove(key)
+        requiredByKey.remove(key)
+        relayRequiredByKey.remove(key)
+        relayFirstNonRelayAtMsByKey.remove(key)
+        connectedKeys.remove(key)
+        pendingVideoUpgradeKeys.remove(key) // #532
+        remoteHeldKeys.remove(key)
+        localPauseMarker.onCallEnded(key)
+        incomingPins.remove(key)
+        // Best-effort: never let a live recording outlive its call (issue #60 S2 staging).
+        val endingCall = calls[key]
+        if (endingCall != null && runCatching { endingCall.isRecording }.getOrDefault(false)) {
+            runCatching { endingCall.stopRecording() }
+                .exceptionOrNull()
+                ?.let { log("Recording stop failed: ${it.javaClass.simpleName}") }
+        }
+        log("SIP ended")
+        listener.onCallEnded(key, reason)
+    }
+
+    private fun keyOf(call: Call): String? = storedKeyOf(call)?.takeUnless { it in endedKeys }
+
+    private fun storedKeyOf(call: Call): String? = runCatching {
+        calls.resolveCall(
+            event = call,
+            pointer = { it.nativePointer },
+            dialog = { it.callLog?.callId },
+            sameEndpoint = { stored, event ->
+                val remote = event.remoteAddressAsString
+                !remote.isNullOrBlank() && stored.dir == event.dir && stored.remoteAddressAsString == remote
+            }
+        )
+    }.getOrNull()
+
+    private fun accountIdOf(account: Account): String? {
+        // Strict reference equality so removed/stale Account objects finishing unregister
+        // never overwrite registration state or trigger recovery loops on the active Account.
+        return accounts.entries.firstOrNull { it.value === account }?.key
+    }
+
+    private fun typesOf(route: AudioRoute): Set<AudioDeviceKind> = SipAudioDevicePolicy.outputTypes(route)
+
+    /**
+     * Maps Linphone SDK device types to policy kinds. Total over [AudioDevice.Type] via
+     * the final else -> UNKNOWN so unknown/future SDK types are refused (same as today).
+     * Only types referenced by existing policy behavior are mapped explicitly.
+     */
+    private fun toAudioDeviceKind(type: AudioDevice.Type): AudioDeviceKind = when (type) {
+        AudioDevice.Type.Earpiece -> AudioDeviceKind.EARPIECE
+        AudioDevice.Type.Speaker -> AudioDeviceKind.SPEAKER
+        AudioDevice.Type.Bluetooth -> AudioDeviceKind.BLUETOOTH
+        AudioDevice.Type.Headset -> AudioDeviceKind.WIRED_HEADSET
+        AudioDevice.Type.Headphones -> AudioDeviceKind.WIRED_HEADPHONES
+        AudioDevice.Type.Microphone -> AudioDeviceKind.MICROPHONE
+        else -> AudioDeviceKind.UNKNOWN
+    }
+
+    /**
+     * Maps policy kinds to Linphone SDK device types. Total over [AudioDeviceKind];
+     * UNKNOWN (and kinds with no dedicated SDK type in this codebase) return null,
+     * which matches no device and preserves the existing refusal behavior.
+     */
+    private fun toAudioDeviceType(kind: AudioDeviceKind): AudioDevice.Type? = when (kind) {
+        AudioDeviceKind.EARPIECE -> AudioDevice.Type.Earpiece
+        AudioDeviceKind.SPEAKER -> AudioDevice.Type.Speaker
+        AudioDeviceKind.BLUETOOTH -> AudioDevice.Type.Bluetooth
+        AudioDeviceKind.WIRED_HEADSET -> AudioDevice.Type.Headset
+        AudioDeviceKind.WIRED_HEADPHONES -> AudioDevice.Type.Headphones
+        AudioDeviceKind.MICROPHONE -> AudioDevice.Type.Microphone
+        AudioDeviceKind.BLUETOOTH_A2DP -> null
+        AudioDeviceKind.BLUETOOTH_SCO -> null
+        AudioDeviceKind.USB -> null
+        AudioDeviceKind.UNKNOWN -> null
+    }
+
+    // Descriptor rendering. Emission rules preserved from the old heuristic:
+    // the port is omitted when it equals the transport default, and the
+    // transport parameter is always emitted exactly once (the descriptor
+    // rejects stored ';' parameters, so no duplicate can be produced).
+    private fun serverUriOf(spec: SignalingRoute.Spec): String {
+        val transport = when (spec.transport) {
+            SipTransport.UDP -> "udp"
+            SipTransport.TCP -> "tcp"
+            SipTransport.TLS -> "tls"
+        }
+        val portSuffix = spec.routePort
+            ?.takeIf { it != spec.transport.defaultPort }
+            ?.let { ":$it" }
+            .orEmpty()
+        return "sip:${spec.routeHostBracketed}$portSuffix;transport=$transport"
+    }
+
+    private fun targetUriOf(target: String, domain: String): String? =
+        resolvedTargetOf(target, domain)?.uri
+
+    private fun resolvedTargetOf(target: String, domain: String): SipTarget.Result.Resolved? =
+        when (val resolved = SipTarget.resolve(target, domain)) {
+            is SipTarget.Result.Resolved -> resolved
+            is SipTarget.Result.Invalid -> {
+                log("Invalid SIP target")
+                null
+            }
+        }
+
+    private fun isLocalAddress(host: String): Boolean {
+        val h = host.trim().lowercase()
+        return h == "localhost" ||
+            h.endsWith(".local") ||
+            h.endsWith(".lan") ||
+            h.startsWith("10.") ||
+            h.startsWith("192.168.") ||
+            h.startsWith("127.") ||
+            Regex("""^172\.(1[6-9]|2\d|3[01])\.""").containsMatchIn(h)
+    }
+
+    // ------------------------------------------------------------------
+    // #834: native PCM tap (Linphone engine)
+    // ------------------------------------------------------------------
+
+    override fun setPcmTapEnabled(enabled: Boolean) {
+        val current = tapBridge != null
+        if (enabled == current) return
+        if (!enabled) {
+            tapUnavailableLogged = false
+            val bridge = tapBridge ?: return
+            bridge.disable()
+            tapBridge = null
+            // K19: keep tapSinks/tapRunningKeys. The native bindings are gone
+            // with disable(), but the calls are still live: a re-enable must
+            // replay them (clearing here made the replay loop below dead).
+            log("tap disabled engine=linphone category=tap")
+            return
+        }
+        val bridge = LinphoneTapBridge.create(core.nativePointer, logger = ::log)
+        if (bridge == null) {
+            // No native tap in this build (or registration refused): the
+            // stock echo canceller stays exactly as it is.
+            if (!tapUnavailableLogged) {
+                tapUnavailableLogged = true
+                log("tap unavailable engine=linphone category=tap")
+            }
+            return
+        }
+        tapBridge = bridge
+        bridge.enable()
+        // K19: a mid-call re-enable must replay the sinks that are still
+        // attached, or native frames would be bound to nobody.
+        for ((key, sink) in tapSinks) {
+            bridge.attachSink(key, sink)
+            calls[key]?.let { call -> if (key in tapRunningKeys) bindTap(key, call) }
+        }
+        // Device fact for the acceptance record: with a builtin (hardware)
+        // echo canceller the SDK may destroy the software EC slot at stream
+        // start unless a software EC is forced.
+        log("tap enabled engine=linphone builtinEc=${runCatching { core.hasBuiltinEchoCanceller() }.getOrDefault(false)} category=tap")
+    }
+
+    override fun setPcmTapSink(callKey: String, sink: PcmTapSink?) {
+        if (sink == null) {
+            tapSinks.remove(callKey)
+            tapBridge?.unbind(callKey)
+            tapBridge?.detachSink(callKey)
+            return
+        }
+        tapSinks[callKey] = sink
+        tapBridge?.attachSink(callKey, sink)
+        // The sink may attach after StreamsRunning (pipeline starts on
+        // Connected): bind now when the stream is already running.
+        val call = calls[callKey]
+        if (call != null && callKey in tapRunningKeys) bindTap(callKey, call)
+    }
+
+    private fun bindTap(key: String, call: Call) {
+        val bridge = tapBridge ?: return
+        if (!tapSinks.containsKey(key)) return
+        // K6: never skip on a cached callKey binding - the SDK recreates the
+        // AudioStream (and our filter instance) on stream recreation, and the
+        // native bind is idempotent for the same live filter.
+        val slot = bridge.bind(call.nativePointer, key)
+        if (slot >= 0) {
+            log("tap bound engine=linphone category=tap")
+        } else {
+            log("tap not bound engine=linphone reason=${tapReason(slot)} category=tap")
+        }
+    }
+
+    private fun unbindTap(key: String) {
+        tapRunningKeys.remove(key)
+        tapBridge?.unbind(key)
+    }
+
+    private fun tapReason(code: Int): String = when (code) {
+        -1 -> "no-stream"
+        -2 -> "no-ec-slot"
+        -3 -> "not-tap"
+        -4 -> "slot"
+        -5 -> "abi"
+        -6 -> "not-running"
+        -7 -> "no-splice"
+        else -> "unknown"
+    }
+
+    private fun log(line: String) {
+        if (debugBuild) Log.i(TAG, line)
+        listener.onSipLog(line)
+    }
+
+    companion object {
+        private const val TAG = "EvenStevenSip"
+        private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
+        // #831 D5: settle time before the debug capture probe reads the mic, so
+        // it starts after the SDK's own capture stream is up (StreamsRunning).
+        private const val CAPTURE_PROBE_SETTLE_MS = 2_000L
+        private const val VIDEO_STATS_LOG_INTERVAL_MS = 5_000L
+        // Issue #755: the recovery ladder moved to TransportLivenessPolicy
+        // .REREGISTER_BACKOFF_MS (same 3/6/12/20/30s values) and the fast
+        // attempt count to .REREGISTER_FAST_ATTEMPTS (6) — one source for
+        // both engines, never a second parallel table. Attempts after 6
+        // keep retrying at the capped 30s interval instead of stop\
+        // ping the ladder: a never-registered account has no keepalive
+        // anchor, so stopping would strand it until the user acts.
+    }
+}
+
+/**
+ * Linphone identity URI from the descriptor (issue #51): the logical
+ * identity host only — scheme prefix and embedded port from the stored
+ * domain are dropped, IPv6 literals are bracketed. Pure so the rendering
+ * is table-testable without a liblinphone Core.
+ */
+internal fun linphoneIdentityUri(user: String, spec: SignalingRoute.Spec): String =
+    "sip:$user@${spec.identityHostBracketed}"
+
+/**
+ * Issue #49: the INVITE-time identity/policy snapshot. [meta] is the captured
+ * account used for the enforcement pins (not a fresh repository read), so the
+ * audio-only-provider verdict is pinned with the displayed identity and
+ * cannot be flipped by an account edit while the call rings. [mediaEncryption]
+ * is the already-pinned desired mode. accountMeta only holds enabled, synced
+ * accounts, hence enabledAtPin is true. Pure so the construction is testable
+ * without a liblinphone Core.
+ */
+internal fun incomingAccountSnapshot(
+    meta: SipAccount,
+    mediaEncryption: SipMediaEncryption,
+): IncomingAccountSnapshot = IncomingAccountSnapshot(
+    lineLabel = meta.effectiveLabel,
+    transportLabel = meta.transport.label,
+    mediaEncryption = mediaEncryption,
+    enabledAtPin = true,
+    audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(meta.domain),
+)
+
+/**
+ * Issue #532: terminal reason text from liblinphone's final response pieces.
+ * Keeps the existing "SIP <code> <phrase>" rendering and falls back to the
+ * core's plain message when no code/phrase is available (e.g. a normal
+ * remote hangup). Pure so the mapping is table-testable without a Core.
+ * The SIP `Server` header is not part of ErrorInfo and cannot be added here.
+ */
+internal fun callEndReasonText(code: Int, phrase: String, message: String): String =
+    buildString {
+        if (code > 0) append("SIP $code ")
+        append(phrase.ifBlank { message })
+    }.trim()
+
+/**
+ * Issue #365: registration-failure detail published in AccountStatus. Keeps
+ * the existing "SIP <code> <phrase>" rendering and appends the remedy only
+ * when a direct account (no relay active, none requested) fails with io/503
+ * while the embedded Tailscale node is RUNNING. Pure so the mapping is
+ * table-testable without a liblinphone Core.
+ */
+internal fun registrationFailureDetail(
+    code: Int,
+    phrase: String,
+    message: String,
+    relayActive: Boolean,
+    relayRequested: Boolean,
+    embeddedTailscaleRunning: Boolean,
+    stickyCode: Int = 0
+): String {
+    // Issue #492 follow-up: a refresh that carries no SIP code still shows the
+    // sticky failure instead of the generic text. stickyCode = 0 keeps every
+    // other caller's rendering unchanged.
+    val sticky = code == 0 && stickyCode >= 400
+    val effectiveCode = if (sticky) stickyCode else code
+    val base = buildString {
+        if (effectiveCode > 0) append("SIP $effectiveCode ")
+        append(
+            (if (sticky) "" else phrase)
+                .ifBlank { message }
+                .ifBlank { if (sticky) "" else "Registration failed" }
+        )
+    }.trim()
+    val ioLike = effectiveCode == 503 || "$phrase $message".lowercase().contains("io error")
+    return if (ioLike && !relayActive && !relayRequested && embeddedTailscaleRunning) {
+        "$base (Enable Route via built-in Tailscale for this account)"
+    } else {
+        base
+    }
+}
+
+/**
+ * Issue #492: per-account registration evidence. [registered] is historical
+ * (set by a successful Ok and kept through later failures so a healthy
+ * background refresh can stay online); [lastErrorCode] is the last SIP
+ * failure since that success and gates `Refreshing` until a real success
+ * resets it. [failedSinceOk] is sticky for ANY Failed callback since the last
+ * Ok - a transport failure or captive portal can report Failed with no SIP
+ * code (code 0), which must still block `Refreshing` from re-affirming
+ * REGISTERED. Pure, table-testable.
+ */
+internal data class RegistrationEvidence(
+    val registered: Boolean = false,
+    val lastErrorCode: Int = 0,
+    val failedSinceOk: Boolean = false,
+) {
+    /** Evidence after one liblinphone callback; never clears a failure without an Ok. */
+    fun after(stateName: String, code: Int): RegistrationEvidence = when (stateName) {
+        "Ok" -> RegistrationEvidence(registered = true)
+        "Failed" -> copy(
+            failedSinceOk = true,
+            lastErrorCode = if (code >= 400) code else lastErrorCode,
+        )
+        // A failed refresh carries the same error as a Failed callback.
+        "Refreshing" -> copy(lastErrorCode = if (code >= 400) code else lastErrorCode)
+        // Explicit teardown: the next Refreshing must not reuse old success.
+        "Cleared", "None" -> RegistrationEvidence()
+        else -> this
+    }
+}
+
+/**
+ * Issue #492: registration state for a Linphone `Refreshing` callback.
+ * Refreshing only proves a re-registration attempt is running. An
+ * account stays REGISTERED through a background refresh only when it
+ * has previously reached Ok AND neither this callback nor the last
+ * failure carries an error (code < 400) AND no Failed callback happened
+ * since that Ok; a failed refresh is ERROR, a first-ever refresh is still
+ * REGISTERING - never a false REGISTERED. Pure, table-testable.
+ */
+internal fun refreshingRegistrationState(
+    code: Int,
+    previouslyRegistered: Boolean,
+    lastErrorCode: Int = 0,
+    failedSinceOk: Boolean = false,
+): RegistrationState = when {
+    code >= 400 || lastErrorCode >= 400 || failedSinceOk -> RegistrationState.ERROR
+    previouslyRegistered -> RegistrationState.REGISTERED
+    else -> RegistrationState.REGISTERING
+}
+
+/**
+ * Issue #755: what one keepalive tick must do for one account. Pure,
+ * table-testable. [probe] = issue refreshRegister() on the existing
+ * transport (REGISTER doubles as keepalive and as the end-to-end liveness
+ * proof). [reportDead] = publish the honest dead-transport state. The
+ * [deadAlreadyReported] and [coreStateIsOk] gates live in
+ * [linphoneKeepaliveTickAction] itself.
+ */
+internal data class LinphoneKeepaliveTickAction(
+    val probe: Boolean,
+    val reportDead: Boolean,
+)
+
+/**
+ * Issue #755/#866: per-account keepalive-tick verdict for [LinphoneEngine],
+ * on top of the shared [TransportLivenessPolicy]. Only established accounts
+ * (a successful registration observed, [lastSuccessfulTrafficMs] > 0) are
+ * probed: the initial registration and its Failed-driven recovery stay owned
+ * by the existing paths and are never doubled here. [coreStateIsOk] is the
+ * account's current liblinphone registration state (Ok = the core still
+ * believes it is registered). [deadAlreadyReported] suppresses duplicate
+ * honest-state publishes within one dead episode (only an establishing Ok
+ * clears it in the engine — checker E1 follow-up).
+ *
+ * #866 rule: AGE ALONE IS NEVER PROOF OF A BROKEN FLOW, so it only ever
+ * schedules a probe; DEAD is published only for an explicit failure, here an
+ * unanswered probe: [probeInFlightUptimeMs] older than
+ * [TransportLivenessPolicy.PROBE_TIMEOUT_MS] on the uptime clock
+ * ([nowUptimeMs]). The probe window deliberately uses uptimeMillis, not the
+ * elapsedRealtime age: the tick is Handler.postDelayed (uptime-based) and
+ * freezes in CPU deep sleep while elapsedRealtime keeps running, so an
+ * age-based verdict fired after sleep although nothing had failed (S20:
+ * 65-75 s ages, then a successful re-register 0.6-1.7 s later; healthy idle
+ * ages measured 55-58 s against the 60 s threshold, PBX source port
+ * constant). Uptime does not run during sleep, so sleep cannot age a probe.
+ *
+ * Standards, at the rule:
+ * - RFC 5626 §4.4: "Keep-alives are used for refreshing NAT/firewall
+ *   bindings and detecting flow failure" and "If a flow with a registration
+ *   has failed, the UA follows the procedures in Section 4.2 to form a new
+ *   flow to replace the failed one." Flow failure is a DETECTED failure.
+ * - RFC 5626 §5 defines the double-CRLF keep-alive and the single-CRLF pong
+ *   as that detection. The app cannot easily send raw CRLF through the
+ *   Linphone stack, so the end-to-end REGISTER transaction is the proof
+ *   available natively here (a REGISTER on the existing flow doubles as
+ *   keepalive, as [TransportLivenessPolicy] documents).
+ * - RFC 3261 §10.2.4: "Each UA is responsible for refreshing the bindings
+ *   that it has previously established" and "The UA then issues a REGISTER
+ *   request for each of its bindings before the expiration interval has
+ *   elapsed" - a stale age is a refresh obligation, not a dead verdict.
+ * - RFC 3261 §17.1.2.2: a non-INVITE transaction that has not completed
+ *   after Timer F (32 s) has failed; that is the timeout this rule waits out.
+ */
+internal fun linphoneKeepaliveTickAction(
+    lastSuccessfulTrafficMs: Long,
+    nowMs: Long,
+    nowUptimeMs: Long = 0L,
+    coreStateIsOk: Boolean,
+    deadAlreadyReported: Boolean,
+    recoveryPending: Boolean = false,
+    probeInFlightUptimeMs: Long = 0L,
+): LinphoneKeepaliveTickAction {
+    if (lastSuccessfulTrafficMs <= 0L) {
+        return LinphoneKeepaliveTickAction(probe = false, reportDead = false)
+    }
+    val probeDue = TransportLivenessPolicy.keepaliveDue(lastSuccessfulTrafficMs, nowMs)
+    val probeTimedOut = probeInFlightUptimeMs > 0L &&
+        nowUptimeMs - probeInFlightUptimeMs >= TransportLivenessPolicy.PROBE_TIMEOUT_MS
+    return LinphoneKeepaliveTickAction(
+        // One probe at a time; after a timeout the next probe is due again.
+        probe = !recoveryPending && probeDue && (probeInFlightUptimeMs <= 0L || probeTimedOut),
+        reportDead = probeTimedOut && coreStateIsOk && !deadAlreadyReported,
+    )
+}
+
+/**
+ * Next self-armed rung after the fast ladder (issue #866, Refs #755):
+ * non-null only when the attempt is past
+ * [TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS], the account still
+ * exists and the core has not reached Ok. The returned [nextAttempt] walks
+ * the same [TransportLivenessPolicy.reregisterDelayMs] table, which is
+ * capped at its last value, so retries continue forever at the cap; each
+ * rung carries exactly one [logLine]. Pure, table-testable.
+ */
+internal data class LinphoneCappedRetry(val nextAttempt: Int, val logLine: String)
+
+internal fun linphoneCappedRetry(
+    attempt: Int,
+    code: Int,
+    accountPresent: Boolean,
+    coreStateIsOk: Boolean,
+    jitterMs: Long = 0L,
+): LinphoneCappedRetry? {
+    if (attempt <= TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS) return null
+    if (!accountPresent || coreStateIsOk) return null
+    // Clamped so the counter can never wrap into the immediate first rung.
+    val next = attempt.coerceAtMost(Int.MAX_VALUE - 1) + 1
+    return LinphoneCappedRetry(next, linphoneRecoveryLogLine(code, next, jitterMs))
+}
+
+/**
+ * Deterministic per-account spread for capped rungs (RFC 5626 §4.4
+ * randomizes keep-alive intervals): stable across processes because
+ * String.hashCode is, bounded by [TransportLivenessPolicy.REREGISTER_JITTER_MS].
+ * Pure, table-testable.
+ */
+internal fun linphoneRecoveryJitterMs(accountId: String): Long =
+    (accountId.hashCode().toLong() and 0x7fffffffL) % TransportLivenessPolicy.REREGISTER_JITTER_MS
+
+/**
+ * Rebind repair cadence for the perpetual retry chain: every fast rung
+ * (historical behavior), then one every [CAPPED_REBIND_EVERY] capped rungs
+ * (~5 min at the 30 s cap). Never every rung: a relay rebind per 30 s is a
+ * teardown loop, not a retry. Pure, table-testable.
+ */
+internal const val CAPPED_REBIND_EVERY = 10
+
+internal fun linphoneShouldRebind(attempt: Int): Boolean =
+    attempt <= TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS || attempt % CAPPED_REBIND_EVERY == 0
+
+/**
+ * One log line per scheduled recovery attempt (issue #755 ladder, #866
+ * registration retry). Attempts inside the fast ladder keep the historical
+ * `(attempt k/6)` text the device evidence greps; later attempts say
+ * `capped` and stay at the ladder's last interval (plus jitter) forever.
+ */
+internal fun linphoneRecoveryLogLine(code: Int, attempt: Int, jitterMs: Long = 0L): String {
+    val delayS = TransportLivenessPolicy.reregisterDelayMs(attempt, jitterMs) / 1000
+    return if (attempt <= TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS) {
+        "auto-recovering from SIP $code in ${delayS}s (attempt $attempt/${TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS})"
+    } else {
+        "auto-recovering from SIP $code in ${delayS}s (attempt $attempt, capped)"
+    }
+}
+
+/** Fail-closed token gate decision (#509 HOLD). Pure, table-testable. */
+internal enum class RelayTokenGate { NotRelay, TokenPresent, MissingToken }
+
+internal fun relayTokenGate(
+    relayPort: Int?,
+    token: String?,
+    providerWired: Boolean,
+): RelayTokenGate = when {
+    relayPort == null || relayPort <= 0 -> RelayTokenGate.NotRelay
+    !providerWired -> RelayTokenGate.NotRelay
+    token.isNullOrBlank() -> RelayTokenGate.MissingToken
+    else -> RelayTokenGate.TokenPresent
+}
+
+/**
+ * Issue #491: Contact URI params for an account registration. Relay
+ * accounts append the bridge auth token as `xev=<token>` (the bridge
+ * checks the first frame on the loopback connection and strips the
+ * param before egress). Pure so the join is table-testable.
+ */
+internal fun relayContactUriParams(pushParams: String, relayToken: String?): String {
+    val token = relayToken?.trim().orEmpty()
+    if (token.isEmpty()) return pushParams
+    return if (pushParams.isEmpty()) "xev=$token" else "$pushParams;xev=$token"
+}
+
+// Compare fields separately because a delimiter can occur in account values.
+// Host/port elements come from the resolved descriptor (issue #51) so
+// equivalent spellings (scheme prefix, embedded vs field port) compare
+// equal and only real route changes force re-registration. The raw
+// fallback keeps unparseable stored values (never reachable here in
+// production: syncAccounts gates on the descriptor first) comparable.
+internal fun SipAccount.linphoneRegistrationFields(
+    embeddedRelayPort: Int?,
+    contactUriParams: String
+): List<Any> {
+    val spec = SignalingRoute.resolve(this) as? SignalingRoute.Spec
+    return listOf(
+    cleanUser, authUsername.trim(), secretFingerprint(password),
+    spec?.identityHost ?: domain.trim(),
+    spec?.routePort ?: port,
+    spec?.routeHostBare ?: outboundProxy.trim(),
+    signalingProxyType, signalingProxyHost.trim(),
+    signalingProxyPort ?: 0, signalingProxyUsername.trim(), secretFingerprint(signalingProxyPassword),
+    signalingProxyAuthRequired, signalingProxyTls, transport, displayName, registerExpirySec,
+    useEmbeddedTailscale, mediaEncryption, mediaEncryptionMandatory, mediaRelayPolicy,
+    turnRelayHost.trim(), turnRelayPort ?: 0, turnRelayUsername.trim(), secretFingerprint(turnRelayPassword),
+    turnRelayRealm.trim(), turnRelayTransport,
+    embeddedRelayPort ?: 0, fingerprintContactToken(contactUriParams),
+    // Caller ID name feeds the From display name (issue #516); a name-only edit
+    // must rebuild the account identity. Compare the sanitized value so whitespace/
+    // non-ASCII-only edits that normalize to the same result don't churn registration.
+    sanitizeCallerIdName(callerIdName)
+    )
+}
+
+/**
+ * Issue #52 diagnostics scrubbing: the unchanged-account comparison list must
+ * never carry raw secrets (a future dump/toString of the map or verdict would
+ * leak them). Secrets enter as a stable fingerprint instead: rotation changes
+ * the fingerprint (re-register), the unchanged secret keeps it (no churn),
+ * and equal secrets compare equal - change-detection semantics are identical
+ * to carrying the raw value. Non-secret fields stay verbatim.
+ */
+// The xev relay token in contact params is a credential (bridge.go:
+// "callers must not log it"); the registration-fields compare list must
+// carry only its fingerprint, like the password fields (ccpump #875 d2).
+internal fun fingerprintContactToken(contactUriParams: String): String {
+    val idx = contactUriParams.indexOf("xev=")
+    if (idx < 0) return contactUriParams
+    val valueStart = idx + 4
+    val semi = contactUriParams.indexOf(';', valueStart)
+    val valueEnd = if (semi < 0) contactUriParams.length else semi
+    val token = contactUriParams.substring(valueStart, valueEnd)
+    if (token.isEmpty()) return contactUriParams
+    return contactUriParams.substring(0, valueStart) + secretFingerprint(token) +
+        contactUriParams.substring(valueEnd)
+}
+
+internal fun secretFingerprint(secret: String): String {
+    if (secret.isEmpty()) return ""
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(secret.toByteArray())
+    return buildString(16) {
+        for (i in 0 until 8) {
+            val b = digest[i].toInt() and 0xFF
+            append(HEX_DIGITS[b ushr 4])
+            append(HEX_DIGITS[b and 0x0F])
+        }
+    }
+}
+
+private const val HEX_DIGITS = "0123456789abcdef"

@@ -22,6 +22,7 @@ import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
+import android.telecom.PhoneAccountHandle
 import android.telecom.VideoProfile
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -33,12 +34,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.evensteven.phone.service.SipCallTransitions
+import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallerPresentationDecision
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.callerPresentationLabelRes
+import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.CallPhase
@@ -46,14 +51,24 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.spamlist.spamWarning
 import org.evensteven.phone.service.CallActionReceiver
+import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.service.IncomingPresentation
+import org.evensteven.phone.service.useHeadsUpCallChannel
 import org.evensteven.phone.service.canUseFullScreenIntentCompat
 import org.evensteven.phone.service.fsiLaunchSuppressionReason
 import org.evensteven.phone.service.incomingPresentation
 import org.evensteven.phone.service.shouldLaunchDirectActivity
 import org.evensteven.phone.service.CustomRingbackManager
+import org.evensteven.phone.service.IncomingRingController
 import org.evensteven.phone.service.NothingGlyphManager
+import org.evensteven.phone.ring.LineOccupancy
+import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ring.RingCall
+import org.evensteven.phone.ring.RingSilenceEcho
+import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.ui.incall.InCallActivity
 import java.util.UUID
 
@@ -66,6 +81,9 @@ class CellularCallManager(
     private val context: Context,
     private val simRepository: SimRepository,
     private val settingsRepository: SettingsRepository,
+    // #844: shared incoming-ring owner (also used by the SIP path). SIM calls
+    // use it only for non-default per-account policies; Telecom rings default.
+    private val incomingRing: IncomingRingController,
     private val glyphManager: NothingGlyphManager,
     private val onCallLogDirty: () -> Unit,
     private val onCellularIncomingWhileSipActive: () -> Unit,
@@ -73,7 +91,12 @@ class CellularCallManager(
     // no merge capability, or a Telecom call throwing) is silent today;
     // this callback lets the coordinator log that refusal category-only.
     // Defaulted so existing constructions keep compiling unchanged.
-    private val onMergeRefused: () -> Unit = {}
+    private val onMergeRefused: () -> Unit = {},
+    // Issue #833: a cellular call end that carries a disconnect cause is
+    // reported here as a CauseChain (primitives only, never raw text). The
+    // coordinator publishes it to the shared lastCallFailure slot and logs a
+    // category-only line. Defaulted so existing constructions keep compiling.
+    private val onCellularCallFailure: (CauseChain) -> Unit = {},
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dtmf = CellularDtmf<Call>(
@@ -82,6 +105,14 @@ class CellularCallManager(
         schedule = { task, delay -> mainHandler.postDelayed(task, delay) },
     )
     private val lookupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var postedChannelId: String? = null
+    private var quietIncoming = false
+
+    init {
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            IncomingCallUiVisibility.visible.collect(::onCallScreenVisibility)
+        }
+    }
 
     internal val binding = InCallBinding<InCallService>(::clearServiceState)
     val inCallService: InCallService? get() = binding.current
@@ -89,7 +120,24 @@ class CellularCallManager(
     private val calls = mutableListOf<Call>()
     private val callIds = HashMap<Call, String>()
     private val callbacks = HashMap<Call, Call.Callback>()
+    // Per-call disconnect-cause snapshot, keyed by Call object. Populated at
+    // capture time (onStateChanged/onDetailsChanged) and read by the
+    // coordinator through onCellularCallFailure; entries die with the call.
+    private val callDisconnectCauses = HashMap<Call, CauseChain>()
+    // #833 svc-e R5 published-identity set: calls whose real chain was published.
+    // Survives teardown (re-add-duplicate guard) and releaseCall (exactly-once
+    // latch for late capture after retire); see NOTES.md for the judgment.
+    private val publishedCallIdentities = HashSet<Call>()
+    // #833 svc-e R4 capture-linger callback per tracked call: only attempts
+    // real-aware capture on late callbacks after retire/removal; never refreshes
+    // UI/snapshot; survives releaseCall's unregister of the main callback.
+    private val captureLingerCallbacks = HashMap<Call, Call.Callback>()
+    // #833 svc-e R4 bound: delayed final capture attempt per call.
+    private val finalCaptureTasks = HashMap<Call, Runnable>()
+    private val emergencyDetector = AndroidEmergencyDetector(context)
     private val contacts = CallContacts<Call, ResolvedContact>()
+    // #958: name of the spam list a ringing caller is on, looked up once per call.
+    private val spamWarnings = CallContacts<Call, String>()
     // Generation guard for async contact lookups: confined to the same
     // Telecom-callback/main-handler thread as the rest of this manager state.
     private val lookupGuard = CallerIdentityLookupGuard()
@@ -106,6 +154,7 @@ class CellularCallManager(
         // refresh below could otherwise land a pre-edit result).
         lookupGuard.invalidateAll()
         contacts.invalidateAll()
+        spamWarnings.invalidateAll()
         refreshState()
     }
     private val contactsObserver = object : ContentObserver(mainHandler) {
@@ -147,6 +196,10 @@ class CellularCallManager(
     private val _snapshot = MutableStateFlow(CellularCallsSnapshot())
     val snapshot: StateFlow<CellularCallsSnapshot> = _snapshot.asStateFlow()
 
+    init {
+        incomingRing.setSource(RingTransport.CELLULAR, ::ringCalls)
+    }
+
     /**
      * #606: monotonic connect stamp per Telecom call, taken once when the call
      * connects. Every rebuild (Telecom state/details, audio, contacts, mute)
@@ -154,6 +207,16 @@ class CellularCallManager(
      * wall-jump immune; the entry dies with the call (release / teardown).
      */
     private val connectedElapsedStamps = HashMap<Call, Long>()
+
+    /**
+     * #833 B2 repair: per-call incoming flag taken when the call is first
+     * added (STATE_RINGING at add = incoming). Call.Details.callDirection
+     * (API 29+) is authoritative at capture time; this tracked flag is the
+     * below-29 fallback, where details carry no direction and the state at
+     * disconnect is already DISCONNECTED. Entries die with the call
+     * (releaseCall) or at service teardown, like the other per-call maps.
+     */
+    private val incomingCallFlags = HashMap<Call, Boolean>()
 
     /**
      * 3-layer isolation guard: ensures self-managed SIP calls can NEVER be double-handled
@@ -182,10 +245,13 @@ class CellularCallManager(
         ensureNotificationChannels()
 
         if (calls.contains(call)) return
+        // Also covers emergency calls dialed outside our dial pad (lock screen, SOS).
+        if (isOutgoingEmergencyCall(call)) settingsRepository.noteEmergencyCall()
         if (calls.isEmpty()) userMuteToggledInSession = false
         val callId = "cell_${UUID.randomUUID()}"
         calls.add(call)
         callIds[call] = callId
+        incomingCallFlags[call] = call.stateCompat() == Call.STATE_RINGING // #833 B2 fallback direction
         audioAssertedCalls.remove(call)
         registerContactsObserver()
 
@@ -195,6 +261,12 @@ class CellularCallManager(
             }
 
             override fun onStateChanged(c: Call, state: Int) {
+                // Capture the disconnect cause before refreshState() retires
+                // the call (releaseCall unregisters this callback).
+                if (state == Call.STATE_DISCONNECTED &&
+                    binding.owns(service) && callbacks[call] === this) {
+                    c.details?.let { captureDisconnectCause(c, it) }
+                }
                 refreshIfCurrent()
             }
 
@@ -203,6 +275,11 @@ class CellularCallManager(
                 // Refresh the snapshot and start a lookup only when the
                 // presentation gate allows identity (no new provider access).
                 if (binding.owns(service) && callbacks[call] === this) {
+                    // Capture a disconnect cause while the call is disconnected
+                    // before refreshState() retires the call.
+                    if (c.stateCompat() == Call.STATE_DISCONNECTED) {
+                        captureDisconnectCause(c, details)
+                    }
                     refreshState()
                     maybeStartIdentityLookup(call)
                 }
@@ -222,9 +299,15 @@ class CellularCallManager(
         }
         callbacks[call] = callback
         call.registerCallback(callback)
+        // #833 svc-e R4 capture-linger for tracked calls only (filtered self-managed
+        // SIP never reaches here): late real-cause capture after retire/removal.
+        registerCaptureLinger(call)
 
         val isIncoming = call.stateCompat() == Call.STATE_RINGING
         if (isIncoming) {
+            // #844: before the next line puts an active SIP call on hold, so the
+            // ring decision still sees that the user is on a call.
+            incomingRing.sync()
             onCellularIncomingWhileSipActive()
             glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
         }
@@ -237,7 +320,13 @@ class CellularCallManager(
     }
 
     fun onCallRemoved(service: InCallService, call: Call) {
-        if (!binding.owns(service) || call !in calls) return
+        if (!binding.owns(service)) return // stale-instance ignore kept
+        // #833 svc-e R3 terminal removal capture-first: attempt real capture from
+        // call.details BEFORE the membership skip can lose it (under R2 deferred
+        // calls stay in calls so membership holds). Never-tracked filtered
+        // self-managed SIP stays silently ignored (membership in calls suffices).
+        if (call in calls) captureRetiredDisconnectCause(call, call)
+        if (call !in calls) return
         refreshState(removed = call)
     }
 
@@ -247,6 +336,7 @@ class CellularCallManager(
      * self-managed SIP), so their removal callbacks stay ignored.
      */
     private fun releaseCall(call: Call): Boolean {
+        cancelFinalCaptureAttempt(call) // #833 svc-e R4: bound window ends with release.
         val callback = callbacks.remove(call) ?: return false
         val callKey = callIds[call]
         dtmf.disconnected(call)
@@ -254,18 +344,296 @@ class CellularCallManager(
         calls.remove(call)
         if (calls.isEmpty()) userMuteToggledInSession = false
         callIds.remove(call)
+        callDisconnectCauses.remove(call) // #833 svc-e: per-call capture dies with the call.
         connectedElapsedStamps.remove(call)
+        incomingCallFlags.remove(call)
         audioAssertedCalls.remove(call)
         // Issue #30: invalidate so any in-flight lookup for this call is stale.
         if (callKey != null) lookupGuard.invalidate(callKey)
         // Issue #29/#30: drop the cached contact with the call itself, so a
         // released call can never serve its identity/photo again.
         contacts.forget(call)
+        spamWarnings.forget(call)
         return true
+    }
+
+    // ---------------------------------------------------------------- Cause capture (#833)
+
+    /**
+     * Snapshots the disconnect cause of a disconnected cellular call into a
+     * primitive-only [CauseChain] and hands it to [onCellularCallFailure].
+     * Returns true only when a REAL chain was latched and published; a dummy
+     * (ctor-default all-default) or null observation captures nothing (R1).
+     *
+     * Capture ordering: called from onStateChanged/onDetailsChanged while this
+     * callback is still registered (guard `binding.owns(service) &&
+     * callbacks[call] === this`), so it always runs before refreshState()
+     * retires the call and releaseCall() unregisters the callback.
+     *
+     * Privacy: only cause codes are logged. The DisconnectCause label /
+     * description / reason strings are copied into the chain as primitives for
+     * the raw-chain debug view only and never appear in logcat.
+     */
+    private fun captureDisconnectCause(call: Call, details: android.telecom.Call.Details): Boolean {
+        if (alreadyCaptured(call)) return false // #833 svc-e: exactly once per call.
+        val cause = details.disconnectCause
+        if (cause == null) {
+            // #833 svc-e R4 belt-and-braces: null observation is not a real capture;
+            // bound window lets a later cause-fill still publish before retire.
+            scheduleFinalCaptureAttempt(call)
+            return false
+        }
+        // #833 B2 repair: stamp direction + never-connected at the capture
+        // boundary so the failure gate can tell a failed outgoing attempt
+        // (remote decline / no answer / unknown, never connected) from a
+        // normal answered hangup carrying the same telecom code.
+        val chain = buildCauseChain(cause).copy(
+            isIncoming = captureIsIncoming(call, details),
+            neverConnected = details.connectTimeMillis == 0L,
+        )
+        if (!isRealDisconnectChain(chain)) {
+            // #833 svc-e R1 realness gate: ctor-default dummy / all-default cause is
+            // not a failure chain - nothing latched, nothing published. Category-only
+            // deferred line on the first observation, no label/description/reason text.
+            if (scheduleFinalCaptureAttempt(call)) {
+                Log.i(TAG, "cellular_call_capture deferred cause=not-real")
+            }
+            return false
+        }
+        callDisconnectCauses[call] = chain
+        publishedCallIdentities.add(call)
+        // Log codes only: category-style, no label/description/reason text,
+        // no phone numbers, no call identities.
+        Log.i(
+            TAG,
+            "cellular_call_capture state=DISCONNECTED telecomCode=${cause.code} " +
+                "telephonyCause=${telephonyDisconnectCause(cause) ?: "null"} " +
+                "preciseCause=${preciseDisconnectCause(cause) ?: "null"} " +
+                "imsCode=${imsCodeOf(cause) ?: "null"}"
+        )
+        onCellularCallFailure(chain)
+        return true
+    }
+
+    /**
+     * #833 svc-e: defensive capture at the retired loop, before releaseCall()
+     * unregisters the callback. Only fills a call whose cause was never
+     * captured (Telecom may retire without a DISCONNECTED callback first);
+     * already-captured calls publish exactly once. Real-aware (R1): a dummy
+     * or null observation latches nothing and schedules the bound window.
+     */
+    private fun captureRetiredDisconnectCause(call: Call, removed: Call?) {
+        if (alreadyCaptured(call)) return
+        val details = call.details ?: return
+        if (call.stateCompat() != Call.STATE_DISCONNECTED && call !== removed) return
+        captureDisconnectCause(call, details)
+    }
+
+    /** #833 svc-e R1: exactly-once latch - latched map entry or surviving published identity. */
+    private fun alreadyCaptured(call: Call): Boolean =
+        callDisconnectCauses.containsKey(call) || publishedCallIdentities.contains(call)
+
+    /**
+     * #833 svc-e R1 realness gate: real iff NOT all-default ctor-dummy shape
+     * (UNKNOWN code 0, blank label/description/reason, telephony 36/65535
+     * defaults, no IMS). A dummy/null observation is never latched or published.
+     */
+    private fun isRealDisconnectChain(chain: CauseChain): Boolean =
+        !(chain.telecomCode == 0 &&
+            chain.telecomLabel.isNullOrBlank() &&
+            chain.telecomDescription.isNullOrBlank() &&
+            chain.telecomReason.isNullOrBlank() &&
+            (chain.telephonyCause == null || chain.telephonyCause == 36) &&
+            (chain.preciseCause == null || chain.preciseCause == 65535) &&
+            chain.imsCode == null &&
+            chain.imsExtra == null &&
+            chain.imsExtraText.isNullOrBlank())
+
+    /**
+     * #833 svc-e R4 bound: delayed final attempt scheduled on first
+     * DISCONNECTED-not-real observation. At expiry re-attempt real capture,
+     * then release tracking regardless (publish nothing extra when still dummy).
+     */
+    private fun scheduleFinalCaptureAttempt(call: Call): Boolean {
+        if (finalCaptureTasks.containsKey(call)) return false // first observation only
+        val task = Runnable {
+            finalCaptureTasks.remove(call)
+            call.details?.let { captureDisconnectCause(call, it) }
+            releaseCall(call) // bound: release tracking regardless
+            refreshState()
+        }
+        finalCaptureTasks[call] = task
+        mainHandler.postDelayed(task, FINAL_CAPTURE_DELAY_MS)
+        return true
+    }
+
+    private fun cancelFinalCaptureAttempt(call: Call) {
+        finalCaptureTasks.remove(call)?.let { mainHandler.removeCallbacks(it) }
+    }
+
+    private fun cancelBoundTasks() {
+        finalCaptureTasks.values.forEach { mainHandler.removeCallbacks(it) }
+        finalCaptureTasks.clear()
+    }
+
+    /**
+     * #833 svc-e R4 capture-linger: per tracked call a Call.Callback that ONLY
+     * attempts real-aware capture on late callbacks (onStateChanged /
+     * onDetailsChanged / onCallDestroyed) with the exactly-once latch. Never
+     * refreshes UI/snapshot; survives releaseCall's unregister of the main
+     * callback (releaseCall unregisters only its own callback object);
+     * unregistered in onServiceDestroyed only (service destroyed = identity gone).
+     */
+    private fun registerCaptureLinger(call: Call) {
+        if (captureLingerCallbacks.containsKey(call)) return
+        val linger = object : Call.Callback() {
+            override fun onStateChanged(c: Call, state: Int) {
+                if (state == Call.STATE_DISCONNECTED) attemptLateCapture(c)
+            }
+
+            override fun onDetailsChanged(c: Call, details: Call.Details) {
+                if (c.stateCompat() == Call.STATE_DISCONNECTED) attemptLateCapture(c, details)
+            }
+
+            override fun onCallDestroyed(c: Call) {
+                attemptLateCapture(c)
+            }
+        }
+        captureLingerCallbacks[call] = linger
+        runCatching { call.registerCallback(linger) }
+    }
+
+    private fun attemptLateCapture(c: Call, details: Call.Details? = null) {
+        val d = details ?: c.details ?: return
+        captureDisconnectCause(c, d)
+    }
+
+    /**
+     * #833 svc-e R5 binding-lifecycle capture: one real-aware capture attempt per
+     * tracked call from its details before the unregister loop (publish only if
+     * real; mid-ACTIVE destroy with null/dummy publishes nothing).
+     */
+    private fun captureTrackedCallsAtTeardown() {
+        for (call in calls.toList()) {
+            call.details?.let { captureDisconnectCause(call, it) }
+        }
+    }
+
+    /**
+     * #833 B2: direction of a disconnected call at capture time.
+     * Call.Details.callDirection (API 29+) is authoritative when known;
+     * below API 29 (and for DIRECTION_UNKNOWN) the flag tracked at add
+     * time (ringing at add = incoming) is the fallback.
+     */
+    private fun captureIsIncoming(call: Call, details: android.telecom.Call.Details): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            details.callDirection != android.telecom.Call.Details.DIRECTION_UNKNOWN
+        ) {
+            return details.callDirection == android.telecom.Call.Details.DIRECTION_INCOMING
+        }
+        return incomingCallFlags[call] ?: (call.stateCompat() == Call.STATE_RINGING)
+    }
+
+    /**
+     * Builds a primitive-only [CauseChain] from a platform DisconnectCause.
+     * API 34+ hidden system getters (getTelephonyDisconnectCause,
+     * getTelephonyPreciseDisconnectCause, getImsReasonInfo) are read ONLY via
+     * reflection, guarded by Build.VERSION.SDK_INT >= 34; every reflective
+     * call is runCatching -> null on failure. Below API 34 the telephony
+     * fields stay null and the SDK getters (code/label/description/reason)
+     * are the only inputs.
+     */
+    private fun buildCauseChain(cause: android.telecom.DisconnectCause): CauseChain {
+        val telephonyCause = telephonyDisconnectCause(cause)
+        val preciseCause = preciseDisconnectCause(cause)
+        return CauseChain(
+            telecomCode = cause.code,
+            telecomLabel = cause.label?.toString(),
+            telecomDescription = cause.description?.toString(),
+            telecomReason = cause.reason,
+            telephonyCause = telephonyCause,
+            preciseCause = preciseCause,
+            imsCode = imsCodeOf(cause),
+            imsExtra = imsExtraOf(cause),
+            imsExtraText = imsExtraTextOf(cause),
+            sipStatus = null,
+            sipReasonProtocol = null,
+            sipReasonCause = null,
+            sipReasonText = null,
+            provisionalOnly = false,
+            endedAtMs = System.currentTimeMillis(),
+            imsAbsent = imsReasonInfo(cause) == null,
+            // #833 svc-e R1: flag the ConnectionService ctor-default telephony
+            // values (AOSP defaults 36 / 65535 when the four-arg ctor never set
+            // them) so a terminal-fallback chain cannot misread them as real.
+            telephonyCauseDefaulted = telephonyCause == null || telephonyCause == 36,
+            preciseCauseDefaulted = preciseCause == null || preciseCause == 65535,
+        )
+    }
+
+    /** API 34+: DisconnectCause.getTelephonyDisconnectCause() via reflection. */
+    private fun telephonyDisconnectCause(cause: android.telecom.DisconnectCause): Int? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching {
+                cause.javaClass.getMethod("getTelephonyDisconnectCause").invoke(cause) as Int
+            }.getOrNull() ?: telephonyFromToString(cause).first
+        } else null
+
+    /** API 34+: DisconnectCause.getTelephonyPreciseDisconnectCause() via reflection. */
+    private fun preciseDisconnectCause(cause: android.telecom.DisconnectCause): Int? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching {
+                cause.javaClass.getMethod("getTelephonyPreciseDisconnectCause").invoke(cause) as Int
+            }.getOrNull() ?: telephonyFromToString(cause).second
+        } else null
+
+    /** API 34+: DisconnectCause.getImsReasonInfo() -> ImsReasonInfo.getCode() via reflection. */
+    private fun imsCodeOf(cause: android.telecom.DisconnectCause): Int? =
+        imsReasonInfo(cause)?.let { info ->
+            runCatching { info.javaClass.getMethod("getCode").invoke(info) as Int }.getOrNull()
+        }
+
+    /** API 34+: DisconnectCause.getImsReasonInfo() -> ImsReasonInfo.getExtraCode() via reflection. */
+    private fun imsExtraOf(cause: android.telecom.DisconnectCause): Int? =
+        imsReasonInfo(cause)?.let { info ->
+            runCatching { info.javaClass.getMethod("getExtraCode").invoke(info) as Int }.getOrNull()
+        }
+
+    /** API 34+: DisconnectCause.getImsReasonInfo() -> ImsReasonInfo.getExtraMessage() via reflection. */
+    private fun imsExtraTextOf(cause: android.telecom.DisconnectCause): String? =
+        imsReasonInfo(cause)?.let { info ->
+            runCatching { info.javaClass.getMethod("getExtraMessage").invoke(info) as String }.getOrNull()
+        }?.let(SipCallTransitions::boundedSipText) // network text: one bounded line, it can reach the screen (#833)
+
+    /** API 34+: DisconnectCause.getImsReasonInfo() via reflection (never logged raw). */
+    private fun imsReasonInfo(cause: android.telecom.DisconnectCause): Any? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching { cause.javaClass.getMethod("getImsReasonInfo").invoke(cause) }.getOrNull()
+        } else null
+
+    /**
+     * #833 svc-e fallback tier: when the hidden system getters are blocked
+     * (non-SDK interface enforcement), read the public DisconnectCause.toString()
+     * shape "TelephonyCause: <t>/<p> ImsReasonInfo: <ims>" (AOSP toString,
+     * verified against s25-coord dumpsys evidence). Codes only; the ImsReasonInfo
+     * object itself stays unreadable here so ims fields stay null in this tier.
+     */
+    private fun telephonyFromToString(cause: android.telecom.DisconnectCause): Pair<Int?, Int?> {
+        val text = runCatching { cause.toString() }.getOrNull().orEmpty()
+        val match = TOSTRING_CAUSES.find(text)
+        if (match == null) {
+            Log.w(TAG, "cellular_cause_tier=tostring-parse-unavailable")
+            return null to null
+        }
+        Log.w(TAG, "cellular_cause_tier=tostring-parse")
+        val tele = match.groupValues[1].toIntOrNull()
+        val precise = match.groupValues[2].toIntOrNull()
+        return tele to precise
     }
 
     fun onCallRemoved(call: Call) {
         // Strictly ignore removal callbacks for calls we filtered out (e.g. self-managed SIP)
+        if (call in calls) captureRetiredDisconnectCause(call, call) // #833 svc-e before unregister.
         if (!releaseCall(call)) return
 
         if (calls.isEmpty()) {
@@ -338,20 +706,30 @@ class CellularCallManager(
         lastLoggedAudioState = null
         droppedBindingCallbacks = 0
         unregisterContactsObserver()
-        // Issue #30: invalidate in-flight lookups on teardown.
         lookupGuard.invalidateAll()
         contacts.clear()
+        cancelBoundTasks()
         if (callbacks.isEmpty() && calls.isEmpty()) return
-
+        captureTrackedCallsAtTeardown()
         val registered = callbacks.toMap()
         callbacks.clear()
         registered.forEach { (call, callback) ->
             runCatching { call.unregisterCallback(callback) }
         }
+        val lingerRegistered = captureLingerCallbacks.toMap()
+        captureLingerCallbacks.clear()
+        lingerRegistered.forEach { (call, cb) ->
+            runCatching { call.unregisterCallback(cb) }
+        }
         calls.clear()
         callIds.clear()
+        spamWarnings.clear()
         connectedElapsedStamps.clear()
+        incomingCallFlags.clear()
+        callDisconnectCauses.clear() // #833 svc-e R5: teardown clears capture entries.
         CustomRingbackManager.stop()
+        // #844: no incoming call survives service teardown.
+        incomingRing.sync()
         glyphManager.stop()
         cancelCellularNotification()
         _snapshot.value = CellularCallsSnapshot()
@@ -373,6 +751,9 @@ class CellularCallManager(
         stopGlyph = { glyphManager.stop() },
         stopRingback = { CustomRingbackManager.stop() },
     ) { target, operation ->
+        // #844: answering/declining/hanging up a ringing call ends its ring now.
+        val ringOwner = CELL_RING_OWNER_PREFIX + callIds[target]
+        if (operation == CellularAction.ANSWER) incomingRing.answered(ringOwner) else incomingRing.declined(ringOwner)
         when (operation) {
             CellularAction.ANSWER -> target.answer(VideoProfile.STATE_AUDIO_ONLY)
             CellularAction.DECLINE -> target.reject(false, null)
@@ -492,11 +873,27 @@ class CellularCallManager(
         val retired = calls.filter { it === removed || it.stateCompat() == Call.STATE_DISCONNECTED }
         for (call in retired) {
             contacts.forget(call)
-            releaseCall(call)
+            // #833 svc-e defensive capture: Telecom may retire a call without a
+            // prior onStateChanged/onDetailsChanged DISCONNECTED callback (the
+            // state can be skipped); snapshot before releaseCall unregisters.
+            captureRetiredDisconnectCause(call, removed)
+            // #833 svc-e R2 defer tracking-retire: release only when the cause
+            // was really captured now or previously (latch entry), or terminal
+            // removal. A DISCONNECTED call whose cause is still the ctor-default
+            // dummy keeps tracking (calls/callbacks/callIds) so a later real
+            // cause-fill callback still captures; seq13 becomes a no-op for
+            // tracking and seq14 publishes with the deferred release below.
+            if (callDisconnectCauses.containsKey(call) || call === removed) releaseCall(call)
         }
         if (retired.isNotEmpty() && calls.isEmpty()) resetAudioState()
 
-        val topLevel = topLevelCalls()
+        // #833 svc-e R2 display: exclude not-yet-captured DISCONNECTED calls so an
+        // ENDED pending call (tracking deferred until real capture / bound) does
+        // not appear as primary in snapshot/notification. topLevelCalls() itself
+        // and action consumers stay untouched.
+        val topLevel = topLevelCalls().filterNot {
+            it.stateCompat() == Call.STATE_DISCONNECTED && !alreadyCaptured(it)
+        }
         val primary = selectPrimaryCall(topLevel)
         val secondary = topLevel.firstOrNull { it !== primary }
         // A conference child can change identity while it has no displayed row.
@@ -509,6 +906,13 @@ class CellularCallManager(
 
         _snapshot.value = CellularCallsSnapshot(primary = primaryInfo, secondary = secondaryInfo)
 
+        // #844: start/stop the per-account ring from the same state that drives
+        // the incoming UI. Since EvenStevenInCallService declares
+        // IN_CALL_SERVICE_RINGING every SIM policy is app-owned, so Telecom's
+        // ringer is silenced here (as early as InCallService knows the call)
+        // and the controller keeps retrying while the call rings.
+        incomingRing.sync()
+
         if (primaryInfo != null) {
             postCellularNotification(primaryInfo)
         } else {
@@ -516,6 +920,66 @@ class CellularCallManager(
         }
         if (retired.isNotEmpty()) onCallLogDirty()
     }
+
+    /**
+     * #844: the SIM calls as the ring decision needs them. Every ring policy,
+     * the default one included, is app-owned (IN_CALL_SERVICE_RINGING is
+     * declared), so the controller also keeps Telecom's own ringer quiet.
+     */
+    private fun ringCalls(): List<RingCall> = topLevelCalls().mapNotNull { call ->
+        val id = callIds[call] ?: return@mapNotNull null
+        val state = call.stateCompat()
+        RingCall(
+            owner = CELL_RING_OWNER_PREFIX + id,
+            transport = RingTransport.CELLULAR,
+            accountKey = ringAccountKey(call.details?.accountHandle?.let(::simLineId)),
+            lineLabel = simRepository.resolveLabelForHandle(call.details?.accountHandle),
+            ringing = state == Call.STATE_RINGING,
+            occupancy = when (state) {
+                in ENGAGED_CALL_STATES -> LineOccupancy.ENGAGED
+                Call.STATE_HOLDING -> LineOccupancy.PARKED
+                else -> LineOccupancy.FREE
+            },
+            screenedSilent = silentRingingRequested(call),
+            callerUri = call.details?.handle?.toString(),
+            suppressedByDnd = suppressedByDnd(call),
+        )
+    }
+
+    /**
+     * Screening answered `setSilenceCall(true)`: Telecom shows the call but asks
+     * whoever rings to stay quiet, and with IN_CALL_SERVICE_RINGING that is us.
+     */
+    private fun silentRingingRequested(call: Call): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            call.details?.extras?.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED) == true
+
+    /** Telecom's Do Not Disturb verdict for [call], or null when it gave none. */
+    private fun suppressedByDnd(call: Call): Boolean? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        val extras = call.details?.extras ?: return null
+        val key = Call.EXTRA_IS_SUPPRESSED_BY_DO_NOT_DISTURB
+        return if (extras.containsKey(key)) extras.getBoolean(key) else null
+    }
+
+    /**
+     * The key is the subscription id from the bound SIM line, falling back to
+     * slot index / handle id when the subscription id is unavailable.
+     */
+    private fun ringAccountKey(simId: CallLineId.Sim?): String {
+        val binding = simId?.let { id ->
+            simRepository.inventory.value.bindings.firstOrNull { it.descriptor.id == id }
+        }
+        return RingAccountKeys.sim(
+            subscriptionId = binding?.subscriptionId,
+            slotIndex = binding?.descriptor?.slotIndex,
+            handleId = simId?.handleId,
+        )
+    }
+
+    /** #844: the platform asked to silence the ringer (volume-down/system UI). */
+    fun onSilenceRingerRequested() =
+        incomingRing.onPlatformSilenceRequested(RingSilenceEcho.Listener.IN_CALL_SERVICE)
 
     private fun syncRingbackAndGlyph(primary: Call?) {
         val state = primary?.stateCompat()
@@ -541,6 +1005,13 @@ class CellularCallManager(
     }
 
     private fun primaryCallObject(): Call? = selectPrimaryCall(topLevelCalls())
+
+    private fun simLineId(handle: PhoneAccountHandle) = CallLineId.Sim(
+        packageName = handle.componentName.packageName,
+        componentClassName = handle.componentName.className,
+        handleId = handle.id,
+        userId = userIdFromHandleString(handle.userHandle.toString())
+    )
 
     private fun buildUnifiedInfo(call: Call): UnifiedCallInfo {
         val id = callIds[call] ?: "cell_unknown"
@@ -585,14 +1056,7 @@ class CellularCallManager(
         )
 
         val handle = details.accountHandle
-        val lineId = handle?.let {
-            CallLineId.Sim(
-                packageName = it.componentName.packageName,
-                componentClassName = it.componentName.className,
-                handleId = it.id,
-                userId = userIdFromHandleString(it.userHandle.toString())
-            )
-        }
+        val lineId = handle?.let(::simLineId)
         val simLabel = simRepository.resolveLabelForHandle(handle)
         val isHd = details.hasProperty(Call.Details.PROPERTY_HIGH_DEF_AUDIO)
         val isWifi = details.hasProperty(Call.Details.PROPERTY_WIFI)
@@ -636,6 +1100,12 @@ class CellularCallManager(
             audioRoute = currentAudioRoute,
             availableRoutes = availableAudioRoutes,
             detailBadge = badge,
+            spamListName = if (phase == CallPhase.INCOMING && presentation.allowLookup) {
+                spamWarningFor(call, number)
+            } else {
+                spamWarnings.forget(call)
+                null
+            },
             callerNameAllowsName = presentation.showName
         )
     }
@@ -733,8 +1203,18 @@ class CellularCallManager(
     private fun noIdentityLabel(details: Call.Details): String {
         val winning =
             noIdentityLabelPresentation(details.handlePresentation, details.callerDisplayNamePresentation)
-        return winning?.labelRes?.let { context.getString(it) }
+        val label = winning?.labelKey?.let { callerPresentationLabelRes(it) }
+        return label?.let { context.getString(it) }
             ?: context.getString(R.string.history_unknown)
+    }
+
+    private fun isOutgoingEmergencyCall(call: Call): Boolean {
+        val details = call.details ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            details.callDirection == Call.Details.DIRECTION_INCOMING
+        ) return false
+        if (call.state == Call.STATE_RINGING) return false
+        return details.handle?.schemeSpecificPart?.let(emergencyDetector::isEmergencyNumber) == true
     }
 
     private fun canReadContacts() =
@@ -811,32 +1291,21 @@ class CellularCallManager(
         }
     }
 
+    /** Null until the background check has found a warning, which then refreshes the screen. */
+    private fun spamWarningFor(call: Call, number: String): String? =
+        spamWarnings.resolve(call, number) { complete ->
+            lookupScope.launch {
+                // The call may have started the app, before the saved lists were read.
+                EvenStevenApp.instance.spamLists.awaitLoaded(SPAM_LIST_WAIT_MS)
+                val list = runCatching { spamWarning(context, number) }.getOrNull()
+                mainHandler.post { if (complete(list) && list != null) refreshState() }
+            }
+        }
+
     private fun lookupContact(phoneNumber: String): ResolvedContact? {
         if (!canReadContacts()) return null
-        return runCatching {
-            val lookupUri = Uri.withAppendedPath(
-                ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
-                Uri.encode(phoneNumber)
-            )
-            context.contentResolver.query(
-                lookupUri,
-                arrayOf(
-                    ContactsContract.PhoneLookup.DISPLAY_NAME,
-                    ContactsContract.PhoneLookup.PHOTO_URI
-                ),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val name = cursor.getString(0).orEmpty()
-                    val photo = cursor.getString(1)
-                    if (name.isNotBlank() || photo != null) {
-                        ResolvedContact(name = name, photoUri = photo)
-                    } else null
-                } else null
-            }
-        }.getOrNull()
+        return findContact(context, phoneNumber).getOrNull()
+            ?.takeIf { it.name.isNotBlank() || it.photoUri != null }
     }
 
     private fun launchInCallScreenIfNeeded(isIncoming: Boolean) {
@@ -910,7 +1379,18 @@ class CellularCallManager(
         )
 
         val isIncoming = info.phase == CallPhase.INCOMING
-        val channelId = if (isIncoming) CHANNEL_CELL_INCOMING else CHANNEL_CELL_ONGOING
+        // A banner raised again while the display is off or locked would fire the
+        // full-screen intent and reopen the screen the user just left: stay quiet.
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val keepQuiet = quietIncoming && (isKeyguardLocked || pm?.isInteractive == false)
+        val headsUp = !keepQuiet &&
+            useHeadsUpCallChannel(isIncoming, IncomingCallUiVisibility.visible.value)
+        quietIncoming = isIncoming && !headsUp
+        val channelId = if (headsUp) CHANNEL_CELL_INCOMING else CHANNEL_CELL_ONGOING
+        // #967: a banner already on screen only goes away when the notification
+        // is removed, so cancel before moving it to another channel.
+        if (postedChannelId != null && postedChannelId != channelId) nm.cancel(CELLULAR_NOTIFICATION_ID)
+        postedChannelId = channelId
 
         val declineOrHangupIntent = PendingIntent.getBroadcast(
             context,
@@ -947,6 +1427,7 @@ class CellularCallManager(
             unknownLabel = context.getString(R.string.history_unknown),
         )
 
+        val warning = info.spamListName?.let { context.getString(R.string.spam_warning, it) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val caller = Person.Builder()
                 .setName(identity.title)
@@ -956,7 +1437,7 @@ class CellularCallManager(
             val builder = Notification.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(identity.title)
-                .setContentText(identity.body)
+                .setContentText(warning ?: identity.body)
                 .setContentIntent(openIntent)
                 .setCategory(Notification.CATEGORY_CALL)
                 .setOngoing(true)
@@ -989,7 +1470,7 @@ class CellularCallManager(
         val fallbackBuilder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(identity.title)
-            .setContentText(identity.body)
+            .setContentText(warning ?: identity.body)
             .setContentIntent(openIntent)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)
@@ -1018,6 +1499,18 @@ class CellularCallManager(
     private fun cancelCellularNotification() {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(CELLULAR_NOTIFICATION_ID)
+        postedChannelId = null
+        quietIncoming = false
+    }
+
+    /**
+     * #967: move a ringing call's notification between channels when the call
+     * screen appears or goes away.
+     */
+    private fun onCallScreenVisibility(@Suppress("UNUSED_PARAMETER") visible: Boolean) {
+        val info = _snapshot.value.primary ?: return
+        if (info.phase != CallPhase.INCOMING) return
+        postCellularNotification(info)
     }
 
     /**
@@ -1092,5 +1585,19 @@ class CellularCallManager(
         private const val CHANNEL_CELL_ONGOING = "cellular_ongoing_call"
         private const val CELLULAR_NOTIFICATION_ID = 2001
         private const val CONTACTS_CHANGE_COALESCE_MS = 180L
+        private const val SPAM_LIST_WAIT_MS = 10_000L
+        /** States of another call that turn an incoming ring into a call-waiting tone. */
+        private val ENGAGED_CALL_STATES =
+            setOf(Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING)
+
+        /** #844: owner-token prefix for the SIM incoming ring. */
+        private const val CELL_RING_OWNER_PREFIX = "cell:"
+
+        // #833 svc-e R4 bound window: seconds-scale, comfortably above the observed
+        // ~2ms Telecom cause-fill lag; cancelled on release/teardown before expiry.
+        private const val FINAL_CAPTURE_DELAY_MS = 3000L
+        // #833 svc-e toString fallback tier: public DisconnectCause.toString()
+        // "TelephonyCause: <t>/<p> ImsReasonInfo: ..." (codes only).
+        private val TOSTRING_CAUSES = Regex("""TelephonyCause:\s*(-?\d+)/([^\s]+)\s+ImsReasonInfo:""")
     }
 }

@@ -43,6 +43,13 @@ object SipCallGuards {
             )
         else -> MessageAccountGate.Ok
     }
+
+    /**
+     * Raw line under a "text not sent" message (#864): the account state, then
+     * the registration detail exactly as it was reported.
+     */
+    fun rawAccountState(state: RegistrationState, detail: String?): String =
+        if (detail.isNullOrBlank()) state.name else "${state.name}: $detail"
 }
 
 // Top-level alias for the nested sealed interface (same underlying type).

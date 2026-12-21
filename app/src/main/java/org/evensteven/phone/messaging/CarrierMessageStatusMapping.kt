@@ -31,3 +31,32 @@ fun OutgoingSmsMessageRollup.toVoipMessageStatus(): VoipMessageStatus = when (th
     OutgoingSmsMessageRollup.IN_PROGRESS -> VoipMessageStatus.SENDING
     OutgoingSmsMessageRollup.SUBSCRIPTION_LOST -> VoipMessageStatus.UNKNOWN
 }
+
+/**
+ * Category-only failure detail for the rollups that settled with a
+ * definitive failure, etched alongside the conservative [UNKNOWN] status
+ * above so the failure is visible to the user (error text) without ever
+ * offering a verbatim resend: a resend would duplicate any part the
+ * carrier already accepted.
+ *
+ * - [OutgoingSmsMessageRollup.PARTIAL_FAILURE] — settled, at least one
+ *   part FAILED (including the degenerate all-parts-failed message):
+ *   a definitive send failure, shown as send-failure detail.
+ * - [OutgoingSmsMessageRollup.SUBSCRIPTION_LOST] — the bound subscription
+ *   was lost mid-dispatch: definitively not sent on that subscription.
+ * - [OutgoingSmsMessageRollup.HAS_UNKNOWN] — null: acceptance is genuinely
+ *   uncertain, so no failure detail is claimed (the neutral
+ *   not-confirmed bubble stands).
+ * - [OutgoingSmsMessageRollup.COMPLETE] / [OutgoingSmsMessageRollup.IN_PROGRESS]
+ *   — null: nothing failed (yet).
+ *
+ * The detail is a fixed category string: no recipient, body or exception
+ * text ever leaves this mapping.
+ */
+fun OutgoingSmsMessageRollup.failureDetailOrNull(): String? = when (this) {
+    OutgoingSmsMessageRollup.PARTIAL_FAILURE -> "carrier_send_partial_failure"
+    OutgoingSmsMessageRollup.SUBSCRIPTION_LOST -> "carrier_send_subscription_lost"
+    OutgoingSmsMessageRollup.HAS_UNKNOWN -> null
+    OutgoingSmsMessageRollup.COMPLETE -> null
+    OutgoingSmsMessageRollup.IN_PROGRESS -> null
+}

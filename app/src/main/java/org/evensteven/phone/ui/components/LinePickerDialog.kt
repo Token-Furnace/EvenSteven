@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -37,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,7 +47,8 @@ import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipLineDescriptor
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.ui.isolateLtr
 
 /**
@@ -134,6 +135,9 @@ fun LinePickerDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onSelectLine(sim.id) }
+                                // #8: one TalkBack stop per row — label and
+                                // sub-label merge into the clickable node.
+                                .semantics(mergeDescendants = true) {}
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -194,6 +198,7 @@ fun LinePickerDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onSelectLine(sip.id) }
+                                .semantics(mergeDescendants = true) {}
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -218,7 +223,7 @@ fun LinePickerDialog(
                                         text = stringResource(
                                             R.string.line_status_format,
                                             isolateLtr("${sip.username}@${sip.domain}"),
-                                            stringResource(sip.registrationState.labelRes)
+                                            stringResource(registrationStateLabelRes(sip.registrationState.labelKey))
                                         ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,

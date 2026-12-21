@@ -2,6 +2,7 @@ package org.evensteven.phone.data
 
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -49,6 +50,7 @@ class SettingsSnapshotMapperTest {
         assertFalse(settings.smsSavedSendersOnly)
         assertNull(settings.sipEngineChoiceRaw)
         assertFalse(settings.fsiExplainerDismissed)
+        assertFalse(settings.debugEventStreamEnabled)
     }
 
     @Test
@@ -100,7 +102,8 @@ class SettingsSnapshotMapperTest {
             "push_webpush_encrypted" to true,
             "sms_saved_senders_only" to true,
             "sip_engine_choice" to "PJSIP",
-            "fsi_explainer_dismissed" to true
+            "fsi_explainer_dismissed" to true,
+            "debug_event_stream_enabled" to false
         )
 
         val settings = SettingsSnapshotMapper.map(values, ThemeMode.DARK)
@@ -140,6 +143,7 @@ class SettingsSnapshotMapperTest {
         assertTrue(settings.smsSavedSendersOnly)
         assertEquals("PJSIP", settings.sipEngineChoiceRaw)
         assertTrue(settings.fsiExplainerDismissed)
+        assertFalse(settings.debugEventStreamEnabled)
     }
 
     @Test
@@ -173,7 +177,8 @@ class SettingsSnapshotMapperTest {
             "push_webpush_encrypted" to "false",
             "sms_saved_senders_only" to "true",
             "sip_engine_choice" to 14,
-            "fsi_explainer_dismissed" to "true"
+            "fsi_explainer_dismissed" to "true",
+            "debug_event_stream_enabled" to "false"
         )
 
         assertEquals(AppSettings(), SettingsSnapshotMapper.map(wrongTypes))
@@ -234,5 +239,64 @@ class SettingsSnapshotMapperTest {
         assertNull(
             SettingsSnapshotMapper.map(mapOf<String, Any?>("sip_engine_choice" to null)).sipEngineChoiceRaw
         )
+    }
+
+    @Test
+    fun captionsDefault_injectedByCallerOnlyWinsWhenAbsent() {
+        assertTrue(SettingsSnapshotMapper.map(emptyMap(), captionsDefault = true).captionsEnabled)
+        assertFalse(SettingsSnapshotMapper.map(emptyMap()).captionsEnabled)
+    }
+
+    @Test
+    fun captionsEnabled_storedValueBeatsInjectedDefault() {
+        // Persisted false beats the lab (debug) default true.
+        assertFalse(
+            SettingsSnapshotMapper.map(
+                mapOf(SettingsSnapshotMapper.KEY_CAPTIONS to false),
+                captionsDefault = true
+            ).captionsEnabled
+        )
+        // Persisted true beats the release default false.
+        assertTrue(
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS to true)).captionsEnabled
+        )
+    }
+
+    @Test
+    fun captionsEnabled_wrongTypeFallsToInjectedDefault() {
+        assertTrue(
+            SettingsSnapshotMapper.map(
+                mapOf(SettingsSnapshotMapper.KEY_CAPTIONS to "true"),
+                captionsDefault = true
+            ).captionsEnabled
+        )
+        assertFalse(
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS to 1)).captionsEnabled
+        )
+    }
+
+    @Test
+    fun captionsEngine_decodesStoredNameWithAutoFallback() {
+        assertEquals(CaptionsEngine.AUTO, SettingsSnapshotMapper.map(emptyMap()).captionsEngine)
+        assertEquals(
+            CaptionsEngine.MOONSHINE,
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE to "MOONSHINE")).captionsEngine
+        )
+        assertEquals(
+            CaptionsEngine.AUTO,
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE to "NOT_AN_ENGINE")).captionsEngine
+        )
+    }
+
+    @Test
+    fun `last message sender survives a reload and is separate from the call line`() {
+        val stored = mapOf(
+            SettingsValueEncoder.KEY_LAST_MESSAGE_SENDER to SettingsValueEncoder.encodeString("carrier:2"),
+            SettingsValueEncoder.KEY_SELECTED_LINE to "sip:acc-1"
+        )
+        val settings = SettingsSnapshotMapper.map(stored)
+        assertEquals("carrier:2", settings.lastMessageSenderId)
+        assertEquals(CallLineId.Sip("acc-1"), settings.selectedLineId)
+        assertEquals(null, SettingsSnapshotMapper.map(emptyMap()).lastMessageSenderId)
     }
 }

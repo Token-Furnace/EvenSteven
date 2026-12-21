@@ -20,6 +20,8 @@ class VoipMsDirectPortTest {
     val folder = TemporaryFolder()
 
     private val token = "tok-" + "t".repeat(40)
+    private val SETUP = "This line's sending token or DID number is missing or invalid."
+    private val LONG = "Over 160 characters without pictures needs this line's message server, and none is paired on this line."
     private val server = ServerSocket(0)
     private val requests = mutableListOf<String>()
     @Volatile private var code = 200
@@ -83,6 +85,19 @@ class VoipMsDirectPortTest {
     }
 
     @Test
+    fun `outgoing body goes out exactly as typed with no markers or hidden chars`() {
+        body = accepted.toByteArray()
+        val typed = "Exactly typed body §42 — rule"
+        port.send(message(text = typed))
+        val sent = requests.single()
+        val json = JSONObject(sent.substringAfter("\r\n\r\n"))
+        assertEquals(typed, json.getString("text"))
+        assertFalse(json.has("cid"))
+        assertFalse(json.has("marker"))
+        assertFalse(json.has("tracking"))
+    }
+
+    @Test
     fun `the picture rides inside the request as a data address`() {
         val bytes = byteArrayOf(1, 2, 3, 4)
         body = accepted.toByteArray()
@@ -98,6 +113,47 @@ class VoipMsDirectPortTest {
             "AQIDBA==",
             urls.getString(0).substringAfter("base64,"),
         )
+    }
+
+    // J4b Steve case 1: the outgoing body is byte-identical to the
+    // authored text (emoji, quotes, backslash, newline, authored
+    // zero-width char, trailing space) and the clientRef used for
+    // dedup never leaks into the text.
+    @Test
+    fun `the outgoing text is byte identical to the authored text`() {
+        body = accepted.toByteArray()
+        val authored = " hi \"there\" \\ \nemoji \uD83D\uDE00 zwsp\u200B "
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED),
+            port.send(message(text = authored).copy(clientRef = "byte-identical-ref")),
+        )
+        val json = JSONObject(requests.single().substringAfter("\r\n\r\n"))
+        assertEquals(authored, json.getString("text"))
+        assertFalse(json.getString("text").contains("byte-identical-ref"))
+    }
+
+    // J4b case 11: after a send the token is removed, a fresh port
+    // built from the cleared config refuses explicitly and sends
+    // nothing — no silent drop, no retry loop.
+    @Test
+    fun `after the token is cleared a fresh port refuses explicitly`() {
+        body = accepted.toByteArray()
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED),
+            port.send(message().copy(clientRef = "token-present")),
+        )
+        assertEquals(1, requests.size)
+
+        val cleared = VoipMsDirectPort(
+            VoipMsDirectConfig("", "2265550100"),
+            endpoint = "http://127.0.0.1:${server.localPort}/api/3cx/msg",
+            readTimeoutMs = 500,
+        )
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, SETUP),
+            cleared.send(message(text = "again").copy(clientRef = "token-gone")),
+        )
+        assertEquals(1, requests.size)
     }
 
     @Test
@@ -128,8 +184,32 @@ class VoipMsDirectPortTest {
         code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message().copy(clientRef = clientRefSafe())))
         code = 401
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(message().copy(clientRef = clientRefSafe())))
+        code = 200
+    }
+
+    @Test
+    fun `a definitive auth refusal is refused, not unknown`() {
+        // J4 (S12/S13): HTTP 401/403 from voip.ms refuse the token/line
+        // before the message is accepted — nothing was sent, so the
+        // outcome is REFUSED (a FAILED row the user can act on), never
+        // the uncertain neutral NoAnswer. A 502 and a malformed 200
+        // answer stay NoAnswer: acceptance cannot be ruled out there.
+        code = 401
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            port.send(message().copy(clientRef = clientRefSafe())),
+        )
+        code = 403
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            port.send(message().copy(clientRef = clientRefSafe())),
+        )
+        code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message().copy(clientRef = clientRefSafe())))
         code = 200
+        body = "<html>not json</html>".toByteArray()
+        assertEquals(ProviderSendOutcome.NoAnswer, port.send(message().copy(clientRef = clientRefSafe())))
     }
 
     @Test
@@ -150,7 +230,12 @@ class VoipMsDirectPortTest {
             message(media = listOf(ProviderMedia("foo/jpg", byteArrayOf(1)))) to "unknown type with an allowed subtype",
         )
         for ((m, why) in cases) {
-            assertEquals(why, ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(m.copy(clientRef = "ref-$why")))
+            val expected = if (why == "text without picture over 160") {
+                ProviderSendOutcome.Answered(ProviderStatus.REFUSED, LONG)
+            } else {
+                ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+            }
+            assertEquals(why, expected, port.send(m.copy(clientRef = "ref-$why")))
         }
         assertTrue("nothing may leave the phone", requests.isEmpty())
     }
@@ -274,10 +359,25 @@ class VoipMsDirectPortTest {
     @Test
     fun `an unusable config refuses without a request`() {
         val blank = VoipMsDirectPort(VoipMsDirectConfig("", "2265550100"), endpoint = "http://127.0.0.1:${server.localPort}/api/3cx/msg")
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), blank.send(message().copy(clientRef = clientRefSafe())))
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, SETUP), blank.send(message().copy(clientRef = clientRefSafe())))
         val badFrom = VoipMsDirectPort(VoipMsDirectConfig(token, "555"), endpoint = "http://127.0.0.1:${server.localPort}/api/3cx/msg")
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), badFrom.send(message().copy(clientRef = clientRefSafe())))
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, SETUP), badFrom.send(message().copy(clientRef = clientRefSafe())))
         assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `a long text refusal names the limit and relay while a provider refusal keeps an empty reason`() {
+        val long = message(text = "x".repeat(161)).copy(clientRef = clientRefSafe())
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, LONG), port.send(long))
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, LONG), port.send(long.copy(text = "y".repeat(161), clientRef = clientRefSafe())))
+        assertTrue(requests.isEmpty())
+
+        body = """{"data":{"eventType":"message.sending_failed","payload":{"status":"failed"}}}""".toByteArray()
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            port.send(message().copy(clientRef = clientRefSafe())),
+        )
+        assertEquals(1, requests.size)
     }
 
     private var counter = 0

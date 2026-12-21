@@ -22,6 +22,7 @@ import org.evensteven.remotecontrol.RemoteControlActionPlan
 import org.evensteven.remotecontrol.RemoteControlActionRequest
 import org.evensteven.remotecontrol.RemoteControlAuditOutcome
 import org.evensteven.remotecontrol.RemoteControlActionKind
+import org.evensteven.remotecontrol.SeenNode
 import org.evensteven.remotecontrol.SeenScreenSnapshot
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -59,6 +60,7 @@ sealed class RemoteControlExecution {
     data class TextPerformed(val nodeId: String) : RemoteControlExecution()
     data class KeyPerformed(val key: String) : RemoteControlExecution()
     data class DtmfPerformed(val nodeId: String, val digit: Char) : RemoteControlExecution()
+    data class SwipePerformed(val nodeId: String, val direction: String) : RemoteControlExecution()
 
     /** Plan or executor refused; [reason] is stable wire vocabulary. */
     data class Rejected(val reason: String) : RemoteControlExecution() {
@@ -70,9 +72,36 @@ sealed class RemoteControlExecution {
             }
     }
 
-    /** No host registered, semantics root unavailable, or main-thread hop timed out. */
-    data object Unavailable : RemoteControlExecution()
+    /** Capture/dispatch unavailable; [reason] is a wire-safe category, [detail] carries
+     * only the failing class simple name (never stack/message content).
+     * Note `seen` still succeeds meta-only with no host/root — see
+     * [RemoteControlRegistry.captureSeen]. */
+    data class Unavailable(val reason: UnavailableReason, val detail: String? = null) : RemoteControlExecution()
 }
+
+/** Why a capture or dispatch came back unavailable; wire-safe category vocabulary. */
+enum class UnavailableReason {
+    NO_HOST_OR_ROOT,
+    CAPTURE_TIMEOUT,
+    CAPTURE_EXCEPTION,
+    DISPATCH_EXCEPTION,
+    NO_KEY_VIEW,
+}
+
+/** Outcome of a `seen` capture with the failure cause kept for diagnostics. */
+sealed class CaptureOutcome {
+    data class Captured(val snapshot: SeenScreenSnapshot) : CaptureOutcome()
+    sealed class Unavailable : CaptureOutcome() {
+        data object NoHostOrRoot : Unavailable()
+        data object TimedOut : Unavailable()
+        data class Threw(val exceptionClass: String) : Unavailable()
+    }
+
+    fun snapshotOrNull(): SeenScreenSnapshot? = (this as? Captured)?.snapshot
+}
+
+/** Wire-safe class simple name of a failure; never message/stack content. */
+private fun Throwable.wireClass(): String = javaClass.simpleName.ifEmpty { "unknown" }
 
 /**
  * Process-wide registry decoupling the transport (W1/W5, any thread)
@@ -100,6 +129,15 @@ object RemoteControlRegistry {
     // re-exposes the host below instead of dropping to none.
     private val hostStack = ArrayDeque<RemoteControlHost>()
 
+    // Placeholder root for meta-only snapshots (rootAvailable=false): no
+    // window was captured, but call/accounts/lines meta is still valid.
+    private val rootUnavailableNode = SeenNode(
+        nodeId = "root-unavailable",
+        testTag = null,
+        role = null,
+        children = emptyList(),
+    )
+
     fun interface Registration {
         fun close()
     }
@@ -126,13 +164,45 @@ object RemoteControlRegistry {
 
     // ---- main-thread entry points ----
 
+    /**
+     * Capture a `seen` snapshot, meta-only when no window is available:
+     * - host + semantics root: window-captured (`rootAvailable=true`);
+     * - host but root null (reflective-owner failure / pre-composition):
+     *   placeholder root + `rootAvailable=false`, host meta retained;
+     * - no host but the app process is alive ([EvenStevenApp.instance]
+     *   initialized): `activityName="none"`, no tab/dialogs, placeholder
+     *   root + `rootAvailable=false` — bg tests can still read
+     *   lines/call/accounts with no window.
+     * Returns null only when the app instance is uninitialized (today's
+     * Unavailable path); [captureSeenOnMain] timeout semantics unchanged.
+     */
     fun captureSeen(): SeenScreenSnapshot? {
-        val current = currentHost() ?: return null
-        val hostRoot = current.semanticsRoot()?.toSeenNode() ?: return null
-        // Overlays come first so that tag lookup meets the topmost window first,
-        // the same order as the dispatch below.
-        val overlays = current.overlayWindows().map { it.root.toSeenNode(it.ref) }
-        val root = hostRoot.copy(children = overlays + hostRoot.children)
+        val current = currentHost()
+        val hostRoot = current?.semanticsRoot()?.toSeenNode()
+        val root = if (current == null || hostRoot == null) {
+            rootUnavailableNode
+        } else {
+            // Overlays come first so that tag lookup meets the topmost window first,
+            // the same order as the dispatch below. The harvest is per-window resilient
+            // like [semanticsRootOf] below: one throwing window inspector read degrades
+            // to the base host's own window instead of failing the whole capture.
+            val overlays =
+                runCatching { current.overlayWindows().map { it.root.toSeenNode(it.ref) } }
+                    .getOrDefault(emptyList())
+            hostRoot.copy(children = overlays + hostRoot.children)
+        }
+        return metaSnapshot(
+            hostOrNull = current,
+            root = root,
+            rootAvailable = hostRoot != null,
+        )
+    }
+
+    private fun metaSnapshot(
+        hostOrNull: RemoteControlHost?,
+        root: SeenNode,
+        rootAvailable: Boolean,
+    ): SeenScreenSnapshot? {
         val app = try {
             EvenStevenApp.instance
         } catch (e: UninitializedPropertyAccessException) {
@@ -141,8 +211,8 @@ object RemoteControlRegistry {
         val settings = app.settingsRepository.current
         return SeenScreenSnapshot(
             capturedAtMs = System.currentTimeMillis(),
-            activityName = current.activityName,
-            activeTab = runCatching { current.activeTab() }.getOrNull(),
+            activityName = hostOrNull?.activityName ?: "none",
+            activeTab = hostOrNull?.let { host -> runCatching { host.activeTab() }.getOrNull() },
             // Aggregate across visible hosts: a base host under a screen
             // host (e.g. InCallActivity consent under PixelInCallScreen)
             // must still report its dialogs (#505 defect 2).
@@ -167,17 +237,50 @@ object RemoteControlRegistry {
                     app.embeddedTailscaleManager.status.value.state.name,
             ),
             sipEngineChoice = settings.sipEngineChoiceRaw,
+            rootAvailable = rootAvailable,
         )
     }
 
+    /** Capture with the failure cause kept; never throws [Exception] to the caller. */
+    private fun captureSeenTyped(): CaptureOutcome = try {
+        captureSeen()?.let { CaptureOutcome.Captured(it) }
+            ?: CaptureOutcome.Unavailable.NoHostOrRoot
+    } catch (e: Exception) {
+        CaptureOutcome.Unavailable.Threw(e.wireClass())
+    }
+
+    private fun unavailableExec(outcome: CaptureOutcome.Unavailable): RemoteControlExecution.Unavailable =
+        when (outcome) {
+            is CaptureOutcome.Unavailable.NoHostOrRoot ->
+                RemoteControlExecution.Unavailable(UnavailableReason.NO_HOST_OR_ROOT)
+            is CaptureOutcome.Unavailable.TimedOut ->
+                RemoteControlExecution.Unavailable(UnavailableReason.CAPTURE_TIMEOUT)
+            is CaptureOutcome.Unavailable.Threw ->
+                RemoteControlExecution.Unavailable(
+                    UnavailableReason.CAPTURE_EXCEPTION,
+                    outcome.exceptionClass,
+                )
+        }
+
     fun execute(request: RemoteControlActionRequest): RemoteControlExecution {
         if (request.kind == RemoteControlActionKind.SEEN) {
-            val snapshot = captureSeen() ?: return RemoteControlExecution.Unavailable
-            return RemoteControlExecution.SeenCaptured(snapshot)
+            val outcome = captureSeenTyped()
+            return when (outcome) {
+                is CaptureOutcome.Captured -> RemoteControlExecution.SeenCaptured(outcome.snapshot)
+                is CaptureOutcome.Unavailable -> unavailableExec(outcome)
+            }
         }
-        val current = currentHost() ?: return RemoteControlExecution.Unavailable
-        val snapshot = captureSeen() ?: return RemoteControlExecution.Unavailable
-        val hostRoot = current.semanticsRoot() ?: return RemoteControlExecution.Unavailable
+        val current =
+            currentHost() ?: return RemoteControlExecution.Unavailable(UnavailableReason.NO_HOST_OR_ROOT)
+        val outcome = captureSeenTyped()
+        val snapshot =
+            when (outcome) {
+                is CaptureOutcome.Captured -> outcome.snapshot
+                is CaptureOutcome.Unavailable -> return unavailableExec(outcome)
+            }
+        val hostRoot =
+            current.semanticsRoot()
+                ?: return RemoteControlExecution.Unavailable(UnavailableReason.NO_HOST_OR_ROOT)
         val overlays = current.overlayWindows()
         val roots = overlays.map { it.root to it.ref } + (hostRoot to "")
         // SAFETY GATE layer 2 activation (#489 P5, arch-core PR #539):
@@ -221,6 +324,23 @@ object RemoteControlRegistry {
                             RemoteControlActionPlan.Reason.TARGET_NOT_CLICKABLE.name,
                         )
                 }
+            is RemoteControlActionPlan.Swipe ->
+                when (dispatchSwipe(roots, plan.nodeId, plan.direction)) {
+                    RemoteControlSemanticsExecutor.SwipeOutcome.PERFORMED ->
+                        RemoteControlExecution.SwipePerformed(plan.nodeId, plan.direction)
+                    RemoteControlSemanticsExecutor.SwipeOutcome.NOT_FOUND ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_FOUND.name,
+                        )
+                    RemoteControlSemanticsExecutor.SwipeOutcome.NOT_SCROLLABLE ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_CLICKABLE.name,
+                        )
+                    RemoteControlSemanticsExecutor.SwipeOutcome.ACTION_RETURNED_FALSE ->
+                        RemoteControlExecution.Rejected(
+                            RemoteControlActionPlan.Reason.TARGET_NOT_CLICKABLE.name,
+                        )
+                }
             is RemoteControlActionPlan.SetText ->
                 when (
                     dispatchSetText(
@@ -249,7 +369,7 @@ object RemoteControlRegistry {
                 val keyViews = overlays.map { it.keyView } + listOfNotNull(current.keyView())
                 val view = keyViews.firstOrNull { it.hasWindowFocus() }
                     ?: keyViews.firstOrNull()
-                    ?: return RemoteControlExecution.Unavailable
+                    ?: return RemoteControlExecution.Unavailable(UnavailableReason.NO_KEY_VIEW)
                 if (RemoteControlSemanticsExecutor.dispatchKey(view, plan.key)) {
                     RemoteControlExecution.KeyPerformed(plan.key)
                 } else {
@@ -295,11 +415,39 @@ object RemoteControlRegistry {
                 .takeIf { it != RemoteControlSemanticsExecutor.TextOutcome.NOT_FOUND }
         } ?: RemoteControlSemanticsExecutor.TextOutcome.NOT_FOUND
 
+    private fun dispatchSwipe(
+        roots: List<Pair<SemanticsNode, String>>,
+        ref: String,
+        direction: String,
+    ): RemoteControlSemanticsExecutor.SwipeOutcome = roots
+        .firstNotNullOfOrNull { (root, prefix) ->
+            RemoteControlSemanticsExecutor.dispatchSwipe(root, ref, direction, prefix)
+                .takeIf { it != RemoteControlSemanticsExecutor.SwipeOutcome.NOT_FOUND }
+        } ?: RemoteControlSemanticsExecutor.SwipeOutcome.NOT_FOUND
+
     // ---- any-thread entry points (main-looper hop) ----
 
-    fun captureSeenOnMain(timeoutMs: Long = 2_000L): SeenScreenSnapshot? {
-        if (Looper.myLooper() == Looper.getMainLooper()) return captureSeen()
-        return hopToMain(timeoutMs) { captureSeen() }
+    fun captureSeenOnMain(timeoutMs: Long = 2_000L): SeenScreenSnapshot? =
+        captureSeenOnMainOutcome(timeoutMs).snapshotOrNull()
+
+    /** [captureSeenOnMain] with the failure cause kept; never throws [Exception]. */
+    fun captureSeenOnMainOutcome(timeoutMs: Long = 2_000L): CaptureOutcome {
+        if (Looper.myLooper() == Looper.getMainLooper()) return captureSeenTyped()
+        val result = AtomicReference<CaptureOutcome?>()
+        val latch = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post {
+            try {
+                result.set(captureSeenTyped())
+            } catch (e: Exception) {
+                result.set(CaptureOutcome.Unavailable.Threw(e.wireClass()))
+            } finally {
+                latch.countDown()
+            }
+        }
+        if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+            return CaptureOutcome.Unavailable.TimedOut
+        }
+        return result.get() ?: CaptureOutcome.Unavailable.TimedOut
     }
 
     fun executeOnMain(
@@ -307,24 +455,24 @@ object RemoteControlRegistry {
         timeoutMs: Long = 2_000L,
     ): RemoteControlExecution {
         if (Looper.myLooper() == Looper.getMainLooper()) return execute(request)
-        return hopToMain(timeoutMs) { execute(request) }
-            ?: RemoteControlExecution.Unavailable
-    }
-
-    private fun <T> hopToMain(timeoutMs: Long, block: () -> T): T? {
-        val result = AtomicReference<T?>()
+        val result = AtomicReference<RemoteControlExecution?>()
         val latch = CountDownLatch(1)
         Handler(Looper.getMainLooper()).post {
             try {
-                result.set(block())
+                result.set(execute(request))
             } catch (e: Exception) {
-                result.set(null)
+                result.set(
+                    RemoteControlExecution.Unavailable(UnavailableReason.DISPATCH_EXCEPTION, e.wireClass()),
+                )
             } finally {
                 latch.countDown()
             }
         }
-        latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+            return RemoteControlExecution.Unavailable(UnavailableReason.CAPTURE_TIMEOUT)
+        }
         return result.get()
+            ?: RemoteControlExecution.Unavailable(UnavailableReason.CAPTURE_TIMEOUT)
     }
 }
 
@@ -361,7 +509,12 @@ fun RegisterRemoteControlHost(
             semanticsRoot = { semanticsRootOf(view) },
             keyView = { view },
             overlayWindows = { overlayWindowsOf(view) },
-            isVisible = { view.windowVisibility == View.VISIBLE },
+            // Attached, not windowVisibility: a sheet/popup window over a
+            // STOPPED activity reports not-visible, which would demote its
+            // host below the stopped activity host and make sheet nodes
+            // unreachable headless (bg A1/A2 proof). Attached windows are
+            // the ones capture/dispatch can actually read.
+            isVisible = { view.isAttachedToWindow },
         )
         val registration = RemoteControlRegistry.register(host)
         onDispose { registration.close() }
@@ -380,8 +533,10 @@ private fun semanticsRootOf(view: View): SemanticsNode? {
 
 /**
  * Modal sheets, dialogs, menus and popups do not live in the activity's Compose
- * view; Android gives each its own window. Returns the visible ones that belong to
- * the same activity as [hostView], topmost first. Android 10+ (WindowInspector);
+ * view; Android gives each its own window. Returns the attached ones that belong
+ * to the same activity as [hostView], topmost first (attached, not VISIBLE: a
+ * sheet over a stopped activity reports not-visible but stays readable).
+ * Android 10+ (WindowInspector);
  * older versions see the activity window only.
  */
 private fun overlayWindowsOf(hostView: View): List<RemoteControlWindow> {
@@ -389,9 +544,11 @@ private fun overlayWindowsOf(hostView: View): List<RemoteControlWindow> {
     val activity = hostView.context.findActivity() ?: return emptyList()
     return WindowInspector.getGlobalWindowViews()
         .filter { window ->
+            // Attached, not VISIBLE: a sheet over a STOPPED activity reports
+            // not-visible to WindowManager, but its window is attached and
+            // readable — exactly the headless case bg tests need (#752).
             window !== hostView.rootView &&
                 window.isAttachedToWindow &&
-                window.windowVisibility == View.VISIBLE &&
                 window.composeViews().any { it.context.findActivity() === activity }
         }
         .flatMapIndexed { index, window ->

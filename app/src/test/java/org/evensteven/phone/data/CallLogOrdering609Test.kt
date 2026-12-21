@@ -15,11 +15,11 @@ import org.junit.Test
  * #609 follow-up clock-jump verifier for the call-log ordering surfaces:
  * sip_call_logs SQL cap (S7) and the system CallLog _ID cap (S8).
  *
- * `UnifiedCallLogRepository` is an Android SQLiteOpenHelper this module's JVM
- * tests cannot instantiate, so the live ORDER BY clauses are read from the
- * repository source (precedent: CrossTransportCoordinatorOrderingTest) and
- * executed against a JDBC sqlite mirror of the real schema; the pins follow
- * the code instead of a stale copy. Insertion key PRIMARY (sip `id` /
+ * `UnifiedCallLogRepository` needs an Android runtime (its store is SQLCipher),
+ * so this module's JVM tests cannot instantiate it: the live ORDER BY clauses
+ * are read from the repository source (precedent:
+ * CrossTransportCoordinatorOrderingTest) and executed against a JDBC sqlite
+ * mirror of the real schema; the pins follow the code instead of a stale copy. Insertion key PRIMARY (sip `id` /
  * CallLog `_id`, both persisted at insert), wall display-only secondary:
  * a backward clock jump must not let wall-newest-200 drop just-arrived
  * older-stamped rows, and must not reorder Recents by wall.
@@ -82,9 +82,9 @@ class CallLogOrdering609Test {
                 )
                 """.trimIndent()
             )
-            // Real v3 -> v4 step from the repository companion (#609 merged
-            // ordering): the mirror table is the shipped schema, not a copy.
-            UnifiedCallLogRepository.CALL_LOG_MIGRATIONS.getValue(3).forEach(stmt::execute)
+            // Real v1 schema from the encrypted store (no migration map: #851
+            // no-backcompat starts empty); the mirror table is the shipped schema.
+            stmt.execute(CallHistorySchema.MERGED_CALL_SEQ)
         }
     }
 
@@ -333,13 +333,16 @@ class CallLogOrdering609Test {
     @Test
     fun mergedCallSortIsSeqPrimaryInRepositorySource() {
         // The wall-primary cross-stream sort is gone; publication assigns
-        // seqs and sorts by them on the v4 schema (migration step 3).
+        // seqs and sorts by them on the v5 schema (steps 3 and 4).
         assertTrue(source.contains("assignMergedCallSeqs(encounter)"))
         assertTrue(source.contains("sortMergedCallRecords(encounter, seqs)"))
         assertTrue(!source.contains(".sortedByDescending { it.timestampMs }"))
-        assertTrue(source.contains("private const val DB_VERSION = 4"))
         assertTrue(source.contains("merged_call_seq"))
-        assertTrue(source.contains("3 to listOf(MERGED_CALL_SEQ_SCHEMA)"))
+        // #851 no-backcompat: the migration map and its version pin are gone;
+        // the encrypted store starts empty at v1 (CallHistoryStore).
+        assertTrue(!source.contains("CALL_LOG_MIGRATIONS"))
+        assertTrue(!source.contains("DB_VERSION"))
+        assertTrue(CallHistorySchema.MERGED_CALL_SEQ.contains("seq INTEGER PRIMARY KEY AUTOINCREMENT"))
     }
 
     @Test

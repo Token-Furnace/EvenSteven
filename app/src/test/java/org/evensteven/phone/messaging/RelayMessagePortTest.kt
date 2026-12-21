@@ -94,6 +94,26 @@ class RelayMessagePortTest {
         code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message))
         code = 401
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(message))
+    }
+
+    @Test
+    fun `a definitive auth refusal is refused, not unknown`() {
+        // J4 (S13): 401/403 mean the relay refused the token/line before
+        // looking at the message — nothing was sent downstream, so the
+        // outcome is REFUSED (surfaces as a FAILED row the user can act
+        // on), never the uncertain neutral NoAnswer. A 502 gateway answer
+        // and a malformed 200 answer stay NoAnswer: acceptance cannot be
+        // ruled out there, and REFUSED would invite a duplicate resend.
+        val message = ProviderOutgoing("relay-out:401", "2265550199", "hi", emptyList())
+        code = 401
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(message))
+        code = 403
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(message))
+        code = 502
+        assertEquals(ProviderSendOutcome.NoAnswer, port.send(message))
+        code = 200
+        body = "<html>not json</html>".toByteArray()
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message))
     }
 
@@ -189,5 +209,20 @@ class RelayMessagePortTest {
         assertTrue(requests.single().startsWith("POST /v1/push ") && requests.single().contains("push.example"))
         code = 502
         assertFalse(port.wakeAt(""))
+    }
+
+    @Test
+    fun `the carrier's reason reaches the phone with a status and with an answer`() {
+        body = """{"status": "refused", "reason": "limit_reached"}""".toByteArray()
+        val message = ProviderOutgoing("relay-out:1", "2265550199", "hi", emptyList())
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "limit reached"), port.send(message))
+        assertFalse(requests.last().contains("retry"))
+        port.send(message.copy(retry = true))
+        assertTrue(requests.last().contains("\"retry\":true"))
+
+        val page = RelayMessageJson.page(
+            """{"messages": [], "statuses": [{"ref": "r", "status": "unknown", "reason": "undelivered"}], "cursor": "a-1", "more": false}""",
+        )
+        assertEquals(listOf(ProviderStatusChange("r", ProviderStatus.UNKNOWN, "undelivered")), page.statuses)
     }
 }

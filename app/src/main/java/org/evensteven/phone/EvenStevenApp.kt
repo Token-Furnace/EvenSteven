@@ -1,6 +1,17 @@
 package org.evensteven.phone
 
+import org.evensteven.phone.service.IncomingCallUiVisibility
+import org.evensteven.phone.service.CallNotices
+import org.evensteven.phone.service.MainScreenVisibility
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.map
+import android.widget.Toast
 import android.app.Application
+import android.os.Build
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.util.Log
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +22,8 @@ import org.evensteven.phone.sip.MediaRelayGuard
 import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryContext
+import org.evensteven.phone.sip.SipDiagMarker
+import org.evensteven.phone.sip.SipDiagnostics
 import org.evensteven.phone.sip.SipEngineFactoryProvider
 import org.evensteven.phone.sip.resolve
 import org.evensteven.phone.sip.resolveTurn
@@ -21,15 +34,17 @@ import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningCoordinator
 import org.evensteven.phone.telecom.ScreeningRoleSnapshotSource
 import org.evensteven.phone.data.SettingsRepository
+import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
+import org.evensteven.phone.diagnostics.EvenStevenEventStreamGate
+import org.evensteven.phone.diagnostics.EvenStevenEvents
+import org.evensteven.phone.messaging.LinePorts
 import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
-import org.evensteven.phone.messaging.VoipMsDirectConfig
-import org.evensteven.phone.messaging.VoipMsDirectPort
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -53,6 +68,7 @@ import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,11 +79,16 @@ import org.evensteven.feature.FeatureManager
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.MapFeatureStateStore
 import org.evensteven.phone.feature.createAppFeatureManager
+import org.evensteven.phone.report.CrashReportingOptIn
+import org.evensteven.phone.report.ReportDraftStore
 import java.io.File
+import kotlin.concurrent.thread
 
 class EvenStevenApp : Application() {
 
     lateinit var settingsRepository: SettingsRepository
+        private set
+    lateinit var ringSettingsRepository: RingSettingsRepository
         private set
     lateinit var simRepository: SimRepository
         private set
@@ -103,6 +124,7 @@ class EvenStevenApp : Application() {
         private set
     lateinit var screeningCoordinator: ScreeningCoordinator
         private set
+    internal val spamLists by lazy { org.evensteven.phone.spamlist.SpamListStore(java.io.File(filesDir, "spam-lists")) }
     lateinit var featureManager: FeatureManager
         private set
 
@@ -116,6 +138,20 @@ class EvenStevenApp : Application() {
 
     /** Latest committed feature read model (issue #13 activation wiring). */
     val featureReadModel = MutableStateFlow(FeatureReadModel(emptyList()))
+
+    /**
+     * Issue #755 REDIRECT: ONE engine-neutral diagnostics recorder shared by
+     * both engines and the app-side clocks. It emits through the existing SIP
+     * log convention (coordinator ring, gated by its own setting); there is no
+     * new logging framework. Instrumentation only: it changes no behavior.
+     */
+    val sipDiagnostics: SipDiagnostics by lazy {
+        SipDiagnostics(emit = { record ->
+            val line = record.render()
+            if (BuildConfig.DEBUG) Log.i("EvenStevenSipDiag", line)
+            if (::callCoordinator.isInitialized) callCoordinator.onSipLog(line)
+        })
+    }
 
     val cellularCallManager: CellularCallManager
         get() = callCoordinator.cellularCallManager
@@ -193,6 +229,12 @@ class EvenStevenApp : Application() {
         prepareTrustStore = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         // Opaque host handle: the contract module has no Android import.
         applicationContext = this,
+        debugBuild = BuildConfig.DEBUG,
+        fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
+        smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
+        isTailscaleAddress = { TailscaleMonitor.isTailscaleAddress(it) },
+        sipTrustRoots = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
+        diagnostics = sipDiagnostics,
     )
 
     /**
@@ -319,12 +361,51 @@ class EvenStevenApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // Issue #828: does nothing until the user opted in. Synchronous so the
+        // prompt is ready before MainActivity.onStart asks for it.
+        runCatching {
+            if (isMainProcess()) {
+                CrashReportingOptIn.start(this)
+                // Creating the list deletes drafts older than a week.
+                thread(name = "report-expiry") { runCatching { ReportDraftStore.of(this).list() } }
+            }
+        }
+        // Issue #755 REDIRECT: screen-off is one of the 7.6 idle dimensions.
+        ContextCompat.registerReceiver(
+            this,
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                        sipDiagnostics.mark(SipDiagMarker.SCREEN_OFF)
+                    }
+                }
+            },
+            IntentFilter(Intent.ACTION_SCREEN_OFF),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         settingsRepository = SettingsRepository(this)
+        // #844: per-account ring settings (each SIP account / SIM), read by
+        // the incoming-ring controller and the settings sheet.
+        ringSettingsRepository = RingSettingsRepository(this)
+        // #624 HOLD rework: runtime master switch (pref debugEventStreamEnabled,
+        // OFF by default) is the single source of truth in every variant,
+        // consulted per emission. No build-type term: one app, one build.
+        EvenStevenEvents.gateProvider = {
+            EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)
+        }
+        EvenStevenEvents.setEnabled(EvenStevenEvents.isGateEnabled())
         // #489 W4: session manager + pairing store. Transport (W1/W5) sets
         // remoteControlSessionManager.onStopRequested and drives
         // onSessionOpened/onRequestObserved; nothing listens until then.
         remoteControlSessionManager =
             org.evensteven.phone.remote.RemoteControlSessionManager()
+        // #624 HOLD rework: an authenticated remote-control session auto-enables
+        // the debug event stream (#507 pattern) and session end auto-offs it;
+        // both go through the same master switch as the person-at-phone toggle
+        // (SettingsRepository.setDebugEventStreamEnabled, uiapi's seam).
+        remoteControlSessionManager.onEventStreamAutoEnable = { enable ->
+            settingsRepository.setDebugEventStreamEnabled(enable)
+        }
         // #489 W6: banner tap / kill switch / idle timeout close the W1
         // listener (contract: tapping the indicator ends the session).
         remoteControlSessionManager.onStopRequested = {
@@ -364,6 +445,11 @@ class EvenStevenApp : Application() {
             configProvider = { settingsRepository.current.screeningConfig },
             clockMs = { SystemClock.elapsedRealtime() },
         )
+        kotlin.concurrent.thread(name = "spam-list-load") {
+            spamLists.load()
+            org.evensteven.phone.spamlist.SpamListRefreshJob.schedule(this, spamLists.lists.value.isNotEmpty())
+            spamLists.refreshMissing()
+        }
         simRepository = SimRepository(this)
         sipAccountRepository = SipAccountRepository(this)
         callLogRepository = UnifiedCallLogRepository(this, simRepository, sipAccountRepository)
@@ -371,18 +457,18 @@ class EvenStevenApp : Application() {
         sipAccountRepository.getAccounts().forEach { acc ->
             voipMessageRepository.migrateThreadsForAccountDomain(acc.id, acc.domain)
         }
+        val linePorts = LinePorts(
+            tokens = sipAccountRepository::getVoipMsTokens,
+            relays = sipAccountRepository::getMessageRelays,
+            topics = sipAccountRepository::getNtfyTopicUrls,
+            didOf = sipAccountRepository::getVoipMsDid,
+            accountOf = sipAccountRepository::getAccount,
+        )
         providerMessages = ProviderMessageService(
             repository = voipMessageRepository,
             media = ProviderMediaStore(File(filesDir, "provider_media")),
-            accounts = { sipAccountRepository.getVoipMsTokens().keys + sipAccountRepository.getMessageRelays().keys },
-            portOf = { id ->
-                val account = sipAccountRepository.getAccount(id)
-                sipAccountRepository.getVoipMsTokens()[id]?.takeIf { account?.enabled == true }?.let { token ->
-                    VoipMsDirectPort(VoipMsDirectConfig(token, from = account!!.cleanUser))
-                } ?: sipAccountRepository.getMessageRelays()[id]
-                    ?.takeIf { it.isUsable && account?.enabled == true }
-                    ?.let(::RelayMessagePort)
-            },
+            accounts = linePorts::accounts,
+            portOf = linePorts::portOf,
             // Only UnifiedPush has an address that others can call; direct ntfy has the same shape.
             wakeEndpoint = { if (settingsRepository.current.pushEnabled) pushNotificationManager.currentDisplayEndpoint() else "" },
             relayOf = { id ->
@@ -390,7 +476,11 @@ class EvenStevenApp : Application() {
                     ?.takeIf { it.isUsable && sipAccountRepository.getAccount(id)?.enabled == true }
                     ?.let(::RelayMessagePort)
             },
+            mailboxOf = linePorts::mailboxBesideRelay,
             domainOf = { id -> sipAccountRepository.getAccount(id)?.domain.orEmpty() },
+            unreadableNotice = {
+                getString(R.string.messages_unreadable_sender) to getString(R.string.messages_unreadable_body)
+            },
             onIncoming = { message -> Handler(Looper.getMainLooper()).post { callCoordinator.announceIncomingMessage(message) } },
             log = { line -> Log.i(TAG, line) },
         )
@@ -403,6 +493,7 @@ class EvenStevenApp : Application() {
                 if (::callCoordinator.isInitialized) callCoordinator.onSipLog(line)
             },
             onRunningChanged = { running ->
+                sipDiagnostics.tunnel(running, "embedded-tsnet")
                 if (::callCoordinator.isInitialized) {
                     callCoordinator.onSipLog(
                         if (running) "Embedded Tailscale ready — syncing SIP accounts"
@@ -474,6 +565,7 @@ class EvenStevenApp : Application() {
             simRepository = simRepository,
             sipAccountRepository = sipAccountRepository,
             settingsRepository = settingsRepository,
+            ringSettingsRepository = ringSettingsRepository,
             callLogRepository = callLogRepository,
             glyphManager = glyphManager,
             voipMessageRepository = voipMessageRepository,
@@ -494,8 +586,44 @@ class EvenStevenApp : Application() {
             sipEngineFactories = discoverSipEngineFactories(),
         )
 
+        // #750: refused and failed calls show once, whichever screen asked.
+        MainScope().launch {
+            CallNotices.relay(
+                errors = callCoordinator.lastCallError,
+                callScreenVisible = IncomingCallUiVisibility.visible,
+                consume = callCoordinator::consumeCallError,
+                show = { Toast.makeText(this@EvenStevenApp, it, Toast.LENGTH_LONG).show() },
+            )
+        }
+        // #833: a call placed from another app may fail with no screen of ours up.
+        MainScope().launch {
+            val power = getSystemService(android.os.PowerManager::class.java)
+            val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+            val notifications = getSystemService(android.app.NotificationManager::class.java)
+            CallNotices.relayFailures(
+                failures = callCoordinator.lastCallFailure,
+                mainScreens = MainScreenVisibility.started,
+                callScreenVisible = IncomingCallUiVisibility.visible,
+                callLive = callCoordinator.callState.map { it.hasActiveCall },
+                callScreenBanner = IncomingCallUiVisibility.failureBanner,
+                // Android drops a background toast on a dark or locked display,
+                // and when the app's notifications are off.
+                canShow = {
+                    power.isInteractive && !keyguard.isKeyguardLocked && notifications.areNotificationsEnabled()
+                },
+                consume = callCoordinator::consumeLastCallFailure,
+                show = { chain ->
+                    val verdict = org.evensteven.phone.ui.chainToFailureVerdict(chain)
+                    val text = org.evensteven.phone.ui.components.callFailureLine(this@EvenStevenApp, verdict)
+                    Toast.makeText(this@EvenStevenApp, text, Toast.LENGTH_LONG).show()
+                },
+            )
+        }
+
         val mainHandler = Handler(Looper.getMainLooper())
         tailscaleMonitor = TailscaleMonitor(this) { connected ->
+            sipDiagnostics.tunnel(connected, "vpn-monitor")
+            sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
             mainHandler.post {
                 callCoordinator.onSipLog(
                     if (connected) "Tailscale VPN connected — refreshing SIP registrations"
@@ -530,8 +658,35 @@ class EvenStevenApp : Application() {
             )
         }
         featureReadModel.value = featureManager.snapshot()
+        wireFlightRecorder()
         callCoordinator.sipTelecomHelper.registerPhoneAccount()
         providerMessages.start()
+    }
+
+    /**
+     * Issue #744 slice 1: the telephony flight recorder hangs on the ONE
+     * runtime debug-mode switch. Until #507 lands the port resolves to the
+     * always-off fallback, so nothing user-reachable turns it on; the hooks
+     * start and stop exactly on the StateFlow.
+     */
+    private fun wireFlightRecorder() {
+        val debugMode: org.evensteven.flightrecorder.DebugModeState =
+            runCatching {
+                ServiceLoader.load(
+                    org.evensteven.flightrecorder.DebugModeState::class.java,
+                    javaClass.classLoader,
+                ).firstOrNull()
+            }.getOrNull() ?: org.evensteven.phone.flightrecorder.DebugModeStateOff
+        // Issue #744 slice 1 B.6: the hooks start/stop do synchronous binder polls
+        // (one fill snapshot, process-start/exit-history reads) and stop() joins the
+        // writer thread, so the wiring must never run on main: the collect (and with
+        // it start()/stop()) runs on Dispatchers.Default, never the Main thread.
+        debugScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        debugScope?.launch {
+            debugMode.on.collect { on ->
+                org.evensteven.phone.flightrecorder.FlightRecorderHooks.setMode(on, this@EvenStevenApp)
+            }
+        }
     }
 
     /** A deleted conversation takes its pictures with it. */
@@ -541,10 +696,22 @@ class EvenStevenApp : Application() {
         providerMessages.forget(gone)
     }
 
+    /** True when this process is the app's main process (single-writer guard). */
+    private fun isMainProcess(): Boolean {
+        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            applicationInfo.processName
+        }
+        return name == packageName
+    }
+
     companion object {
         private const val TAG = "EvenStevenApp"
 
         lateinit var instance: EvenStevenApp
             private set
+
+        var debugScope: CoroutineScope? = null
     }
 }

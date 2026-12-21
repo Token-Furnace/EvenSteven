@@ -65,6 +65,7 @@ builds; engine selection is runtime-only and never silently substitutes
 | F-Droid smoke (`rm libmsamr.so` + `-PfdroidWithoutAmr=true` + distribution check) | AMR-omitted release |
 | Shell-only `assembleRelease` + deps/manifest/APK/AAB checks | standalone shell actually built under `-PshellOnly` |
 | `check_sms_release_gate.py` | proof components cannot leak into the default build |
+| `check_event_stream_gate.py` | event-stream gate path carries no build-type term (#624 HOLD: runtime master switch only) |
 
 Not legs (by design): signed release (lab-only keystore), full F-Droid
 recipe source build (see `docs/FDROID-RECIPE.md` rehearsal), SMS ship
@@ -77,8 +78,12 @@ release with `-PabiSplits=true` (bundletool already grades AAB splits).
   neither removes its payload by itself (AMR removal is the CI/recipe
   `rm`; the Tailscale AAR ships regardless). The capability report can
   say "omitted" while the APK still contains the payload.
-- Baresip native packaging path (`libbaresip.so` staging into the APK)
-  is unproven; no CI step builds it.
+- Baresip native packaging path (`libbaresip.so` staging into the APK) is
+  opt-in via `-PbaresipNative`: it adds the gitignored
+  `engine-baresip/src/main/jniLibs/` (output of `scripts/build-baresip.sh`)
+  to the app variant's jniLibs. The default and Play base stays `.so`-free
+  (AGENTS.md modularity) and an engine-free build never reads it. No CI
+  step builds or stages the payload, so CI artifacts remain `.so`-free.
 - The F-Droid recipe pins an older revision and builds without
   `abiSplits` (base versionCode) — see `docs/FDROID-RECIPE.md`.
 - `shellOnly` leaves `:feature-push`, `:core-routing`, `:core-messaging`

@@ -28,6 +28,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
@@ -42,12 +45,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.R
 import org.evensteven.shell.ui.R as ShellR
+import org.evensteven.phone.data.CaptionsEngineAvailability
+import org.evensteven.phone.data.CaptionsEngineFacts
+import org.evensteven.phone.data.CaptionsEngineVerdict
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
+import org.evensteven.phone.service.MlKitModeAvailability
+import org.evensteven.phone.service.mlKitModeAvailability
+import org.evensteven.phone.service.moonshineEngineBundled
+import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
+import org.evensteven.phone.service.moonshineModelPresent
 
 /**
  * Strict call-routing block. Inputs are only the four values this block renders;
@@ -190,7 +205,9 @@ internal data class AppearanceSectionState(
     val customRingbackName: String?,
     val autoStartSipOnBoot: Boolean,
     val nothingGlyphEnabled: Boolean,
-    val recordingConsentEnabled: Boolean = false // #60 persisted opt-in (producer)
+    val recordingConsentEnabled: Boolean = false, // #60 persisted opt-in (producer)
+    // NPU-transcript spike toggle: default-off developer switch; see TranscriptTap.
+    val transcriptTapEnabled: Boolean = false
 )
 
 @Composable
@@ -206,13 +223,51 @@ internal fun AppearanceSettingsSection(
     onSetAutoStartSip: (Boolean) -> Unit,
     onSetGlyphEnabled: (Boolean) -> Unit,
     onSetRecordingConsentEnabled: (Boolean) -> Unit,
+    captionsEnabled: Boolean = false,
+    simLabels: List<String> = emptyList(), // #834: shown as "not available" under captions
+    captionsEngine: CaptionsEngine = CaptionsEngine.AUTO,
+    onSetCaptionsEnabled: (Boolean) -> Unit = {},
+    onSetCaptionsEngine: (CaptionsEngine) -> Unit = {},
+    engineFree: Boolean = BuildConfig.ENGINE_FREE,
+    mlkitEngine: Boolean = BuildConfig.MLKIT_ENGINE,
+    onSetTranscriptTapEnabled: (Boolean) -> Unit = {},
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
     onShowFaq: () -> Unit,
     onShowPrivacyNotice: () -> Unit,
+    onShowReportProblem: () -> Unit = {},
     showSipLogs: Boolean,
     onToggleSipLogs: () -> Unit
 ) {
+    var showCaptionsEnginePicker by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    var mlkitRuntime by remember { mutableStateOf<MlKitModeAvailability?>(null) }
+    var moonshineRuntimePresent by remember { mutableStateOf<Boolean?>(null) }
+    var showCaptionsConsent by remember { mutableStateOf(false) }
+    var downloadFromPicker by remember { mutableStateOf(false) }
+    val modelDownload by MoonshineModelProvisioner.state.collectAsState()
+    // The model can arrive or be deleted while settings is open.
+    LaunchedEffect(modelDownload is MoonshineModelProvisioner.State.Running) {
+        moonshineRuntimePresent = withContext(Dispatchers.IO) { moonshineModelPresent(context) }
+    }
+    LaunchedEffect(showCaptionsEnginePicker) {
+        if (showCaptionsEnginePicker) {
+            // Honest device facts only while the picker is open. checkStatus is
+            // a blocking SDK call: the IO dispatcher, never the UI thread.
+            if (mlkitEngine) mlkitRuntime = withContext(Dispatchers.IO) { mlKitModeAvailability() }
+        }
+    }
+    val engineFacts =
+        captionsEngineFacts(engineFree, mlkitEngine, mlkitRuntime, moonshineRuntimePresent)
+    // Captions cannot run yet and Moonshine only misses its model.
+    val captionsNeedDownload = when (captionsEngine) {
+        CaptionsEngine.AUTO ->
+            CaptionsEngineAvailability.resolveAuto(engineFacts) == CaptionsEngine.AUTO
+        else -> captionsEngine == CaptionsEngine.MOONSHINE
+    } && CaptionsEngineAvailability.verdict(CaptionsEngine.MOONSHINE, engineFacts) ==
+        CaptionsEngineVerdict.NeedsProvisioning
+
     Spacer(Modifier.height(14.dp))
     HorizontalDivider()
     Spacer(Modifier.height(14.dp))
@@ -364,6 +419,68 @@ internal fun AppearanceSettingsSection(
         testTag = "settings_recording_switch"
     )
 
+    // #834 live captions: persisted toggle, default off like recording consent.
+    SettingsSwitchRow(
+        title = stringResource(R.string.captions_title),
+        subtitle = stringResource(R.string.captions_subtitle),
+        checked = captionsEnabled,
+        // On asks first; off is always immediate.
+        onCheckedChange = { on -> if (on) showCaptionsConsent = true else onSetCaptionsEnabled(false) },
+        testTag = "settings_captions_switch"
+    )
+    CaptionsDownloadStatus(
+        state = modelDownload,
+        onCancel = MoonshineModelProvisioner::cancel,
+        onRetry = { MoonshineModelProvisioner.start(context) },
+    )
+    CaptionsSimLineRows(simLabels)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { showCaptionsEnginePicker = true }
+            .testTag("settings_captions_engine_row")
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.captions_engine_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = stringResource(R.string.captions_engine_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            // #834 honesty (DESIGN-C 4.2): the row itself reports the real
+            // state - resolved AUTO target or why the choice is unavailable -
+            // instead of silently showing a selectable-looking engine.
+            captionsEngineStatusText(captionsEngine, engineFacts)?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    // NPU-transcript spike: developer toggle for the call-audio tap. Default
+    // off; while off the tap performs no I/O at all (see TranscriptTap).
+    // #984: developer toggle, debug/lab builds only. A build that already has
+    // it on keeps the row so it can be switched off.
+    if (showDeveloperToggle(BuildConfig.DEBUG, state.transcriptTapEnabled)) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.transcript_tap_title),
+            subtitle = stringResource(R.string.transcript_tap_subtitle),
+            checked = state.transcriptTapEnabled,
+            onCheckedChange = onSetTranscriptTapEnabled,
+            testTag = "settings_transcript_tap_switch"
+        )
+    }
+
     RecordingsSettingsSection(recordings = recordings, onDeleteRecording = onDeleteRecording)
 
     Spacer(Modifier.height(10.dp))
@@ -407,8 +524,56 @@ internal fun AppearanceSettingsSection(
     PrivacyNoticeRow(onClick = onShowPrivacyNotice)
 
     Spacer(Modifier.height(8.dp))
+
+    ReportProblemRow(onClick = onShowReportProblem)
+
+    Spacer(Modifier.height(8.dp))
     TextButton(onClick = onToggleSipLogs) {
         Text(if (showSipLogs) "SIP Log ▲" else "SIP Log ▼")
+    }
+
+    if (showCaptionsConsent) {
+        CaptionsConsentDialog(
+            downloadNeeded = captionsNeedDownload || downloadFromPicker,
+            onConfirm = {
+                onSetCaptionsEnabled(true)
+                if (captionsNeedDownload || downloadFromPicker) MoonshineModelProvisioner.start(context)
+                showCaptionsConsent = false
+                downloadFromPicker = false
+            },
+            onDismiss = {
+                showCaptionsConsent = false
+                downloadFromPicker = false
+            },
+        )
+    }
+
+    if (showCaptionsEnginePicker) {
+        CaptionsEnginePickerDialog(
+            current = captionsEngine,
+            facts = engineFacts,
+            onSelect = { engine ->
+                onSetCaptionsEngine(engine)
+                showCaptionsEnginePicker = false
+            },
+            onDismiss = { showCaptionsEnginePicker = false },
+            onProvisionEngine = { engine ->
+                if (engine == CaptionsEngine.MOONSHINE) {
+                    // Captions may be on from a build without an engine, so the
+                    // model never arrives without the consent dialog.
+                    downloadFromPicker = true
+                    showCaptionsConsent = true
+                    showCaptionsEnginePicker = false
+                }
+            },
+            onDeleteModel = {
+                MoonshineModelProvisioner.delete(context)
+                moonshineRuntimePresent = false
+                showCaptionsEnginePicker = false
+            },
+            modelDeletable = MoonshineModelProvisioner.modelDir(context).isDirectory &&
+                modelDownload !is MoonshineModelProvisioner.State.Running,
+        )
     }
 }
 
@@ -440,6 +605,39 @@ internal fun PrivacyNoticeRow(onClick: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Text(
                 text = stringResource(R.string.privacy_policy),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+/**
+ * Issue #828: Settings -> Report a problem.
+ */
+@Composable
+internal fun ReportProblemRow(onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag("settings_report_problem_row"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.AutoMirrored.Rounded.HelpOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.report_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -517,3 +715,224 @@ internal fun RecordingsSettingsSection(
         )
     }
 }
+
+/**
+ * Captions engine picker (#834, DESIGN-C 4.2). Lists AUTO, MOONSHINE,
+ * MLKIT_BASIC and MLKIT_ADVANCED; entries this build cannot run are disabled
+ * and say why, engine-free builds never offer ML Kit except a persisted value
+ * (shown disabled as "ML Kit not available in this build"), and only an
+ * engine that can actually run is ever marked selected. Selecting an
+ * available entry reports it through [onSelect]; [onDismiss] closes without
+ * changing anything.
+ */
+@Composable
+private fun CaptionsEnginePickerDialog(
+    current: CaptionsEngine,
+    facts: CaptionsEngineFacts,
+    onSelect: (CaptionsEngine) -> Unit,
+    onDismiss: () -> Unit,
+    onProvisionEngine: ((CaptionsEngine) -> Unit)? = null,
+    onDeleteModel: () -> Unit = {},
+    modelDeletable: Boolean = false,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {},
+        title = { Text(stringResource(R.string.captions_engine_title)) },
+        text = {
+            Column {
+                CaptionsEngine.entries.forEach { engine ->
+                    val mlKit =
+                        engine == CaptionsEngine.MLKIT_BASIC || engine == CaptionsEngine.MLKIT_ADVANCED
+                    // engine-free builds carry no Google deps: ML Kit is never
+                    // offered, except the persisted value itself, shown
+                    // disabled so a stored choice is never silently hidden.
+                    if (facts.engineFree && mlKit && current != engine) return@forEach
+                    val verdict = CaptionsEngineAvailability.verdict(engine, facts)
+                    val available = verdict is CaptionsEngineVerdict.Available
+                    val needsProvisioning = verdict is CaptionsEngineVerdict.NeedsProvisioning
+                    val engineLabelText = captionsEngineLabel(engine)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = available) { onSelect(engine) }
+                            .testTag(captionsEngineRowTag(engine))
+                            .semantics { contentDescription = engineLabelText }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            // Honest selection: an engine that cannot run is
+                            // never marked selected (DESIGN-C 4.2).
+                            selected = current == engine && (available || engine == CaptionsEngine.AUTO),
+                            onClick = null,
+                            enabled = available,
+                            modifier = Modifier.testTag(captionsEngineRadioTag(engine))
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = engineLabelText,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            when (verdict) {
+                                is CaptionsEngineVerdict.Unavailable -> Text(
+                                    text = if (mlKit && facts.engineFree) {
+                                        stringResource(R.string.captions_engine_mlkit_unavailable)
+                                    } else {
+                                        stringResource(R.string.captions_engine_unavailable)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                CaptionsEngineVerdict.NeedsProvisioning -> {
+                                    Text(
+                                        text = if (engine == CaptionsEngine.MOONSHINE) {
+                                            stringResource(R.string.captions_download_size, CAPTIONS_MODEL_MB)
+                                        } else {
+                                            stringResource(R.string.captions_engine_download_needed)
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    // Provisioning lives in settings only, never mid-call.
+                                    TextButton(
+                                        onClick = { onProvisionEngine?.invoke(engine) },
+                                        enabled = onProvisionEngine != null,
+                                        modifier = Modifier.testTag("settings_captions_download_model")
+                                    ) {
+                                        Text(stringResource(R.string.captions_engine_download_model))
+                                    }
+                                    // A cancelled download leaves files behind too.
+                                    if (engine == CaptionsEngine.MOONSHINE && modelDeletable) {
+                                        DeleteCaptionsModelButton(onDeleteModel)
+                                    }
+                                }
+                                CaptionsEngineVerdict.Available ->
+                                    if (engine == CaptionsEngine.MOONSHINE && modelDeletable) {
+                                        DeleteCaptionsModelButton(onDeleteModel)
+                                    }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("settings_captions_picker_cancel")
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+/** User-facing engine name; proper nouns stay identical in every locale. */
+@Composable
+private fun captionsEngineLabel(engine: CaptionsEngine): String = when (engine) {
+    CaptionsEngine.AUTO -> stringResource(R.string.captions_engine_auto)
+    CaptionsEngine.MOONSHINE -> stringResource(R.string.captions_engine_moonshine)
+    CaptionsEngine.MLKIT_BASIC -> stringResource(R.string.captions_engine_mlkit_basic)
+    CaptionsEngine.MLKIT_ADVANCED -> stringResource(R.string.captions_engine_mlkit_advanced)
+}
+
+private fun captionsEngineRowTag(engine: CaptionsEngine): String = when (engine) {
+    CaptionsEngine.AUTO -> "settings_captions_row_auto"
+    CaptionsEngine.MOONSHINE -> "settings_captions_row_moonshine"
+    CaptionsEngine.MLKIT_BASIC -> "settings_captions_row_mlkit_basic"
+    CaptionsEngine.MLKIT_ADVANCED -> "settings_captions_row_mlkit_advanced"
+}
+
+private fun captionsEngineRadioTag(engine: CaptionsEngine): String = when (engine) {
+    CaptionsEngine.AUTO -> "settings_captions_radio_auto"
+    CaptionsEngine.MOONSHINE -> "settings_captions_radio_moonshine"
+    CaptionsEngine.MLKIT_BASIC -> "settings_captions_radio_mlkit_basic"
+    CaptionsEngine.MLKIT_ADVANCED -> "settings_captions_radio_mlkit_advanced"
+}
+
+/**
+ * One-line engine status for the settings row (#834): the resolved AUTO target
+ * or the reason the current choice cannot run. Null when the current choice is
+ * available and needs no explanation.
+ */
+@Composable
+private fun captionsEngineStatusText(
+    current: CaptionsEngine,
+    facts: CaptionsEngineFacts,
+): String? {
+    val resolved =
+        if (current == CaptionsEngine.AUTO) {
+            CaptionsEngineAvailability.resolveAuto(facts)
+        } else {
+            current
+        }
+    if (resolved == CaptionsEngine.AUTO) {
+        // Nothing can run now. A missing model is something the user can fix.
+        val moonshine = CaptionsEngineAvailability.verdict(CaptionsEngine.MOONSHINE, facts)
+        return if (moonshine == CaptionsEngineVerdict.NeedsProvisioning) {
+            stringResource(R.string.captions_engine_download_needed)
+        } else {
+            stringResource(R.string.captions_engine_none_available)
+        }
+    }
+    return when (
+        CaptionsEngineAvailability.verdict(resolved, facts)
+    ) {
+        is CaptionsEngineVerdict.Unavailable ->
+            if (current == CaptionsEngine.AUTO) {
+                stringResource(R.string.captions_engine_none_available)
+            } else if (current.isMlKit() && facts.engineFree) {
+                stringResource(R.string.captions_engine_mlkit_unavailable)
+            } else {
+                stringResource(R.string.captions_engine_unavailable)
+            }
+        CaptionsEngineVerdict.NeedsProvisioning ->
+            stringResource(R.string.captions_engine_download_needed)
+        CaptionsEngineVerdict.Available ->
+            if (current == CaptionsEngine.AUTO) {
+                // #984: AUTO never reads "Automatic: Automatic". A bare AUTO
+                // resolution shows the plain label; only a concrete engine
+                // keeps the "Automatic: <engine>" prefix.
+                if (resolved == CaptionsEngine.AUTO) {
+                    stringResource(R.string.captions_engine_auto)
+                } else {
+                    stringResource(R.string.captions_engine_auto_resolved, captionsEngineLabel(resolved))
+                }
+            } else {
+                null
+            }
+    }
+}
+
+/**
+ * Build facts plus whatever device facts the picker probe returned. Null
+ * runtime values fall back to the legacy build-flag view (unchanged UI until
+ * the probe answers).
+ */
+private fun captionsEngineFacts(
+    engineFree: Boolean,
+    mlkitEngine: Boolean,
+    mlkitRuntime: MlKitModeAvailability?,
+    moonshineRuntimePresent: Boolean?,
+): CaptionsEngineFacts {
+    val legacy = CaptionsEngineAvailability.facts(
+        engineFree = engineFree,
+        moonshineBundled = moonshineEngineBundled(),
+        mlkitBundled = mlkitEngine,
+    )
+    return legacy.copy(
+        moonshineModelPresent = moonshineRuntimePresent ?: legacy.moonshineModelPresent,
+        mlkitAdvancedStatus = mlkitRuntime?.advanced ?: legacy.mlkitAdvancedStatus,
+        mlkitBasicStatus = mlkitRuntime?.basic ?: legacy.mlkitBasicStatus,
+    )
+}
+
+private fun CaptionsEngine.isMlKit(): Boolean =
+    this == CaptionsEngine.MLKIT_BASIC || this == CaptionsEngine.MLKIT_ADVANCED
+
+/** #984: developer-only switches are hidden from release builds. */
+internal fun showDeveloperToggle(debugBuild: Boolean, alreadyOn: Boolean): Boolean =
+    debugBuild || alreadyOn

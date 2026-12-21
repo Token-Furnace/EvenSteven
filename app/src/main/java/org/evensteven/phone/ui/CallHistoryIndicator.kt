@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMade
 import androidx.compose.material.icons.automirrored.rounded.CallMissed
 import androidx.compose.material.icons.automirrored.rounded.CallReceived
+import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,7 +31,19 @@ internal fun CallHistoryIndicator(direction: CallDirection, iconModifier: Modifi
             Icons.AutoMirrored.Rounded.CallMissed, stringResource(R.string.history_missed),
             iconModifier, tint = colors.error
         )
-        CallDirection.REJECTED -> HistoryLabel(R.string.history_declined)
+        // #846: declined is an icon like the other scan kinds, not a text label.
+        CallDirection.REJECTED -> Icon(
+            Icons.Rounded.CallEnd, stringResource(R.string.history_declined),
+            iconModifier, tint = Color(0xFFFBBC04)
+        )
+        // #833 STEVE RULING verbatim-first / layout: FAILED call state shown error-colored
+        // with a localized TalkBack label. Wording (history_failed) is PENDING-SHRI-RULING;
+        // the icon+contentDescription plumbing is exact. Reuse Android system strings
+        // for app-originated states where one exists (none for transport-agnostic FAILED yet).
+        CallDirection.FAILED -> Icon(
+            Icons.AutoMirrored.Rounded.CallMissed, stringResource(R.string.history_failed),
+            iconModifier, tint = colors.error
+        )
         CallDirection.BLOCKED -> HistoryLabel(R.string.history_blocked)
         CallDirection.ANSWERED_ELSEWHERE -> HistoryLabel(R.string.history_elsewhere)
         CallDirection.VOICEMAIL -> HistoryLabel(R.string.history_voicemail)

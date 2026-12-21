@@ -37,6 +37,14 @@ sealed interface ScreeningOutcome {
     data class Reject(val reason: RejectReason) : ScreeningOutcome
 }
 
+/** Why the call was blocked, or null when it was not. */
+val ScreeningOutcome.blockReason: RejectReason?
+    get() = when (this) {
+        is ScreeningOutcome.SilentReject -> reason
+        is ScreeningOutcome.Reject -> reason
+        ScreeningOutcome.Allow, ScreeningOutcome.NoResponse -> null
+    }
+
 class ScreeningCoordinator(
     private val snapshots: RoleSnapshotSource,
     private val configProvider: () -> ScreeningConfig,
@@ -95,6 +103,18 @@ class ScreeningCoordinator(
         }
     }
 
+    /**
+     * Decides about a SIP call. The app answers SIP itself, so Android's
+     * screening role plays no part. "Contacts only" stays a SIM rule: callers
+     * on a private PBX are often plain extensions that nobody saves.
+     */
+    fun sipBlockReason(call: IncomingCall): RejectReason? =
+        when (val decision = ScreeningRules.decide(call, configProvider().copy(rejectUnknown = false))) {
+            is ScreeningDecision.SilentReject -> decision.reason
+            is ScreeningDecision.Reject -> decision.reason
+            ScreeningDecision.AllowRing, ScreeningDecision.Abandon -> null
+        }
+
     companion object {
         const val DEFAULT_SNAPSHOT_TTL_MS: Long = 5_000L
     }
@@ -125,9 +145,14 @@ data class CallToken(val callId: String, val generation: Long, val epoch: String
  *
  * Production note (issue #35): the Android screening service does not use
  * this dispatcher. It guarantees at-most-one response structurally instead -
- * a single respond site in `onScreenCall`, early returns that send nothing
- * (non-incoming direction guard; NoResponse outcomes), and a fail-open
- * catch that substitutes one ALLOW response. This class is exercised by
+ * a single respond site in `onScreenCall`, an early return that sends
+ * nothing for the non-incoming direction guard, and a fail-open catch that
+ * substitutes one ALLOW response. Ring-wait fix (cellular lane): at that
+ * service boundary an INCOMING NoResponse outcome is now converted to one
+ * prompt ALLOW (Telecom binds the default dialer regardless of the
+ * CALL_SCREENING role, and silence cost its 5s screening timeout); this
+ * dispatcher's own NoResponse-sends-nothing contract and the coordinator
+ * gates above are unchanged. This class is exercised by
  * the screening-core unit tests as evidence for the exactly-once contract;
  * do not read its test coverage as coverage of the production service path.
  */

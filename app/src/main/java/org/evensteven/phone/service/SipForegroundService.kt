@@ -12,8 +12,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.net.Network
@@ -36,6 +34,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.ring.NoticeAlert
+import org.evensteven.phone.ring.NoticeChannelPolicy
+import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.R
 import org.evensteven.phone.remote.RemoteControlAppServer
 import org.evensteven.phone.remote.RemoteControlKeyLoader
@@ -255,6 +256,8 @@ class SipForegroundService : Service() {
                         initialNetworkSeen = true
                         return
                     }
+                    // Issue #755 REDIRECT: network transition is a 7.6 clock dimension.
+                    EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
                     pendingNetworkRefresh?.let { mainHandler.removeCallbacks(it) }
                     val task = Runnable {
                         pendingNetworkRefresh = null
@@ -298,11 +301,9 @@ class SipForegroundService : Service() {
                 setShowBadge(false)
             }
         )
-        val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        val ringtoneAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        // #843/#844: the app owns incoming-call ringing now (IncomingRingController
+        // resolves the per-account tone). This channel must never ring or vibrate:
+        // channel sound is immutable after creation, hence the _v2 id below.
         nm.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_INCOMING_CALL,
@@ -310,10 +311,13 @@ class SipForegroundService : Service() {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                setSound(ringtoneUri, ringtoneAttrs)
-                enableVibration(true)
+                setSound(null, null)
+                enableVibration(false)
             }
         )
+        // #843: delete the old ringing channel (sound was baked into it; it can
+        // never be silenced in place). Users' old channel settings are dropped.
+        nm.deleteNotificationChannel(LEGACY_CHANNEL_INCOMING_CALL)
         nm.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ONGOING_CALL,
@@ -333,6 +337,33 @@ class SipForegroundService : Service() {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
+        // #878: missed notices for lines whose ring setting is not the
+        // default. Channel sound/vibration are immutable after creation, so
+        // each alert mode is its own channel; the legacy channel above stays
+        // exactly as it was for default/personal lines.
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ESSENTIAL_MISSED_SILENT,
+                getString(R.string.channel_essential_missed_silent),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
+                enableVibration(false)
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ESSENTIAL_MISSED_VIBRATE,
+                getString(R.string.channel_essential_missed_vibrate),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
+                enableVibration(true)
+                vibrationPattern = NOTICE_VIBRATION_PATTERN
+            }
+        )
         nm.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_SIP_MESSAGES,
@@ -343,6 +374,30 @@ class SipForegroundService : Service() {
                 enableVibration(true)
             }
         )
+        // #878: message-notice counterparts of the two channels above.
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_SIP_MESSAGES_SILENT,
+                getString(R.string.channel_sip_messages_silent),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
+                enableVibration(false)
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_SIP_MESSAGES_VIBRATE,
+                getString(R.string.channel_sip_messages_vibrate),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
+                enableVibration(true)
+                vibrationPattern = NOTICE_VIBRATION_PATTERN
+            }
+        )
     }
 
     companion object {
@@ -351,10 +406,21 @@ class SipForegroundService : Service() {
 
         private const val TAG = "SipForegroundService"
         private const val CHANNEL_SIP_STATUS = "evensteven_sip_status"
-        private const val CHANNEL_INCOMING_CALL = "evensteven_sip_incoming"
+        // #843: v2 - the old "evensteven_sip_incoming" channel had the ringtone
+        // baked in (channel sound is immutable), so it is deleted and replaced.
+        private const val CHANNEL_INCOMING_CALL = "evensteven_sip_incoming_v2"
+        private const val LEGACY_CHANNEL_INCOMING_CALL = "evensteven_sip_incoming"
         private const val CHANNEL_ONGOING_CALL = "evensteven_sip_ongoing"
         private const val CHANNEL_ESSENTIAL_MISSED = "evensteven_essential_missed"
+        // #878: separate channels because channel sound is immutable after
+        // creation; one per notice category and non-default alert mode.
+        private const val CHANNEL_ESSENTIAL_MISSED_SILENT = "evensteven_essential_missed_silent"
+        private const val CHANNEL_ESSENTIAL_MISSED_VIBRATE = "evensteven_essential_missed_vibrate"
         private const val CHANNEL_SIP_MESSAGES = "evensteven_sip_messages"
+        private const val CHANNEL_SIP_MESSAGES_SILENT = "evensteven_sip_messages_silent"
+        private const val CHANNEL_SIP_MESSAGES_VIBRATE = "evensteven_sip_messages_vibrate"
+        // Short single buzz for a vibrate-only notice (not the ring cadence).
+        private val NOTICE_VIBRATION_PATTERN = longArrayOf(0, 250)
         private const val STATUS_NOTIFICATION_ID = 1001
         private const val CALL_NOTIFICATION_ID = 1002
         private const val MISSED_NOTIFICATION_ID = 1003
@@ -407,6 +473,7 @@ class SipForegroundService : Service() {
         }
 
         fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo) {
+            val warning = call.spamListName?.let { context.getString(R.string.spam_warning, it) }
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val canFsi = canUseFullScreenIntentCompat(context)
             val isKeyguardLocked =
@@ -488,7 +555,7 @@ class SipForegroundService : Service() {
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
                     .setContentText(
-                        context.getString(
+                        warning ?: context.getString(
                             R.string.incoming_call_sip_line_number,
                             call.lineLabel,
                             call.remoteNumber
@@ -526,7 +593,7 @@ class SipForegroundService : Service() {
             val fallback = NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
-                .setContentText(context.getString(R.string.incoming_call_sip_line, call.lineLabel))
+                .setContentText(warning ?: context.getString(R.string.incoming_call_sip_line, call.lineLabel))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setContentIntent(fullScreenIntent)
@@ -576,6 +643,25 @@ class SipForegroundService : Service() {
             // notification (read from the coordinator StateFlow, same accessor
             // pattern used elsewhere in this service, e.g. buildStatusNotification).
             val recordingActive = EvenStevenApp.instance.callCoordinator.sipRecordingActive.value
+            val tapActive = EvenStevenApp.instance.callCoordinator.transcriptTapActive.value
+            // #834 (DESIGN-C 5.5): phase-aware captions marker. Category only,
+            // never transcript text. All active markers are combined so none
+            // shadows another.
+            val captionsActive = EvenStevenApp.instance.callCoordinator.captionsActive.value
+            val markerTexts = buildList {
+                if (captionsActive) add(context.getString(R.string.captions_active))
+                if (recordingActive) add(context.getString(R.string.recording_active))
+                if (tapActive) add(context.getString(R.string.transcript_tap_active))
+            }
+            val markerSuffix = markerTexts.joinToString(
+                context.getString(R.string.display_separator_bullet)
+            )
+            val displayName = call.remoteName.ifBlank { call.remoteNumber }
+            val displayTitle = if (markerSuffix.isEmpty()) {
+                displayName
+            } else {
+                context.getString(R.string.call_notification_title_with_markers, displayName, markerSuffix)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && service != null) {
                 val caller = Person.Builder()
                     .setName(call.remoteName.ifBlank { call.remoteNumber })
@@ -585,17 +671,8 @@ class SipForegroundService : Service() {
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     // Issue #60 slice C: CallStyle owns the notification
                     // content (setSubText is not rendered there), so the
-                    // recording marker goes on the title instead.
-                    .setContentTitle(
-                        if (recordingActive) {
-                            context.getString(
-                                R.string.recording_title_with_marker,
-                                call.remoteName.ifBlank { call.remoteNumber }
-                            )
-                        } else {
-                            call.remoteName.ifBlank { call.remoteNumber }
-                        }
-                    )
+                    // markers go on the title instead.
+                    .setContentTitle(displayTitle)
                     .setContentIntent(openIntent)
                     .setStyle(Notification.CallStyle.forOngoingCall(caller, hangupIntent))
                     .setUsesChronometer(true)
@@ -657,15 +734,25 @@ class SipForegroundService : Service() {
                 // version because the ongoing notification has no public
                 // fallback version (unlike the incoming-call builder).
                 .apply {
-                    if (recordingActive) {
-                        setSubText(context.getString(R.string.recording_active))
-                    }
+                    if (markerSuffix.isNotEmpty()) setSubText(markerSuffix)
                 }
                 .build()
             runCatching { nm.notify(CALL_NOTIFICATION_ID, fallback) }
         }
 
-        fun showMissedCallNotification(context: Context, lineLabel: String, caller: String) {
+        /**
+         * #878: missed-call notice for [lineLabel]. [accountKey] is the line's
+         * ring key ("sip:<id>"); null/unknown keeps the legacy channel.
+         * [duringCall]: another call rings or is up, so no sound and no banner
+         * over its buttons (#1057).
+         */
+        fun showMissedCallNotification(
+            context: Context,
+            lineLabel: String,
+            caller: String,
+            accountKey: String? = null,
+            duringCall: Boolean = false
+        ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val openMain = PendingIntent.getActivity(
                 context,
@@ -673,23 +760,29 @@ class SipForegroundService : Service() {
                 Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notif = NotificationCompat.Builder(context, CHANNEL_ESSENTIAL_MISSED)
+            val notif = NotificationCompat.Builder(context, missedChannelId(accountKey))
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(context.getString(R.string.app_name))
                 .setContentText(context.getString(R.string.notif_missed_call, lineLabel, caller))
                 .setContentIntent(openMain)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+                .setSilent(duringCall)
                 .build()
             runCatching { nm.notify(MISSED_NOTIFICATION_ID, notif) }
         }
 
+        /**
+         * #878: message notice for [lineLabel]. [accountKey] is the thread's
+         * ring key ("sip:<id>"); null/unknown keeps the legacy channel.
+         */
         fun showIncomingMessageNotification(
             context: Context,
             lineLabel: String,
             senderName: String,
             body: String,
-            threadKey: String
+            threadKey: String,
+            accountKey: String? = null
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val notifId = MESSAGE_NOTIFICATION_BASE_ID + (threadKey.hashCode() and 0x0FFF)
@@ -702,7 +795,7 @@ class SipForegroundService : Service() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notif = NotificationCompat.Builder(context, CHANNEL_SIP_MESSAGES)
+            val notif = NotificationCompat.Builder(context, messageChannelId(accountKey))
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle("$senderName ($lineLabel)")
                 .setContentText(body)
@@ -713,6 +806,30 @@ class SipForegroundService : Service() {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
             runCatching { nm.notify(notifId, notif) }
+        }
+
+        /**
+         * #878: the line's notice alert family. No key or no reachable
+         * repository/setting resolves to legacy, exactly today's behaviour.
+         */
+        internal fun noticeAlert(accountKey: String?): NoticeAlert {
+            if (accountKey.isNullOrBlank()) return NoticeAlert.LEGACY
+            val settings = runCatching {
+                EvenStevenApp.instance.ringSettingsRepository.get(accountKey)
+            }.getOrNull()
+            return NoticeChannelPolicy.alertFor(settings)
+        }
+
+        internal fun missedChannelId(accountKey: String?): String = when (noticeAlert(accountKey)) {
+            NoticeAlert.SILENT -> CHANNEL_ESSENTIAL_MISSED_SILENT
+            NoticeAlert.VIBRATE -> CHANNEL_ESSENTIAL_MISSED_VIBRATE
+            NoticeAlert.LEGACY -> CHANNEL_ESSENTIAL_MISSED
+        }
+
+        internal fun messageChannelId(accountKey: String?): String = when (noticeAlert(accountKey)) {
+            NoticeAlert.SILENT -> CHANNEL_SIP_MESSAGES_SILENT
+            NoticeAlert.VIBRATE -> CHANNEL_SIP_MESSAGES_VIBRATE
+            NoticeAlert.LEGACY -> CHANNEL_SIP_MESSAGES
         }
 
         fun clearCallNotification(context: Context) {

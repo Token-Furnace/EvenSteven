@@ -87,7 +87,7 @@ class RealSqliteStoreTest {
                 outcomes.add(store.insert(message()))
             }
         }
-        threads.forEach { it.join() }
+        threads.forEach { it.join(10_000); check(!it.isAlive) }
         assertEquals(listOf(InsertResult.DUPLICATE, InsertResult.INSERTED),
             outcomes.sortedBy { it.name })
         assertEquals(1, stores.first().count())
@@ -272,7 +272,7 @@ class RealSqliteStoreTest {
                 decisions.add(store.decideAlert(message(), 10))
             }
         }
-        threads.forEach { it.join() }
+        threads.forEach { it.join(10_000); check(!it.isAlive) }
         assertEquals(1, decisions.count { it })
         assertEquals(1, scalar(connection(), "SELECT COUNT(*) FROM sms_alert"))
         assertEquals(1, stores[0].count())
@@ -297,8 +297,8 @@ class RealSqliteStoreTest {
                 decisions.add(store.decideAlert(message(), 10))
             }
         }
-        remover.join()
-        deciders.forEach { it.join() }
+        remover.join(10_000); check(!remover.isAlive)
+        deciders.forEach { it.join(10_000); check(!it.isAlive) }
         assertTrue(contacts.isEmpty())
         assertEquals(1, decisions.count { it })
         assertEquals(1, stores[0].count())
@@ -379,7 +379,7 @@ class RealSqliteStoreTest {
                 results.add(own to shared)
             }
         }
-        threads.forEach { it.join() }
+        threads.forEach { it.join(10_000); check(!it.isAlive) }
         assertTrue(results.all { it.first == InsertResult.INSERTED })
         assertEquals(1, results.count { it.second == InsertResult.INSERTED })
         assertEquals(workers + 1, store().count())
@@ -459,7 +459,7 @@ class RealSqliteStoreTest {
                     CompletedMarker(1, "+100", 70, 0, 1)))
             }
         }
-        threads.forEach { it.join() }
+        threads.forEach { it.join(10_000); check(!it.isAlive) }
         assertEquals(listOf(InsertResult.DUPLICATE, InsertResult.INSERTED),
             outcomes.sortedBy { it.name })
         assertEquals(1, stores.first().count())

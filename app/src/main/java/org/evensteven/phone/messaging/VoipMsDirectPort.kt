@@ -84,10 +84,10 @@ class VoipMsDirectPort(
      * request may leave. Refused: nothing was sent, locally.
      */
     private fun refuseLocally(message: ProviderOutgoing): ProviderSendOutcome.Answered? {
-        if (!config.isUsable) return refused()
+        if (!config.isUsable) return refused(SETUP)
         if (NanpNumber.digits(message.peer) == null) return refused()
         val limit = if (message.media.isEmpty()) TEXT_WITHOUT_PICTURE else ProviderSendPolicy.MAX_TEXT
-        if (message.text.length > limit) return refused()
+        if (message.text.length > limit) return refused(if (message.media.isEmpty()) LONG else "")
         if (message.media.size > ProviderSendPolicy.MAX_MEDIA) return refused()
         if (message.media.any { it.bytes.size > MAX_MEDIA_BYTES_PER_FILE }) return refused()
         if (message.media.sumOf { it.bytes.size.toLong() } > ProviderSendPolicy.MAX_MEDIA_BYTES) return refused()
@@ -95,7 +95,7 @@ class VoipMsDirectPort(
         return null
     }
 
-    private fun refused() = ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+    private fun refused(reason: String = "") = ProviderSendOutcome.Answered(ProviderStatus.REFUSED, reason)
 
     private fun sendRequest(message: ProviderOutgoing): ProviderSendOutcome {
         val from = config.sendFrom ?: return refused()
@@ -120,6 +120,11 @@ class VoipMsDirectPort(
      * decides; anything else (also HTTP 200 with other content) is no answer.
      */
     private fun statusOf(answer: Answer): ProviderStatus? {
+        // Definitively refused before the message was accepted (bad token /
+        // forbidden line): nothing was sent, so surface REFUSED instead of
+        // the uncertain neutral outcome. Other non-200 codes (5xx gateways)
+        // stay no-answer: acceptance cannot be ruled out there.
+        if (answer.code == 401 || answer.code == 403) return ProviderStatus.REFUSED
         if (answer.code != 200) return null
         val root = JSONObject(String(answer.body, Charsets.UTF_8))
         val data = root.optJSONObject("data") ?: return null
@@ -187,6 +192,8 @@ class VoipMsDirectPort(
         /** Plain HTTP only to this device itself is for JVM tests; Android blocks it anyway. */
         private val LOCAL_TEST_HOSTS = setOf("127.0.0.1", "localhost")
         private const val TEXT_WITHOUT_PICTURE = 160
+        private const val SETUP = "This line's sending token or DID number is missing or invalid."
+        private const val LONG = "Over 160 characters without pictures needs this line's message server, and none is paired on this line."
         private const val MAX_MEDIA_BYTES_PER_FILE = 1_300_000
         private const val MAX_ANSWER = 4_000_000 // the answer echoes the pictures back
 

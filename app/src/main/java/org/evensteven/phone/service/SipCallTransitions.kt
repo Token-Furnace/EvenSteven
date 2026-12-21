@@ -1,18 +1,26 @@
 package org.evensteven.phone.service
 
+import android.telecom.DisconnectCause
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallFailureDisplay
+import org.evensteven.phone.model.CallFailureFields
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RecordState
+import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.sip.AudioOnlyProviderPolicy
+import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
+import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.SipEndReason
+import org.evensteven.phone.sip.parseReasonHeader
 
 /** Pure SIP call-state transitions extracted from the coordinator's VoIP listener. */
 object SipCallTransitions {
@@ -29,7 +37,27 @@ object SipCallTransitions {
         return RingingResult(info, earlyMedia)
     }
 
-    data class EndedLog(val direction: CallDirection, val durationSec: Long, val isMissed: Boolean)
+    /**
+     * The result of classifying a call end: direction, duration, missed flag,
+     * plus the additive #833 failure-carry fields.
+     *
+     * [failureFields]/[failureVerbatim]/[failed]/[outcome] are defaulted so all
+     * existing callers keep compiling unchanged. When [failed] is true the
+     * direction is [CallDirection.FAILED] and [outcome] is
+     * [CallOutcome.FAILED]; otherwise the pre-#833 direction/outcome is
+     * preserved.
+     */
+    data class EndedLog(
+        val direction: CallDirection,
+        val durationSec: Long,
+        val isMissed: Boolean,
+        val failureFields: CallFailureFields? = null,
+        val failureVerbatim: String? = null,
+        val failureReasonMain: String? = null,
+        val failureCodeLine: String? = null,
+        val failed: Boolean = false,
+        val outcome: CallOutcome? = null,
+    )
 
     /**
      * Why a SIP call ended, as far as history classification cares. Mirrors the
@@ -41,11 +69,52 @@ object SipCallTransitions {
      */
     enum class EndedCause { LOCAL_DECLINE, OTHER }
 
+    /**
+     * Classify how a SIP call ended, with #833 honest failure reporting.
+     *
+     * Steve ruling #833 (20:03:48Z): a failed / ended-early outgoing call is
+     * logged [CallDirection.FAILED], never a normal [CallDirection.OUTGOING];
+     * the row/list shows verbatim-first exactly what the OS/network reported,
+     * never empty.
+     *
+     * Classification (outgoing, [info.isIncoming] == false):
+     *   - a peer final SIP response (endReason.isFinalResponse, 3xx-6xx) that
+     *     is NOT our own locally-initiated end (#532 suppression: our CANCEL
+     *     can still carry the network's 487) -> FAILED;
+     *   - ERROR media-loss ([mediaLost]) -> FAILED, including answered-then
+     *     dropped-early ([connectedAtMs] > 0);
+     *   - no-final-response timeout (an end reason with no final code, never
+     *     connected, not locally ended, not media-lost) -> FAILED;
+     *   - Telecom ERROR/BUSY disconnect cause -> FAILED;
+     *   - otherwise (200 OK answered, normal LOCAL/REMOTE hangup after answer,
+     *     our locally-ended 487 CANCEL) -> OUTGOING, failed=false.
+     *
+     * Incoming calls are unchanged (MISSED / REJECTED / INCOMING as before);
+     * [locallyEnded] with a 487-from-our-CANCEL keeps OUTGOING and
+     * [failureVerbatim] stays null.
+     *
+     * @param endReason the parsed engine ended-reason (SIP code/phrase), or null.
+     * @param locallyEnded true when the end was our own hangup/decline
+     *     (DisconnectCause.LOCAL / REJECTED).
+     * @param disconnectCause the Telecom DisconnectCause code
+     *     (default DisconnectCause.REMOTE).
+     * @param mediaLost true when the end was caused by media loss
+     *     (DisconnectCause.ERROR).
+     * @param provisionalCodes the provisional response codes (180/183)
+     *     observed app-side, if any.
+     * @param waitMs INVITE-start to end wait duration in ms, if tracked.
+     */
     fun classifyEnded(
         info: UnifiedCallInfo,
         nowMs: Long,
         cause: EndedCause = EndedCause.OTHER,
-        elapsedEndMs: Long = 0L
+        elapsedEndMs: Long = 0L,
+        endReason: SipEndReason? = null,
+        locallyEnded: Boolean = false,
+        disconnectCause: Int = DisconnectCause.REMOTE,
+        mediaLost: Boolean = false,
+        provisionalCodes: List<Int>? = null,
+        waitMs: Long = 0L,
     ): EndedLog {
         val durationSec = if (info.connectedAtMs > 0L && info.connectedElapsedMs > 0L) {
             // Monotonic stamp present: wall jumps cannot move the recorded duration.
@@ -63,14 +132,87 @@ object SipCallTransitions {
         } else {
             0L
         }
-        val direction = when {
-            cause == EndedCause.LOCAL_DECLINE &&
-                info.isIncoming && info.connectedAtMs == 0L -> CallDirection.REJECTED
-            info.isIncoming && info.connectedAtMs == 0L -> CallDirection.MISSED
-            info.isIncoming -> CallDirection.INCOMING
-            else -> CallDirection.OUTGOING
+
+        val isIncoming = info.isIncoming
+        val connected = info.connectedAtMs > 0L
+        val neverConnected = !connected
+
+        val direction: CallDirection
+        val failed: Boolean
+        var failureFields: CallFailureFields? = null
+        var failureVerbatim: String? = null
+        var failureReasonMain: String? = null
+        var failureCodeLine: String? = null
+        var outcome: CallOutcome? = null
+
+        if (isIncoming) {
+            // Incoming classification is unchanged (#34 / #532).
+            direction = when {
+                cause == EndedCause.LOCAL_DECLINE && !connected -> CallDirection.REJECTED
+                !connected -> CallDirection.MISSED
+                else -> CallDirection.INCOMING
+            }
+            failed = false
+        } else {
+            // Outgoing: failed / ended-early is FAILED, never normal OUTGOING.
+            val isFinalResponse = endReason?.isFinalResponse == true
+            // A peer final response (reject / busy / decline / remote cancel)
+            // that is not our own locally-initiated end (#532 suppression).
+            val peerFinalResponse = isFinalResponse && !locallyEnded
+            // No-final-response timeout: an end reason with no final code on a
+            // never-connected, not-locally-ended, not-media-lost outgoing call.
+            val noFinalResponse = endReason != null && !isFinalResponse &&
+                neverConnected && !locallyEnded && !mediaLost
+            val telecomFailure = disconnectCause == DisconnectCause.ERROR ||
+                disconnectCause == DisconnectCause.BUSY
+
+            failed = peerFinalResponse || mediaLost || noFinalResponse || telecomFailure
+            direction = if (failed) CallDirection.FAILED else CallDirection.OUTGOING
+
+            if (failed) {
+                val reasonHeader = endReason?.raw?.let { parseReasonHeader(it) }
+                failureFields = CallFailureFields(
+                    telecomCode = disconnectCause,
+                    sipStatus = endReason?.code,
+                    // Peer text shown in Recents: same bound as the dialog
+                    // (RFC 3261 §7.2: a reason phrase is one line).
+                    sipPhrase = endReason?.phrase?.let(::boundedSipText)?.takeIf { it.isNotBlank() },
+                    sipReasonProtocol = reasonHeader?.protocol?.let(::boundedSipText),
+                    sipReasonCause = reasonHeader?.cause,
+                    sipReasonText = reasonHeader?.text?.let(::boundedSipText),
+                    provisionalOnly = noFinalResponse,
+                    classKey = if (noFinalResponse) {
+                        noFinalResponseClass(provisionalCodes ?: emptyList(), waitMs).classKey
+                    } else null,
+                    endedAtMs = nowMs,
+                    // Outgoing branch only (incoming returned failed=false above).
+                    isIncoming = false,
+                    neverConnected = neverConnected,
+                )
+                failureVerbatim = CallFailureDisplay.verbatimRowText(
+                    failureFields, CallTransportType.SIP
+                )
+                failureReasonMain = CallFailureDisplay.reasonMain(
+                    failureFields, CallTransportType.SIP
+                )
+                failureCodeLine = CallFailureDisplay.codeLine(
+                    failureFields, CallTransportType.SIP
+                )
+                outcome = CallOutcome.FAILED
+            }
         }
-        return EndedLog(direction, durationSec, direction == CallDirection.MISSED)
+
+        return EndedLog(
+            direction = direction,
+            durationSec = durationSec,
+            isMissed = direction == CallDirection.MISSED,
+            failureFields = failureFields,
+            failureVerbatim = failureVerbatim,
+            failureReasonMain = failureReasonMain,
+            failureCodeLine = failureCodeLine,
+            failed = failed,
+            outcome = outcome,
+        )
     }
 
     fun connected(
@@ -469,6 +611,34 @@ object SipCallTransitions {
         )
     }
 
+    /**
+     * #831: whether a framework (Telecom echo) route report may skip the
+     * engine dispatch because the wanted route is already the CONFIRMED
+     * route and the platform communication device agrees with it.
+     * Every dispatch re-applies devices and can restart streams, and
+     * Telecom re-delivers the same CallAudioState repeatedly (ACTIVE,
+     * mute-only flips, mask changes), so an echo for a settled route
+     * must be a no-op. A dead Bluetooth comm device never counts as
+     * active ([BluetoothAudioRoutePolicy.commDeviceMatchesRoute] is
+     * false), so D1/D4 recovery keeps dispatching; an outstanding
+     * different request or a route no longer available never skips.
+     * Pure decision — the coordinator wires it only on the
+     * framework-echo path; user taps always dispatch.
+     */
+    fun shouldSkipFrameworkRouteDispatch(
+        current: UnifiedCallInfo?,
+        wanted: AudioRoute,
+        commDeviceIsBluetooth: Boolean
+    ): Boolean {
+        if (current == null) return false
+        val confirmed = current.confirmedAudioRoute ?: return false
+        if (wanted != confirmed) return false
+        if (wanted !in current.availableRoutes) return false
+        val requested = current.requestedAudioRoute
+        if (requested != null && requested != wanted) return false
+        return BluetoothAudioRoutePolicy.commDeviceMatchesRoute(wanted, commDeviceIsBluetooth)
+    }
+
     data class VideoStateResult(
         val info: UnifiedCallInfo?,
         val wasVideo: Boolean,
@@ -623,17 +793,209 @@ object SipCallTransitions {
     fun endedSipCode(reason: String): Int? = SipEndReason.parse(reason).code
 
     /**
-     * Issue #595 R4: bounded, engine-neutral detail for a refused video
-     * upgrade. Only a parsed SIP final response is surfaced, as the "SIP "
-     * prefix plus the numeric code (e.g. "SIP 488"); free-text engine
-     * messages, the response phrase and any embedded Server value are never
-     * shown, so no raw SIP text or hostname can reach the in-call banner.
-     * Null keeps the existing generic notice.
+     * Issue #532 remainder (a): the text triple handed to Telecom's
+     * `Connection.setDisconnected` for a SIP call end. Pure Kotlin so the
+     * decision - which SIP response text is presented, and when it is
+     * suppressed - is host-testable; [VoipConnection.markDisconnected]
+     * applies it and keeps the platform call.
+     *
+     * A null/blank [description] and [reason] means Telecom gets the plain
+     * cause only (its existing `(REMOTE)`/`(LOCAL)` presentation).
      */
-    fun videoUpgradeFailureDetail(reason: String?): String? {
+    data class TelecomDisconnectText(
+        val label: String? = null,
+        val description: String? = null,
+        val reason: String? = null,
+    )
+
+    /**
+     * Issue #532, layout per #833 (Steve+Shri): builds the Telecom
+     * disconnect text from the engine's ended-reason text and an optional
+     * locally-known reason.
+     *
+     * Only a final SIP response (3xx-6xx) carries SIP text. Field roles are
+     * Android's, not ours - android.telecom.DisconnectCause: [label] is shown
+     * where the call state normally is and is "expected to be relatively
+     * small"; [description] is shown prominently; [reason] is "not intended
+     * for display to the user and is used mainly for logging". So the #833
+     * layout maps to: label = the code line (`SIP 503`, + `Q.850 34` when a
+     * Reason header carried it), description = the reason phrase exactly as
+     * received, reason = the code line.
+     *
+     * RFC 3261 §7.2: the reason phrase is the status-line text after the
+     * code - shown as received, never paraphrased or synthesized from a
+     * code table. RFC 3326 §2: a Reason header may carry the Q.850 cause;
+     * RFC 3398 §7.2.4.1 maps Q.850 causes to SIP codes, so the suffix only
+     * echoes a reported cause and never derives one from the SIP code. The
+     * SIP `Server` header value is never copied into any field (#595 R4:
+     * infrastructure identity, not the reason the network reported).
+     *
+     * A locally initiated end ([locallyEnded]: our hangup/decline) suppresses
+     * the SIP text even when the engine still reports the network's final
+     * response for it (487 for our CANCEL, a 4xx racing the hangup) - the
+     * banner and the audio redial already do the same, and #833 does not
+     * change this rule. A generic end falls back to [localReasonText];
+     * when both fields stay blank the label is dropped too, because Telecom
+     * ignores it in the single-argument form.
+     */
+    fun telecomDisconnectText(
+        endReason: SipEndReason,
+        localReasonText: String? = null,
+        locallyEnded: Boolean = false
+    ): TelecomDisconnectText {
+        val local = localReasonText?.let(::boundedSipText)?.takeIf { it.isNotBlank() }
+        val sipLine = endReason
+            .takeIf { !locallyEnded && it.isFinalResponse }
+            ?.let(::sipCodeLine)
+        val sipPhrase = endReason
+            .takeIf { !locallyEnded && it.isFinalResponse && sipLine != null }
+            ?.phrase
+            ?.let(::boundedSipText)
+            ?.takeIf { it.isNotBlank() }
+        if (sipLine == null) {
+            if (local.isNullOrBlank()) return TelecomDisconnectText()
+            return TelecomDisconnectText(description = local, reason = local)
+        }
+        return TelecomDisconnectText(
+            label = sipLine,
+            // Main line = the reason text as reported; with no phrase the
+            // only reported text is the code line, never raw/server text.
+            description = sipPhrase ?: sipLine,
+            reason = sipLine
+        )
+    }
+
+    /**
+     * #833 small code line: `SIP <code>`, plus `Q.850 <cause>` only when an
+     * RFC 3326 `Reason` header actually carried that cause.
+     *
+     * RFC 3398 §7.2.4.1 maps Q.850 causes to SIP status codes, but this only
+     * echoes the reported cause - it never derives one from the SIP code. A
+     * `Reason: SIP;cause=...` header is not a Q.850 cause and adds nothing.
+     */
+    private fun sipCodeLine(end: SipEndReason): String? {
+        val code = end.code ?: return null
+        // RFC 3326 §2: Reason: Q.850;cause=34 carries the PSTN cause.
+        val q850 = parseReasonHeader(end.raw)
+            ?.takeIf { it.protocol.equals("Q.850", ignoreCase = true) }
+            ?.cause
+        return if (q850 != null) "SIP $code · Q.850 $q850" else "SIP $code"
+    }
+
+    /**
+     * One line, bounded: reason text is network- or user-supplied free text,
+     * so neither length nor line breaks are taken from it. RFC 3261 §7.2
+     * reason phrases end at CRLF; a shim may still append headers or control
+     * characters, so every control character (C0/C1 including NEL), line or
+     * paragraph separator and bidi override collapses to a space. The bound
+     * counts code points, so truncation can never leave a lone surrogate in
+     * the text handed to Telecom.
+     */
+    public fun boundedSipText(text: String): String {
+        val clean = UNSAFE_DISPLAY_CHARS.replace(text, " ").trim()
+        if (clean.codePointCount(0, clean.length) <= MAX_REASON_TEXT) return clean
+        return clean.substring(0, clean.offsetByCodePoints(0, MAX_REASON_TEXT))
+    }
+
+    private const val MAX_REASON_TEXT = 120
+
+    private val UNSAFE_DISPLAY_CHARS =
+        Regex("""[\p{Cntrl}\u2028\u2029\u202A-\u202E\u2066-\u2069]""")
+
+    /**
+     * Issue #532: one-slot summary of the most recently ended SIP call, as
+     * far as the coordinator honestly knows it. Every field is optional in
+     * the wire form: a null means "not exposed for this end" and is omitted,
+     * never filled with a guess. No peer address, account id, call id,
+     * reason phrase or Server value is carried: the engine's ended text is
+     * peer-controlled free text, so only its parsed numeric code is kept.
+     *
+     * The slot is process-lifetime most-recent: it is never cleared when a
+     * new call starts. Consumers order it with [endedAtMs]/[endedElapsedMs]
+     * instead of assuming it describes the live call.
+     */
+    data class CallEndSummary(
+        /** Parsed SIP response code, from the engine's ended-reason text. */
+        val code: Int? = null,
+        /** True when the end was our own hangup/decline (CANCEL 487, race 4xx). */
+        val locallyEnded: Boolean,
+        /** Whether the call ever reached the connected state; null when unknown. */
+        val connected: Boolean? = null,
+        /** Whether the call was incoming; null when unknown. */
+        val incoming: Boolean? = null,
+        /** Whether the call was offered as video; null when unknown. */
+        val video: Boolean? = null,
+        /** Wall-clock end time (survives reboot; for ordering). */
+        val endedAtMs: Long,
+        /** Monotonic end time (elapsedRealtime; for duration math). */
+        val endedElapsedMs: Long,
+    )
+
+    /**
+     * Issue #532: build the single-slot end summary from facts that already
+     * exist at [UnifiedCallCoordinator.onCallEnded]. Request type (initial vs
+     * re-INVITE) and rejected m-lines are NOT reported by either engine, so
+     * they are absent here rather than inferred.
+     *
+     * Privacy: only the numeric response code survives from the engine's
+     * reason text. The phrase is peer/network-controlled free text that can
+     * embed SIP headers, URIs or credentials, so it is never copied into the
+     * summary (nor is the embedded Server value).
+     */
+    fun callEndSummary(
+        info: UnifiedCallInfo?,
+        reason: String,
+        locallyEnded: Boolean,
+        endedAtMs: Long,
+        endedElapsedMs: Long,
+    ): CallEndSummary {
+        val end = SipEndReason.parse(reason)
+        return CallEndSummary(
+            code = end.code,
+            locallyEnded = locallyEnded,
+            connected = info?.let { it.connectedAtMs > 0L },
+            incoming = info?.isIncoming,
+            video = info?.isVideoCall,
+            endedAtMs = endedAtMs,
+            endedElapsedMs = endedElapsedMs,
+        )
+    }
+
+    /**
+     * Issue #532: which tracked call (if any) a terminal callback may
+     * describe. A callback whose key is no longer the primary or the
+     * secondary leg is late or duplicate; summarizing it would overwrite a
+     * newer end with older facts, so it is ignored. Engine tombstones are a
+     * mitigation, not a coordinator-side guarantee.
+     */
+    fun endSummaryTarget(
+        callKey: String,
+        primary: UnifiedCallInfo?,
+        secondary: UnifiedCallInfo?,
+    ): UnifiedCallInfo? =
+        primary?.takeIf { it.callId == callKey }
+            ?: secondary?.takeIf { it.callId == callKey }
+
+    /**
+     * Issue #595 R4, layout per #833 (Steve+Shri): bounded, engine-neutral
+     * detail for a refused video upgrade. Only a parsed SIP final response is
+     * surfaced: main line = the reason phrase exactly as received
+     * (RFC 3261 §7.2), code line = `SIP 488` plus `Q.850 n` when an
+     * RFC 3326 Reason header carried that cause. The phrase is never
+     * synthesized from a code table, and the embedded Server value is never
+     * shown, so no server identity can reach the in-call banner. Null keeps
+     * the existing generic notice.
+     */
+    fun videoUpgradeFailureDetail(reason: String?): SipFailureText? {
         val parsed = SipEndReason.parse(reason.orEmpty())
         if (!parsed.isFinalResponse) return null
-        return parsed.code?.let { "SIP $it" }
+        val codeLine = sipCodeLine(parsed) ?: return null
+        val phrase = boundedSipText(parsed.phrase)
+        return if (phrase.isBlank()) {
+            SipFailureText(main = codeLine)
+        } else {
+            SipFailureText(main = phrase, code = codeLine)
+        }
     }
 
     /**
@@ -716,28 +1078,27 @@ object SipCallTransitions {
      * 488 gets exactly one automatic audio redial (same line/account via
      * the normal placement path, so encryption policy is unchanged).
      * Audio redials have isVideoCall=false and never re-enter this rule.
+     *
+     * b-fix3 disposition correction (Shri recorded, board a0f3468f):
+     * DISABLED pending Steve OK - Shri decided NO automatic audio call after
+     * a refused video (the 488 audio redial included). The gate stays false;
+     * re-enable only with Steve's OK.
      */
     fun shouldRedialAudioAfterVideoReject(
         info: UnifiedCallInfo?,
         reason: String,
         locallyEnded: Boolean = false
-    ): Boolean =
-        info != null &&
-            !locallyEnded &&
-            info.transportType == CallTransportType.SIP &&
-            info.isVideoCall &&
-            !info.isIncoming &&
-            info.connectedAtMs == 0L &&
-            endedSipCode(reason) == 488
+    ): Boolean = false
 
     /**
      * Issue #532: providers that reject video outright (voip.ms serves
      * audio-only; video INVITEs get 488). Domain-only check on the stored
      * account domain (scheme/port/brackets stripped). Pure and total.
      *
-     * Issue #49: the implementation lives once in
-     * [AudioOnlyProviderPolicy] (sip-api) so engines can evaluate the same
-     * policy at INVITE time; this entry point stays for app/UI callers.
+     * Issue #49/#750: the implementation lives once in
+     * [AudioOnlyProviderPolicy] (:core-model, re-exported by :sip-api) so
+     * engines, :data persistence and the app evaluate the same policy; this
+     * entry point stays for app/UI callers.
      */
     fun isAudioOnlyProviderDomain(domain: String?): Boolean =
         AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(domain)
@@ -803,6 +1164,125 @@ object SipCallTransitions {
         if (current.phase == CallPhase.ENDED || current.phase == CallPhase.DISCONNECTING) return null
         return current.copy(phase = CallPhase.DISCONNECTING, detailBadge = label)
     }
+
+    // #833 svc-e job 2: SIP no-final-response timeout honest class wiring.
+
+    /** Advice for retrying a call that ended without a final SIP response. */
+    enum class RetryAdvice { retryNow, retryLater, doNotRetry, unknown }
+
+    /** Who is honestly to blame for a no-final-response end. */
+    enum class Blame { network, farEnd, phone, app, none }
+
+    /**
+     * #833: honest class for an outgoing SIP call that ended with no final
+     * response (3xx-6xx) ever received app-side. Fields only: wording stays
+     * with the engine slice that owns verdict wording per mapping rows.
+     */
+    data class NoFinalResponseClass(
+        val classKey: String,
+        val lastProvisionalCodes: List<Int>,
+        val waitDurationMs: Long,
+        val retryAdvice: RetryAdvice,
+        val blame: Blame,
+        val provisionalOnly: Boolean = true,
+    )
+
+    /**
+     * #833: mapping pinned from the research rows (INTERIM DRAFT per lane
+     * ruling: wording templates PENDING-SHRI-RULING via #833 comment
+     * 7924075973 - plumbing stays, wording/retry copy finalized only after
+     * the ruling; classKey/enums here are contract keys, not user wording).
+     * Observations come from app-side callbacks only (180 Ringing / 183 early
+     * media); 100 Trying alone emits no callback, so absence is honest
+     * "no ringing/early-media observed". blame is never phone/app for these
+     * classes.
+     */
+    fun noFinalResponseClass(
+        lastProvisionalCodes: List<Int>,
+        waitDurationMs: Long,
+    ): NoFinalResponseClass {
+        val known = lastProvisionalCodes.filter { it == 180 || it == 183 }
+        if (known.size != lastProvisionalCodes.size) return fallbackClass(lastProvisionalCodes, waitDurationMs)
+        val ringing180 = 180 in lastProvisionalCodes
+        val earlyMedia183 = 183 in lastProvisionalCodes
+        val verdict = when {
+            earlyMedia183 -> ClassVerdict("noFinal-earlyMedia", RetryAdvice.retryLater, Blame.network)
+            ringing180 -> ClassVerdict("noFinal-180ringing", RetryAdvice.retryLater, Blame.farEnd)
+            else -> ClassVerdict("noFinal-100only", RetryAdvice.retryLater, Blame.network)
+        }
+        return NoFinalResponseClass(
+            classKey = verdict.classKey,
+            lastProvisionalCodes = lastProvisionalCodes,
+            waitDurationMs = waitDurationMs,
+            retryAdvice = verdict.retryAdvice,
+            blame = verdict.blame,
+        )
+    }
+
+    /** Fallback class covers every detected end (acceptance: never-empty). */
+    private fun fallbackClass(lastProvisionalCodes: List<Int>, waitDurationMs: Long): NoFinalResponseClass =
+        NoFinalResponseClass(
+            classKey = "noFinal-unknown",
+            lastProvisionalCodes = lastProvisionalCodes,
+            waitDurationMs = waitDurationMs,
+            retryAdvice = RetryAdvice.retryLater,
+            blame = Blame.network,
+        )
+
+    private data class ClassVerdict(val classKey: String, val retryAdvice: RetryAdvice, val blame: Blame)
+
+    /**
+     * #833 rule 3: honest provisional-only-end detection for an outgoing SIP
+     * call. True (a class fires) iff every suppression is absent; finals
+     * (3xx-6xx from the ended-reason text or an embedded Reason header cause)
+     * are excluded, so remote declines (603/480), busy (486/600) and a remote
+     * CANCEL->487 keep their existing #532 surfacing and are never reclassified.
+     */
+    fun isProvisionalOnlyEnd(
+        info: UnifiedCallInfo?,
+        reason: String,
+        locallyEnded: Boolean,
+        mediaLostEnd: Boolean,
+    ): Boolean {
+        if (info == null) return false
+        if (info.transportType != CallTransportType.SIP || info.isIncoming) return false
+        if (info.connectedAtMs != 0L) return false
+        if (locallyEnded) return false
+        if (mediaLostEnd) return false
+        val end = SipEndReason.parse(reason)
+        val finalCode = end.code?.takeIf { it in 300..699 }
+            ?: parseReasonHeader(reason)?.cause?.takeIf { it in 300..699 }
+        if (finalCode != null) return false
+        return true
+    }
+
+    /**
+     * #833 item 5 bridge: merge the class fields into the coordinator failure
+     * slot's [CauseChain] (sip-api pure chain) as mapping-row vocabulary
+     * strings. Identity stays out (no peer address, account or call id);
+     * [endedAtMs] wall-clock only.
+     */
+    fun causeChainForNoFinalResponse(
+        klass: NoFinalResponseClass,
+        endedAtMs: Long,
+    ): CauseChain = CauseChain(
+        // RFC 3261 §21: 1xx are provisional responses, not final failures -
+        // the last provisional code (e.g. 180 Ringing) is progress, never
+        // presented as the failure code (sipStatus stays null here; the
+        // observed provisionals stay in lastProvisionalCodes only).
+        sipStatus = null,
+        provisionalOnly = true,
+        endedAtMs = endedAtMs,
+        classKey = klass.classKey,
+        lastProvisionalCodes = klass.lastProvisionalCodes,
+        waitDurationMs = klass.waitDurationMs,
+        retryAdvice = klass.retryAdvice.rowRetryAdvice(),
+        blame = klass.blame.rowBlame(),
+        // isProvisionalOnlyEnd (the only caller path) already requires an
+        // outgoing, never-connected, not-locally-ended call.
+        isIncoming = false,
+        neverConnected = true,
+    )
 }
 
 // Top-level aliases for the nested result types (same underlying types).
@@ -811,6 +1291,23 @@ typealias EndedLog = SipCallTransitions.EndedLog
 typealias VideoStateResult = SipCallTransitions.VideoStateResult
 typealias ToggleVideoResult = SipCallTransitions.ToggleVideoResult
 typealias VideoUpgradeResult = SipCallTransitions.VideoUpgradeResult
+
+/** #833 svc-e: mapping-row retryAdvice vocabulary for the timeout class enums (INTERIM DRAFT rows, PENDING-SHRI-RULING). */
+private fun SipCallTransitions.RetryAdvice.rowRetryAdvice(): String = when (this) {
+    SipCallTransitions.RetryAdvice.retryNow -> "retry-now"
+    SipCallTransitions.RetryAdvice.retryLater -> "retry-later"
+    SipCallTransitions.RetryAdvice.doNotRetry -> "do-not-retry"
+    SipCallTransitions.RetryAdvice.unknown -> "unknown"
+}
+
+/** #833 svc-e: mapping-row blame vocabulary for the timeout class enums. */
+private fun SipCallTransitions.Blame.rowBlame(): String = when (this) {
+    SipCallTransitions.Blame.network -> "network"
+    SipCallTransitions.Blame.farEnd -> "far-end"
+    SipCallTransitions.Blame.phone -> "phone"
+    SipCallTransitions.Blame.app -> "app"
+    SipCallTransitions.Blame.none -> "none"
+}
 
 /** Last-confirmed snapshot captured when a pending local hold request is minted. */
 data class HoldBaseline(val localHold: Boolean, val remoteHold: Boolean, val phase: CallPhase)

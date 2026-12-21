@@ -31,6 +31,47 @@ Coverage is script-verified: 100% of interactive sites
 catalog entry. Each area was checked by an independent checker seat
 (all AGREE; concrete fixes applied and re-validated).
 
+## Live event feed: `events.poll` (#834)
+
+The app's existing in-memory event stream (`EvenStevenEvent`, one canonical
+one-line JSON record per observed fact) is served over the same signed
+request/response API:
+
+```
+events.poll  payload {"after": <cursor>, "max": <1..256>, "waitMs": <0..10000>}
+             result  {"v":1,"first":F,"next":N,"lost":L,"events":[...]}
+```
+
+`after` is the previous page's `next` (0 starts at the oldest retained event).
+With `waitMs > 0` the request long-polls until a newer event exists or the
+budget expires - the live-push shape of this request/response protocol (the
+frame codec has no streaming responses). `lost` counts events evicted from the
+bounded ring since the caller's cursor, so a slow client knows it missed some.
+Each poll is a new request with a fresh `requestId`: a retried requestId
+replays the cached response instead of waiting again.
+
+Caption events have `type:"caption"` with `call`, `side` (near/far), `kind`
+(partial/final/gap/speech_no_text/engine_stalled), `utterance_id`, `text`
+(partial/final), `start_ms`/`end_ms` (call-relative), `engine`, and for health
+events `rms_dbfs`, `dropped_ms`, `gap_count`, `rtf` (the backend's
+call-to-date real-time factor when it measures one; null for engines without
+RTF, and always null on text events), `reason`.
+
+Gating matrix (documented in `EvenStevenEvents.kt`):
+
+| condition | caption events |
+|---|---|
+| captions OFF for the call | none of any kind (store + pipeline gates) |
+| captions ON, event master switch OFF | none (dispatcher drops at emission) |
+| captions ON, master switch ON, no API client | in-memory ring + metadata-only logcat line (caption text dropped) |
+| captions ON, master switch ON, authenticated `events.poll` | full text in the signed response |
+| authenticated session ends | master switch auto-offs (#507 pattern); nothing new is served |
+
+Caption text reaches only an authenticated remote-control client the user
+enabled. The logcat form is redacted with `EvenStevenEventSanitizer`; the ring
+keeps the event verbatim and is never written to disk.
+
+
 Follow-ons (separate PRs, ids already decided here):
 
 1. Apply the catalog `id`s as Compose `testTag`s area by area; delete

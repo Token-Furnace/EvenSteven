@@ -8,6 +8,7 @@ import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.model.VoipMessageTransport
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -136,10 +137,34 @@ fun VoipMessage.toMessageItemUi(stableKey: String): MessageItemUi = MessageItemU
     remoteAddress = remoteAddress,
     body = body,
     isOutgoing = direction == VoipMessageDirection.OUTGOING,
-    status = status.toMessageStatusKind(),
+    status = presentedStatus(),
     errorDetail = errorDetail,
     timestampMs = timestampMs
 )
+
+/**
+ * NETLOSS-5 / #532: the user-facing status for one stored message.
+ *
+ * A SIP MESSAGE carries no delivery receipt: a 2xx final response only
+ * proves the SIP server accepted it, and the server's own routing can still
+ * fail afterwards (PBX-MSG21 evidence: 202 Accepted, then the message
+ * dialplan died and the recipient never got it). The stored row keeps SENT -
+ * that is the transport truth - but the bubble must not claim more than
+ * "not confirmed": [MessageStatusKind.UNKNOWN] renders the neutral
+ * "Not confirmed" state, is never retryable (the message may already have
+ * reached the server), and is localized in every shipped locale.
+ */
+private fun VoipMessage.presentedStatus(): MessageStatusKind {
+    val kind = status.toMessageStatusKind()
+    return if (direction == VoipMessageDirection.OUTGOING &&
+        transport == VoipMessageTransport.SIP_SIMPLE &&
+        kind == MessageStatusKind.SENT
+    ) {
+        MessageStatusKind.UNKNOWN
+    } else {
+        kind
+    }
+}
 
 /**
  * Whole-list mapping: input order preserved (equal timestamps/duplicates kept),
@@ -198,7 +223,8 @@ fun initialNewMessageUiState(
 fun VoipMessageSendResult.toSendOutcome(): SendOutcome = when (this) {
     is VoipMessageSendResult.Dispatched ->
         SendOutcome.Dispatched(externalMessageId = externalMessageId, threadKey = threadKey)
-    is VoipMessageSendResult.Failed -> SendOutcome.Failed(reason = reason)
+    is VoipMessageSendResult.Failed ->
+        SendOutcome.Failed(reason = reason, textStaysOut = storedInThread || mayHaveLeft)
 }
 
 /**

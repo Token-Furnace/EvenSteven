@@ -84,6 +84,7 @@ class MessagesRegressionTest {
         direction: VoipMessageDirection = VoipMessageDirection.INCOMING,
         msgStatus: VoipMessageStatus = VoipMessageStatus.RECEIVED,
         errorDetail: String = "",
+        transport: VoipMessageTransport = VoipMessageTransport.SIP_SIMPLE,
     ) = VoipMessage(
         id = id,
         threadKey = "acc-1|alice@pbx.local",
@@ -93,6 +94,7 @@ class MessagesRegressionTest {
         body = body,
         direction = direction,
         status = msgStatus,
+        transport = transport,
         timestampMs = timestampMs,
         errorDetail = errorDetail,
     )
@@ -103,7 +105,8 @@ class MessagesRegressionTest {
         timestampMs: Long = 1_000L,
         msgStatus: VoipMessageStatus = VoipMessageStatus.SENT,
         errorDetail: String = "",
-    ) = message(id, body, timestampMs, VoipMessageDirection.OUTGOING, msgStatus, errorDetail)
+        transport: VoipMessageTransport = VoipMessageTransport.SIP_SIMPLE,
+    ) = message(id, body, timestampMs, VoipMessageDirection.OUTGOING, msgStatus, errorDetail, transport)
 
     private fun incoming(
         id: String = "in-1",
@@ -466,6 +469,77 @@ class MessagesRegressionTest {
         assertEquals("  Carol@PBX  ", state.target)
     }
 
+    // ------------------------------------------------------------ composer sender (#820)
+
+    private fun option(id: String, kind: RegistrationKind = RegistrationKind.REGISTERED) =
+        AccountOptionUi(id = id, label = id, registrationKind = kind)
+
+    @Test
+    fun composerOpensWithLastUsedSenderNotFirstRegisteredLine() {
+        val options = listOf(option("business"), option("home"), option("carrier:2"))
+        assertEquals("home", composerSenderId("home", options, defaultId = "business"))
+        assertEquals("carrier:2", composerSenderId("carrier:2", options, defaultId = "business"))
+    }
+
+    @Test
+    fun composerUsesDefaultBeforeAnySelectionAndWhenLastUsedCannotSend() {
+        val options = listOf(option("business"), option("home", RegistrationKind.ERROR))
+        assertEquals("business", composerSenderId(null, options, defaultId = "business"))
+        assertEquals("business", composerSenderId("removed", options, defaultId = "business"))
+        assertEquals("business", composerSenderId("home", options, defaultId = "business"))
+    }
+
+    @Test
+    fun composerKeepsLastUsedSenderWhenNoLineCanSend() {
+        val options = listOf(
+            option("business", RegistrationKind.REGISTERING),
+            option("home", RegistrationKind.REGISTERING),
+        )
+        assertEquals("home", composerSenderId("home", options, defaultId = "business"))
+    }
+
+    @Test
+    fun untouchedComposerFollowsSenderRuleButStartedDraftKeepsItsLine() {
+        val opened = NewMessageUiState(selectedAccountId = "business")
+        assertEquals("home", withComposerSender(opened, "home").selectedAccountId)
+
+        listOf(
+            NewMessageUiEvent.TargetChanged("bob@pbx.local"),
+            NewMessageUiEvent.BodyChanged("hi"),
+            NewMessageUiEvent.AccountSelected("business", RegistrationKind.REGISTERED),
+        ).forEach { event ->
+            val draft = reduceNewMessageUiState(opened, event)
+            assertEquals("$event", "business", withComposerSender(draft, "home").selectedAccountId)
+        }
+    }
+
+    @Test
+    fun startedDraftOnRemovedLineCannotSend() {
+        val draft = NewMessageUiState(
+            selectedAccountId = "carrier:2", target = "bob@pbx.local", body = "hi", draftStarted = true,
+        )
+        fun withOptions(options: List<AccountOptionUi>) =
+            draft.copy(selectedRegistration = senderRegistrationKind(options, draft.selectedAccountId))
+        assertTrue(withOptions(listOf(option("business"), option("carrier:2"))).canSend)
+        assertNull(withOptions(listOf(option("business"))).sendPayloadOrNull())
+    }
+
+    /** Source pin: MainActivity and the dialog have no host-JVM harness. */
+    @Test
+    fun composerIsWiredToThePersistedSender() {
+        fun source(name: String) = listOf("src", "app/src")
+            .map { java.io.File("$it/main/java/org/evensteven/phone/ui/$name") }
+            .first { it.exists() }.readText()
+        val call = source("MainActivity.kt").substringAfter("        NewSipMessageDialog(").substringBefore("onDismiss =")
+        assertTrue(call.contains("lastUsedSenderId = settings.lastMessageSenderId"))
+        assertTrue(call.contains("onSenderUsed = app.settingsRepository::setLastMessageSender"))
+        val dialog = source("messages/MessagesTab.kt").substringAfter("fun NewSipMessageDialog(")
+        assertTrue(dialog.contains("is NewMessageUiEvent.AccountSelected) onSenderUsed(event.accountId)"))
+        val remembered = dialog.indexOf("if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)")
+        assertTrue(remembered >= 0)
+        assertTrue("also when the dialog closed before the outcome", remembered < dialog.indexOf("NewMessageSends.shared.settle(token, res)"))
+    }
+
     @Test
     fun newMessageMissingStatusIsTreatedAsUnregistered() {
         // Enabled account with no status entry at all.
@@ -638,8 +712,13 @@ class MessagesRegressionTest {
 
     @Test
     fun outgoingSentAndDeliveredShowSentIndicatorOnly() {
+        // NETLOSS-5: a SIP_SIMPLE SENT is presented as "Not confirmed"
+        // (SipMessageStatusPresentationTest pins that). This generic
+        // indicator gate is pinned on the carrier transport instead.
         for (msgStatus in listOf(VoipMessageStatus.SENT, VoipMessageStatus.DELIVERED)) {
-            val item = listOf(outgoing(msgStatus = msgStatus)).toMessageItems().single()
+            val item = listOf(
+                outgoing(msgStatus = msgStatus, transport = VoipMessageTransport.CARRIER_SMS)
+            ).toMessageItems().single()
             assertTrue("$msgStatus", item.showSentIndicator)
             assertFalse("$msgStatus", item.showSendingIndicator)
             assertFalse("$msgStatus", item.showFailedIndicator)
@@ -763,12 +842,15 @@ class MessagesRegressionTest {
     }
 
     @Test
-    fun outgoingUnknownNeverOffersRetryOrIndicators() {
-        // UNKNOWN means the outcome is uncertain (it may already have reached
-        // the peer), so the verbatim SIP resend must stay unavailable even
-        // when an error detail is stored.
+    fun outgoingUnknownNeverOffersRetryButShowsRecordedFailureDetail() {
+        // J4 (S23): UNKNOWN means the outcome is uncertain (it may already
+        // have reached the peer), so the verbatim resend must stay
+        // unavailable. But a recorded definitive-failure detail (e.g. a
+        // carrier partial failure) is shown as error text under the
+        // neutral not-confirmed icon — visible failure, still no retry,
+        // and the status never becomes FAILED.
         val item = listOf(
-            outgoing(msgStatus = VoipMessageStatus.UNKNOWN, errorDetail = "carrier accepted 1 of 2 parts")
+            outgoing(msgStatus = VoipMessageStatus.UNKNOWN, errorDetail = "carrier_send_partial_failure")
         ).toMessageItems().single()
         assertEquals(MessageStatusKind.UNKNOWN, item.status)
         assertFalse(item.isFailed)
@@ -776,9 +858,22 @@ class MessagesRegressionTest {
         assertFalse(item.showSentIndicator)
         assertFalse(item.showFailedIndicator)
         assertFalse(item.canRetry)
-        assertNull(item.visibleErrorDetail)
-        // The raw detail rides along untouched; only its visibility is gated.
-        assertEquals("carrier accepted 1 of 2 parts", item.errorDetail)
+        assertEquals("carrier_send_partial_failure", item.errorDetail)
+        assertEquals("carrier_send_partial_failure", item.visibleErrorDetail)
+    }
+
+    @Test
+    fun outgoingUnknownWithBlankDetailShowsNoErrorText() {
+        for (detail in listOf("", "   ")) {
+            val item = listOf(
+                outgoing(msgStatus = VoipMessageStatus.UNKNOWN, errorDetail = detail)
+            ).toMessageItems().single()
+            assertEquals(MessageStatusKind.UNKNOWN, item.status)
+            assertFalse(item.canRetry)
+            assertFalse(item.showFailedIndicator)
+            assertNull("detail='$detail' must not be shown", item.visibleErrorDetail)
+            assertEquals(detail, item.errorDetail)
+        }
     }
 
     // ------------------------------------------------------------ initial letter & account label

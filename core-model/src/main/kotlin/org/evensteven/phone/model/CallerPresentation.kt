@@ -16,6 +16,10 @@ enum class CallerPresentation {
     UNAVAILABLE,
 }
 
+/** Stable label key (#20 slice 2): null when the caller carries no presentation label (ALLOWED); app-side resolver maps [labelKey] to the localized string resource. */
+val CallerPresentation.labelKey: String?
+    get() = if (this == CallerPresentation.ALLOWED) null else name
+
 /**
  * What may be shown (and looked up) for one remote identity.
  *

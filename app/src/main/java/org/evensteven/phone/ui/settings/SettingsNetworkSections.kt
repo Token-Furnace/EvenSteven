@@ -456,7 +456,9 @@ internal data class TailscaleCardState(
     val embeddedLoginUrl: String,
     val systemInstalled: Boolean,
     val systemConnected: Boolean,
-    val systemTailscaleIp: String?
+    val systemTailscaleIp: String?,
+    /** A restored node sign-in is pending and NEEDS_LOGIN means it stopped being valid (#783). */
+    val restoredSignInInvalid: Boolean = false
 )
 
 @Composable
@@ -469,12 +471,21 @@ internal fun TailscaleSettingsCard(
     onOpenSystem: () -> Unit
 ) {
     val embState = state.embeddedState
-    val tsDotColor = when {
-        embState == EmbeddedTailscaleState.RUNNING -> Color(0xFF34A853)
-        embState == EmbeddedTailscaleState.STARTING -> Color(0xFFFBBC04)
-        embState == EmbeddedTailscaleState.NEEDS_LOGIN -> Color(0xFFFF9800)
-        embState == EmbeddedTailscaleState.ERROR -> MaterialTheme.colorScheme.error
-        state.systemConnected -> Color(0xFF34A853)
+    val derived = embeddedTailscaleStatusText(
+        embeddedEnabled = state.embeddedEnabled,
+        state = embState,
+        embeddedTailscaleIp = state.embeddedTailscaleIp,
+        embeddedDetail = state.embeddedDetail,
+        systemVpnPresent = state.systemConnected,
+        systemVpnAddress = state.systemTailscaleIp,
+        restoredSignInInvalid = state.restoredSignInInvalid
+    )
+    val tsDotColor = when (derived.kind) {
+        EmbeddedTailscaleStatusTextKind.CONNECTED -> Color(0xFF34A853)
+        EmbeddedTailscaleStatusTextKind.STARTING -> Color(0xFFFBBC04)
+        EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN,
+        EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN_RESTORED -> Color(0xFFFF9800)
+        EmbeddedTailscaleStatusTextKind.ERROR -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.outline
     }
     Surface(
@@ -490,7 +501,7 @@ internal fun TailscaleSettingsCard(
                 Icon(
                     Icons.Rounded.VpnLock,
                     contentDescription = null,
-                    tint = if (embState == EmbeddedTailscaleState.RUNNING || state.systemConnected) {
+                    tint = if (derived.kind == EmbeddedTailscaleStatusTextKind.CONNECTED) {
                         Color(0xFF34A853)
                     } else {
                         MaterialTheme.colorScheme.primary
@@ -515,13 +526,6 @@ internal fun TailscaleSettingsCard(
                                 .background(tsDotColor)
                         )
                     }
-                    val derived = embeddedTailscaleStatusText(
-                        state = embState,
-                        embeddedTailscaleIp = state.embeddedTailscaleIp,
-                        embeddedDetail = state.embeddedDetail,
-                        systemTailscaleConnected = state.systemConnected,
-                        systemTailscaleIp = state.systemTailscaleIp
-                    )
                     val statusText = when (derived.kind) {
                         EmbeddedTailscaleStatusTextKind.CONNECTED ->
                             stringResource(R.string.ts_embedded_connected, derived.argument.orEmpty())
@@ -529,17 +533,21 @@ internal fun TailscaleSettingsCard(
                             stringResource(R.string.ts_embedded_starting)
                         EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN ->
                             stringResource(R.string.ts_embedded_needs_login)
+                        EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN_RESTORED ->
+                            stringResource(R.string.ts_restored_signin_invalid)
                         EmbeddedTailscaleStatusTextKind.ERROR ->
                             stringResource(R.string.ts_embedded_error, derived.argument.orEmpty())
-                        EmbeddedTailscaleStatusTextKind.SYSTEM_CONNECTED ->
-                            stringResource(R.string.tailscale_connected, derived.argument.orEmpty())
+                        EmbeddedTailscaleStatusTextKind.OFF_SYSTEM_VPN ->
+                            stringResource(R.string.ts_embedded_off_system_vpn)
+                        EmbeddedTailscaleStatusTextKind.OFF ->
+                            stringResource(R.string.access_state_off)
                         EmbeddedTailscaleStatusTextKind.STOPPED_SUBTITLE ->
                             stringResource(R.string.ts_embedded_subtitle)
                     }
                     Text(
                         text = statusText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (embState == EmbeddedTailscaleState.ERROR) {
+                        color = if (derived.kind == EmbeddedTailscaleStatusTextKind.ERROR) {
                             MaterialTheme.colorScheme.error
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant

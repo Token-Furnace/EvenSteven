@@ -501,6 +501,265 @@ class OutgoingSmsDispatchTest {
         assertTrue(restarted.messageComplete("m1"))
         assertEquals(1, sender.sent.size)
     }
+
+    // J4b Steve case 1 at the carrier seam: part bodies reach the
+    // sender byte-identical to the authored text (quotes, backslash,
+    // emoji, authored zero-width char, trailing space). No id,
+    // marker or hidden character is appended anywhere in the
+    // dispatch machine; the platform divideMessage split upstream
+    // of this seam is source-audited in the J4b FINDINGS.
+    @Test
+    fun partBodiesReachTheSenderByteIdentical() {
+        val sender = sender()
+        val bodies = listOf(
+            " hi \"there\" \\ ",
+            "emoji \uD83D\uDE00 zwsp\u200B end ",
+        )
+        dispatcher.queueMessage("byte-identical", 1, bodies)
+
+        dispatcher.dispatchMessage("byte-identical")
+
+        assertEquals(bodies, sender.sent.map { it.body })
+    }
+
+    // ------------------------- late failure reports (issue #41 gate extension)
+
+    @Test
+    fun lateRefusedSentReportSettlesUnknownPartWithoutResend() {
+        val sender = sender()
+        sender.results += SmsSendResult.Uncertain
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        assertEquals(OutgoingDispatchOutcome.UNKNOWN,
+            dispatcher.dispatch(queued.id).outcome)
+        assertEquals(OutgoingSmsMessageRollup.HAS_UNKNOWN,
+            dispatcher.messageRollup("m1"))
+
+        // Carrier later refuses definitively: the failure surfaces instead of
+        // vanishing, and the ambiguity is settled (never resent).
+        val settled = checkNotNull(dispatcher.onSentRefusedReport(queued.id))
+
+        assertEquals(OutgoingSmsPartState.FAILED, settled.state)
+        assertEquals(OutgoingSmsFailure.SEND_FAILED, settled.failure)
+        assertFalse(settled.lateReconciled)
+        assertEquals(OutgoingSmsMessageRollup.PARTIAL_FAILURE,
+            dispatcher.messageRollup("m1"))
+        assertFalse(dispatcher.messageComplete("m1"))
+        assertFalse(dispatcher.messageAwaitingDelivery("m1"))
+        assertEquals(OutgoingDispatchOutcome.ALREADY_DISPATCHED,
+            dispatcher.dispatch(queued.id).outcome)
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun refusedSentReportIsIdempotentOnSettledParts() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        dispatcher.dispatch(queued.id)
+        assertEquals(OutgoingSmsPartState.SENT, part(queued.id).state)
+
+        val duplicate = checkNotNull(dispatcher.onSentRefusedReport(queued.id))
+        assertEquals(OutgoingSmsPartState.SENT, duplicate.state)
+        assertFalse(duplicate.lateReconciled)
+        assertEquals(1, sender.sent.size)
+
+        dispatcher.onDeliveryReport(queued.id)
+        val afterDelivered = checkNotNull(dispatcher.onSentRefusedReport(queued.id))
+        assertEquals(OutgoingSmsPartState.DELIVERED, afterDelivered.state)
+        assertEquals(OutgoingSmsMessageRollup.COMPLETE,
+            dispatcher.messageRollup("m1"))
+    }
+
+    @Test
+    fun refusedSentReportOnFailedPartIsDuplicateNoOp() {
+        val sender = sender()
+        sender.results += SmsSendResult.Failed
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        dispatcher.dispatch(queued.id)
+        assertEquals(OutgoingSmsFailure.SEND_FAILED, part(queued.id).failure)
+
+        val again = checkNotNull(dispatcher.onSentRefusedReport(queued.id))
+        assertEquals(OutgoingSmsPartState.FAILED, again.state)
+        assertEquals(OutgoingSmsFailure.SEND_FAILED, again.failure)
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun refusedSentReportOnPreDispatchPartsIsIgnored() {
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        assertEquals(OutgoingSmsPartState.QUEUED, part(queued.id).state)
+
+        val ignored = checkNotNull(dispatcher.onSentRefusedReport(queued.id))
+        assertEquals(OutgoingSmsPartState.QUEUED, ignored.state)
+        assertFalse(ignored.lateReconciled)
+
+        dispatcher.onSubscriptionLost(1)
+        val lost = checkNotNull(dispatcher.onSentRefusedReport(queued.id))
+        assertEquals(OutgoingSmsPartState.SUBSCRIPTION_LOST, lost.state)
+    }
+
+    @Test
+    fun refusedSentReportForUnknownPartChangesNothing() {
+        dispatcher.queueMessage("m1", 1, listOf("hello"))
+        val unknown = OutgoingSmsPartId("no-such-message", 0)
+
+        val before = dispatcher.snapshot()
+        val reported = dispatcher.onSentRefusedReport(unknown)
+        assertEquals(null, reported)
+        assertEquals(before, dispatcher.snapshot())
+    }
+
+    @Test
+    fun deliveryFailedReportSurfacesFailureInsteadOfAwaitingForever() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        dispatcher.dispatch(queued.id)
+        assertEquals(OutgoingSmsPartState.SENT, part(queued.id).state)
+        assertTrue(dispatcher.messageAwaitingDelivery("m1"))
+
+        val failed = checkNotNull(dispatcher.onDeliveryFailedReport(queued.id))
+
+        assertEquals(OutgoingSmsPartState.FAILED, failed.state)
+        assertEquals(OutgoingSmsFailure.DELIVERY_FAILED, failed.failure)
+        assertFalse(failed.lateReconciled)
+        assertFalse(dispatcher.messageAwaitingDelivery("m1"))
+        assertFalse(dispatcher.messageComplete("m1"))
+        assertEquals(OutgoingSmsMessageRollup.PARTIAL_FAILURE,
+            dispatcher.messageRollup("m1"))
+        assertEquals(1, sender.sent.size)
+        // The failure never vanishes: a duplicate report no-ops idempotently.
+        val dup = checkNotNull(dispatcher.onDeliveryFailedReport(queued.id))
+        assertEquals(OutgoingSmsPartState.FAILED, dup.state)
+        assertEquals(OutgoingSmsFailure.DELIVERY_FAILED, dup.failure)
+    }
+
+    @Test
+    fun deliveryFailedReportOnDeliveredPartNeverUndelivers() {
+        val sender = sender()
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        dispatcher.dispatch(queued.id)
+        dispatcher.onDeliveryReport(queued.id)
+        assertEquals(OutgoingSmsPartState.DELIVERED, part(queued.id).state)
+
+        val dup = checkNotNull(dispatcher.onDeliveryFailedReport(queued.id))
+        assertEquals(OutgoingSmsPartState.DELIVERED, dup.state)
+        assertEquals(OutgoingSmsMessageRollup.COMPLETE,
+            dispatcher.messageRollup("m1"))
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun lateDeliveryFailedReportSettlesUnknownPart() {
+        val sender = sender()
+        sender.results += SmsSendResult.Uncertain
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        assertEquals(OutgoingDispatchOutcome.UNKNOWN,
+            dispatcher.dispatch(queued.id).outcome)
+
+        val settled = checkNotNull(dispatcher.onDeliveryFailedReport(queued.id))
+
+        assertEquals(OutgoingSmsPartState.FAILED, settled.state)
+        assertEquals(OutgoingSmsFailure.DELIVERY_FAILED, settled.failure)
+        assertEquals(OutgoingSmsMessageRollup.PARTIAL_FAILURE,
+            dispatcher.messageRollup("m1"))
+        assertEquals(1, sender.sent.size)
+        // A later on-time acceptance report cannot resurrect delivery.
+        val lateSent = checkNotNull(dispatcher.onSentReport(queued.id))
+        assertEquals(OutgoingSmsPartState.FAILED, lateSent.state)
+    }
+
+    @Test
+    fun deliveryFailedReportOnPreDispatchPartsIsIgnored() {
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        assertEquals(OutgoingSmsPartState.QUEUED, part(queued.id).state)
+
+        val ignored = checkNotNull(dispatcher.onDeliveryFailedReport(queued.id))
+        assertEquals(OutgoingSmsPartState.QUEUED, ignored.state)
+        assertFalse(ignored.lateReconciled)
+    }
+
+    @Test
+    fun deliveryFailedReportForUnknownPartChangesNothing() {
+        dispatcher.queueMessage("m1", 1, listOf("hello"))
+        val unknown = OutgoingSmsPartId("no-such-message", 0)
+
+        val before = dispatcher.snapshot()
+        assertEquals(null, dispatcher.onDeliveryFailedReport(unknown))
+        assertEquals(before, dispatcher.snapshot())
+    }
+
+    @Test
+    fun multipartDeliveryFailureRollsUpToPartialFailurePerPart() {
+        val sender = sender()
+        sender.results += SmsSendResult.Sent
+        sender.results += SmsSendResult.Sent
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a", "b"))
+        dispatcher.dispatchMessage("m1")
+        dispatcher.onDeliveryReport(queued[1].id)
+
+        dispatcher.onDeliveryFailedReport(queued[0].id)
+
+        assertEquals(OutgoingSmsPartState.FAILED, part(queued[0].id).state)
+        assertEquals(OutgoingSmsFailure.DELIVERY_FAILED, part(queued[0].id).failure)
+        assertEquals(OutgoingSmsPartState.DELIVERED, part(queued[1].id).state)
+        assertEquals(OutgoingSmsMessageRollup.PARTIAL_FAILURE,
+            dispatcher.messageRollup("m1"))
+        assertFalse(dispatcher.messageComplete("m1"))
+        assertFalse(dispatcher.messageAwaitingDelivery("m1"))
+        assertEquals(2, sender.sent.size)
+    }
+
+    @Test
+    fun reorderedDeliveredBeforeSentKeepsIdempotentSemantics() {
+        val sender = sender()
+        sender.results += SmsSendResult.Uncertain
+        val queued = dispatcher.queueMessage("m1", 1, listOf("hello")).single()
+        dispatcher.dispatch(queued.id)
+
+        // DELIVERED (OK) before the late SENT: reconcile delivered first.
+        val delivered = checkNotNull(dispatcher.onDeliveryReport(queued.id))
+        assertEquals(OutgoingSmsPartState.DELIVERED, delivered.state)
+        assertTrue(delivered.lateReconciled)
+        // The late SENT after DELIVERED never downgrades (issue #474).
+        val lateSent = checkNotNull(dispatcher.onSentReport(queued.id))
+        assertEquals(OutgoingSmsPartState.DELIVERED, lateSent.state)
+        // A conflicting late refusal no-ops on the delivered part.
+        val refused = checkNotNull(dispatcher.onSentRefusedReport(queued.id))
+        assertEquals(OutgoingSmsPartState.DELIVERED, refused.state)
+        val failed = checkNotNull(dispatcher.onDeliveryFailedReport(queued.id))
+        assertEquals(OutgoingSmsPartState.DELIVERED, failed.state)
+        assertEquals(OutgoingSmsMessageRollup.COMPLETE,
+            dispatcher.messageRollup("m1"))
+        assertEquals(1, sender.sent.size)
+    }
+
+    @Test
+    fun multipartLateReportsReconcileEveryPartAndTheMessageRollup() {
+        val sender = sender()
+        sender.results += SmsSendResult.Uncertain
+        sender.results += SmsSendResult.Uncertain
+        val queued = dispatcher.queueMessage("m1", 1, listOf("a", "b"))
+        dispatcher.dispatchMessage("m1")
+        assertEquals(OutgoingSmsMessageRollup.HAS_UNKNOWN,
+            dispatcher.messageRollup("m1"))
+
+        // Late carrier reports for every part, reordered.
+        checkNotNull(dispatcher.onDeliveryReport(queued[1].id))
+        checkNotNull(dispatcher.onSentReport(queued[0].id))
+        checkNotNull(dispatcher.onSentReport(queued[1].id))
+
+        assertEquals(OutgoingSmsPartState.SENT, part(queued[0].id).state)
+        assertTrue(part(queued[0].id).lateReconciled)
+        assertEquals(OutgoingSmsPartState.DELIVERED, part(queued[1].id).state)
+        assertTrue(part(queued[1].id).lateReconciled)
+        assertEquals(OutgoingSmsMessageRollup.COMPLETE,
+            dispatcher.messageRollup("m1"))
+        assertTrue(dispatcher.messageComplete("m1"))
+        assertTrue(dispatcher.messageAwaitingDelivery("m1"))
+
+        checkNotNull(dispatcher.onDeliveryReport(queued[0].id))
+        assertFalse(dispatcher.messageAwaitingDelivery("m1"))
+        assertEquals(2, sender.sent.size)
+    }
 }
 
 /** Recording sender with per-call results and a hook that models mid-send loss. */

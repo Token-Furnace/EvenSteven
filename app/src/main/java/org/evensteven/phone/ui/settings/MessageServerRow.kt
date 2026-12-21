@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.messaging.RelayMessagePort
 import org.evensteven.phone.messaging.RelayPairingOffer
 import org.evensteven.phone.model.SipAccount
@@ -46,7 +47,11 @@ internal fun MessageServerRow(account: SipAccount) {
     var pairing by remember(account.id) { mutableStateOf(false) }
     if (relay == null && !isVoipMs(account.domain)) return
 
-    fun say(text: Int) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+    fun say(text: Int) {
+        val message = context.getString(text)
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        EvenStevenEvents.text(kind = "toast", text = message)
+    }
     fun read(text: String?) {
         offer = RelayPairingOffer.parse(text.orEmpty())
         if (offer == null) say(R.string.msgserver_bad)
@@ -90,6 +95,7 @@ internal fun MessageServerRow(account: SipAccount) {
                 TextButton(onClick = {
                     relay?.let { old -> scope.launch(Dispatchers.IO) { RelayMessagePort(old).wakeAt("") } }
                     app.sipAccountRepository.setMessageRelay(account.id, null)
+                    app.providerMessages.invalidatePort(account.id)
                     relay = null
                 }) { Text(stringResource(R.string.remove)) }
             }
@@ -113,6 +119,7 @@ internal fun MessageServerRow(account: SipAccount) {
                         } else {
                             app.sipAccountRepository.setMessageRelay(account.id, paired)
                             app.providerMessages.sourceChanged(account.id)
+                            app.providerMessages.invalidatePort(account.id)
                             relay = paired
                         }
                         pairing = false

@@ -124,10 +124,63 @@ class DurableSmsDeliveryRoleLossAttributionTest {
         assertEquals(DeliveryStatus.ROLE_LOST, result.status)
     }
 
+    @Test
+    fun alertPostFailureLogsCategoryAndStillStores() {
+        // J4 (S27): postSavedAlert throwing must record its category
+        // instead of silently returning STORED with alerted=false and no
+        // trace that the user-facing alert was lost.
+        val gateway = FakeGateway().apply { insertResult = ProviderInsert.Inserted(42L) }
+        val delivery = delivery(
+            roleHeld = { true },
+            gateway = gateway,
+            postSavedAlert = { throw IllegalStateException("secret-alert-body-5551234") },
+        )
+        val result = delivery.deliver(complete)
+
+        assertEquals(DeliveryStatus.STORED, result.status)
+        assertFalse("a failed alert post must not report alerted", result.alerted)
+        assertEquals(
+            listOf("ALERT_FAILED category=delivery error=IllegalStateException"),
+            logs,
+        )
+        assertNoSensitiveContent(logs)
+    }
+
+    @Test
+    fun storeFailureIsLoggedWithTheRecorderOff() {
+        val delivery = delivery(
+            roleHeld = { true },
+            saveAssembled = { throw IllegalStateException("secret-body-5551234") },
+        )
+        assertEquals(DeliveryStatus.HELD_UNCERTAIN, delivery.deliver(complete).status)
+        assertEquals(
+            listOf("DELIVERY_EXCEPTION category=store.saveAssembled error=IllegalStateException"),
+            logs,
+        )
+        assertNoSensitiveContent(logs)
+    }
+
+    @Test
+    fun alertPostFailureWithThrowingLoggerStillStores() {
+        val gateway = FakeGateway().apply { insertResult = ProviderInsert.Inserted(42L) }
+        val delivery = delivery(
+            roleHeld = { true },
+            gateway = gateway,
+            log = { throw IllegalStateException("logger failed") },
+            postSavedAlert = { throw IllegalStateException("alert boom") },
+        )
+        val result = delivery.deliver(complete)
+
+        assertEquals(DeliveryStatus.STORED, result.status)
+        assertFalse(result.alerted)
+    }
+
     private fun delivery(
         roleHeld: () -> Boolean,
         gateway: FakeGateway = FakeGateway(),
         log: (String) -> Unit = { logs += it },
+        saveAssembled: () -> InsertResult = { InsertResult.INSERTED },
+        postSavedAlert: (String) -> AlertOutcome = { AlertOutcome.Suppressed("test") },
     ): DurableSmsDelivery {
         val db = FakeSqlDatabase()
         val store = object : SmsStore {
@@ -141,7 +194,7 @@ class DurableSmsDeliveryRoleLossAttributionTest {
             override fun findByProviderId(providerId: Long): StoredRow? = null
             override fun pruneCompleted(before: Long): Int = 0
             override fun saveAssembled(message: StoredMessage, marker: CompletedMarker): InsertResult =
-                InsertResult.INSERTED
+                saveAssembled()
             override fun decideAlert(message: StoredMessage, shownAt: Long): Boolean = false
             override fun cancelAlert(message: StoredMessage): Boolean = false
             override fun saveBlockedSms(message: StoredMessage): InsertResult =
@@ -159,7 +212,8 @@ class DurableSmsDeliveryRoleLossAttributionTest {
         return DurableSmsDelivery(
             store, journal, gateway, role, log = log,
             alertMode = InboundAlertMode.SAVED_SENDERS_ONLY,
-        ) { false }
+            postSavedAlert = postSavedAlert,
+        )
     }
 
     private fun assertNoSensitiveContent(lines: List<String>) {

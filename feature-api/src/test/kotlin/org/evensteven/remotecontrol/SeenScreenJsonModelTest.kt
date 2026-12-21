@@ -174,6 +174,51 @@ class SeenScreenJsonModelTest {
     }
 
     @Test
+    fun metaOnlySnapshotSerializesRootUnavailableWithPlaceholderRootAndAccounts() {
+        // Bg meta-only capture: no window, but accounts/meta still present.
+        // rootAvailable is additive within schema v2 (no version bump).
+        val snap = SeenScreenSnapshot(
+            capturedAtMs = 42L,
+            activityName = "none",
+            activeTab = null,
+            openDialogs = emptyList(),
+            remoteControlActive = true,
+            accounts = listOf(
+                SeenAccountSummary(
+                    id = "sip-1",
+                    label = "Work",
+                    registrationState = "REGISTERED",
+                ),
+            ),
+            root = SeenNode(
+                nodeId = "root-unavailable",
+                testTag = null,
+                role = null,
+                children = emptyList(),
+            ),
+            rootAvailable = false,
+        )
+        val json = snap.toCanonicalJson()
+        assertEquals(2, snap.schemaVersion)
+        assertFalse(snap.rootAvailable)
+        assertTrue(json.contains("\"activityName\":\"none\""))
+        assertTrue(
+            json.contains(
+                "\"root\":{\"nodeId\":\"root-unavailable\"," +
+                    "\"testTag\":null,\"role\":null,",
+            ),
+        )
+        assertTrue(
+            json.contains(
+                "\"accounts\":[{\"id\":\"sip-1\",\"label\":\"Work\"," +
+                    "\"registrationState\":\"REGISTERED\"",
+            ),
+        )
+        assertTrue(json.endsWith(",\"rootAvailable\":false}"))
+        assertFalse(json.contains("\"rootAvailable\":true"))
+    }
+
+    @Test
     fun w2ExtensionFieldsSerializeLinesPathCallAudioAndAccountPath() {
         // #489 W2: schema v2 carries lines+selection, path profile, audio
         // route / DTMF capability, and per-account path fields.
@@ -352,6 +397,7 @@ class SeenScreenJsonModelTest {
             "\"activeTab\":", "\"openDialogs\":", "\"remoteControlActive\":",
             "\"callState\":", "\"accounts\":", "\"root\":", "\"lines\":",
             "\"selectedLineId\":", "\"pathProfile\":", "\"sipEngineChoice\":",
+            "\"rootAvailable\":",
         )
         val nodeKeys = listOf(
             "\"nodeId\":", "\"testTag\":", "\"role\":", "\"text\":",
@@ -460,15 +506,51 @@ class SeenScreenJsonModelTest {
     }
 
     // ---------------------------------------------------------------
+    // #532: last ended SIP call telemetry (wire extension only)
+    // ---------------------------------------------------------------
+
+    @Test
+    fun seenCallEndRendersEveryKnownFieldInFixedOrder() {
+        val end = SeenCallEnd(
+            code = 488,
+            locallyEnded = false,
+            connected = false,
+            incoming = false,
+            video = true,
+            endedAtMs = 1_700_000_000_000L,
+            endedElapsedMs = 123_456L,
+        )
+        assertEquals(
+            "{\"code\":488,\"locallyEnded\":false,\"connected\":false," +
+                "\"incoming\":false,\"video\":true," +
+                "\"endedAtMs\":1700000000000,\"endedElapsedMs\":123456}",
+            end.toTelemetryJson(),
+        )
+    }
+
+    @Test
+    fun seenCallEndOmitsUnknownFieldsInsteadOfNullFilling() {
+        val end = SeenCallEnd(
+            locallyEnded = true,
+            endedAtMs = 5L,
+            endedElapsedMs = 6L,
+        )
+        assertEquals(
+            "{\"locallyEnded\":true,\"endedAtMs\":5,\"endedElapsedMs\":6}",
+            end.toTelemetryJson(),
+        )
+    }
+
+    // ---------------------------------------------------------------
     // Golden documents (raw strings: backslash sequences are literal,
     // exactly the escape text the serializer must emit)
     // ---------------------------------------------------------------
 
     companion object {
         private const val GOLDEN_SAMPLE_JSON =
-            """{"schemaVersion":2,"capturedAtMs":1734567890123,"activityName":"org.evensteven.phone.MainActivity","activeTab":"recents","openDialogs":["PermissionDialog","DialpadSheet"],"remoteControlActive":true,"callState":{"activeCallCount":1,"state":"OFFERED","transport":"linphone","peerLabel":"Steve \"Boss\" ✓","muted":true,"speaker":false,"held":false,"audioRoute":null,"confirmedAudioRoute":null,"availableRoutes":[],"lineLabel":null,"isVideo":false,"canSendDtmf":false,"secondaryState":null},"accounts":[{"id":"sip-linphone","label":"Steve","registrationState":"REGISTERED","transport":"linphone","enabled":true,"detail":null,"signalingProxyType":null,"mediaRelayPolicy":null,"useEmbeddedTailscale":false},{"id":"sip-baresip","label":"Work line","registrationState":"IDLE","transport":null,"enabled":true,"detail":null,"signalingProxyType":null,"mediaRelayPolicy":null,"useEmbeddedTailscale":false}],"root":{"nodeId":"root","testTag":"screen_root","role":"Window","text":null,"contentDescription":null,"value":null,"stateDescription":null,"focused":false,"enabled":true,"clickable":false,"editable":false,"checked":null,"selected":null,"bounds":null,"children":[{"nodeId":"dialpad-button","testTag":"dialpad","role":"Button","text":"Call\nBob","contentDescription":"Dial \"Bob\"","value":null,"stateDescription":null,"focused":false,"enabled":true,"clickable":true,"editable":false,"checked":null,"selected":null,"bounds":{"left":0,"top":10,"right":20,"bottom":30},"children":[]},{"nodeId":"mute-check","testTag":null,"role":"CheckBox","text":"mute\tkey\u0007","contentDescription":null,"value":null,"stateDescription":null,"focused":false,"enabled":true,"clickable":false,"editable":true,"checked":false,"selected":null,"bounds":null,"children":[]}]},"lines":[],"selectedLineId":null,"pathProfile":null,"sipEngineChoice":null}"""
+            """{"schemaVersion":2,"capturedAtMs":1734567890123,"activityName":"org.evensteven.phone.MainActivity","activeTab":"recents","openDialogs":["PermissionDialog","DialpadSheet"],"remoteControlActive":true,"callState":{"activeCallCount":1,"state":"OFFERED","transport":"linphone","peerLabel":"Steve \"Boss\" ✓","muted":true,"speaker":false,"held":false,"audioRoute":null,"confirmedAudioRoute":null,"availableRoutes":[],"lineLabel":null,"isVideo":false,"canSendDtmf":false,"secondaryState":null},"accounts":[{"id":"sip-linphone","label":"Steve","registrationState":"REGISTERED","transport":"linphone","enabled":true,"detail":null,"signalingProxyType":null,"mediaRelayPolicy":null,"useEmbeddedTailscale":false},{"id":"sip-baresip","label":"Work line","registrationState":"IDLE","transport":null,"enabled":true,"detail":null,"signalingProxyType":null,"mediaRelayPolicy":null,"useEmbeddedTailscale":false}],"root":{"nodeId":"root","testTag":"screen_root","role":"Window","text":null,"contentDescription":null,"value":null,"stateDescription":null,"focused":false,"enabled":true,"clickable":false,"editable":false,"checked":null,"selected":null,"bounds":null,"children":[{"nodeId":"dialpad-button","testTag":"dialpad","role":"Button","text":"Call\nBob","contentDescription":"Dial \"Bob\"","value":null,"stateDescription":null,"focused":false,"enabled":true,"clickable":true,"editable":false,"checked":null,"selected":null,"bounds":{"left":0,"top":10,"right":20,"bottom":30},"children":[]},{"nodeId":"mute-check","testTag":null,"role":"CheckBox","text":"mute\tkey\u0007","contentDescription":null,"value":null,"stateDescription":null,"focused":false,"enabled":true,"clickable":false,"editable":true,"checked":false,"selected":null,"bounds":null,"children":[]}]},"lines":[],"selectedLineId":null,"pathProfile":null,"sipEngineChoice":null,"rootAvailable":true}"""
 
         private const val MINIMAL_SNAPSHOT_JSON =
-            """{"schemaVersion":2,"capturedAtMs":0,"activityName":"A","activeTab":null,"openDialogs":[],"remoteControlActive":false,"callState":null,"accounts":[],"root":{"nodeId":"r","testTag":null,"role":null,"text":null,"contentDescription":null,"value":null,"stateDescription":null,"focused":false,"enabled":true,"clickable":false,"editable":false,"checked":null,"selected":null,"bounds":null,"children":[]},"lines":[],"selectedLineId":null,"pathProfile":null,"sipEngineChoice":null}"""
+            """{"schemaVersion":2,"capturedAtMs":0,"activityName":"A","activeTab":null,"openDialogs":[],"remoteControlActive":false,"callState":null,"accounts":[],"root":{"nodeId":"r","testTag":null,"role":null,"text":null,"contentDescription":null,"value":null,"stateDescription":null,"focused":false,"enabled":true,"clickable":false,"editable":false,"checked":null,"selected":null,"bounds":null,"children":[]},"lines":[],"selectedLineId":null,"pathProfile":null,"sipEngineChoice":null,"rootAvailable":true}"""
     }
 }

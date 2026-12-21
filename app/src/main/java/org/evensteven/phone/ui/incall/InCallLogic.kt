@@ -5,8 +5,12 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.SecondaryCallInfo
+import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.UnifiedCallState
 import org.evensteven.phone.model.VideoFailure
+import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.sip.isFailureClass
 import java.util.Locale
 
 /**
@@ -400,6 +404,16 @@ data class ReportedRouteDisplay(
 const val ACTUAL_ROUTE_SETTLE_WINDOW_MS: Long = 10_000L
 
 /**
+ * Grace window for a fresh engine confirmation to beat a pre-switch actual
+ * sample (#831 D2 rule B). The engine-report -> Telecom/UI echo latency
+ * measured on the #831 log is +0.04 ... +0.83 s (mean ~0.35 s), so 2 s leaves
+ * margin for device variance while staying well below the 10 s settle window:
+ * an actual sample older than this grace cannot claim "just switched" against a
+ * newer confirmed report. Device-latency tuning is still owed; const policy.
+ */
+const val ACTUAL_ROUTE_CONFIRM_GRACE_MS: Long = 2_000L
+
+/**
  * Whether an actual-route observation of age [ageMs] has outlived its settle
  * window (#56 slice 6). Pure policy: null age (legacy unstamped observation)
  * never expires, a negative age (clock skew; now precedes the stamp) is treated
@@ -460,6 +474,25 @@ fun actualOverrideExpired(ageMs: Long?, windowMs: Long = ACTUAL_ROUTE_SETTLE_WIN
  * microphone contradiction marks [mismatch] but not a pending playback
  * request. [mismatch] keeps its own semantics and is not a subset or
  * superset of [pending].
+ *
+ * #831 D2 rules on top of the #56 chain: [engineReportUnavailable] (true when
+ * the newest ACCEPTED engine report published UNAVAILABLE, playback == null &&
+ * capture == null) together with a stuck Bluetooth actual against a non-Bluetooth
+ * request blocks that actual (rule A): the request is shown as [pending]
+ * instead of the Bluetooth device Android still reports, capture side mirrored
+ * where the structure already mirrors it. [confirmedAtMs]/[actualAtMs] are the
+ * monotonic stamps of the newest accepted report and of the actual-routes
+ * emission; when the confirmed report is NEWER than the actual sample and the
+ * observation is still inside [ACTUAL_ROUTE_CONFIRM_GRACE_MS] while differing
+ * from the confirmation, the stale pre-switch actual does not override it
+ * (rule B) — a genuine actual change (sample newer than the confirmation, or
+ * past the grace) keeps the existing actual-wins behaviour. #831-followup
+ * Q1 extends rule B to the unavailable case using [requestedAtMs] as the
+ * stamp (explicit Bluetooth tap, fresh pre-tap EARPIECE sample blocked,
+ * request shown pending); Q2 makes rule A detection read the raw actual so
+ * lazy expiry past [ACTUAL_ROUTE_SETTLE_WINDOW_MS] still shows pending in
+ * both age directions. All new parameters default to the legacy behaviour;
+ * null/false leaves every existing case byte-identical.
  */
 fun reportedRouteDisplay(
     requested: AudioRoute?,
@@ -468,29 +501,98 @@ fun reportedRouteDisplay(
     legacyFallback: AudioRoute,
     actualPlayback: AudioRoute? = null,
     actualCapture: AudioRoute? = null,
-    actualAgeMs: Long? = null
+    actualAgeMs: Long? = null,
+    confirmedAtMs: Long? = null,
+    requestedAtMs: Long? = null,
+    engineReportUnavailable: Boolean = false,
+    actualAtMs: Long? = null
 ): ReportedRouteDisplay {
     // #56 slice 6: stale actual observations expire after the settle window;
     // expired sides are treated as null everywhere below (selection, pending,
     // mismatch) so the display falls back to the engine chain as if no
     // observation existed. Expiry never blanks the display.
     val actualExpired = actualOverrideExpired(actualAgeMs)
-    val effectiveActualPlayback = if (actualExpired) null else actualPlayback
-    val effectiveActualCapture = if (actualExpired) null else actualCapture
+    var effectiveActualPlayback = if (actualExpired) null else actualPlayback
+    var effectiveActualCapture = if (actualExpired) null else actualCapture
+    // #831 D2 rule A (UNAVAILABLE guard): while the engine published
+    // UNAVAILABLE (or nothing is confirmed at all against a live request) the
+    // engine truth is absent, so a stuck Bluetooth actual must not win: show
+    // the request as pending instead of the Bluetooth device Android still
+    // reports. The capture side mirrors the playback side exactly where the
+    // existing structure already mirrors it (same guard, same BT value).
+    // #831-followup Q2: blocked detection reads the RAW actual (before lazy
+    // expiry nulls it), so an expired stuck-Bluetooth actual against a
+    // non-Bluetooth request still marks the display pending. Previously
+    // detection ran on the effective (already-expired-null) value, so past
+    // the settle window the request rendered as settled (pending=false)
+    // with no indication the Bluetooth actual was ever blocked — silently
+    // wrong and unbounded, in both directions of the age check.
+    val reportUnavailable = engineReportUnavailable ||
+        (confirmedPlayback == null && confirmedCapture == null && requested != null)
+    val ruleABtPlaybackBlocked = reportUnavailable &&
+        actualPlayback == AudioRoute.BLUETOOTH &&
+        requested != AudioRoute.BLUETOOTH
+    if (ruleABtPlaybackBlocked) effectiveActualPlayback = null
+    val ruleABtCaptureBlocked = reportUnavailable &&
+        actualCapture == AudioRoute.BLUETOOTH &&
+        requested != AudioRoute.BLUETOOTH
+    if (ruleABtCaptureBlocked) effectiveActualCapture = null
+    // #831 D2 rule B (stale actual vs fresh confirmed): a pre-switch actual
+    // sample must not override a confirmed report that is newer than the
+    // sample itself, while the observation is still inside the confirmation
+    // grace. Genuine actual changes (sample newer than the confirmation, or
+    // past the grace) keep the existing actual-wins behaviour; nothing here
+    // flips the precedence blanket.
+    val ruleBStalePlayback = confirmedPlayback != null &&
+        effectiveActualPlayback != null &&
+        effectiveActualPlayback != confirmedPlayback &&
+        confirmedAtMs != null &&
+        actualAtMs != null &&
+        confirmedAtMs > actualAtMs &&
+        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+    if (ruleBStalePlayback) effectiveActualPlayback = null
+    // #831-followup Q1 (rule B request-stamp extension): rule B above cannot
+    // fire on an honest UNAVAILABLE report — there is no confirmed playback
+    // (and may be no confirmed stamp) to be newer than the sample. An
+    // explicit Bluetooth tap is the newest intent, so when the report is
+    // unavailable, nothing is confirmed, and a fresh EARPIECE actual sample
+    // predates the request (requestedAtMs > actualAtMs, still inside the
+    // confirm grace), that pre-switch sample must not win: block it exactly
+    // like rule B, show the Bluetooth request as pending. A sample newer
+    // than the request, past the grace, or with no request stamp keeps the
+    // existing actual-wins behaviour byte-identical.
+    val ruleBRequestStalePlayback = confirmedPlayback == null &&
+        reportUnavailable &&
+        requested == AudioRoute.BLUETOOTH &&
+        effectiveActualPlayback == AudioRoute.EARPIECE &&
+        requestedAtMs != null &&
+        actualAtMs != null &&
+        requestedAtMs > actualAtMs &&
+        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+    if (ruleBRequestStalePlayback) effectiveActualPlayback = null
     val playback = effectiveActualPlayback ?: confirmedPlayback
     val capture = effectiveActualCapture ?: confirmedCapture
     if (playback == null && capture == null) {
         // Nothing is confirmed or observed: the request itself is shown (or
         // the legacy fallback with no request), so the displayed playback
-        // route equals the request whenever one exists - never pending.
+        // route equals the request whenever one exists - never pending
+        // (#831 D2 rule A: when the stuck-Bluetooth actual was blocked above
+        // this branch is exactly the unavailable state, so the request is
+        // pending "Waiting for route", not settled).
         return ReportedRouteDisplay(
             primary = requested ?: legacyFallback,
             capture = null,
             mismatch = false,
-            pending = false
+            // Rule A (incl. Q2 expired detection) and Q1 request-stamp
+            // extension both show the blocked request as pending here.
+            pending = ruleABtPlaybackBlocked || ruleBRequestStalePlayback
         )
     }
-    val primary = playback ?: requested ?: legacyFallback
+    val primaryRaw = playback ?: requested ?: legacyFallback
+    // #831 D2 rule A: the blocked stuck-Bluetooth actual must not win even
+    // against a still-standing confirmation; the request (or legacy fallback)
+    // is the display truth while the engine report is unavailable.
+    val primary = if (ruleABtPlaybackBlocked) requested ?: legacyFallback else primaryRaw
     // Playback-only pending request (#56 slice 2): requested, shown
     // differently, and neither actual nor confirmed playback reports the
     // requested route as applied. Capture sides are deliberately excluded
@@ -499,12 +601,15 @@ fun reportedRouteDisplay(
         primary != requested &&
         effectiveActualPlayback != requested &&
         confirmedPlayback != requested
+    // #831 D2 rule A: the unavailable guard shows the request as pending.
+    // Q1's request-stamp extension does the same in its branch.
+    val pendingShown = ruleABtPlaybackBlocked || ruleBRequestStalePlayback || pending
     return ReportedRouteDisplay(
         primary = primary,
         capture = capture?.takeIf { it != primary },
         mismatch = (playback != null && playback != requested) ||
             (capture != null && capture != requested),
-        pending = pending
+        pending = pendingShown
     )
 }
 
@@ -705,13 +810,14 @@ fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
         shouldShowVideoFailureBanner(call.transportType, call.phase, call.videoFailure)
 
 /**
- * Issue #595 R4: optional SIP detail for the video-failure banner. Only a
- * rejected upgrade can carry one, and only when the engine reason parsed to a
- * SIP final response (the coordinator stores just the bounded code); camera
- * and display failures stay generic.
+ * Issue #595 R4, layout per #833: optional SIP detail for the video-failure
+ * banner. Only a rejected upgrade can carry one, and only when the engine
+ * reason parsed to a SIP final response (main line = reason phrase as
+ * received, code line = SIP code + Q.850 cause when a Reason header carried
+ * it); camera and display failures stay generic.
  */
-fun videoFailureBannerDetail(failure: VideoFailure?, detail: String?): String? =
-    detail?.takeIf { failure == VideoFailure.UPGRADE_REJECTED && it.isNotBlank() }
+fun videoFailureBannerDetail(failure: VideoFailure?, detail: SipFailureText?): SipFailureText? =
+    detail?.takeIf { failure == VideoFailure.UPGRADE_REJECTED && it.main.isNotBlank() }
 
 /**
  * Issue #60 S1 recording-tile eligibility, staged default-off and unconsumed
@@ -934,6 +1040,31 @@ class StaleCallGuard(
  */
 object InCallLogic {
 
+    /**
+     * #833: an unread failed call shows as a banner on the call screen, but not
+     * while any call rings here: then only the caller and Answer/Decline show.
+     */
+    fun showsFailureBanner(failure: CauseChain?, state: UnifiedCallState): Boolean =
+        isFailureClass(failure) && state.hasActiveCall &&
+            state.primaryCall?.phase != CallPhase.INCOMING &&
+            state.secondaryCall?.phase != CallPhase.INCOMING
+
+    /**
+     * #833: the banner takes height from the call screen, and End call is what
+     * gets cut off when that runs out. So it may only use [spareDp], the empty
+     * height the call screen measured in its present state (held call, recording,
+     * captions, font size). A banner that is up has already taken its height; one
+     * that is not needs [bannerDp] and some more, so it does not come and go when
+     * a caption line does.
+     */
+    fun hasRoomForFailureBanner(
+        spareDp: Float,
+        bannerDp: Float,
+        bannerUp: Boolean,
+        showKeypad: Boolean,
+        otherNotice: Boolean
+    ): Boolean = !showKeypad && !otherNotice && spareDp >= if (bannerUp) 8f else bannerDp + 48f
+
     /** Keypad rows, exactly as originally laid out (see InCallKeypadState). */
     val DTMF_ROWS: List<List<Char>> = DTMF_KEYPAD_ROWS
 
@@ -1084,8 +1215,8 @@ object InCallLogic {
     fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.shouldShowVideoFailureBanner(call)
 
-    /** Delegates to the top-level [videoFailureBannerDetail] (#595 R4). */
-    fun videoFailureBannerDetail(failure: VideoFailure?, detail: String?): String? =
+    /** Delegates to the top-level [videoFailureBannerDetail] (#595 R4/#833). */
+    fun videoFailureBannerDetail(failure: VideoFailure?, detail: SipFailureText?): SipFailureText? =
         org.evensteven.phone.ui.incall.videoFailureBannerDetail(failure, detail)
 
     /** Delegates to the top-level [isPulsing]. */
@@ -1118,7 +1249,8 @@ object InCallLogic {
      * Delegates to the top-level [reportedRouteDisplay] (issue #56 slice B);
      * [actualAgeMs] threads the stamped actual-routes observation age (#56
      * slice 6) with a null default so unstamped callers keep the
-     * never-expiring behaviour.
+     * never-expiring behaviour. The #831 D2 report/request stamps and the
+     * UNAVAILABLE flag default to legacy when unstamped callers omit them.
      */
     fun reportedRouteDisplay(
         requested: AudioRoute?,
@@ -1127,7 +1259,11 @@ object InCallLogic {
         legacyFallback: AudioRoute,
         actualPlayback: AudioRoute? = null,
         actualCapture: AudioRoute? = null,
-        actualAgeMs: Long? = null
+        actualAgeMs: Long? = null,
+        confirmedAtMs: Long? = null,
+        requestedAtMs: Long? = null,
+        engineReportUnavailable: Boolean = false,
+        actualAtMs: Long? = null
     ): ReportedRouteDisplay =
         org.evensteven.phone.ui.incall.reportedRouteDisplay(
             requested = requested,
@@ -1136,7 +1272,11 @@ object InCallLogic {
             legacyFallback = legacyFallback,
             actualPlayback = actualPlayback,
             actualCapture = actualCapture,
-            actualAgeMs = actualAgeMs
+            actualAgeMs = actualAgeMs,
+            confirmedAtMs = confirmedAtMs,
+            requestedAtMs = requestedAtMs,
+            engineReportUnavailable = engineReportUnavailable,
+            actualAtMs = actualAtMs
         )
 
     /** Alias for [needsAudioRouteDialog] (test-peer proposed name): count form. */

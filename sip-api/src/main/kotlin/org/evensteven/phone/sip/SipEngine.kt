@@ -9,36 +9,11 @@ import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.VoipMessageStatus
 
-/**
- * Issue #532/#49: providers that reject video outright (voip.ms serves
- * audio-only; video INVITEs get 488). Domain-only check on the stored
- * account domain (scheme/port/brackets stripped). Pure and total.
- *
- * This is the SINGLE classifier implementation: the app's
- * `SipCallTransitions.isAudioOnlyProviderDomain` delegates here, and
- * engine-baresip evaluates it at INVITE time without depending on the app
- * module. Engines pin the verdict into [IncomingAccountSnapshot] so a later
- * account edit cannot flip an already-ringing call's answer policy (#49).
- */
-object AudioOnlyProviderPolicy {
-    fun isAudioOnlyProviderDomain(domain: String?): Boolean {
-        if (domain.isNullOrBlank()) return false
-        var host = domain.trim().lowercase()
-        for (scheme in listOf("sips://", "sip://", "https://", "http://")) {
-            if (host.startsWith(scheme)) {
-                host = host.removePrefix(scheme)
-                break
-            }
-        }
-        host = host.substringBefore('/').substringBefore('?')
-        host = if (host.startsWith("[")) {
-            host.substringAfter('[').substringBefore(']')
-        } else {
-            host.substringBefore(':')
-        }
-        return host == "voip.ms" || host.endsWith(".voip.ms")
-    }
-}
+// Issue #532/#49, #750 Part B: the single AudioOnlyProviderPolicy classifier
+// moved to :core-model (org.evensteven.phone.model.AudioOnlyProviderPolicy) so
+// :data's account-record codec and :sip-api share it without a module cycle.
+// sip-api re-exports it via the compatibility typealias in
+// AudioOnlyProviderPolicy.kt; callers in this package keep the same name.
 
 /**
  * Issue #49: account identity/policy snapshot captured by the engine at
@@ -126,6 +101,10 @@ interface VoipEngineListener {
      * engine has already declined/will decline the call; this callback
      * makes the refusal visible (log + history) instead of silent. No
      * account was chosen and no default was substituted.
+     *
+     * Issue #50: also used, with [tier] =
+     * [EncryptionGuard.REJECTED_UNPROTECTED_OFFER], when the line requires
+     * encryption and the caller offered unencrypted media.
      */
     fun onIncomingRejected(
         callKey: String,
@@ -283,6 +262,25 @@ interface SipEngine {
     fun setHold(key: String, hold: Boolean): Boolean
 
     /**
+     * #834: enable or disable the engine's PCM tap at the engine level (for
+     * Linphone: install the tap filter in the echo-canceller slot). Engines
+     * without a tap keep the default no-op and the stock audio path; the
+     * change applies to calls whose audio stream is created afterwards.
+     */
+    fun setPcmTapEnabled(enabled: Boolean) {}
+
+    /**
+     * #834 captions: attach (or detach, with null) the PCM tap consumer for
+     * [callKey]. An engine that can feed decoded call audio implements this
+     * and tags every frame with its direction and observed rate; the default
+     * is a no-op so every other engine and the engineFree variant compile
+     * unchanged. The engine feeds the sink off the audio thread, with a
+     * single producer per direction ([org.evensteven.phone.sip.PcmTapQueue]
+     * is the reference sink), only while a call for [callKey] is live.
+     */
+    fun setPcmTapSink(callKey: String, sink: PcmTapSink?) {}
+
+    /**
      * Issue #57: whether this engine build can hold/resume at all, so the
      * coordinator can hide the tile instead of offering an action that can
      * only fail on tap. Default FALSE (engine-interchangeability principle):
@@ -336,6 +334,14 @@ interface SipEngine {
      */
     fun sendDtmf(key: String, digit: Char): Boolean
     fun setAudioRoute(key: String?, route: AudioRoute)
+
+    /**
+     * #831: first half of leaving Bluetooth. Moves only the call's player to
+     * [route] while the headset link is still up. Returns true when it did;
+     * the caller then waits [BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS]
+     * before it releases the headset and calls [setAudioRoute].
+     */
+    fun movePlayerOffBluetooth(key: String, route: AudioRoute): Boolean = false
     fun availableRoutes(): Set<AudioRoute>
 
     /**

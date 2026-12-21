@@ -4,6 +4,7 @@ import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.smsprovider.OutgoingSmsMessageRollup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,6 +38,31 @@ class CarrierMessageStatusMappingTest {
     fun noRollupEverEnablesVerbatimRetry() {
         // FAILED is the only retryable status in the Messages UI; an aggregate
         // can always hide an accepted part, so none may map to it.
+        for (rollup in OutgoingSmsMessageRollup.entries) {
+            assertNotEquals("$rollup", VoipMessageStatus.FAILED, rollup.toVoipMessageStatus())
+        }
+    }
+
+    @Test
+    fun definitiveFailureRollupsCarryFailureDetailWithoutEnablingRetry() {
+        // J4 (S23): a settled definitive carrier failure must be visible
+        // as failure detail next to the conservative UNKNOWN status —
+        // never a neutral bubble with no trace of the failure — while
+        // still never mapping to FAILED (the only verbatim-retry status).
+        assertEquals(
+            "carrier_send_partial_failure",
+            OutgoingSmsMessageRollup.PARTIAL_FAILURE.failureDetailOrNull(),
+        )
+        assertEquals(
+            "carrier_send_subscription_lost",
+            OutgoingSmsMessageRollup.SUBSCRIPTION_LOST.failureDetailOrNull(),
+        )
+        // Genuinely uncertain or not-yet-settled rollups claim no failure.
+        assertNull(OutgoingSmsMessageRollup.HAS_UNKNOWN.failureDetailOrNull())
+        assertNull(OutgoingSmsMessageRollup.COMPLETE.failureDetailOrNull())
+        assertNull(OutgoingSmsMessageRollup.IN_PROGRESS.failureDetailOrNull())
+        // The status pins above are unchanged: detail visibility is added
+        // WITHOUT enabling a verbatim resend for any rollup.
         for (rollup in OutgoingSmsMessageRollup.entries) {
             assertNotEquals("$rollup", VoipMessageStatus.FAILED, rollup.toVoipMessageStatus())
         }

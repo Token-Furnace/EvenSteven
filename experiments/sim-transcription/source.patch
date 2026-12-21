@@ -1,0 +1,3282 @@
+diff --git a/app/src/main/cpp/CMakeLists.txt b/app/src/main/cpp/CMakeLists.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..ff9e27dbc5f674ee3c21a535791cde7d6c900bf7
+--- /dev/null
++++ b/app/src/main/cpp/CMakeLists.txt
+@@ -0,0 +1,24 @@
++# JNI wrapper around whisper.cpp (MIT, https://github.com/ggml-org/whisper.cpp), source fetched and
++# checksum-verified by the Gradle task fetchWhisperCpp (not committed). CPU only, no OpenMP.
++cmake_minimum_required(VERSION 3.22)
++project(whisper_jni CXX C)
++set(CMAKE_CXX_STANDARD 17)
++
++if(NOT WHISPER_SRC)
++  message(FATAL_ERROR "pass -DWHISPER_SRC=<whisper.cpp source dir> (Gradle does)")
++endif()
++
++set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
++set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
++set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
++set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
++set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
++set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
++set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
++add_subdirectory(${WHISPER_SRC} whisper EXCLUDE_FROM_ALL)
++
++add_library(whisper_jni SHARED whisper_jni.cpp)
++target_link_libraries(whisper_jni whisper log)
++target_compile_options(whisper_jni PRIVATE -O2 -ffunction-sections -fdata-sections)
++# Android 15+ 16 KiB pages (repo gate scripts/check-16k-native-inputs.py)
++target_link_options(whisper_jni PRIVATE -Wl,-z,max-page-size=16384 -Wl,--gc-sections)
+diff --git a/app/src/main/cpp/whisper_jni.cpp b/app/src/main/cpp/whisper_jni.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..3b825e91154afb0db6f1660823841569782e9a9e
+--- /dev/null
++++ b/app/src/main/cpp/whisper_jni.cpp
+@@ -0,0 +1,39 @@
++// Minimal JNI bridge: Java_org_evensteven_phone_simcap_WhisperCppRecognizer_*
++#include <jni.h>
++#include <android/log.h>
++#include <string>
++#include <vector>
++#include "whisper.h"
++
++#define TAG "simcap-whisper"
++
++extern "C" JNIEXPORT jlong JNICALL
++Java_org_evensteven_phone_simcap_WhisperCppRecognizer_nativeInit(JNIEnv *env, jobject, jstring path) {
++    const char *p = env->GetStringUTFChars(path, nullptr);
++    whisper_context_params cp = whisper_context_default_params();
++    cp.use_gpu = false;
++    whisper_context *ctx = whisper_init_from_file_with_params(p, cp);
++    env->ReleaseStringUTFChars(path, p);
++    if (!ctx) __android_log_print(ANDROID_LOG_ERROR, TAG, "model load failed");
++    return reinterpret_cast<jlong>(ctx);
++}
++
++extern "C" JNIEXPORT jstring JNICALL
++Java_org_evensteven_phone_simcap_WhisperCppRecognizer_nativeTranscribe(JNIEnv *env, jobject, jlong handle, jshortArray pcm) {
++    auto *ctx = reinterpret_cast<whisper_context *>(handle);
++    if (!ctx) return env->NewStringUTF("");
++    const jsize n = env->GetArrayLength(pcm);
++    std::vector<jshort> raw(n);
++    env->GetShortArrayRegion(pcm, 0, n, raw.data());
++    std::vector<float> f(n);
++    for (jsize i = 0; i < n; i++) f[i] = raw[i] / 32768.0f;
++
++    whisper_full_params wp = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
++    wp.print_realtime = false; wp.print_progress = false; wp.print_timestamps = false; wp.print_special = false;
++    wp.translate = false; wp.language = "en"; wp.n_threads = 4; wp.no_context = true; wp.single_segment = false;
++    if (whisper_full(ctx, wp, f.data(), (int) f.size()) != 0) return env->NewStringUTF("");
++    std::string out;
++    const int segs = whisper_full_n_segments(ctx);
++    for (int i = 0; i < segs; i++) out += whisper_full_get_segment_text(ctx, i);
++    return env->NewStringUTF(out.c_str());
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/AdbHelperBackend.kt b/app/src/main/java/org/evensteven/phone/simcap/AdbHelperBackend.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..81b2d5f3f8a23f45624989d7bc036497a51ee45a
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/AdbHelperBackend.kt
+@@ -0,0 +1,61 @@
++package org.evensteven.phone.simcap
++
++import android.content.Context
++import org.evensteven.phone.simcap.adb.AdbConnection
++import org.evensteven.phone.simcap.adb.AdbNotPairedException
++import org.evensteven.phone.simcap.adb.WirelessDebugPairing
++import org.evensteven.phone.simcap.helper.CaptureHelperMain
++import org.evensteven.phone.simcap.helper.FrameDecoder
++
++/**
++ * Launches [CaptureHelperMain] as shell uid over the app's own adb connection
++ * and relays its frames. The adb `exec:` stream is binary-clean (no pty) and
++ * authenticated by TLS, so no extra socket/port or token is exposed; closing
++ * the stream (or the connection dying) stops the helper.
++ */
++class AdbHelperBackend(
++    private val context: Context,
++    private val pairing: WirelessDebugPairing,
++    private val lastPort: () -> Int?,
++    private val savePort: (Int) -> Unit,
++    private val beforeConnect: () -> Unit = {},
++) : CaptureBackend {
++
++    override fun start(sink: CaptureBackend.Sink): CaptureBackend.Handle {
++        beforeConnect()
++        val conn = connect()
++        val apk = context.applicationInfo.sourceDir
++        val cmd = "exec:CLASSPATH=$apk app_process /system/bin --nice-name=es-simcap " + CaptureHelperMain::class.java.name
++        val stream = try { conn.open(cmd) } catch (t: Throwable) { conn.close(); throw t }
++        val thread = Thread({
++            var err: Throwable? = null
++            try {
++                val dec = FrameDecoder()
++                while (true) {
++                    val chunk = stream.readChunk() ?: break
++                    dec.feed(chunk).forEach(sink::onFrame)
++                }
++            } catch (t: Throwable) { err = t }
++            runCatching { conn.close() }
++            sink.onClosed(err)
++        }, "simcap-reader").apply { isDaemon = true; start() }
++        return object : CaptureBackend.Handle {
++            override fun requestMix() { runCatching { stream.write(byteArrayOf('M'.code.toByte())) } }
++            override fun stop() {
++                runCatching { stream.write(byteArrayOf('Q'.code.toByte())) }
++                runCatching { stream.close() }
++                runCatching { conn.close() }
++                thread.interrupt()
++            }
++        }
++    }
++
++    private fun connect(): AdbConnection {
++        val cached = lastPort()
++        if (cached != null) runCatching { return pairing.connect(cached) }.onFailure { if (it is AdbNotPairedException) throw it }
++        val port = pairing.discoverConnectPort()
++            ?: throw java.io.IOException("Wireless debugging is off or not on a trusted Wi-Fi network (no adb connect service found)")
++        savePort(port)
++        return pairing.connect(port)
++    }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/PcmUtil.kt b/app/src/main/java/org/evensteven/phone/simcap/PcmUtil.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..6b712bda5af92b264cb3591da49b68a9524714a4
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/PcmUtil.kt
+@@ -0,0 +1,58 @@
++package org.evensteven.phone.simcap
++
++import kotlin.math.abs
++import kotlin.math.sqrt
++
++object PcmUtil {
++    const val ASR_RATE = 16000
++
++    fun rms(s: ShortArray, n: Int = s.size): Double {
++        if (n == 0) return 0.0
++        var acc = 0.0
++        for (i in 0 until n) acc += s[i].toDouble() * s[i]
++        return sqrt(acc / n)
++    }
++
++    fun isDigitalSilence(s: ShortArray, n: Int = s.size): Boolean {
++        for (i in 0 until n) if (s[i].toInt() != 0) return false
++        return true
++    }
++
++    /** Stereo interleaved to mono by averaging. */
++    fun downmix(stereo: ShortArray): ShortArray =
++        ShortArray(stereo.size / 2) { ((stereo[2 * it] + stereo[2 * it + 1]) / 2).toShort() }
++
++    /**
++     * Streaming linear resampler (any in-rate to out-rate); keeps phase across
++     * chunks. Linear interpolation with a box pre-average when decimating is
++     * adequate for 8-24 kHz speech; not for music.
++     */
++    class Resampler(private val inRate: Int, private val outRate: Int = ASR_RATE) {
++        private var pos = 0.0          // position in input units of the next output sample
++        private var carry = ShortArray(0)
++
++        fun process(input: ShortArray): ShortArray {
++            if (inRate == outRate) return input.copyOf()
++            val data = carry + input
++            val step = inRate.toDouble() / outRate
++            val out = ArrayList<Short>((data.size / step).toInt() + 1)
++            val box = maxOf(1, step.toInt())
++            while (pos + box + 1 < data.size) {
++                val i = pos.toInt()
++                val f = pos - i
++                // average `box` input samples around the interpolation point to lowpass when decimating
++                var a = 0.0; var b = 0.0
++                for (k in 0 until box) { a += data[i + k]; b += data[i + k + 1] }
++                a /= box; b /= box
++                out += (a + (b - a) * f).toInt().coerceIn(-32768, 32767).toShort()
++                pos += step
++            }
++            val consumed = pos.toInt().coerceAtMost(data.size)
++            carry = data.copyOfRange(consumed, data.size)
++            pos -= consumed
++            return out.toShortArray()
++        }
++    }
++
++    fun peak(s: ShortArray): Int = s.maxOfOrNull { abs(it.toInt()) } ?: 0
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/SimCaptionController.kt b/app/src/main/java/org/evensteven/phone/simcap/SimCaptionController.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae10e05972c5d86794416e6bb185e4afb70d6064
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/SimCaptionController.kt
+@@ -0,0 +1,189 @@
++package org.evensteven.phone.simcap
++
++import org.evensteven.phone.simcap.captions.CaptionStore
++import org.evensteven.phone.simcap.captions.toTapDirection
++import org.evensteven.phone.simcap.helper.AudioSourcePlan
++import org.evensteven.phone.simcap.helper.FrameType
++import org.evensteven.phone.simcap.helper.HelperFrame
++import org.evensteven.phone.simcap.helper.Side
++import org.evensteven.phone.sip.TranscriptionBackendId
++import org.evensteven.phone.sip.TranscriptionEngine
++import org.evensteven.phone.sip.TranscriptionListener
++import org.evensteven.phone.sip.PcmTapDirection
++import org.evensteven.phone.sip.UnavailableReason
++import java.util.concurrent.Executor
++
++enum class CallPhaseEvent { ACTIVE, HELD, ENDED }
++
++/** User-visible state; also drives the mandatory "transcribing" indicator ([indicatorOn]). */
++sealed interface CaptionStatus {
++    data object Off : CaptionStatus
++    data object Idle : CaptionStatus
++    data object Connecting : CaptionStatus
++    data class Capturing(val sourceMask: Int, val sampleRate: Int) : CaptionStatus
++    /** Capture runs but a side delivers only digital silence (Wi-Fi Calling / blocked source). */
++    data class Silent(val sides: Set<Side>) : CaptionStatus
++    data class Failed(val reason: String) : CaptionStatus
++
++    val indicatorOn: Boolean get() = this is Connecting || this is Capturing || this is Silent
++}
++
++/** Stream of frames from the privileged helper. */
++interface CaptureBackend {
++    interface Sink { fun onFrame(frame: HelperFrame); fun onClosed(error: Throwable?) }
++    interface Handle {
++        fun stop()
++        /** Ask the helper to drop to the VOICE_CALL mix source. */
++        fun requestMix()
++    }
++    /** Connects and launches the helper; throws with a user-readable message on failure. */
++    fun start(sink: Sink): Handle
++}
++
++/**
++ * Call-state-driven lifecycle: the first ACTIVE cellular call starts one
++ * capture session, the end of the last one stops it. Off by default
++ * ([enabled] false = never touches the backend). Nothing is persisted.
++ * All entry points are serialized on [executor].
++ */
++class SimCaptionController(
++    private val enabled: () -> Boolean,
++    private val backend: CaptureBackend,
++    private val engineFactory: (TranscriptionListener) -> TranscriptionEngine,
++    val captions: CaptionStore,
++    private val executor: Executor,
++    private val clockMs: () -> Long = System::currentTimeMillis,
++    private val silenceWarnMs: Long = 3_000,
++    private val onStatus: (CaptionStatus) -> Unit = {},
++) {
++    var status: CaptionStatus = if (enabled()) CaptionStatus.Idle else CaptionStatus.Off
++        private set
++
++    private val live = HashSet<String>()      // call ids ACTIVE or HELD
++    private val active = HashSet<String>()
++    private var handle: CaptureBackend.Handle? = null
++    private var engine: TranscriptionEngine? = null
++    private var session = 0                    // guards late callbacks from a stopped session
++    private var rate = 16000
++    private var mask = 0
++    private var mixRequested = false
++    private val zeroSince = HashMap<Side, Long>()
++    private val everNonZero = HashSet<Side>()
++    private val unavailable = ArrayList<String>()
++    private var allUnavailable = false
++
++    fun onCallState(callId: String, phase: CallPhaseEvent) = executor.execute {
++        when (phase) {
++            CallPhaseEvent.ACTIVE -> { live += callId; active += callId; if (handle == null && engine == null) startSession() }
++            CallPhaseEvent.HELD -> { if (callId in live) active -= callId }
++            CallPhaseEvent.ENDED -> { live -= callId; active -= callId; if (live.isEmpty()) stopSession() }
++        }
++    }
++
++    /** Called when the settings switch flips. */
++    fun onEnabledChanged() = executor.execute {
++        if (!enabled()) { stopSession(); set(CaptionStatus.Off) }
++        else if (status == CaptionStatus.Off) { set(CaptionStatus.Idle); if (active.isNotEmpty()) startSession() }
++    }
++
++    private fun startSession() {
++        if (!enabled()) { set(CaptionStatus.Off); return }
++        val my = ++session
++        captions.clear(); captions.markMixed(false)
++        unavailable.clear(); zeroSince.clear(); everNonZero.clear(); mixRequested = false
++        set(CaptionStatus.Connecting)
++        val listener = object : TranscriptionListener {
++            override fun onPartial(backend: TranscriptionBackendId, direction: PcmTapDirection, text: String) =
++                captions.add(direction, text, false)
++            override fun onFinal(backend: TranscriptionBackendId, direction: PcmTapDirection, text: String) =
++                captions.add(direction, text, true)
++            override fun onUnavailable(reason: UnavailableReason) {
++                if (reason is UnavailableReason.Backend) unavailable += "${reason.backend}: ${reason.reason}"
++                if (reason is UnavailableReason.AllBackends) allUnavailable = true
++            }
++        }
++        allUnavailable = false
++        val eng = engineFactory(listener)
++        eng.start()
++        // No recogniser: do not open the privileged capture at all.
++        if (allUnavailable) {
++            eng.stop()
++            set(CaptionStatus.Failed("no transcription backend available: " + unavailable.joinToString("; ").ifEmpty { "none configured" }))
++            return
++        }
++        engine = eng
++        try {
++            handle = backend.start(object : CaptureBackend.Sink {
++                override fun onFrame(frame: HelperFrame) { executor.execute { if (my == session) handleFrame(frame) } }
++                override fun onClosed(error: Throwable?) { executor.execute { if (my == session) helperClosed(error) } }
++            })
++        } catch (t: Throwable) {
++            engine?.stop(); engine = null
++            set(CaptionStatus.Failed(t.message ?: t.javaClass.simpleName))
++        }
++    }
++
++    private fun handleFrame(f: HelperFrame) {
++        when (f.type) {
++            FrameType.HELLO -> {
++                rate = f.helloRate(); mask = f.helloSources()
++                captions.markMixed(mask == AudioSourcePlan.MASK_MIX)
++                set(CaptionStatus.Capturing(mask, rate))
++            }
++            FrameType.PCM -> {
++                val s = f.samples()
++                trackSilence(f.side, s)
++                engine?.pushPcm(f.side.toTapDirection(), s, rate)
++            }
++            FrameType.STATUS -> Unit
++            FrameType.ERROR -> { teardown(); set(CaptionStatus.Failed(f.text())) }
++            FrameType.END -> Unit
++        }
++    }
++
++    private fun trackSilence(side: Side, s: ShortArray) {
++        val now = clockMs()
++        if (!PcmUtil.isDigitalSilence(s)) {
++            everNonZero += side; zeroSince.remove(side)
++            if (status is CaptionStatus.Silent && zeroSince.isEmpty()) set(CaptionStatus.Capturing(mask, rate))
++            return
++        }
++        val since = zeroSince.getOrPut(side) { now }
++        if (now - since < silenceWarnMs) return
++        val silent = zeroSince.filter { now - it.value >= silenceWarnMs }.keys
++        // every opened side silent and none ever spoke: try the mix once, then tell the user
++        if (!mixRequested && everNonZero.isEmpty() && AudioSourcePlan.MASK_MIX and mask == 0 && silent.size >= sideCount(mask)) {
++            mixRequested = true
++            handle?.requestMix()
++        }
++        if (silent.isNotEmpty()) set(CaptionStatus.Silent(silent.toSet()))
++    }
++
++    private fun sideCount(m: Int) = Integer.bitCount(m and (AudioSourcePlan.MASK_DOWN or AudioSourcePlan.MASK_UP))
++
++    private fun helperClosed(error: Throwable?) {
++        val had = engine != null
++        teardown()
++        if (had && live.isNotEmpty()) set(CaptionStatus.Failed("capture helper stopped" + (error?.message?.let { ": $it" } ?: "")))
++    }
++
++    private fun stopSession() {
++        session++
++        teardown()
++        if (status != CaptionStatus.Off && status !is CaptionStatus.Failed) set(CaptionStatus.Idle)
++        else if (status is CaptionStatus.Failed) set(CaptionStatus.Idle)
++    }
++
++    private fun teardown() {
++        val h = handle; handle = null
++        runCatching { h?.stop() }
++        val e = engine; engine = null
++        runCatching { e?.stop() }
++    }
++
++    private fun set(s: CaptionStatus) {
++        if (s == status) return
++        status = s
++        onStatus(s)
++    }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/SimCaptionRuntime.kt b/app/src/main/java/org/evensteven/phone/simcap/SimCaptionRuntime.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..285c8ce8b2312f525a22e3c60e1b7124b5eea35c
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/SimCaptionRuntime.kt
+@@ -0,0 +1,124 @@
++package org.evensteven.phone.simcap
++
++import android.Manifest
++import android.content.Context
++import android.content.pm.PackageManager
++import android.net.ConnectivityManager
++import android.net.NetworkCapabilities
++import android.provider.Settings
++import android.util.Log
++import org.evensteven.phone.simcap.adb.AdbKeyStore
++import org.evensteven.phone.simcap.adb.WirelessDebugPairing
++import org.evensteven.phone.simcap.captions.CaptionStore
++import org.evensteven.phone.simcap.captions.ChunkedAsrTranscriber
++import org.evensteven.phone.simcap.captions.UtteranceRecognizer
++import org.evensteven.phone.sip.TranscriptionBackendId
++import org.evensteven.phone.sip.TranscriptionEngine
++import java.io.File
++import java.util.concurrent.Executors
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++
++/**
++ * App-wide wiring of the prototype. One switch ([isEnabled], off by default, in
++ * its own prefs file): when off the controller never touches adb, audio or the
++ * recogniser. No audio is stored; captions live in memory for the current call.
++ */
++class SimCaptionRuntime(private val context: Context) {
++    private val prefs = context.getSharedPreferences("simcap", Context.MODE_PRIVATE)
++    val keys = AdbKeyStore(context)
++    val pairing = WirelessDebugPairing(context, keys)
++    val captions = CaptionStore()
++    private val _status = MutableStateFlow<CaptionStatus>(CaptionStatus.Off)
++    val status: StateFlow<CaptionStatus> get() = _status
++
++    fun isEnabled() = prefs.getBoolean("enabled", false)
++    fun setEnabled(on: Boolean) { prefs.edit().putBoolean("enabled", on).apply(); controller.onEnabledChanged() }
++    fun isKeeperEnabled() = prefs.getBoolean("keeper", false)
++    fun setKeeperEnabled(on: Boolean) { prefs.edit().putBoolean("keeper", on).apply() }
++    var lastConnectPort: Int?
++        get() = prefs.getInt("port", -1).takeIf { it > 0 }
++        set(v) { prefs.edit().putInt("port", v ?: -1).apply() }
++    fun isPaired() = prefs.getBoolean("paired", false)
++
++    private val executor = Executors.newSingleThreadExecutor { Thread(it, "simcap-ctl").apply { isDaemon = true } }
++
++    val controller = SimCaptionController(
++        enabled = ::isEnabled,
++        backend = AdbHelperBackend(context, pairing, { lastConnectPort }, { lastConnectPort = it }, ::keepWirelessDebugOn),
++        engineFactory = { listener ->
++            TranscriptionEngine(
++                listOf(ChunkedAsrTranscriber(TranscriptionBackendId.WHISPER_CPP, WhisperCppRecognizer(context), listener)),
++                listener,
++            )
++        },
++        captions = captions,
++        executor = executor,
++        onStatus = { _status.value = it; Log.w(TAG, "status=${it.javaClass.simpleName}") },
++    ).also { _status.value = it.status }
++
++    /** Runs on a worker: pair using the code and port the user reads off the Wireless debugging dialog. */
++    fun pairNow(port: Int, code: String): Result<Unit> = runCatching {
++        pairing.pair(port, code)
++        prefs.edit().putBoolean("paired", true).apply()
++    }
++
++    val modelStore = SpeechModelStore(File(context.filesDir, "models"))
++
++    /** Worker-thread download of the speech model after the user's tap. */
++    fun downloadModel(onProgress: (Long) -> Unit): Result<Unit> = runCatching {
++        val c = java.net.URL(SpeechModelStore.TINY_EN.url).openConnection() as java.net.HttpURLConnection
++        c.connectTimeout = 15000; c.readTimeout = 30000
++        modelStore.install(c.inputStream, onProgress)
++    }
++
++    fun forgetPairing() { keys.forget(); prefs.edit().putBoolean("paired", false).remove("port").apply() }
++
++    fun canWriteSecure() = context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
++
++    /** Step 4: turn Wireless debugging back on if the user granted WRITE_SECURE_SETTINGS once. */
++    fun keepWirelessDebugOn() {
++        val cr = context.contentResolver
++        val on = Settings.Global.getInt(cr, "adb_wifi_enabled", 0) == 1
++        val cm = context.getSystemService(ConnectivityManager::class.java)
++        val wifi = cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
++        when (WirelessDebugKeeper.decide(isKeeperEnabled(), on, canWriteSecure(), wifi)) {
++            WirelessDebugKeeper.Decision.ENABLE -> {
++                runCatching { Settings.Global.putInt(cr, "adb_wifi_enabled", 1) }
++                val v = Settings.Global.getInt(cr, "adb_wifi_enabled", 0)
++                Log.w(TAG, "keeper write -> ${WirelessDebugKeeper.verify(v)}")
++                Thread.sleep(1500) // adbd needs a moment to publish the new port
++            }
++            else -> Unit
++        }
++    }
++
++    companion object { private const val TAG = "SimCaptionRuntime" }
++}
++
++/**
++ * whisper.cpp recogniser: JNI library `libwhisper_jni.so` (built from pinned
++ * whisper.cpp by app/src/main/cpp) plus the tiny.en model that the user
++ * downloads once ([SpeechModelStore]). While either is missing it reports why and
++ * the controller refuses to open the privileged capture.
++ */
++class WhisperCppRecognizer(private val context: Context) : UtteranceRecognizer {
++    private val store = SpeechModelStore(File(context.filesDir, "models"))
++    private val model get() = store.file
++    private val loaded: Boolean by lazy { runCatching { System.loadLibrary("whisper_jni") }.isSuccess }
++    private var ctx = 0L
++
++    override fun availability(): String? = when {
++        !loaded -> "native runtime not bundled (libwhisper_jni.so missing)"
++        !store.isInstalled() -> "speech model not downloaded (${model.name}, 78 MB): tap Download in settings"
++        else -> null
++    }
++
++    override fun transcribe(pcm16k: ShortArray): String {
++        if (ctx == 0L) ctx = nativeInit(model.absolutePath)
++        return nativeTranscribe(ctx, pcm16k)
++    }
++
++    private external fun nativeInit(modelPath: String): Long
++    private external fun nativeTranscribe(ctx: Long, pcm: ShortArray): String
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/SimCaptionUi.kt b/app/src/main/java/org/evensteven/phone/simcap/SimCaptionUi.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..02dffa0b251e269a5926d04baf64c37ff16b166c
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/SimCaptionUi.kt
+@@ -0,0 +1,119 @@
++package org.evensteven.phone.simcap
++
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material3.Button
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.Switch
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.dp
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import org.evensteven.phone.EvenStevenApp
++import org.evensteven.phone.simcap.captions.CaptionLine
++import org.evensteven.phone.simcap.captions.Speaker
++
++/** One-line user-facing text for a status; the consent indicator reads [CaptionStatus.indicatorOn]. */
++fun CaptionStatus.label(): String = when (this) {
++    CaptionStatus.Off -> "Off"
++    CaptionStatus.Idle -> "Ready: captions start when a SIM call is answered"
++    CaptionStatus.Connecting -> "Starting call transcription..."
++    is CaptionStatus.Capturing -> "Transcribing this call on this phone"
++    is CaptionStatus.Silent -> "Transcribing, but the call audio is silent (Wi-Fi Calling or blocked source?)"
++    is CaptionStatus.Failed -> "Captions unavailable: $reason"
++}
++
++/** Settings card: switch (off by default), pairing, status. Debug-only features live here, not in a second build. */
++@Composable
++fun SimCaptionSettingsCard(rt: SimCaptionRuntime = EvenStevenApp.instance.simCaptions) {
++    val status by rt.status.collectAsState()
++    var enabled by remember { mutableStateOf(rt.isEnabled()) }
++    var keeper by remember { mutableStateOf(rt.isKeeperEnabled()) }
++    var port by remember { mutableStateOf("") }
++    var code by remember { mutableStateOf("") }
++    var msg by remember { mutableStateOf(if (rt.isPaired()) "Paired with this phone's adb" else "Not paired") }
++    val scope = rememberCoroutineScope()
++    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
++        Row {
++            Column(Modifier.weight(1f)) {
++                Text("Live captions of SIM calls (experimental)", style = MaterialTheme.typography.titleSmall)
++                Text("Transcribes both sides on this phone. Uses this phone's own Wireless debugging; nothing leaves the phone and no audio is saved. Tell the other party: laws on transcribing calls differ.",
++                    style = MaterialTheme.typography.bodySmall)
++            }
++            Switch(checked = enabled, onCheckedChange = { enabled = it; rt.setEnabled(it) })
++        }
++        if (enabled) {
++            Text(status.label(), style = MaterialTheme.typography.bodySmall)
++            Text(msg, style = MaterialTheme.typography.bodySmall)
++            Text("Developer options > Wireless debugging > Pair device with pairing code: enter the port and code shown there.",
++                style = MaterialTheme.typography.bodySmall)
++            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                OutlinedTextField(port, { port = it.filter(Char::isDigit) }, label = { Text("Pairing port") }, singleLine = true, modifier = Modifier.weight(1f))
++                OutlinedTextField(code, { code = it.filter(Char::isDigit) }, label = { Text("Code") }, singleLine = true, modifier = Modifier.weight(1f))
++            }
++            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                Button(onClick = {
++                    msg = "Pairing..."
++                    scope.launch {
++                        val r = withContext(Dispatchers.IO) { rt.pairNow(port.toIntOrNull() ?: 0, code) }
++                        msg = r.fold({ "Paired" }, { "Pairing failed: ${it.message}" })
++                    }
++                }, enabled = port.isNotEmpty() && code.length == 6) { Text("Pair") }
++                TextButton(onClick = { rt.forgetPairing(); msg = "Pairing forgotten" }) { Text("Forget pairing") }
++            }
++            var model by remember { mutableStateOf(if (rt.modelStore.isInstalled()) "Speech model installed" else "Speech model not downloaded (78 MB, fetched once from huggingface.co)") }
++            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                Text(model, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
++                Button(onClick = {
++                    model = "Downloading..."
++                    scope.launch {
++                        val r = withContext(Dispatchers.IO) { rt.downloadModel { b -> model = "Downloading ${b / 1_000_000} MB" } }
++                        model = r.fold({ "Speech model installed" }, { "Download failed: ${it.message}" })
++                    }
++                }, enabled = !rt.modelStore.isInstalled()) { Text("Download") }
++            }
++            Row {
++                Column(Modifier.weight(1f)) {
++                    Text("Re-enable Wireless debugging automatically", style = MaterialTheme.typography.titleSmall)
++                    Text(if (rt.canWriteSecure()) "WRITE_SECURE_SETTINGS granted" else "Needs one-time: adb shell pm grant org.evensteven.phone android.permission.WRITE_SECURE_SETTINGS",
++                        style = MaterialTheme.typography.bodySmall)
++                }
++                Switch(checked = keeper, onCheckedChange = { keeper = it; rt.setKeeperEnabled(it) })
++            }
++        }
++    }
++}
++
++/** In-call panel: consent indicator plus captions labelled by side. Renders nothing while the feature is off/idle. */
++@Composable
++fun SimCaptionPanel(rt: SimCaptionRuntime = EvenStevenApp.instance.simCaptions) {
++    val status by rt.status.collectAsState()
++    var lines by remember { mutableStateOf(rt.captions.snapshot()) }
++    androidx.compose.runtime.DisposableEffect(rt) {
++        rt.captions.setListener { lines = it }
++        onDispose { rt.captions.setListener { } }
++    }
++    if (status == CaptionStatus.Off || status == CaptionStatus.Idle) return
++    Column(Modifier.fillMaxWidth().padding(8.dp)) {
++        Text((if (status.indicatorOn) "\u25CF REC-TEXT  " else "") + status.label(),
++            style = MaterialTheme.typography.labelMedium,
++            color = if (status is CaptionStatus.Failed || status is CaptionStatus.Silent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
++        lines.takeLast(6).forEach { Text(it.render(), style = MaterialTheme.typography.bodyMedium) }
++    }
++}
++
++fun CaptionLine.render(): String = when (speaker) { Speaker.FAR -> "Caller: "; Speaker.NEAR -> "You: "; Speaker.BOTH -> "Call: " } + text
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/SpeechModelStore.kt b/app/src/main/java/org/evensteven/phone/simcap/SpeechModelStore.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..33f0fe7922e6fd78e84181463f5ada030d318edf
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/SpeechModelStore.kt
+@@ -0,0 +1,48 @@
++package org.evensteven.phone.simcap
++
++import java.io.File
++import java.io.IOException
++import java.io.InputStream
++import java.security.MessageDigest
++
++/**
++ * The ggml speech model is NOT in the APK or the repo: it is downloaded on the
++ * user's explicit tap, verified against a pinned SHA-256, then moved into place
++ * atomically. Source: https://huggingface.co/ggerganov/whisper.cpp (MIT).
++ */
++class SpeechModelStore(private val dir: File, private val spec: Spec = TINY_EN) {
++    data class Spec(val fileName: String, val url: String, val sha256: String, val sizeBytes: Long)
++
++    val file: File get() = File(dir, spec.fileName)
++    fun isInstalled() = file.isFile && file.length() == spec.sizeBytes
++
++    /** Streams [source] to a .part file, verifies the hash, then renames. A bad download leaves nothing behind. */
++    fun install(source: InputStream, onProgress: (Long) -> Unit = {}) {
++        dir.mkdirs()
++        val part = File(dir, spec.fileName + ".part")
++        val md = MessageDigest.getInstance("SHA-256")
++        var total = 0L
++        try {
++            source.use { i -> part.outputStream().use { o ->
++                val buf = ByteArray(64 * 1024)
++                while (true) {
++                    val n = i.read(buf); if (n < 0) break
++                    o.write(buf, 0, n); md.update(buf, 0, n); total += n; onProgress(total)
++                }
++            } }
++            val got = md.digest().joinToString("") { "%02x".format(it) }
++            if (got != spec.sha256) throw IOException("speech model checksum mismatch")
++            if (!part.renameTo(file)) throw IOException("cannot move model into place")
++        } finally { if (part.exists()) part.delete() }
++    }
++
++    companion object {
++        /** whisper.cpp tiny.en ggml, 77,704,715 bytes (HF x-linked-etag = sha256). */
++        val TINY_EN = Spec(
++            "ggml-tiny.en.bin",
++            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin",
++            "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f",
++            77_704_715L,
++        )
++    }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/WirelessDebugKeeper.kt b/app/src/main/java/org/evensteven/phone/simcap/WirelessDebugKeeper.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..502fec62b75c8de10fac70f0f25fe578c8336fba
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/WirelessDebugKeeper.kt
+@@ -0,0 +1,24 @@
++package org.evensteven.phone.simcap
++
++/**
++ * Optional step 4: with WRITE_SECURE_SETTINGS (granted once via `pm grant` from
++ * a shell) the app may flip Settings.Global.adb_wifi_enabled back on. Pure
++ * decision so it is unit-testable; the Android write lives in [SimCaptionRuntime].
++ *
++ * Android 17 may route the write through MANAGE_DEBUGGING instead (third-party
++ * claim, UNVERIFIED at AOSP level), so a write that does not stick is
++ * reported as [Decision.WriteIgnored], never assumed.
++ */
++object WirelessDebugKeeper {
++    enum class Decision { NOTHING_TO_DO, ENABLE, NEED_USER, WRITE_IGNORED }
++
++    fun decide(featureOn: Boolean, wirelessDebugOn: Boolean, canWriteSecure: Boolean, wifiConnected: Boolean): Decision = when {
++        !featureOn || wirelessDebugOn -> Decision.NOTHING_TO_DO
++        !wifiConnected -> Decision.NEED_USER   // adbd refuses wireless debugging off a trusted Wi-Fi
++        canWriteSecure -> Decision.ENABLE
++        else -> Decision.NEED_USER
++    }
++
++    /** After a write, verify it stuck. */
++    fun verify(valueAfterWrite: Int): Decision = if (valueAfterWrite == 1) Decision.NOTHING_TO_DO else Decision.WRITE_IGNORED
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/adb/AdbConnection.kt b/app/src/main/java/org/evensteven/phone/simcap/adb/AdbConnection.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..29447a72b1937795ac5a5b4b46c4ff7927675353
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/adb/AdbConnection.kt
+@@ -0,0 +1,100 @@
++package org.evensteven.phone.simcap.adb
++
++import java.io.IOException
++import java.io.InputStream
++import java.io.OutputStream
++
++/** Plain socket the connection runs over; [upgradeToTls] swaps in the TLS-wrapped streams after A_STLS. */
++interface AdbTransport {
++    var input: InputStream
++    var output: OutputStream
++    /** Run the client TLS handshake with the paired adb key; replace [input]/[output]. */
++    fun upgradeToTls()
++    fun close()
++}
++
++/**
++ * Client side of an adb transport to the handset's own adbd (wireless debugging,
++ * already paired: the TLS client certificate is the credential, so no A_AUTH
++ * RSA exchange happens). Flow per AOSP protocol.md "TLS":
++ *   -> CNXN(version, maxdata, "host::")
++ *   <- STLS(version)         (adbd asks for TLS; if CNXN arrives instead the key is not authorised)
++ *   -> STLS(version) ; TLS handshake
++ *   <- CNXN(... features)
++ * Then streams: -> OPEN(local, 0, "exec:cmd\0") <- OKAY(remote, local) <- WRTE... -> OKAY.
++ */
++class AdbConnection(private val transport: AdbTransport) {
++    var maxPayload = AdbMessage.MAX_PAYLOAD; private set
++    var banner: String = ""; private set
++    private var skipChecksum = false
++    private var nextLocalId = 1
++
++    fun connect() {
++        send(AdbMessage(AdbMessage.A_CNXN, AdbMessage.VERSION, AdbMessage.MAX_PAYLOAD, "host::\u0000".toByteArray()))
++        var reply = AdbMessage.read(transport.input)
++        when (reply.command) {
++            AdbMessage.A_STLS -> {
++                send(AdbMessage(AdbMessage.A_STLS, AdbMessage.STLS_VERSION, 0))
++                transport.upgradeToTls()
++                reply = AdbMessage.read(transport.input)
++            }
++            AdbMessage.A_AUTH -> throw AdbNotPairedException("adbd demanded legacy AUTH: this key is not paired")
++        }
++        if (reply.command != AdbMessage.A_CNXN) throw IOException("expected CNXN got ${reply}")
++        maxPayload = minOf(reply.arg1, AdbMessage.MAX_PAYLOAD).coerceAtLeast(4096)
++        skipChecksum = reply.arg0 >= AdbMessage.VERSION_SKIP_CHECKSUM
++        banner = String(reply.data, Charsets.UTF_8).trimEnd('\u0000')
++    }
++
++    private fun send(m: AdbMessage) = AdbMessage.write(transport.output, m, withChecksum = !skipChecksum)
++
++    /** Opens `service` (e.g. "exec:..."), returns a stream whose reads yield WRTE payloads until CLSE. */
++    fun open(service: String): AdbStream {
++        val local = nextLocalId++
++        send(AdbMessage(AdbMessage.A_OPEN, local, 0, (service + "\u0000").toByteArray()))
++        val ok = AdbMessage.read(transport.input, maxPayload)
++        if (ok.command == AdbMessage.A_CLSE) throw IOException("service refused: $service")
++        if (ok.command != AdbMessage.A_OKAY || ok.arg1 != local) throw IOException("expected OKAY got $ok")
++        return AdbStream(local, ok.arg0)
++    }
++
++    inner class AdbStream(private val local: Int, private val remote: Int) {
++        var closed = false; private set
++
++        /** Next payload from the service, or null on clean close. */
++        fun readChunk(): ByteArray? {
++            while (true) {
++                val m = AdbMessage.read(transport.input, maxPayload)
++                when (m.command) {
++                    AdbMessage.A_WRTE -> {
++                        if (m.arg1 != local) continue
++                        send(AdbMessage(AdbMessage.A_OKAY, local, remote))
++                        return m.data
++                    }
++                    AdbMessage.A_CLSE -> { closed = true; return null }
++                    AdbMessage.A_OKAY -> Unit
++                    else -> throw IOException("unexpected $m")
++                }
++            }
++        }
++
++        fun write(data: ByteArray) {
++            var o = 0
++            while (o < data.size) {
++                val n = minOf(maxPayload, data.size - o)
++                send(AdbMessage(AdbMessage.A_WRTE, local, remote, data.copyOfRange(o, o + n)))
++                o += n
++            }
++        }
++
++        fun close() {
++            if (closed) return
++            closed = true
++            runCatching { send(AdbMessage(AdbMessage.A_CLSE, local, remote)) }
++        }
++    }
++
++    fun close() = transport.close()
++}
++
++class AdbNotPairedException(msg: String) : IOException(msg)
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/adb/AdbKeyStore.kt b/app/src/main/java/org/evensteven/phone/simcap/adb/AdbKeyStore.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..0599e8fef20ba4c7323d4843340bce83c0b701e3
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/adb/AdbKeyStore.kt
+@@ -0,0 +1,43 @@
++package org.evensteven.phone.simcap.adb
++
++import android.content.Context
++import java.io.File
++import java.security.KeyFactory
++import java.security.KeyPair
++import java.security.cert.CertificateFactory
++import java.security.cert.X509Certificate
++import java.security.spec.PKCS8EncodedKeySpec
++import java.security.spec.X509EncodedKeySpec
++
++/**
++ * Persists the adb identity in the app's no-backup private dir (excluded from
++ * cloud backup / device transfer; readable only by this uid). Not hardware
++ * backed: a key that adbd must verify in TLS has to be usable by Conscrypt.
++ * Deleting it (or "Forget pairing") makes adbd distrust this app.
++ */
++class AdbKeyStore(context: Context) {
++    private val dir = File(context.noBackupFilesDir, "simcap").apply { mkdirs() }
++    private val keyFile = File(dir, "adb_key.pk8")
++    private val pubFile = File(dir, "adb_key.pub")
++    private val certFile = File(dir, "adb_cert.der")
++
++    class Identity(val keyPair: KeyPair, val certificate: X509Certificate)
++
++    @Synchronized fun loadOrCreate(): Identity {
++        if (keyFile.exists() && pubFile.exists() && certFile.exists()) {
++            val kf = KeyFactory.getInstance("RSA")
++            val kp = KeyPair(kf.generatePublic(X509EncodedKeySpec(pubFile.readBytes())),
++                kf.generatePrivate(PKCS8EncodedKeySpec(keyFile.readBytes())))
++            val cert = CertificateFactory.getInstance("X.509").generateCertificate(certFile.inputStream()) as X509Certificate
++            return Identity(kp, cert)
++        }
++        val kp = AdbKeys.generate()
++        val cert = AdbKeys.selfSignedCertificate(kp)
++        keyFile.writeBytes(kp.private.encoded); keyFile.setReadable(false, false); keyFile.setReadable(true, true)
++        pubFile.writeBytes(kp.public.encoded)
++        certFile.writeBytes(cert.encoded)
++        return Identity(kp, cert)
++    }
++
++    @Synchronized fun forget() { keyFile.delete(); pubFile.delete(); certFile.delete() }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/adb/AdbKeys.kt b/app/src/main/java/org/evensteven/phone/simcap/adb/AdbKeys.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..a2caa372f3fc3b5815e688d7eac62103809a4141
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/adb/AdbKeys.kt
+@@ -0,0 +1,103 @@
++package org.evensteven.phone.simcap.adb
++
++import java.io.ByteArrayOutputStream
++import java.math.BigInteger
++import java.security.KeyPair
++import java.security.KeyPairGenerator
++import java.security.PrivateKey
++import java.security.Signature
++import java.security.cert.CertificateFactory
++import java.security.cert.X509Certificate
++import java.security.interfaces.RSAPublicKey
++import java.util.Base64
++import java.util.Date
++
++/**
++ * The app's adb identity: a 2048-bit RSA key pair plus a self-signed X.509
++ * certificate (the TLS client certificate adbd records at pairing time) and the
++ * "android pubkey" text adbd stores in its keystore (PeerInfo type 0).
++ * Format reference: AOSP system/core/libcrypto_utils/android_pubkey.cpp.
++ */
++object AdbKeys {
++    fun generate(): KeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
++
++    /** adb's RSAPublicKey struct: len words, n0inv, n, rr, exponent (little-endian, 524 bytes for 2048-bit). */
++    fun androidPubkeyStruct(pub: RSAPublicKey): ByteArray {
++        val words = 64
++        require(pub.modulus.bitLength() in 2041..2048) { "adb pubkey supports 2048-bit RSA only" }
++        val n = pub.modulus
++        val r32 = BigInteger.ONE.shiftLeft(32)
++        val n0inv = n.mod(r32).modInverse(r32).negate().mod(r32)
++        val rr = BigInteger.ONE.shiftLeft(2048 * 2).mod(n)
++        val out = ByteArrayOutputStream()
++        fun le32(v: Long) { for (i in 0 until 4) out.write(((v shr (8 * i)) and 0xff).toInt()) }
++        fun leBig(v: BigInteger, size: Int) {
++            val be = v.toByteArray()
++            for (i in 0 until size) { val idx = be.size - 1 - i; out.write(if (idx >= 0) be[idx].toInt() else 0) }
++        }
++        le32(words.toLong())
++        le32(n0inv.toLong() and 0xffffffffL)
++        leBig(n, 256)
++        leBig(rr, 256)
++        le32(pub.publicExponent.toLong())
++        return out.toByteArray()
++    }
++
++    /** "BASE64(struct) user@host\0", the PeerInfo RSA payload and adb_keys line. */
++    fun adbPublicKeyText(pub: RSAPublicKey, label: String = "evensteven@localhost"): ByteArray =
++        (Base64.getEncoder().encodeToString(androidPubkeyStruct(pub)) + " " + label + "\u0000").toByteArray(Charsets.US_ASCII)
++
++    /** Minimal self-signed X.509 v3 (SHA256withRSA), enough for adbd, which pins the key not the name. */
++    fun selfSignedCertificate(kp: KeyPair, notBefore: Date = Date(System.currentTimeMillis() - 86_400_000L),
++                              notAfter: Date = Date(System.currentTimeMillis() + 10L * 365 * 86_400_000L),
++                              serial: BigInteger = BigInteger.valueOf(System.nanoTime() and 0x7fffffffffffL)): X509Certificate {
++        val sigAlg = Der.seq(Der.oid("1.2.840.113549.1.1.11"), Der.nul())
++        val name = Der.seq(Der.set(Der.seq(Der.oid("2.5.4.3"), Der.utf8("EvenSteven"))))
++        val tbs = Der.seq(
++            Der.explicit(0, Der.int(BigInteger.valueOf(2))),
++            Der.int(serial), sigAlg, name,
++            Der.seq(Der.utcOrGeneralized(notBefore), Der.utcOrGeneralized(notAfter)),
++            name, kp.public.encoded,
++        )
++        val sig = Signature.getInstance("SHA256withRSA").apply { initSign(kp.private); update(tbs) }.sign()
++        val cert = Der.seq(tbs, sigAlg, Der.bitString(sig))
++        return CertificateFactory.getInstance("X.509").generateCertificate(cert.inputStream()) as X509Certificate
++    }
++
++    fun privateKeyOf(kp: KeyPair): PrivateKey = kp.private
++}
++
++internal object Der {
++    private fun len(n: Int): ByteArray = when {
++        n < 128 -> byteArrayOf(n.toByte())
++        n < 256 -> byteArrayOf(0x81.toByte(), n.toByte())
++        else -> byteArrayOf(0x82.toByte(), (n shr 8).toByte(), n.toByte())
++    }
++    private fun tlv(tag: Int, body: ByteArray) = byteArrayOf(tag.toByte()) + len(body.size) + body
++    fun seq(vararg p: ByteArray) = tlv(0x30, p.fold(ByteArray(0)) { a, b -> a + b })
++    fun set(vararg p: ByteArray) = tlv(0x31, p.fold(ByteArray(0)) { a, b -> a + b })
++    fun int(v: BigInteger) = tlv(0x02, v.toByteArray())
++    fun nul() = byteArrayOf(5, 0)
++    fun utf8(s: String) = tlv(0x0c, s.toByteArray())
++    fun explicit(n: Int, body: ByteArray) = tlv(0xa0 + n, body)
++    fun bitString(b: ByteArray) = tlv(0x03, byteArrayOf(0) + b)
++    fun oid(s: String): ByteArray {
++        val a = s.split('.').map { it.toLong() }
++        val out = ByteArrayOutputStream()
++        out.write((a[0] * 40 + a[1]).toInt())
++        for (v in a.drop(2)) {
++            val groups = ArrayList<Int>(); var x = v
++            do { groups.add(0, (x and 0x7f).toInt()); x = x shr 7 } while (x > 0)
++            groups.forEachIndexed { i, g -> out.write(if (i < groups.size - 1) g or 0x80 else g) }
++        }
++        return tlv(0x06, out.toByteArray())
++    }
++    fun utcOrGeneralized(d: Date): ByteArray {
++        val c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { time = d }
++        val y = c.get(java.util.Calendar.YEAR)
++        val f = String.format("%02d%02d%02d%02d%02dZ", c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH),
++            c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), c.get(java.util.Calendar.SECOND))
++        return if (y in 1950..2049) tlv(0x17, (String.format("%02d", y % 100) + f).toByteArray())
++        else tlv(0x18, (String.format("%04d", y) + f).toByteArray())
++    }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/adb/AdbMessage.kt b/app/src/main/java/org/evensteven/phone/simcap/adb/AdbMessage.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..4e664609a761d27d6760aa000c1bedd4e3a07a03
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/adb/AdbMessage.kt
+@@ -0,0 +1,71 @@
++package org.evensteven.phone.simcap.adb
++
++import java.io.IOException
++import java.io.InputStream
++import java.io.OutputStream
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++
++/**
++ * ADB transport message (AOSP packages/modules/adb/protocol.md, adb.h):
++ * 24-byte little-endian header {command, arg0, arg1, data_length, data_check, magic=command^0xffffffff}
++ * followed by data_length payload bytes.
++ */
++class AdbMessage(val command: Int, val arg0: Int, val arg1: Int, val data: ByteArray = ByteArray(0)) {
++    override fun toString() = "AdbMessage(${commandName(command)} $arg0 $arg1 len=${data.size})"
++
++    companion object {
++        const val A_SYNC = 0x434e5953
++        const val A_CNXN = 0x4e584e43
++        const val A_AUTH = 0x48545541
++        const val A_OPEN = 0x4e45504f
++        const val A_OKAY = 0x59414b4f
++        const val A_CLSE = 0x45534c43
++        const val A_WRTE = 0x45545257
++        const val A_STLS = 0x534c5453
++
++        const val VERSION = 0x01000000
++        const val VERSION_SKIP_CHECKSUM = 0x01000001
++        const val STLS_VERSION = 0x01000000
++        /** Max payload we advertise; adbd may lower it in its CNXN reply. */
++        const val MAX_PAYLOAD = 1024 * 1024
++        const val HEADER_SIZE = 24
++
++        fun commandName(c: Int) = when (c) {
++            A_SYNC -> "SYNC"; A_CNXN -> "CNXN"; A_AUTH -> "AUTH"; A_OPEN -> "OPEN"
++            A_OKAY -> "OKAY"; A_CLSE -> "CLSE"; A_WRTE -> "WRTE"; A_STLS -> "STLS"
++            else -> "0x" + Integer.toHexString(c)
++        }
++
++        fun checksum(data: ByteArray): Int {
++            var s = 0
++            for (b in data) s += b.toInt() and 0xff
++            return s
++        }
++
++        fun encode(m: AdbMessage, withChecksum: Boolean = true): ByteArray {
++            val bb = ByteBuffer.allocate(HEADER_SIZE + m.data.size).order(ByteOrder.LITTLE_ENDIAN)
++            bb.putInt(m.command).putInt(m.arg0).putInt(m.arg1).putInt(m.data.size)
++                .putInt(if (withChecksum) checksum(m.data) else 0).putInt(m.command xor -1)
++            bb.put(m.data)
++            return bb.array()
++        }
++
++        /** Reads one message. Validates magic, size cap, and the checksum when it is non-zero. */
++        fun read(input: InputStream, maxPayload: Int = MAX_PAYLOAD): AdbMessage {
++            val h = ByteBuffer.wrap(PairingProtocol.readFully(input, HEADER_SIZE)).order(ByteOrder.LITTLE_ENDIAN)
++            val cmd = h.int; val a0 = h.int; val a1 = h.int
++            val len = h.int; val chk = h.int; val magic = h.int
++            if (magic != (cmd xor -1)) throw IOException("bad adb magic for ${commandName(cmd)}")
++            if (len < 0 || len > maxPayload) throw IOException("adb payload $len exceeds $maxPayload")
++            val data = if (len == 0) ByteArray(0) else PairingProtocol.readFully(input, len)
++            if (chk != 0 && chk != checksum(data)) throw IOException("bad adb checksum")
++            return AdbMessage(cmd, a0, a1, data)
++        }
++
++        fun write(out: OutputStream, m: AdbMessage, withChecksum: Boolean = true) {
++            out.write(encode(m, withChecksum))
++            out.flush()
++        }
++    }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/adb/ConscryptTls.kt b/app/src/main/java/org/evensteven/phone/simcap/adb/ConscryptTls.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e272e62c36b6207c18a578db433d599d0cd9846
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/adb/ConscryptTls.kt
+@@ -0,0 +1,82 @@
++package org.evensteven.phone.simcap.adb
++
++import org.conscrypt.Conscrypt
++import java.io.InputStream
++import java.io.OutputStream
++import java.net.InetSocketAddress
++import java.net.Socket
++import java.security.Principal
++import java.security.PrivateKey
++import java.security.Provider
++import java.security.cert.X509Certificate
++import javax.net.ssl.KeyManager
++import javax.net.ssl.SSLContext
++import javax.net.ssl.SSLSocket
++import javax.net.ssl.TrustManager
++import javax.net.ssl.X509ExtendedKeyManager
++import javax.net.ssl.X509TrustManager
++
++/**
++ * TLS 1.3 client for adbd. Uses the Conscrypt build bundled with the app
++ * (org.conscrypt:conscrypt-android, Apache-2.0) because the platform copy is a
++ * hidden API: `exportKeyingMaterial` (needed by the pairing password) fails with
++ * NoSuchMethodException on Android 14+ via reflection (reported by CallVault's
++ * build file; also the reason libadb-android depends on Conscrypt).
++ * adbd presents a self-signed certificate it generated, so the server
++ * certificate is deliberately not verified (AOSP does the same:
++ * pairing_connection.cpp "Allow any peer certificate"); the endpoint is the
++ * handset's own loopback and authentication is the paired client certificate.
++ */
++class ConscryptTls(private val identity: AdbKeyStore.Identity) {
++    private val provider: Provider by lazy { Conscrypt.newProvider() }
++
++    private val keyManager = object : X509ExtendedKeyManager() {
++        override fun getClientAliases(t: String?, i: Array<out Principal>?) = arrayOf(ALIAS)
++        override fun chooseClientAlias(t: Array<out String>?, i: Array<out Principal>?, s: Socket?) = ALIAS
++        override fun getServerAliases(t: String?, i: Array<out Principal>?): Array<String>? = null
++        override fun chooseServerAlias(t: String?, i: Array<out Principal>?, s: Socket?): String? = null
++        override fun getCertificateChain(a: String?) = arrayOf<X509Certificate>(identity.certificate)
++        override fun getPrivateKey(a: String?): PrivateKey = identity.keyPair.private
++    }
++    private val trustAll = object : X509TrustManager {
++        override fun checkClientTrusted(c: Array<out X509Certificate>?, a: String?) = Unit
++        override fun checkServerTrusted(c: Array<out X509Certificate>?, a: String?) = Unit
++        override fun getAcceptedIssuers() = arrayOf<X509Certificate>()
++    }
++
++    private fun context(): SSLContext = SSLContext.getInstance("TLSv1.3", provider).apply {
++        init(arrayOf<KeyManager>(keyManager), arrayOf<TrustManager>(trustAll), null)
++    }
++
++    fun wrap(plain: Socket, host: String, port: Int): SSLSocket {
++        val s = context().socketFactory.createSocket(plain, host, port, true) as SSLSocket
++        s.useClientMode = true
++        s.enabledProtocols = arrayOf("TLSv1.3")
++        s.startHandshake()
++        return s
++    }
++
++    fun channel(ssl: SSLSocket) = object : PairingChannel {
++        override val input: InputStream get() = ssl.inputStream
++        override val output: OutputStream get() = ssl.outputStream
++        override fun exportKeyingMaterial(label: String, length: Int): ByteArray =
++            Conscrypt.exportKeyingMaterial(ssl, label, null, length)
++    }
++
++    companion object { private const val ALIAS = "adb" }
++}
++
++/** [AdbTransport] over a loopback socket that upgrades to TLS on A_STLS. */
++class SocketAdbTransport(private val host: String, private val port: Int, private val tls: ConscryptTls,
++                         connectTimeoutMs: Int = 5000) : AdbTransport {
++    private var socket: Socket = Socket().apply { connect(InetSocketAddress(host, port), connectTimeoutMs); tcpNoDelay = true }
++    override var input: InputStream = socket.getInputStream()
++    override var output: OutputStream = socket.getOutputStream()
++
++    override fun upgradeToTls() {
++        val ssl = tls.wrap(socket, host, port)
++        socket = ssl; input = ssl.inputStream; output = ssl.outputStream
++    }
++
++    override fun close() { runCatching { socket.close() } }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/adb/PairingProtocol.kt b/app/src/main/java/org/evensteven/phone/simcap/adb/PairingProtocol.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd6b71278ca8067f3b9d007ecab2c9b8178ff4ae
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/adb/PairingProtocol.kt
+@@ -0,0 +1,169 @@
++package org.evensteven.phone.simcap.adb
++
++import java.io.ByteArrayOutputStream
++import java.io.IOException
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import javax.crypto.Cipher
++import javax.crypto.Mac
++import javax.crypto.spec.GCMParameterSpec
++import javax.crypto.spec.SecretKeySpec
++
++/**
++ * ADB Wireless-debugging pairing wire protocol (clean-room from AOSP
++ * packages/modules/adb pairing_connection.cpp, pairing_auth.cpp,
++ * aes_128_gcm.cpp, proto/pairing.proto; Apache-2.0 sources, read as spec).
++ *
++ * Layer: TLS 1.3 (client cert = our adb key cert, peer cert not verified) ->
++ * PairingPacket{version=1,type,payload BE u32} frames:
++ *   SPAKE2_MSG(0) both ways, then PEER_INFO(1) both ways encrypted with
++ *   AES-128-GCM (key = HKDF-SHA256(spake key, info "adb pairing_auth aes-128-gcm key"),
++ *   nonce = 8-byte LE message counter zero padded to 12, no AAD).
++ * SPAKE2 password = pairing code bytes || TLS exported keying material
++ * (label "adb-label\0", length 64, no context).
++ */
++object PairingProtocol {
++    const val VERSION = 1
++    const val TYPE_SPAKE2_MSG = 0
++    const val TYPE_PEER_INFO = 1
++    const val MAX_PEER_INFO_SIZE = 8192
++    const val MAX_PAYLOAD = MAX_PEER_INFO_SIZE * 2
++    const val PEER_TYPE_RSA_PUB_KEY = 0
++    const val PEER_TYPE_DEVICE_GUID = 1
++    const val EXPORT_LABEL = "adb-label\u0000"
++    const val EXPORT_LEN = 64
++    val CLIENT_NAME = "adb pair client\u0000".toByteArray(Charsets.US_ASCII)
++    val SERVER_NAME = "adb pair server\u0000".toByteArray(Charsets.US_ASCII)
++    private val HKDF_INFO = "adb pairing_auth aes-128-gcm key".toByteArray(Charsets.US_ASCII)
++
++    class Packet(val type: Int, val payload: ByteArray)
++
++    fun encodePacket(type: Int, payload: ByteArray): ByteArray =
++        ByteBuffer.allocate(6 + payload.size).order(ByteOrder.BIG_ENDIAN)
++            .put(VERSION.toByte()).put(type.toByte()).putInt(payload.size).put(payload).array()
++
++    /** Reads one packet; rejects wrong version, unknown type, empty or oversize payload (as adbd does). */
++    fun readPacket(input: java.io.InputStream): Packet {
++        val h = readFully(input, 6)
++        val version = h[0].toInt() and 0xff
++        val type = h[1].toInt() and 0xff
++        if (version != VERSION) throw IOException("pairing version mismatch $version")
++        if (type != TYPE_SPAKE2_MSG && type != TYPE_PEER_INFO) throw IOException("unknown pairing type $type")
++        val len = ByteBuffer.wrap(h, 2, 4).order(ByteOrder.BIG_ENDIAN).int
++        if (len <= 0 || len > MAX_PAYLOAD) throw IOException("bad pairing payload size $len")
++        return Packet(type, readFully(input, len))
++    }
++
++    internal fun readFully(input: java.io.InputStream, n: Int): ByteArray {
++        val b = ByteArray(n)
++        var o = 0
++        while (o < n) {
++            val r = input.read(b, o, n - o)
++            if (r < 0) throw IOException("eof after $o of $n")
++            o += r
++        }
++        return b
++    }
++
++    /** PeerInfo is a fixed 8192-byte struct: type byte then zero-padded data. */
++    fun peerInfo(type: Int, data: ByteArray): ByteArray {
++        require(data.size <= MAX_PEER_INFO_SIZE - 1)
++        val b = ByteArray(MAX_PEER_INFO_SIZE)
++        b[0] = type.toByte()
++        System.arraycopy(data, 0, b, 1, data.size)
++        return b
++    }
++
++    fun peerInfoData(info: ByteArray): Pair<Int, ByteArray> {
++        if (info.size != MAX_PEER_INFO_SIZE) throw IOException("peer info size ${info.size}")
++        val end = (1 until info.size).firstOrNull { info[it].toInt() == 0 } ?: info.size
++        return (info[0].toInt() and 0xff) to info.copyOfRange(1, end)
++    }
++
++    /** AES-128-GCM channel with per-direction counters, as adb's Aes128Gcm. */
++    class Cipher128(sharedKey: ByteArray) {
++        private val key = SecretKeySpec(hkdfSha256(sharedKey, HKDF_INFO, 16), "AES")
++        private var encSeq = 0L
++        private var decSeq = 0L
++
++        private fun nonce(seq: Long) = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).putLong(seq).array()
++
++        fun encrypt(plain: ByteArray): ByteArray {
++            val c = Cipher.getInstance("AES/GCM/NoPadding")
++            c.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce(encSeq)))
++            return c.doFinal(plain).also { encSeq++ }
++        }
++
++        fun decrypt(cipherText: ByteArray): ByteArray {
++            val c = Cipher.getInstance("AES/GCM/NoPadding")
++            c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, nonce(decSeq)))
++            return try {
++                c.doFinal(cipherText).also { decSeq++ }
++            } catch (e: java.security.GeneralSecurityException) {
++                throw IOException("pairing decrypt failed (wrong code?)", e)
++            }
++        }
++    }
++
++    /** HKDF-SHA256 with empty salt (RFC 5869), as BoringSSL HKDF(key, EVP_sha256, ikm, salt=null, info). */
++    fun hkdfSha256(ikm: ByteArray, info: ByteArray, len: Int): ByteArray {
++        val mac = Mac.getInstance("HmacSHA256")
++        mac.init(SecretKeySpec(ByteArray(32), "HmacSHA256"))
++        val prk = mac.doFinal(ikm)
++        mac.init(SecretKeySpec(prk, "HmacSHA256"))
++        val out = ByteArrayOutputStream()
++        var t = ByteArray(0)
++        var i = 1
++        while (out.size() < len) {
++            mac.update(t); mac.update(info); mac.update(i.toByte())
++            t = mac.doFinal(); out.write(t); i++
++        }
++        return out.toByteArray().copyOf(len)
++    }
++}
++
++/** What the TLS layer must give the pairing state machine (Conscrypt on device, a fake in tests). */
++interface PairingChannel {
++    val input: java.io.InputStream
++    val output: java.io.OutputStream
++    /** RFC 5705 exporter, label "adb-label\0", no context. */
++    fun exportKeyingMaterial(label: String, length: Int): ByteArray
++}
++
++/** Result of a successful pairing: the peer's (adbd) PeerInfo. */
++data class PairingResult(val peerType: Int, val peerData: ByteArray)
++
++/** One side of the pairing exchange. Used as client in the app, as server in tests. */
++class PairingSession(
++    private val channel: PairingChannel,
++    private val isClient: Boolean,
++    private val pairingCode: String,
++    private val ourPeerInfo: ByteArray,
++    private val spakeSeed: ByteArray? = null,
++) {
++    fun run(): PairingResult {
++        val exported = channel.exportKeyingMaterial(PairingProtocol.EXPORT_LABEL, PairingProtocol.EXPORT_LEN)
++        if (exported.size != PairingProtocol.EXPORT_LEN) throw IOException("exporter returned ${exported.size} bytes")
++        val password = pairingCode.toByteArray(Charsets.UTF_8) + exported
++        val spake = Spake2Ed25519(
++            isClient,
++            if (isClient) PairingProtocol.CLIENT_NAME else PairingProtocol.SERVER_NAME,
++            if (isClient) PairingProtocol.SERVER_NAME else PairingProtocol.CLIENT_NAME,
++            fixedPrivateSeed = spakeSeed,
++        )
++        val myMsg = spake.generateMessage(password)
++        channel.output.write(PairingProtocol.encodePacket(PairingProtocol.TYPE_SPAKE2_MSG, myMsg))
++        channel.output.flush()
++        val theirs = PairingProtocol.readPacket(channel.input)
++        if (theirs.type != PairingProtocol.TYPE_SPAKE2_MSG) throw IOException("expected SPAKE2_MSG got ${theirs.type}")
++        val key = spake.processMessage(theirs.payload) ?: throw IOException("invalid SPAKE2 message")
++        val cipher = PairingProtocol.Cipher128(key)
++
++        channel.output.write(PairingProtocol.encodePacket(PairingProtocol.TYPE_PEER_INFO, cipher.encrypt(ourPeerInfo)))
++        channel.output.flush()
++        val pk = PairingProtocol.readPacket(channel.input)
++        if (pk.type != PairingProtocol.TYPE_PEER_INFO) throw IOException("expected PEER_INFO got ${pk.type}")
++        val (t, d) = PairingProtocol.peerInfoData(cipher.decrypt(pk.payload))
++        return PairingResult(t, d)
++    }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/adb/Spake2Ed25519.kt b/app/src/main/java/org/evensteven/phone/simcap/adb/Spake2Ed25519.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..8610646884b8d801b492e6e11de108c5446b45ac
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/adb/Spake2Ed25519.kt
+@@ -0,0 +1,176 @@
++package org.evensteven.phone.simcap.adb
++
++import java.math.BigInteger
++import java.security.MessageDigest
++import java.security.SecureRandom
++
++/**
++ * Clean-room SPAKE2 over edwards25519, byte-compatible in design with the
++ * BoringSSL `spake25519` that AOSP adb pairing links against
++ * (https://github.com/google/boringssl/blob/master/crypto/curve25519/spake25519.cc).
++ * Written from that file's algorithm description only; no GPL code is copied.
++ *
++ * Variable-time BigInteger arithmetic: acceptable here because the peer is
++ * adbd on the same handset (localhost), the secret is a one-shot six digit
++ * pairing code, and no remote timing oracle exists. Do not reuse elsewhere.
++ *
++ * Known-answer interop with a real adbd is UNTESTED (BoringSSL ships no fixed
++ * vectors: "TODO(agl): add tests with fixed vectors", spake25519_test.cc).
++ */
++class Spake2Ed25519(
++    private val isClient: Boolean,
++    private val myName: ByteArray,
++    private val theirName: ByteArray,
++    private val random: SecureRandom = SecureRandom(),
++    /** Test hook: fixed 64 random bytes in place of the ephemeral secret. */
++    private val fixedPrivateSeed: ByteArray? = null,
++) {
++    private var privateScalar: BigInteger? = null
++    private var passwordScalar: BigInteger? = null
++    private var passwordHash: ByteArray? = null
++    private var myMsg: ByteArray? = null
++
++    /** Role alice (client) masks with M; bob (server) masks with N. */
++    fun generateMessage(password: ByteArray): ByteArray {
++        check(myMsg == null) { "message already generated" }
++        val seed = fixedPrivateSeed ?: ByteArray(64).also { random.nextBytes(it) }
++        // reduce mod l, then multiply by the cofactor 8 so it clears torsion later.
++        val priv = leInt(seed).mod(L).shiftLeft(3)
++        privateScalar = priv
++        val pw = MessageDigest.getInstance("SHA-512").digest(password)
++        passwordHash = pw
++        var s = leInt(pw).mod(L)
++        // BoringSSL "password_scalar hack": add multiples of l until divisible by 8.
++        // Peer-visible effect only differs by small-order points that cancel.
++        var order = L
++        for (bit in 0..2) {
++            if (s.testBit(bit)) s = s.add(order)
++            order = order.shiftLeft(1)
++        }
++        check(s.and(BigInteger.valueOf(7)) == BigInteger.ZERO)
++        passwordScalar = s
++        val p = Ed.scalarMulBase(priv)
++        val mask = Ed.mul(if (isClient) Ed.M else Ed.N, s)
++        val msg = Ed.encode(Ed.add(p, mask))
++        myMsg = msg
++        return msg.copyOf()
++    }
++
++    /** Returns the 64-byte SPAKE2 key (SHA-512 transcript hash); null if their message is invalid. */
++    fun processMessage(theirMsg: ByteArray): ByteArray? {
++        val mine = myMsg ?: error("generateMessage first")
++        if (theirMsg.size != 32) return null
++        val q = Ed.decode(theirMsg) ?: return null
++        val peersMask = Ed.mul(if (isClient) Ed.N else Ed.M, passwordScalar!!)
++        val unmasked = Ed.add(q, Ed.negate(peersMask))
++        val dh = Ed.encode(Ed.mul(unmasked, privateScalar!!))
++        val sha = MessageDigest.getInstance("SHA-512")
++        fun upd(b: ByteArray) {
++            var l = b.size.toLong()
++            val le = ByteArray(8) { val v = (l and 0xff).toByte(); l = l shr 8; v }
++            sha.update(le); sha.update(b)
++        }
++        if (isClient) {
++            upd(myName); upd(theirName); upd(mine); upd(theirMsg)
++        } else {
++            upd(theirName); upd(myName); upd(theirMsg); upd(mine)
++        }
++        upd(dh)
++        upd(passwordHash!!)
++        return sha.digest()
++    }
++
++    companion object {
++        val L: BigInteger = BigInteger.ONE.shiftLeft(252)
++            .add(BigInteger("27742317777372353535851937790883648493"))
++
++        internal fun leInt(b: ByteArray): BigInteger {
++            val r = ByteArray(b.size) { b[b.size - 1 - it] }
++            return BigInteger(1, r)
++        }
++    }
++}
++
++/** Minimal affine edwards25519 arithmetic (complete formulas, a = -1). */
++internal object Ed {
++    val P: BigInteger = BigInteger.ONE.shiftLeft(255).subtract(BigInteger.valueOf(19))
++    val D: BigInteger = BigInteger.valueOf(-121665).multiply(BigInteger.valueOf(121666).modInverse(P)).mod(P)
++    private val I: BigInteger = BigInteger.valueOf(2).modPow(P.subtract(BigInteger.ONE).shiftRight(2), P)
++
++    data class Pt(val x: BigInteger, val y: BigInteger)
++
++    val IDENTITY = Pt(BigInteger.ZERO, BigInteger.ONE)
++
++    // Standard base point (RFC 8032 section 5.1).
++    val B: Pt = run {
++        val y = BigInteger.valueOf(4).multiply(BigInteger.valueOf(5).modInverse(P)).mod(P)
++        decodeY(y, sign = 0)!!
++    }
++
++    // SPAKE2 constants from BoringSSL spake25519.cc header comment.
++    val N: Pt = decode(hex("10e3df0ae37d8e7a99b5fe74b44672103dbddcbd06af680d71329a11693bc778"))!!
++    val M: Pt = decode(hex("5ada7e4bf6ddd9adb6626d32131c6b5c51a1e347a3478f53cfcf441b88eed12e"))!!
++
++    fun add(a: Pt, b: Pt): Pt {
++        val x1y2 = a.x.multiply(b.y); val y1x2 = a.y.multiply(b.x)
++        val y1y2 = a.y.multiply(b.y); val x1x2 = a.x.multiply(b.x)
++        val dxy = D.multiply(x1x2).multiply(y1y2).mod(P)
++        val x3 = x1y2.add(y1x2).multiply(BigInteger.ONE.add(dxy).modInverse(P)).mod(P)
++        val y3 = y1y2.add(x1x2).multiply(BigInteger.ONE.subtract(dxy).mod(P).modInverse(P)).mod(P)
++        return Pt(x3, y3)
++    }
++
++    fun negate(a: Pt) = Pt(a.x.negate().mod(P), a.y)
++
++    fun mul(p: Pt, k: BigInteger): Pt {
++        var r = IDENTITY
++        var q = p
++        for (i in 0 until k.bitLength()) {
++            if (k.testBit(i)) r = add(r, q)
++            q = add(q, q)
++        }
++        return r
++    }
++
++    fun scalarMulBase(k: BigInteger) = mul(B, k)
++
++    fun onCurve(p: Pt): Boolean {
++        val x2 = p.x.multiply(p.x).mod(P); val y2 = p.y.multiply(p.y).mod(P)
++        return y2.subtract(x2).subtract(BigInteger.ONE).subtract(D.multiply(x2).multiply(y2)).mod(P) == BigInteger.ZERO
++    }
++
++    fun encode(p: Pt): ByteArray {
++        val out = ByteArray(32)
++        val yb = p.y.toByteArray() // big endian, possibly with sign byte
++        for (i in 0 until 32) {
++            val idx = yb.size - 1 - i
++            out[i] = if (idx >= 0) yb[idx] else 0
++        }
++        if (p.x.testBit(0)) out[31] = (out[31].toInt() or 0x80).toByte()
++        return out
++    }
++
++    fun decode(b: ByteArray): Pt? {
++        if (b.size != 32) return null
++        val sign = (b[31].toInt() ushr 7) and 1
++        val c = b.copyOf(); c[31] = (c[31].toInt() and 0x7f).toByte()
++        val y = Spake2Ed25519.leInt(c)
++        if (y >= P) return null
++        return decodeY(y, sign)
++    }
++
++    private fun decodeY(y: BigInteger, sign: Int): Pt? {
++        val y2 = y.multiply(y).mod(P)
++        val u = y2.subtract(BigInteger.ONE).mod(P)
++        val v = D.multiply(y2).add(BigInteger.ONE).mod(P)
++        val x2 = u.multiply(v.modInverse(P)).mod(P)
++        var x = x2.modPow(P.add(BigInteger.valueOf(3)).shiftRight(3), P)
++        if (x.multiply(x).subtract(x2).mod(P) != BigInteger.ZERO) x = x.multiply(I).mod(P)
++        if (x.multiply(x).subtract(x2).mod(P) != BigInteger.ZERO) return null
++        if (x == BigInteger.ZERO && sign == 1) return null
++        if ((if (x.testBit(0)) 1 else 0) != sign) x = P.subtract(x)
++        return Pt(x, y)
++    }
++
++    fun hex(s: String): ByteArray = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/adb/WirelessDebugPairing.kt b/app/src/main/java/org/evensteven/phone/simcap/adb/WirelessDebugPairing.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..a12340ddba4c9e732a4a12df6fe2db8f058947ce
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/adb/WirelessDebugPairing.kt
+@@ -0,0 +1,67 @@
++package org.evensteven.phone.simcap.adb
++
++import android.content.Context
++import android.net.nsd.NsdManager
++import android.net.nsd.NsdServiceInfo
++import java.net.InetSocketAddress
++import java.net.Socket
++import java.security.interfaces.RSAPublicKey
++import java.util.concurrent.CountDownLatch
++import java.util.concurrent.TimeUnit
++
++/**
++ * Pairing and connecting to the handset's own adbd (Developer options >
++ * Wireless debugging). Needs the user to turn Wireless debugging on, tap "Pair
++ * device with pairing code" and give us the code and port shown there.
++ */
++class WirelessDebugPairing(private val context: Context, private val keys: AdbKeyStore) {
++    private val tls by lazy { ConscryptTls(keys.loadOrCreate()) }
++
++    /** One-time pairing; throws IOException("... wrong code?") on a bad code. */
++    fun pair(port: Int, code: String, host: String = "127.0.0.1") {
++        val id = keys.loadOrCreate()
++        val plain = Socket().apply { connect(InetSocketAddress(host, port), 5000); soTimeout = 15000 }
++        val ssl = tls.wrap(plain, host, port)
++        try {
++            val info = PairingProtocol.peerInfo(PairingProtocol.PEER_TYPE_RSA_PUB_KEY,
++                AdbKeys.adbPublicKeyText(id.keyPair.public as RSAPublicKey))
++            PairingSession(tls.channel(ssl), isClient = true, pairingCode = code, ourPeerInfo = info).run()
++        } finally { runCatching { ssl.close() } }
++    }
++
++    fun connect(port: Int, host: String = "127.0.0.1"): AdbConnection =
++        AdbConnection(SocketAdbTransport(host, port, tls)).also { it.connect() }
++
++    /** Discovers the current connect port via mDNS `_adb-tls-connect._tcp` (changes whenever Wireless debugging is toggled). */
++    fun discoverConnectPort(timeoutMs: Long = 5000): Int? = discover("_adb-tls-connect._tcp", timeoutMs)
++    fun discoverPairingPort(timeoutMs: Long = 15000): Int? = discover("_adb-tls-pairing._tcp", timeoutMs)
++
++    private fun discover(type: String, timeoutMs: Long): Int? {
++        val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
++        val latch = CountDownLatch(1)
++        var found: Int? = null
++        val local = java.net.NetworkInterface.getNetworkInterfaces().toList()
++            .flatMap { it.inetAddresses.toList() }.map { it.hostAddress }.toSet()
++        val l = object : NsdManager.DiscoveryListener {
++            override fun onDiscoveryStarted(t: String?) = Unit
++            override fun onStopDiscoveryFailed(t: String?, e: Int) = Unit
++            override fun onStartDiscoveryFailed(t: String?, e: Int) { latch.countDown() }
++            override fun onDiscoveryStopped(t: String?) = Unit
++            override fun onServiceLost(i: NsdServiceInfo?) = Unit
++            @Suppress("DEPRECATION")
++            override fun onServiceFound(i: NsdServiceInfo) {
++                nsd.resolveService(i, object : NsdManager.ResolveListener {
++                    override fun onResolveFailed(s: NsdServiceInfo?, e: Int) = Unit
++                    override fun onServiceResolved(s: NsdServiceInfo) {
++                        // only accept a service hosted on this very handset
++                        if (s.host?.hostAddress in local || s.host?.isLoopbackAddress == true) { found = s.port; latch.countDown() }
++                    }
++                })
++            }
++        }
++        nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, l)
++        latch.await(timeoutMs, TimeUnit.MILLISECONDS)
++        runCatching { nsd.stopServiceDiscovery(l) }
++        return found
++    }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/captions/CaptionModel.kt b/app/src/main/java/org/evensteven/phone/simcap/captions/CaptionModel.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..fda2861c917d901063c24b4ef808c7e4323c6991
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/captions/CaptionModel.kt
+@@ -0,0 +1,38 @@
++package org.evensteven.phone.simcap.captions
++
++import org.evensteven.phone.simcap.helper.Side
++import org.evensteven.phone.sip.PcmTapDirection
++
++/** Caption speaker label. FAR = the other party, NEAR = this phone's user, BOTH = unseparated mix. */
++enum class Speaker { FAR, NEAR, BOTH }
++
++data class CaptionLine(val speaker: Speaker, val text: String, val final: Boolean, val atMs: Long)
++
++/**
++ * The spike's PcmTapDirection only has NEAR and FAR. A mixed VOICE_CALL stream
++ * rides the FAR lane and [CaptionStore.markMixed] relabels it [Speaker.BOTH],
++ * so the existing contract needs no change.
++ */
++fun Side.toTapDirection() = if (this == Side.NEAR) PcmTapDirection.NEAR else PcmTapDirection.FAR
++
++/** Bounded in-memory caption list (nothing is written to disk). */
++class CaptionStore(private val capacity: Int = 200, private val clock: () -> Long = System::currentTimeMillis) {
++    private val lines = ArrayDeque<CaptionLine>()
++    private var mixed = false
++    private var listener: (List<CaptionLine>) -> Unit = {}
++
++    @Synchronized fun markMixed(m: Boolean) { mixed = m }
++    @Synchronized fun setListener(l: (List<CaptionLine>) -> Unit) { listener = l }
++    @Synchronized fun snapshot(): List<CaptionLine> = lines.toList()
++
++    @Synchronized fun add(direction: PcmTapDirection, text: String, final: Boolean) {
++        val sp = if (mixed) Speaker.BOTH else if (direction == PcmTapDirection.NEAR) Speaker.NEAR else Speaker.FAR
++        val last = lines.lastOrNull()
++        if (last != null && !last.final && last.speaker == sp) lines.removeLast()
++        lines.addLast(CaptionLine(sp, text, final, clock()))
++        while (lines.size > capacity) lines.removeFirst()
++        listener(lines.toList())
++    }
++
++    @Synchronized fun clear() { lines.clear(); listener(emptyList()) }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/captions/ChunkedAsrTranscriber.kt b/app/src/main/java/org/evensteven/phone/simcap/captions/ChunkedAsrTranscriber.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..202fe1cffd894813bdde14055fb8219cdae06d3b
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/captions/ChunkedAsrTranscriber.kt
+@@ -0,0 +1,64 @@
++package org.evensteven.phone.simcap.captions
++
++import org.evensteven.phone.simcap.PcmUtil
++import org.evensteven.phone.sip.BackendAvailability
++import org.evensteven.phone.sip.PcmTapDirection
++import org.evensteven.phone.sip.Transcriber
++import org.evensteven.phone.sip.TranscriptionBackendId
++import org.evensteven.phone.sip.TranscriptionListener
++
++/** A one-shot recogniser for an utterance of 16 kHz mono PCM (whisper.cpp JNI would implement this). */
++interface UtteranceRecognizer {
++    /** null = available, else the honest reason it is not. */
++    fun availability(): String?
++    fun transcribe(pcm16k: ShortArray): String
++}
++
++/**
++ * Adapts a chunk recogniser to the spike's [Transcriber] contract: per
++ * direction it resamples to 16 kHz, cuts utterances with [UtteranceSegmenter]
++ * and reports each recognised utterance via [TranscriptionListener.onFinal].
++ * Recognition runs synchronously on the caller's thread (a worker, never UI).
++ */
++class ChunkedAsrTranscriber(
++    override val id: TranscriptionBackendId,
++    private val recognizer: UtteranceRecognizer,
++    private val listener: TranscriptionListener,
++    private val segmenterFactory: (onUtt: (ShortArray) -> Unit) -> UtteranceSegmenter =
++        { cb -> UtteranceSegmenter(onUtterance = cb) },
++) : Transcriber {
++    private class Lane(val seg: UtteranceSegmenter, val res: PcmUtil.Resampler?, val rate: Int)
++    private val lanes = HashMap<PcmTapDirection, Lane>()
++    private var started = false
++
++    override fun isAvailable(): BackendAvailability {
++        val why = recognizer.availability()
++        return BackendAvailability(id, why == null, why)
++    }
++
++    override fun start() { started = true }
++
++    override fun stop() {
++        if (!started) return
++        started = false
++        lanes.values.forEach { runCatching { it.seg.flush() } }
++        lanes.clear()
++    }
++
++    override fun pushPcm(direction: PcmTapDirection, frames: ShortArray, sampleRateHz: Int) {
++        if (!started) return
++        val lane = lanes.getOrPut(direction) {
++            Lane(
++                segmenterFactory { utt -> emit(direction, utt) },
++                if (sampleRateHz == PcmUtil.ASR_RATE) null else PcmUtil.Resampler(sampleRateHz),
++                sampleRateHz,
++            )
++        }
++        lane.seg.push(lane.res?.process(frames) ?: frames)
++    }
++
++    private fun emit(direction: PcmTapDirection, utt: ShortArray) {
++        val text = try { recognizer.transcribe(utt).trim() } catch (_: Throwable) { return }
++        if (text.isNotEmpty()) listener.onFinal(id, direction, text)
++    }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/captions/UtteranceSegmenter.kt b/app/src/main/java/org/evensteven/phone/simcap/captions/UtteranceSegmenter.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..d646ddeff12177c5de5b95177ab44dff649240e2
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/captions/UtteranceSegmenter.kt
+@@ -0,0 +1,78 @@
++package org.evensteven.phone.simcap.captions
++
++import org.evensteven.phone.simcap.PcmUtil
++
++/**
++ * Energy-based utterance cutter for one audio side at 16 kHz. Chunk-based
++ * recognisers (whisper.cpp) want utterance-sized buffers, not a firehose.
++ * A frame is "speech" when its RMS >= [speechRms]; an utterance ends after
++ * [hangoverMs] of non-speech, or is force-cut at [maxUtteranceMs]; utterances
++ * with less than [minUtteranceMs] of voiced audio are dropped as clicks.
++ * [partialEveryMs] > 0 additionally emits growing snapshots for live partials.
++ */
++class UtteranceSegmenter(
++    private val sampleRate: Int = PcmUtil.ASR_RATE,
++    private val speechRms: Double = 300.0,
++    private val hangoverMs: Int = 600,
++    private val minUtteranceMs: Int = 250,
++    private val maxUtteranceMs: Int = 15_000,
++    private val partialEveryMs: Int = 0,
++    private val frameMs: Int = 20,
++    private val onPartial: (ShortArray) -> Unit = {},
++    private val onUtterance: (ShortArray) -> Unit,
++) {
++    private val frameLen = sampleRate * frameMs / 1000
++    private var pending = ShortArray(0)
++    private var utt = ArrayList<ShortArray>()
++    private var uttSamples = 0
++    private var silentRun = 0
++    private var sinceLastPartial = 0
++    private var inSpeech = false
++
++    fun push(samples: ShortArray) {
++        val data = pending + samples
++        var off = 0
++        while (data.size - off >= frameLen) {
++            handleFrame(data.copyOfRange(off, off + frameLen))
++            off += frameLen
++        }
++        pending = data.copyOfRange(off, data.size)
++    }
++
++    /** Flush at call end: emit an open utterance if long enough. */
++    fun flush() {
++        if (pending.isNotEmpty() && inSpeech) { utt += pending; uttSamples += pending.size }
++        pending = ShortArray(0)
++        finish()
++    }
++
++    private fun handleFrame(f: ShortArray) {
++        val speech = PcmUtil.rms(f) >= speechRms
++        if (!inSpeech) {
++            if (!speech) return
++            inSpeech = true
++        }
++        utt += f; uttSamples += f.size
++        if (speech) silentRun = 0 else silentRun += f.size
++        sinceLastPartial += f.size
++        if (partialEveryMs > 0 && sinceLastPartial >= sampleRate * partialEveryMs / 1000 && silentRun == 0) {
++            sinceLastPartial = 0
++            onPartial(concat())
++        }
++        if (silentRun >= sampleRate * hangoverMs / 1000 || uttSamples >= sampleRate * maxUtteranceMs / 1000) finish()
++    }
++
++    private fun concat(): ShortArray {
++        val out = ShortArray(uttSamples); var o = 0
++        for (f in utt) { System.arraycopy(f, 0, out, o, f.size); o += f.size }
++        return out
++    }
++
++    private fun finish() {
++        if (!inSpeech) return
++        val voiced = uttSamples - silentRun
++        val all = concat()
++        utt = ArrayList(); uttSamples = 0; silentRun = 0; sinceLastPartial = 0; inSpeech = false
++        if (voiced.toLong() * 1000 / sampleRate >= minUtteranceMs) onUtterance(all)
++    }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/helper/AudioSourcePlan.kt b/app/src/main/java/org/evensteven/phone/simcap/helper/AudioSourcePlan.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..d6206763c2e4825e86d9802e0d31d4da758e6f2c
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/helper/AudioSourcePlan.kt
+@@ -0,0 +1,56 @@
++package org.evensteven.phone.simcap.helper
++
++/**
++ * Chooses which android.media.MediaRecorder.AudioSource ids the helper records.
++ * Ids are the platform constants VOICE_UPLINK=2, VOICE_DOWNLINK=3, VOICE_CALL=4
++ * (https://developer.android.com/reference/android/media/MediaRecorder.AudioSource);
++ * recording them needs CAPTURE_AUDIO_OUTPUT, which the shell uid holds
++ * (device evidence: RESULT-shell-capture.md).
++ *
++ * Preference: separate DOWNLINK (far end) + UPLINK (near end) so captions are
++ * labelled by side; if only one separate source opens, keep it and report the
++ * missing side; if neither opens, VOICE_CALL (one mixed stream, side MIX).
++ */
++object AudioSourcePlan {
++    const val VOICE_UPLINK = 2
++    const val VOICE_DOWNLINK = 3
++    const val VOICE_CALL = 4
++
++    const val MASK_DOWN = 1
++    const val MASK_UP = 2
++    const val MASK_MIX = 4
++
++    /** Opens a source; returns true when the AudioRecord initialised AND started. Must not throw. */
++    fun interface Opener { fun open(source: Int): Boolean }
++
++    data class Selection(val sources: List<Int>, val notes: List<String>) {
++        val mask: Int get() = sources.fold(0) { m, s ->
++            m or when (s) { VOICE_DOWNLINK -> MASK_DOWN; VOICE_UPLINK -> MASK_UP; else -> MASK_MIX }
++        }
++        val ok: Boolean get() = sources.isNotEmpty()
++    }
++
++    fun select(opener: Opener, closer: (Int) -> Unit = {}): Selection {
++        val notes = ArrayList<String>()
++        val opened = ArrayList<Int>()
++        for (s in intArrayOf(VOICE_DOWNLINK, VOICE_UPLINK)) {
++            if (safe(opener, s)) opened += s else notes += "${name(s)} unavailable"
++        }
++        if (opened.isNotEmpty()) return Selection(opened, notes)
++        if (safe(opener, VOICE_CALL)) return Selection(listOf(VOICE_CALL), notes + "fell back to VOICE_CALL mix (no side labels)")
++        return Selection(emptyList(), notes + "VOICE_CALL unavailable")
++    }
++
++    /**
++     * Runtime fallback: when separate sources deliver only digital silence for
++     * the whole probe window but VOICE_CALL has not been tried yet, switch to it.
++     */
++    fun nextAfterSilence(current: Selection): Int? =
++        if (VOICE_CALL !in current.sources) VOICE_CALL else null
++
++    fun name(s: Int) = when (s) { VOICE_UPLINK -> "VOICE_UPLINK"; VOICE_DOWNLINK -> "VOICE_DOWNLINK"; VOICE_CALL -> "VOICE_CALL"; else -> "source$s" }
++
++    fun sideOf(s: Int): Side = when (s) { VOICE_DOWNLINK -> Side.FAR; VOICE_UPLINK -> Side.NEAR; else -> Side.MIX }
++
++    private fun safe(o: Opener, s: Int) = try { o.open(s) } catch (_: Throwable) { false }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/helper/CaptureHelperMain.kt b/app/src/main/java/org/evensteven/phone/simcap/helper/CaptureHelperMain.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b7fc857f0f8ccd3668414cc699bea454fff7d3b
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/helper/CaptureHelperMain.kt
+@@ -0,0 +1,155 @@
++package org.evensteven.phone.simcap.helper
++
++import android.annotation.SuppressLint
++import android.content.Context
++import android.content.ContextWrapper
++import android.media.AudioFormat
++import android.media.AudioRecord
++import android.os.Looper
++import java.io.InputStream
++import java.io.OutputStream
++import java.util.concurrent.atomic.AtomicBoolean
++
++/**
++ * Entry point of the privileged helper. Launched by the app over its own paired
++ * wireless-debugging adb connection, so it runs as uid 2000 (shell):
++ *
++ *   CLASSPATH=<EvenSteven base.apk> app_process /system/bin \
++ *       org.evensteven.phone.simcap.helper.CaptureHelperMain
++ *
++ * (same trick as scrcpy-server: code lives in the app's APK, no second app.)
++ * stdout (the adb `exec:` stream) carries [HelperProtocol] frames; stdin
++ * carries 1-byte commands: 'Q' quit, 'M' switch to VOICE_CALL mix. EOF on stdin
++ * or a write failure on stdout = the app is gone: stop recording and exit.
++ * Nothing is written to disk and nothing listens on a socket.
++ *
++ * Device status: compiled and unit-tested only for its pure parts
++ * ([AudioSourcePlan], [HelperProtocol]); the AudioRecord/shell-context path is
++ * modelled on scrcpy's server and was proven by scrcpy, NOT by this class.
++ */
++object CaptureHelperMain {
++    private const val CHUNK_MS = 20
++
++    @JvmStatic
++    fun main(args: Array<String>) {
++        val out = System.out
++        val stdin = System.`in`
++        val send = { b: ByteArray -> synchronized(out) { HelperProtocol.write(out, b) } }
++        try {
++            run(stdin, out, send)
++        } catch (t: Throwable) {
++            runCatching { send(HelperProtocol.text(FrameType.ERROR, "helper: ${t.javaClass.simpleName}: ${t.message}")) }
++        }
++        System.exit(0)
++    }
++
++    private fun run(stdin: InputStream, out: OutputStream, send: (ByteArray) -> Unit) {
++        val ctx = ShellContext.create()
++        val stop = AtomicBoolean(false)
++        val wantMix = AtomicBoolean(false)
++        Thread({
++            try {
++                while (true) {
++                    when (stdin.read()) {
++                        -1, 'Q'.code -> { stop.set(true); return@Thread }
++                        'M'.code -> wantMix.set(true)
++                    }
++                }
++            } catch (_: Throwable) { stop.set(true) }
++        }, "cmd").apply { isDaemon = true; start() }
++
++        // Try 16 kHz first (what the recogniser wants), then 48 kHz.
++        for (rate in intArrayOf(16000, 48000)) {
++            val records = HashMap<Int, AudioRecord>()
++            val sel = AudioSourcePlan.select({ src ->
++                val r = build(ctx, src, rate)
++                if (r != null) records[src] = r
++                r != null
++            })
++            if (!sel.ok) { records.values.forEach { it.release() }; if (rate == 48000) {
++                send(HelperProtocol.text(FrameType.ERROR, "no call audio source opened: " + sel.notes.joinToString("; ")))
++                return
++            } else continue }
++            send(HelperProtocol.hello(rate, sel.mask))
++            sel.notes.forEach { send(HelperProtocol.text(FrameType.STATUS, it)) }
++            pump(records, rate, stop, wantMix, send, ctx)
++            return
++        }
++    }
++
++    private fun pump(records: HashMap<Int, AudioRecord>, rate: Int, stop: AtomicBoolean, wantMix: AtomicBoolean,
++                     send: (ByteArray) -> Unit, ctx: Context) {
++        val threads = ArrayList<Thread>()
++        val frame = rate * CHUNK_MS / 1000
++        val live = HashMap(records)
++        fun reader(src: Int, rec: AudioRecord) = Thread({
++            val buf = ShortArray(frame)
++            try {
++                while (!stop.get()) {
++                    val n = rec.read(buf, 0, buf.size)
++                    if (n < 0) { send(HelperProtocol.text(FrameType.ERROR, "read error $n on ${AudioSourcePlan.name(src)}")); break }
++                    if (n > 0) send(HelperProtocol.pcm(AudioSourcePlan.sideOf(src), buf, n))
++                }
++            } catch (_: Throwable) { stop.set(true) }
++        }, "rec-$src").apply { start() }
++        live.forEach { (s, r) -> threads += reader(s, r) }
++        var mixStarted = false
++        while (!stop.get()) {
++            if (wantMix.get() && !mixStarted) {
++                mixStarted = true
++                val mix = build(ctx, AudioSourcePlan.VOICE_CALL, rate)
++                if (mix != null) { live[AudioSourcePlan.VOICE_CALL] = mix; threads += reader(AudioSourcePlan.VOICE_CALL, mix)
++                    send(HelperProtocol.text(FrameType.STATUS, "switched: VOICE_CALL mix added")) }
++                else send(HelperProtocol.text(FrameType.STATUS, "VOICE_CALL mix unavailable"))
++            }
++            try { Thread.sleep(100) } catch (_: InterruptedException) { break }
++        }
++        stop.set(true)
++        live.values.forEach { runCatching { it.stop() }; runCatching { it.release() } }
++        threads.forEach { runCatching { it.join(500) } }
++        runCatching { send(HelperProtocol.end()) }
++    }
++
++    /** Builds and starts an AudioRecord attributed to com.android.shell; null when it cannot initialise. */
++    @Suppress("MissingPermission")
++    private fun build(ctx: Context, source: Int, rate: Int): AudioRecord? = try {
++        val fmt = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
++            .setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build()
++        val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
++        val b = AudioRecord.Builder().setAudioSource(source).setAudioFormat(fmt)
++            .setBufferSizeInBytes(maxOf(minBuf, rate * 2 / 2))
++        // Hidden Builder#setContext(Context): attribution must say com.android.shell (as scrcpy's FakeContext).
++        runCatching { b.javaClass.getMethod("setContext", Context::class.java).invoke(b, ctx) }
++        val r = b.build()
++        if (r.state != AudioRecord.STATE_INITIALIZED) { r.release(); null }
++        else { r.startRecording(); if (r.recordingState == AudioRecord.RECORDSTATE_RECORDING) r else { r.release(); null } }
++    } catch (_: Throwable) { null }
++}
++
++/**
++ * A Context claiming to be the shell package, built from a fabricated
++ * ActivityThread exactly as scrcpy's server does (reflection on hidden APIs;
++ * works because the process runs as shell/uid 2000 under app_process).
++ */
++internal object ShellContext {
++    const val PACKAGE = "com.android.shell"
++    const val SHELL_UID = 2000
++
++    fun create(): Context {
++        if (Looper.getMainLooper() == null) Looper.prepareMainLooper()
++        val atClass = Class.forName("android.app.ActivityThread")
++        val ctor = atClass.getDeclaredConstructor().apply { isAccessible = true }
++        val thread = ctor.newInstance()
++        atClass.getDeclaredField("sCurrentActivityThread").apply { isAccessible = true }.set(null, thread)
++        atClass.getDeclaredField("mSystemThread").apply { isAccessible = true }.setBoolean(thread, true)
++        val system = atClass.getDeclaredMethod("getSystemContext").invoke(thread) as Context
++        return object : ContextWrapper(system) {
++            override fun getPackageName() = PACKAGE
++            override fun getOpPackageName() = PACKAGE
++            override fun getApplicationContext(): Context = this
++            @SuppressLint("NewApi")
++            override fun getAttributionSource(): android.content.AttributionSource =
++                android.content.AttributionSource.Builder(SHELL_UID).setPackageName(PACKAGE).build()
++        }
++    }
++}
+diff --git a/app/src/main/java/org/evensteven/phone/simcap/helper/HelperProtocol.kt b/app/src/main/java/org/evensteven/phone/simcap/helper/HelperProtocol.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..91dfdbd9db6f438a5ff15dd927a81c8fa90941d6
+--- /dev/null
++++ b/app/src/main/java/org/evensteven/phone/simcap/helper/HelperProtocol.kt
+@@ -0,0 +1,87 @@
++package org.evensteven.phone.simcap.helper
++
++import java.io.IOException
++import java.io.OutputStream
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++
++/**
++ * Framing between the shell-uid capture helper (stdout of `app_process`, carried
++ * by an adb `exec:` stream) and the app. Android-free so both sides and the unit
++ * tests share it.
++ *
++ * Frame = magic u32 'SCP1' | type u8 | side u8 | reserved u16 | length u32 | payload (all big endian, 12 byte header).
++ * HELLO payload = sampleRate u32 | sourceMask u8 (see [AudioSourcePlan]) | reserved 3 bytes.
++ * PCM payload = signed 16-bit little-endian mono samples.
++ * STATUS / ERROR payload = UTF-8 text. END = empty.
++ */
++enum class FrameType(val code: Int) { HELLO(1), PCM(2), STATUS(3), ERROR(4), END(5);
++    companion object { fun of(c: Int) = entries.firstOrNull { it.code == c } }
++}
++
++/** Which party a PCM frame belongs to. DOWNLINK = far end; UPLINK = this phone's user; MIX = both (VOICE_CALL). */
++enum class Side(val code: Int) { FAR(0), NEAR(1), MIX(2);
++    companion object { fun of(c: Int) = entries.firstOrNull { it.code == c } }
++}
++
++class HelperFrame(val type: FrameType, val side: Side, val payload: ByteArray) {
++    fun samples(): ShortArray {
++        val bb = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN)
++        return ShortArray(payload.size / 2) { bb.short }
++    }
++    fun text(): String = String(payload, Charsets.UTF_8)
++    fun helloRate(): Int = ByteBuffer.wrap(payload).order(ByteOrder.BIG_ENDIAN).int
++    fun helloSources(): Int = payload[4].toInt() and 0xff
++}
++
++object HelperProtocol {
++    const val MAGIC = 0x53435031
++    const val HEADER = 12
++    const val MAX_PAYLOAD = 64 * 1024
++
++    fun encode(type: FrameType, side: Side, payload: ByteArray): ByteArray {
++        require(payload.size <= MAX_PAYLOAD)
++        return ByteBuffer.allocate(HEADER + payload.size).order(ByteOrder.BIG_ENDIAN)
++            .putInt(MAGIC).put(type.code.toByte()).put(side.code.toByte()).putShort(0)
++            .putInt(payload.size).put(payload).array()
++    }
++
++    fun hello(sampleRate: Int, sourceMask: Int) = encode(
++        FrameType.HELLO, Side.MIX,
++        ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN).putInt(sampleRate).put(sourceMask.toByte()).array()
++    )
++
++    fun pcm(side: Side, samples: ShortArray, count: Int = samples.size): ByteArray {
++        val bb = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
++        for (i in 0 until count) bb.putShort(samples[i])
++        return encode(FrameType.PCM, side, bb.array())
++    }
++
++    fun text(type: FrameType, s: String) = encode(type, Side.MIX, s.toByteArray(Charsets.UTF_8))
++    fun end() = encode(FrameType.END, Side.MIX, ByteArray(0))
++
++    fun write(out: OutputStream, frame: ByteArray) { out.write(frame); out.flush() }
++}
++
++/** Incremental decoder: feed arbitrary chunks, get complete frames. Throws on a corrupt stream. */
++class FrameDecoder {
++    private var buf = ByteArray(0)
++
++    fun feed(chunk: ByteArray, len: Int = chunk.size): List<HelperFrame> {
++        buf += chunk.copyOf(len)
++        val out = ArrayList<HelperFrame>()
++        while (buf.size >= HelperProtocol.HEADER) {
++            val bb = ByteBuffer.wrap(buf).order(ByteOrder.BIG_ENDIAN)
++            if (bb.int != HelperProtocol.MAGIC) throw IOException("helper stream: bad magic")
++            val type = FrameType.of(bb.get().toInt() and 0xff) ?: throw IOException("helper stream: bad type")
++            val side = Side.of(bb.get().toInt() and 0xff) ?: throw IOException("helper stream: bad side")
++            bb.short
++            val n = bb.int
++            if (n < 0 || n > HelperProtocol.MAX_PAYLOAD) throw IOException("helper stream: bad length $n")
++            if (buf.size < HelperProtocol.HEADER + n) break
++            out += HelperFrame(type, side, buf.copyOfRange(HelperProtocol.HEADER, HelperProtocol.HEADER + n))
++            buf = buf.copyOfRange(HelperProtocol.HEADER + n, buf.size)
++        }
++        return out
++    }
++}
+diff --git a/app/src/test/java/org/evensteven/phone/simcap/CaptionPipelineTest.kt b/app/src/test/java/org/evensteven/phone/simcap/CaptionPipelineTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..0db60649fefce94952affb977088b21aaf11de27
+--- /dev/null
++++ b/app/src/test/java/org/evensteven/phone/simcap/CaptionPipelineTest.kt
+@@ -0,0 +1,106 @@
++package org.evensteven.phone.simcap
++
++import org.evensteven.phone.simcap.captions.*
++import org.evensteven.phone.sip.*
++import org.junit.Assert.*
++import org.junit.Test
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import kotlin.math.PI
++import kotlin.math.sin
++
++class CaptionPipelineTest {
++    /**
++     * Synthetic "speech-like" canned call: 4 bursts of syllables (harmonic stack
++     * with a 4 Hz amplitude envelope, 150 Hz pitch) separated by 800 ms pauses.
++     * Generated in code: no recorded audio of any call is stored in the repo.
++     */
++    private fun loadWav(): ShortArray {
++        val out = ArrayList<Short>()
++        repeat(4) {
++            for (n in 0 until 16000 * 1500 / 1000) {
++                val t = n / 16000.0
++                val env = 0.5 + 0.5 * sin(2 * PI * 4 * t)
++                var v = 0.0
++                for (h in 1..6) v += sin(2 * PI * 150 * h * t) / h
++                out += (3500 * env * v).toInt().coerceIn(-32768, 32767).toShort()
++            }
++            repeat(16000 * 800 / 1000) { out += 0 }
++        }
++        return out.toShortArray()
++    }
++    private fun tone(ms: Int, rate: Int = 16000, amp: Int = 4000, hz: Double = 440.0) =
++        ShortArray(rate * ms / 1000) { (amp * sin(2 * PI * hz * it / rate)).toInt().toShort() }
++
++    private class Rec : UtteranceRecognizer {
++        val seen = ArrayList<Int>()
++        override fun availability(): String? = null
++        override fun transcribe(pcm16k: ShortArray): String { seen += pcm16k.size; return "utt${seen.size}" }
++    }
++    private class Listen : TranscriptionListener {
++        val finals = ArrayList<Pair<PcmTapDirection, String>>(); val unavailable = ArrayList<UnavailableReason>()
++        override fun onPartial(backend: TranscriptionBackendId, direction: PcmTapDirection, text: String) {}
++        override fun onFinal(backend: TranscriptionBackendId, direction: PcmTapDirection, text: String) { finals += direction to text }
++        override fun onUnavailable(reason: UnavailableReason) { unavailable += reason }
++    }
++
++    @Test fun cannedCallAudioProducesUtterancesAndNoneFromSilence() {
++        val pcm = loadWav(); assertEquals(16000 * 9200 / 1000, pcm.size)
++        val rec = Rec(); val l = Listen()
++        val eng = TranscriptionEngine(listOf(ChunkedAsrTranscriber(TranscriptionBackendId.WHISPER_CPP, rec, l)), l)
++        eng.start()
++        var i = 0
++        while (i < pcm.size) { val n = minOf(320, pcm.size - i); eng.pushPcm(PcmTapDirection.FAR, pcm.copyOfRange(i, i + n), 16000); i += n }
++        eng.pushPcm(PcmTapDirection.NEAR, ShortArray(16000 * 3), 16000)   // silent uplink: nothing
++        eng.stop()
++        assertEquals(4, rec.seen.size)
++        assertTrue(l.finals.all { it.first == PcmTapDirection.FAR })
++        assertTrue(rec.seen.all { it <= 15 * 16000 })
++        assertTrue(l.unavailable.isEmpty())
++    }
++
++    @Test fun segmenterCutsOnPauseAndDropsClicks() {
++        val got = ArrayList<Int>()
++        val seg = UtteranceSegmenter(onUtterance = { got += it.size })
++        seg.push(tone(1000)); seg.push(ShortArray(16000)); seg.push(tone(1000)); seg.push(ShortArray(16000))
++        seg.push(tone(100)); seg.push(ShortArray(16000))   // 100 ms click < 250 ms min
++        assertEquals(2, got.size)
++        assertTrue(got.all { it in 16000..(16000 * 1.8).toInt() })
++    }
++
++    @Test fun segmenterForceCutsLongSpeechAndFlushes() {
++        val got = ArrayList<Int>()
++        val seg = UtteranceSegmenter(maxUtteranceMs = 2000, onUtterance = { got += it.size })
++        seg.push(tone(5000)); seg.flush()
++        assertEquals(3, got.size)
++    }
++
++    @Test fun resamplerHitsExpectedLengthAndKeepsTone() {
++        val r = PcmUtil.Resampler(48000)
++        val out = ArrayList<Short>()
++        val input = tone(1000, rate = 48000, amp = 8000)
++        var i = 0
++        while (i < input.size) { val n = minOf(960, input.size - i); out += r.process(input.copyOfRange(i, i + n)).toList(); i += n }
++        assertTrue("len=${out.size}", out.size in 15900..16000)
++        val rms = PcmUtil.rms(out.toShortArray()); assertTrue("rms=$rms", rms in 4800.0..6500.0) // 8000/sqrt2=5657
++        assertEquals(8000, PcmUtil.Resampler(16000).process(ShortArray(8000)).size)
++    }
++
++    @Test fun mixedAndSideLabelsInStore() {
++        val st = CaptionStore(clock = { 1L })
++        st.add(PcmTapDirection.FAR, "hello", true); st.add(PcmTapDirection.NEAR, "hi", true)
++        assertEquals(listOf(Speaker.FAR, Speaker.NEAR), st.snapshot().map { it.speaker })
++        st.markMixed(true); st.add(PcmTapDirection.FAR, "both", false)
++        assertEquals(Speaker.BOTH, st.snapshot().last().speaker)
++        st.add(PcmTapDirection.FAR, "both 2", false)    // partial replaces partial
++        assertEquals(3, st.snapshot().size)
++    }
++
++    @Test fun unavailableRecognizerIsReportedNotFaked() {
++        val l = Listen()
++        val rec = object : UtteranceRecognizer { override fun availability() = "native runtime not bundled"; override fun transcribe(pcm16k: ShortArray) = "" }
++        TranscriptionEngine(listOf(ChunkedAsrTranscriber(TranscriptionBackendId.WHISPER_CPP, rec, l)), l).start()
++        assertTrue(l.unavailable.last() is UnavailableReason.AllBackends)
++        assertEquals("native runtime not bundled", (l.unavailable.first() as UnavailableReason.Backend).reason)
++    }
++}
+diff --git a/app/src/test/java/org/evensteven/phone/simcap/SimCaptionControllerTest.kt b/app/src/test/java/org/evensteven/phone/simcap/SimCaptionControllerTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..febe3bda8fc3d2d0d2d941e086df814dc152f0e4
+--- /dev/null
++++ b/app/src/test/java/org/evensteven/phone/simcap/SimCaptionControllerTest.kt
+@@ -0,0 +1,157 @@
++package org.evensteven.phone.simcap
++
++import org.evensteven.phone.simcap.captions.*
++import org.evensteven.phone.simcap.helper.*
++import org.evensteven.phone.sip.*
++import org.junit.Assert.*
++import org.junit.Test
++import java.util.concurrent.Executor
++import org.evensteven.phone.simcap.WirelessDebugKeeper.Decision as D
++
++class SimCaptionControllerTest {
++    private val direct = Executor { it.run() }
++
++    private class FakeBackend : CaptureBackend {
++        var starts = 0; var stops = 0; var mixRequests = 0; var fail: Throwable? = null
++        var sink: CaptureBackend.Sink? = null
++        override fun start(sink: CaptureBackend.Sink): CaptureBackend.Handle {
++            starts++; fail?.let { throw it }; this.sink = sink
++            return object : CaptureBackend.Handle { override fun stop() { stops++ }; override fun requestMix() { mixRequests++ } }
++        }
++    }
++    private class FakeRec(val text: String = "words", val avail: String? = null) : UtteranceRecognizer {
++        override fun availability() = avail
++        override fun transcribe(pcm16k: ShortArray) = text
++    }
++
++    private class Env(val enabled: Boolean = true, rec: FakeRec = FakeRec(), val clock: LongArray = longArrayOf(0)) {
++        val be = FakeBackend(); val store = CaptionStore(clock = { 0 })
++        val statuses = ArrayList<CaptionStatus>(); var on = enabled
++        val c = SimCaptionController({ on }, be, { l -> TranscriptionEngine(listOf(ChunkedAsrTranscriber(TranscriptionBackendId.WHISPER_CPP, rec, l)), l) },
++            store, Executor { it.run() }, clockMs = { clock[0] }, silenceWarnMs = 3000, onStatus = { statuses += it })
++        fun frame(f: ByteArray) { be.sink!!.onFrame(FrameDecoder().feed(f).single()) }
++        fun speech(side: Side, ms: Int = 1000) {
++            val n = 16000 * ms / 1000
++            frame(HelperProtocol.pcm(side, ShortArray(n) { if (it % 40 < 20) 5000 else -5000 }))
++            frame(HelperProtocol.pcm(side, ShortArray(16000)))
++        }
++    }
++
++    @Test fun offByDefaultNeverTouchesTheBackend() {
++        val e = Env(enabled = false)
++        assertEquals(CaptionStatus.Off, e.c.status)
++        e.c.onCallState("a", CallPhaseEvent.ACTIVE)
++        assertEquals(0, e.be.starts); assertEquals(CaptionStatus.Off, e.c.status)
++    }
++
++    @Test fun activeStartsEndedStops() {
++        val e = Env()
++        e.c.onCallState("a", CallPhaseEvent.ACTIVE)
++        assertEquals(1, e.be.starts); assertEquals(CaptionStatus.Connecting, e.c.status); assertTrue(e.c.status.indicatorOn)
++        e.frame(HelperProtocol.hello(16000, 3))
++        assertTrue(e.c.status is CaptionStatus.Capturing); assertTrue(e.c.status.indicatorOn)
++        e.c.onCallState("a", CallPhaseEvent.ENDED)
++        assertEquals(1, e.be.stops); assertEquals(CaptionStatus.Idle, e.c.status); assertFalse(e.c.status.indicatorOn)
++    }
++
++    @Test fun secondCallAndHoldDoNotRestartAndLastEndStops() {
++        val e = Env()
++        e.c.onCallState("a", CallPhaseEvent.ACTIVE); e.c.onCallState("a", CallPhaseEvent.HELD)
++        e.c.onCallState("b", CallPhaseEvent.ACTIVE)
++        assertEquals(1, e.be.starts)
++        e.c.onCallState("a", CallPhaseEvent.ENDED); assertEquals(0, e.be.stops)
++        e.c.onCallState("b", CallPhaseEvent.ENDED); assertEquals(1, e.be.stops)
++    }
++
++    @Test fun ringingAloneNeverStarts() {
++        val e = Env(); e.c.onCallState("a", CallPhaseEvent.ENDED); assertEquals(0, e.be.starts)
++    }
++
++    @Test fun captionsAreLabelledBySide() {
++        val e = Env()
++        e.c.onCallState("a", CallPhaseEvent.ACTIVE); e.frame(HelperProtocol.hello(16000, 3))
++        e.speech(Side.FAR); e.speech(Side.NEAR)
++        assertEquals(listOf(Speaker.FAR, Speaker.NEAR), e.store.snapshot().map { it.speaker })
++        e.c.onCallState("a", CallPhaseEvent.ENDED)
++    }
++
++    @Test fun mixSourceIsLabelledBoth() {
++        val e = Env()
++        e.c.onCallState("a", CallPhaseEvent.ACTIVE); e.frame(HelperProtocol.hello(16000, AudioSourcePlan.MASK_MIX))
++        e.speech(Side.MIX)
++        assertEquals(Speaker.BOTH, e.store.snapshot().single().speaker)
++    }
++
++    @Test fun backendFailureShowsReasonAndNextCallRetries() {
++        val e = Env(); e.be.fail = java.io.IOException("Wireless debugging is off")
++        e.c.onCallState("a", CallPhaseEvent.ACTIVE)
++        assertEquals(CaptionStatus.Failed("Wireless debugging is off"), e.c.status)
++        e.c.onCallState("a", CallPhaseEvent.ENDED); e.be.fail = null
++        e.c.onCallState("b", CallPhaseEvent.ACTIVE)
++        assertEquals(2, e.be.starts); assertEquals(CaptionStatus.Connecting, e.c.status)
++    }
++
++    @Test fun noRecogniserMeansPrivilegedCaptureIsNeverOpened() {
++        val e = Env(rec = FakeRec(avail = "native runtime not bundled"))
++        e.c.onCallState("a", CallPhaseEvent.ACTIVE)
++        assertEquals(0, e.be.starts)
++        val st = e.c.status as CaptionStatus.Failed
++        assertTrue(st.reason, st.reason.contains("native runtime not bundled"))
++    }
++
++    @Test fun helperDeathDuringCallIsSurfaced() {
++        val e = Env(); e.c.onCallState("a", CallPhaseEvent.ACTIVE); e.frame(HelperProtocol.hello(16000, 3))
++        e.be.sink!!.onClosed(java.io.IOException("eof"))
++        assertTrue(e.c.status is CaptionStatus.Failed); assertFalse(e.c.status.indicatorOn)
++    }
++
++    @Test fun helperErrorFrameIsSurfaced() {
++        val e = Env(); e.c.onCallState("a", CallPhaseEvent.ACTIVE)
++        e.frame(HelperProtocol.text(FrameType.ERROR, "no call audio source opened"))
++        assertEquals(CaptionStatus.Failed("no call audio source opened"), e.c.status)
++    }
++
++    @Test fun lateFramesFromAStoppedSessionAreIgnored() {
++        val e = Env(); e.c.onCallState("a", CallPhaseEvent.ACTIVE); val old = e.be.sink!!
++        e.c.onCallState("a", CallPhaseEvent.ENDED)
++        old.onFrame(FrameDecoder().feed(HelperProtocol.hello(16000, 3)).single())
++        assertEquals(CaptionStatus.Idle, e.c.status)
++    }
++
++    @Test fun digitalSilenceRequestsMixOnceThenWarns() {
++        val e = Env(); e.c.onCallState("a", CallPhaseEvent.ACTIVE); e.frame(HelperProtocol.hello(16000, 3))
++        val z = HelperProtocol.pcm(Side.FAR, ShortArray(320)); val zn = HelperProtocol.pcm(Side.NEAR, ShortArray(320))
++        e.frame(z); e.frame(zn)
++        e.clock[0] = 3500
++        e.frame(z); e.frame(zn)
++        assertEquals(1, e.be.mixRequests)
++        assertEquals(CaptionStatus.Silent(setOf(Side.FAR, Side.NEAR)), e.c.status)
++        e.frame(z); assertEquals(1, e.be.mixRequests)
++        // audio appears: back to capturing
++        e.frame(HelperProtocol.pcm(Side.FAR, ShortArray(320) { 100 })); e.frame(HelperProtocol.pcm(Side.NEAR, ShortArray(320) { 100 }))
++        assertTrue(e.c.status is CaptionStatus.Capturing)
++    }
++
++    @Test fun silentUplinkAloneDoesNotRequestMix() {
++        val e = Env(); e.c.onCallState("a", CallPhaseEvent.ACTIVE); e.frame(HelperProtocol.hello(16000, 3))
++        e.frame(HelperProtocol.pcm(Side.FAR, ShortArray(320) { 100 }))
++        e.frame(HelperProtocol.pcm(Side.NEAR, ShortArray(320))); e.clock[0] = 4000; e.frame(HelperProtocol.pcm(Side.NEAR, ShortArray(320)))
++        assertEquals(0, e.be.mixRequests)
++        assertEquals(CaptionStatus.Silent(setOf(Side.NEAR)), e.c.status)
++    }
++
++    @Test fun switchOffStopsAnActiveSession() {
++        val e = Env(); e.c.onCallState("a", CallPhaseEvent.ACTIVE); e.frame(HelperProtocol.hello(16000, 3))
++        e.on = false; e.c.onEnabledChanged()
++        assertEquals(1, e.be.stops); assertEquals(CaptionStatus.Off, e.c.status)
++    }
++
++    @Test fun keeperDecisions() {
++        assertEquals(D.NOTHING_TO_DO, WirelessDebugKeeper.decide(false, false, true, true))
++        assertEquals(D.NOTHING_TO_DO, WirelessDebugKeeper.decide(true, true, true, true))
++        assertEquals(D.ENABLE, WirelessDebugKeeper.decide(true, false, true, true))
++        assertEquals(D.NEED_USER, WirelessDebugKeeper.decide(true, false, false, true))
++        assertEquals(D.NEED_USER, WirelessDebugKeeper.decide(true, false, true, false))
++        assertEquals(D.WRITE_IGNORED, WirelessDebugKeeper.verify(0))
++    }
++}
+diff --git a/app/src/test/java/org/evensteven/phone/simcap/SpeechModelStoreTest.kt b/app/src/test/java/org/evensteven/phone/simcap/SpeechModelStoreTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f8372779e261a080749eaeacf085d6a480c3c3b
+--- /dev/null
++++ b/app/src/test/java/org/evensteven/phone/simcap/SpeechModelStoreTest.kt
+@@ -0,0 +1,35 @@
++package org.evensteven.phone.simcap
++
++import org.junit.Assert.*
++import org.junit.Rule
++import org.junit.Test
++import org.junit.rules.TemporaryFolder
++import java.io.ByteArrayInputStream
++import java.io.IOException
++import java.security.MessageDigest
++
++class SpeechModelStoreTest {
++    @get:Rule val tmp = TemporaryFolder()
++    private fun spec(data: ByteArray) = SpeechModelStore.Spec("m.bin", "https://example.invalid/m.bin",
++        MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }, data.size.toLong())
++
++    @Test fun goodDownloadIsInstalledAtomically() {
++        val d = ByteArray(200_000) { (it * 7).toByte() }
++        val st = SpeechModelStore(tmp.newFolder(), spec(d)); var last = 0L
++        assertFalse(st.isInstalled())
++        st.install(ByteArrayInputStream(d)) { last = it }
++        assertTrue(st.isInstalled()); assertEquals(d.size.toLong(), last)
++        assertFalse(java.io.File(st.file.parentFile, "m.bin.part").exists())
++    }
++
++    @Test fun corruptDownloadLeavesNothing() {
++        val d = ByteArray(1000) { 1 }
++        val st = SpeechModelStore(tmp.newFolder(), spec(d))
++        try { st.install(ByteArrayInputStream(ByteArray(1000) { 2 })); fail() } catch (_: IOException) {}
++        assertFalse(st.isInstalled()); assertEquals(0, st.file.parentFile.listFiles()!!.size)
++    }
++
++    @Test fun pinnedSpecIsTinyEn() {
++        assertEquals(64, SpeechModelStore.TINY_EN.sha256.length); assertEquals(77_704_715L, SpeechModelStore.TINY_EN.sizeBytes)
++    }
++}
+diff --git a/app/src/test/java/org/evensteven/phone/simcap/adb/AdbProtocolTest.kt b/app/src/test/java/org/evensteven/phone/simcap/adb/AdbProtocolTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..f8006125581647c74444b8f43bab943249f19ff2
+--- /dev/null
++++ b/app/src/test/java/org/evensteven/phone/simcap/adb/AdbProtocolTest.kt
+@@ -0,0 +1,108 @@
++package org.evensteven.phone.simcap.adb
++
++import org.junit.Assert.*
++import org.junit.Test
++import java.io.*
++import java.math.BigInteger
++import java.security.interfaces.RSAPublicKey
++
++class AdbProtocolTest {
++    private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
++
++    @Test fun cnxnHeaderVector() {
++        val m = AdbMessage(AdbMessage.A_CNXN, 0x01000000, 0x100000, "host::\u0000".toByteArray())
++        val e = AdbMessage.encode(m)
++        // CNXN, version, maxdata, len 7, checksum of "host::\0", magic ~CNXN
++        assertEquals("434e584e" + "00000001" + "00001000" + "07000000" + "ff020000".let { String.format("%08x", Integer.reverseBytes(checksumOf("host::\u0000"))) } + "bcb1a7b1" + hex("host::\u0000".toByteArray()), hex(e))
++        assertEquals(24 + 7, e.size)
++    }
++    private fun checksumOf(s: String) = s.toByteArray().sumOf { it.toInt() and 0xff }
++
++    @Test fun roundTrip() {
++        val m = AdbMessage(AdbMessage.A_WRTE, 3, 9, byteArrayOf(1, 2, 3, 4))
++        val r = AdbMessage.read(ByteArrayInputStream(AdbMessage.encode(m)))
++        assertEquals(AdbMessage.A_WRTE, r.command); assertEquals(3, r.arg0); assertEquals(9, r.arg1); assertArrayEquals(m.data, r.data)
++    }
++
++    @Test fun rejectsBadMagicChecksumAndOversize() {
++        val good = AdbMessage.encode(AdbMessage(AdbMessage.A_WRTE, 1, 2, byteArrayOf(5, 5)))
++        fun fails(b: ByteArray, max: Int = 1 shl 20) = try { AdbMessage.read(ByteArrayInputStream(b), max); false } catch (_: IOException) { true }
++        val badMagic = good.copyOf(); badMagic[20] = 0; assertTrue(fails(badMagic))
++        val badSum = good.copyOf(); badSum[24] = 9; assertTrue(fails(badSum))
++        assertTrue(fails(good, max = 1))
++        // checksum 0 is accepted (version >= 0x01000001 skips it)
++        val noSum = AdbMessage.encode(AdbMessage(AdbMessage.A_WRTE, 1, 2, byteArrayOf(5, 5)), withChecksum = false)
++        assertEquals(2, AdbMessage.read(ByteArrayInputStream(noSum)).data.size)
++    }
++
++    /** Fake adbd: STLS upgrade then an exec service that streams two chunks and closes. */
++    private class FakeAdbd(val demandAuth: Boolean = false) : AdbTransport {
++        val toServer = PipedOutputStream(); val fromClient = PipedInputStream(toServer, 1 shl 20)
++        val toClient = PipedOutputStream(); val clientIn = PipedInputStream(toClient, 1 shl 20)
++        override var input: InputStream = clientIn
++        override var output: OutputStream = toServer
++        @Volatile var upgraded = false
++        @Volatile var openedService: String? = null
++        @Volatile var gotQuit = false
++        val t = Thread {
++            try {
++                val cn = AdbMessage.read(fromClient); require(cn.command == AdbMessage.A_CNXN)
++                if (demandAuth) { AdbMessage.write(toClient, AdbMessage(AdbMessage.A_AUTH, 1, 0, ByteArray(20))); return@Thread }
++                AdbMessage.write(toClient, AdbMessage(AdbMessage.A_STLS, AdbMessage.STLS_VERSION, 0))
++                require(AdbMessage.read(fromClient).command == AdbMessage.A_STLS)
++                while (!upgraded) Thread.sleep(5)
++                AdbMessage.write(toClient, AdbMessage(AdbMessage.A_CNXN, AdbMessage.VERSION_SKIP_CHECKSUM, 4096, "device::ro.product.name=x;features=shell_v2".toByteArray()), false)
++                val open = AdbMessage.read(fromClient); openedService = String(open.data).trimEnd('\u0000')
++                AdbMessage.write(toClient, AdbMessage(AdbMessage.A_OKAY, 77, open.arg0), false)
++                AdbMessage.write(toClient, AdbMessage(AdbMessage.A_WRTE, 77, open.arg0, byteArrayOf(1, 2, 3)), false)
++                require(AdbMessage.read(fromClient).command == AdbMessage.A_OKAY)
++                val q = AdbMessage.read(fromClient)
++                if (q.command == AdbMessage.A_WRTE) { gotQuit = q.data[0] == 'Q'.code.toByte(); AdbMessage.write(toClient, AdbMessage(AdbMessage.A_OKAY, 77, open.arg0), false) }
++                AdbMessage.write(toClient, AdbMessage(AdbMessage.A_CLSE, 77, open.arg0), false)
++            } catch (_: Throwable) {}
++        }.apply { isDaemon = true; start() }
++        override fun upgradeToTls() { upgraded = true }
++        override fun close() { toServer.close() }
++    }
++
++    @Test fun connectUpgradesTlsOpensExecAndStreams() {
++        val d = FakeAdbd(); val c = AdbConnection(d); c.connect()
++        assertTrue(d.upgraded); assertEquals(4096, c.maxPayload); assertTrue(c.banner.startsWith("device::"))
++        val s = c.open("exec:echo hi")
++        assertArrayEquals(byteArrayOf(1, 2, 3), s.readChunk())
++        s.write(byteArrayOf('Q'.code.toByte()))
++        assertNull(s.readChunk())
++        d.t.join(2000)
++        assertEquals("exec:echo hi", d.openedService); assertTrue(d.gotQuit)
++    }
++
++    @Test fun unpairedKeyIsReported() {
++        val d = FakeAdbd(demandAuth = true)
++        try { AdbConnection(d).connect(); fail() } catch (_: AdbNotPairedException) {}
++    }
++
++    @Test fun androidPubkeyStructMatchesAdbLayout() {
++        val kp = AdbKeys.generate(); val pub = kp.public as RSAPublicKey
++        val s = AdbKeys.androidPubkeyStruct(pub)
++        assertEquals(524, s.size)
++        val bb = java.nio.ByteBuffer.wrap(s).order(java.nio.ByteOrder.LITTLE_ENDIAN)
++        assertEquals(64, bb.int)
++        val n0inv = bb.int.toLong() and 0xffffffffL
++        val n = pub.modulus
++        assertEquals(BigInteger.valueOf(-1).mod(BigInteger.ONE.shiftLeft(32)),
++            BigInteger.valueOf(n0inv).multiply(n.mod(BigInteger.ONE.shiftLeft(32))).mod(BigInteger.ONE.shiftLeft(32)))
++        val nb = ByteArray(256); bb.get(nb); assertEquals(n, BigInteger(1, nb.reversedArray()))
++        val rb = ByteArray(256); bb.get(rb)
++        assertEquals(BigInteger.ONE.shiftLeft(4096).mod(n), BigInteger(1, rb.reversedArray()))
++        assertEquals(65537, bb.int)
++        val text = String(AdbKeys.adbPublicKeyText(pub, "t@h"), Charsets.US_ASCII)
++        assertTrue(text.endsWith(" t@h\u0000"))
++    }
++
++    @Test fun selfSignedCertificateParsesAndVerifies() {
++        val kp = AdbKeys.generate()
++        val cert = AdbKeys.selfSignedCertificate(kp)
++        cert.verify(kp.public); cert.checkValidity()
++        assertEquals(kp.public, cert.publicKey)
++    }
++}
+diff --git a/app/src/test/java/org/evensteven/phone/simcap/adb/Spake2PairingTest.kt b/app/src/test/java/org/evensteven/phone/simcap/adb/Spake2PairingTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..229fa8b4707e7c42a8a7c9c6b1f60a2edc675355
+--- /dev/null
++++ b/app/src/test/java/org/evensteven/phone/simcap/adb/Spake2PairingTest.kt
+@@ -0,0 +1,142 @@
++package org.evensteven.phone.simcap.adb
++
++import org.junit.Assert.*
++import org.junit.Test
++import java.io.ByteArrayInputStream
++import java.io.IOException
++import java.io.PipedInputStream
++import java.io.PipedOutputStream
++import java.math.BigInteger
++import java.util.concurrent.Callable
++import java.util.concurrent.Executors
++
++class Spake2PairingTest {
++    private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
++    private fun h(s: String) = Ed.hex(s)
++
++    @Test fun constantsAreOnCurveAndBasePointHasOrderL() {
++        assertTrue(Ed.onCurve(Ed.B)); assertTrue(Ed.onCurve(Ed.M)); assertTrue(Ed.onCurve(Ed.N))
++        assertEquals(Ed.IDENTITY, Ed.mul(Ed.B, Spake2Ed25519.L))
++        // M and N encodings round-trip (BoringSSL spake25519.cc header)
++        assertEquals("5ada7e4bf6ddd9adb6626d32131c6b5c51a1e347a3478f53cfcf441b88eed12e", hex(Ed.encode(Ed.M)))
++        assertEquals("10e3df0ae37d8e7a99b5fe74b44672103dbddcbd06af680d71329a11693bc778", hex(Ed.encode(Ed.N)))
++    }
++
++    @Test fun basePointEncodingMatchesRfc8032() {
++        assertEquals("5866666666666666666666666666666666666666666666666666666666666666", hex(Ed.encode(Ed.B)))
++    }
++
++    @Test fun rfc8032PublicKeyVector() {
++        // RFC 8032 7.1 TEST 1: secret scalar after clamping -> public key d75a98...
++        val seed = h("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
++        val hh = java.security.MessageDigest.getInstance("SHA-512").digest(seed).copyOf(32)
++        hh[0] = (hh[0].toInt() and 248).toByte(); hh[31] = (hh[31].toInt() and 127 or 64).toByte()
++        val a = Spake2Ed25519.leInt(hh)
++        assertEquals("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", hex(Ed.encode(Ed.scalarMulBase(a))))
++    }
++
++    private fun pair(pwC: String, pwS: String): Pair<ByteArray, ByteArray?> {
++        val c = Spake2Ed25519(true, PairingProtocol.CLIENT_NAME, PairingProtocol.SERVER_NAME)
++        val s = Spake2Ed25519(false, PairingProtocol.SERVER_NAME, PairingProtocol.CLIENT_NAME)
++        val mc = c.generateMessage(pwC.toByteArray()); val ms = s.generateMessage(pwS.toByteArray())
++        assertEquals(32, mc.size)
++        return c.processMessage(ms)!! to s.processMessage(mc)
++    }
++
++    @Test fun sameCodeGivesSameKey() {
++        repeat(3) { val (a, b) = pair("123456", "123456"); assertEquals(64, a.size); assertArrayEquals(a, b) }
++    }
++
++    @Test fun differentCodeGivesDifferentKey() {
++        val (a, b) = pair("123456", "123457"); assertFalse(a.contentEquals(b))
++    }
++
++    @Test fun fixedSeedIsDeterministic() {
++        fun msg() = Spake2Ed25519(true, PairingProtocol.CLIENT_NAME, PairingProtocol.SERVER_NAME, fixedPrivateSeed = ByteArray(64) { it.toByte() })
++            .generateMessage("000000".toByteArray())
++        assertArrayEquals(msg(), msg())
++    }
++
++    @Test fun invalidPeerMessagesAreRejected() {
++        val c = Spake2Ed25519(true, PairingProtocol.CLIENT_NAME, PairingProtocol.SERVER_NAME)
++        c.generateMessage("1".toByteArray())
++        assertNull(c.processMessage(ByteArray(31)))
++        // y = p (non-canonical) must not decode
++        assertNull(c.processMessage(h("edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")))
++    }
++
++    @Test fun hkdfRfc5869Case3() {
++        val okm = PairingProtocol.hkdfSha256(ByteArray(22) { 0x0b }, ByteArray(0), 42)
++        assertEquals("8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8", hex(okm))
++    }
++
++    @Test fun packetRoundTripAndHeaderLayout() {
++        val p = PairingProtocol.encodePacket(PairingProtocol.TYPE_PEER_INFO, byteArrayOf(9, 8, 7))
++        assertEquals("0101" + "00000003" + "090807", hex(p))
++        val r = PairingProtocol.readPacket(ByteArrayInputStream(p))
++        assertEquals(1, r.type); assertArrayEquals(byteArrayOf(9, 8, 7), r.payload)
++    }
++
++    @Test fun packetValidationMatchesAdbd() {
++        fun bad(hexStr: String) = try { PairingProtocol.readPacket(ByteArrayInputStream(h(hexStr))); false } catch (e: IOException) { true }
++        assertTrue(bad("0200" + "00000001" + "00"))       // version 2
++        assertTrue(bad("0105" + "00000001" + "00"))       // unknown type
++        assertTrue(bad("0100" + "00000000"))              // empty payload
++        assertTrue(bad("0100" + "00004001" + "00"))       // > 16384
++        assertTrue(bad("0100" + "00000005" + "0000"))     // truncated
++    }
++
++    @Test fun peerInfoIsFixed8192() {
++        val pi = PairingProtocol.peerInfo(0, "abc".toByteArray())
++        assertEquals(8192, pi.size)
++        val (t, d) = PairingProtocol.peerInfoData(pi)
++        assertEquals(0, t); assertEquals("abc", String(d))
++    }
++
++    @Test fun gcmCountersAdvanceAndRejectTamper() {
++        val k = ByteArray(64) { 5 }
++        val a = PairingProtocol.Cipher128(k); val b = PairingProtocol.Cipher128(k)
++        val c1 = a.encrypt("x".toByteArray()); val c2 = a.encrypt("x".toByteArray())
++        assertFalse(c1.contentEquals(c2)) // nonce differs per message
++        assertEquals("x", String(b.decrypt(c1))); assertEquals("x", String(b.decrypt(c2)))
++        c1[0] = (c1[0].toInt() xor 1).toByte()
++        try { PairingProtocol.Cipher128(k).decrypt(c1); fail() } catch (_: IOException) {}
++    }
++
++    // ---- full pairing exchange, client and server both from our code, over pipes ----
++    private class Chan(val i: java.io.InputStream, val o: java.io.OutputStream, val ekm: ByteArray) : PairingChannel {
++        override val input get() = i; override val output get() = o
++        override fun exportKeyingMaterial(label: String, length: Int): ByteArray {
++            assertEquals("adb-label\u0000", label); assertEquals(64, length); return ekm
++        }
++    }
++
++    private fun run(codeC: String, codeS: String, ekmS: ByteArray = ByteArray(64) { 7 }): Pair<PairingResult?, PairingResult?> {
++        val c2s = PipedOutputStream(); val s2c = PipedOutputStream()
++        val cin = PipedInputStream(s2c, 65536); val sin = PipedInputStream(c2s, 65536)
++        val ekm = ByteArray(64) { 7 }
++        val pool = Executors.newFixedThreadPool(2)
++        try {
++            val cp = PairingProtocol.peerInfo(0, "client-key".toByteArray()); val sp = PairingProtocol.peerInfo(1, "server-guid".toByteArray())
++            val fc = pool.submit(Callable { runCatching { PairingSession(Chan(cin, c2s, ekm), true, codeC, cp).run() }.getOrNull() })
++            val fs = pool.submit(Callable { runCatching { PairingSession(Chan(sin, s2c, ekmS), false, codeS, sp).run() }.getOrNull() })
++            return fc.get(20, java.util.concurrent.TimeUnit.SECONDS) to fs.get(20, java.util.concurrent.TimeUnit.SECONDS)
++        } finally { pool.shutdownNow() }
++    }
++
++    @Test fun pairingExchangesPeerInfoWithRightCode() {
++        val (c, s) = run("482913", "482913")
++        assertEquals("server-guid", String(c!!.peerData)); assertEquals(1, c.peerType)
++        assertEquals("client-key", String(s!!.peerData)); assertEquals(0, s.peerType)
++    }
++
++    @Test fun wrongCodeFailsAtPeerInfoDecrypt() {
++        val (c, s) = run("482913", "000000")
++        assertNull(c); assertNull(s)
++    }
++
++    @Test fun tlsExporterMismatchBreaksPairing() {
++        val (c, s) = run("482913", "482913", ekmS = ByteArray(64) { 8 })
++        assertNull(c); assertNull(s)
++    }
++}
+diff --git a/app/src/test/java/org/evensteven/phone/simcap/helper/HelperTest.kt b/app/src/test/java/org/evensteven/phone/simcap/helper/HelperTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f13543e47add4f8393a9b2930f6295fd51a3b1f
+--- /dev/null
++++ b/app/src/test/java/org/evensteven/phone/simcap/helper/HelperTest.kt
+@@ -0,0 +1,66 @@
++package org.evensteven.phone.simcap.helper
++
++import org.junit.Assert.*
++import org.junit.Test
++import java.io.IOException
++
++class HelperTest {
++    private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
++
++    @Test fun frameLayoutVector() {
++        assertEquals("53435031" + "02" + "01" + "0000" + "00000004" + "0100ffff", hex(HelperProtocol.pcm(Side.NEAR, shortArrayOf(1, -1))))
++        assertEquals("53435031" + "05" + "02" + "0000" + "00000000", hex(HelperProtocol.end()))
++    }
++
++    @Test fun decodesAcrossArbitraryChunking() {
++        val all = HelperProtocol.hello(16000, 3) + HelperProtocol.pcm(Side.FAR, shortArrayOf(5, 6, 7)) +
++            HelperProtocol.text(FrameType.STATUS, "VOICE_UPLINK unavailable") + HelperProtocol.end()
++        val d = FrameDecoder(); val got = ArrayList<HelperFrame>()
++        for (b in all) got += d.feed(byteArrayOf(b))     // 1 byte at a time
++        assertEquals(listOf(FrameType.HELLO, FrameType.PCM, FrameType.STATUS, FrameType.END), got.map { it.type })
++        assertEquals(16000, got[0].helloRate()); assertEquals(3, got[0].helloSources())
++        assertArrayEquals(shortArrayOf(5, 6, 7), got[1].samples()); assertEquals(Side.FAR, got[1].side)
++        assertEquals("VOICE_UPLINK unavailable", got[2].text())
++        assertEquals(4, FrameDecoder().feed(all).size)
++    }
++
++    @Test fun corruptStreamThrows() {
++        fun bad(b: ByteArray) = try { FrameDecoder().feed(b); false } catch (_: IOException) { true }
++        val f = HelperProtocol.end()
++        assertTrue(bad(f.copyOf().also { it[0] = 0 }))
++        assertTrue(bad(f.copyOf().also { it[4] = 99 }))
++        assertTrue(bad(f.copyOf().also { it[5] = 9 }))
++        assertTrue(bad(f.copyOf().also { it[8] = 0x7f }))   // absurd length
++    }
++
++    @Test fun prefersSeparateSides() {
++        val s = AudioSourcePlan.select({ true })
++        assertEquals(listOf(AudioSourcePlan.VOICE_DOWNLINK, AudioSourcePlan.VOICE_UPLINK), s.sources)
++        assertEquals(AudioSourcePlan.MASK_DOWN or AudioSourcePlan.MASK_UP, s.mask)
++    }
++
++    @Test fun keepsDownlinkWhenUplinkFails() {
++        val s = AudioSourcePlan.select({ it == AudioSourcePlan.VOICE_DOWNLINK })
++        assertEquals(listOf(AudioSourcePlan.VOICE_DOWNLINK), s.sources)
++        assertTrue(s.notes.single().contains("VOICE_UPLINK"))
++    }
++
++    @Test fun fallsBackToMixThenFails() {
++        val mix = AudioSourcePlan.select({ it == AudioSourcePlan.VOICE_CALL })
++        assertEquals(listOf(AudioSourcePlan.VOICE_CALL), mix.sources); assertEquals(AudioSourcePlan.MASK_MIX, mix.mask)
++        assertEquals(Side.MIX, AudioSourcePlan.sideOf(AudioSourcePlan.VOICE_CALL))
++        val none = AudioSourcePlan.select({ false })
++        assertFalse(none.ok)
++    }
++
++    @Test fun throwingOpenerCountsAsUnavailable() {
++        val s = AudioSourcePlan.select({ if (it == AudioSourcePlan.VOICE_UPLINK) throw SecurityException("denied") else true })
++        assertEquals(listOf(AudioSourcePlan.VOICE_DOWNLINK), s.sources)
++    }
++
++    @Test fun silenceFallbackOnlyOnce() {
++        val sep = AudioSourcePlan.Selection(listOf(3, 2), emptyList())
++        assertEquals(AudioSourcePlan.VOICE_CALL, AudioSourcePlan.nextAfterSilence(sep))
++        assertNull(AudioSourcePlan.nextAfterSilence(AudioSourcePlan.Selection(listOf(4), emptyList())))
++    }
++}
+diff --git a/sip-api/src/main/kotlin/org/evensteven/phone/sip/PcmTapSink.kt b/sip-api/src/main/kotlin/org/evensteven/phone/sip/PcmTapSink.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..88394dcf3dbdd2cb3886cddd56347e313c2afa84
+--- /dev/null
++++ b/sip-api/src/main/kotlin/org/evensteven/phone/sip/PcmTapSink.kt
+@@ -0,0 +1,42 @@
++package org.evensteven.phone.sip
++
++/**
++ * NPU-transcript spike: engine-neutral PCM tap contract shared by every SIP
++ * engine adapter (Linphone, baresip) and the app-side sink above the port.
++ *
++ * Directions: [NEAR] is this device's own uplink (microphone -> peer),
++ * [FAR] is the peer's downlink (peer -> this device's playback). A tap
++ * consumer that wants per-direction call audio subscribes through these
++ * callbacks; nothing here inspects or logs sample content.
++ */
++enum class PcmTapDirection {
++    NEAR,
++    FAR,
++}
++
++/**
++ * Tap sink above the engine port. The engine adapter that owns a call pushes
++ * decoded PCM frames here per direction; the sink is engine-neutral so both
++ * engines feed the same consumer. Lifecycle: [tapStarted] before the first
++ * frame of a call, [tapStopped] when the call ends (closes whatever the sink
++ * opened for that call). Frames for an unknown/stopped call are dropped.
++ *
++ * Default-off: an engine or coordinator that has not enabled the tap never
++ * calls these; a sink implementation must itself stay inert (no file I/O)
++ * while disabled.
++ */
++interface PcmTapSink {
++
++    /** The call identified by [callKey] began carrying audio; tap it. */
++    fun tapStarted(callKey: String)
++
++    /**
++     * One decoded PCM frame for [callKey] from [direction]. [samples] are
++     * 16-bit mono at the tap's negotiated rate (16 kHz for this spike);
++     * ownership stays with the caller, the sink must copy what it keeps.
++     */
++    fun onPcmFrames(callKey: String, direction: PcmTapDirection, samples: ShortArray)
++
++    /** The call ended; stop tapping it and close what was opened for it. */
++    fun tapStopped(callKey: String)
++}
+diff --git a/sip-api/src/main/kotlin/org/evensteven/phone/sip/TranscriptionContract.kt b/sip-api/src/main/kotlin/org/evensteven/phone/sip/TranscriptionContract.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b7ef7e36da66fb918e352d3e7a4988eab0a4e58
+--- /dev/null
++++ b/sip-api/src/main/kotlin/org/evensteven/phone/sip/TranscriptionContract.kt
+@@ -0,0 +1,74 @@
++package org.evensteven.phone.sip
++
++/**
++ * NPU-transcript spike: engine-neutral transcription contract above the PCM tap
++ * ([PcmTapSink]). Callers that enabled the dev toggle drive one
++ * [TranscriptionEngine] per active call audio; engines (Linphone, baresip)
++ * deliver decoded PCM through [Transcriber.pushPcm], never through this
++ * contract's selection logic.
++ *
++ * Backend selection order is fixed: [TranscriptionBackendId.LITERT] (primary
++ * NPU path) -> [TranscriptionBackendId.ORT_QNN] (Phase-3 comparator) ->
++ * [TranscriptionBackendId.WHISPER_CPP] (universal CPU floor). An unavailable
++ * backend is skipped with its reason surfaced through
++ * [TranscriptionListener.onUnavailable] - never silently.
++ */
++enum class TranscriptionBackendId {
++    LITERT,
++    ORT_QNN,
++    WHISPER_CPP,
++}
++
++/**
++ * Availability verdict for one backend. [available] == false must always carry
++ * a [reason] (unavailable reasons are typed values, never silent); a backend
++ * that reports unavailable without a reason violates the contract and the
++ * engine records it loudly before skipping.
++ */
++data class BackendAvailability(
++    val backend: TranscriptionBackendId,
++    val available: Boolean,
++    val reason: String?,
++)
++
++/**
++ * A transcription backend bound to one backend id. Implementations must be
++ * honest: [isAvailable] reflects what this build actually bundles, never fake
++ * success. A backend claiming NPU must fail loudly (unavailable) rather than
++ * silently falling back to CPU inside itself - the engine, not the backend,
++ * owns backend-to-backend fallback.
++ */
++interface Transcriber {
++    val id: TranscriptionBackendId
++
++    /** Verdict including the honest reason when unavailable. Never throws. */
++    fun isAvailable(): BackendAvailability
++
++    /** Start the backend after [TranscriptionEngine] selected it as first available. */
++    fun start()
++
++    /** Stop the backend; safe even if [start] never ran. */
++    fun stop()
++
++    /**
++     * One decoded PCM frame chunk for [direction] at [sampleRateHz] (16-bit
++     * mono samples; ownership stays with the caller, copy what you keep).
++     */
++    fun pushPcm(direction: PcmTapDirection, frames: ShortArray, sampleRateHz: Int)
++}
++
++/**
++ * Typed unavailable reasons. [Backend] carries which backend was skipped and
++ * why; [AllBackends] means no backend in the chain was available.
++ */
++sealed interface UnavailableReason {
++    data class Backend(val backend: TranscriptionBackendId, val reason: String) : UnavailableReason
++    data object AllBackends : UnavailableReason
++}
++
++/** Consumer of transcription output and availability events. */
++interface TranscriptionListener {
++    fun onPartial(backend: TranscriptionBackendId, direction: PcmTapDirection, text: String)
++    fun onFinal(backend: TranscriptionBackendId, direction: PcmTapDirection, text: String)
++    fun onUnavailable(reason: UnavailableReason)
++}
+diff --git a/sip-api/src/main/kotlin/org/evensteven/phone/sip/TranscriptionEngine.kt b/sip-api/src/main/kotlin/org/evensteven/phone/sip/TranscriptionEngine.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..f0da50c6d16af45fcb3c48a7343a768550f354d3
+--- /dev/null
++++ b/sip-api/src/main/kotlin/org/evensteven/phone/sip/TranscriptionEngine.kt
+@@ -0,0 +1,95 @@
++package org.evensteven.phone.sip
++
++/**
++ * NPU-transcript spike: transcription backend fallback chain.
++ *
++ * Selection order is fixed [TranscriptionBackendId.LITERT] ->
++ * [TranscriptionBackendId.ORT_QNN] -> [TranscriptionBackendId.WHISPER_CPP]
++ * regardless of [backends] list order; the first backend whose
++ * [Transcriber.isAvailable] verdict is available wins and receives [start].
++ * Every backend skipped for unavailability is reported through
++ * [TranscriptionListener.onUnavailable] with its typed reason before the next
++ * candidate is tried; when none is available the listener receives
++ * [UnavailableReason.AllBackends] and the engine stays inert.
++ *
++ * The engine never throws: backend or listener failures are contained (a
++ * crashing backend counts as unavailable and the chain continues). Starting is
++ * the caller's gated decision (toggle on); this class assumes the caller
++ * enables transcription before calling [start].
++ */
++class TranscriptionEngine(
++    private val backends: List<Transcriber>,
++    private val listener: TranscriptionListener,
++) {
++
++    private var active: Transcriber? = null
++    private var droppedBeforeStart = 0
++
++    /** Pick the first available backend in LITERT -> ORT_QNN -> WHISPER_CPP order. */
++    fun start() {
++        if (active != null) return // already started: idempotent
++        val ordered = backends.sortedBy { priorityOf(it.id) }
++        for (candidate in ordered) {
++            val verdict = safeAvailability(candidate)
++            if (!verdict.available) {
++                reportBackendUnavailable(candidate.id, verdict.reason)
++                continue
++            }
++            val startError = runCatching { candidate.start(); null as Throwable? }.getOrElse { it }
++            if (startError != null) {
++                reportBackendUnavailable(
++                    candidate.id,
++                    "start crashed category=" + startError.javaClass.simpleName
++                )
++                continue
++            }
++            active = candidate
++            return
++        }
++        safe { listener.onUnavailable(UnavailableReason.AllBackends) }
++    }
++
++    /** Stop the active backend; safe and idempotent when nothing is active. */
++    fun stop() {
++        val current = active ?: return
++        active = null
++        safe { current.stop() }
++    }
++
++    /**
++     * Forward one PCM chunk to the active backend. Frames pushed before [start]
++     * (or after every backend proved unavailable) are dropped silently; the
++     * drop counter is bookkeeping only, nothing is logged per frame.
++     */
++    fun pushPcm(direction: PcmTapDirection, frames: ShortArray, sampleRateHz: Int) {
++        val current = active ?: run {
++            droppedBeforeStart++
++            return
++        }
++        safe { current.pushPcm(direction, frames, sampleRateHz) }
++    }
++
++    /** Bookkeeping counter of chunks dropped before a backend started. */
++    fun droppedBeforeStartCount(): Int = droppedBeforeStart
++
++    private fun safeAvailability(candidate: Transcriber): BackendAvailability =
++        runCatching { candidate.isAvailable() }.getOrElse { err ->
++            BackendAvailability(candidate.id, false, "availability crashed category=" + err.javaClass.simpleName)
++        }
++
++    private fun reportBackendUnavailable(backend: TranscriptionBackendId, reason: String?) {
++        val loudReason = reason?.takeIf { it.isNotBlank() }
++            ?: "unavailable without reason category=contract-violation backend=" + backend
++        safe { listener.onUnavailable(UnavailableReason.Backend(backend, loudReason)) }
++    }
++
++    private fun safe(block: () -> Unit) {
++        runCatching { block() }
++    }
++
++    private fun priorityOf(id: TranscriptionBackendId): Int = when (id) {
++        TranscriptionBackendId.LITERT -> 0
++        TranscriptionBackendId.ORT_QNN -> 1
++        TranscriptionBackendId.WHISPER_CPP -> 2
++    }
++}
+diff --git a/sip-api/src/test/kotlin/org/evensteven/phone/sip/TranscriptionEngineTest.kt b/sip-api/src/test/kotlin/org/evensteven/phone/sip/TranscriptionEngineTest.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..292ead7787228618bac74f6244f709c7b4675e0a
+--- /dev/null
++++ b/sip-api/src/test/kotlin/org/evensteven/phone/sip/TranscriptionEngineTest.kt
+@@ -0,0 +1,284 @@
++package org.evensteven.phone.sip
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++/**
++ * NPU-transcript spike: fallback chain contract with fake transcribers.
++ * Selection order LITERT -> ORT_QNN -> WHISPER_CPP is enforced regardless of
++ * list order; skipped backends surface typed reasons; all-unavailable stays
++ * inert; start/stop idempotent; pre-start frames dropped silently; engine
++ * never throws even when backends or the listener misbehave.
++ */
++class TranscriptionEngineTest {
++
++    private fun engine(backends: List<Transcriber>, listener: RecordingListener = RecordingListener()): TranscriptionEngine =
++        TranscriptionEngine(backends, listener)
++
++    private class FakeTranscriber(
++        override val id: TranscriptionBackendId,
++        private val available: Boolean = false,
++        private val reason: String? = null,
++        private val startThrows: Boolean = false,
++        private val pushThrows: Boolean = false,
++    ) : Transcriber {
++        var started = 0
++        var stopped = 0
++        var availabilityChecks = 0
++        val pushed = mutableListOf<String>()
++
++        override fun isAvailable(): BackendAvailability {
++            availabilityChecks++
++            return BackendAvailability(backend = id, available = available, reason = reason)
++        }
++
++        override fun start() {
++            if (startThrows) throw IllegalStateException("fake start crash")
++            started++
++        }
++
++        override fun stop() {
++            stopped++
++        }
++
++        override fun pushPcm(direction: PcmTapDirection, frames: ShortArray, sampleRateHz: Int) {
++            if (pushThrows) throw IllegalStateException("fake push crash")
++            pushed.add("dir=$direction frames=${frames.size} hz=$sampleRateHz")
++        }
++    }
++
++    private class RecordingListener : TranscriptionListener {
++        val unavailable = mutableListOf<UnavailableReason>()
++        var partials = 0
++        var finals = 0
++        var throwOnUnavailable: Boolean = false
++
++        override fun onPartial(backend: TranscriptionBackendId, direction: PcmTapDirection, text: String) { partials++ }
++        override fun onFinal(backend: TranscriptionBackendId, direction: PcmTapDirection, text: String) { finals++ }
++        override fun onUnavailable(reason: UnavailableReason) {
++            unavailable.add(reason)
++            if (throwOnUnavailable) throw IllegalStateException("fake listener crash")
++        }
++    }
++
++    @Test
++    fun priorityOrderWinsRegardlessOfListOrder() {
++        val whisper = FakeTranscriber(TranscriptionBackendId.WHISPER_CPP, available = true)
++        val ort = FakeTranscriber(TranscriptionBackendId.ORT_QNN, available = true)
++        val litert = FakeTranscriber(TranscriptionBackendId.LITERT, available = true)
++        val listener = RecordingListener()
++        val engine = engine(listOf(whisper, ort, litert), listener)
++
++        engine.start()
++
++        assertEquals(1, litert.started)
++        assertEquals(0, ort.started)
++        assertEquals(0, whisper.started)
++        assertTrue("available chain must not report unavailability", listener.unavailable.isEmpty())
++    }
++
++    @Test
++    fun fallbackSkipsUnavailableBackendsWithTypedReasons() {
++        val litert = FakeTranscriber(TranscriptionBackendId.LITERT, available = false, reason = "litert missing")
++        val ort = FakeTranscriber(TranscriptionBackendId.ORT_QNN, available = false, reason = "ort missing")
++        val whisper = FakeTranscriber(TranscriptionBackendId.WHISPER_CPP, available = true)
++        val listener = RecordingListener()
++        val engine = engine(listOf(litert, ort, whisper), listener)
++
++        engine.start()
++
++        assertEquals(0, litert.started)
++        assertEquals(0, ort.started)
++        assertEquals(1, whisper.started)
++        assertEquals(
++            listOf(
++                UnavailableReason.Backend(TranscriptionBackendId.LITERT, "litert missing"),
++                UnavailableReason.Backend(TranscriptionBackendId.ORT_QNN, "ort missing"),
++            ),
++            listener.unavailable
++        )
++        assertFalse(listener.unavailable.contains(UnavailableReason.AllBackends))
++    }
++
++    @Test
++    fun midChainWinnerStopsEvaluatingLowerPriorityBackends() {
++        val litert = FakeTranscriber(TranscriptionBackendId.LITERT, available = false, reason = "no litert")
++        val ort = FakeTranscriber(TranscriptionBackendId.ORT_QNN, available = true)
++        val whisper = FakeTranscriber(TranscriptionBackendId.WHISPER_CPP, available = true)
++        val listener = RecordingListener()
++        val engine = engine(listOf(litert, ort, whisper), listener)
++
++        engine.start()
++
++        assertEquals(1, ort.started)
++        assertEquals(0, whisper.started)
++        assertEquals(0, whisper.availabilityChecks)
++        assertEquals(listOf(UnavailableReason.Backend(TranscriptionBackendId.LITERT, "no litert")), listener.unavailable)
++    }
++
++    @Test
++    fun allUnavailableReportsEveryBackendThenAllBackendsAndStaysInert() {
++        val litert = FakeTranscriber(TranscriptionBackendId.LITERT, available = false, reason = "r1")
++        val ort = FakeTranscriber(TranscriptionBackendId.ORT_QNN, available = false, reason = "r2")
++        val whisper = FakeTranscriber(TranscriptionBackendId.WHISPER_CPP, available = false, reason = "r3")
++        val listener = RecordingListener()
++        val engine = engine(listOf(litert, ort, whisper), listener)
++
++        engine.start()
++
++        assertEquals(0, litert.started)
++        assertEquals(0, ort.started)
++        assertEquals(0, whisper.started)
++        assertEquals(
++            listOf(
++                UnavailableReason.Backend(TranscriptionBackendId.LITERT, "r1"),
++                UnavailableReason.Backend(TranscriptionBackendId.ORT_QNN, "r2"),
++                UnavailableReason.Backend(TranscriptionBackendId.WHISPER_CPP, "r3"),
++                UnavailableReason.AllBackends,
++            ),
++            listener.unavailable
++        )
++        // stays inert: frames pushed afterwards are dropped silently, stop is a no-op
++        engine.pushPcm(PcmTapDirection.NEAR, shortArrayOf(1, 2), 16000)
++        engine.stop()
++        assertEquals(0, listener.partials)
++        assertEquals(0, listener.finals)
++    }
++
++    @Test
++    fun startAndStopAreIdempotent() {
++        val backend = FakeTranscriber(TranscriptionBackendId.WHISPER_CPP, available = true)
++        val engine = engine(listOf(backend), RecordingListener())
++
++        engine.start()
++        engine.start()
++        assertEquals(1, backend.started)
++
++        engine.stop()
++        engine.stop()
++        assertEquals(1, backend.stopped)
++
++        // after stop the chain can start again
++        engine.start()
++        assertEquals(2, backend.started)
++        engine.stop()
++        assertEquals(2, backend.stopped)
++    }
++
++    @Test
++    fun stopWithoutStartIsNoOp() {
++        val backend = FakeTranscriber(TranscriptionBackendId.LITERT, available = true)
++        val listener = RecordingListener()
++        val engine = engine(listOf(backend), listener)
++
++        engine.stop()
++        assertEquals(0, backend.stopped)
++        assertTrue(listener.unavailable.isEmpty())
++    }
++
++    @Test
++    fun pushBeforeStartIsDroppedSilentlyAndCounted() {
++        val backend = FakeTranscriber(TranscriptionBackendId.LITERT, available = true)
++        val listener = RecordingListener()
++        val engine = engine(listOf(backend), listener)
++
++        engine.pushPcm(PcmTapDirection.NEAR, shortArrayOf(7), 16000)
++        engine.pushPcm(PcmTapDirection.FAR, shortArrayOf(8, 9), 8000)
++
++        assertEquals(0, backend.pushed.size)
++        assertEquals(2, engine.droppedBeforeStartCount())
++        assertEquals(0, listener.partials)
++        assertEquals(0, listener.finals)
++
++        engine.start()
++        engine.pushPcm(PcmTapDirection.NEAR, shortArrayOf(7), 16000)
++        assertEquals(1, backend.pushed.size)
++        assertTrue(backend.pushed.first().contains("dir=NEAR"))
++        assertTrue(backend.pushed.first().contains("hz=16000"))
++    }
++
++    @Test
++    fun pushAfterAllUnavailableIsDroppedWithoutThrow() {
++        val backend = FakeTranscriber(TranscriptionBackendId.LITERT, available = false, reason = "nope")
++        val engine = engine(listOf(backend), RecordingListener())
++        engine.start()
++        engine.pushPcm(PcmTapDirection.FAR, shortArrayOf(1), 16000)
++        assertEquals(0, backend.pushed.size)
++    }
++
++    @Test
++    fun crashingBackendCountsAsUnavailableAndChainContinues() {
++        val litert = FakeTranscriber(TranscriptionBackendId.LITERT)
++        val crashing = object : Transcriber {
++            override val id: TranscriptionBackendId = TranscriptionBackendId.ORT_QNN
++            override fun isAvailable(): BackendAvailability = throw IllegalStateException("probe crash")
++            override fun start() {}
++            override fun stop() {}
++            override fun pushPcm(direction: PcmTapDirection, frames: ShortArray, sampleRateHz: Int) {}
++        }
++        val whisper = FakeTranscriber(TranscriptionBackendId.WHISPER_CPP, available = true)
++        val listener = RecordingListener()
++        val engine = engine(listOf(litert, crashing, whisper), listener)
++
++        engine.start() // must not throw
++
++        assertEquals(1, whisper.started)
++        assertEquals(2, listener.unavailable.size)
++        val ortReport = listener.unavailable[1] as UnavailableReason.Backend
++        assertEquals(TranscriptionBackendId.ORT_QNN, ortReport.backend)
++        assertTrue(ortReport.reason.contains("crash"))
++    }
++
++    @Test
++    fun startCrashSkipsBackendWithReason() {
++        val litert = FakeTranscriber(TranscriptionBackendId.LITERT, available = true, startThrows = true)
++        val whisper = FakeTranscriber(TranscriptionBackendId.WHISPER_CPP, available = true)
++        val listener = RecordingListener()
++        val engine = engine(listOf(litert, whisper), listener)
++
++        engine.start() // must not throw
++
++        assertEquals(0, litert.started)
++        assertEquals(1, whisper.started)
++        assertEquals(1, listener.unavailable.size)
++        val report = listener.unavailable.first() as UnavailableReason.Backend
++        assertEquals(TranscriptionBackendId.LITERT, report.backend)
++        assertTrue(report.reason.contains("start crashed"))
++    }
++
++    @Test
++    fun crashingListenerNeverBreaksEngine() {
++        val backend = FakeTranscriber(TranscriptionBackendId.WHISPER_CPP, available = false, reason = "down")
++        val listener = RecordingListener().apply { throwOnUnavailable = true }
++        val engine = engine(listOf(backend), listener)
++
++        engine.start() // listener throws per report; engine must survive and still emit AllBackends
++        assertTrue(listener.unavailable.contains(UnavailableReason.AllBackends))
++    }
++
++    @Test
++    fun pushCrashInsideActiveBackendIsContained() {
++        val backend = FakeTranscriber(TranscriptionBackendId.WHISPER_CPP, available = true, pushThrows = true)
++        val engine = engine(listOf(backend), RecordingListener())
++        engine.start()
++        engine.pushPcm(PcmTapDirection.NEAR, shortArrayOf(1), 16000) // must not throw
++        assertEquals(1, backend.started)
++    }
++
++    @Test
++    fun unavailableWithoutReasonIsRecordedLoudlyNotSilently() {
++        val silent = FakeTranscriber(TranscriptionBackendId.LITERT, available = false, reason = null)
++        val whisper = FakeTranscriber(TranscriptionBackendId.WHISPER_CPP, available = true)
++        val listener = RecordingListener()
++        val engine = engine(listOf(silent, whisper), listener)
++
++        engine.start()
++
++        assertEquals(1, whisper.started)
++        val report = listener.unavailable.first() as UnavailableReason.Backend
++        assertEquals(TranscriptionBackendId.LITERT, report.backend)
++        assertTrue(report.reason.contains("contract-violation"))
++    }
++}

@@ -185,6 +185,17 @@ class PackagedClassGuardTests(unittest.TestCase):
         self.assertTrue(result["violations"])
         self.assertIn("org/linphone/core/", result["violations"][0])
 
+    def test_allowlist_matches_dex_descriptor_path_form(self):
+        # ccpump #813 c2-r1 defect 4: --allow path prefixes must also match
+        # DEX descriptors (Lorg/...; form).
+        artifact = self.make_artifact({
+            "org/linphone/core/Core.class": b"x",
+            "classes.dex": b"Lorg/evensteven/smsinbound/Bar;",
+        })
+        result = check(artifact, allow={
+            "smsinbound": ("org/evensteven/smsinbound/",)})
+        self.assertEqual(0, result["families"]["smsinbound"]["total"])
+
     def test_cli_ceiling_override(self):
         artifact = self.make_artifact({"org/linphone/core/Core.class": b"x"})
         self.assertEqual(1, self.run_cli(artifact).returncode)

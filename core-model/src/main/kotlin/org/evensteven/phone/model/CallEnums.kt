@@ -13,8 +13,16 @@ enum class CallDirection {
     BLOCKED,
     ANSWERED_ELSEWHERE,
     VOICEMAIL,
+    /**
+     * A failed / ended-early outgoing call: the call was not answered by the
+     * user and did not reach a normal end. Not a user-answered normal end.
+     */
+    FAILED,
     UNKNOWN
 }
+
+/** Stable label key (#20 slice 2): app-side resolver maps [labelKey] to the localized string resource. */
+val CallDirection.labelKey: String get() = name
 
 enum class CallerNameSource {
     CONTACT,
@@ -71,8 +79,14 @@ enum class CallOutcome {
     REJECTED,
     MISSED,
     ANSWERED,
+    /** The call ended as a failure / ended-early rather than a normal answered end. */
+    FAILED,
     UNKNOWN
 }
+
+/** Stable label key (#20 slice 2): null when the outcome carries no localized word (UNKNOWN); app-side resolver maps [labelKey] to the localized string resource. */
+val CallOutcome.labelKey: String?
+    get() = if (this == CallOutcome.UNKNOWN) null else name
 
 enum class CallPhase {
     IDLE,
@@ -86,9 +100,15 @@ enum class CallPhase {
     ENDED
 }
 
+/** Stable label key (#20 slice 2): app-side resolver maps [labelKey] to the localized string resource. */
+val CallPhase.labelKey: String get() = name
+
 enum class AudioRoute {
     EARPIECE,
     SPEAKER,
     BLUETOOTH,
     WIRED_HEADSET
 }
+
+/** Stable label key (#20 slice 2): app-side resolver maps [labelKey] to the localized string resource. */
+val AudioRoute.labelKey: String get() = name

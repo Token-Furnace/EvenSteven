@@ -60,7 +60,13 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
         }
     }
 
-    override fun send(message: ProviderOutgoing): ProviderSendOutcome = try {
+    // A removed/cleared token is known before anything leaves: surface an
+    // explicit refusal (a FAILED row the user can act on) instead of the
+    // uncertain no-answer outcome, which would stay SENDING and repeat
+    // forever with a credential that no longer exists. Mirrors
+    // VoipMsDirectPort's local refusal for an unusable config.
+    override fun send(message: ProviderOutgoing): ProviderSendOutcome =
+        if (!config.isUsable) ProviderSendOutcome.Answered(ProviderStatus.REFUSED) else try {
         val answer = request("/v1/messages", RelayMessageJson.outgoing(message).toByteArray(), MAX_JSON)
         when (answer.code) {
             200 -> {
@@ -77,6 +83,13 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
                 ProviderStatus.REFUSED,
                 runCatching { JSONObject(String(answer.body)).optString("error") }.getOrNull().orEmpty()
             )
+            // Definitively refused before the message was looked at (bad or
+            // expired token, forbidden line): nothing was sent downstream,
+            // so this is a refusal to surface, not an uncertain no-answer.
+            // 5xx stays NoAnswer: a gateway/relay crash after handing the
+            // message on cannot rule out acceptance, and a REFUSED there
+            // would invite a duplicate resend.
+            401, 403 -> ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
             else -> ProviderSendOutcome.NoAnswer
         }
     } catch (_: IOException) {
@@ -180,7 +193,7 @@ internal object RelayMessageJson {
                     media = m.getJSONArray("media").objects().map { ProviderMediaRef(it.getString("ref"), it.getString("type")) },
                 )
             },
-            statuses = root.getJSONArray("statuses").objects().map { ProviderStatusChange(it.getString("ref"), status(it.getString("status"))) },
+            statuses = root.getJSONArray("statuses").objects().map { ProviderStatusChange(it.getString("ref"), status(it.getString("status")), reason(it)) },
             cursor = root.getString("cursor"),
             more = root.getBoolean("more"),
         )
@@ -190,6 +203,7 @@ internal object RelayMessageJson {
         .put("ref", message.clientRef)
         .put("to", message.peer)
         .put("text", message.text)
+        .apply { if (message.retry) put("retry", true) }
         .put(
             "media",
             JSONArray(
@@ -199,6 +213,9 @@ internal object RelayMessageJson {
             ),
         )
         .toString()
+
+    /** The carrier's words, or its error name ("limit_reached") made readable. */
+    fun reason(answer: JSONObject): String = answer.optString("reason").replace('_', ' ').trim().take(120)
 
     fun status(name: String): ProviderStatus = when (name) {
         "accepted" -> ProviderStatus.ACCEPTED

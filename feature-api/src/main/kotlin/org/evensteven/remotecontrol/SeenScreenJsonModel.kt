@@ -93,6 +93,53 @@ data class SeenCallState(
 )
 
 /**
+ * Issue #532: optional summary of the most recent ended SIP call. It is
+ * rendered only inside the wire `telemetry.call.lastEnd` extension, never in
+ * the required live `call` object. Fields the app could not observe are
+ * omitted from the JSON rather than emitted as null, per the schema rule
+ * "absence means the build/engine does not expose it yet - never a
+ * fabricated value".
+ *
+ * Only the numeric SIP code is kept from the engine's ended text: the reason
+ * phrase is peer-controlled free text that can carry SIP headers, URIs or
+ * credentials, so it is deliberately not part of this DTO (#595 R4 took the
+ * same code-only decision for the in-call banner).
+ */
+data class SeenCallEnd(
+    /** Parsed SIP response code, when the engine's ended text carried one. */
+    val code: Int? = null,
+    /** True when our own hangup/decline ended the call (e.g. CANCEL 487). */
+    val locallyEnded: Boolean,
+    /** Whether the call ever connected; null when unknown. */
+    val connected: Boolean? = null,
+    /** Whether the call was incoming; null when unknown. */
+    val incoming: Boolean? = null,
+    /** Whether video was offered; null when unknown. */
+    val video: Boolean? = null,
+    /** Wall-clock end time. */
+    val endedAtMs: Long,
+    /** Monotonic end time (elapsedRealtime). */
+    val endedElapsedMs: Long,
+) {
+    /**
+     * Compact JSON object for `telemetry.call.lastEnd`. Unknown fields are
+     * omitted (never null-filled); [locallyEnded] and the two timestamps are
+     * always known at end time.
+     */
+    fun toTelemetryJson(): String {
+        val members = ArrayList<String>(7)
+        code?.let { members += "\"code\":$it" }
+        members += "\"locallyEnded\":$locallyEnded"
+        connected?.let { members += "\"connected\":$it" }
+        incoming?.let { members += "\"incoming\":$it" }
+        video?.let { members += "\"video\":$it" }
+        members += "\"endedAtMs\":$endedAtMs"
+        members += "\"endedElapsedMs\":$endedElapsedMs"
+        return members.joinToString(separator = ",", prefix = "{", postfix = "}")
+    }
+}
+
+/**
  * One SIP account line as summarized for the remote controller.
  * W2 extension: [enabled], registration [detail] and the per-account
  * path-profile fields (signaling proxy / media relay / embedded
@@ -146,11 +193,22 @@ data class SeenPathProfile(
  * [findByTestTag] are pure pre-order searches bounded by
  * [MAX_TREE_DEPTH]/[MAX_TREE_NODES]; a match outside that window is not
  * searched and yields null.
+ *
+ * `rootAvailable` (bg meta-only capture): additive within schema v2 — do
+ * NOT bump [schemaVersion] for it. `false` means [root] is the placeholder
+ * `root-unavailable` node and no window was captured (pre-composition,
+ * reflective-owner failure, or no activity in a live app process); the
+ * meta fields (call/accounts/lines/...) are still populated. `true`
+ * (the default) preserves the previous v2 window-captured meaning, so
+ * existing constructors compile unchanged and pre-existing snapshots
+ * read as window-captured.
  */
 data class SeenScreenSnapshot(
     // Schema v2 (#489 W2): lines/selectedLine/pathProfile/sipEngineChoice
     // appended after `root`; callState/accounts gained trailing fields.
     // All additions are appended with defaults so v1 constructors compile.
+    // rootAvailable (bg meta-only) is likewise additive within v2 (no
+    // schemaVersion bump): appended last with default true, see KDoc.
     val schemaVersion: Int = 2,
     val capturedAtMs: Long,
     val activityName: String,
@@ -168,6 +226,12 @@ data class SeenScreenSnapshot(
     val pathProfile: SeenPathProfile? = null,
     /** Raw stored SIP engine choice (verbatim, unknown values preserved). */
     val sipEngineChoice: String? = null,
+    /**
+     * False iff [root] is the placeholder `root-unavailable` node (no
+     * window captured; meta-only snapshot). Additive within schema v2:
+     * defaults true so existing v1/v2 constructors compile unchanged.
+     */
+    val rootAvailable: Boolean = true,
 ) {
 
     /**
@@ -310,6 +374,7 @@ private class SeenScreenCanonicalJson(private val snapshot: SeenScreenSnapshot) 
         members += "\"pathProfile\":" +
             (snapshot.pathProfile?.let { pathProfile(it) } ?: "null")
         members += "\"sipEngineChoice\":" + nullableString(snapshot.sipEngineChoice)
+        members += "\"rootAvailable\":" + snapshot.rootAvailable
         return members.joinToString(separator = ",", prefix = "{", postfix = "}")
     }
 

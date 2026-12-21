@@ -2,6 +2,8 @@ package org.evensteven.phone.remote
 
 import android.content.Context
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.diagnostics.EvenStevenEvents
+import org.evensteven.remotecontrol.EvenStevenEventJson
 import org.evensteven.remotecontrol.RemoteControlActionKind
 import org.evensteven.remotecontrol.RemoteControlActionPayload
 import org.evensteven.remotecontrol.RemoteControlActionRequest
@@ -103,7 +105,8 @@ private class RegistryRequestHandler(
                 RemoteControlHandlerResult.Result("{\"stopped\":true}")
             }
             "seen.get", "seen" -> seen(context)
-            "action.tap", "action.text", "action.key", "act" -> act(context)
+            "events.poll", "events.get", "events" -> events(context)
+            "action.tap", "action.text", "action.key", "action.swipe", "act" -> act(context)
             else -> RemoteControlHandlerResult.Error(
                 code = "UNSUPPORTED_ACTION",
                 message = "unknown action: ${context.envelope.action}"
@@ -125,12 +128,34 @@ private class RegistryRequestHandler(
     }
 
     private fun seen(context: RemoteControlRequestContext): RemoteControlHandlerResult {
-        val snapshot = RemoteControlRegistry.captureSeenOnMain()
+        val outcome = RemoteControlRegistry.captureSeenOnMainOutcome()
+        return when (outcome) {
+            is CaptureOutcome.Captured ->
+                RemoteControlHandlerResult.Result(seenWireJson(outcome.snapshot, context.transport))
+            is CaptureOutcome.Unavailable ->
+                RemoteControlHandlerResult.Error(
+                    code = "INTERNAL",
+                    message = captureUnavailableMessage(outcome),
+                )
+        }
+    }
+
+    /**
+     * #834: live JSON event feed over the existing signed request/response API.
+     * `events.poll` returns ring entries after a cursor; with `waitMs` it
+     * long-polls for the next event, which is the "live push" shape this API
+     * supports (no streaming responses in the frame protocol). The client
+     * re-polls with the returned `next` cursor; `lost` tells it when the bounded
+     * ring evicted events it missed.
+     */
+    private fun events(context: RemoteControlRequestContext): RemoteControlHandlerResult {
+        val query = parseEventsPollPayload(context.envelope.payloadCanonicalJson)
             ?: return RemoteControlHandlerResult.Error(
-                code = "INTERNAL",
-                message = "no host registered or semantics root unavailable"
+                code = "INVALID_PAYLOAD",
+                message = "events payload must be {\"after\":<int>,\"max\":<int>,\"waitMs\":<int>}",
             )
-        return RemoteControlHandlerResult.Result(seenWireJson(snapshot, context.transport))
+        val page = EvenStevenEvents.pollEvents(query.after, query.max, query.waitMs)
+        return RemoteControlHandlerResult.Result(EvenStevenEventJson.pageToJson(page))
     }
 
     /**
@@ -212,6 +237,13 @@ private class RegistryRequestHandler(
             RemoteControlTransport.TSNET -> "tsnet"
             RemoteControlTransport.ADB_LOOPBACK -> "loopback"
         }
+        // #532: one optional telemetry object for the most recent ended SIP
+        // call. Omitted entirely (never null-filled) until a call has ended,
+        // per the telemetry extension's "absence = not exposed" rule.
+        val lastEndJson = app.callCoordinator.lastSipEnd.value?.let { summary ->
+            "\"call\":{\"lastEnd\":" +
+                SeenStateMapper.callEnd(summary).toTelemetryJson() + "}"
+        }
         return "{\"v\":1,\"revision\":\"${snapshot.capturedAtMs}\"," +
             "\"screen\":${q(snapshot.activityName)}," +
             "\"tab\":${q(snapshot.activeTab)}," +
@@ -229,7 +261,9 @@ private class RegistryRequestHandler(
             "\"embeddedTailscaleState\":${q(snapshot.pathProfile?.embeddedTailscaleState)}," +
             "\"forceEmergencyViaSim\":${snapshot.pathProfile?.forceEmergencyViaSim ?: true}}," +
             "\"sipEngineChoice\":${q(snapshot.sipEngineChoice)}," +
-            "\"linesCount\":${snapshot.lines.size}}}"
+            "\"linesCount\":${snapshot.lines.size}" +
+            (lastEndJson?.let { ",$it" } ?: "") +
+            "}}"
     }
 
     private fun mapCallState(raw: String): String = when (raw.uppercase()) {
@@ -302,13 +336,21 @@ private class RegistryRequestHandler(
                 RemoteControlHandlerResult.Result(
                     actionResultJson("dtmf", ",\"nodeId\":\"${escapeJson(exec.nodeId)}\"")
                 )
+            is RemoteControlExecution.SwipePerformed ->
+                RemoteControlHandlerResult.Result(
+                    actionResultJson(
+                        "swipe",
+                        ",\"nodeId\":\"${escapeJson(exec.nodeId)}\"," +
+                            "\"direction\":\"${escapeJson(exec.direction)}\"",
+                    )
+                )
             is RemoteControlExecution.Rejected -> RemoteControlHandlerResult.Error(
                 code = errorCodeFor(exec.reason),
                 message = "action rejected: ${exec.reason}"
             )
-            RemoteControlExecution.Unavailable -> RemoteControlHandlerResult.Error(
+            is RemoteControlExecution.Unavailable -> RemoteControlHandlerResult.Error(
                 code = "INTERNAL",
-                message = "no host registered, semantics root unavailable, or main-thread timeout"
+                message = unavailableMessage(exec)
             )
         }
     }
@@ -340,7 +382,13 @@ private class RegistryRequestHandler(
                 targetId = obj.optString("ref").ifBlank { null },
                 digit = obj.optString("dtmf").firstOrNull(),
             )
-            else -> null // long_press/swipe/unknown: no W3 executor yet
+            "swipe" -> RemoteControlActionRequest(
+                kind = RemoteControlActionKind.SWIPE,
+                targetId = obj.optString("fromRef").ifBlank { null },
+                text = obj.optString("toRef").ifBlank { null },
+                key = obj.optString("direction").ifBlank { null },
+            )
+            else -> null // long_press/unknown: no W3 executor yet
         }
     }
 
@@ -349,6 +397,7 @@ private class RegistryRequestHandler(
             "action.tap" -> RemoteControlActionKind.TAP
             "action.text" -> RemoteControlActionKind.TEXT
             "action.key" -> RemoteControlActionKind.KEY
+            "action.swipe" -> RemoteControlActionKind.SWIPE
             else -> payloadKind
         }
 
@@ -357,6 +406,7 @@ private class RegistryRequestHandler(
         "TARGET_NOT_FOUND" -> "REF_NOT_FOUND"
         "TARGET_NOT_CLICKABLE", "TARGET_NOT_EDITABLE" -> "NOT_ENABLED"
         "INVALID_REQUEST" -> "INVALID_PAYLOAD"
+        "UNSUPPORTED_ACTION" -> "UNSUPPORTED_ACTION"
         else -> "INVALID_PAYLOAD"
     }
 
@@ -375,4 +425,63 @@ private class RegistryRequestHandler(
             }
         }
     }
+}
+
+/** Wire-safe INTERNAL message per capture-failure cause; exception class name only, never stack/message content. */
+internal fun captureUnavailableMessage(outcome: CaptureOutcome.Unavailable): String = when (outcome) {
+    is CaptureOutcome.Unavailable.NoHostOrRoot -> "no host registered or semantics root unavailable"
+    is CaptureOutcome.Unavailable.TimedOut -> "main-thread capture timed out"
+    is CaptureOutcome.Unavailable.Threw -> "capture failed: ${outcome.exceptionClass}"
+}
+
+/** Wire-safe INTERNAL message per unavailable dispatch reason. */
+internal fun unavailableMessage(exec: RemoteControlExecution.Unavailable): String = when (exec.reason) {
+    UnavailableReason.NO_HOST_OR_ROOT -> "no host registered or semantics root unavailable"
+    UnavailableReason.CAPTURE_TIMEOUT -> "main-thread dispatch timed out"
+    UnavailableReason.CAPTURE_EXCEPTION -> "capture failed: ${exec.detail ?: "unknown"}"
+    UnavailableReason.DISPATCH_EXCEPTION -> "dispatch failed: ${exec.detail ?: "unknown"}"
+    UnavailableReason.NO_KEY_VIEW -> "no key view for key dispatch"
+}
+
+/** Default/max page size: the ring capacity is the natural page ceiling. */
+internal const val EVENTS_POLL_DEFAULT_MAX: Int = 100
+internal const val EVENTS_POLL_MAX_MAX: Int = 256
+
+/** Long-poll ceiling: well under the transport's 30 s read timeout. */
+internal const val EVENTS_POLL_MAX_WAIT_MS: Long = 10_000L
+
+/** Validated `events.poll` query. */
+internal data class EventsPollQuery(val after: Long, val max: Int, val waitMs: Long)
+
+/**
+ * Strict fail-closed parser for the `events.poll` payload:
+ * `{"after":<non-negative int>,"max":<1..256>,"waitMs":<0..10000>}`.
+ * Every key is optional (defaults `after=0`, `max=100`, `waitMs=0`), unknown
+ * keys and non-integer values are rejected, never coerced.
+ */
+internal fun parseEventsPollPayload(json: String): EventsPollQuery? {
+    val obj = try {
+        org.json.JSONObject(json.ifBlank { "{}" })
+    } catch (_: Exception) {
+        return null
+    }
+    val keys = obj.keys()
+    while (keys.hasNext()) {
+        if (keys.next() !in setOf("after", "max", "waitMs")) return null
+    }
+    fun longOrNull(name: String, default: Long): Long? {
+        if (!obj.has(name)) return default
+        val value = obj.get(name)
+        if (value !is Number) return null
+        val asLong = value.toLong()
+        if (value.toDouble() != asLong.toDouble()) return null
+        return asLong
+    }
+    val after = longOrNull("after", 0L) ?: return null
+    val max = longOrNull("max", EVENTS_POLL_DEFAULT_MAX.toLong()) ?: return null
+    val waitMs = longOrNull("waitMs", 0L) ?: return null
+    if (after < 0L) return null
+    if (max < 1L || max > EVENTS_POLL_MAX_MAX.toLong()) return null
+    if (waitMs < 0L || waitMs > EVENTS_POLL_MAX_WAIT_MS) return null
+    return EventsPollQuery(after = after, max = max.toInt(), waitMs = waitMs)
 }

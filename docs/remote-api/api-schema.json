@@ -128,6 +128,7 @@
       "type": "string",
       "enum": [
         "seen.get",
+        "events.poll",
         "action.tap",
         "action.long_press",
         "action.text",
@@ -136,6 +137,68 @@
         "session.status",
         "session.stop"
       ]
+    },
+    "eventsPollPayload": {
+      "type": "object",
+      "description": "Cursor poll over the live event ring (#834). With waitMs > 0 the request long-polls until a newer event exists or the wait expires: the live-push shape of this request/response API. Every caption event carries call/side/kind and, for partial/final, text; the text is served only over an authenticated session (no redaction over an authenticated session, docs/remote-api/README.md).",
+      "properties": {
+        "after": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "Absolute cursor: index of the last event already seen (EventPage.next from the previous poll)."
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256,
+          "default": 100,
+          "description": "Maximum events in one page."
+        },
+        "waitMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "default": 0,
+          "description": "Long-poll budget; 0 returns immediately."
+        }
+      },
+      "additionalProperties": false
+    },
+    "eventPage": {
+      "type": "object",
+      "required": [
+        "v",
+        "first",
+        "next",
+        "lost",
+        "events"
+      ],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "first": {
+          "type": "integer",
+          "description": "Absolute ring index of events[0]."
+        },
+        "next": {
+          "type": "integer",
+          "description": "Cursor to send as `after` on the next poll."
+        },
+        "lost": {
+          "type": "integer",
+          "description": "Events evicted since the caller's cursor (bounded ring); 0 when nothing was missed."
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "One EvenStevenEvent (feature-api org.evensteven.remotecontrol.EvenStevenEvent), canonical one-line JSON: t_mono, t_wall, screen, type plus type-specific fields. type=caption carries call/side/kind/utterance_id/text/start_ms/end_ms/engine/rms_dbfs/dropped_ms/gap_count/rtf/reason."
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "seenGetPayload": {
       "type": "object",
@@ -991,6 +1054,41 @@
             },
             "audioRoute": {
               "description": "Gap field from telemetry-needs.md; exposed by seen.get scope=full when the build provides it."
+            },
+            "lastEnd": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "#532: single-slot summary of the most recent ended SIP call, process-lifetime (never cleared when a new call starts; order it with endedAtMs/endedElapsedMs). Emitted only after a call has ended (never null-filled). Every field optional; unknown facts are omitted, never fabricated. No peer address, call id, account id, reason phrase or Server value is carried: only the numeric SIP code survives from the engine's ended text.",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "description": "Parsed SIP response code from the engine's ended-reason text; absent when unparseable."
+                },
+                "locallyEnded": {
+                  "type": "boolean",
+                  "description": "True when our own hangup/decline caused the end (e.g. CANCEL 487), so the code is not a peer rejection."
+                },
+                "connected": {
+                  "type": "boolean",
+                  "description": "Whether the call ever connected; absent when unknown."
+                },
+                "incoming": {
+                  "type": "boolean",
+                  "description": "Whether the call was incoming; absent when unknown."
+                },
+                "video": {
+                  "type": "boolean",
+                  "description": "Whether video was offered; absent when unknown."
+                },
+                "endedAtMs": {
+                  "type": "integer",
+                  "description": "Wall-clock end time; for ordering a stale slot."
+                },
+                "endedElapsedMs": {
+                  "type": "integer",
+                  "description": "Monotonic (elapsedRealtime) end time; for duration math."
+                }
+              }
             }
           }
         },

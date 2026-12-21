@@ -27,7 +27,10 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "EvenSteven"
-include(":shell", ":shell-ui", ":shell-settings", ":core-model")
+// :ui owns the reusable main-screen presentation state, events and navigation
+// extracted from :app's ui package (#20); screens that still reach app-only
+// packages stay app-side until those packages move down (see docs/UI-SPLIT.md).
+include(":shell", ":shell-ui", ":shell-settings", ":core-model", ":ui")
 include(":core-routing")
 include(":core-messaging")
 include(":feature-push")
@@ -36,8 +39,9 @@ include(":feature-push")
 // identical parsing in app/build.gradle.kts (pinned by
 // scripts/test_feature_flags.py). Absent or =false = OFF (free build never
 // contains com.google.firebase / com.google.android.gms); bare
-// -PgooglePush (empty value) and =true = ON (documented bare opt-in
-// preserved); any other value is rejected here, before any project is
+// -PgooglePush (empty value) and =true = ON (any case, ignoreCase =
+// true; documented bare opt-in preserved); =false = OFF same as absent;
+// any other value is rejected here, before any project is
 // configured. Inherited values (gradle.properties) parse identically via
 // providers.gradleProperty. The F-Droid recipe sets
 // fdroidWithoutAmr=true in gradle.properties; combining it with Google
@@ -59,6 +63,28 @@ if (googlePush && providers.gradleProperty("fdroidWithoutAmr").orNull == "true")
             "F-Droid builds must not bundle Firebase/GMS (issue #708)"
     )
 }
+// Optional ML Kit captions engine (#834): presence semantics, parsed again in
+// app/build.gradle.kts (source sets mlkitFull/mlkitStub, no separate module;
+// pinned by scripts/test_feature_flags.py). Bare -PmlkitEngine and
+// -PmlkitEngine=<any value> are ON (isPresent, like engineFree); omit the
+// property entirely to disable -- =false does NOT disable it. Rejected here,
+// before any project configures, together with engineFree and with the
+// F-Droid recipe's fdroidWithoutAmr=true (F-Droid forbids Google deps); the
+// app module repeats both rejections beside its mlkitEngine val so either
+// copy alone is a pinned, fail-closed guard.
+val mlkitEngine = providers.gradleProperty("mlkitEngine").isPresent
+if (mlkitEngine && providers.gradleProperty("engineFree").isPresent) {
+    throw org.gradle.api.GradleException(
+        "-PmlkitEngine is incompatible with -PengineFree: " +
+            "ML Kit captions require the full engine build (issue #834)"
+    )
+}
+if (mlkitEngine && providers.gradleProperty("fdroidWithoutAmr").orNull == "true") {
+    throw org.gradle.api.GradleException(
+        "-PmlkitEngine is incompatible with -PfdroidWithoutAmr=true: " +
+            "F-Droid builds must not bundle Google ML Kit (issue #834)"
+    )
+}
 if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":app", ":feature-api", ":screening-core")
     // Android adapter layer for push (receiver/service/protocol): only in
@@ -72,6 +98,11 @@ if (!providers.gradleProperty("shellOnly").isPresent) {
         include(":feature-push-google")
     }
     include(":data")
+    // #851 event-log foundation: encrypted (SQLCipher) Room storage shared
+    // by every lane. Full-app only: the standalone shell has no event log
+    // and must stay free of the native SQLCipher library (check_dep_guard /
+    // check_shell_graph).
+    include(":eventlog")
     include(":sip-api")
     include(":telecom-sim")
     // Issue #25: an engine-free build drops the baresip engine module; the
@@ -79,6 +110,7 @@ if (!providers.gradleProperty("shellOnly").isPresent) {
     // Presence selects the variant, mirroring the shellOnly guard above.
     if (!providers.gradleProperty("engineFree").isPresent) {
         include(":engine-baresip")
+        include(":engine-linphone")
     }
     include(":sms-persistence", ":sms-provider", ":sms-inbound")
 }
