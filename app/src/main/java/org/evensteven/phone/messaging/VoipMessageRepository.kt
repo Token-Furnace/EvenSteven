@@ -49,6 +49,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private val pendingStatusUpdates = HashMap<String, Pair<VoipMessageStatus, String>>()
 
     init {
+        ensureSendAttemptColumn()
         reconcileInterruptedSipSends()
         refreshConversations()
     }
@@ -225,6 +226,58 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         }
         if (interrupted.isNotEmpty()) {
             Log.w(TAG, "reconciled interrupted SIP sends count=${interrupted.size} to ${VoipMessageStatus.UNKNOWN.name}")
+        }
+    }
+
+    /** Durable "attempt started" mark for a provider send (see SendAttemptLog). */
+    fun markSendAttemptStarted(clientRef: String) {
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply { put("send_attempt_started", 1) }
+            db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(clientRef))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun isSendAttemptStarted(clientRef: String): Boolean {
+        dbHelper.readableDatabase.query(
+            TABLE_MESSAGES,
+            arrayOf("send_attempt_started"),
+            "id = ?",
+            arrayOf(clientRef),
+            null,
+            null,
+            null
+        ).use { c ->
+            if (!c.moveToFirst()) return false
+            return c.getInt(0) != 0
+        }
+    }
+
+    fun clearSendAttemptStarted(clientRef: String) {
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply { put("send_attempt_started", 0) }
+            db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(clientRef))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun ensureSendAttemptColumn() {
+        val db = dbHelper.writableDatabase
+        val columns = mutableListOf<String>()
+        db.rawQuery("PRAGMA table_info($TABLE_MESSAGES)", null).use { c ->
+            val idx = c.getColumnIndex("name")
+            while (c.moveToNext()) columns += c.getString(idx)
+        }
+        if ("send_attempt_started" !in columns) {
+            db.execSQL("ALTER TABLE $TABLE_MESSAGES ADD COLUMN send_attempt_started INTEGER NOT NULL DEFAULT 0")
         }
     }
 
@@ -540,7 +593,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                     transport TEXT NOT NULL,
                     timestamp_ms INTEGER NOT NULL,
                     is_read INTEGER NOT NULL DEFAULT 0,
-                    error_detail TEXT NOT NULL DEFAULT ''
+                    error_detail TEXT NOT NULL DEFAULT '',
+                    send_attempt_started INTEGER NOT NULL DEFAULT 0
                 )
                 """.trimIndent()
             )

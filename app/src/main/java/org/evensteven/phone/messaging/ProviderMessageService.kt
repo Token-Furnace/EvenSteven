@@ -37,6 +37,8 @@ class ProviderMessageService(
 ) {
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "provider-messages").apply { isDaemon = true } }
 
+    private val sendAttemptLog = VoipMessageSendAttemptLog(repository)
+
     private val toldWake = HashMap<String, String>() // worker thread only
 
     private val portCache = HashMap<String, ProviderMessagePort?>()
@@ -109,7 +111,9 @@ class ProviderMessageService(
     fun retry(messageId: String) {
         worker.execute {
             val message = repository.getMessage(messageId) ?: return@execute
-            if (!isOutgoing(messageId) || message.status != VoipMessageStatus.FAILED) return@execute
+            if (!isOutgoing(messageId) || message.status !in setOf(VoipMessageStatus.FAILED, VoipMessageStatus.UNKNOWN)) return@execute
+            // A user resend is a fresh attempt: drop any durable mark first.
+            sendAttemptLog.finished(messageId)
             // A cached port answers a repeat clientRef from its outcomes cache
             // without a second request, which would suppress this fresh attempt;
             // rebuild so the re-send actually leaves (ES738 F1).
@@ -157,7 +161,7 @@ class ProviderMessageService(
         if (port is VoipMsDirectPort && message.body.length > 160 && pictures.isEmpty()) {
             cachedRelayOf(message.accountId)?.let { port = it }
         }
-        ProviderMessageSync(port, Store(message.accountId)).deliver(outgoing(message))
+        ProviderMessageSync(port, Store(message.accountId), sendAttemptLog).deliver(outgoing(message))
     }
 
     private fun outgoing(message: VoipMessage) = ProviderOutgoing(
@@ -174,7 +178,7 @@ class ProviderMessageService(
                 val port = cachedPortOf(accountId) ?: return@runCatching
                 val endpoint = wakeEndpoint()
                 if (toldWake[accountId] != endpoint && port.wakeAt(endpoint)) toldWake[accountId] = endpoint
-                val result = ProviderMessageSync(port, Store(accountId)).run()
+                val result = ProviderMessageSync(port, Store(accountId), sendAttemptLog).run()
                 result.unavailable?.let { log("provider messages unavailable: $it") }
                 result.added.forEach { added -> repository.getMessage(incomingId(accountId, added.providerId))?.let(onIncoming) }
             }.onFailure { log("provider messages sync failed: ${it.javaClass.simpleName}") }
