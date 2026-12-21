@@ -36,8 +36,9 @@ include(":feature-push")
 // identical parsing in app/build.gradle.kts (pinned by
 // scripts/test_feature_flags.py). Absent or =false = OFF (free build never
 // contains com.google.firebase / com.google.android.gms); bare
-// -PgooglePush (empty value) and =true = ON (documented bare opt-in
-// preserved); any other value is rejected here, before any project is
+// -PgooglePush (empty value) and =true = ON (any case, ignoreCase =
+// true; documented bare opt-in preserved); =false = OFF same as absent;
+// any other value is rejected here, before any project is
 // configured. Inherited values (gradle.properties) parse identically via
 // providers.gradleProperty. The F-Droid recipe sets
 // fdroidWithoutAmr=true in gradle.properties; combining it with Google

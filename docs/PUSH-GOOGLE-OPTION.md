@@ -74,7 +74,8 @@ One Gradle property, default OFF: `-PgooglePush` (value semantics).
   build has no `:feature-push-google`, no `com.google.firebase` /
   `com.google.android.gms` artifact, and no FCM manifest entry
   (`scripts/check_dep_guard.py` proves it).
-- bare `-PgooglePush` (empty value) or `-PgooglePush=true` = ON:
+- bare `-PgooglePush` (empty value) or `-PgooglePush=true` = ON (any case,
+  `ignoreCase = true`, so `=TRUE` is ON too):
   `:feature-push-google` is included (settings.gradle.kts) and depended on
   by `:app` (app/build.gradle.kts), both gated on the same parsed
   `googlePush` val; `BuildConfig.GOOGLE_PUSH=true`. Firebase options are
